@@ -59,10 +59,7 @@ impl Data {
             }
             StateWrite::PutJob(job) => self.put_job(*job)?,
             StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
-            StateWrite::PutRequestContext { job, sealed } => {
-                self.require_job(job)?;
-                self.contexts.insert(job, sealed);
-            }
+            StateWrite::PutRequestContext { job, sealed } => self.put_context(job, sealed)?,
             StateWrite::DeleteRequestContext(job) => {
                 self.contexts.remove(&job);
             }
@@ -90,6 +87,12 @@ impl Data {
                 self.hosts.insert(host, profile);
             }
         }
+        Ok(())
+    }
+
+    fn put_context(&mut self, job: JobId, sealed: SealedContext) -> Result<(), StateError> {
+        self.require_job(job)?;
+        self.contexts.insert(job, sealed);
         Ok(())
     }
 

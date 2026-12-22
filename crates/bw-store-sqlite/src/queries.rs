@@ -20,18 +20,7 @@ pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite:
 
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
     match write {
-        StateWrite::PutQueue(queue) => transaction.execute(
-            "INSERT INTO queues (id, name, max_active, policy, position) VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT (id) DO UPDATE SET name = excluded.name, max_active = excluded.max_active,
-             policy = excluded.policy, position = excluded.position",
-            params![
-                queue.id.to_string(),
-                queue.name,
-                queue.max_active,
-                encode_queue_policy(&queue),
-                queue.position
-            ],
-        ),
+        StateWrite::PutQueue(queue) => put_queue(transaction, &queue),
         StateWrite::DeleteQueue(id) => transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()]),
         StateWrite::PutJob(job) => jobs::put(transaction, &job),
         StateWrite::PutChecksums { job, checksums } => {
@@ -60,6 +49,21 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         ),
     }
     .map(|_| ())
+}
+
+fn put_queue(transaction: &Transaction<'_>, queue: &QueueRecord) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO queues (id, name, max_active, policy, position) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, max_active = excluded.max_active,
+         policy = excluded.policy, position = excluded.position",
+        params![
+            queue.id.to_string(),
+            queue.name,
+            queue.max_active,
+            encode_queue_policy(queue),
+            queue.position
+        ],
+    )
 }
 
 fn put_request_context(
