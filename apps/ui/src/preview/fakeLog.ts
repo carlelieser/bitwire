@@ -1,6 +1,8 @@
 // The fake engine's job logs: what `job.get` returns with `include: ["log"]`.
 
 import type { JobLogView, JobView, LogEntryView, LogLevel, PausedReason } from "../engine/rpc.gen";
+import { SLOW_LOG_MS, type SampleJobs } from "./jobs";
+import { refused } from "./refusals";
 
 type ConnectionFailed = Extract<LogEntryView, { kind: "connection_failed" }>;
 
@@ -62,15 +64,34 @@ function merged(newest: ConnectionFailed, event: LogEvent & { kind: "connection_
 export class FakeLogs {
   private readonly logs = new Map<string, LogSeed>();
   private readonly growing: readonly string[];
+  private readonly unreadable: Set<string>;
+  private readonly slow: Set<string>;
   private readonly jobs: (id: string) => JobView | undefined;
   private growth = 0;
 
-  constructor(seeds: Record<string, LogSeed>, growing: readonly string[], jobs: (id: string) => JobView | undefined) {
-    this.growing = growing;
+  constructor(sample: Pick<SampleJobs, "logs" | "growing" | "unreadable" | "slow">, jobs: (id: string) => JobView | undefined) {
+    this.growing = sample.growing ?? [];
+    this.unreadable = new Set(sample.unreadable);
+    this.slow = new Set(sample.slow);
     this.jobs = jobs;
-    for (const [id, seed] of Object.entries(seeds)) {
+    for (const [id, seed] of Object.entries(sample.logs ?? {})) {
       this.logs.set(id, { ...seed, entries: [...seed.entries] });
     }
+  }
+
+  /** Answers when the log can be read: refuses while it is unreadable, and the first time takes SLOW_LOG_MS when slow. */
+  async ready(id: string): Promise<void> {
+    if (this.unreadable.has(id)) {
+      throw refused({ kind: "internal" }, "The log store could not be read");
+    }
+    if (this.slow.delete(id)) {
+      await new Promise((resolve) => setTimeout(resolve, SLOW_LOG_MS));
+    }
+  }
+
+  /** The unreadable logs answer from now on. */
+  repair(): void {
+    this.unreadable.clear();
   }
 
   /** The log, or only the entries after `after`. */

@@ -21,7 +21,14 @@ export interface SampleJobs {
   logs?: Record<string, LogSeed>;
   /** Jobs whose logs gain an entry every second. */
   growing?: string[];
+  /** Jobs whose log cannot be read until `engine.repairLogs()`. */
+  unreadable?: string[];
+  /** Jobs whose first log read answers after `SLOW_LOG_MS`. */
+  slow?: string[];
 }
+
+/** How long a slow log takes to answer its first read. */
+export const SLOW_LOG_MS = 4_000;
 
 /** One name per state; a state added to the schema fails the check until it has one. */
 const NAME_OF_STATE: Record<JobState, string> = {

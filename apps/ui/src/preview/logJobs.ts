@@ -5,6 +5,9 @@ import { entryOf, type LogEvent, type LogSeed } from "./fakeLog";
 import { build, type SampleJobs, type Seed } from "./jobs";
 
 const GB = 1_000_000_000;
+
+/** A kind a newer engine may send; the tab shows it as an unknown event. */
+const UNKNOWN_KIND = { kind: "from_the_future", message: "raw engine text" } as unknown as LogEvent;
 const DAY = 86_400;
 
 export const GROWING_NAME = "log-gaining-entries.iso";
@@ -15,6 +18,8 @@ const seeds: Seed[] = [
   { name: "log-evicted.iso", state: "paused", pausedReason: "user", totalBytes: GB, completedBytes: GB / 2 },
   { name: "log-empty.iso", state: "queued" },
   { name: "log-all-removed.iso", state: "paused", pausedReason: "user", totalBytes: GB, completedBytes: GB / 2 },
+  { name: "log-unreadable.iso", state: "paused", pausedReason: "user", totalBytes: GB, completedBytes: GB / 2 },
+  { name: "log-slow.iso", state: "paused", pausedReason: "user", totalBytes: GB, completedBytes: GB / 2 },
   { name: GROWING_NAME, state: "active", totalBytes: 100 * GB, completedBytes: GB, hasRanges: true },
 ];
 
@@ -53,6 +58,7 @@ function everyKind(start: number): LogEvent[] {
     { kind: "completed" },
     { kind: "retried" },
     { kind: "link_updated" },
+    UNKNOWN_KIND,
     { kind: "failed", error: "network", message: "cdn1.example.com closed the connection" },
     { kind: "retried" },
     { kind: "failed", error: "tls" },
@@ -90,5 +96,5 @@ export function logJobs(now: number): SampleJobs {
     [id("log-all-removed.iso")]: { entries: [], hasEarlier: true },
     [id(GROWING_NAME)]: seedOf(everyKind(now - 300).slice(0, 4), 1, now - 300, 30),
   };
-  return { jobs, retrying: [], held: [], logs, growing: [id(GROWING_NAME)] };
+  return { jobs, retrying: [], held: [], logs, growing: [id(GROWING_NAME)], unreadable: [id("log-unreadable.iso")], slow: [id("log-slow.iso")] };
 }

@@ -33,7 +33,7 @@ export class FakeEngine implements EngineMethods {
     const sample = scenario.jobs(now);
     const queueList = scenario.queues();
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");
-    this.logs = new FakeLogs(sample.logs ?? {}, sample.growing ?? [], (id) => this.jobs.all().find((entry) => entry.id === id));
+    this.logs = new FakeLogs(sample, (id) => this.jobs.all().find((entry) => entry.id === id));
     this.queues = new FakeQueues(queueList, this.bus, this.jobs);
     this.settings = new FakeSettings(scenario.settings(), this.bus);
     this.simulation = new Simulation(this.jobs, this.bus, sample);
@@ -60,8 +60,17 @@ export class FakeEngine implements EngineMethods {
 
   jobGet: EngineApi["jobGet"] = async (params) => {
     const job = this.jobs.get(params);
-    return params.include?.includes("log") ? { ...job, log: this.logs.get(job, params.logAfter) } : job;
+    if (!params.include?.includes("log")) {
+      return job;
+    }
+    await this.logs.ready(job.id);
+    return { ...job, log: this.logs.get(job, params.logAfter) };
   };
+
+  /** For the preview's console: logs that could not be read answer from now on. */
+  repairLogs(): void {
+    this.logs.repair();
+  }
   jobList: EngineApi["jobList"] = async (params = {}) => this.jobs.list(params);
   jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params.input);
   jobAdd: EngineApi["jobAdd"] = async (params) => this.jobs.add(params);
