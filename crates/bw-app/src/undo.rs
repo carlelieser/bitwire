@@ -149,7 +149,7 @@ impl Engine {
         let queues: HashSet<QueueId> = jobs.state.queues().await?.iter().map(|queue| queue.id).collect();
         let held = jobs.hold().await;
         let settings = shared.settings.get();
-        let returned: Vec<JobRecord> = removed
+        let mut returned: Vec<JobRecord> = removed
             .iter()
             .map(|one| {
                 let mut job = returning(&one.job, &queues, self.default_queue);
@@ -157,6 +157,9 @@ impl Engine {
                 job
             })
             .collect();
+        // A finished job comes back as if it had just completed, so the
+        // retention pass does not take it straight out again.
+        jobs.place_as_completed(&mut returned).await?;
         let writes = removed
             .iter()
             .zip(&returned)

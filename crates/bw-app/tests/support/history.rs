@@ -44,6 +44,8 @@ pub struct Begin {
     /// What `history.seen` holds as the engine starts; `None` leaves the
     /// store as it is.
     pub seen: Option<String>,
+    /// What the engine stores through, over the setup's state; the state itself when `None`.
+    pub port: Option<Arc<dyn StatePort>>,
 }
 
 impl Begin {
@@ -55,6 +57,7 @@ impl Begin {
             batch: 100,
             skew: 0,
             seen: Some(START.to_string()),
+            port: None,
         }
     }
 }
@@ -95,7 +98,8 @@ impl History {
             },
             ..begin.setup
         };
-        let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+        let port = begin.port.unwrap_or_else(|| setup.state.clone());
+        let fixture = Fixture::start_over(setup, GatedProtocol::open(), port).await;
         // Subscribed before the first pass, which runs once the test yields.
         let log = Mutex::new(fixture.engine.warnings());
         let history = Self {

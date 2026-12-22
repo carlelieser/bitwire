@@ -36,8 +36,12 @@ impl Engine {
             Stop::Remove
         };
         self.core.halt(id, stop).await;
-        // Read once stopped: a job that just finished has a file, not a part.
-        let job = self.job(id).await?;
+        let jobs = &self.core.shared.jobs;
+        // Read once stopped, as a job that just finished has a file, not a
+        // part; and under the jobs lock through the delete, so the
+        // retention pass cannot remove it in between.
+        let held = jobs.hold().await;
+        let job = jobs.get(id).await?;
         let is_part_kept = data == Data::Keep;
         let removed = if job.state == State::Complete || is_part_kept {
             Some(self.removed(job, data).await?)
@@ -47,8 +51,8 @@ impl Engine {
             self.discard_part(&job).await?;
             None
         };
-        let jobs = &self.core.shared.jobs;
-        jobs.commit(vec![StateWrite::DeleteJob(id)]).await?;
+        held.commit(vec![StateWrite::DeleteJob(id)]).await?;
+        drop(held);
         self.announce_removal(id);
         Ok(removed)
     }

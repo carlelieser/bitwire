@@ -21,12 +21,24 @@ impl Jobs {
     ) -> Result<Timestamp, AppError> {
         let at = self.clock.wall();
         stamp(job, previous, at);
-        if job.state == State::Complete && previous != State::Complete {
-            let last = self.state.last_completion().await?;
-            job.completion = Some(last.map_or(1, |last| last + 1));
-            job.ages_from = self.ageing_start();
+        if previous != State::Complete {
+            self.place_as_completed(std::slice::from_mut(job)).await?;
         }
         Ok(at)
+    }
+
+    /// Gives each `Complete` job of `jobs`, in order, the place after every
+    /// job that completed before, and starts its age now, as when it has
+    /// just completed. The caller holds the jobs lock.
+    pub(crate) async fn place_as_completed(&self, jobs: &mut [JobRecord]) -> Result<(), AppError> {
+        let mut next = self.state.last_completion().await?.map_or(1, |last| last + 1);
+        let ages_from = self.ageing_start();
+        for job in jobs.iter_mut().filter(|job| job.state == State::Complete) {
+            job.completion = Some(next);
+            job.ages_from = ages_from;
+            next += 1;
+        }
+        Ok(())
     }
 
     /// When a job that completes now starts to age; `None` until the

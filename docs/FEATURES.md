@@ -671,6 +671,12 @@ User-editable.
   never touched. Such a removal cannot be undone. Jobs go 100 at a time with
   a second between batches, so a long history does not hold the engine; a
   change of the setting ends the pass under way and starts another.
+  A person's removal and the pass never both remove a job: whichever
+  reaches it first removes it, and the other finds it gone, so a person's
+  removal of a job the pass removed fails as an unknown job and offers no
+  Undo. Undo of a person's removal brings a complete job back as if it had
+  just completed: last in the completion order, and ageing from the trusted
+  time as it returns, so the next pass does not take it straight out again.
 - The history ages by the time the engine trusts, never by the wall clock
   alone. While the engine runs, the trusted time moves with the time that
   passes on a clock that keeps counting while the machine sleeps
@@ -2469,7 +2475,8 @@ After confirming:
 - It brings back every job the toast counts, with its id, state, queue, and
   place in the queue. A job that was running queues again; one whose queue
   was deleted meanwhile joins the Default queue. Until the removal is final,
-  no new or renamed download takes a removed job's file name.
+  no new or renamed download takes a removed job's file name. A finished
+  job comes back as just completed for the history's retention (F-3.4).
 - The rows come back unselected, and the selection stays as it is: the
   person may have selected other rows since.
 - Files moved to the Trash go back to the names they had, on every
