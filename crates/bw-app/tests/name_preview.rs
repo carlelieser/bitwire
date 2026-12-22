@@ -79,66 +79,73 @@ impl Clash {
     }
 }
 
-fn clashes() -> Vec<Clash> {
-    let file_has_it = |name: &str| {
-        [
-            numbered(&format!("{} (1).pdf", name)),
-            replace(&format!("{name}.pdf")),
-            NamePreview::LeftOut,
-            will_fail(ConflictPolicy::Fail),
-        ]
-    };
-    vec![
-        Clash::new(
-            "no clash",
-            &["free.pdf"],
-            [
-                save("free.pdf"),
-                save("free.pdf"),
-                save("free.pdf"),
-                save("free.pdf"),
-            ],
-        ),
-        Clash {
-            files: &["report.pdf"],
-            ..Clash::new("a file on disk", &["report.pdf"], file_has_it("report"))
-        },
-        Clash {
-            holder: Some("taken.bin"),
-            ..Clash::new(
-                "another job's name",
-                &["taken.bin"],
-                std::array::from_fn(|_| numbered("taken (1).bin")),
-            )
-        },
-        Clash {
-            folding: CASE_BLIND,
-            files: &["Report.pdf"],
-            ..Clash::new(
-                "a name equal but for case",
-                &["report.pdf"],
-                file_has_it("report"),
-            )
-        },
-        Clash {
-            folders: &["docs"],
-            ..Clash::new(
-                "a folder",
-                &["docs"],
-                [
-                    numbered("docs (1)"),
-                    NamePreview::FolderInTheWay,
-                    NamePreview::LeftOut,
-                    will_fail(ConflictPolicy::Fail),
-                ],
-            )
-        },
-        Clash::new(
-            "a second row of the add",
-            &["twin.bin", "twin.bin"],
-            std::array::from_fn(|_| numbered("twin (1).bin")),
-        ),
+/// What a file at the name does to a row of it, under each policy.
+fn file_has_it(stem: &str) -> [NamePreview; 4] {
+    [
+        numbered(&format!("{stem} (1).pdf")),
+        replace(&format!("{stem}.pdf")),
+        NamePreview::LeftOut,
+        will_fail(ConflictPolicy::Fail),
     ]
+}
+
+fn clashes() -> Vec<Clash> {
+    let mut all = file_clashes();
+    all.extend(job_and_folder_clashes());
+    all
+}
+
+fn file_clashes() -> Vec<Clash> {
+    let free = Clash::new(
+        "no clash",
+        &["free.pdf"],
+        std::array::from_fn(|_| save("free.pdf")),
+    );
+    let on_disk = Clash {
+        files: &["report.pdf"],
+        ..Clash::new("a file on disk", &["report.pdf"], file_has_it("report"))
+    };
+    let case_blind = Clash {
+        folding: CASE_BLIND,
+        files: &["Report.pdf"],
+        ..Clash::new(
+            "a name equal but for case",
+            &["report.pdf"],
+            file_has_it("report"),
+        )
+    };
+    vec![free, on_disk, case_blind]
+}
+
+fn job_and_folder_clashes() -> Vec<Clash> {
+    let numbered_around = |name: &str| std::array::from_fn(|_| numbered(name));
+    let held = Clash {
+        holder: Some("taken.bin"),
+        ..Clash::new(
+            "another job's name",
+            &["taken.bin"],
+            numbered_around("taken (1).bin"),
+        )
+    };
+    let folder = Clash {
+        folders: &["docs"],
+        ..Clash::new(
+            "a folder",
+            &["docs"],
+            [
+                numbered("docs (1)"),
+                NamePreview::FolderInTheWay,
+                NamePreview::LeftOut,
+                will_fail(ConflictPolicy::Fail),
+            ],
+        )
+    };
+    let twin = Clash::new(
+        "a second row of the add",
+        &["twin.bin", "twin.bin"],
+        numbered_around("twin (1).bin"),
+    );
+    vec![held, folder, twin]
 }
 
 fn named(name: &str) -> NewJob {
@@ -285,7 +292,7 @@ async fn a_row_without_a_typed_name_is_judged_by_the_probed_one_as_the_job_is_af
         };
 
         let observed = done_to(&fixture, &added, (0, "file.bin"), clash.files).await;
-        assert_eq!(preview, [expected.clone()], "under {policy:?}");
+        assert_eq!(preview, std::slice::from_ref(&expected), "under {policy:?}");
         assert_eq!(observed, expected, "under {policy:?}");
     }
 }
