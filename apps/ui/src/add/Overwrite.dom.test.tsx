@@ -79,6 +79,20 @@ describe("Overwrite in the add dialog", () => {
   });
 });
 
+describe("what Overwrite says to a screen reader", () => {
+  it("arrives in a status region that was on the page before the box was ticked", async () => {
+    const { user } = await open();
+    await user.type(name(), "report.pdf");
+    const region = overwrite().closest(".bw-field")?.querySelector('[role="status"]');
+
+    expect(region?.textContent).toBe("");
+    await user.click(overwrite());
+
+    expect(region?.textContent).toContain("If report.pdf exists in the folder it is saved to, it goes to the Trash when the download is complete.");
+    expect(overwrite().getAttribute("aria-describedby")).toBe("add-overwrite-message");
+  });
+});
+
 describe("a name a file has, under the Skip policy", () => {
   it("leaves the row out and says so, naming the file, without adding a job", async () => {
     const { user, added } = await open();

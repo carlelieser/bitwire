@@ -66,7 +66,10 @@ function EntryOverwrite(props: EntryNameProps) {
           onChange={(isOn) => props.form.setOverwrite(props.entry.input, isOn)}
         />
       </div>
-      <Show when={message()}>{(text) => <FieldMessage id={OVERWRITE_MESSAGE} severity="info" text={text()} />}</Show>
+      {/* Always on the page, so a screen reader hears the words that arrive when the box is ticked. */}
+      <div role="status" class="add-overwrite-status">
+        <Show when={message()}>{(text) => <FieldMessage id={OVERWRITE_MESSAGE} severity="info" text={text()} />}</Show>
+      </div>
     </>
   );
 }

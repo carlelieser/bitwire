@@ -2804,7 +2804,9 @@ name is typed, because it replaces the file of that name and a server's
 suggestion could change it; clearing the name unchecks it. It replaces the
 file of that name in one folder, so changing what decides the folder unchecks
 it too: the row's Category, or the dialog's Folder or Queue. A checked row is
-sent with its own `conflict: overwrite` and its `name`.
+sent with its own `conflict: overwrite` and its `name`. The words under the box sit in a
+status region that is always on the page, so a screen reader announces them
+when the box is ticked.
 
 **Remembered across opens:** last queue and the Advanced disclosure state.
 Opened from **Add download** in an empty queue view, the dialog starts on
