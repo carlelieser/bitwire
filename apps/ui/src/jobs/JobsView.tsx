@@ -47,6 +47,19 @@ export interface JobsViewProps {
   listInput: ListInput;
 }
 
+/** The job actions and their questions, over the rows the list's window read, the table's for one it let go. */
+function createJobActions(props: JobsViewProps, data: ReturnType<typeof createJobsData>, search: ReturnType<typeof createJobList>) {
+  const { api, table } = data;
+  const listed = { row: (id: string) => search.window.row(id) ?? table.row(id), isOutside: (id: string) => search.window.rows.isOutside(id) };
+  const dialogs = createDialogs(api, table, { revision: data.refresh.revision, jobs: listed });
+  const onAction = onlyShown(search.window, whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers)));
+  const reorder: RowMoves = {
+    isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: search.sort(), isDimmed: props.isDimmed(), isSearching: search.isActive() })),
+    move: (params) => void sendMove(api, params),
+  };
+  return { listed, dialogs, onAction, reorder };
+}
+
 export function JobsView(props: JobsViewProps) {
   const data = createJobsData(props.transport, props.sidebar);
   const { api, table } = data;
@@ -67,13 +80,7 @@ export function JobsView(props: JobsViewProps) {
   onCleanup(props.shell.onShowJob(reveal.showId));
   onCleanup(props.shell.onShowJobs(reveal.showIds));
   createDesktopAlerts({ shell: props.shell, add: (text) => void route(text) });
-  const listed = { row: (id: string) => search.window.row(id) ?? table.row(id), isOutside: (id: string) => search.window.rows.isOutside(id) };
-  const dialogs = createDialogs(api, table, { revision: data.refresh.revision, jobs: listed });
-  const onAction = onlyShown(search.window, whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers)));
-  const reorder: RowMoves = {
-    isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: search.sort(), isDimmed: props.isDimmed(), isSearching: search.isActive() })),
-    move: (params) => void sendMove(api, params),
-  };
+  const { listed, dialogs, onAction, reorder } = createJobActions(props, data, search);
   const chosen = createSelected(listed.row, data.refresh, props.listInput);
   const focus = createSearchFocus(search, chosen);
   const searchDownloads = (text: string) => (search.change(text), focus.focusField());

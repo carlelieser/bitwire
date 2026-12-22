@@ -7,7 +7,7 @@ import { type Accessor, createComputed, createEffect, createMemo, createSignal, 
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { View } from "../sidebar/views";
 import type { JobsData } from "./data";
-import { filterResolver, filtersForView, type JobFilters, NO_FILTERS } from "./filters";
+import { filterResolver, filtersForView, type JobFilters, NO_FILTERS, type ResolvedFilters } from "./filters";
 import { sizeBase } from "./format";
 import { ListEvents } from "./listEvents";
 import { listQuery, type ListQuery } from "./listQuery";
@@ -69,64 +69,78 @@ function createWindow(data: JobsData, environment: ListEnvironment, onAnchor: (i
   return window;
 }
 
-export function createJobList(data: JobsData, environment: ListEnvironment) {
+/** Reads the window's query again as the view, filters, search, or sort change; the first opens at the job the last list was on. */
+function followQuery(window: ListWindow, environment: ListEnvironment, read: { resolved: Accessor<ResolvedFilters>; query: Accessor<string> }) {
   const { input } = environment;
-  const scheduler = environment.scheduler ?? BROWSER_SCHEDULER;
-  const resolve = filterResolver(sizeBase(navigator.platform));
-  /** Read again at each refresh, so a change of time zone moves the days a date filter means. */
-  const resolved = createMemo(() => (data.refresh.revision(), resolve(input.filters())));
-  const query = createQueryText(input.text, scheduler);
-  const [anchorIndex, setAnchorIndex] = createSignal<number | null>(null);
-  const [isWaiting, setWaiting] = createSignal(false);
-  const window = createWindow(data, environment, setAnchorIndex);
-  createComputed(on(environment.view, (view) => input.setFilters(filtersForView(input.filters(), view))));
-  dropGone(data, input);
   let current: ListQuery | null = null;
   createComputed(() => {
     const isFirst = current === null;
-    current = listQuery(current, { view: environment.view(), filters: resolved().params, query: query(), sort: input.sort() });
+    current = listQuery(current, { view: environment.view(), filters: read.resolved().params, query: read.query(), sort: input.sort() });
     const anchor = isFirst ? input.anchor.id : null;
     return anchor === null ? window.setQuery(current) : window.openAt(current, anchor);
   });
+}
+
+/** Where the list's reads stand, for the title, the field, the grid, and the banners. */
+function createReadState(data: JobsData, window: ListWindow, read: { environment: ListEnvironment; resolved: Accessor<ResolvedFilters>; query: Accessor<string> }) {
+  const { environment, query } = read;
+  const revision = data.refresh.revision;
+  const [isWaiting, setWaiting] = createSignal(false);
+  const isFiltered = createMemo(() => read.resolved().count > 0);
+  const isActive = createMemo(() => query() !== "" || isFiltered());
+  const total = () => (revision(), window.total);
+  const viewTotal = createViewTotal(data.api, { view: environment.view, isActive, matches: total, isDimmed: environment.isDimmed });
+  const isPending = () => queryOf(environment.input.text()) !== query() || (revision(), window.total === undefined);
+  const phase = createMemo(() => (revision(), listPhase(window, { query: query(), isFiltered: isFiltered(), isPending: isPending() })));
+  return {
+    total,
+    /** The query whose answer is read, its first page in; `null` while one is read. */
+    answered: () => (revision(), window.phase === "ready" && window.total !== undefined ? JSON.stringify(window.params) : null),
+    /** How many jobs the view holds while a search or filters narrow it, from the engine as the matches are. */
+    viewTotal,
+    isFiltered,
+    isActive,
+    phase,
+    /** A search's first page, or a key's ids, are still to come: the field's icon pulses and the grid is busy. */
+    isReading: () => phase() === "pending" || isWaiting(),
+    setWaiting,
+    problem: () => (revision(), listProblem(window, environment.input.sort())),
+  };
+}
+
+export function createJobList(data: JobsData, environment: ListEnvironment) {
+  const { input } = environment;
+  const resolve = filterResolver(sizeBase(navigator.platform));
+  /** Read again at each refresh, so a change of time zone moves the days a date filter means. */
+  const resolved = createMemo(() => (data.refresh.revision(), resolve(input.filters())));
+  const query = createQueryText(input.text, environment.scheduler ?? BROWSER_SCHEDULER);
+  const [anchorIndex, setAnchorIndex] = createSignal<number | null>(null);
+  const window = createWindow(data, environment, setAnchorIndex);
+  createComputed(on(environment.view, (view) => input.setFilters(filtersForView(input.filters(), view))));
+  dropGone(data, input);
+  followQuery(window, environment, { resolved, query });
   /** The rows in view; the job at the top is kept, so a list built again opens there. */
   const show = (first: number, last: number) => {
     window.show(first, last);
     input.anchor.id = first === 0 ? null : (window.ids()[first] ?? input.anchor.id);
   };
   const revision = data.refresh.revision;
-  const isFiltered = createMemo(() => resolved().count > 0);
-  const isActive = createMemo(() => query() !== "" || isFiltered());
-  const total = () => (revision(), window.total);
-  const viewTotal = createViewTotal(data.api, { view: environment.view, isActive, matches: total, isDimmed: environment.isDimmed });
-  const isPending = () => queryOf(input.text()) !== query() || (revision(), window.total === undefined);
-  const phase = createMemo(() => (revision(), listPhase(window, { query: query(), isFiltered: isFiltered(), isPending: isPending() })));
   return {
+    ...createReadState(data, window, { environment, resolved, query }),
     window,
     show,
     /** Nothing while the field's text is not yet the query read: the rows shown would not be its answer. */
     ids: createMemo(() => (revision(), queryOf(input.text()) === query() ? window.ids() : []), undefined, { equals: false }) as Accessor<readonly string[]>,
-    total,
-    /** The query whose answer is read, its first page in; `null` while one is read. */
-    answered: () => (revision(), window.phase === "ready" && window.total !== undefined ? JSON.stringify(window.params) : null),
-    /** How many jobs the view holds while a search or filters narrow it, from the engine as the matches are. */
-    viewTotal,
     text: input.text,
     change: input.setText,
     clear: () => input.setText(""),
     query,
-    isFiltered,
-    isActive,
     filters: input.filters,
     setFilters: input.setFilters,
     resolved,
     clearFilters: () => input.setFilters(NO_FILTERS),
     sort: input.sort,
     setSort: input.setSort,
-    phase,
-    /** A search's first page, or a key's ids, are still to come: the field's icon pulses and the grid is busy. */
-    isReading: () => phase() === "pending" || isWaiting(),
-    setWaiting,
-    problem: () => (revision(), listProblem(window, input.sort())),
     anchorIndex,
     clearAnchor: () => setAnchorIndex(null),
   };

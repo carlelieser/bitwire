@@ -99,23 +99,29 @@ export function ListAndDetails(props: ListAndDetailsProps) {
   );
 }
 
+/** What the grid draws from: the window's order, rows, and marks. */
+function windowRows(list: JobListView): ListRows {
+  const window = list.window;
+  return {
+    ids: list.ids,
+    total: list.total,
+    sort: list.sort,
+    show: list.show,
+    reach: (index) => window.reach(index),
+    row: (id) => window.row(id),
+    knows: (id) => window.rows.knows(id),
+    isOutside: (id) => window.rows.isOutside(id),
+    anchorIndex: list.anchorIndex,
+    clearAnchor: list.clearAnchor,
+  };
+}
+
 function ListColumn(props: { list: ListAndDetailsProps; state: ListState; columns: ColumnState }) {
   const { list, state } = props;
   const now = createClock();
   const sort = (next: Sort | null) => list.list.setSort(next);
   const window = list.list.window;
-  const rows: ListRows = {
-    ids: list.list.ids,
-    total: list.list.total,
-    sort: list.list.sort,
-    show: list.list.show,
-    reach: (index) => window.reach(index),
-    row: (id) => window.row(id),
-    knows: (id) => window.rows.knows(id),
-    isOutside: (id) => window.rows.isOutside(id),
-    anchorIndex: list.list.anchorIndex,
-    clearAnchor: list.list.clearAnchor,
-  };
+  const rows = windowRows(list.list);
   return (
     <div class="jobs-column">
       {list.children}
