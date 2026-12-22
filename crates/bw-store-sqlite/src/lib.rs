@@ -46,7 +46,8 @@ impl SqliteStore {
                 "PRAGMA journal_mode = WAL;
                  PRAGMA synchronous = NORMAL;
                  PRAGMA foreign_keys = ON;
-                 PRAGMA busy_timeout = 5000;",
+                 PRAGMA busy_timeout = 5000;
+                 PRAGMA secure_delete = ON;",
             )
             .map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;

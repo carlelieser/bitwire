@@ -675,6 +675,10 @@ implementations where available.
 - One database per engine: `<data_dir>/bitwire.db`, WAL mode,
   `synchronous=NORMAL`, checkpoint on idle. After power loss the database may
   roll back to its last WAL sync; this only under-reports progress.
+  `secure_delete=ON` overwrites what a delete frees, so a removed job's
+  sealed request context leaves the database file at once and the WAL at
+  its next checkpoint; backups written before the delete still hold it,
+  sealed. The cost is within noise on the checkpoint benchmark.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
