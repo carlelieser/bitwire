@@ -9,7 +9,7 @@ mod support;
 use bw_core::job::JobErrorKind;
 use bw_core::ports::ProtocolPort;
 use bw_core::ports::{AuthChallenge, AuthScheme, FailureDetail, Retry};
-use bw_core::request::{RequestContext, RequestOptions};
+use bw_core::request::{RequestContext, RequestOptions, Secret};
 use bw_testkit::server::{Fault, Scheme, SignIn};
 
 use support::{BODY, PATH, bearer, password, plain};
@@ -210,4 +210,45 @@ fn param(answer: &str, name: &str) -> String {
     let start = answer.find(&format!("{name}=")).expect("the parameter") + name.len() + 1;
     let value = answer[start..].split(',').next().expect("a value");
     value.trim_matches('"').to_owned()
+}
+
+#[tokio::test]
+async fn a_sign_in_replaces_an_authorization_header_the_job_sets() {
+    let signed = plain().await;
+    signed
+        .server
+        .protect(PATH, SignIn::new(&[Scheme::Basic], "ann", "right"));
+    let mut context = password("ann", "right");
+    context.headers = vec![("Authorization".to_owned(), Secret::new("Custom abc"))];
+
+    signed.probe(&context).await;
+
+    let requests = signed.server.requests();
+    let sent: Vec<Vec<&str>> = requests
+        .iter()
+        .map(|request| {
+            let headers = request.headers.iter();
+            let named = headers.filter(|(name, _)| name == "authorization");
+            named.map(|(_, value)| value.as_str()).collect()
+        })
+        .collect();
+    assert_eq!(sent[0], ["Custom abc"], "the job's own header goes first");
+    assert_eq!(sent[1].len(), 1, "one Authorization: {:?}", sent[1]);
+    assert!(sent[1][0].starts_with("Basic "), "{:?}", sent[1]);
+}
+
+#[tokio::test]
+async fn a_realm_is_shown_without_control_characters_and_cut_to_length() {
+    let signed = plain().await;
+    let sign_in = SignIn {
+        realm: format!("Files\tof ann{}", "x".repeat(200)),
+        ..SignIn::new(&[Scheme::Basic], "ann", "right")
+    };
+    signed.server.protect(PATH, sign_in);
+
+    let failure = signed.probe_failure(&RequestContext::default()).await;
+
+    let realm = failure.challenge.expect("the challenge").realm.expect("a realm");
+    assert_eq!(realm.chars().count(), AuthChallenge::MAX_REALM_CHARS);
+    assert!(realm.starts_with("Filesof annxxx"), "{realm}");
 }
