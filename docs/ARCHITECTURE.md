@@ -73,13 +73,14 @@ The engine runs as a per-user background process and holds an exclusive lock
 ├──────────────────────────────────────────────────────────────┤
 │ Domain core          bw-core       Entities, state machines, │
 │                                    scheduler, segmentation,  │
-│                                    port traits (no I/O)      │
+│                                    rate buckets, port traits │
+│                                    (no I/O)                  │
 ├──────────────────────────────────────────────────────────────┤
 │ Adapters             bw-adapter-*  HTTP, FTP, BT, storage,   │
 │                      bw-store-*    state, OS, plugins        │
 ├──────────────────────────────────────────────────────────────┤
 │ Runtime              bw-runtime    Tokio, I/O executor,      │
-│                                    rate limiter, clocks      │
+│                                    clocks                    │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -98,7 +99,7 @@ bitwire/
 ├── crates/
 │   ├── bw-core/              domain types, ports, state machines (no tokio, no I/O)
 │   ├── bw-app/               use cases: AddJob, Pause, Reorder, Verify, ...
-│   ├── bw-runtime/           async runtime glue, rate limiter, disk writer
+│   ├── bw-runtime/           async runtime glue, clocks, disk writer
 │   ├── bw-engine/            composition root: wires adapters into bw-app + bw-rpc
 │   ├── bw-store-sqlite/      StatePort adapter (SQLite, WAL)
 │   ├── bw-rpc/               JSON-RPC server, method registry, schema export
@@ -545,12 +546,55 @@ Global bucket ─┬─ Queue "default" bucket ─┬─ Job bucket ─┬─ co
                └─ Queue "night" bucket    └─ Job bucket
 ```
 
-Tokens are requested at chunk granularity (16–64 KiB) to keep bursts small.
-Unlimited levels short-circuit. Limits update live through a `watch` channel.
+The buckets (`bw-core`) keep byte positions: a reservation is the position
+its last byte reaches and passes once the bucket has earned that far. The
+limiter (`bw-app`) paces what each connection reads, after the adapter
+hands a chunk over and before it is written, so the job's speed and ETA
+measure what passed and `connections.read_timeout` never counts time spent
+waiting for it. Probes and sidecar files are not paced; they read no body
+or a few bytes.
 
-- **Plugin protocol adapters** are paced where the host pulls: the host
-  acquires tokens before each `transfer.read`
-  ([PLUGINS.md §5](PLUGINS.md#5-host-integration)).
+- **Pieces.** A chunk passes a piece at a time: a quarter second of the
+  tightest rate above the job, but no more than 64 KiB or a millisecond of
+  that rate, whichever is larger, since a wait lasts whole milliseconds.
+  An idle bucket keeps credit for one piece or 20 ms
+  of its rate, whichever is larger, so a wait that ends late loses nothing
+  and the full range up to 100 GB/s holds.
+- **Fairness.** A job's connections take turns, one piece each, and a
+  connection passes the piece it paid for over as many chunks as it takes,
+  so they share the job's rate by bytes whatever their chunk sizes; what a
+  stream that ended had paid for and not passed goes to the others. Each
+  bucket is paid in blocks of its own piece size, the same for every job
+  under it, so jobs share it by bytes whatever their connection count; the
+  next block is reserved ahead, so waiting at one level overlaps the pace
+  of another and a job limited by its queue still gets its queue's rate.
+- **Changes.** A rate change applies at once: the bucket keeps what it
+  earned and drops every reservation beyond that, the jobs under it forfeit
+  what they paid and reserved in it at the old rate (credit in other
+  buckets stays), every waiting piece looks again, and a piece is sized at
+  the rate in effect after each wait. A
+  job moved to another queue waits on that queue's bucket from its next
+  piece. What a job paid or reserved and will not pass goes back to the
+  bucket when its attempt ends, a read waiting for it is dropped with it,
+  or the job leaves the bucket's queue, so the next reservation gets it.
+- **Connections.** Under a limit a job runs no more connections than its
+  share keeps receiving: its share is each limited bucket's rate split
+  evenly among the jobs under it, the smallest of these, and each
+  connection receives a piece at least every half of
+  `connections.stall_after`, so none shows as stalled; at least one runs.
+  While a piece of the job waits for the limiter its speeds are the
+  limit's, so no connection is replaced as slow, the endgame races none,
+  and the adaptive count holds; once no piece waits the count probes
+  upward again ([§7.2](#72-segmentation)).
+- **No limit.** Unlimited levels short-circuit; with no limit anywhere a
+  chunk passes without taking a lock.
+- **Learning.** An attempt that waited for the limiter does not store its
+  connection count in the host's profile ([§7.2](#72-segmentation)): it
+  says nothing about the host.
+
+- **Plugin protocol adapters** are paced by the same wrapper as the
+  built-in ones: the limiter wraps the protocol port an attempt uses,
+  whichever adapter is behind it, so `bw-plugin-host` takes no part.
 - **Swarm sessions** receive a rate, not tokens ([§6.3](#63-swarmport)).
 - **Auto mode** (F-2.12, v1.0) yields to interactive traffic: the engine
   times a TCP handshake to an active download host every 2 s, tracks the
@@ -821,6 +865,17 @@ Conventions:
   which is how bulk actions and "clear completed" work. A filtered command
   passes over jobs it does not apply to. Category and tag filters come with
   those features.
+- `engine.setLimits { download? }` sets `limits.download` in bytes per
+  second, `null` for unlimited, as `settings.patch` would; an absent field
+  leaves its limit as it is. It answers the limits in effect, absent being
+  unlimited; it lets a `control` client change the limit. A value
+  outside 1,000 to 100,000,000,000, or one a variable or flag fixes, is
+  `invalid_input`. A queue's limit is `downloadLimit` in `queue.create`,
+  `queue.update` (`null` removes it), and the queue view; absent is
+  unlimited in what the engine answers. Clients read the
+  engine's limit from `settings.get` and see it change in
+  `engine.limits` and `settings.changed`, and a queue's in
+  `queue.changed`.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum? }` for the options only its own job takes. A
@@ -881,7 +936,7 @@ refusals apart by `code` and `data`, never by the message;
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`) |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
@@ -903,7 +958,11 @@ deltas rather than full snapshots:
 - `job.progress` — batched every 250 ms per subscriber (configurable 100 ms–2 s),
   containing only changed jobs.
 - `job.added`, `job.removed`, `job.state`, `job.updated`, `queue.changed`,
-  `engine.limits`, `settings.changed`, `plugin.changed`.
+  `settings.changed`, `plugin.changed`.
+- `engine.limits` `{ seq, download? }`: the engine's download limit in
+  effect, in bytes per second (absent is unlimited), sent only when it
+  changes: by `engine.setLimits`, `settings.patch` or `settings.reset`, and
+  by auto mode once it exists (v1.0).
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`.
@@ -1095,8 +1154,9 @@ is the empty list.
 | `connections.min_segment`      | `"1MiB"`      | Smallest range worth a connection                    |
 | `connections.read_timeout`     | `"30s"`       | Silence, 5 s to 10 min, after which a request fails and is retried ([§7.2](#72-segmentation)) |
 | `connections.stall_after`      | `"10s"`       | Silence, 1 s to 10 min and shorter than the read timeout, after which a connection shows as stalled |
-| `limits.download`, `limits.upload` | unlimited | Global rate caps                                     |
-| `limits.presets`               | `["1MB", "5MB", "10MB"]` | Speed limit presets for tray and status bar (per second) |
+| `limits.download`              | unlimited     | Global download cap per second, 1KB to 100GB, such as `"5MB"`; `null` or `"unlimited"` is none. Running downloads take a change at once ([§7.4](#74-bandwidth-control)) |
+| `limits.upload`                | unlimited     | Global upload cap, the same way; with torrents       |
+| `limits.presets`               | `["1MB", "5MB", "10MB"]` | Speed limit presets for tray and status bar (per second): at most 8, each 1KB to 100GB, kept slowest first and each once |
 | `limits.auto`                  | `false`       | Delay-based yield ([§7.4](#74-bandwidth-control))    |
 | `retry.max_attempts`           | `10`          | Per source, before it is dropped                     |
 | `retry.base`, `retry.cap`      | `"1s"`, `"5m"`| Backoff bounds (full jitter)                         |

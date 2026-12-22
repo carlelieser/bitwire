@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::job::JobErrorKind;
+use crate::limit_rules::{LimitField, LimitRule};
 use crate::ports::{FailureDetail, StorageErrorKind};
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -103,6 +104,12 @@ pub struct ErrorData {
     /// `storage`: what went wrong on disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<StorageErrorKind>,
+    /// `invalid_input`: the speed limit that was refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<LimitField>,
+    /// `invalid_input`: the rule the refused speed limit broke.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<LimitRule>,
 }
 
 impl ErrorData {
@@ -113,6 +120,8 @@ impl ErrorData {
             error: None,
             taken_name: None,
             storage: None,
+            field: None,
+            rule: None,
         }
     }
 }

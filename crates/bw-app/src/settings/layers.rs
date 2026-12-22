@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use bw_core::api::settings::{SettingLayer, SettingSource, SettingSources};
 use serde_json::{Map, Value};
 
-use super::values::{KEYS, Key, Kind, Reason, check_across, invalid, key};
+use super::parse::Reason;
+use super::values::{KEYS, Key, Kind, check_across, invalid, key, refused_value};
 use crate::{AppError, Settings};
 
 /// `config.toml` as read: its values by dotted key, such as
@@ -101,7 +102,7 @@ impl Resolved {
         }
         for (name, value) in stored {
             let key = key(name).ok_or_else(|| invalid(name, "is not a setting"))?;
-            (key.set)(&mut settings, value).map_err(|reason| invalid(name, &reason))?;
+            (key.set)(&mut settings, value).map_err(|refusal| refused_value(name, refusal))?;
         }
         for entry in &self.above {
             apply(&mut settings, entry)?;
@@ -150,7 +151,8 @@ impl Resolved {
 }
 
 fn apply(settings: &mut Settings, entry: &Entry) -> Result<(), AppError> {
-    (entry.key.set)(settings, &entry.value).map_err(|reason| refused(&entry.origin, entry.key.name, &reason))
+    (entry.key.set)(settings, &entry.value)
+        .map_err(|refusal| refused(&entry.origin, entry.key.name, &refusal.to_string()))
 }
 
 fn refused(origin: &Origin, name: &str, reason: &str) -> AppError {
