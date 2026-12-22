@@ -12,6 +12,7 @@ use bw_core::ports::{JobRecord, StateWrite};
 use bw_core::request::{Referrer, RequestContext, Secret};
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 
+use crate::contexts::Opened;
 use crate::settings::PER_JOB;
 use crate::{AppError, Engine};
 
@@ -91,22 +92,31 @@ pub fn check_connections(count: Option<u16>) -> Result<(), RequestRefusal> {
 impl Engine {
     /// The job's request options; empty when it has none. Reading stored
     /// ones needs the key, so a lost or locked keychain refuses this.
+    /// A row whose secrets are bound to no origin is erased as it opens.
     pub async fn request_context(&self, id: JobId) -> Result<RequestContext, AppError> {
         let job = self.job(id).await?;
-        self.stored_context(&job).await
+        let Some(opened) = self.opened(&job).await? else {
+            return Ok(RequestContext::default());
+        };
+        self.core.shared.erase_unbound(&job, opened.erase).await?;
+        Ok(opened.context)
     }
 
-    /// The job's context, opened only under the revision stored with it.
+    /// The job's context, opened only under the revision stored with it,
+    /// for a caller that holds `editing` and stores it again, which erases
+    /// a row whose secrets are bound to no origin.
     async fn stored_context(&self, job: &JobRecord) -> Result<RequestContext, AppError> {
+        let opened = self.opened(job).await?;
+        Ok(opened.map(|opened| opened.context).unwrap_or_default())
+    }
+
+    async fn opened(&self, job: &JobRecord) -> Result<Option<Opened>, AppError> {
         let shared = &self.core.shared;
-        match shared.jobs.state.request_context(job.id).await? {
-            Some(sealed) => shared
-                .contexts
-                .open(job, &sealed)
-                .await
-                .map_err(AppError::Credentials),
-            None => Ok(RequestContext::default()),
-        }
+        let Some(sealed) = shared.jobs.state.request_context(job.id).await? else {
+            return Ok(None);
+        };
+        let opened = shared.contexts.open(job, &sealed).await;
+        opened.map(Some).map_err(AppError::Credentials)
     }
 
     /// Applies `change` to the job's stored options and checks the whole

@@ -172,15 +172,22 @@ whose context is empty has no row. The JSON's `origin` is the origin
 only one its cookies, headers, and every other secret reach
 ([§9.2](#92-protocol)); the user agent and the referrer, cut as below, go
 anywhere. Every seal binds it to the job's link of that moment. A row
-sealed before the JSON held an origin is bound, when opened, to the job's
-link if the job's log reaches back to its `added` entry and holds no
-`link_updated`; otherwise the link may have moved since the secrets were
-given, so they are dropped from the opened context, never sent, and
-`job.get` reports none until `job.update` gives them again. The 256-bit key is held in the OS keychain
+whose JSON holds no origin (only an unreleased Bitwire wrote one, so no
+migration reads it) is bound to none: its secrets are dropped from the
+opened context, never sent, and `job.get` reports none until
+`job.update` gives them again. Opening such a row also erases it: what
+is left is sealed again, under the row's own key so opening still makes
+no key, bound to the job's link, under the next revision stored with the
+job in the same transaction, or the row is deleted when nothing is left,
+both through the delete-and-insert path below. The `job.update` and
+`job.refreshSource` that open a row seal it again anyway; the erasing
+waits for any of them in progress and is skipped when one already
+replaced the row. The 256-bit key is held in the OS keychain
 through `CredentialPort` (or the file vault, [§12.3](#123-security)) as hex
 under the service `Bitwire` and the name `request-context-key-{key id}`.
 A key id is 128 random bits, in hex in the name. The setting
-`contexts.key_id` names the key new rows are sealed under; a row always
+`contexts.key_id` names the key new rows are sealed under (an erased
+row above keeps its own); a row always
 opens with the key its header names, whatever the setting says.
 Because the id lives inside the data folder rather than coming from its
 path, a moved data folder keeps its key, while a second install, portable
@@ -1559,7 +1566,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
 | Plugin-driven UI abuse                  | Effects (open URL, clipboard, forms) only after a user gesture; `open-url` limited to `http(s)`; sign-in callback is a single-use loopback listener |
-| Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, which the sealed row records, including its own redirects; a redirect to any other origin is followed without them, and a new link on another origin is refused while they are saved; deleted with job |
+| Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, which the sealed row records (a row that records none sends them nowhere and is erased when opened), including its own redirects; a redirect to any other origin is followed without them, and a new link on another origin is refused while they are saved; deleted with job |
 | TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only (below)    |
 | Unknown SFTP host                       | Host keys checked against `known_hosts`; unknown keys fail the job with `host_key_unknown` until the user accepts |
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |

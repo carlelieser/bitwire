@@ -138,9 +138,9 @@ impl Stored {
         on_disk(self.data.path(), needle)
     }
 
-    /// Replaces the job's row with `plain` sealed as a Bitwire that kept no
-    /// origin sealed it, under the job's current revision.
-    pub async fn put_older_row(&self, id: JobId, plain: &[u8]) {
+    /// Replaces the job's row with `plain`, a JSON that may hold no
+    /// origin, sealed under the job's current revision.
+    pub async fn put_unbound_row(&self, id: JobId, plain: &[u8]) {
         let revision = self.engine.job(id).await.expect("job").context_revision;
         let sealed = self.sealed_by_hand(id, revision, plain);
         let write = StateWrite::PutRequestContext { job: id, sealed };

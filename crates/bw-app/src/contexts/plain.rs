@@ -17,8 +17,8 @@ pub(super) struct Plain {
     user_agent: Option<String>,
     credential: Option<String>,
     answers: Vec<(String, Secret)>,
-    /// The origin the secrets are bound to; absent from rows sealed before
-    /// contexts kept it, and for an input that is not a URL.
+    /// The origin the secrets are bound to; absent for an input that is
+    /// not a URL, and from rows an unreleased Bitwire sealed.
     origin: Option<String>,
 }
 

@@ -8,7 +8,7 @@ use bw_core::request::{RequestContext, SourceRef};
 
 use super::Attempt;
 use crate::actor::Halt;
-use crate::halt::{no_adapter, state_failure};
+use crate::halt::{app_failure, no_adapter, state_failure};
 
 pub(super) struct Remote {
     pub protocol: Arc<dyn ProtocolPort>,
@@ -20,7 +20,8 @@ pub(super) struct Remote {
 
 impl Attempt<'_> {
     /// What the attempt sends. Opening the context may wait on the
-    /// keychain, so a pause or stop ends that wait.
+    /// keychain, so a pause or stop ends that wait. A row whose secrets
+    /// are bound to no origin is erased as it opens.
     pub(super) async fn remote(&mut self, job: &JobRecord, source: SourceRef) -> Result<Remote, Halt> {
         let protocol = self.shared.protocol_for(job).ok_or_else(no_adapter)?;
         let state = &self.shared.jobs.state;
@@ -28,8 +29,10 @@ impl Attempt<'_> {
         let context = match stored {
             Some(sealed) => {
                 let shared = self.shared;
-                let opening = shared.contexts.open(job, &sealed);
-                self.until_stopped(opening).await??
+                let opened = self.until_stopped(shared.contexts.open(job, &sealed)).await??;
+                let erasing = shared.erase_unbound(job, opened.erase);
+                self.until_stopped(erasing).await?.map_err(app_failure)?;
+                opened.context
             }
             None => RequestContext::default(),
         };
