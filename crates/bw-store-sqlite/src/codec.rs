@@ -108,8 +108,7 @@ pub fn encode_options(job: &JobRecord) -> String {
     if let Some(count) = job.max_connections {
         options.insert("maxConnections".to_owned(), serde_json::Value::from(count));
     }
-    let conflict = serde_json::to_value(job.conflict.policy).expect("a conflict policy is a JSON string");
-    options.insert("conflict".to_owned(), conflict);
+    options.insert("conflict".to_owned(), encode_conflict(&job.conflict));
     serde_json::Value::Object(options).to_string()
 }
 
@@ -123,17 +122,33 @@ pub fn decode_max_connections(text: &str) -> Option<Option<u16>> {
     }
 }
 
+/// The stored value of a job's policy: one this version does not know is
+/// written back as it was read.
+fn encode_conflict(conflict: &JobConflict) -> serde_json::Value {
+    let unknown = conflict.unknown.as_deref().map(serde_json::from_str);
+    match unknown {
+        Some(Ok(value)) => value,
+        _ => serde_json::to_value(conflict.policy).expect("a conflict policy is a JSON string"),
+    }
+}
+
 /// The conflict policy from stored options; `None` when the JSON is
 /// damaged. A job stored before jobs kept their policy was always placed
-/// under `Rename`, so it keeps that.
+/// under `Rename`, so it keeps that. A value this version does not know
+/// never makes the job unreadable: the job acts under `Fail` and keeps it.
 pub fn decode_conflict(text: &str) -> Option<JobConflict> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
     let Some(conflict) = options.get("conflict") else {
         return Some(ConflictPolicy::Rename.into());
     };
-    serde_json::from_value::<ConflictPolicy>(conflict.clone())
-        .ok()
-        .map(JobConflict::from)
+    let known = serde_json::from_value::<ConflictPolicy>(conflict.clone());
+    Some(known.map_or_else(
+        |_| JobConflict {
+            policy: ConflictPolicy::Fail,
+            unknown: Some(conflict.to_string()),
+        },
+        JobConflict::from,
+    ))
 }
 
 /// The directory from stored options; `None` when the JSON is damaged.

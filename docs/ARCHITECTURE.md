@@ -705,7 +705,9 @@ or a few bytes.
   job, so a later change to the setting never changes what a queued or
   running job does to an existing file; only `job.update` changes it. A
   job stored before jobs kept their policy keeps `Rename`, under which it
-  was always placed. Two jobs never
+  was always placed. A stored policy this version does not know never
+  makes the job unreadable: the job acts under `Fail`, the safest, and the
+  value is saved back as it was read. Two jobs never
   share a name: a name another job holds is numbered under every policy.
   A name a file has is numbered at add, and again after the probe, only
   under `Rename`. Under `Skip`, each attempt checks the name after the

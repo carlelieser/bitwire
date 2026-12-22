@@ -237,11 +237,17 @@ pub struct JobRecord {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JobConflict {
     pub policy: ConflictPolicy,
+    /// A stored policy this version does not know, as stored: the job acts
+    /// under `Fail`, the safest, and saving it again keeps the value.
+    pub unknown: Option<String>,
 }
 
 impl From<ConflictPolicy> for JobConflict {
     fn from(policy: ConflictPolicy) -> Self {
-        Self { policy }
+        Self {
+            policy,
+            unknown: None,
+        }
     }
 }
 
