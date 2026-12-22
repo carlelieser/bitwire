@@ -29,14 +29,16 @@ export function StateField(props: FieldsProps) {
   );
 }
 
-const ANY_QUEUE = "";
+/** The select's choice for no queue filter: an empty value is no choice to it. */
+const ANY_QUEUE = "any";
 
 export function QueueField(props: FieldsProps & { queues: ReadonlyMap<string, string> }) {
   const options = () => [{ value: ANY_QUEUE, label: "Any queue" }, ...[...props.queues].map(([value, label]) => ({ value, label }))];
+  const choose = (value: string) => props.onChange({ ...props.filters, queue: value === ANY_QUEUE ? "" : value });
   return (
     <div class="bw-field">
       <label for="filter-queue">Queue</label>
-      <Select id="filter-queue" label="Queue" value={props.filters.queue} options={options()} onChange={(queue) => props.onChange({ ...props.filters, queue })} />
+      <Select id="filter-queue" label="Queue" value={props.filters.queue === "" ? ANY_QUEUE : props.filters.queue} options={options()} onChange={choose} />
     </div>
   );
 }
