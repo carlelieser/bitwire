@@ -138,10 +138,6 @@ const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta
 export function createKeyHandler(target: KeyTarget) {
   const jumps = createJumps(target);
   const onKeyDown = (event: KeyboardEvent) => {
-    if (jumps.isWaiting() && !MODIFIERS.has(event.key)) {
-      event.preventDefault();
-      return jumps.cancel();
-    }
     const step = target.reorder.isAllowed() ? reorderKey(event) : undefined;
     if (step !== undefined) {
       event.preventDefault();
@@ -154,5 +150,20 @@ export function createKeyHandler(target: KeyTarget) {
       event.preventDefault();
     }
   };
-  return { onKeyDown, isWaiting: jumps.isWaiting, cancel: jumps.cancel };
+  /**
+   * Heard on the grid itself, before the window's shortcuts on the document:
+   * the key that ends a wait does nothing else, not even those; Tab still
+   * moves the focus, so the grid never holds it.
+   */
+  const onWaitKey = (event: KeyboardEvent) => {
+    if (!jumps.isWaiting() || MODIFIERS.has(event.key)) {
+      return;
+    }
+    jumps.cancel();
+    if (event.key !== "Tab") {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  return { onKeyDown, onWaitKey, isWaiting: jumps.isWaiting, cancel: jumps.cancel };
 }

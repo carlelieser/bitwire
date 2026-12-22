@@ -196,7 +196,7 @@ export function JobList(props: JobListProps) {
   const pointer = pointerHandlers(props, ids, { drag, rows: () => rows });
   const focus = () => selection().focus;
   return (
-    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={view.extent() + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy() || keys.isWaiting()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={keys.onKeyDown} onPointerDown={keys.cancel}>
+    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={view.extent() + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy() || keys.isWaiting()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} on:keydown={keys.onWaitKey} onKeyDown={keys.onKeyDown} onPointerDown={keys.cancel}>
       <JobHeader sort={props.list.sort} columns={props.columns} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
         <div ref={rows} class="job-rows" style={{ height: `${view.extent() * props.rowHeight}px` }}>

@@ -1514,8 +1514,10 @@ read: the list reads its order through them first, a page of ids at a time
 (100 reads for 100,000 jobs), then selects. While it waits the grid is busy
 (`aria-busy`) and the search field's icon pulses; a click in the grid, any
 key but a modifier (`Esc` among them), or a new read from the top meanwhile
-ends the wait, and that key does nothing else, so no key acts on the
-selection from before the wait. A bulk action acts on the jobs selected when
+ends the wait, and that key does nothing else, not even the window's own
+shortcuts (`⌘/Ctrl+F`, `⌘/Ctrl+K`, `⌘/Ctrl+,`, a toast's `⌘/Ctrl+Z`), so no
+key acts on the selection from before the wait; `Tab` ends it too and still
+moves the focus, so the grid never keeps it. A bulk action acts on the jobs selected when
 it is given: a job added since is not among them, and a selected job that
 has since left the list is, shown dimmed (**Sorting and order**).
 
