@@ -5,7 +5,8 @@
 //! Faults are queued per path and each applies to one request, in order;
 //! requests with no queued fault are served correctly. A rate cap slows
 //! every response, and the server counts the connections and responses it
-//! has open at once, so tests can check connection limits (F-2.1).
+//! has open at once, so tests can check connection limits (F-2.1). A path
+//! can ask for a sign-in before it serves anything.
 
 mod body;
 mod connection;
@@ -13,6 +14,7 @@ mod digest;
 mod fault;
 mod redirect;
 mod respond;
+mod sign_in;
 mod tls;
 
 use std::collections::{HashMap, VecDeque};
@@ -29,6 +31,7 @@ use url::Url;
 pub use digest::DigestField;
 pub use fault::{Fault, Gate};
 pub use redirect::Redirect;
+pub use sign_in::{Scheme, SignIn};
 
 use self::connection::{Open, accept_loop};
 
@@ -95,6 +98,7 @@ struct Shared {
     resources: HashMap<String, Resource>,
     faults: HashMap<String, VecDeque<Fault>>,
     redirects: HashMap<String, Redirect>,
+    sign_ins: HashMap<String, sign_in::Guard>,
     /// `Range` headers whose next response gets a wrong content digest.
     wrong_digests: HashMap<String, Vec<String>>,
     requests: Vec<Recorded>,
@@ -172,6 +176,15 @@ impl FaultServer {
     /// to another server's URL crosses origins.
     pub fn redirect(&self, path: &str, redirect: Redirect) {
         self.lock().redirects.insert(path.to_owned(), redirect);
+    }
+
+    /// Answers requests for `path` that do not sign in as `sign_in` takes
+    /// with `401` and its challenges, ahead of any redirect or resource;
+    /// such a request takes no queued fault. Protecting the path again
+    /// replaces its sign-in and starts its nonces over.
+    pub fn protect(&self, path: &str, sign_in: SignIn) {
+        let guard = sign_in::Guard::new(sign_in);
+        self.lock().sign_ins.insert(path.to_owned(), guard);
     }
 
     /// Queues `fault` for the next request to `path` that has none queued before it.

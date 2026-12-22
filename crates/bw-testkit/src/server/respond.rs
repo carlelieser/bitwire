@@ -3,7 +3,8 @@ use std::ops::Range;
 
 use bytes::Bytes;
 use http::header::{
-    ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, ETAG, IF_RANGE, LOCATION, RANGE, RETRY_AFTER,
+    ACCEPT_RANGES, AUTHORIZATION, CONTENT_LENGTH, CONTENT_RANGE, ETAG, IF_RANGE, LOCATION, RANGE,
+    RETRY_AFTER, WWW_AUTHENTICATE,
 };
 use http::{HeaderName, HeaderValue, Method, Request, Response, StatusCode};
 use http_body_util::BodyExt;
@@ -20,7 +21,11 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
         resource,
         redirect,
         is_digest_wrong,
+        challenge,
     } = take(&state, &request);
+    if let Some(lines) = challenge {
+        return Ok(challenged(&lines));
+    }
     if let Some(redirect) = redirect {
         return Ok(redirected(&redirect));
     }
@@ -59,28 +64,29 @@ struct Taken {
     resource: Option<Resource>,
     redirect: Option<Redirect>,
     is_digest_wrong: bool,
+    /// The challenges to answer with when the path asks for a sign-in
+    /// the request did not give.
+    challenge: Option<Vec<String>>,
 }
 
 /// Records the request, pops its fault, and applies a pending ETag change.
+/// A request a sign-in turns away takes no fault and nothing else.
 fn take(state: &State, request: &Request<Incoming>) -> Taken {
-    let header = |name| {
-        request
-            .headers()
-            .get(name)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned)
-    };
     let path = request.uri().path().to_owned();
     let mut shared = state.lock().expect("fault server lock");
-    shared.requests.push(Recorded {
-        method: request.method().to_string(),
-        version: request.version(),
-        path: path.clone(),
-        range: header(RANGE),
-        if_range: header(IF_RANGE),
-        headers: received(request),
-        connection: request.extensions().get::<ConnectionId>().map_or(0, |id| id.0),
-    });
+    shared.requests.push(recorded(request, &path));
+    let target = request.uri().path_and_query().map_or("/", |target| target.as_str());
+    let authorization = header_of(request, AUTHORIZATION);
+    let guard = shared.sign_ins.get_mut(&path);
+    if let Some(lines) = guard.and_then(|guard| guard.turns_away(authorization.as_deref(), target)) {
+        return Taken {
+            fault: None,
+            resource: None,
+            redirect: None,
+            is_digest_wrong: false,
+            challenge: Some(lines),
+        };
+    }
     let fault = shared
         .faults
         .get_mut(&path)
@@ -90,12 +96,40 @@ fn take(state: &State, request: &Request<Incoming>) -> Taken {
         resource.etag = Some(etag.clone());
     }
     let chosen = shared.wrong_digests.get_mut(&path);
-    let is_digest_wrong = chosen.zip(header(RANGE)).is_some_and(take_chosen);
+    let is_digest_wrong = chosen.zip(header_of(request, RANGE)).is_some_and(take_chosen);
     Taken {
         fault,
         resource: shared.resources.get(&path).cloned(),
         redirect: shared.redirects.get(&path).cloned(),
         is_digest_wrong,
+        challenge: None,
+    }
+}
+
+fn header_of(request: &Request<Incoming>, name: HeaderName) -> Option<String> {
+    request
+        .headers()
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
+}
+
+fn recorded(request: &Request<Incoming>, path: &str) -> Recorded {
+    let header = |name| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+    };
+    Recorded {
+        method: request.method().to_string(),
+        version: request.version(),
+        path: path.to_owned(),
+        range: header(RANGE),
+        if_range: header(IF_RANGE),
+        headers: received(request),
+        connection: request.extensions().get::<ConnectionId>().map_or(0, |id| id.0),
     }
 }
 
@@ -114,6 +148,15 @@ fn received(request: &Request<Incoming>) -> Vec<(String, String)> {
         .iter()
         .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
         .collect()
+}
+
+fn challenged(lines: &[String]) -> Response<Body> {
+    let mut response = empty(StatusCode::UNAUTHORIZED);
+    for line in lines {
+        let value = line.parse().expect("a valid WWW-Authenticate header");
+        response.headers_mut().append(WWW_AUTHENTICATE, value);
+    }
+    response
 }
 
 fn redirected(redirect: &Redirect) -> Response<Body> {
