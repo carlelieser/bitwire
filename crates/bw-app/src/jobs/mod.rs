@@ -13,6 +13,7 @@ use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use tokio::sync::Mutex;
 
+use crate::bandwidth::Bandwidth;
 use crate::progress::Progress;
 use crate::{AppError, log};
 
@@ -36,6 +37,8 @@ pub(crate) struct Jobs {
     pub state: Arc<dyn StatePort>,
     pub events: Arc<dyn EventSink>,
     pub clock: Arc<dyn ClockPort>,
+    /// The download limiter, which paces the jobs' transfers.
+    pub bandwidth: Arc<Bandwidth>,
     lock: Mutex<()>,
     running: Running,
 }
@@ -43,6 +46,7 @@ pub(crate) struct Jobs {
 impl Jobs {
     pub fn new(state: Arc<dyn StatePort>, events: Arc<dyn EventSink>, clock: Arc<dyn ClockPort>) -> Self {
         Self {
+            bandwidth: Arc::new(Bandwidth::new(Arc::clone(&clock))),
             state,
             events,
             clock,

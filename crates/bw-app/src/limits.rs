@@ -2,14 +2,11 @@
 //! each queue's, kept with the queue. Both apply to running transfers at
 //! once.
 
-use std::sync::Arc;
-
 use bw_core::api::settings::SettingsPatch;
 use bw_core::limit_rules::{LimitField, checked_rate};
 use bw_core::ports::DomainEvent;
 use bw_core::units::format_rate;
 
-use crate::bandwidth::Bandwidth;
 use crate::engine::Shared;
 use crate::jobs::Jobs;
 use crate::settings::LiveSettings;
@@ -38,21 +35,20 @@ impl Engine {
     }
 }
 
-/// The limiter, with the engine's limit and every queue's in effect.
-pub(crate) async fn limiter(jobs: &Jobs, settings: &LiveSettings) -> Result<Arc<Bandwidth>, AppError> {
-    let bandwidth = Bandwidth::new(Arc::clone(&jobs.clock));
-    bandwidth.set_global(settings.get().download_limit);
+/// Puts the engine's limit and every queue's into the limiter.
+pub(crate) async fn configure(jobs: &Jobs, settings: &LiveSettings) -> Result<(), AppError> {
+    jobs.bandwidth.set_global(settings.get().download_limit);
     for queue in jobs.state.queues().await? {
-        bandwidth.set_queue(queue.id, queue.download_limit);
+        jobs.bandwidth.set_queue(queue.id, queue.download_limit);
     }
-    Ok(Arc::new(bandwidth))
+    Ok(())
 }
 
 /// Puts the engine's limit from the settings in effect into the limiter,
 /// and tells clients when it is not `before`.
 pub(crate) fn sync(shared: &Shared, before: Option<u64>) {
     let limit = shared.settings.get().download_limit;
-    shared.bandwidth.set_global(limit);
+    shared.jobs.bandwidth.set_global(limit);
     if limit != before {
         shared.jobs.events.publish(DomainEvent::LimitsChanged);
     }

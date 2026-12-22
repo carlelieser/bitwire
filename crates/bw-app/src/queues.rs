@@ -100,7 +100,7 @@ impl Engine {
         let to = self.default_queue;
         jobs.update_many(&ids, |job| job.queue = to, vec![StateWrite::DeleteQueue(id)])
             .await?;
-        let bandwidth = &self.core.shared.bandwidth;
+        let bandwidth = &self.core.shared.jobs.bandwidth;
         for job in ids {
             bandwidth.moved(job, to);
             jobs.events.publish(DomainEvent::JobUpdated { job });
@@ -176,7 +176,7 @@ impl Engine {
         let jobs = &self.core.shared.jobs;
         let changed = jobs.arrange(ids, placement, queue).await?;
         for job in &changed {
-            self.core.shared.bandwidth.moved(job.id, job.queue);
+            self.core.shared.jobs.bandwidth.moved(job.id, job.queue);
             jobs.events.publish(DomainEvent::JobUpdated { job: job.id });
         }
         self.core.kick();
@@ -218,7 +218,7 @@ impl Engine {
     async fn commit_queue(&self, queue: QueueRecord) -> Result<QueueRecord, AppError> {
         let jobs = &self.core.shared.jobs;
         jobs.commit(vec![StateWrite::PutQueue(queue.clone())]).await?;
-        let bandwidth = &self.core.shared.bandwidth;
+        let bandwidth = &self.core.shared.jobs.bandwidth;
         bandwidth.set_queue(queue.id, queue.download_limit);
         jobs.events.publish(DomainEvent::QueueChanged { queue: queue.id });
         self.core.kick();

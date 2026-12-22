@@ -80,10 +80,10 @@ impl Attempt<'_> {
     /// probed. Joined first, so a change after the look is applied by the
     /// change itself.
     async fn paced(&self, job: &JobRecord, protocol: Arc<dyn ProtocolPort>) -> Result<Arc<Paced>, Halt> {
-        let paced = Paced::new(&self.shared.bandwidth, job, protocol);
+        let paced = Paced::new(&self.shared.jobs.bandwidth, job, protocol);
         let now = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
-        self.shared.bandwidth.moved(self.id, now.queue);
-        self.shared.bandwidth.set_job(self.id, now.download_limit);
+        self.shared.jobs.bandwidth.moved(self.id, now.queue);
+        self.shared.jobs.bandwidth.set_job(self.id, now.download_limit);
         Ok(Arc::new(paced))
     }
 
