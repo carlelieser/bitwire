@@ -914,7 +914,9 @@ Conventions:
   apply to any inputs. Mixed origins are `invalid_input` with
   `data.field` `cookies`, else `headers`.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
-  message never quotes a value. The options are stored sealed
+  message never quotes a value, and names a header by its place in
+  `headers` (`headers[1]`), never by its name. So does the failure of a
+  download whose request cannot carry a header. The options are stored sealed
   ([§5](#5-domain-model)), and no result or event reports them. An input
   that `onDuplicate: "skip"` leaves out, or that repeats one of the same
   call, takes no options: the existing job keeps its own, the result says
