@@ -7,8 +7,8 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobMatch, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError,
-    StateErrorKind, StatePort, StateWrite,
+    FoundJobs, HostProfile, JobCursor, JobMatch, JobQuery, JobRecord, QueueRecord, ResourceRecord,
+    SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use tokio::sync::watch;
 
@@ -238,7 +238,7 @@ impl StatePort for MemoryState {
         Ok(())
     }
 
-    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
+    async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError> {
         if !query.has_cursor_of_order() {
             return Err(StateError::new(
                 StateErrorKind::InvalidQuery,
@@ -254,7 +254,9 @@ impl StatePort for MemoryState {
                 .filter(|job| job_match::matches(job, &query.filter))
                 .collect();
             found.sort_by(|left, right| query.order.compare(left, right));
-            found.into_iter().take(query.limit).cloned().collect()
+            let jobs: Vec<JobRecord> = found.into_iter().take(query.limit).cloned().collect();
+            let next = jobs.last().map(|job| JobCursor::after(job, query.order));
+            FoundJobs { jobs, next }
         })
     }
 

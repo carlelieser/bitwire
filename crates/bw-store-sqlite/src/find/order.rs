@@ -3,10 +3,13 @@
 //! an index that ends in id (schema v17); a page read by sorting writes
 //! each as `+column`, so SQLite cannot walk that index instead.
 
+use bw_core::job::JobState;
 use bw_core::ports::{Direction, JobCursor, JobOrder, SortBy, SortKey};
+use bw_core::time::Timestamp;
+use rusqlite::Row;
 use rusqlite::types::Value;
 
-use crate::codec::to_sql_int;
+use crate::codec::{corrupt, from_sql_int, to_sql_int};
 
 /// The column jobs sort by; an unknown size is -1 in `size_key`, and a
 /// state its rank in `state_rank`.
@@ -88,6 +91,28 @@ pub fn through(order: JobOrder, key: Value, id: Value) -> (String, Vec<Value>) {
     }
     let clause = format!("({}, id) {within} (?, ?)", column(order.by));
     (clause, vec![key, id])
+}
+
+/// The key a job sorted at by `by`, as the store keeps it, from column
+/// `at` of its row.
+pub fn key(by: SortBy, row: &Row<'_>, at: usize) -> rusqlite::Result<SortKey> {
+    Ok(match by {
+        SortBy::Id => SortKey::Id,
+        SortBy::Added => SortKey::Added(Timestamp(row.get(at)?)),
+        SortBy::Name => SortKey::Name(row.get(at)?),
+        SortBy::Size => SortKey::Size(
+            Some(row.get::<_, i64>(at)?)
+                .filter(|&size| size >= 0)
+                .map(from_sql_int),
+        ),
+        SortBy::State => {
+            let rank: u8 = row.get(at)?;
+            let state =
+                JobState::from_rank(rank).ok_or_else(|| corrupt(at, "state rank", &rank.to_string()))?;
+            SortKey::State(state)
+        }
+        SortBy::Checksum => SortKey::Checksum(row.get(at)?),
+    })
 }
 
 fn value(key: &SortKey) -> Option<Value> {

@@ -4,7 +4,7 @@
 
 use bw_core::job::JobState;
 use bw_core::ports::{
-    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, QueueRecord, SortBy, StatePort, StateWrite,
+    Direction, JobMatch, JobOrder, JobQuery, JobRecord, QueueRecord, SortBy, StatePort, StateWrite,
 };
 use bw_testkit::fakes::MemoryState;
 use rusqlite::Connection;
@@ -86,14 +86,14 @@ fn a_walked_page_holds_the_jobs_the_fake_reads_in_order() {
         let first = first_page(filter, order);
         let expected = runtime.block_on(memory.find_jobs(&first)).expect("find");
         let found = super::find(&connection, &first).expect("find");
-        assert_eq!(ids(&found), ids(&expected), "{first:?}");
-        let last = expected.last().expect("a common filter keeps jobs");
+        assert_eq!(ids(&found.jobs), ids(&expected.jobs), "{first:?}");
+        assert_eq!(found.next, expected.next, "{first:?}");
         let second = JobQuery {
-            after: Some(JobCursor::after(last, order)),
+            after: expected.next,
             ..first
         };
         let expected = runtime.block_on(memory.find_jobs(&second)).expect("find");
         let found = super::find(&connection, &second).expect("find");
-        assert_eq!(ids(&found), ids(&expected), "{second:?}");
+        assert_eq!(ids(&found.jobs), ids(&expected.jobs), "{second:?}");
     }
 }

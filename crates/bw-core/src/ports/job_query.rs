@@ -22,6 +22,15 @@ pub struct JobQuery {
     pub limit: usize,
 }
 
+/// A page of a [`JobQuery`]: its jobs in order, and where the page after
+/// it starts, at the key the store sorted the last job at, so a page
+/// follows on whatever the store's keys hold; `None` for an empty page.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FoundJobs {
+    pub jobs: Vec<JobRecord>,
+    pub next: Option<JobCursor>,
+}
+
 /// Jobs by `by`, then by id, both in `direction`; the default is by id,
 /// so oldest first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

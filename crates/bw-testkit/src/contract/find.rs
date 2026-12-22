@@ -89,7 +89,7 @@ async fn found(state: &dyn StatePort, filter: JobMatch) -> Vec<JobRecord> {
         after: None,
         limit: 100,
     };
-    state.find_jobs(&query).await.expect("find jobs")
+    state.find_jobs(&query).await.expect("find jobs").jobs
 }
 
 fn searched(text: &str) -> JobMatch {
@@ -115,9 +115,9 @@ async fn pages_by_id_with_checksums(state: &dyn StatePort, jobs: &[JobRecord]) {
         after: None,
         limit: 2,
     };
-    let first = state.find_jobs(&query).await.expect("first page");
+    let first = state.find_jobs(&query).await.expect("first page").jobs;
     query.after = Some(JobCursor::after(&jobs[1], JobOrder::default()));
-    let second = state.find_jobs(&query).await.expect("second page");
+    let second = state.find_jobs(&query).await.expect("second page").jobs;
 
     assert_eq!(first, picked(jobs, &[0, 1]), "by id, whatever the position");
     assert_eq!(second, picked(jobs, &[2]));

@@ -118,6 +118,6 @@ async fn found(state: &dyn StatePort, text: &str) -> Vec<bw_core::ids::JobId> {
         after: None,
         limit: 100,
     };
-    let jobs = state.find_jobs(&query).await.expect("find jobs");
+    let jobs = state.find_jobs(&query).await.expect("find jobs").jobs;
     jobs.iter().map(|job| job.id).collect()
 }

@@ -23,7 +23,7 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
         filter: job_match(engine, params).await?,
         limit: limit + 1,
     };
-    let jobs = engine.find_jobs(&query).await.map_err(app_error)?;
+    let jobs = engine.find_jobs(&query).await.map_err(app_error)?.jobs;
     let has_more = jobs.len() > limit;
     let page: Vec<JobView> = jobs.iter().take(limit).map(|job| job_view(engine, job)).collect();
     let next_cursor = has_more.then(|| page.last().map(|job| job.id.clone())).flatten();

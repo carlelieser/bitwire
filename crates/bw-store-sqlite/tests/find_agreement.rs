@@ -12,8 +12,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
 use bw_core::ports::{
-    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, StatePort, StateWrite,
-    TimeRange,
+    Direction, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, StatePort, StateWrite, TimeRange,
 };
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
@@ -187,11 +186,11 @@ async fn pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
             "pages never end"
         );
         let page = state.find_jobs(&query).await.expect("find jobs");
-        let Some(last) = page.last() else {
+        let Some(next) = page.next else {
             return pages;
         };
-        query.after = Some(JobCursor::after(last, query.order));
-        pages.push(page.iter().map(|job| job.id).collect());
+        query.after = Some(next);
+        pages.push(page.jobs.iter().map(|job| job.id).collect());
     }
 }
 

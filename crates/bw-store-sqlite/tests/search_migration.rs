@@ -53,7 +53,7 @@ async fn found(store: &SqliteStore, text: &str) -> Vec<JobId> {
         after: None,
         limit: 10,
     };
-    let jobs = store.find_jobs(&query).await.expect("find jobs");
+    let jobs = store.find_jobs(&query).await.expect("find jobs").jobs;
     jobs.iter().map(|record| record.id).collect()
 }
 
@@ -84,7 +84,7 @@ async fn jobs_added_before_sorting_sort_by_their_folded_name() {
         after: None,
         limit: 10,
     };
-    let jobs = store.find_jobs(&query).await.expect("find jobs");
+    let jobs = store.find_jobs(&query).await.expect("find jobs").jobs;
 
     assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [alpha, zeta]);
 }

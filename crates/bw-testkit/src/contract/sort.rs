@@ -129,11 +129,11 @@ async fn listed(state: &dyn StatePort, order: JobOrder, limit: usize) -> Vec<Job
     loop {
         assert!(ids.len() <= JOBS, "pages never end: {ids:?}");
         let page = state.find_jobs(&query).await.expect("find jobs");
-        let Some(last) = page.last() else {
+        let Some(next) = page.next else {
             return ids;
         };
-        query.after = Some(JobCursor::after(last, order));
-        ids.extend(page.iter().map(|job| job.id));
+        query.after = Some(next);
+        ids.extend(page.jobs.iter().map(|job| job.id));
     }
 }
 
@@ -142,7 +142,11 @@ async fn found_jobs_keep_their_checksums(state: &dyn StatePort, jobs: &[JobRecor
         by: SortBy::Name,
         direction: Direction::Descending,
     };
-    let found = state.find_jobs(&in_queue(order, 100)).await.expect("find jobs");
+    let found = state
+        .find_jobs(&in_queue(order, 100))
+        .await
+        .expect("find jobs")
+        .jobs;
 
     for job in jobs {
         let read = found.iter().find(|read| read.id == job.id).expect("every job");

@@ -119,7 +119,7 @@ async fn ids(state: &dyn StatePort, text: &str) -> Vec<JobId> {
         after: None,
         limit: 1_000,
     };
-    let found = state.find_jobs(&query).await.expect("find jobs");
+    let found = state.find_jobs(&query).await.expect("find jobs").jobs;
     found.iter().map(|job| job.id).collect()
 }
 

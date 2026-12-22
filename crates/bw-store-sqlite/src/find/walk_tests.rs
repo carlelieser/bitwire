@@ -56,7 +56,7 @@ fn visited(connection: &Connection, query: &JobQuery) -> (Vec<usize>, usize) {
     let page = find_with(connection, query, counted).expect("find");
     let numbers = page
         .iter()
-        .map(|job| job.id.to_string().parse().expect("a number"))
+        .map(|sorted| sorted.job.id.to_string().parse().expect("a number"))
         .collect();
     (numbers, visits.load(Ordering::Relaxed))
 }

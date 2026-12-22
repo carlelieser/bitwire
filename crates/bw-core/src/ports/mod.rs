@@ -23,7 +23,8 @@ pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, AuthChallenge, AuthScheme, FailureDetail, InputForm, Retry};
 pub use job_query::{
-    Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, SortKey, TimeRange, checksum_rank,
+    Direction, FoundJobs, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, SortKey, TimeRange,
+    checksum_rank,
 };
 pub use net_env::NetEnvPort;
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};

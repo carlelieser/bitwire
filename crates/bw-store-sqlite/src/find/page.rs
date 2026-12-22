@@ -1,38 +1,48 @@
 //! One read of a page: its jobs, each joined with its checksums, so a page
 //! costs one statement however many jobs it holds.
 
-use bw_core::ports::{JobOrder, JobQuery, JobRecord};
+use bw_core::ports::{JobOrder, JobQuery, JobRecord, SortKey};
 use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
 
 use super::Conditions;
-use super::order::{column, keyword, order_by};
+use super::order::{column, key, keyword, order_by};
 use crate::{checksums, jobs};
+
+/// A job of a page and the key it sorted at, as the store keeps it.
+pub struct Sorted {
+    pub job: JobRecord,
+    pub key: SortKey,
+}
 
 pub fn read(
     connection: &Connection,
     conditions: &Conditions,
     query: &JobQuery,
-) -> rusqlite::Result<Vec<JobRecord>> {
+) -> rusqlite::Result<Vec<Sorted>> {
     let sql = sql(conditions, query.order);
     let mut statement = connection.prepare_cached(&sql)?;
     let limit = i64::try_from(query.limit).unwrap_or(i64::MAX);
     let values = conditions.values.iter().cloned().chain([Value::Integer(limit)]);
     let mut rows = statement.query(params_from_iter(values))?;
-    let checksums_at = jobs::JOB_COLUMNS.split(", ").count() + 1;
-    let mut page: Vec<JobRecord> = Vec::new();
+    let key_at = jobs::JOB_COLUMNS.split(", ").count();
+    let checksums_at = key_at + 1;
+    let mut page: Vec<Sorted> = Vec::new();
     let mut last_id = String::new();
     while let Some(row) = rows.next()? {
         let id: String = row.get(0)?;
         if id != last_id {
-            page.push(jobs::job_from_row(row)?);
+            page.push(Sorted {
+                job: jobs::job_from_row(row)?,
+                key: key(query.order.by, row, key_at)?,
+            });
             last_id = id;
         }
         let Some(checksum) = checksums::joined(row, checksums_at)? else {
             continue;
         };
-        if let Some(job) = page.last_mut() {
-            job.checksums.push(checksum);
+        if let Some(sorted) = page.last_mut() {
+            sorted.job.checksums.push(checksum);
         }
     }
     Ok(page)

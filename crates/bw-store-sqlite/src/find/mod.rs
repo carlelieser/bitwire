@@ -18,7 +18,7 @@ mod walk;
 mod walk_tests;
 
 use bw_core::job::JobState;
-use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord};
+use bw_core::ports::{FoundJobs, JobCursor, JobMatch, JobOrder, JobQuery};
 use bw_core::search::SearchText;
 use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
@@ -66,8 +66,18 @@ impl Conditions {
     }
 }
 
-pub fn find(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Vec<JobRecord>> {
-    walk::find_with(connection, query, page::read)
+/// The page of `query`; its cursor carries the key the last job sorted at
+/// as stored, so a page follows on even from a key the engine would now
+/// fold otherwise.
+pub fn find(connection: &Connection, query: &JobQuery) -> rusqlite::Result<FoundJobs> {
+    let page = walk::find_with(connection, query, page::read)?;
+    let next = page.last().map(|last| JobCursor {
+        id: last.job.id,
+        key: last.key.clone(),
+        direction: query.order.direction,
+    });
+    let jobs = page.into_iter().map(|sorted| sorted.job).collect();
+    Ok(FoundJobs { jobs, next })
 }
 
 /// How many jobs `filter` matches in all. The index holds one row a job,

@@ -42,6 +42,24 @@ impl JobState {
     /// (FEATURES §5 "Sorting and order"): waiting to start, starting,
     /// downloading, held, finishing, then ended. The store keeps the same
     /// ranks in `state_rank` (schema v17).
+    /// The state of `rank`; `None` for a rank no state has.
+    pub fn from_rank(rank: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|state| state.rank() == rank)
+    }
+
+    const ALL: [Self; 10] = [
+        Self::Queued,
+        Self::Starting,
+        Self::Resolving,
+        Self::Active,
+        Self::Waiting,
+        Self::Verifying,
+        Self::PostProcessing,
+        Self::Complete,
+        Self::Failed,
+        Self::Paused,
+    ];
+
     pub fn rank(self) -> u8 {
         match self {
             Self::Queued => 0,
