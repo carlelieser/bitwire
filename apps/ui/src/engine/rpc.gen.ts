@@ -137,13 +137,11 @@ export interface DiskFullView {
 export type Edge = "top" | "bottom";
 
 /**
- * `engine.setLimits`, and what it answers. The engine's limits are the
- * settings `limits.download`; a queue's is set with `queue.update`.
+ * The engine's limits in effect: what `engine.setLimits` answers.
  */
 export interface EngineLimits {
   /**
-   * 1,000 to 100,000,000,000 bytes per second; absent or `null` is
-   * unlimited.
+   * Bytes per second; absent is unlimited.
    */
   download?: number;
 }
@@ -681,10 +679,9 @@ export type UpdateChannel = "stable" | "beta";
  */
 export interface EngineSetLimitsParams {
   /**
-   * 1,000 to 100,000,000,000 bytes per second; absent or `null` is
-   * unlimited.
+   * 1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.
    */
-  download?: number;
+  download?: number | null;
 }
 
 /**

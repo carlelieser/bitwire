@@ -797,9 +797,10 @@ Conventions:
   which is how bulk actions and "clear completed" work. A filtered command
   passes over jobs it does not apply to. Category and tag filters come with
   those features.
-- `engine.setLimits { download }` sets `limits.download` in bytes per
-  second, `null` for unlimited, as `settings.patch` would, and answers the
-  limits in effect; it lets a `control` client change the limit. A value
+- `engine.setLimits { download? }` sets `limits.download` in bytes per
+  second, `null` for unlimited, as `settings.patch` would; an absent field
+  leaves its limit as it is. It answers the limits in effect, absent being
+  unlimited; it lets a `control` client change the limit. A value
   outside 1,000 to 100,000,000,000, or one a variable or flag fixes, is
   `invalid_input`. A queue's limit is `downloadLimit` in `queue.create`,
   `queue.update` (`null` removes it), and the queue view; absent is

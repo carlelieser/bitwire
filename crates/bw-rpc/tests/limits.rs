@@ -23,8 +23,20 @@ async fn the_engine_limit_is_set_and_read_back_as_its_setting() {
     assert_eq!(changed["settings"]["limits.download"], "5MB");
     let settings = peer.ok("settings.get", json!(null)).await;
     assert_eq!(settings["limits.download"], "5MB");
+    let unchanged = peer.ok("engine.setLimits", json!({})).await;
+    assert_eq!(
+        unchanged,
+        json!({ "download": 5_000_000 }),
+        "absent keeps the limit"
+    );
+    let settings = peer.ok("settings.get", json!(null)).await;
+    assert_eq!(settings["limits.download"], "5MB");
     let lifted = peer.ok("engine.setLimits", json!({ "download": null })).await;
-    assert_eq!(lifted, json!({}), "absent is unlimited");
+    assert_eq!(
+        lifted,
+        json!({}),
+        "null lifts it, and absent in the answer is unlimited"
+    );
     let settings = peer.ok("settings.get", json!(null)).await;
     assert!(settings.get("limits.download").is_none(), "absent is unlimited");
 }

@@ -5,7 +5,7 @@
 import type { EngineApi, EngineStatus, FreeSpaceResult, JobsResult, QueueView, SettingsView } from "../engine/rpc.gen";
 import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
-import { checkedRate, rateText } from "./fakeLimits";
+import { checkedRate, parsedRate, rateText } from "./fakeLimits";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
 import { FakeUndo } from "./fakeUndo";
@@ -56,9 +56,12 @@ export class FakeEngine implements EngineMethods {
   engineResumeAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.resume({}, this.queues.isPaused.bind(this.queues)) });
   engineShutdown = async (): Promise<null> => null;
   engineSetLimits: EngineApi["engineSetLimits"] = async (params = {}) => {
-    const download = params.download === undefined || params.download === null ? undefined : checkedRate(params.download, "download");
-    this.settings.patch({ "limits.download": download === undefined ? null : rateText(download) });
-    return download === undefined ? {} : { download };
+    if (params.download !== undefined) {
+      const download = params.download === null ? null : rateText(checkedRate(params.download, "download"));
+      this.settings.patch({ "limits.download": download });
+    }
+    const limit = this.settings.get()["limits.download"];
+    return limit === undefined ? {} : { download: parsedRate(limit, "download") };
   };
 
   jobGet: EngineApi["jobGet"] = async (params) => this.jobs.get(params);

@@ -285,10 +285,10 @@
         "type": "string"
       },
       "EngineLimits": {
-        "description": "`engine.setLimits`, and what it answers. The engine's limits are the\nsettings `limits.download`; a queue's is set with `queue.update`.",
+        "description": "The engine's limits in effect: what `engine.setLimits` answers.",
         "properties": {
           "download": {
-            "description": "1,000 to 100,000,000,000 bytes per second; absent or `null` is\nunlimited.",
+            "description": "Bytes per second; absent is unlimited.",
             "format": "uint64",
             "minimum": 0,
             "type": [
@@ -1662,13 +1662,14 @@
           "name": "download",
           "required": false,
           "schema": {
-            "description": "1,000 to 100,000,000,000 bytes per second; absent or `null` is\nunlimited.",
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.",
             "format": "uint64",
             "minimum": 0,
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "x-clearable": true
           }
         }
       ],

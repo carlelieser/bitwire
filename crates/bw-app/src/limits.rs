@@ -15,6 +15,12 @@ use crate::settings::LiveSettings;
 use crate::{AppError, Engine};
 
 impl Engine {
+    /// The engine's download limit in effect, in bytes per second; `None`
+    /// is unlimited.
+    pub fn download_limit(&self) -> Option<u64> {
+        self.core.shared.settings.get().download_limit
+    }
+
     /// Sets the engine's download limit in bytes per second, `None` for
     /// unlimited, as `settings.patch` sets `limits.download`; refused while
     /// a variable or flag fixes that key.
