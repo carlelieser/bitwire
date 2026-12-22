@@ -27,6 +27,7 @@
 
 .bw-confirm-title {
   margin: 0;
+  overflow-wrap: anywhere;
   font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line) var(--type-title-family);
 }
 

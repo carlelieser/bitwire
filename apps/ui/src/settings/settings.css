@@ -195,6 +195,7 @@
 }
 
 .category-name {
+  overflow-wrap: anywhere;
   font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
 }
 
@@ -212,6 +213,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+.category-form .bw-field-message {
+  overflow-wrap: anywhere;
 }
 
 .category-label {
