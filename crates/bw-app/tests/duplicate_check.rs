@@ -85,6 +85,28 @@ fn count(case: &Case, is_counted: impl Fn(&Expected) -> bool) -> usize {
         .count()
 }
 
+/// The seeded jobs the cases' rows found, in the order of the rows.
+fn named(case: &Case, ids: &[JobId]) -> Vec<JobId> {
+    let existing = case.expected.iter().filter_map(|expected| match expected {
+        Expected::Existing { job } => Some(ids[*job]),
+        _ => None,
+    });
+    existing.collect()
+}
+
+/// How many seeded jobs the add replaces: every one that has a link found.
+fn replaced(case: &Case) -> usize {
+    let found: Vec<&String> = case
+        .expected
+        .iter()
+        .filter_map(|expected| match expected {
+            Expected::Existing { job } => Some(&case.jobs[*job]),
+            _ => None,
+        })
+        .collect();
+    case.jobs.iter().filter(|input| found.contains(input)).count()
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_preview_is_what_the_add_skips_and_adds() {
     for case in cases() {
@@ -104,46 +126,31 @@ async fn the_preview_is_what_the_add_skips_and_adds() {
             .expect("skip");
 
         let skipped: Vec<JobId> = added.skipped.iter().map(|job| job.id).collect();
-        let named: Vec<JobId> = case
-            .expected
-            .iter()
-            .filter_map(|expected| match expected {
-                Expected::Existing { job } => Some(ids[*job]),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(skipped, named, "{}: skipped", case.about);
+        assert_eq!(skipped, named(&case, &ids), "{}: skipped", case.about);
         let is_fresh = |expected: &Expected| *expected == Expected::Fresh;
         assert_eq!(added.jobs.len(), count(&case, is_fresh), "{}: added", case.about);
     }
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_preview_is_what_error_refuses_and_replace_removes() {
+async fn the_preview_is_what_error_refuses() {
     for case in cases() {
         let (fixture, ids) = started(&case).await;
-        let first = case.expected.iter().find_map(|expected| match expected {
-            Expected::Existing { job } => Some(ids[*job]),
-            _ => None,
-        });
 
         let refused = fixture.engine.add_all(adds(&case), OnDuplicate::Error).await;
 
-        match first {
-            Some(job) => assert_eq!(refused.err(), Some(AppError::Duplicate(job)), "{}", case.about),
+        match named(&case, &ids).first() {
+            Some(job) => assert_eq!(refused.err(), Some(AppError::Duplicate(*job)), "{}", case.about),
             None => assert!(refused.is_ok(), "{}: nothing to refuse", case.about),
         }
+    }
+}
 
+#[tokio::test(start_paused = true)]
+async fn the_preview_is_what_replace_removes() {
+    for case in cases() {
         let (fixture, ids) = started(&case).await;
-        let existing: Vec<&String> = case
-            .expected
-            .iter()
-            .filter_map(|expected| match expected {
-                Expected::Existing { job } => Some(&case.jobs[*job]),
-                _ => None,
-            })
-            .collect();
-        let replaced = case.jobs.iter().filter(|input| existing.contains(input)).count();
+
         fixture
             .engine
             .add_all(adds(&case), OnDuplicate::Replace)
@@ -152,7 +159,7 @@ async fn the_preview_is_what_error_refuses_and_replace_removes() {
 
         let left = fixture.engine.jobs().await.expect("jobs");
         let is_kept = |expected: &Expected| !matches!(expected, Expected::Repeat { .. });
-        let old = ids.len() - replaced;
+        let old = ids.len() - replaced(&case);
         assert_eq!(
             left.len(),
             old + count(&case, is_kept),
