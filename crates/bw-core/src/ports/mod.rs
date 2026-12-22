@@ -16,6 +16,7 @@ mod policy;
 mod protocol;
 mod resolver;
 mod state;
+mod state_error;
 mod storage;
 mod verify;
 
@@ -33,9 +34,9 @@ pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{
-    DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StatePort, StateWrite,
+    DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StatePort, StateWrite,
 };
+pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
     FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,
 };
