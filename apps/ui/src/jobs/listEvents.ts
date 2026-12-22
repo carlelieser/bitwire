@@ -49,7 +49,7 @@ export class ListEvents {
   private touched = new Set<string>();
   private cancelPause: () => void = () => undefined;
   private cancelWait: (() => void) | null = null;
-  /** Set while a failed check waits to try again, for the read from the top it failed in: events add to it and do not bring it forward. */
+  /** Set while a failed check waits to try again, for the read from the top it failed in: events, those during the failing check too, add to it and do not bring it forward. */
   private retryEpoch: number | null = null;
   private backoff = createBackoff();
   private running: Running | null = null;
@@ -199,6 +199,8 @@ export class ListEvents {
       return;
     }
     this.deps.window.noteCheck(error);
+    this.cancel();
+    this.isDue = false;
     this.retryEpoch = running.epoch;
     this.cancelPause = this.deps.scheduler.after(this.backoff(), () => void this.check());
   }
@@ -208,14 +210,17 @@ export class ListEvents {
     touched.filter((id) => !running.removed.has(id)).forEach((id) => this.touched.add(id));
   }
 
-  /** After a check: one that fell due meanwhile runs now, and jobs to check again wait for the pause. */
+  /** After a check: one that fell due meanwhile runs now, and jobs to check again wait for the pause; after a failure, only the retry runs. */
   private next(): void {
+    if (this.retryEpoch !== null) {
+      return;
+    }
     if (this.isDue) {
       this.isDue = false;
       void this.check();
       return;
     }
-    if (this.touched.size > 0 && this.retryEpoch === null) {
+    if (this.touched.size > 0) {
       this.touch(null);
     }
   }
