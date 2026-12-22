@@ -206,7 +206,10 @@ export class FakeJobs {
     }
     const request = updatedView(this.requests.get(id), { headers, cookies, userAgent, referrer });
     this.keepRequest(id, request);
-    const limits = { ...(maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined }), ...(downloadLimit === undefined ? {} : { downloadLimit: downloadLimit ?? undefined }) };
+    const limits = {
+      ...(maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined }),
+      ...(downloadLimit === undefined ? {} : { downloadLimit: downloadLimit ?? undefined }),
+    };
     const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id).checksums, checksum) };
     return this.change(id, { ...fields, ...checksums, ...limits });
   }
@@ -282,7 +285,10 @@ export class FakeJobs {
     const id = `j${this.nextId++}`;
     const name = given.name ?? probe.suggestedName ?? input;
     const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksums.length === 0 ? {} : { checksums }) };
-    const limits = { ...(plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections }), ...(plan.downloadLimit === undefined ? {} : { downloadLimit: plan.downloadLimit }) };
+    const limits = {
+      ...(plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections }),
+      ...(plan.downloadLimit === undefined ? {} : { downloadLimit: plan.downloadLimit }),
+    };
     const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limits };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);

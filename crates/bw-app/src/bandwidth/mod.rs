@@ -1,9 +1,9 @@
 //! The download limiter (ARCHITECTURE §7.4): a bucket for the engine, one
 //! for each queue, and one for each running job. Each chunk a job's
 //! connections read passes on a piece at a time, once every bucket above
-//! them has earned it, so the tightest one decides. A job's connections take turns, so jobs share a
-//! bucket evenly however many connections each runs. Rates change at once,
-//! for pieces already waiting too.
+//! them has earned it, so the tightest one decides. A job's connections
+//! take turns, so jobs share a bucket evenly however many connections
+//! each runs. Rates change at once, for pieces already waiting too.
 
 mod credit;
 mod paced;
