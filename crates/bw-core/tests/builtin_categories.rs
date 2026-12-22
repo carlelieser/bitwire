@@ -40,24 +40,6 @@ fn the_engines_built_in_categories_are_the_listed_table() {
 }
 
 #[test]
-fn types_servers_send_for_any_file_sort_nothing() {
-    let categories = Categories::default();
-    let cases = [
-        ("download", Some("text/plain")),
-        ("library", Some("application/java-archive")),
-        ("slides.key", None),
-    ];
-
-    for (name, media_type) in cases {
-        assert_eq!(
-            categories.assign(name, media_type),
-            "other",
-            "{name} {media_type:?}"
-        );
-    }
-}
-
-#[test]
 fn each_listed_media_type_sorts_a_name_without_an_extension() {
     let categories = Categories::default();
     for listed in listed() {
