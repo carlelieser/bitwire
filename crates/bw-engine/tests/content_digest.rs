@@ -77,7 +77,9 @@ async fn a_content_md5_the_same_bytes_fail_twice_stops_being_checked() {
 /// The first request asks for the whole file, as no response has given a
 /// digest yet; closed at its headers, it takes its connection with it.
 /// Pieces are requests of their own, each read to its end, so they all go
-/// over one connection after that.
+/// over one connection after that. Connections are not counted: whether the
+/// probe's connection is back in the client's pool by the next request, or
+/// a connect the pool started anyway completes, is the client's timing.
 #[tokio::test(flavor = "multi_thread")]
 async fn every_piece_reuses_one_connection() {
     let download = Download::start(|settings| Settings {
@@ -101,9 +103,12 @@ async fn every_piece_reuses_one_connection() {
     let first = ["bytes=0-0".to_owned(), format!("bytes=0-{}", SIZE - 1)].map(Some);
     let expected: Vec<_> = first.into_iter().chain(pieces).collect();
     assert_eq!(download.ranges_asked(), expected);
-    assert_eq!(
-        download.server.connections().accepted,
-        2,
-        "a piece opened a connection"
+    let requests = download.server.requests();
+    let over: Vec<u64> = requests.iter().map(|request| request.connection).collect();
+    let (closed, pieces) = (over[1], &over[2..]);
+    assert!(
+        pieces.iter().all(|connection| *connection == pieces[0]),
+        "a piece went over a connection of its own: {over:?}"
     );
+    assert_ne!(pieces[0], closed, "the closed request's connection was reused");
 }

@@ -1,5 +1,5 @@
-//! Hashers from the verifiers, fed on the blocking pool so hashing never
-//! holds up the async runtime (ARCHITECTURE §7.6).
+//! Hashers from the verifiers, each fed by the verifier that made it, which
+//! keeps the work off the async runtime (ARCHITECTURE §7.6).
 
 use std::sync::Arc;
 
@@ -29,8 +29,11 @@ impl HasherFailure {
     }
 }
 
+/// A hasher of `algorithm`, and the verifier that made it and feeds it.
+type Made = (Algorithm, Arc<dyn VerifyPort>, Box<dyn Hasher>);
+
 /// One hasher per algorithm, fed the same bytes in order.
-pub(crate) struct Hashers(Vec<(Algorithm, Box<dyn Hasher>)>);
+pub(crate) struct Hashers(Vec<Made>);
 
 impl Hashers {
     /// A hasher for each of `algorithms` some verifier computes; the others
@@ -40,13 +43,13 @@ impl Hashers {
         verifiers: &[Arc<dyn VerifyPort>],
         algorithms: Vec<Algorithm>,
     ) -> Result<Self, HasherFailure> {
-        let mut hashers: Vec<(Algorithm, Box<dyn Hasher>)> = Vec::new();
+        let mut hashers: Vec<Made> = Vec::new();
         for algorithm in algorithms {
             let Some(verifier) = computing(verifiers, &algorithm) else {
                 continue;
             };
             match verifier.hasher(&algorithm).await {
-                Ok(hasher) => hashers.push((algorithm, hasher)),
+                Ok(hasher) => hashers.push((algorithm, Arc::clone(verifier), hasher)),
                 Err(error) => return Err(HasherFailure { algorithm, error }),
             }
         }
@@ -58,29 +61,23 @@ impl Hashers {
     }
 
     pub fn computes(&self, algorithm: &Algorithm) -> bool {
-        self.0.iter().any(|(hashed, _)| hashed == algorithm)
+        self.0.iter().any(|(hashed, ..)| hashed == algorithm)
     }
 
-    /// Feeds `chunks`, in order, to every hasher on the blocking pool.
+    /// Feeds `chunks`, in order, to every hasher, through its verifier.
     pub async fn update(&mut self, chunks: Vec<Bytes>) {
-        let mut hashers = std::mem::take(&mut self.0);
-        let hashing = tokio::task::spawn_blocking(move || {
-            for (_, hasher) in &mut hashers {
-                for chunk in &chunks {
-                    hasher.update(chunk);
-                }
-            }
-            hashers
-        });
-        self.0 = hashing
-            .await
-            .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+        let mut fed = Vec::with_capacity(self.0.len());
+        for (algorithm, verifier, hasher) in std::mem::take(&mut self.0) {
+            let hasher = verifier.hash(hasher, chunks.clone()).await;
+            fed.push((algorithm, verifier, hasher));
+        }
+        self.0 = fed;
     }
 
     pub fn finish(self) -> Vec<(Algorithm, Digest)> {
         self.0
             .into_iter()
-            .map(|(algorithm, hasher)| (algorithm, hasher.finish()))
+            .map(|(algorithm, _, hasher)| (algorithm, hasher.finish()))
             .collect()
     }
 }

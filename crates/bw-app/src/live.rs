@@ -70,7 +70,7 @@ impl Engine {
     pub async fn segments(&self, id: JobId) -> Result<Segments, AppError> {
         let job = self.job(id).await?;
         let shared = &self.core.shared;
-        if let Some(progress) = shared.checkpointer.progress(id) {
+        if let Some(progress) = shared.jobs.progress(id) {
             let coverage = progress.coverage();
             return Ok(Segments {
                 size: job.total_bytes,
@@ -101,7 +101,7 @@ impl Engine {
     pub async fn connections(&self, id: JobId) -> Result<OpenConnections, AppError> {
         let job = self.job(id).await?;
         let shared = &self.core.shared;
-        let progress = shared.checkpointer.progress(id);
+        let progress = shared.jobs.progress(id);
         let host_limit = match hosts::key(&job.input) {
             Some(key) => hosts::learned_connections(shared, &key).await,
             None => None,

@@ -22,5 +22,5 @@ export function digestBytes(algorithm: string): number | undefined {
 
 /** "SHA-256" for a built-in algorithm; a plugin's name as it is. */
 export function algorithmLabel(algorithm: string): string {
-  return LABELS[algorithm] ?? algorithm;
+  return Object.hasOwn(LABELS, algorithm) ? (LABELS[algorithm] as string) : algorithm;
 }

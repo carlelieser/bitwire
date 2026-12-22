@@ -21,6 +21,7 @@ use crate::engine::Shared;
 use crate::halt::{no_adapter, protocol_failure, storage_halt};
 use crate::hosts;
 use crate::jobs::Change;
+use crate::log;
 use crate::plan::Plan;
 use crate::progress::Progress;
 use crate::retry::Backoff;
@@ -79,6 +80,7 @@ impl Attempt<'_> {
     /// which its validator still matches.
     async fn store_probe(&self, probe: &Probe, plan: &Plan) -> Result<JobRecord, Halt> {
         let is_resumed = plan.coverage.completed_bytes() > 0;
+        let redirected = probe.redirected_to.as_ref().and_then(log::redirected);
         let change = Change {
             event: Event::ProbeSucceeded,
             command: "probe",
@@ -95,6 +97,7 @@ impl Attempt<'_> {
                 };
             },
             extra: Vec::new(),
+            notes: redirected.into_iter().collect(),
         };
         let jobs = &self.shared.jobs;
         jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)
@@ -143,7 +146,7 @@ impl Attempt<'_> {
             .map_err(storage_halt)?;
         let now = self.shared.jobs.clock.now();
         let progress = Arc::new(Progress::new(self.id, plan.resource.id, part, plan.coverage, now));
-        self.shared.checkpointer.track(Arc::clone(&progress));
+        self.shared.jobs.track(Arc::clone(&progress));
         Ok(Prepared {
             resource: plan.resource,
             progress,
@@ -204,7 +207,7 @@ impl Attempt<'_> {
     async fn release(&self, prepared: &Prepared, halt: Halt) -> Halt {
         let progress = &prepared.progress;
         let (storage, checkpointer) = (&self.shared.storage, &self.shared.checkpointer);
-        checkpointer.untrack(self.id).await;
+        checkpointer.untrack(&self.shared.jobs, self.id).await;
         if matches!(halt, Halt::Stopped(Stop::Remove)) {
             return storage
                 .discard(progress.part)

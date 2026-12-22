@@ -11,7 +11,7 @@ use hyper::body::Incoming;
 
 use super::body::{Body, Sending, empty, index, stream};
 use super::digest::WRONG_CONTENT;
-use super::{Fault, Open, Recorded, Redirect, Resource, State};
+use super::{ConnectionId, Fault, Open, Recorded, Redirect, Resource, State};
 
 pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<Response<Body>, Infallible> {
     let open = Open::response(&state);
@@ -79,6 +79,7 @@ fn take(state: &State, request: &Request<Incoming>) -> Taken {
         range: header(RANGE),
         if_range: header(IF_RANGE),
         headers: received(request),
+        connection: request.extensions().get::<ConnectionId>().map_or(0, |id| id.0),
     });
     let fault = shared
         .faults

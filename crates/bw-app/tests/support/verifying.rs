@@ -7,6 +7,7 @@ use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings, Tuning};
 use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
+use bw_core::log::LogEvent;
 use bw_core::ports::{DomainEvent, EventSink, JobRecord, VerifyPort};
 use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, PausedClock};
 use tokio::sync::watch;
@@ -152,6 +153,12 @@ impl Fixture {
 
     /// The job once `condition` holds, checked again after every event;
     /// panics when nothing but time is left to happen first.
+    /// What the job's log holds, oldest first.
+    pub async fn logged(&self, id: JobId) -> Vec<LogEvent> {
+        let (_, log) = self.engine.job_and_log(id, None).await.expect("log");
+        log.entries.into_iter().map(|logged| logged.entry.event).collect()
+    }
+
     pub async fn until(&self, id: JobId, condition: impl Fn(&JobRecord) -> bool) -> JobRecord {
         let mut count = self.events.count.subscribe();
         let search = async {

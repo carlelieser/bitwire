@@ -63,7 +63,12 @@ pub struct Recorded {
     pub if_range: Option<String>,
     /// Every request header as received, names in lower case.
     pub headers: Vec<(String, String)>,
+    /// The connection it came over: 1 for the first the server accepted.
+    pub connection: u64,
 }
+
+#[derive(Clone, Copy, Debug)]
+struct ConnectionId(u64);
 
 impl Recorded {
     /// The value of the request header `name`, matched without regard to case.
@@ -216,7 +221,9 @@ impl Drop for FaultServer {
 }
 
 async fn accept_loop(listener: TcpListener, tls: Option<TlsAcceptor>, state: State) {
+    let mut accepted = 0;
     while let Ok((stream, _)) = listener.accept().await {
+        accepted += 1;
         let state = Arc::clone(&state);
         let tls = tls.clone();
         tokio::spawn(async move {
@@ -224,20 +231,23 @@ async fn accept_loop(listener: TcpListener, tls: Option<TlsAcceptor>, state: Sta
             match tls {
                 Some(acceptor) => {
                     if let Ok(stream) = acceptor.accept(stream).await {
-                        serve_connection(stream, state).await;
+                        serve_connection(stream, state, ConnectionId(accepted)).await;
                     }
                 }
-                None => serve_connection::<TcpStream>(stream, state).await,
+                None => serve_connection::<TcpStream>(stream, state, ConnectionId(accepted)).await,
             }
         });
     }
 }
 
-async fn serve_connection<S>(stream: S, state: State)
+async fn serve_connection<S>(stream: S, state: State, id: ConnectionId)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let service = service_fn(move |request| respond::respond(Arc::clone(&state), request));
+    let service = service_fn(move |mut request: hyper::Request<hyper::body::Incoming>| {
+        request.extensions_mut().insert(id);
+        respond::respond(Arc::clone(&state), request)
+    });
     // A dropped connection is a fault this server injects on purpose.
     let _ = auto::Builder::new(TokioExecutor::new())
         .serve_connection(TokioIo::new(stream), service)

@@ -1,4 +1,4 @@
--- Schema v11: a job whose server sent a usable Content-Digest asks for
+-- Schema v12: a job whose server sent a usable Content-Digest asks for
 -- pieces from the first request of its next attempt (ARCHITECTURE §7.6).
 -- Older engines never set it.
 

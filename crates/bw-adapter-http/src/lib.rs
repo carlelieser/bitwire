@@ -125,7 +125,11 @@ impl ProtocolPort for HttpProtocol {
         if !status.is_success() {
             return Err(failure::from_status(&fetched.url, status, headers).into());
         }
-        Ok(probe::read(&fetched.url, status, headers))
+        let redirected_to = (fetched.url != *plan.url).then(|| Locator::Url(fetched.url.clone()));
+        Ok(Probe {
+            redirected_to,
+            ..probe::read(&fetched.url, status, headers)
+        })
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {

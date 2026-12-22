@@ -27,6 +27,7 @@ impl Engine {
             command: "job.retry",
             edit: |job: &mut JobRecord| retried(job, is_restart),
             extra,
+            notes: Vec::new(),
         };
         let job = self.core.shared.jobs.apply_change(id, change).await?;
         self.core.shared.caps.waive_quiet(id);
@@ -45,6 +46,7 @@ impl Engine {
             command: "job.refreshSource",
             edit: |job: &mut JobRecord| job.input = input,
             extra: Vec::new(),
+            notes: Vec::new(),
         };
         let job = self.core.shared.jobs.apply_change(id, change).await?;
         self.core.kick();

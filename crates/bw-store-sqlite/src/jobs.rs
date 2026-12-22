@@ -98,7 +98,7 @@ fn disk_full(row: &Row<'_>) -> rusqlite::Result<Option<DiskFull>> {
     }))
 }
 
-pub fn job(connection: &mut Connection, id: JobId) -> rusqlite::Result<Option<JobRecord>> {
+pub fn job(connection: &Connection, id: JobId) -> rusqlite::Result<Option<JobRecord>> {
     let sql = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE id = ?1");
     let job = connection
         .query_row(&sql, [id.to_string()], job_from_row)

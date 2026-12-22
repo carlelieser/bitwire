@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use bw_core::checksum::{Algorithm, Digest};
 use bw_core::ids::AdapterId;
 use bw_core::ports::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
+use bytes::Bytes;
 use sha2::digest::Digest as _;
 
 /// Computes the five built-in checksum algorithms; checks no signatures.
@@ -81,6 +82,18 @@ impl VerifyPort for DigestVerifier {
 
     async fn hasher(&self, algorithm: &Algorithm) -> Result<Box<dyn Hasher>, VerifyError> {
         hasher(algorithm).ok_or_else(|| VerifyError::UnsupportedAlgorithm(algorithm.clone()))
+    }
+
+    async fn hash(&self, mut hasher: Box<dyn Hasher>, chunks: Vec<Bytes>) -> Box<dyn Hasher> {
+        let hashing = tokio::task::spawn_blocking(move || {
+            for chunk in &chunks {
+                hasher.update(chunk);
+            }
+            hasher
+        });
+        hashing
+            .await
+            .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
     }
 
     async fn verify_signature(&self, check: SignatureCheck) -> Result<Signer, VerifyError> {

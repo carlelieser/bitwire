@@ -9,13 +9,15 @@ use std::time::Duration;
 
 use bw_app::Settings;
 use bw_core::job::{JobErrorKind, State};
+use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, Retry};
 use bw_testkit::fakes::{FNV1A_32, MemoryState, MemoryStorage};
 use support::quiet_host::{
     GATE, SAME_HOST, add, at, busy_for, complete, failure, requests_to, settings, start_with,
 };
-use support::served::{BUSY_FOR, Fixture, Served, Setup, UNIT, body, storage};
+use support::served::{BUSY_FOR, EndGates, Fixture, Served, Setup, UNIT, body, storage};
 use support::{BLOCK, GatedProtocol, PausedClock, URL, idle, within};
+use tokio::sync::watch;
 
 fn probes_of_second_file(breaking: &support::Breaking) -> Vec<tokio::time::Instant> {
     let requests = requests_to(breaking, SAME_HOST).into_iter();
@@ -50,6 +52,9 @@ async fn a_retry_after_past_the_limit_holds_the_host_only_for_the_limit() {
     tokio::time::sleep_until(replied + Duration::from_secs(61)).await;
     complete(&fixture, &[added]).await;
 
+    let logged = fixture.logged(added).await;
+    let is_busy = |event: &LogEvent| matches!(event, LogEvent::HostBusy { .. });
+    assert!(logged.iter().any(is_busy), "{logged:?}");
     let probes = probes_of_second_file(&breaking);
     assert!(
         probes
@@ -219,17 +224,21 @@ async fn stopped_with_digests(len: u64) -> (bw_core::ids::JobId, Arc<MemoryState
     (id, state, storage)
 }
 
-/// A job whose server sent digests before asks in pieces. The first range
-/// is refused `503`, `Retry-After: 30`; the second connection, past its
-/// first piece, gives the rest back; the third range's request, answered
-/// only then, is refused too. No connection runs, but the given-back range
+/// A job whose server sent digests before asks in pieces. The first
+/// range's request waits for its headers, and the second range's first
+/// piece for its last byte; the third connection takes half of the second
+/// range, and its request is refused `503`, `Retry-After: 30`. The second
+/// connection, past its first piece, then gives the rest back, and the
+/// first range's request, answered only then, is refused too. No connection runs, but the given-back range
 /// still waits in line, so the attempt goes on.
 #[tokio::test(start_paused = true)]
 async fn a_range_given_back_in_a_quiet_period_keeps_the_attempt_going() {
     let (id, state, storage) = stopped_with_digests(12 * UNIT).await;
     let protocol = Arc::new(Served {
         content_digest: Some(FNV1A_32.clone()),
-        held_open_at: 9 * UNIT,
+        held_open_at: 0,
+        open_gate: Some(watch::Sender::new(false)),
+        end_gates: EndGates::at(&[6 * UNIT]),
         ..Served::new(body(12 * UNIT), Vec::new())
     });
     protocol.busy_at.lock().expect("busy").extend([0, 9 * UNIT]);
@@ -241,11 +250,12 @@ async fn a_range_given_back_in_a_quiet_period_keeps_the_attempt_going() {
         ..Setup::new(protocol.clone())
     };
     let fixture = Fixture::start(setup).await;
-    let mut reached = protocol.reached.subscribe();
-    assert!(within(reached.wait_for(|is_held| *is_held)).await.is_some());
+    // The third connection's request, half of the second range, has been refused.
     idle().await;
+    assert!(protocol.end_gates.end_in(&[6 * UNIT]).await);
 
-    protocol.gate.send_replace(true);
+    let open_gate = protocol.open_gate.as_ref().expect("an open gate");
+    open_gate.send_replace(true);
     idle().await;
 
     let job = fixture.engine.job(id).await.expect("job");

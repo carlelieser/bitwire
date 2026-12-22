@@ -109,6 +109,15 @@ impl Served {
         bytes[(at - range.start) as usize] = FLIPPED - left as u8;
     }
 
+    /// Where a stream from `start` fails, if it starts before `fail_at`.
+    pub(super) fn fails_at(&self, start: u64) -> u64 {
+        if start < self.fail_at {
+            self.fail_at
+        } else {
+            u64::MAX
+        }
+    }
+
     /// Cuts `bytes`, a stream of `range`, at the first offset due inside it.
     pub(super) fn truncate(&self, range: &Range<u64>, bytes: &mut Vec<u8>) {
         let mut truncated = self.truncated_at.lock().expect("truncated");
