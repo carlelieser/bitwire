@@ -47,6 +47,11 @@ const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
   untrusted_certificate: "Certificate not trusted",
 };
 
+/** Whether the server asked the probe for a sign-in, which a sign-in typed for the row may answer. */
+export function isSignInNeeded(error: unknown): boolean {
+  return engineData(error)?.error?.kind === "auth_required";
+}
+
 /** The second line of a failed row. */
 export function probeFailure(error: unknown): string {
   const cause = engineData(error)?.error;

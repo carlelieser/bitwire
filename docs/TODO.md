@@ -41,7 +41,6 @@ has decided yet.
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | `job.get` `include`: under `request` the probe's last response (status and headers) | Stored response headers | Unscheduled |
-| Sign-in fields in the Advanced section of the add dialog and the editor | Nothing in the engine: `job.add` and `job.update` take `credentials` | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 
@@ -98,7 +97,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Name-clash messages | Conflict handling | Phase 4 |
-| Sign-in for protected links | Credentials | Phase 3 |
 | Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; a tray library with drop events | v0.2 |
 
 ### Detail pane
@@ -108,7 +106,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Sources tab | Source data in the API | Unscheduled |
 | Request method on the Request tab | A method field in `RequestView` | Unscheduled |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
-| **Sign in…** for `auth_required` (`sign_in_needed`, `sign_in_rejected`); it offers Retry today | Nothing in the engine: `job.update` takes `credentials`, and the failure carries the challenge | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |
 
 ## Not verified yet

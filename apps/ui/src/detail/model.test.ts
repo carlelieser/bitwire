@@ -42,7 +42,7 @@ describe("problem", () => {
 
   it("words each sign-in failure from its detail, not from the message", () => {
     const failed = (detail: "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed") =>
-      problem({ state: "failed", error: { kind: "auth_required", message: "cdn.example.net asked for a sign-in", detail } }, 1000)?.text;
+      problem({ state: "failed", input: "https://cdn.example.net/a.iso", error: { kind: "auth_required", message: "cdn.example.net asked for a sign-in", detail, challenge: { origin: "https://cdn.example.net", schemes: ["basic"] } } }, 1000)?.text;
 
     expect(failed("sign_in_needed")).toBe("The server needs a sign-in.");
     expect(failed("sign_in_not_sent")).toBe("Another site asked for a sign-in. This download's credentials only go to its own site.");

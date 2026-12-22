@@ -39,6 +39,32 @@ describe("placeOf", () => {
   });
 });
 
+describe("a refused sign-in", () => {
+  it("is placed at its value, and at the sign-in as a whole when the path names none", () => {
+    expect(placeOf(refused({ field: "credentials", path: "inputs[1].options.credentials.password" }))).toEqual({ field: "credentials", scope: "entry", entry: 1, signIn: "password" });
+    expect(placeOf(refused({ field: "credentials", path: "credentials.token" }))).toEqual({ field: "credentials", scope: "own", signIn: "token" });
+    expect(placeOf(refused({ field: "credentials", path: "inputs[2].options.credentials" }))).toEqual({ field: "credentials", scope: "entry", entry: 2 });
+    expect(placeOf(refused({ field: "credentials", path: "options.credentials" }))).toEqual({ field: "credentials", scope: "shared" });
+  });
+
+  it("is placed at the link for a login the link holds, in a call's entry, an entry's own, or a probe", () => {
+    expect(placeOf(refused({ field: "credentials", path: "inputs[0]" }))).toEqual({ field: "credentials", scope: "entry", entry: 0, signIn: "link" });
+    expect(placeOf(refused({ field: "credentials", path: "inputs[3].input" }))).toEqual({ field: "credentials", scope: "entry", entry: 3, signIn: "link" });
+    expect(placeOf(refused({ field: "credentials", path: "input" }))).toEqual({ field: "credentials", scope: "own", signIn: "link" });
+  });
+
+  it("is worded by the window from the place, never from the engine's text", () => {
+    const words = (path: string) => refusalAt(placeOf(refused({ field: "credentials", path })) as never).credentials;
+
+    expect(words("options.credentials.userName")).toMatchObject({ signIn: "userName", text: expect.stringContaining("user name") });
+    expect(words("credentials.token")?.text).toContain("letters, digits");
+    expect(words("credentials")).toEqual({ text: expect.stringContaining("http link") });
+    expect(words("options.credentials")?.text).toContain("more than one site");
+    expect(words("inputs[0]")).toMatchObject({ signIn: "link" });
+    expect(JSON.stringify(words("credentials.password"))).not.toContain("the engine's own words");
+  });
+});
+
 describe("rowOfSent", () => {
   it("counts only the rows that are sent", () => {
     const rows = [{ name: "", value: "" }, { name: "A", value: "" }, { name: " ", value: " " }, { name: "", value: "v" }];

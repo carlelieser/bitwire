@@ -16,6 +16,7 @@ import { EntryList } from "./EntryList";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm } from "./form";
 import { displayName, toAdd } from "./model";
+import { PerRow } from "./PerRow";
 import { FolderField, spaceQuestion } from "./AddFolder";
 import { createQueues, type Queues } from "./queues";
 import type { Arrival } from "./session";
@@ -116,7 +117,7 @@ function AddBody(props: AddBodyProps) {
       <Show when={form.entries().length > 0}>
         <EntryList form={form} sizeBase={props.sizeBase} />
       </Show>
-      <Show when={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} categories={categories} state={props.advanced} fallback={props.fallback()} />}</Show>
+      <PerRow entry={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} categories={categories} state={props.advanced} fallback={props.fallback()} />}</PerRow>
       <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} />}</Show>
       <FolderField form={form} queue={queues.selected()} categories={categories} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
       <Show when={queues.failure()}>
@@ -125,7 +126,7 @@ function AddBody(props: AddBodyProps) {
       <Show when={queues.selected()}>{(queue) => <QueueField queues={queues} queue={queue()} />}</Show>
       <Show when={alone()}>{(entry) => <EntryCategory form={form} entry={entry()} categories={categories} />}</Show>
       <Show when={alone()}>{(entry) => <EntryChecksum form={form} entry={entry()} />}</Show>
-      <Show when={alone()}>{(entry) => <EntryAdvanced form={form} entry={entry()} state={props.advanced} fallback={props.fallback()} />}</Show>
+      <PerRow entry={alone()}>{(entry) => <EntryAdvanced form={form} entry={entry()} state={props.advanced} fallback={props.fallback()} />}</PerRow>
       <ShortageAlert {...props} />
     </div>
   );

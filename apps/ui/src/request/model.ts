@@ -3,9 +3,10 @@
 // `job.update`. Header and cookie values are secrets: they live in a draft
 // only while its form is open and are never read back from the engine.
 
-import type { JobUpdateParams, JobView, OptionsChange, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
+import type { CredentialsParams, CredentialsView, JobUpdateParams, JobView, OptionsChange, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
 import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
 import { wholeNumber } from "../settings/values";
+import { blankSignIn, isSignInComplete, type SignInDraft, signInParams } from "./signIn";
 
 export const CONNECTIONS = { min: 1, max: 32 } as const;
 
@@ -20,6 +21,8 @@ export type Change<Value> = { kind: "keep" } | { kind: "set"; value: Value } | {
 export interface RequestDraft {
   headers: Change<HeaderRow[]>;
   cookies: Change<string>;
+  /** The sign-in: a saved one is kept until replaced or removed. */
+  signIn: Change<SignInDraft>;
   userAgent: string;
   referrer: string;
   /** Blank means the default, `connections.per_job`. */
@@ -30,7 +33,7 @@ export interface RequestDraft {
 
 /** Nothing saved, nothing typed: the add dialog's start. */
 export function blankDraft(): RequestDraft {
-  return { headers: { kind: "set", value: [] }, cookies: { kind: "set", value: "" }, userAgent: "", referrer: "", connections: "", downloadLimit: rateDraftOf(null) };
+  return { headers: { kind: "set", value: [] }, cookies: { kind: "set", value: "" }, signIn: { kind: "set", value: blankSignIn() }, userAgent: "", referrer: "", connections: "", downloadLimit: rateDraftOf(null) };
 }
 
 /** What a job already has, as far as the engine reports it: names and counts, never values. */
@@ -38,6 +41,8 @@ export interface SavedRequest {
   headerNames: readonly string[];
   cookieNames: readonly string[];
   cookieCount: number;
+  /** Of the job's sign-in, only its kind and whether it may go over `http`. */
+  signIn?: CredentialsView | undefined;
   userAgent: string;
   referrer: string;
   maxConnections: number | undefined;
@@ -51,6 +56,7 @@ export function savedOf(job: Pick<JobView, "maxConnections" | "downloadLimit"> |
     headerNames: view?.headerNames ?? [],
     cookieNames: view?.cookies?.names ?? [],
     cookieCount: view?.cookies?.count ?? 0,
+    signIn: view?.credentials,
     userAgent: view?.userAgent ?? "",
     referrer: view?.referrerOrigin ?? "",
     maxConnections: job?.maxConnections,
@@ -72,6 +78,7 @@ export function draftOf(saved: SavedRequest): RequestDraft {
   return {
     headers: saved.headerNames.length > 0 ? { kind: "keep" } : { kind: "set", value: [] },
     cookies: saved.cookieCount > 0 ? { kind: "keep" } : { kind: "set", value: "" },
+    signIn: saved.signIn === undefined ? { kind: "set", value: blankSignIn() } : { kind: "keep" },
     userAgent: saved.userAgent,
     referrer: saved.referrer,
     connections: saved.maxConnections === undefined ? "" : String(saved.maxConnections),
@@ -127,7 +134,7 @@ export function typedHeaders(draft: RequestDraft): readonly HeaderRow[] {
   return typed(draft.headers) ?? [];
 }
 
-/** What `job.probe` and `job.add` carry for the typed headers, cookies, user agent, and referrer. */
+/** What every `job.probe` carries: the typed headers, cookies, user agent, and referrer. A sign-in is not here, so no half-typed password is tried on a server; `probeParams` adds it when asked. */
 export function requestParams(draft: RequestDraft): RequestParams | undefined {
   const headers = filledRows(typed(draft.headers) ?? []);
   const cookies = (typed(draft.cookies) ?? "").trim();
@@ -139,6 +146,12 @@ export function requestParams(draft: RequestDraft): RequestParams | undefined {
     ...(userAgent === "" ? {} : { userAgent }),
     ...(referrer === "" ? {} : { referrer }),
   };
+  return Object.keys(params).length === 0 ? undefined : params;
+}
+
+/** What `job.probe` carries: the typed options, and `credentials` when the person asked the probe to sign in. */
+export function probeParams(draft: RequestDraft, credentials: CredentialsParams | undefined): RequestParams | undefined {
+  const params: RequestParams = { ...requestParams(draft), ...(credentials === undefined ? {} : { credentials }) };
   return Object.keys(params).length === 0 ? undefined : params;
 }
 
@@ -154,12 +167,24 @@ function addedDownloadLimit(draft: RequestDraft): number | undefined {
   return "value" in checked ? (checked.value ?? undefined) : undefined;
 }
 
+/** Whether a whole sign-in is typed: one a probe may carry without trying half of it on a server. */
+export function hasWholeSignIn(draft: RequestDraft): boolean {
+  return draft.signIn.kind === "set" && isSignInComplete(draft.signIn.value);
+}
+
+/** The sign-in typed, when there is one. */
+export function typedSignIn(draft: RequestDraft): CredentialsParams | undefined {
+  return draft.signIn.kind === "set" ? signInParams(draft.signIn.value) : undefined;
+}
+
 /** The options a row's own `job.add` entry carries: what was typed, which replaces the shared ones for that row alone. */
 export function entryOptions(draft: RequestDraft): OptionsChange | undefined {
   const maxConnections = addedConnections(draft);
   const downloadLimit = addedDownloadLimit(draft);
+  const credentials = typedSignIn(draft);
   const options: OptionsChange = {
     ...requestParams(draft),
+    ...(credentials === undefined ? {} : { credentials }),
     ...(maxConnections === undefined ? {} : { maxConnections }),
     ...(downloadLimit === undefined ? {} : { downloadLimit }),
   };
@@ -207,10 +232,19 @@ function cookiesChange(change: Change<string>): string | null | undefined {
   return text === "" ? undefined : text;
 }
 
+/** The sign-in to send: the one typed, `null` once removed, nothing while it is kept or has nothing typed. */
+function signInChange(change: Change<SignInDraft>): CredentialsParams | null | undefined {
+  if (change.kind === "clear") {
+    return null;
+  }
+  return change.kind === "set" ? signInParams(change.value) : undefined;
+}
+
 /** What `job.update` is to change: only what differs from what is saved. */
 export function requestUpdate(draft: RequestDraft, saved: SavedRequest): Omit<JobUpdateParams, "id"> {
   const headers = headersChange(draft.headers);
   const cookies = cookiesChange(draft.cookies);
+  const credentials = signInChange(draft.signIn);
   const userAgent = replaced(draft.userAgent, saved.userAgent);
   const referrer = replaced(draft.referrer, saved.referrer);
   const maxConnections = connectionsChange(draft, saved);
@@ -218,6 +252,7 @@ export function requestUpdate(draft: RequestDraft, saved: SavedRequest): Omit<Jo
   return {
     ...(headers === undefined ? {} : { headers }),
     ...(cookies === undefined ? {} : { cookies }),
+    ...(credentials === undefined ? {} : { credentials }),
     ...(userAgent === undefined ? {} : { userAgent }),
     ...(referrer === undefined ? {} : { referrer }),
     ...(maxConnections === undefined ? {} : { maxConnections }),

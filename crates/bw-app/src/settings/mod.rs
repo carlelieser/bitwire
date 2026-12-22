@@ -23,7 +23,7 @@ use crate::category;
 use crate::jobs::Jobs;
 use crate::{AppError, Settings};
 pub(crate) use keys::PER_JOB;
-use keys::{KEYS, key};
+use keys::{KEYS, is_persons_data, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
 use values::{invalid, usable_folder, view};
@@ -114,14 +114,14 @@ impl LiveSettings {
         Ok(self.view())
     }
 
-    /// Forgets what was stored for `keys`, or every key, so the file's
-    /// value or the default applies; a key a variable or flag sets keeps
-    /// that value. Refuses a named key the policy locks; resetting every
-    /// key leaves those as the policy sets them.
+    /// Forgets what was stored for `keys`, or every key but the category
+    /// lists, so the file's value or the default applies; a key a variable
+    /// or flag sets keeps that value. Refuses a named key the policy locks;
+    /// resetting every key leaves those as the policy sets them.
     pub async fn reset(&self, jobs: &Jobs, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let mut stored = self.stored.lock().await;
         let explicit = keys.is_some();
-        let keys = keys.unwrap_or_else(|| KEYS.iter().map(|key| key.name.to_owned()).collect());
+        let keys = keys.unwrap_or_else(every_preference);
         let mut next_stored = stored.clone();
         for name in &keys {
             key(name).ok_or_else(|| invalid(name, "is not a setting"))?;
@@ -164,6 +164,12 @@ impl LiveSettings {
         }
         Ok(())
     }
+}
+
+/// Every key but the ones that hold the person's data.
+fn every_preference() -> Vec<String> {
+    let preferences = KEYS.iter().filter(|key| !is_persons_data(key.name));
+    preferences.map(|key| key.name.to_owned()).collect()
 }
 
 /// One write per key the patch sets.

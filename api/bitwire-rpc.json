@@ -4469,7 +4469,7 @@
           "name": "keys",
           "required": false,
           "schema": {
-            "description": "The keys to reset, such as `connections.per_job`; every one when absent.",
+            "description": "The keys to reset, such as `connections.per_job`; every one but the categories when absent.",
             "items": {
               "type": "string"
             },
@@ -4486,7 +4486,7 @@
           "$ref": "#/components/schemas/SettingsView"
         }
       },
-      "summary": "Puts the given settings, or every one, back to the defaults.",
+      "summary": "Puts the given settings back to the defaults; with no keys, every setting but the categories.",
       "x-scope": "admin"
     },
     {

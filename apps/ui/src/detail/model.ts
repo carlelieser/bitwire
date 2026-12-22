@@ -1,27 +1,33 @@
 // What the detail pane says about the selected jobs (FEATURES §5 "Detail pane").
 
-import type { ConnectionView, FailureDetail, JobView } from "../engine/rpc.gen";
+import type { ConnectionView, FailureDetail, JobErrorView, JobView } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
 import { formatSize, type SizeBase, type ViewState, viewState } from "../jobs/format";
 import type { Row } from "../jobs/table";
+import { askedKinds, askOf, isSignInRequest } from "../signin/ask";
 
 /** The alert at the top of Overview, and the one thing that may fix it. */
 export interface Problem {
   text: string;
-  action?: { label: string; does: Command | "updateLink" };
+  action?: { label: string; does: Command | "updateLink" | "signIn" };
 }
 
 const RETRY = { label: "Retry", does: "retry" } as const;
 const UPDATE_LINK = { label: "Update link…", does: "updateLink" } as const;
+const SIGN_IN = { label: "Sign in…", does: "signIn" } as const;
 
 const PAUSED: Partial<Record<string, Problem>> = {
   adapter_disabled: { text: "Paused because its downloader is turned off." },
   input_required: { text: "The download needs more information." },
 };
 
+/** A sign-in saved from the sheet whose retry failed: the failure the job still reports is answered, the retry is what is left. */
+export const SIGN_IN_SAVED: Problem = { text: "The sign-in is saved, but the download wasn't restarted.", action: RETRY };
+
+const NOT_SENT: Problem = { text: "Another site asked for a sign-in. This download's credentials only go to its own site." };
+
 /** Failures with words and a fix of their own; any other shows the engine's message. */
 const FAILED: Partial<Record<string, Problem>> = {
-  auth_required: { text: "The server needs a sign-in.", action: RETRY },
   link_expired: { text: "The link no longer works.", action: UPDATE_LINK },
   no_source: { text: "The link no longer works.", action: UPDATE_LINK },
   checksum_mismatch: { text: "The file doesn't match its checksum.", action: { label: "Re-download", does: "restart" } },
@@ -32,10 +38,22 @@ const FAILED: Partial<Record<string, Problem>> = {
 const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
   credentials_unavailable: { text: "Bitwire couldn't reach the system keychain. Unlock it, then retry.", action: RETRY },
   credentials_unreadable: { text: "This download's saved cookies and headers can't be read." },
-  sign_in_not_sent: { text: "Another site asked for a sign-in. This download's credentials only go to its own site." },
-  sign_in_rejected: { text: "The server refused the sign-in.", action: RETRY },
+  sign_in_not_sent: NOT_SENT,
   proxy_sign_in_needed: { text: "The proxy needs a sign-in." },
 };
+
+/**
+ * A server's request for a sign-in: **Sign in…** when the sheet can answer it
+ * and the link's credentials would be sent to the site that asked; for another
+ * site, the words of `sign_in_not_sent`, since nothing typed would reach it.
+ */
+function signIn(error: JobErrorView, link: string): Problem {
+  const text = error.detail === "sign_in_rejected" ? "The server refused the sign-in." : "The server needs a sign-in.";
+  if (askOf(error, link) !== undefined) {
+    return { text, action: SIGN_IN };
+  }
+  return askedKinds(error).length === 0 ? { text: "The server asked for a sign-in that Bitwire can't answer." } : NOT_SENT;
+}
 
 /** What to say about the other failures when the engine gave no message. */
 const UNEXPLAINED: Partial<Record<string, string>> = {
@@ -59,7 +77,7 @@ function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
 }
 
 /** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
-export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error">, base: SizeBase): Problem | undefined {
+export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input">>, base: SizeBase): Problem | undefined {
   if (job.state === "paused") {
     return job.pausedReason === "disk_full" ? diskFull(job, base) : PAUSED[job.pausedReason ?? ""];
   }
@@ -68,6 +86,9 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
   }
   const kind = job.error?.kind ?? "";
   const detail = job.error?.detail;
+  if (job.error !== undefined && isSignInRequest(job.error)) {
+    return signIn(job.error, job.input ?? "");
+  }
   const worded = (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
   return worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
 }
