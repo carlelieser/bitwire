@@ -134,13 +134,37 @@ async fn malformed_filters_and_sorts_are_refused_naming_the_field() {
 
     let cases = [
         (json!({ "states": [] }), ErrorKind::InvalidParams, json!("states")),
-        (json!({ "states": ["downloading"] }), ErrorKind::InvalidParams, json!("states")),
-        (json!({ "queue": "not a queue" }), ErrorKind::InvalidParams, json!("queue")),
-        (json!({ "queue": unknown_queue }), ErrorKind::NotFound, json!("queue")),
-        (json!({ "category": "nothing" }), ErrorKind::InvalidInput, json!("category")),
-        (json!({ "sort": { "by": "speed", "direction": "ascending" } }), ErrorKind::InvalidParams, json!("sort")),
+        (
+            json!({ "states": ["downloading"] }),
+            ErrorKind::InvalidParams,
+            json!("states"),
+        ),
+        (
+            json!({ "queue": "not a queue" }),
+            ErrorKind::InvalidParams,
+            json!("queue"),
+        ),
+        (
+            json!({ "queue": unknown_queue }),
+            ErrorKind::NotFound,
+            json!("queue"),
+        ),
+        (
+            json!({ "category": "nothing" }),
+            ErrorKind::InvalidInput,
+            json!("category"),
+        ),
+        (
+            json!({ "sort": { "by": "speed", "direction": "ascending" } }),
+            ErrorKind::InvalidParams,
+            json!("sort"),
+        ),
         (json!({ "minSize": -1 }), ErrorKind::InvalidParams, Value::Null),
-        (json!({ "state": "failed" }), ErrorKind::InvalidParams, Value::Null),
+        (
+            json!({ "state": "failed" }),
+            ErrorKind::InvalidParams,
+            Value::Null,
+        ),
     ];
     for (params, kind, field) in cases {
         let response = peer.call("job.list", params.clone()).await;

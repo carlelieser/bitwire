@@ -134,7 +134,10 @@ fn parse<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
 /// As `parse`, the refusal's `data.field` being what `field_of` names for
 /// the top-level param that went wrong, so a client can say which of its
 /// choices was refused.
-fn parse_naming<T: DeserializeOwned>(params: Value, field_of: fn(&str) -> Option<ErrorField>) -> Result<T, RpcError> {
+fn parse_naming<T: DeserializeOwned>(
+    params: Value,
+    field_of: fn(&str) -> Option<ErrorField>,
+) -> Result<T, RpcError> {
     let params = if params.is_null() {
         Value::Object(serde_json::Map::new())
     } else {
