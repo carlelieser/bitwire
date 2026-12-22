@@ -12,18 +12,21 @@ import { FAILED_TEXT, noResultsText, PENDING_TEXT } from "./searchText";
 export interface SearchEmptyProps {
   phase: SearchPhase;
   query: string;
+  /** Filters are on. */
+  isFiltered: boolean;
   /** Present when the engine refused the query. */
   refusal: string | undefined;
   /** Names this element, for the field that describes itself by it. */
   id: string;
   onClear: () => void;
+  onClearFilters: () => void;
 }
 
 function wording(props: SearchEmptyProps): string {
   if (props.phase === "pending") {
     return PENDING_TEXT;
   }
-  return props.phase === "failed" ? FAILED_TEXT : (props.refusal ?? noResultsText(props.query));
+  return props.phase === "failed" ? FAILED_TEXT : (props.refusal ?? noResultsText(props.query, props.isFiltered));
 }
 
 export function SearchEmpty(props: SearchEmptyProps) {
@@ -36,9 +39,14 @@ export function SearchEmpty(props: SearchEmptyProps) {
       <p id={props.id} class="search-result-text" role={props.refusal === undefined ? undefined : "alert"}>
         {wording(props)}
       </p>
-      <Show when={!isPending()}>
+      <Show when={!isPending() && props.query !== ""}>
         <Button variant="primary" onClick={() => props.onClear()}>
           Clear search
+        </Button>
+      </Show>
+      <Show when={!isPending() && props.isFiltered}>
+        <Button variant={props.query === "" ? "primary" : "secondary"} onClick={() => props.onClearFilters()}>
+          Clear filters
         </Button>
       </Show>
     </div>

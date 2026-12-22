@@ -841,7 +841,7 @@ and at most two actions.
 | Failed                  | No failed downloads                        | —                                             |
 | A queue                 | No downloads in this queue                 | **Add download** to this queue                |
 | A category              | No downloads in this category              | —                                             |
-| Search / filter         | No results for "…"                         | **Clear search**                              |
+| Search / filter         | No results for "…"; "No results with these filters" | **Clear search**, **Clear filters**  |
 
 The **Add download** button shows its shortcut, `⌘N` or `Ctrl+N`. The paste
 hint reads "Or paste a URL anywhere with ⌘V." (`Ctrl+V` off macOS). "No jobs
@@ -980,7 +980,7 @@ the code and data.
 | --- | --- | --- |
 | View title | Left | Sidebar item name and job count in secondary text: "All · 1,284" |
 | Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears the text, then leaves for the list; `↓` and `Enter` leave for the list |
-| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2") |
+| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2"). The category filter comes with categories (F-3.3) and is not shown before |
 | **Add** button (`+`) | Far right | Opens the add dialog |
 
 **Search** (the field and what it shows):
@@ -1021,9 +1021,10 @@ the code and data.
   starts a new answer and drops what the old one read.
 - Events keep the answer current without reading all of it (ARCHITECTURE
   §9.2). A removed job leaves the matches with no read. A job's state change
-  reads nothing: the query matches name, URL, and host only. An update (or a
-  state change that carries one) that changes a job's name or input reads
-  the second the job was added in, to see whether it matches now. An added
+  reads nothing: the query matches name, URL, and host only (with a state
+  filter on, see **Filter**). An update (or a state change that carries one)
+  that changes a job's name or input reads the second the job was added in,
+  to see whether it matches now. An added
   job reads the jobs added since it, which join the matches. Lost events
   (`events.resync`), the engine's return, and more than eight renamed jobs
   at once read the whole answer again; while that is read the rows already
@@ -1056,6 +1057,55 @@ the code and data.
 - A search that finds nothing shows "No results for "{query}"" with
   **Clear search**, which empties the field and puts the focus in it
   (Empty states).
+
+**Filter** (the button and its popover):
+
+- The button reads "Filter", and "Filter · {n}" with `n` filters in force:
+  state, queue, date added, and size count one each, however many of their
+  values are set; a filter whose text is wrong (below) does not count, and
+  the button takes the accent tint while any is in force. Its popover is the
+  app's popover, opening below the button from its right edge, by click,
+  `Enter`, or `Space`: focus moves into it, `Tab` goes through its fields,
+  and `Esc` closes it and returns focus to the button. Filters apply as they
+  are set, with no Apply button, and read as typing does (150 ms after the
+  last change).
+- Fields, in order. **State**: a checkbox for each state the sidebar lists,
+  where Downloading stands for every state of a running job; none ticked is
+  no filter. **Queue**: a select of "Any queue" and each queue, shown only
+  while queues are listed; a queue that goes away leaves the filter. **Date
+  added**: **From** and **To**, date fields, whole days in the person's time
+  zone, both included; one alone is open on the other side. **Size**: **At
+  least** and **At most**, each an amount, with one unit, KB, MB, or GB, in
+  the base of the Size column; both included, and a job of unknown size is
+  outside any size bound (F-3.4). Category is not shown until there are
+  categories.
+- Text that is wrong shows a message under its field and applies nothing of
+  that field until it is right, and the field is marked invalid: "Enter dates
+  as year, month, and day.", "The first date is after the last.", "Enter a
+  number, such as 5 or 1.5.", or "The smallest size is larger than the
+  largest.". The engine is never sent a value it would refuse.
+- **Clear** empties every field and is disabled while they are empty. The
+  fields stay across views and across the engine's restarts, as the search
+  text does, and are not kept when the app closes.
+- The list shows the jobs of the sidebar view that the query and the filters
+  all let through, so a filter narrows a view and never widens it: a queue
+  filter inside another queue's view lists nothing. The count reads "12 of
+  1,284" as for a search, and the list is empty and says "Searching…" until
+  the first page comes, exactly as for a query. With filters and no query the
+  engine is asked with no `query`.
+- Events keep the answer current as a query's do. With a state filter on, a
+  job's state change reads the second the job was added in, to see whether
+  the job is in the answer now; with a queue filter, a job's move to
+  another queue does; with a size filter, a job's total size becoming known
+  or changing does, from an update or from progress. Progress that leaves the
+  size as it was reads nothing, and a date filter never reads for an event: a
+  job's time added does not change. More than eight such jobs at once read
+  the whole answer again, as for renamed jobs. Added and removed jobs are as
+  for a query.
+- Nothing listed with filters on says "No results with these filters", or
+  "No results for "{query}" with these filters" beside a query, with **Clear
+  filters** and, beside a query, **Clear search**. **Clear filters** empties
+  the fields and puts the focus in the search field.
 
 **Columns:**
 

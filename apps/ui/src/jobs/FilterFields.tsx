@@ -1,0 +1,83 @@
+// The fields of the Filter popover (FEATURES §5 "Job list"): state, queue, date added, and size.
+
+import { type JSX, Show } from "solid-js";
+
+import { Checkbox, FieldMessage, Select, type SelectOption } from "../components";
+import { type FilterProblems, type JobFilters, SIZE_UNITS, type SizeUnit } from "./filters";
+import { STATE_ORDER } from "../sidebar/views";
+import { VIEW_LABELS, type ViewState } from "./format";
+
+export interface FieldsProps {
+  filters: JobFilters;
+  onChange: (filters: JobFilters) => void;
+}
+
+const UNIT_OPTIONS: SelectOption<SizeUnit>[] = (Object.keys(SIZE_UNITS) as SizeUnit[]).map((unit) => ({ value: unit, label: unit }));
+
+function toggled(states: readonly ViewState[], state: ViewState, isOn: boolean): ViewState[] {
+  return STATE_ORDER.filter((candidate) => (candidate === state ? isOn : states.includes(candidate)));
+}
+
+export function StateField(props: FieldsProps) {
+  return (
+    <fieldset class="filter-group">
+      <legend>State</legend>
+      {STATE_ORDER.map((state) => (
+        <Checkbox label={VIEW_LABELS[state]} isChecked={props.filters.states.includes(state)} onChange={(isOn) => props.onChange({ ...props.filters, states: toggled(props.filters.states, state, isOn) })} />
+      ))}
+    </fieldset>
+  );
+}
+
+const ANY_QUEUE = "";
+
+export function QueueField(props: FieldsProps & { queues: ReadonlyMap<string, string> }) {
+  const options = () => [{ value: ANY_QUEUE, label: "Any queue" }, ...[...props.queues].map(([value, label]) => ({ value, label }))];
+  return (
+    <div class="bw-field">
+      <label for="filter-queue">Queue</label>
+      <Select id="filter-queue" label="Queue" value={props.filters.queue} options={options()} onChange={(queue) => props.onChange({ ...props.filters, queue })} />
+    </div>
+  );
+}
+
+/** Two fields that bound one range, and what is wrong with them. */
+function RangeField(props: { legend: string; problem: string | undefined; messageId: string; children: JSX.Element }) {
+  return (
+    <fieldset class="filter-group" aria-describedby={props.problem === undefined ? undefined : props.messageId}>
+      <legend>{props.legend}</legend>
+      <div class="filter-range">{props.children}</div>
+      <Show when={props.problem}>{(text) => <FieldMessage id={props.messageId} severity="danger" text={text()} />}</Show>
+    </fieldset>
+  );
+}
+
+function Input(props: { label: string; value: string; type: "date" | "text"; isInvalid: boolean; onInput: (value: string) => void }) {
+  return (
+    <label class="filter-input">
+      {props.label}
+      <input class="bw-input numeric" type={props.type} inputmode={props.type === "text" ? "decimal" : undefined} autocomplete="off" value={props.value} aria-invalid={props.isInvalid} onInput={(event) => props.onInput(event.currentTarget.value)} />
+    </label>
+  );
+}
+
+export function DateField(props: FieldsProps & { problems: FilterProblems }) {
+  const isInvalid = () => props.problems.date !== undefined;
+  return (
+    <RangeField legend="Date added" problem={props.problems.date} messageId="filter-date-message">
+      <Input label="From" type="date" value={props.filters.addedFrom} isInvalid={isInvalid()} onInput={(addedFrom) => props.onChange({ ...props.filters, addedFrom })} />
+      <Input label="To" type="date" value={props.filters.addedTo} isInvalid={isInvalid()} onInput={(addedTo) => props.onChange({ ...props.filters, addedTo })} />
+    </RangeField>
+  );
+}
+
+export function SizeField(props: FieldsProps & { problems: FilterProblems }) {
+  const isInvalid = () => props.problems.size !== undefined;
+  return (
+    <RangeField legend="Size" problem={props.problems.size} messageId="filter-size-message">
+      <Input label="At least" type="text" value={props.filters.minSize} isInvalid={isInvalid()} onInput={(minSize) => props.onChange({ ...props.filters, minSize })} />
+      <Input label="At most" type="text" value={props.filters.maxSize} isInvalid={isInvalid()} onInput={(maxSize) => props.onChange({ ...props.filters, maxSize })} />
+      <Select<SizeUnit> label="Size unit" value={props.filters.unit} options={UNIT_OPTIONS} onChange={(unit) => props.onChange({ ...props.filters, unit })} />
+    </RangeField>
+  );
+}

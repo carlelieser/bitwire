@@ -5,24 +5,17 @@ import type { JobProgress, JobStateEvent, JobView } from "../engine/rpc.gen";
 import type { EngineNotification } from "../engine/transport";
 import { ALL, isInView, type View } from "../sidebar/views";
 import { viewState } from "./format";
+import { type Touch, touchOf } from "./jobTouch";
 import { byAdded, byPosition, comparer, LIVE_KEYS, type Row, type Sort } from "./tableOrder";
 
 export type { Direction, Row, Sort, SortKey } from "./tableOrder";
 
-/**
- * What an event did to the table. `identity` is a job whose name or input
- * is not what the table had, which can change who a search matches; it may
- * have moved the list as well.
- */
-export type Change = "none" | "rows" | "membership" | "identity" | "resync";
+/** What an event did to the table. */
+export type Change = "none" | "rows" | "membership" | "resync";
 
 /** The row field for the bytes hashed, absent when unknown. */
 function verified(bytes: number | undefined): Pick<Row, "verifiedBytes"> {
   return bytes === undefined ? {} : { verifiedBytes: bytes };
-}
-
-function isIdentityChanged(before: JobView, after: JobView): boolean {
-  return before.name !== after.name || before.input !== after.input;
 }
 
 /** A row's revision after an event for its job; a job the table did not have starts at 0. */
@@ -42,6 +35,7 @@ export class JobTable {
   private matches: ReadonlySet<string> | null = null;
   private currentSort: Sort | null = null;
   private memberCount = 0;
+  private touched: Touch[] = [];
 
   /** Replaces every job, as after `job.list`. */
   load(jobs: readonly JobView[]): void {
@@ -117,7 +111,13 @@ export class JobTable {
     this.reorder();
   }
 
+  /** What the last event changed in the jobs it named that a search can notice. */
+  get touches(): readonly Touch[] {
+    return this.touched;
+  }
+
   apply(notification: EngineNotification): Change {
+    this.touched = [];
     const params = notification.params as Record<string, unknown>;
     switch (notification.method) {
       case "job.added":
@@ -150,8 +150,14 @@ export class JobTable {
 
   /** A changed job moves the list only when it joined or left the view, or a queue's order changed. */
   private settle(before: JobView, after: JobView): Change {
-    const change = this.arrange(before, after);
-    return isIdentityChanged(before, after) ? "identity" : change;
+    this.note(touchOf(before, after));
+    return this.arrange(before, after);
+  }
+
+  private note(touch: Touch | undefined): void {
+    if (touch !== undefined) {
+      this.touched.push(touch);
+    }
   }
 
   private arrange(before: JobView, after: JobView): Change {
@@ -197,6 +203,7 @@ export class JobTable {
         continue;
       }
       const job = { ...row.job, completedBytes: update.completedBytes, totalBytes: update.totalBytes ?? row.job.totalBytes };
+      this.note(touchOf(row.job, job));
       this.rows.set(update.id, { job, speed: update.bytesPerSecond, connections: update.connections, revision: row.revision, ...verified(update.verifiedBytes) });
       change = "rows";
     }

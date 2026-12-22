@@ -16,8 +16,12 @@ export function refusalText(limit: QueryLimit): string {
   }
 }
 
-export function noResultsText(query: string): string {
-  return `No results for "${query}"`;
+/** What a search that found nothing says; with filters on, it says so, and with no query it is the filters alone. */
+export function noResultsText(query: string, isFiltered: boolean): string {
+  if (query === "") {
+    return "No results with these filters";
+  }
+  return isFiltered ? `No results for "${query}" with these filters` : `No results for "${query}"`;
 }
 
 /** What the banner says of a read that failed, and what the list shows meanwhile. */

@@ -3,6 +3,14 @@
 
 import { engineData } from "../engine/errors";
 import type { QueryLimit } from "../engine/rpc.gen";
+import type { FilterParams } from "./filters";
+
+/** What a read asks the engine: the query's words, and the filters that narrow them. */
+export interface SearchScope {
+  /** Trimmed; empty when only filters are on. */
+  query: string;
+  filters: FilterParams;
+}
 
 export interface SearchResult {
   /** The query these ids answer. */
@@ -13,7 +21,9 @@ export interface SearchResult {
 export interface SearchState {
   /** What the field holds, trimmed; empty when there is no search. */
   query: string;
-  /** The answer to `query`, whole or as far as it is read; `null` while there is no query, and until the first page comes. An answer to an earlier query is never held. */
+  /** Filters are on. */
+  isFiltered: boolean;
+  /** The answer to `query` and the filters, whole or as far as it is read; `null` while there is no query, and until the first page comes. An answer to an earlier query is never held. */
   result: SearchResult | null;
   /** A read is waiting for its pause or on its way: the query changed, or an event asked for the answer again. */
   isReading: boolean;
@@ -23,7 +33,7 @@ export interface SearchState {
   failure: { error: unknown } | null;
 }
 
-export const NO_SEARCH: SearchState = { query: "", result: null, isReading: false, refusal: null, failure: null };
+export const NO_SEARCH: SearchState = { query: "", result: null, isReading: false, refusal: null, failure: null, isFiltered: false };
 
 /** Only spaces and characters that draw nothing, such as a zero-width space. */
 const INVISIBLE_ONLY = /^[\p{White_Space}\p{Default_Ignorable_Code_Point}]*$/u;
@@ -37,7 +47,7 @@ export function queryOf(text: string): string {
 export type SearchPhase = "idle" | "pending" | "results" | "refused" | "failed";
 
 export function phaseOf(state: SearchState): SearchPhase {
-  if (state.query === "") {
+  if (state.query === "" && !state.isFiltered) {
     return "idle";
   }
   if (state.refusal !== null) {

@@ -1,7 +1,7 @@
 // The downloads of the search scenarios: a history long enough that a query
 // reads more than one page, a larger one whose pages are seen arriving, names
 // that need folding, a query that answers slowly, and downloads that change
-// state all the time.
+// state all the time, and downloads whose size is not known.
 
 import { type SampleJobs, build, type Seed } from "./jobs";
 import { QUEUE_WORK } from "./queues";
@@ -87,6 +87,13 @@ function otherNames(): Seed[] {
   ];
 }
 
+/** Downloads the engine does not know the size of: a size filter leaves them out. */
+export const UNKNOWN_SIZE_NAMES = ["live-capture.ts", "stream-dump.ts", "mirror-index.html"] as const;
+
+function unknownSizes(): Seed[] {
+  return UNKNOWN_SIZE_NAMES.map((name) => ({ name, state: "active", completedBytes: 3 * MB }));
+}
+
 function searchSet(now: number, extra: readonly Seed[]): SampleJobs {
   const jobs = build([...foldedNames(), ...otherNames(), ...liveReports(), ...extra, ...reports(), ...archives()], now);
   const flipping = jobs.filter((entry) => BUSY_NAMES.some((name) => name === entry.name)).map((entry) => entry.id);
@@ -100,4 +107,9 @@ export function searchJobs(now: number): SampleJobs {
 /** The search scenario with downloads whose state changes on every tick, as a busy engine's do. */
 export function busySearchJobs(now: number): SampleJobs {
   return searchSet(now, busyDownloads());
+}
+
+/** The busy variant with downloads of unknown size too, for the Filter popover. */
+export function filterSearchJobs(now: number): SampleJobs {
+  return searchSet(now, [...busyDownloads(), ...unknownSizes()]);
 }

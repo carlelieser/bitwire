@@ -1,14 +1,15 @@
 // The job list's search (FEATURES F-3.4, §5 "Job list"): which jobs the
-// engine says match the query. Typing waits for a pause, the answer is read
+// engine says match the query and the filters. Typing waits for a pause, the answer is read
 // a page at a time, and an event that can change who matches reads only what
 // it touched (ARCHITECTURE §9.2). An answer for a query that is no longer the
 // query is never shown.
 
 import { createBackoff } from "../detail/retry";
 import type { EngineApi } from "../engine/rpc.gen";
+import { type FilterParams, hasFilterParams, sameFilterParams } from "./filters";
 import { SearchAnswer } from "./searchAnswer";
-import { PendingWork, type ReadPlan, type SearchEvent } from "./searchEvents";
-import { NO_SEARCH, queryLimitOf, queryOf, type SearchState } from "./searchState";
+import { isLookedAt, PendingWork, type ReadPlan, type SearchEvent } from "./searchEvents";
+import { NO_SEARCH, queryLimitOf, queryOf, type SearchScope, type SearchState } from "./searchState";
 
 /** The pause after the last keystroke or event before the engine is asked (FEATURES §5 "Job list"). */
 export const SEARCH_DEBOUNCE_MS = 150;
@@ -24,6 +25,7 @@ export class JobSearch {
   private readonly answer: SearchAnswer;
   private state = NO_SEARCH;
   private query = "";
+  private filters: FilterParams = {};
   /** Counts the queries; an answer for any but the latest is dropped. */
   private version = 0;
   private reading: number | null = null;
@@ -40,24 +42,49 @@ export class JobSearch {
     this.answer = new SearchAnswer(api, () => this.show());
   }
 
-  /** What the field holds; an empty query shows the whole list at once. */
+  /** What the field holds; an empty query with no filters shows the whole list at once. */
   setText(text: string): void {
     const query = queryOf(text);
-    if (query === this.query) {
-      return;
+    if (query !== this.query) {
+      this.query = query;
+      this.restart();
     }
-    this.query = query;
+  }
+
+  /** The filters in force; none, with no query, shows the whole list at once. */
+  setFilters(filters: FilterParams): void {
+    if (!sameFilterParams(filters, this.filters)) {
+      this.filters = filters;
+      this.restart();
+    }
+  }
+
+  private isSearching(): boolean {
+    return this.query !== "" || hasFilterParams(this.filters);
+  }
+
+  private scope(): SearchScope {
+    return { query: this.query, filters: this.filters };
+  }
+
+  /** What every state says of the search it is for. */
+  private scoped(): Pick<SearchState, "query" | "isFiltered"> {
+    return { query: this.query, isFiltered: hasFilterParams(this.filters) };
+  }
+
+  /** The query or the filters changed: what was read for the old ones is dropped. */
+  private restart(): void {
     this.version += 1;
     this.nextRetry = createBackoff();
     this.answer.clear();
     this.work.take();
     this.stopWaiting();
-    if (query === "") {
+    if (!this.isSearching()) {
       this.set(NO_SEARCH);
       return;
     }
     this.work.readAll();
-    this.set({ query, result: null, isReading: true, refusal: null, failure: null });
+    this.set({ ...this.scoped(), result: null, isReading: true, refusal: null, failure: null });
     this.schedule();
   }
 
@@ -95,6 +122,9 @@ export class JobSearch {
     if (event.kind === "removed") {
       this.drop(event.id);
     }
+    if (event.kind === "changed" && !isLookedAt(event.touch, this.scope())) {
+      return;
+    }
     this.work.add(event);
     this.reread();
   }
@@ -113,9 +143,9 @@ export class JobSearch {
     this.retry = undefined;
   }
 
-  /** There is a query, and the engine has not refused it: a refused query is read again only when its text changes. */
+  /** There is a query or a filter, and the engine has not refused it: a refused query is read again only when its text changes. */
   private isReadable(): boolean {
-    return this.query !== "" && this.state.refusal === null;
+    return this.isSearching() && this.state.refusal === null;
   }
 
   private drop(id: string): void {
@@ -164,12 +194,13 @@ export class JobSearch {
     const ids = this.answer.visible();
     if (ids !== null) {
       const isReading = this.answer.isArriving || !this.work.isEmpty();
-      this.set({ query: this.query, result: { query: this.query, ids }, isReading, refusal: null, failure: null });
+      this.set({ ...this.scoped(), result: { query: this.query, ids }, isReading, refusal: null, failure: null });
     }
   }
 
   private async read(): Promise<void> {
-    const { version, query } = this;
+    const { version } = this;
+    const scope = this.scope();
     if (!this.isConnected || this.reading === version || this.work.isEmpty()) {
       return;
     }
@@ -179,7 +210,7 @@ export class JobSearch {
       this.set({ ...this.state, isReading: true });
     }
     this.answer.beginRead();
-    const outcome = await this.perform(plan, query, version);
+    const outcome = await this.perform(plan, scope, version);
     if (outcome === "stale" || version !== this.version) {
       return;
     }
@@ -199,7 +230,7 @@ export class JobSearch {
     const refusal = queryLimitOf(outcome.error);
     if (refusal !== undefined) {
       this.answer.refuse();
-      this.set({ query: this.query, result: { query: this.query, ids: new Set() }, isReading: false, refusal, failure: null });
+      this.set({ ...this.scoped(), result: { query: this.query, ids: new Set() }, isReading: false, refusal, failure: null });
     } else if (this.isConnected) {
       this.answer.abandon();
       this.work.readAll();
@@ -217,10 +248,10 @@ export class JobSearch {
     }, this.nextRetry());
   }
 
-  private async perform(plan: ReadPlan, query: string, version: number): Promise<Outcome> {
+  private async perform(plan: ReadPlan, scope: SearchScope, version: number): Promise<Outcome> {
     const isCurrent = () => version === this.version;
     try {
-      await (plan.kind === "all" ? this.answer.readAll(query, isCurrent) : this.answer.readChanges(plan, query, isCurrent));
+      await (plan.kind === "all" ? this.answer.readAll(scope, isCurrent) : this.answer.readChanges(plan, scope, isCurrent));
     } catch (error: unknown) {
       return { error };
     }

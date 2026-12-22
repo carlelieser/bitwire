@@ -12,9 +12,10 @@ import { reasonOf } from "../engine/errors";
 import { createRefresh } from "./hooks";
 import { createHistory } from "./history";
 import { JobSync } from "./sync";
-import { type Change, JobTable } from "./table";
+import type { Touch } from "./jobTouch";
+import { JobTable } from "./table";
 
-export type AppliedListener = (notification: EngineNotification, change: Change) => void;
+export type AppliedListener = (notification: EngineNotification, touches: readonly Touch[]) => void;
 
 export function createJobsData(transport: EngineTransport, sidebar: SidebarState) {
   const api = new EngineApi(transport);
@@ -23,10 +24,10 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   const [failure, setFailure] = createSignal<string | null>(null);
   const [isLoaded, setLoaded] = createSignal(false);
   const listeners = new Set<AppliedListener>();
-  const sync = new JobSync(api, table, (change, notification) => {
+  const sync = new JobSync(api, table, (_change, notification) => {
     refresh.markDirty();
     if (notification !== null) {
-      listeners.forEach((listener) => listener(notification, change));
+      listeners.forEach((listener) => listener(notification, table.touches));
     }
   });
   /** Hears each event after the table has applied it, with what it did; returns how to stop. */

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { refused } from "../preview/refusals";
-import { found, harness } from "../testing/searchModel";
+import { changed, found, harness } from "../testing/searchModel";
 import { SEARCH_DEBOUNCE_MS } from "./search";
 
 /** A search for "report" that has its answer: j1 and j2. */
@@ -43,8 +43,8 @@ describe("a search reading what events touched", () => {
   it("reads the second a renamed job was added in, and lists it only if it matches there", async () => {
     const { search, calls, latest, pause, answer } = await answered();
 
-    search.receive({ kind: "renamed", id: "j1", createdAt: 70 });
-    search.receive({ kind: "renamed", id: "j9", createdAt: 71 });
+    search.receive(changed("j1", 70));
+    search.receive(changed("j9", 71));
     await pause();
     expect(calls.slice(1).map((call) => call.params)).toEqual([{ query: "report", limit: 1000, addedSince: 70, addedBefore: 71 }]);
     await answer(found("j4"));
@@ -63,7 +63,7 @@ describe("a search reading what events touched", () => {
     await answer(found("j2"));
     expect(latest().result?.ids).toEqual(new Set(["j2"]));
     for (let created = 1; created <= 9; created += 1) {
-      search.receive({ kind: "renamed", id: `r${created}`, createdAt: created });
+      search.receive(changed(`r${created}`, created));
     }
     await pause();
 

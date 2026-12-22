@@ -8,6 +8,7 @@ import { type View, viewName } from "../sidebar/views";
 import type { JobsData } from "./data";
 import { isEmptyKnown } from "./empty";
 import { EmptyState } from "./EmptyState";
+import { FilterPopover } from "./FilterPopover";
 import type { createSearchFocus } from "./searchFocus";
 import type { JobSearchView } from "./searchLive";
 import { SearchEmpty } from "./SearchEmpty";
@@ -31,6 +32,7 @@ export function ListTop(props: ListTopProps) {
   const { data, search } = props;
   const rows = () => (data.refresh.revision(), data.table.size);
   const clear = () => (search.clear(), props.focus.focusField());
+  const clearFilters = () => (search.clearFilters(), props.focus.focusField());
   const isShowingResults = () => search.phase() === "results";
   const isEmptyViewShown = () => {
     const isKnown = data.counts() !== null && isEmptyKnown(props.view, data.hasHadJobs());
@@ -54,6 +56,7 @@ export function ListTop(props: ListTopProps) {
           onLeave={props.focus.enterList}
           attach={props.focus.attachField}
         />
+        <FilterPopover filters={search.filters()} resolved={search.resolved()} queues={data.queueNames()} onChange={search.setFilters} onClear={search.clearFilters} />
       </ViewTitle>
       <p class="search-announcement" role="status" aria-live="polite">
         {announcement()}
@@ -61,7 +64,7 @@ export function ListTop(props: ListTopProps) {
       <Show when={data.failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
       <Show when={search.failureText()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
       <Show when={search.isActive() && rows() === 0}>
-        <SearchEmpty id={RESULT_ID} phase={search.phase()} query={search.query()} refusal={search.refusalText()} onClear={clear} />
+        <SearchEmpty id={RESULT_ID} phase={search.phase()} query={search.query()} isFiltered={search.isFiltered()} refusal={search.refusalText()} onClear={clear} onClearFilters={clearFilters} />
       </Show>
       <Show when={isEmptyViewShown()}>
         <EmptyState view={props.view} hasPaused={(data.counts()?.states.paused ?? 0) > 0} hasHadJobs={data.hasHadJobs() === true} isMac={props.isMac} onAdd={props.onAdd} onResumeAll={props.onResumeAll} />

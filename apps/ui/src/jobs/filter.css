@@ -1,0 +1,62 @@
+/* The Filter button and its popover (DESIGN §4.2). */
+
+.filter-button {
+  flex: none;
+}
+
+.filter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 288px;
+  padding: var(--space-3);
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.filter-group legend,
+.filter-panel .bw-field label {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+}
+
+.filter-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.filter-input {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--ink-muted);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
+.filter-input .bw-input {
+  min-width: 0;
+  color: var(--ink);
+}
+
+.filter-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.filter-active {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+  color: var(--accent-ink);
+}
