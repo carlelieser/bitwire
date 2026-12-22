@@ -95,9 +95,7 @@ impl Jobs {
             command: change.command,
         })?;
         if previous != current {
-            job.error_message = None;
-            job.disk_full = None;
-            job.retry_at = None;
+            forget_the_last_state(&mut job);
         }
         let before = job.checksums.clone();
         (change.edit)(&mut job);
@@ -116,13 +114,12 @@ impl Jobs {
             return Err(error.into());
         }
         if previous != current {
-            let changed = DomainEvent::JobState {
+            self.events.publish(DomainEvent::JobState {
                 job: id,
                 previous,
                 current,
                 at,
-            };
-            self.events.publish(changed);
+            });
         }
         Ok(job)
     }
@@ -219,6 +216,14 @@ pub(crate) fn stored(job: &JobRecord, before: &[Checksum]) -> Vec<StateWrite> {
         });
     }
     writes
+}
+
+/// Drops the previous state's failure message and shortfall, and the time
+/// of the retry it waited for.
+fn forget_the_last_state(job: &mut JobRecord) {
+    job.error_message = None;
+    job.disk_full = None;
+    job.retry_at = None;
 }
 
 /// Notes when the job completed, and when a run that holds a queue slot
