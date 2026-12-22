@@ -561,7 +561,12 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    way. Cookies and extra headers go only to the origin they were captured
    for ([§12.3](#123-security)), so a hop to the same host over `http`
    carries none; so do credentials, sent only once a hop of that origin
-   answers `401` ([FEATURES F-2.6](FEATURES.md#f-26-custom-request-options--mvp--fr-t12)). The user agent goes to every hop, and the referrer as a
+   answers `401` ([FEATURES F-2.6](FEATURES.md#f-26-custom-request-options--mvp--fr-t12)).
+   A Digest server's `rspauth` (`Authentication-Info`) is not checked:
+   with `qop=auth` it covers no byte of the body, so it cannot tell a
+   file sent by the server from one swapped on the way; the job's
+   checksums and `Content-Digest` ([§7.6](#76-verification)) are what
+   check the bytes. The user agent goes to every hop, and the referrer as a
    browser's default policy, `strict-origin-when-cross-origin`, sends it:
    whole to its own origin, only its origin (`https://example.com/`) to
    any other, and nothing from an `https` referrer to an `http` URL.

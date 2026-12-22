@@ -37,10 +37,14 @@ pub(crate) enum Tried {
 
 /// The `Authorization` for a request to `url` that the source can send
 /// before any challenge, from how its origin asked last time.
-pub(crate) fn remembered(plan: &RequestPlan<'_>, url: &Url) -> Option<HeaderValue> {
-    let credentials = sendable(plan, url)?;
-    let session = plan.sessions.get(plan.source, url)?;
-    session.authorize(credentials, url)
+pub(crate) fn remembered(plan: &RequestPlan<'_>, url: &Url) -> Result<Option<HeaderValue>, AdapterFailure> {
+    let Some(credentials) = sendable(plan, url) else {
+        return Ok(None);
+    };
+    match plan.sessions.get(plan.source, url)? {
+        Some(session) => session.authorize(credentials, url),
+        None => Ok(None),
+    }
 }
 
 /// What to send after a `401` from `url`: the answer to its challenge, or
@@ -68,8 +72,8 @@ pub(crate) fn answer(
         }
     };
     let session = Session::choose(&credentials.login, &challenges).ok_or_else(needed)?;
-    let session = plan.sessions.put(plan.source, url, session);
-    let value = session.authorize(credentials, url).ok_or_else(needed)?;
+    let session = plan.sessions.put(plan.source, url, session)?;
+    let value = session.authorize(credentials, url)?.ok_or_else(needed)?;
     Ok((value, next))
 }
 

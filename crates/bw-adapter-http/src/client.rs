@@ -139,7 +139,7 @@ impl Exchange<'_> {
     /// the server takes them, refuses them, or they may not go there. A
     /// `407` comes from a proxy, which they never go to.
     async fn send_signed(&self, url: &Url) -> Result<Response<Incoming>, AdapterFailure> {
-        let mut authorization = auth::remembered(self.plan, url);
+        let mut authorization = auth::remembered(self.plan, url)?;
         let mut tried = Tried::Remembered;
         loop {
             let response = self.send(url, authorization.as_ref()).await?;

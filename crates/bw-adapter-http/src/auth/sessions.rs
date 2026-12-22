@@ -4,13 +4,15 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use http::HeaderValue;
 use url::{Position, Url};
 use zeroize::Zeroizing;
 
 use bw_core::ids::SourceId;
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, Retry};
 use bw_core::request::{Credentials, Login};
 
 use super::challenge::Challenge;
@@ -71,13 +73,13 @@ impl Session {
 
     /// The `Authorization` for a request to `url`, marked sensitive;
     /// `None` when the session's scheme does not fit the credentials.
-    pub fn authorize(&self, credentials: &Credentials, url: &Url) -> Option<HeaderValue> {
+    pub fn authorize(&self, credentials: &Credentials, url: &Url) -> Result<Option<HeaderValue>, AdapterFailure> {
         let value = match (self, &credentials.login) {
             (Self::Basic, login @ Login::Password { .. }) | (Self::Bearer, login @ Login::Bearer(_)) => {
                 plain(login)
             }
             (Self::Digest { challenge, uses, key }, Login::Password { user_name, password }) => {
-                let cnonce = cnonce();
+                let cnonce = cnonce()?;
                 let key = key.get_or_init(|| {
                     digest::session_key(challenge, user_name.expose(), password.expose(), &cnonce)
                 });
@@ -91,19 +93,30 @@ impl Session {
                 };
                 digest::authorization(challenge, &answer)
             }
-            _ => return None,
+            _ => return Ok(None),
         };
-        let mut header = HeaderValue::from_str(&value).ok()?;
+        let Ok(mut header) = HeaderValue::from_str(&value) else {
+            return Ok(None);
+        };
         header.set_sensitive(true);
-        Some(header)
+        Ok(Some(header))
     }
 }
 
 /// 128 random bits in hex.
-fn cnonce() -> String {
+fn cnonce() -> Result<String, AdapterFailure> {
     let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes).expect("the system has a source of randomness");
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    getrandom::fill(&mut bytes)
+        .map_err(|error| unsigned(&format!("the system gave no random bytes: {error}")))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn unsigned(reason: &str) -> AdapterFailure {
+    AdapterFailure::new(
+        JobErrorKind::AuthRequired,
+        Retry::Fatal,
+        format!("the sign-in could not be made: {reason}"),
+    )
 }
 
 type Key = (SourceId, String);
@@ -114,28 +127,36 @@ pub(crate) struct Sessions {
 }
 
 impl Sessions {
-    pub fn get(&self, source: SourceId, url: &Url) -> Option<Arc<Session>> {
-        let sessions = self.by_source.lock().expect("sessions lock");
-        sessions.get(&key(source, url)).cloned()
+    pub fn get(&self, source: SourceId, url: &Url) -> Result<Option<Arc<Session>>, AdapterFailure> {
+        Ok(self.held()?.get(&key(source, url)).cloned())
     }
 
     /// Forgets every origin's session of `source`, whose attempt ended.
+    /// A request that panicked while it held the map left it whole, as
+    /// each change is one call, so it is forgotten from all the same.
     pub fn forget(&self, source: SourceId) {
-        let mut sessions = self.by_source.lock().expect("sessions lock");
+        let mut sessions = self.by_source.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.retain(|(kept, _), _| *kept != source);
     }
 
-    pub fn put(&self, source: SourceId, url: &Url, session: Session) -> Arc<Session> {
+    pub fn put(&self, source: SourceId, url: &Url, session: Session) -> Result<Arc<Session>, AdapterFailure> {
         let session = Arc::new(session);
-        let mut sessions = self.by_source.lock().expect("sessions lock");
+        let mut sessions = self.held()?;
         if sessions.len() >= MAX_SESSIONS {
             sessions.clear();
         }
         sessions.insert(key(source, url), Arc::clone(&session));
-        session
+        Ok(session)
+    }
+
+    fn held(&self) -> Result<MutexGuard<'_, HashMap<Key, Arc<Session>>>, AdapterFailure> {
+        self.by_source
+            .lock()
+            .map_err(|_| unsigned("a request failed while it held the remembered sign-ins"))
     }
 }
 
 fn key(source: SourceId, url: &Url) -> Key {
     (source, url.origin().ascii_serialization())
 }
+
