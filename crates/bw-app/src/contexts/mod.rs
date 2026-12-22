@@ -1,9 +1,11 @@
 //! Request contexts at rest (ARCHITECTURE §5): each job's is sealed with
-//! XChaCha20-Poly1305, a random nonce, and the job id as associated data,
-//! under the data folder's key, which the credential store holds. The key is
-//! made the first time a context is sealed while none is stored, and never
-//! when one is opened.
+//! XChaCha20-Poly1305, a random nonce, and associated data that binds the
+//! format version, the context's revision, and the job id, under the data
+//! folder's key, which the credential store holds. The key is made the first
+//! time a context is sealed while none is stored, and never when one is
+//! opened.
 
+mod format;
 mod key;
 mod plain;
 
@@ -19,9 +21,15 @@ use chacha20poly1305::aead::{Aead, Generate, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use tokio::sync::OnceCell;
 
+use self::format::Header;
 use self::key::Keys;
 use self::plain::Plain;
 use crate::AppError;
+
+/// The revision of a context as `job.add` stores it. No call changes a
+/// stored context yet; one that does seals the next revision and opens it
+/// only under that.
+pub(crate) const FIRST_REVISION: u32 = 0;
 
 pub(crate) struct Contexts {
     keys: Keys,
@@ -36,7 +44,12 @@ impl Contexts {
         }
     }
 
-    pub async fn seal(&self, job: JobId, context: &RequestContext) -> Result<SealedContext, AppError> {
+    pub async fn seal(
+        &self,
+        job: JobId,
+        revision: u32,
+        context: &RequestContext,
+    ) -> Result<SealedContext, AppError> {
         let cipher = self
             .cipher
             .get_or_try_init(|| self.keys.for_sealing())
@@ -44,14 +57,17 @@ impl Contexts {
             .map_err(AppError::Credentials)?;
         let plain = serde_json::to_vec(&Plain::from(context)).expect("a context serializes");
         let nonce = XNonce::generate();
-        let aad = job.to_string();
+        let header = Header::current(revision);
+        let aad = header.aad(job);
         let payload = Payload {
             msg: &plain,
-            aad: aad.as_bytes(),
+            aad: &aad,
         };
-        let ciphertext = cipher
+        let sealed = cipher
             .encrypt(&nonce, payload)
             .expect("a context is far below the cipher's limit");
+        let mut ciphertext = header.to_bytes().to_vec();
+        ciphertext.extend_from_slice(&sealed);
         Ok(SealedContext {
             nonce: nonce.to_vec(),
             ciphertext,
@@ -61,14 +77,31 @@ impl Contexts {
     /// The job's context. A credential store that cannot be reached, and a
     /// context that cannot be read back because the key is gone or the row
     /// was altered, each fail the job with `storage` and their own detail.
-    pub async fn open(&self, job: JobId, sealed: &SealedContext) -> Result<RequestContext, AdapterFailure> {
+    pub async fn open(
+        &self,
+        job: JobId,
+        revision: u32,
+        sealed: &SealedContext,
+    ) -> Result<RequestContext, AdapterFailure> {
+        let (header, ciphertext) =
+            Header::split(&sealed.ciphertext).ok_or_else(|| unreadable("it is damaged"))?;
+        if header.version > format::VERSION {
+            return Err(unreadable("a newer Bitwire saved it"));
+        }
+        if header.revision != revision {
+            return Err(unreadable("it is not the job's current one"));
+        }
         let cipher = self.cipher.get_or_try_init(|| self.keys.for_opening()).await?;
         let nonce =
             XNonce::try_from(sealed.nonce.as_slice()).map_err(|_| unreadable("its nonce is damaged"))?;
-        let aad = job.to_string();
+        let expected = Header {
+            version: header.version,
+            revision,
+        };
+        let aad = expected.aad(job);
         let payload = Payload {
-            msg: &sealed.ciphertext,
-            aad: aad.as_bytes(),
+            msg: ciphertext,
+            aad: &aad,
         };
         let plain = cipher
             .decrypt(&nonce, payload)

@@ -152,8 +152,17 @@ Job *───1 Profile
 
 **Request context.** Cookies, headers, referrer, user agent, and credential
 references are stored in `request_ctx`, encrypted per row with
-XChaCha20-Poly1305 (random nonce, job id as associated data). A job whose
-context is empty has no row. The 256-bit key is held in the OS keychain
+XChaCha20-Poly1305 under a random 24-byte nonce (the `nonce` column). The
+`ciphertext` column is a 5-byte header, the format version (`1`) and the
+context's revision (a big-endian `u32`, `0` as `job.add` stores it), then
+the sealed JSON of the context. The associated data is
+`bitwire/request-context`, a zero byte, the header, and the job id as text,
+so a row opens only for its own job and revision, and a changed header
+fails like changed ciphertext. A call that changes a stored context seals
+the next revision and opens the job's row only under it. A version above
+the engine's is reported as written by a newer Bitwire; every field of the
+JSON is optional, so a field added later leaves older rows readable. A job
+whose context is empty has no row. The 256-bit key is held in the OS keychain
 through `CredentialPort` (or the file vault, [§12.3](#123-security)) as hex
 under the service `Bitwire` and the name `request-context-key-{key id}`,
 one key per data folder. The key id is 128 random bits in hex, stored in the

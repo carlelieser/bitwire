@@ -12,6 +12,7 @@ use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, SealedContext, Stat
 use bw_core::request::RequestContext;
 use bw_core::request_rules;
 
+use crate::contexts::FIRST_REVISION;
 use crate::edit::valid_name;
 use crate::engine::absolute;
 use crate::{AppError, Data, Engine, fresh, history, jobs, name};
@@ -90,7 +91,12 @@ impl Engine {
             let (record, chosen_name) = self.record(new).await?;
             extras.named.extend(chosen_name);
             if context != RequestContext::default() {
-                let sealed = self.core.shared.contexts.seal(record.id, &context).await?;
+                let sealed = self
+                    .core
+                    .shared
+                    .contexts
+                    .seal(record.id, FIRST_REVISION, &context)
+                    .await?;
                 extras.sealed.insert(record.id, sealed);
             }
             records.push(record);

@@ -8,6 +8,7 @@ use bw_core::request::{RequestContext, SourceRef};
 
 use super::Attempt;
 use crate::actor::Halt;
+use crate::contexts::FIRST_REVISION;
 use crate::halt::{no_adapter, state_failure};
 
 pub(super) struct Remote {
@@ -22,7 +23,12 @@ impl Attempt<'_> {
         let state = &self.shared.jobs.state;
         let stored = state.request_context(self.id).await.map_err(state_failure)?;
         let context = match stored {
-            Some(sealed) => self.shared.contexts.open(self.id, &sealed).await?,
+            Some(sealed) => {
+                self.shared
+                    .contexts
+                    .open(self.id, FIRST_REVISION, &sealed)
+                    .await?
+            }
             None => RequestContext::default(),
         };
         Ok(Remote {

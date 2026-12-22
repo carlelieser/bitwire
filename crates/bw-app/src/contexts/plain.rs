@@ -4,8 +4,10 @@ use bw_core::request::{CredentialRef, RequestContext, Secret};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Every field has a default, so a row sealed before a field was added
+/// still opens.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub(super) struct Plain {
     cookies: Option<Secret>,
     headers: Vec<(String, Secret)>,
