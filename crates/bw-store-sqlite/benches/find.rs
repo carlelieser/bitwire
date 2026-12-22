@@ -31,12 +31,12 @@ fn job(n: u64) -> JobRecord {
     let url = format!("https://{host}.example.com/files/{word}/{n}.iso");
     JobRecord {
         id: JobId::from_parts(n + 1, u128::from(n)),
-        queue: if n % 1_000 == 0 { RARE } else { MAIN },
+        queue: if n.is_multiple_of(1_000) { RARE } else { MAIN },
         name: format!("{word}-{n}.iso"),
         input: Locator::parse(&url).expect("URL"),
         state: STATES[usize::try_from(n % 4).expect("small")],
         directory: None,
-        total_bytes: (n % 13 != 0).then_some((n % 1_000) * 1_000_000),
+        total_bytes: (!n.is_multiple_of(13)).then_some((n % 1_000) * 1_000_000),
         completed_bytes: 0,
         created_at: Timestamp(FIRST_ADDED + i64::try_from(n).expect("small") * 60),
         completed_at: None,

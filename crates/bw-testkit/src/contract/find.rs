@@ -21,7 +21,8 @@ pub async fn run(state: &dyn StatePort) {
     filters_keep_only_their_jobs(state, &jobs).await;
 }
 
-async fn seed(state: &dyn StatePort) -> Vec<JobRecord> {
+/// The four jobs searched, by id: complete, failed, paused, and one aside.
+fn searched_jobs() -> Vec<JobRecord> {
     let mut complete = job(
         600,
         SEARCHED,
@@ -56,7 +57,11 @@ async fn seed(state: &dyn StatePort) -> Vec<JobRecord> {
     paused.total_bytes = Some(10_000);
     let mut aside = job(603, ASIDE, "ubuntu server.iso", "https://cdimage.example.org/s");
     aside.total_bytes = Some(5_000);
-    let jobs = vec![complete, failed, paused, aside];
+    vec![complete, failed, paused, aside]
+}
+
+async fn seed(state: &dyn StatePort) -> Vec<JobRecord> {
+    let jobs = searched_jobs();
     let mut writes = vec![
         StateWrite::PutQueue(queue(SEARCHED, "Searched")),
         StateWrite::PutQueue(queue(ASIDE, "Aside")),
