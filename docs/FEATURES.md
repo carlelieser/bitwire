@@ -1172,6 +1172,9 @@ are not updated until scrolled into view.
    | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
+   | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
+   | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Retry**; **Sign in…** once built |
+   | Proxy sign-in (`detail: proxy_sign_in_needed`) | "The proxy needs a sign-in." | — |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
 
