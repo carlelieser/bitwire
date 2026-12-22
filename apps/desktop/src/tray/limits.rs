@@ -1,7 +1,10 @@
 //! The **Speed limit** submenu (FEATURES §5 "Tray and menu bar"): the limit in
-//! effect and the presets, as the engine's settings say them.
+//! effect and the presets. The limit follows `engine.limits`, which the engine
+//! sends on every change of the limit in effect, in bytes; the presets follow
+//! `settings.changed`. `settings.get` gives both before the first event.
 
 use bw_core::api::Request;
+use bw_core::api::events::LimitsEvent;
 use bw_core::api::settings::{SettingsChangedEvent, SettingsView};
 use bw_core::units::parse_size;
 
@@ -29,13 +32,23 @@ impl Limits {
         }
     }
 
-    /// The limits a `settings.changed` notification tells of.
-    pub fn from_event(event: &Request) -> Option<Self> {
-        if event.method != "settings.changed" {
-            return None;
+    /// Takes in what a notification says of the limits; whether it changed any.
+    pub fn apply(&mut self, event: &Request) -> bool {
+        let before = self.clone();
+        match event.method.as_str() {
+            "engine.limits" => {
+                if let Ok(limits) = serde_json::from_value::<LimitsEvent>(event.params.clone()) {
+                    self.current = limits.download;
+                }
+            }
+            "settings.changed" => {
+                if let Ok(changed) = serde_json::from_value::<SettingsChangedEvent>(event.params.clone()) {
+                    self.presets = Self::of(&changed.settings).presets;
+                }
+            }
+            _ => {}
         }
-        let changed: SettingsChangedEvent = serde_json::from_value(event.params.clone()).ok()?;
-        Some(Self::of(&changed.settings))
+        *self != before
     }
 
     fn is_custom(&self) -> bool {

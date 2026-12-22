@@ -151,3 +151,29 @@ fn offers_nothing_to_choose_while_the_engine_is_away() {
         assert!(actions(&entries).iter().all(Option::is_none), "{link:?}");
     }
 }
+
+fn notification(method: &str, params: Value) -> bw_core::api::Request {
+    serde_json::from_value(serde_json::json!({ "jsonrpc": "2.0", "method": method, "params": params }))
+        .expect("a notification")
+}
+
+#[test]
+fn takes_the_limit_in_effect_from_engine_limits_and_keeps_the_presets() {
+    let mut seen = limits(None);
+
+    let set = seen.apply(&notification(
+        "engine.limits",
+        serde_json::json!({ "seq": 1, "download": 7 * MB }),
+    ));
+    let lifted = seen.apply(&notification("engine.limits", serde_json::json!({ "seq": 2 })));
+
+    assert_eq!((set, lifted), (true, true));
+    assert_eq!(seen, limits(None));
+}
+
+#[test]
+fn ignores_notifications_of_other_things() {
+    let mut seen = limits(Some(5 * MB));
+
+    assert!(!seen.apply(&notification("job.added", serde_json::json!({ "seq": 1 }))));
+}

@@ -17,12 +17,13 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use bw_core::api::Request;
 use bw_core::api::job::JobView;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::{Notify, watch};
 
 use crate::{link, session, window};
-pub use act::on_menu;
+pub use act::{choose, on_menu};
 use face::{Engine, Face, Link, face};
 use jobs::{Applied, Jobs};
 use limits::Limits;
@@ -94,6 +95,13 @@ impl Tray {
     fn set_limits(&self, limits: Limits) {
         self.limits.send_replace(limits);
         self.refresh();
+    }
+
+    /// Takes in what an engine notification says of the limits.
+    pub fn follow_limits(&self, event: &Request) {
+        if self.limits.send_if_modified(|limits| limits.apply(event)) {
+            self.refresh();
+        }
     }
 
     /// Looks again, such as after the main window came forward.
@@ -196,9 +204,7 @@ async fn follow_once<R: Runtime>(app: &AppHandle<R>, data_dir: &std::path::Path)
     tray.change(|known| known.jobs.load(loaded));
     tray.set_limits(Limits::of(&session::settings(app).await?));
     while let Ok(event) = events.notification().await {
-        if let Some(limits) = Limits::from_event(&event) {
-            tray.set_limits(limits);
-        }
+        tray.follow_limits(&event);
         let mut applied = Applied::Done;
         tray.change(|known| applied = known.jobs.apply(&event));
         if applied == Applied::Reload {

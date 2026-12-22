@@ -16,13 +16,22 @@ const SHOW_VIEW: &str = "show-view";
 
 /// Handles the tray menu and the macOS app menu.
 pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    let Some(action) = menu::parse(id) else { return };
     let app = app.clone();
+    let id = id.to_owned();
     tauri::async_runtime::spawn(async move {
-        if let Err(cause) = act(&app, action).await {
+        if let Err(cause) = choose(&app, &id).await {
             complaint::show(&app, &cause);
         }
     });
+}
+
+/// Does what the menu item `id` says, and answers once that is done; an id
+/// no item has does nothing.
+pub async fn choose<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String> {
+    match menu::parse(id) {
+        Some(action) => act(app, action).await,
+        None => Ok(()),
+    }
 }
 
 async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), String> {

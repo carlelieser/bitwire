@@ -1,5 +1,6 @@
 //! A speed limit as a menu label, such as "5 MB/s". The page writes it the
-//! same way (`apps/ui/src/limits/rate.ts`), from the same units table.
+//! same way (`apps/ui/src/limits/rate.ts`); `rateLabels.json` holds the units
+//! and examples that both sides' tests check.
 
 use std::sync::LazyLock;
 
@@ -27,20 +28,26 @@ static UNITS: LazyLock<Vec<Unit>> = LazyLock::new(|| {
     table.units
 });
 
-/// At most two decimals, in the largest decimal unit that holds the rate.
+/// One decimal, in the largest decimal unit that holds the rate. A rate that
+/// rounds up to 1000 of a unit is one of the next unit.
 pub fn label(bytes_per_second: u64) -> String {
-    let unit = UNITS
+    let index = UNITS
         .iter()
-        .find(|unit| bytes_per_second >= unit.bytes)
-        .or(UNITS.last())
-        .expect("rateLabels.json lists the units");
-    let size = u128::from(unit.bytes);
-    let hundredths = (u128::from(bytes_per_second) * 100 + size / 2) / size;
-    let (whole, fraction) = (hundredths / 100, hundredths % 100);
-    let number = match fraction {
-        0 => whole.to_string(),
-        tenths if tenths % 10 == 0 => format!("{whole}.{}", tenths / 10),
-        _ => format!("{whole}.{fraction:02}"),
+        .position(|unit| bytes_per_second >= unit.bytes)
+        .unwrap_or(UNITS.len() - 1);
+    let size = u128::from(UNITS[index].bytes);
+    let tenths = (u128::from(bytes_per_second) * 10 + size / 2) / size;
+    let carries = tenths == 10_000 && index > 0;
+    let (number, unit) = match (carries, index.checked_sub(1)) {
+        (true, Some(larger)) => ("1".to_string(), &UNITS[larger]),
+        _ => (decimal(tenths), &UNITS[index]),
     };
     format!("{number} {}/s", unit.name)
+}
+
+fn decimal(tenths: u128) -> String {
+    match (tenths / 10, tenths % 10) {
+        (whole, 0) => whole.to_string(),
+        (whole, fraction) => format!("{whole}.{fraction}"),
+    }
 }
