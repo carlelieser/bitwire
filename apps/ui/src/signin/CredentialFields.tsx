@@ -1,4 +1,4 @@
-import { type JSX, Show } from "solid-js";
+import { createUniqueId, type JSX, Show } from "solid-js";
 
 import { FieldMessage } from "../components";
 import { isComposingKey } from "../components/composition";
@@ -11,8 +11,6 @@ export interface CredentialFieldsProps {
   draft: CredentialDraft;
   /** The refusal to show under its field. */
   refusal?: CredentialRefusal | undefined;
-  /** Prefix of the ids, so two sets of fields can share a page. */
-  idPrefix: string;
   /** Enter in a field, unless an input method is composing. */
   onSubmit: () => void;
   onEdit: (change: Partial<CredentialDraft>) => void;
@@ -57,6 +55,7 @@ function Field(props: FieldProps): JSX.Element {
 
 /** What the person types to sign in: a user name and password, or a token. */
 export function CredentialFields(props: CredentialFieldsProps): JSX.Element {
+  const id = createUniqueId();
   const messageFor = (place: "userName" | "password" | "token") => (props.refusal?.place === place ? props.refusal.text : undefined);
   return (
     <Show
@@ -64,7 +63,7 @@ export function CredentialFields(props: CredentialFieldsProps): JSX.Element {
       fallback={
         <Field
           isFirst
-          id={`${props.idPrefix}-token`}
+          id={`${id}-token`}
           label="Token"
           type="password"
           autocomplete="off"
@@ -77,7 +76,7 @@ export function CredentialFields(props: CredentialFieldsProps): JSX.Element {
     >
       <Field
         isFirst
-        id={`${props.idPrefix}-user-name`}
+        id={`${id}-user-name`}
         label="User name"
         type="text"
         autocomplete="off"
@@ -87,7 +86,7 @@ export function CredentialFields(props: CredentialFieldsProps): JSX.Element {
         onSubmit={props.onSubmit}
       />
       <Field
-        id={`${props.idPrefix}-password`}
+        id={`${id}-password`}
         label="Password"
         type="password"
         autocomplete="new-password"

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, type JSX, Show } from "solid-js";
+import { createEffect, createMemo, createUniqueId, type JSX, Show } from "solid-js";
 
 import { Button, Checkbox, FieldMessage, InlineAlert, Sheet } from "../components";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
@@ -63,6 +63,7 @@ export function SignIn(props: SignInProps): JSX.Element {
 
 function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
   const form = createSignInForm(props);
+  const unencryptedMessageId = createUniqueId();
   const footer = (
     <>
       <Button onClick={() => props.onClose()}>Cancel</Button>
@@ -75,11 +76,11 @@ function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
     <Sheet title="Sign in" width={480} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <Asker ask={props.ask} />
       <Warnings ask={props.ask} />
-      <CredentialFields kind={props.ask.kind} draft={form.draft()} refusal={form.refusal()} idPrefix="signin" onEdit={form.edit} onSubmit={() => void form.send()} />
+      <CredentialFields kind={props.ask.kind} draft={form.draft()} refusal={form.refusal()} onEdit={form.edit} onSubmit={() => void form.send()} />
       <Show when={props.ask.isUnencrypted}>
         <div class="bw-field">
           <Checkbox label="Send it without encryption" isChecked={form.isAllowed()} onChange={form.allow} />
-          <Show when={form.refusal()?.place === "unencrypted" ? form.refusal() : undefined}>{(found) => <FieldMessage id="signin-unencrypted-message" severity="danger" text={found().text} />}</Show>
+          <Show when={form.refusal()?.place === "unencrypted" ? form.refusal() : undefined}>{(found) => <FieldMessage id={unencryptedMessageId} severity="danger" text={found().text} />}</Show>
         </div>
       </Show>
       <Show when={form.refusal()?.place === undefined ? form.refusal() : undefined}>{(found) => <InlineAlert severity="danger">{found().text}</InlineAlert>}</Show>

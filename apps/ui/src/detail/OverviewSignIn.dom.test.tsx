@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
 import type { EngineApi, JobErrorView, JobView } from "../engine/rpc.gen";
-import { failedJob, recordingEngine, rowOf, signInError } from "../testing/signIn";
+import { asked, failedJob, recordingEngine, rowOf, signInError } from "../testing/signIn";
 import { person, settle, settleReads } from "../testing/user";
 import { Overview } from "./Overview";
 
@@ -22,11 +22,11 @@ describe("the problem alert of a failed sign-in", () => {
   };
 
   it("offers Sign in…, and not Retry, where the person can give the sign-in", () => {
-    expect(offers(signInError("sign_in_needed", ["basic"]))).toEqual(["Sign in…"]);
+    expect(offers(signInError("sign_in_needed", asked(["basic"])))).toEqual(["Sign in…"]);
   });
 
   it("offers Sign in… for a sign-in the server refused", () => {
-    expect(offers(signInError("sign_in_rejected", ["basic"]))).toEqual(["Sign in…"]);
+    expect(offers(signInError("sign_in_rejected", asked(["basic"])))).toEqual(["Sign in…"]);
   });
 
   it("offers Sign in… for an auth_required with no detail", () => {
@@ -34,7 +34,7 @@ describe("the problem alert of a failed sign-in", () => {
   });
 
   it("offers nothing for credentials that may not go to the site that asked", () => {
-    expect(offers(signInError("sign_in_not_sent", ["basic"], undefined, "https://cdn.example.net"))).toEqual([]);
+    expect(offers(signInError("sign_in_not_sent", asked(["basic"], undefined, "https://cdn.example.net")))).toEqual([]);
   });
 
   it("offers nothing for a proxy's sign-in, which is not a job's", () => {
@@ -42,7 +42,7 @@ describe("the problem alert of a failed sign-in", () => {
   });
 
   it("offers nothing when no scheme the server offered can be answered", () => {
-    expect(offers(signInError("sign_in_needed", []))).toEqual([]);
+    expect(offers(signInError("sign_in_needed", asked([])))).toEqual([]);
   });
 
   it("still offers Retry for another failure", () => {
@@ -52,7 +52,7 @@ describe("the problem alert of a failed sign-in", () => {
 
 describe("Sign in… in the problem alert", () => {
   it("opens the sheet, and gives the focus back to the action when it is closed", async () => {
-    show(failedJob(signInError("sign_in_needed", ["basic"])));
+    show(failedJob(signInError("sign_in_needed", asked(["basic"]))));
     const action = screen.getByRole("button", { name: "Sign in…" });
 
     await person().click(action);
@@ -68,14 +68,14 @@ describe("Sign in… in the problem alert", () => {
   });
 
   it("is disabled while the engine is away", () => {
-    render(() => <Overview api={recordingEngine().api} row={rowOf(failedJob(signInError("sign_in_needed", ["basic"])))} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled onCommand={vi.fn()} />);
+    render(() => <Overview api={recordingEngine().api} row={rowOf(failedJob(signInError("sign_in_needed", asked(["basic"]))))} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled onCommand={vi.fn()} />);
 
     expect((screen.getByRole("button", { name: "Sign in…" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("saves once and, when the server refuses what was given, says so and asks nothing again by itself", async () => {
     const engine = recordingEngine();
-    const [entry, setEntry] = createSignal(failedJob(signInError("sign_in_needed", ["basic"])));
+    const [entry, setEntry] = createSignal(failedJob(signInError("sign_in_needed", asked(["basic"]))));
     render(() => <Overview api={engine.api} row={rowOf(entry())} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={vi.fn()} />);
     await person().click(screen.getByRole("button", { name: "Sign in…" }));
     await settleReads();
@@ -89,7 +89,7 @@ describe("Sign in… in the problem alert", () => {
     setEntry({ ...entry(), state: "queued", error: undefined });
     await settleReads();
     expect(screen.queryByRole("alert")).toBeNull();
-    setEntry({ ...entry(), state: "failed", error: signInError("sign_in_rejected", ["basic"]) });
+    setEntry({ ...entry(), state: "failed", error: signInError("sign_in_rejected", asked(["basic"])) });
     await settleReads();
 
     expect(screen.getByRole("alert").textContent).toContain("The server refused the sign-in.");
@@ -99,7 +99,7 @@ describe("Sign in… in the problem alert", () => {
   });
 
   it("closes the sheet when the job moves on without it", async () => {
-    const [entry, setEntry] = createSignal(failedJob(signInError("sign_in_needed", ["basic"])));
+    const [entry, setEntry] = createSignal(failedJob(signInError("sign_in_needed", asked(["basic"]))));
     render(() => <Overview api={recordingEngine().api} row={rowOf(entry())} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={vi.fn()} />);
     await person().click(screen.getByRole("button", { name: "Sign in…" }));
     await settleReads();
@@ -108,7 +108,7 @@ describe("Sign in… in the problem alert", () => {
 
     setEntry({ ...entry(), state: "active", error: undefined });
     await settleReads();
-    setEntry({ ...entry(), state: "failed", error: signInError("sign_in_needed", ["basic"]) });
+    setEntry({ ...entry(), state: "failed", error: signInError("sign_in_needed", asked(["basic"])) });
     await settleReads();
 
     expect(document.querySelector(".bw-sheet")).toBeNull();

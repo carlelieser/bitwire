@@ -1,6 +1,6 @@
 // A stub engine and failed jobs for the sign-in DOM tests.
 
-import { EngineApi, type JobErrorView, type JobView } from "../engine/rpc.gen";
+import { type AuthChallenge, type AuthScheme, EngineApi, type JobErrorView, type JobView } from "../engine/rpc.gen";
 import type { Row } from "../jobs/table";
 import { refused } from "../preview/refusals";
 import { job } from "../sidebar/fixtures";
@@ -25,8 +25,13 @@ export function recordingEngine(failures: Record<string, unknown> = {}) {
 /** `job.update` refused at `path` of the credentials. */
 export const refusedAt = (path: string) => refused({ kind: "invalid_input", field: "credentials", path }, "the engine's own words");
 
-export function signInError(detail: JobErrorView["detail"], schemes: ("basic" | "digest" | "bearer")[], realm?: string, origin = "https://files.example.com"): JobErrorView {
-  return { kind: "auth_required", message: "an engine message", ...(detail === undefined ? {} : { detail }), challenge: { origin, schemes, ...(realm === undefined ? {} : { realm }) } };
+/** The challenge of a server at `origin` that offers `schemes`. */
+export function asked(schemes: AuthScheme[], realm?: string, origin = "https://files.example.com"): AuthChallenge {
+  return { origin, schemes, ...(realm === undefined ? {} : { realm }) };
+}
+
+export function signInError(detail: JobErrorView["detail"], challenge: AuthChallenge = asked(["basic"])): JobErrorView {
+  return { kind: "auth_required", message: "an engine message", ...(detail === undefined ? {} : { detail }), challenge };
 }
 
 export function failedJob(error: JobErrorView, input = "https://files.example.com/a.iso"): JobView {
