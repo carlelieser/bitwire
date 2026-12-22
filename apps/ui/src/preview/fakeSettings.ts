@@ -121,8 +121,13 @@ export class FakeSettings {
   }
 
   private publish(next: SettingsView): SettingsView {
+    const limit = next["limits.download"];
+    const hasLimitChanged = limit !== this.view["limits.download"];
     this.view = next;
     this.bus.emit("settings.changed", { settings: next });
+    if (hasLimitChanged) {
+      this.bus.emit("engine.limits", limit === undefined ? {} : { download: parsedRate(limit, "limits.download") });
+    }
     return next;
   }
 }

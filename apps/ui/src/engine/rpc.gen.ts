@@ -432,6 +432,17 @@ export type LimitRule = {
   name: "notARate";
 };
 
+/**
+ * `engine.limits`: the engine's limits in effect, sent when they change.
+ */
+export interface LimitsEvent {
+  /**
+   * Download bytes per second; absent is unlimited.
+   */
+  download?: number;
+  seq: number;
+}
+
 export interface ListResult {
   jobs: JobView[];
   /**
@@ -1049,6 +1060,7 @@ export interface EngineEvents {
   "job.progress": ProgressEvent;
   "queue.changed": QueueChangedEvent;
   "settings.changed": SettingsChangedEvent;
+  "engine.limits": LimitsEvent;
   "events.resync": ResyncEvent;
 }
 

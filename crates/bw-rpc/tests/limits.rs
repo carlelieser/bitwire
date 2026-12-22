@@ -91,6 +91,28 @@ async fn a_refused_limit_names_its_field_and_rule_and_changes_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn engine_limits_is_sent_when_the_limit_in_effect_changes() {
+    let mut peer = Peer::ready().await;
+    peer.ok("events.subscribe", json!({ "kinds": ["engine.limits"] }))
+        .await;
+
+    peer.ok("engine.setLimits", json!({ "download": 5_000_000 }))
+        .await;
+    let set = peer.notification_named("engine.limits").await;
+    assert_eq!(set["download"], 5_000_000);
+    peer.ok("settings.patch", json!({ "limits.download": "unlimited" }))
+        .await;
+    let lifted = peer.notification_named("engine.limits").await;
+    assert!(lifted.get("download").is_none(), "absent is unlimited: {lifted}");
+    peer.ok("settings.patch", json!({ "connections.per_job": 4 }))
+        .await;
+    peer.ok("engine.setLimits", json!({ "download": 2_000_000 }))
+        .await;
+    let next = peer.notification_named("engine.limits").await;
+    assert_eq!(next["download"], 2_000_000, "another setting sent none");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_queue_carries_its_limit_until_it_is_removed() {
     let mut peer = Peer::ready().await;
 

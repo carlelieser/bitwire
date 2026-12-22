@@ -592,9 +592,9 @@ or a few bytes.
   connection count in the host's profile ([§7.2](#72-segmentation)): it
   says nothing about the host.
 
-- **Plugin protocol adapters** are paced where the host pulls: the host
-  acquires tokens before each `transfer.read`
-  ([PLUGINS.md §5](PLUGINS.md#5-host-integration)).
+- **Plugin protocol adapters** are paced by the same wrapper as the
+  built-in ones: the limiter wraps the protocol port an attempt uses,
+  whichever adapter is behind it, so `bw-plugin-host` takes no part.
 - **Swarm sessions** receive a rate, not tokens ([§6.3](#63-swarmport)).
 - **Auto mode** (F-2.12, v1.0) yields to interactive traffic: the engine
   times a TCP handshake to an active download host every 2 s, tracks the
@@ -806,7 +806,8 @@ Conventions:
   `queue.update` (`null` removes it), and the queue view; absent is
   unlimited in what the engine answers. Clients read the
   engine's limit from `settings.get` and see it change in
-  `settings.changed`, and a queue's in `queue.changed`.
+  `engine.limits` and `settings.changed`, and a queue's in
+  `queue.changed`.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum? }` for the options only its own job takes. A
@@ -879,9 +880,11 @@ deltas rather than full snapshots:
 - `job.progress` — batched every 250 ms per subscriber (configurable 100 ms–2 s),
   containing only changed jobs.
 - `job.added`, `job.removed`, `job.state`, `job.updated`, `queue.changed`,
-  `settings.changed`, `plugin.changed`; `engine.limits` (v1.0), the rates
-  in effect, comes with auto mode, the one thing that changes them without
-  changing a setting.
+  `settings.changed`, `plugin.changed`.
+- `engine.limits` `{ seq, download? }`: the engine's download limit in
+  effect, in bytes per second (absent is unlimited), sent only when it
+  changes: by `engine.setLimits`, `settings.patch` or `settings.reset`, and
+  by auto mode once it exists (v1.0).
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`.

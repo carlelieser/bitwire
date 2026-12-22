@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use bw_core::api::settings::SettingsPatch;
 use bw_core::limit_rules::{LimitField, checked_rate};
+use bw_core::ports::DomainEvent;
 use bw_core::units::format_rate;
 
 use crate::bandwidth::Bandwidth;
@@ -47,8 +48,12 @@ pub(crate) async fn limiter(jobs: &Jobs, settings: &LiveSettings) -> Result<Arc<
     Ok(Arc::new(bandwidth))
 }
 
-/// Puts the engine's limit from the settings in effect into the limiter.
-pub(crate) fn sync(shared: &Shared) {
+/// Puts the engine's limit from the settings in effect into the limiter,
+/// and tells clients when it is not `before`.
+pub(crate) fn sync(shared: &Shared, before: Option<u64>) {
     let limit = shared.settings.get().download_limit;
     shared.bandwidth.set_global(limit);
+    if limit != before {
+        shared.jobs.events.publish(DomainEvent::LimitsChanged);
+    }
 }

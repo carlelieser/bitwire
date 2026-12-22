@@ -986,6 +986,29 @@
           }
         ]
       },
+      "LimitsEvent": {
+        "description": "`engine.limits`: the engine's limits in effect, sent when they change.",
+        "properties": {
+          "download": {
+            "description": "Download bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "type": "object"
+      },
       "ListResult": {
         "properties": {
           "jobs": {
@@ -2943,6 +2966,12 @@
       "name": "settings.changed",
       "params": {
         "$ref": "#/components/schemas/SettingsChangedEvent"
+      }
+    },
+    {
+      "name": "engine.limits",
+      "params": {
+        "$ref": "#/components/schemas/LimitsEvent"
       }
     },
     {

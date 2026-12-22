@@ -7,7 +7,7 @@ use std::time::Duration;
 use bw_app::Engine;
 use bw_core::api::Request;
 use bw_core::api::events::{
-    JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, ProgressEvent, ResyncEvent,
+    JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, LimitsEvent, ProgressEvent, ResyncEvent,
 };
 use bw_core::api::job::JobView;
 use bw_core::api::queue::QueueChangedEvent;
@@ -96,12 +96,22 @@ impl Delivery {
             DomainEvent::JobState { job, previous, .. } => self.send_state(job, previous).await,
             DomainEvent::QueueChanged { queue } => self.send_queue(queue, true).await,
             DomainEvent::QueueRemoved { queue } => self.send_queue(queue, false).await,
-            DomainEvent::SettingsChanged => {
-                let settings = self.feed.engine.settings();
-                self.send("settings.changed", |seq| SettingsChangedEvent { seq, settings })
-                    .await
-            }
+            DomainEvent::SettingsChanged => self.send_settings().await,
+            DomainEvent::LimitsChanged => self.send_limits().await,
         }
+    }
+
+    async fn send_settings(&mut self) -> Result<(), Closed> {
+        let settings = self.feed.engine.settings();
+        self.send("settings.changed", |seq| SettingsChangedEvent { seq, settings })
+            .await
+    }
+
+    /// The engine's limits in effect when the event is sent.
+    async fn send_limits(&mut self) -> Result<(), Closed> {
+        let download = self.feed.engine.download_limit();
+        self.send("engine.limits", |seq| LimitsEvent { seq, download })
+            .await
     }
 
     /// The queue as it is now, or none once it is removed.
