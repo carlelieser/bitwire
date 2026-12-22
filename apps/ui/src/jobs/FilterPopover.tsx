@@ -5,7 +5,7 @@ import { ListFilter } from "lucide-solid";
 import { createSignal } from "solid-js";
 
 import { Button, Popover } from "../components";
-import type { CategoryItem } from "../sidebar/categories";
+import type { CategoryItem } from "../categories/list";
 import { CategoryField, DateField, QueueField, SizeField, StateField } from "./FilterFields";
 import { isUnfiltered, type JobFilters, type ResolvedFilters } from "./filters";
 import "./filter.css";

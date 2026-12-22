@@ -4,7 +4,7 @@ import { type JSX, Show } from "solid-js";
 
 import { Checkbox, FieldMessage, Select, type SelectOption } from "../components";
 import { type FilterProblem, type FilterProblems, type JobFilters, type RangeEnd, SIZE_UNITS, type SizeUnit } from "./filters";
-import type { CategoryItem } from "../sidebar/categories";
+import type { CategoryItem } from "../categories/list";
 import { STATE_ORDER } from "../sidebar/views";
 import { VIEW_LABELS, type ViewState } from "./format";
 

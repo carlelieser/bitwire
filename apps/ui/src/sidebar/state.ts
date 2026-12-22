@@ -4,7 +4,7 @@
 import { type Accessor, createMemo, createSignal } from "solid-js";
 
 import type { CategorySetting, QueueView } from "../engine/rpc.gen";
-import { type CategoryItem, categoryItems } from "./categories";
+import { type CategoryItem, categoryItems } from "../categories/list";
 import type { Counts } from "./counts";
 import { ALL, parseViewKey, resolveView, type View, viewKey } from "./views";
 

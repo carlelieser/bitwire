@@ -6,8 +6,8 @@ import { createComputed, createEffect, createMemo, createSignal, on, onCleanup }
 import { createQueues } from "../detail/live";
 import { EngineApi } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
-import { categoryNames } from "../sidebar/categories";
-import { createUserCategories } from "../sidebar/liveCategories";
+import { categoryNames } from "../categories/list";
+import { createUserCategories } from "../categories/live";
 import { countJobs, countOf, sameCounts } from "../sidebar/counts";
 import type { SidebarState } from "../sidebar/state";
 import { reasonOf } from "../engine/errors";
