@@ -26,6 +26,7 @@ export class WindowRows {
   private readonly rows = new Map<string, Row>();
   private readonly outside = new Set<string>();
   private pinned: ReadonlySet<string> = new Set();
+  private readonly awaiting = new Set<string>();
   private pages = 0;
   private lastPage: readonly string[] = [];
   /** How many jobs the list holds in all, from the engine. */
@@ -81,16 +82,23 @@ export class WindowRows {
   clear(count: number | undefined): void {
     this.order.clear();
     this.outside.clear();
+    this.awaiting.clear();
     this.lastPage = [];
     [...this.rows.keys()].filter((id) => !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
     this.count = count;
   }
 
-  /** A page of ids, after those read; an id read before is shown once, where it was. */
+  /** A page of ids, after those read; an id read before is shown once, where it was, unless it awaited this page. */
   append(ids: readonly string[]): void {
+    ids.filter((id) => this.awaiting.delete(id)).forEach((id) => this.order.remove(id));
     this.order.append(ids);
     this.pages += 1;
     this.lastPage = ids.slice(-EDGE);
+  }
+
+  /** A selected job that matches but sorts past the rows read stays where it is until the page that brings it moves it there. */
+  awaitPage(id: string): void {
+    this.awaiting.add(id);
   }
 
   /** How many pages of ids have come, so a check can tell whether the order grew under it. */

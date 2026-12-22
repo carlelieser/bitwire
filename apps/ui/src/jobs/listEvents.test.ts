@@ -221,4 +221,20 @@ describe("the list window under events", () => {
     expect(names(window)).not.toContain("zzz.iso");
     expect(window.total).toBe(3_002);
   });
+  it("keeps a selected job that sorts past the rows read unmarked where it was, until its page brings it to its place", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list);
+    window.pin(new Set(["j5"]));
+
+    await list.engine.jobUpdate({ id: "j5", name: "zzz.iso" });
+    await settle();
+    expect(window.ids().indexOf("j5")).toBe(4);
+    expect(window.rows.isOutside("j5")).toBe(false);
+
+    window.reach(2_999);
+    await drain();
+    expect(window.ids().indexOf("j5")).toBe(2_999);
+    expect(window.ids()).toHaveLength(3_000);
+    expect(window.rows.isOutside("j5")).toBe(false);
+  });
 });

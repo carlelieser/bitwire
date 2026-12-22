@@ -83,9 +83,10 @@ export function applyCheck(window: ListWindow, touched: readonly string[], found
   }
   const stays = (id: string) => rows.isPinned(id) && rows.isRead(id);
   const gone = touched.filter((id) => !placement.matched.has(id) && !since.removed.has(id));
-  const unplaced = [...gone, ...(since.hasGrown ? [] : past)];
-  const out = new Set([...after.keys(), ...unplaced.filter((id) => !stays(id))]);
-  const matched = [...placement.matched].filter((id) => after.has(id));
-  rows.apply({ out, after, kept: unplaced.filter(stays), matched }, found.total);
+  const pastKept = since.hasGrown ? [] : past.filter(stays);
+  pastKept.forEach((id) => rows.awaitPage(id));
+  const leaving = [...gone, ...(since.hasGrown ? [] : past)].filter((id) => !stays(id));
+  const out = new Set([...after.keys(), ...leaving]);
+  rows.apply({ out, after, kept: gone.filter(stays), matched: [...placement.matched] }, found.total);
   return again;
 }
