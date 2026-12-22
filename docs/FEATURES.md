@@ -2583,7 +2583,13 @@ referrer.
   password. Bitwire signs in with them unless you type a sign-in here, and
   keeps them out of the link it saves." under the field; the dialog shows such
   a link without the login (row name, tooltip, and labels), and the engine
-  moves the login into the job's sealed sign-in. In the editor a saved
+  moves the login into the job's sealed sign-in. When that link is `http` and
+  no sign-in is typed, the engine sends its login unencrypted whatever the box
+  says, so the field says so in a warning instead: "This link holds a user name
+  and password and uses http, so Bitwire will send them unencrypted, and anyone
+  on the network could read them. Use an https link, or type a sign-in here:
+  then the box below decides."; the warning above and the box show once a
+  sign-in is typed. In the editor a saved
   sign-in reads as described under "Job editor".
 - **User agent** and **Referrer:** plain fields; empty sends Bitwire's own
   user agent and no referrer.

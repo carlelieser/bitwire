@@ -47,6 +47,12 @@ export function isUnencrypted(link: string | undefined): boolean {
   return link !== undefined && URL.parse(link)?.protocol === "http:";
 }
 
+/** What the field says of a link that holds its own login. */
+export const LINK_LOGIN_NOTE = "This link holds a user name and password. Bitwire signs in with them unless you type a sign-in here, and keeps them out of the link it saves.";
+
+/** The same, for an `http` link: the engine sends that login unencrypted whatever the box says, since the person wrote it into the link. */
+export const LINK_LOGIN_UNENCRYPTED_NOTE = "This link holds a user name and password and uses http, so Bitwire will send them unencrypted, and anyone on the network could read them. Use an https link, or type a sign-in here: then the box below decides.";
+
 /** Whether a link holds a user name or password of its own, which the engine moves into the job's sign-in. */
 export function hasLinkLogin(link: string): boolean {
   const url = URL.parse(link);
@@ -62,4 +68,10 @@ export function linkWithoutLogin(link: string): string {
   url.username = "";
   url.password = "";
   return url.href;
+}
+
+/** Whether the link's own login is what signs in, over `http`: nothing typed replaces it, and the engine sends it unencrypted. */
+export function isLoginSentUnencrypted(link: string | undefined, draft: SignInDraft | undefined): boolean {
+  const isTyped = draft !== undefined && signInParams(draft) !== undefined;
+  return link !== undefined && !isTyped && isUnencrypted(link) && hasLinkLogin(link);
 }

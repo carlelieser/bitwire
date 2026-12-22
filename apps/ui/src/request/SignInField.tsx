@@ -9,7 +9,17 @@ import type { CredentialsScheme, CredentialsView } from "../engine/rpc.gen";
 import type { RequestFieldsProps } from "./fieldProps";
 import { SavedChoice } from "./SavedChoice";
 import { SecretInput } from "./SecretInput";
-import { ALLOWED_UNENCRYPTED, hasLinkLogin, isUnencrypted, replacementOf, SAVED_WORD, type SignInDraft } from "./signIn";
+import {
+  ALLOWED_UNENCRYPTED,
+  hasLinkLogin,
+  isLoginSentUnencrypted,
+  isUnencrypted,
+  LINK_LOGIN_NOTE,
+  LINK_LOGIN_UNENCRYPTED_NOTE,
+  replacementOf,
+  SAVED_WORD,
+  type SignInDraft,
+} from "./signIn";
 
 const KINDS: readonly { value: CredentialsScheme; label: string }[] = [
   { value: "password", label: "User name and password" },
@@ -17,7 +27,6 @@ const KINDS: readonly { value: CredentialsScheme; label: string }[] = [
 ];
 
 const UNENCRYPTED_WARNING = "This link uses http, so anyone on the network could read the sign-in. It is sent only if you allow it.";
-const LINK_LOGIN_NOTE = "This link holds a user name and password. Bitwire signs in with them unless you type a sign-in here, and keeps them out of the link it saves.";
 
 interface FieldsProps extends RequestFieldsProps {
   value: SignInDraft;
@@ -75,7 +84,7 @@ function Fields(props: FieldsProps) {
         <UserNameInput {...props} id={`${id}-user`} messageId={messageId} />
         <SecretField {...props} id={`${id}-password`} messageId={messageId} part="password" label="Password" />
       </Show>
-      <Show when={isUnencrypted(props.input)}>
+      <Show when={isUnencrypted(props.input) && !isLoginSentUnencrypted(props.input, props.value)}>
         <FieldMessage id={`${id}-http`} severity="warning" text={UNENCRYPTED_WARNING} />
         <Checkbox label="Allow sending it unencrypted" isChecked={props.value.allowUnencrypted} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
       </Show>
@@ -126,7 +135,9 @@ export function SignInOption(props: RequestFieldsProps) {
         <Show when={value()}>{(shown) => <Fields {...props} value={shown()} edit={edit} />}</Show>
       </SavedChoice>
       <Show when={props.input !== undefined && hasLinkLogin(props.input)}>
-        <FieldMessage id={noteId} severity="info" text={LINK_LOGIN_NOTE} />
+        <Show when={isLoginSentUnencrypted(props.input, value())} fallback={<FieldMessage id={noteId} severity="info" text={LINK_LOGIN_NOTE} />}>
+          <FieldMessage id={noteId} severity="warning" text={LINK_LOGIN_UNENCRYPTED_NOTE} />
+        </Show>
       </Show>
     </>
   );
