@@ -9,6 +9,7 @@ import { EditSheet } from "./EditSheet";
 
 const GB = 1_000_000_000;
 const PROGRESS_MS = 250;
+const FOLDER_SETTLES_MS = 400;
 
 async function open() {
   const user = person();
@@ -42,14 +43,17 @@ describe("the editor's free-space check while the download reports progress", ()
   });
 
   it("never asks the disk again for progress alone", async () => {
-    const { progress, questions } = await open();
-    await vi.advanceTimersByTimeAsync(1_000);
+    const { user, progress, questions } = await open();
+    await user.type(folder(), "/Volumes/Backup");
+    await vi.advanceTimersByTimeAsync(FOLDER_SETTLES_MS);
     const before = questions();
 
     for (let step = 2; step < 8; step += 1) {
       await progress(step * 100_000_000);
     }
+    await vi.advanceTimersByTimeAsync(FOLDER_SETTLES_MS);
 
-    expect(questions()).toBe(before);
+    expect(before).toBe(1);
+    expect(questions()).toBe(1);
   });
 });
