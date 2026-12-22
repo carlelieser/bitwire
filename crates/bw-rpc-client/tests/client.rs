@@ -123,7 +123,7 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
         "connections.min_segment": "1MiB", "connections.read_timeout": "30s",
         "connections.stall_after": "10s", "retry.max_attempts": 10,
         "retry.base": "1s", "retry.cap": "5m", "retry.max_after": "1h", "resume.on_remote_change": "restart",
-        "storage.preallocate": "auto", "storage.default_dir": "/downloads",
+        "storage.preallocate": "auto", "storage.conflict": "rename", "storage.default_dir": "/downloads",
         "clipboard.enabled": false, "clipboard.extensions": ["iso"],
         "update.check": true, "update.channel": "stable", "tls.insecure_hosts": [],
         "checksum.sidecar_discovery": false,
