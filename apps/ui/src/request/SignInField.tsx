@@ -5,6 +5,7 @@
 import { createUniqueId, For, Show } from "solid-js";
 
 import { Checkbox, FieldMessage, SegmentedControl } from "../components";
+import { isComposingKey } from "../components/composition";
 import type { CredentialsScheme, CredentialsView } from "../engine/rpc.gen";
 import type { RequestFieldsProps } from "./fieldProps";
 import { SavedChoice } from "./SavedChoice";
@@ -33,8 +34,16 @@ interface FieldsProps extends RequestFieldsProps {
   edit: (change: Partial<SignInDraft>) => void;
 }
 
-function UserNameInput(props: FieldsProps & { id: string; messageId: string }) {
+function UserNameInput(props: FieldsProps & { id: string; messageId: string; passwordId: string }) {
   const isInvalid = () => props.refusals.credentials?.signIn === "userName";
+  /** Enter with no password yet goes to the password, not to a save that could only send half a sign-in. */
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Enter" && !isComposingKey(event) && props.value.password === "") {
+      event.preventDefault();
+      event.stopPropagation();
+      document.getElementById(props.passwordId)?.focus();
+    }
+  };
   return (
     <div class="bw-field">
       <label for={props.id}>User name</label>
@@ -46,6 +55,7 @@ function UserNameInput(props: FieldsProps & { id: string; messageId: string }) {
         aria-invalid={isInvalid()}
         aria-describedby={isInvalid() ? props.messageId : undefined}
         value={props.value.userName}
+        onKeyDown={onKeyDown}
         onInput={(event) => props.edit({ userName: event.currentTarget.value })}
       />
     </div>
@@ -81,7 +91,7 @@ function Fields(props: FieldsProps) {
         when={props.value.scheme === "password"}
         fallback={<SecretField {...props} id={`${id}-token`} messageId={messageId} part="token" label="Token" />}
       >
-        <UserNameInput {...props} id={`${id}-user`} messageId={messageId} />
+        <UserNameInput {...props} id={`${id}-user`} messageId={messageId} passwordId={`${id}-password`} />
         <SecretField {...props} id={`${id}-password`} messageId={messageId} part="password" label="Password" />
       </Show>
       <Show when={isUnencrypted(props.input) && !isLoginSentUnencrypted(props.input, props.value)}>

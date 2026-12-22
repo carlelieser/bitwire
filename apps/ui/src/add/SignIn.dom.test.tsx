@@ -114,6 +114,36 @@ describe("the sign-in of each row in the add dialog", () => {
   });
 });
 
+describe("Enter in the user name", () => {
+  it("goes to the password while it is empty, and adds once the password is typed", async () => {
+    const { user, calls } = await open(FIRST);
+    await show(user, 0);
+
+    await user.type(field("User name"), "ann");
+    await user.keyboard("{Enter}");
+    await settleReads();
+
+    expect(sent(calls, "job.add")).toEqual([]);
+    expect(document.activeElement).toBe(field("Password"));
+
+    await user.type(field("Password"), "pw");
+    await user.keyboard("{Enter}");
+    await settleReads();
+    expect(sent(calls, "job.add")).toHaveLength(1);
+  });
+
+  it("adds from the user name when the password is already typed", async () => {
+    const { user, calls } = await open(FIRST);
+    await signIn(user, 0, "ann", SECRET);
+
+    field("User name").focus();
+    await user.keyboard("{Enter}");
+    await settleReads();
+
+    expect(sent(calls, "job.add")).toHaveLength(1);
+  });
+});
+
 describe("a refused sign-in", () => {
   it("shows under the password of the second row only, opens Advanced there, and goes once the password is edited", async () => {
     const { user, calls } = await open(`${FIRST}\n${SECOND}`);

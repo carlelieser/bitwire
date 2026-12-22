@@ -33,6 +33,26 @@ async function replace(user: ReturnType<typeof person>) {
   settle();
 }
 
+describe("Enter in the user name", () => {
+  it("goes to the password while it is empty, and saves once the password is typed", async () => {
+    const { user, calls, closed } = await open(NO_OPTIONS);
+
+    await user.type(field("User name"), "ann");
+    await user.keyboard("{Enter}");
+    await settleReads();
+
+    expect(updates(calls)).toEqual([]);
+    expect(closed).toEqual([]);
+    expect(document.activeElement).toBe(field("Password"));
+
+    await user.type(field("Password"), "pw");
+    await user.keyboard("{Enter}");
+    await settleReads();
+    expect(updates(calls)).toHaveLength(1);
+    expect(closed).toEqual([true]);
+  });
+});
+
 describe("a job that has a sign-in", () => {
   it("reads Saved in both fields, which cannot be typed in, with no user name and no value", async () => {
     await open(SIGNED_IN);
