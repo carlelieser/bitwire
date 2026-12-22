@@ -90,5 +90,6 @@ async fn jobs_stored_before_the_order_are_placed_by_completion_time_then_id() {
         placed.push(job.completion);
     }
     assert_eq!(placed, [Some(4), Some(1), Some(3), None, Some(2)]);
-    assert_eq!(store.last_completion().await.expect("last"), Some(4));
+    let last = store.setting("history.completions").await.expect("read");
+    assert_eq!(last.as_deref(), Some("4"), "the last place handed out");
 }

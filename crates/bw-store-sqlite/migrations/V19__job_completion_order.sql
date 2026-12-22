@@ -16,5 +16,10 @@ FROM (
 ) AS ordered
 WHERE jobs.id = ordered.id;
 
+-- The last place handed out, an engine mark that only grows, so removing
+-- the newest job never frees its place for another.
+INSERT OR REPLACE INTO settings (key, value)
+SELECT 'history.completions', CAST(COALESCE(MAX(completion_seq), 0) AS TEXT) FROM jobs;
+
 CREATE INDEX jobs_complete_order ON jobs (completion_seq) WHERE state = 'complete';
 CREATE INDEX jobs_complete_age ON jobs (ages_from, id) WHERE state = 'complete';

@@ -1,5 +1,5 @@
-//! [`super::MemoryState`]'s answers to `StatePort::history` and
-//! `StatePort::last_completion`, as the SQLite store's queries give them.
+//! [`super::MemoryState`]'s answers to `StatePort::history`, as the SQLite
+//! store's queries give them.
 
 use bw_core::job::State;
 use bw_core::ports::{HistoryCut, HistoryEntry, JobRecord};
@@ -23,10 +23,6 @@ pub(super) fn history(jobs: &[JobRecord], cut: HistoryCut) -> Vec<HistoryEntry> 
         }
     }
     placed
-}
-
-pub(super) fn last_completion(jobs: &[JobRecord]) -> Option<u64> {
-    jobs.iter().filter_map(entry).map(|entry| entry.completion).max()
 }
 
 fn entry(job: &JobRecord) -> Option<HistoryEntry> {

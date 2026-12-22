@@ -10,6 +10,7 @@ use std::time::Duration;
 use bw_app::{AppError, Data, NewQueue};
 use bw_core::ids::JobId;
 use bw_core::job::State;
+use bw_core::ports::JobRecord;
 use bw_testkit::fakes::MemoryState;
 use support::undo::{Undo, WINDOW, path};
 use support::{BLOCK, GatedProtocol, Setup, body};
@@ -24,6 +25,11 @@ async fn a_removed_job_comes_back_as_it_was() {
 
     let restored = undo.fixture.engine.restore(removal).await.expect("restore");
 
+    // Last in the completion order, as if just completed (FEATURES F-3.4).
+    let before = JobRecord {
+        completion: before.completion.map(|place| place + 1),
+        ..before
+    };
     assert_eq!(restored.jobs, vec![before.clone()]);
     assert_eq!(restored.files_not_restored, Vec::<JobId>::new());
     assert_eq!(undo.fixture.engine.job(id).await, Ok(before));

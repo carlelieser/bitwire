@@ -28,9 +28,6 @@ pub const UNAGED: &str = "SELECT id, completion_seq, ages_from FROM jobs
      WHERE state = 'complete' AND ages_from IS NULL AND completion_seq IS NOT NULL
      ORDER BY id";
 
-/// The latest place a complete job holds, from the order's index alone.
-pub const LAST_COMPLETION: &str = "SELECT MAX(completion_seq) FROM jobs WHERE state = 'complete'";
-
 pub(crate) fn history(connection: &Connection, cut: HistoryCut) -> rusqlite::Result<Vec<HistoryEntry>> {
     let (sql, bound) = match cut {
         HistoryCut::AgedBefore(at) => (AGED_BEFORE, Some(at.0)),
@@ -42,13 +39,6 @@ pub(crate) fn history(connection: &Connection, cut: HistoryCut) -> rusqlite::Res
         Some(bound) => statement.query_map(params![bound], entry)?.collect(),
         None => statement.query_map([], entry)?.collect(),
     }
-}
-
-pub(crate) fn last_completion(connection: &Connection) -> rusqlite::Result<Option<u64>> {
-    let last: Option<i64> = connection
-        .prepare_cached(LAST_COMPLETION)?
-        .query_row([], |row| row.get(0))?;
-    Ok(last.map(from_sql_int))
 }
 
 fn entry(row: &Row<'_>) -> rusqlite::Result<HistoryEntry> {

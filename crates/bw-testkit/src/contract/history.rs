@@ -13,18 +13,12 @@ const AGED: QueueId = QueueId::from_parts(7, 1);
 
 /// Runs the suite on a store holding no `Complete` job; it leaves none.
 pub async fn run(state: &dyn StatePort) {
-    assert_eq!(last(state).await, None, "no job has completed");
     let jobs = seeded();
     let mut writes = vec![StateWrite::PutQueue(queue(AGED, "Aged"))];
     writes.extend(jobs.iter().cloned().map(StateWrite::put_job));
     commit(state, writes).await;
     let read = state.job(jobs[0].id).await.expect("read");
     assert_eq!(read.as_ref(), Some(&jobs[0]), "the order and the age read back");
-    assert_eq!(
-        last(state).await,
-        Some(9),
-        "the latest place a complete job holds"
-    );
     cut_by_age_is_strict_and_oldest_first(state, &jobs).await;
     cut_by_count_keeps_the_newest(state).await;
     let unaged = history(state, HistoryCut::Unaged).await;
@@ -79,10 +73,6 @@ fn seeded() -> Vec<JobRecord> {
         jobs.push(job);
     }
     jobs
-}
-
-async fn last(state: &dyn StatePort) -> Option<u64> {
-    state.last_completion().await.expect("last completion")
 }
 
 async fn history(state: &dyn StatePort, cut: HistoryCut) -> Vec<HistoryEntry> {

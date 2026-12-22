@@ -31,10 +31,6 @@ pub trait StatePort: Send + Sync {
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError>;
 
-    /// The latest place in the completion order a `Complete` job holds;
-    /// `None` while no job is complete.
-    async fn last_completion(&self) -> Result<Option<u64>, StateError>;
-
     /// The complete jobs `cut` picks, with only what the retention pass
     /// needs of them, oldest first; one without a place in the completion
     /// order is never picked.

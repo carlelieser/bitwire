@@ -4,7 +4,7 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::path::TargetPath;
 use bw_core::ports::{
-    DomainEvent, JobRecord, Preallocate, ResourceRecord, StateWrite, StorageErrorKind, Trashed,
+    DomainEvent, HistoryEntry, JobRecord, Preallocate, ResourceRecord, StateWrite, StorageErrorKind, Trashed,
 };
 
 use crate::actor::Stop;
@@ -57,23 +57,26 @@ impl Engine {
         Ok(removed)
     }
 
-    /// Removes a job that is still finished, as a person's removal from the
-    /// history does, but keeps nothing for undo. A job that is gone, or has
-    /// since started again, stays as it is.
-    pub(crate) async fn expire(&self, id: JobId) -> Result<(), AppError> {
+    /// Removes a job the retention pass listed, as a person's removal from
+    /// the history does, but keeps nothing for undo: only while it is still
+    /// the completion the pass listed, checked under the jobs lock through
+    /// the delete. A job that is gone, has started again, or came back by
+    /// Undo, which gives it a new place in the order, stays as it is.
+    pub(crate) async fn expire(&self, listed: HistoryEntry) -> Result<(), AppError> {
         let jobs = &self.core.shared.jobs;
         let held = jobs.hold().await;
-        let is_finished = jobs
-            .state
-            .job(id)
-            .await?
-            .is_some_and(|job| job.state == State::Complete);
-        if !is_finished {
+        let stored = jobs.state.job(listed.job).await?;
+        let is_listed_completion = stored.is_some_and(|job| {
+            let is_complete = job.state == State::Complete;
+            let is_same = (job.completion, job.ages_from) == (Some(listed.completion), listed.ages_from);
+            is_complete && is_same
+        });
+        if !is_listed_completion {
             return Ok(());
         }
-        held.commit(vec![StateWrite::DeleteJob(id)]).await?;
+        held.commit(vec![StateWrite::DeleteJob(listed.job)]).await?;
         drop(held);
-        self.announce_removal(id);
+        self.announce_removal(listed.job);
         Ok(())
     }
 

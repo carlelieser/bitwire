@@ -102,10 +102,6 @@ impl StatePort for MemoryState {
         self.read(|data| data.settings.get(key).cloned())
     }
 
-    async fn last_completion(&self) -> Result<Option<u64>, StateError> {
-        self.read(|data| history::last_completion(&data.jobs))
-    }
-
     async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
         self.read(|data| history::history(&data.jobs, cut))
     }

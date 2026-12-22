@@ -181,10 +181,6 @@ impl StatePort for FaultyState {
         self.inner.job_with_log(job, after).await
     }
 
-    async fn last_completion(&self) -> Result<Option<u64>, StateError> {
-        self.inner.last_completion().await
-    }
-
     async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
         self.inner.history(cut).await
     }

@@ -80,5 +80,4 @@ fn the_pass_reads_complete_jobs_through_their_indexes() {
     assert_served_by(&connection, history::AGED_BEFORE, "jobs_complete_age");
     assert_served_by(&connection, history::UNAGED, "jobs_complete_age");
     assert_served_by(&connection, history::BEYOND_NEWEST, "jobs_complete_order");
-    assert_served_by(&connection, history::LAST_COMPLETION, "jobs_complete_order");
 }

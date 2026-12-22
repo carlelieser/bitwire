@@ -4,9 +4,8 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::{HistoryCut, JobRecord};
+use bw_core::ports::{HistoryCut, HistoryEntry, JobRecord};
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::Verdict;
@@ -39,7 +38,6 @@ async fn pass(engine: &Engine) -> Result<Option<Duration>, AppError> {
     let policy = policy_in_effect(engine);
     if let Some(cut) = policy.expired(verdict) {
         let expired = jobs.state.history(cut).await?;
-        let expired: Vec<JobId> = expired.iter().map(|entry| entry.job).collect();
         remove_in_batches(engine, policy, &expired).await?;
     }
     Ok(match verdict {
@@ -69,9 +67,13 @@ async fn start_ageing(jobs: &Jobs, at: Timestamp) -> Result<(), AppError> {
 /// the policy changes or the engine stops: the pass the change wakes starts
 /// over, and the next start's pass takes the rest. A job that cannot be
 /// removed is reported and stays listed, so the next pass tries it again.
-async fn remove_in_batches(engine: &Engine, policy: Retention, expired: &[JobId]) -> Result<(), AppError> {
+async fn remove_in_batches(
+    engine: &Engine,
+    policy: Retention,
+    expired: &[HistoryEntry],
+) -> Result<(), AppError> {
     let pace = engine.core.shared.settings.get().retention_pace;
-    for (index, id) in expired.iter().enumerate() {
+    for (index, listed) in expired.iter().enumerate() {
         if index > 0 && index % pace.batch.max(1) == 0 {
             pause(engine, pace.pause).await;
         }
@@ -79,7 +81,8 @@ async fn remove_in_batches(engine: &Engine, policy: Retention, expired: &[JobId]
         if is_stopping || policy_in_effect(engine) != policy {
             return Ok(());
         }
-        if let Err(error) = engine.expire(*id).await {
+        if let Err(error) = engine.expire(*listed).await {
+            let id = listed.job;
             engine.warn(format!(
                 "history could not remove job {id}: {error}; the next pass tries again"
             ));

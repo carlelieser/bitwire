@@ -124,10 +124,6 @@ impl StatePort for SqliteStore {
             .await
     }
 
-    async fn last_completion(&self) -> Result<Option<u64>, StateError> {
-        self.run(|connection| history::last_completion(connection)).await
-    }
-
     async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
         self.run(move |connection| history::history(connection, cut))
             .await

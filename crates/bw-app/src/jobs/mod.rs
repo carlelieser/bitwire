@@ -116,11 +116,12 @@ impl Jobs {
         let before = job.checksums.clone();
         (change.edit)(&mut job);
         job.state = current;
-        let at = self.stamp_change(&mut job, previous).await?;
+        let (at, placed) = self.stamp_change(&mut job, previous).await?;
         let logged = log::transition(change.event, previous, &job);
         let waiting = Waiting::take(self.progress(id));
         let mut writes = change.extra;
         writes.extend(stored(&job, &before));
+        writes.extend(placed);
         writes.extend(waiting.writes(id));
         let notes = change.notes.into_iter().chain(logged);
         writes.extend(notes.map(|event| log::note(id, at, event)));

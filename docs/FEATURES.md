@@ -669,7 +669,9 @@ User-editable.
   is trusted, or while a reading ahead is watched, starts to age at the
   first pass that trusts one. A job is out when it started to age more than N days
   ago. Items keep the N most recently completed by the order jobs completed
-  in, which only moves forward whatever the clock reads. The completion time
+  in, which only moves forward whatever the clock reads: a job's place is
+  handed out as it completes, in the same write, and never again, even once
+  the newest job is removed. The completion time
   shown stays the wall clock's. A job that completed before this order was
   kept takes its place by its completion time, then its id, and ages from
   that time; a complete job without a completion time is never removed.
@@ -692,7 +694,10 @@ User-editable.
   removal of a job the pass removed fails as an unknown job and offers no
   Undo. Undo of a person's removal brings a complete job back as if it had
   just completed: last in the completion order, and ageing from the trusted
-  time as it returns, so the next pass does not take it straight out again.
+  time as it returns, so the next pass does not take it straight out again,
+  and a pass under way does not either: the pass removes a job only while it
+  still holds the place in the order and the ageing start the pass listed it
+  with, checked under the jobs lock through the removal.
 - The history ages by the time the engine trusts, never by the wall clock
   alone. While the engine runs, the trusted time moves with the time that
   passes on a clock that keeps counting while the machine sleeps

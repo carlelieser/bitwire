@@ -62,8 +62,9 @@ impl GatedState {
         self.is_holding_queues.store(true, Ordering::SeqCst);
     }
 
-    /// The next read of the history reads it, then waits for
-    /// [`Self::release`] before it hands it over.
+    /// The next read of the jobs past a policy reads them, then waits for
+    /// [`Self::release`] before it hands them over; a read of the jobs not
+    /// yet ageing goes by.
     pub fn hold_next_history_read(&self) {
         self.is_released.send_replace(false);
         self.is_holding_history.store(true, Ordering::SeqCst);
@@ -163,13 +164,11 @@ impl StatePort for GatedState {
         self.inner.setting(key).await
     }
 
-    async fn last_completion(&self) -> Result<Option<u64>, StateError> {
-        self.inner.last_completion().await
-    }
-
     async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
         let read = self.inner.history(cut).await;
-        self.wait_if_held(&self.is_holding_history).await;
+        if cut != HistoryCut::Unaged {
+            self.wait_if_held(&self.is_holding_history).await;
+        }
         read
     }
 

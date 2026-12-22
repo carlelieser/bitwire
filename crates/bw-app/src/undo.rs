@@ -159,12 +159,12 @@ impl Engine {
             .collect();
         // A finished job comes back as if it had just completed, so the
         // retention pass does not take it straight out again.
-        jobs.place_as_completed(&mut returned).await?;
+        let placed = jobs.place_as_completed(&mut returned).await?;
         let writes = removed
             .iter()
             .zip(&returned)
             .flat_map(|(one, job)| writes(one, job));
-        held.commit(writes.collect()).await?;
+        held.commit(writes.chain(placed).collect()).await?;
         drop(held);
         for job in &returned {
             let added = DomainEvent::JobAdded {
