@@ -24,6 +24,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         retry_max_after: format_duration(settings.retry_max_after),
         on_remote_change: settings.on_remote_change,
         preallocate: settings.preallocate,
+        conflict: settings.conflict,
         default_dir: settings.default_dir.display().to_string(),
         sort_by_category: settings.sort_by_category,
         categories_builtin: settings

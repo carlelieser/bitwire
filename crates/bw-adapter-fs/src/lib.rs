@@ -9,6 +9,7 @@ mod allocate;
 mod claim;
 mod finalize;
 mod folder;
+mod folding;
 mod io;
 #[cfg(test)]
 mod movers;
@@ -26,7 +27,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
-use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
+use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
 use bytes::Bytes;
 
@@ -35,8 +36,6 @@ use crate::noreplace::Mover;
 use crate::part::{open_part, part_path, read_range};
 use crate::trash::Trash;
 use crate::writer::{Pool, Queue};
-
-const PART_EXTENSION: &str = "bwpart";
 
 /// Part files on the local filesystem.
 #[derive(Debug)]
@@ -241,6 +240,14 @@ impl StoragePort for FsStorage {
         let file = file.as_path().to_owned();
         blocking("exists", move || {
             claim::is_held(&file).map_err(|error| storage_error("exists", &file, &error))
+        })
+        .await
+    }
+
+    async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError> {
+        let folder = folder.to_owned();
+        blocking("name_folding", move || {
+            folding::of(&folder).map_err(|error| storage_error("name_folding", &folder, &error))
         })
         .await
     }

@@ -7,5 +7,6 @@
   "remote_changed": "file changed on the server",
   "no_source": "no working source",
   "checksum_mismatch": "checksum mismatch",
-  "storage": "can't write the file"
+  "storage": "can't write the file",
+  "file_exists": "a file has this name"
 }

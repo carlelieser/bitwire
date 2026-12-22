@@ -32,6 +32,7 @@ pub enum RequestField {
     UserAgent,
     Referrer,
     MaxConnections,
+    Conflict,
     Credentials,
     /// A plugin's answers a job holds; no option sets them yet.
     Answers,
@@ -46,6 +47,7 @@ impl RequestField {
             Self::UserAgent => "userAgent",
             Self::Referrer => "referrer",
             Self::MaxConnections => "maxConnections",
+            Self::Conflict => "conflict",
             Self::Credentials => "credentials",
             Self::Answers => "answers",
         }

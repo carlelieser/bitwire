@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
 
 mod categories;
@@ -144,6 +145,9 @@ pub struct SettingsView {
     pub on_remote_change: RemoteChange,
     #[serde(rename = "storage.preallocate")]
     pub preallocate: Preallocate,
+    /// What a job does when a file already has its name.
+    #[serde(rename = "storage.conflict")]
+    pub conflict: ConflictPolicy,
     #[serde(rename = "storage.default_dir")]
     pub default_dir: String,
     /// Whether a job with no folder of its own or its queue's goes to its

@@ -138,6 +138,14 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "storage.conflict",
+        kind: Kind::Text,
+        set: |settings, value| {
+            settings.conflict = choice(value)?;
+            Ok(())
+        },
+    },
+    Key {
         name: "storage.default_dir",
         kind: Kind::Text,
         set: |settings, value| {
