@@ -7,7 +7,9 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::categories;
-use super::parse::{Refusal, choice, count, duration, extensions, folder, hosts, rate, rates, size};
+use super::parse::{
+    Refusal, choice, count, duration, extensions, folder, hosts, rate, rates, size, unless_never,
+};
 use crate::Settings;
 
 pub(crate) const PER_JOB: RangeInclusive<u16> = 1..=32;
@@ -20,6 +22,7 @@ const MAX_ATTEMPTS: RangeInclusive<u32> = 0..=50;
 const RETRY_BASE: RangeInclusive<Duration> = Duration::from_millis(100)..=Duration::from_secs(3_600);
 const RETRY_CAP: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
 const RETRY_MAX_AFTER: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
+const IDLE_EXIT: RangeInclusive<Duration> = Duration::from_secs(60)..=Duration::from_secs(86_400);
 
 /// How a value is written where every value is text: a variable or a flag.
 #[derive(Clone, Copy, Debug)]
@@ -230,6 +233,14 @@ pub(crate) const KEYS: &[Key] = &[
         kind: Kind::List,
         set: |settings, value| {
             settings.limit_presets = rates(value)?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "engine.idle_exit",
+        kind: Kind::Text,
+        set: |settings, value| {
+            settings.idle_exit = unless_never(value, |value| duration(value, &IDLE_EXIT))?;
             Ok(())
         },
     },

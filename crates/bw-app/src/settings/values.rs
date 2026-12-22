@@ -46,6 +46,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         insecure_hosts: settings.insecure_hosts.names().map(str::to_owned).collect(),
         download_limit: settings.download_limit.map(format_rate),
         limit_presets: settings.limit_presets.iter().copied().map(format_rate).collect(),
+        idle_exit: settings.idle_exit.map_or_else(|| "never".to_owned(), format_duration),
         sources,
         policy: None,
     }

@@ -157,6 +157,9 @@ pub struct Settings {
     /// `limits.presets`: the limits the tray and status bar offer, in bytes
     /// per second, slowest first.
     pub limit_presets: Vec<u64>,
+    /// `engine.idle_exit`: how long the engine runs with no client and no
+    /// work before it exits; `None` is never.
+    pub idle_exit: Option<Duration>,
     pub tuning: Tuning,
 }
 
@@ -238,6 +241,7 @@ impl Settings {
             insecure_hosts: InsecureHosts::default(),
             download_limit: None,
             limit_presets: DEFAULT_LIMIT_PRESETS.to_vec(),
+            idle_exit: Some(Duration::from_secs(600)),
             tuning: Tuning::default(),
         }
     }

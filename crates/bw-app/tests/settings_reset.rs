@@ -64,6 +64,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         insecure_hosts: Some(vec!["nas.local".to_owned()]),
         download_limit: Some(Some("5MB".to_owned())),
         limit_presets: Some(vec!["2MB".to_owned()]),
+        idle_exit: Some("never".to_owned()),
         sort_by_category: Some(true),
         categories_builtin: Some(reversed_builtins()),
         categories_user: Some(vec![isos()]),

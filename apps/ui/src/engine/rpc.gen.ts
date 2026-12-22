@@ -1164,6 +1164,11 @@ export interface SettingsView {
   "connections.read_timeout": string;
   "connections.stall_after": string;
   /**
+   * How long the engine runs with no client and no work before it
+   * exits, such as `"10m"`, or `"never"`.
+   */
+  "engine.idle_exit": string;
+  /**
    * The engine's download limit per second, such as `"5MB"`; absent is
    * unlimited.
    */
@@ -1628,6 +1633,10 @@ export interface SettingsPatchParams {
   "connections.per_job"?: number;
   "connections.read_timeout"?: string;
   "connections.stall_after"?: string;
+  /**
+   * 1 minute to 24 hours, such as `"10m"`, or `"never"`.
+   */
+  "engine.idle_exit"?: string;
   /**
    * 1KB to 100GB per second, or `null` for unlimited.
    */

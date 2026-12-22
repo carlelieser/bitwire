@@ -20,6 +20,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "connections.per_job": 8,
   "connections.read_timeout": "30s",
   "connections.stall_after": "10s",
+  "engine.idle_exit": "10m",
   "limits.download": undefined,
   "limits.presets": ["1MB", "5MB", "10MB"],
   "resume.on_remote_change": "restart",
@@ -91,6 +92,14 @@ export function withLimits(download: string | undefined, presets: string[], sour
   };
 }
 
+/** The sample settings with `text` as the idle time before the engine stops, set by `source`. */
+export function withIdleExit(text: string, source: SettingSource): () => SettingsView {
+  return () => {
+    const settings = sampleSettings();
+    return { ...settings, "engine.idle_exit": text, sources: { ...settings.sources, "engine.idle_exit": source } };
+  };
+}
+
 /** The sample settings with checksum discovery turned on in Settings. */
 export function withSidecarDiscovery(): SettingsView {
   const settings = sampleSettings();
@@ -109,6 +118,7 @@ const POLICY_VALUES: Partial<SettingsValues> = {
   "tls.insecure_hosts": [],
   "limits.download": "5MB",
   "limits.presets": ["1MB", "5MB"],
+  "engine.idle_exit": "never",
 };
 
 /** The sample settings with `POLICY_VALUES` locked by the managed policy. */

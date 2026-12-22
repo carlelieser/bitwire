@@ -135,4 +135,7 @@ pub struct SettingsPatch {
     /// replacing the one in effect.
     #[serde(rename = "limits.presets", default, skip_serializing_if = "Option::is_none")]
     pub limit_presets: Option<Vec<String>>,
+    /// 1 minute to 24 hours, such as `"10m"`, or `"never"`.
+    #[serde(rename = "engine.idle_exit", default, skip_serializing_if = "Option::is_none")]
+    pub idle_exit: Option<String>,
 }

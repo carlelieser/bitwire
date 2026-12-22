@@ -107,6 +107,16 @@ pub(super) fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Resul
     within(parse_duration(text).ok_or(not_a_duration)?, range)
 }
 
+/// `"never"` as `None`, any other value as `read` reads it.
+pub(super) fn unless_never<T>(value: &Value, read: impl Fn(&Value) -> Result<T, Reason>) -> Result<Option<T>, Reason> {
+    if value.as_str() == Some(NEVER) {
+        return Ok(None);
+    }
+    read(value).map(Some)
+}
+
+const NEVER: &str = "never";
+
 pub(super) fn choice<T: DeserializeOwned>(value: &Value) -> Result<T, Reason> {
     serde_json::from_value(value.clone()).map_err(|error| error.to_string())
 }
