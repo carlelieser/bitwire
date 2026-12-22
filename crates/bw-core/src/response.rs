@@ -1,6 +1,7 @@
 //! The status and headers of a probe's response, as a job keeps and shows
 //! them (ARCHITECTURE §5, Last response). Only the value of a header that
-//! cannot carry a secret is kept, so the stored form is safe in a plain column.
+//! is not known to carry a secret is kept, so the stored form is safe in a plain
+//! table.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

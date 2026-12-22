@@ -166,10 +166,12 @@ is never older than the last attempt, so the tab shows the answer that failed
 the job, not an earlier one. Response headers can carry secrets (`Set-Cookie`, the
 parameters of `WWW-Authenticate`, a `Location` with a token, an echoed
 `Authorization`), so the value of a header is kept only when its name is on a
-fixed list that cannot hold one (`Accept-Ranges`, `Age`, `Cache-Control`,
+fixed list of headers not known to carry one (`Accept-Ranges`, `Age`, `Cache-Control`,
 `Content-Disposition`, `Content-Encoding`, `Content-Language`,
 `Content-Length`, `Content-Range`, `Content-Type`, `Date`, `ETag`, `Expires`,
-`Last-Modified`, `Retry-After`, `Server`, `Vary`); every other header keeps its
+`Last-Modified`, `Retry-After`, `Server`, `Vary`; the file name of
+`Content-Disposition` is already stored as the job's name, so showing it adds
+nothing); every other header keeps its
 name alone and a value that is not text is dropped. The redaction runs in the
 adapter before the probe is returned, so no raw header reaches the engine, a
 log, or the database, and the table, holding no secret, is a plain one. At
