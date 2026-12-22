@@ -3,6 +3,7 @@
 // parameter the schema adds or changes fails the type check here.
 
 import type { EngineApi, EngineStatus, FreeSpaceResult, JobListParams, JobsResult, JobView, QueueView, SettingsView } from "../engine/rpc.gen";
+import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
 import { EventBus } from "./events";
@@ -156,7 +157,7 @@ export class FakeEngine implements EngineMethods {
     if (!view["storage.sort_by_category"] || hasQueueFolder) {
       return undefined;
     }
-    return categoryFolder(category, { builtin: view["categories.builtin"], user: view["categories.user"] }, view["storage.default_dir"]);
+    return categoryFolder(category, itemsOf(view["categories.builtin"], view["categories.user"]), view["storage.default_dir"]);
   }
 
   private freeSpace(): FreeSpaceResult {

@@ -3,7 +3,7 @@
 
 import { type Accessor, createMemo, createSignal } from "solid-js";
 
-import { useCategorySettings } from "../category/settings";
+import { useCategories } from "../categories/context";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView, RequestView } from "../engine/rpc.gen";
 import { failureReason } from "../request/credentials";
@@ -106,7 +106,7 @@ function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, 
 }
 
 export function createEditForm(api: EngineApi, jobs: Accessor<readonly JobView[]>, onSaved: () => void) {
-  const categories = useCategorySettings(api);
+  const categories = useCategories();
   const [isSaving, setSaving] = createSignal(false);
   const [refused, setRefused] = createSignal<Refusal | undefined>(undefined);
   const picker = createFolderPicker(() => fields.value("folder"), (folder) => fields.set("folder", folder));

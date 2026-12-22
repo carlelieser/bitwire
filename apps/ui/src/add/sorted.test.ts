@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import builtinTable from "../../../../api/builtin-categories.json";
-import type { CategorySettings } from "../category/settings";
+import { type LiveCategories, itemsOf } from "../categories/list";
 import { checking } from "./model";
 import { sortedFolders } from "./sorted";
 
-const settings = (isSorting: boolean): CategorySettings => ({
-  lists: { builtin: builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions })), user: [{ id: "anime", name: "Anime", extensions: ["mkv"], folder: "/media/anime" }] },
+const settings = (isSorting: boolean): LiveCategories => ({
+  items: itemsOf(builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions })), [{ id: "anime", name: "Anime", extensions: ["mkv"], folder: "/media/anime" }]),
+  isLoaded: true,
   isSorting,
   downloadFolder: "/Users/me/Downloads",
 });
@@ -14,9 +15,9 @@ const settings = (isSorting: boolean): CategorySettings => ({
 const row = (name: string) => checking(`https://a.example/${name}`);
 
 describe("sortedFolders", () => {
-  it("is none while sorting is off or the settings are unknown", () => {
+  it("is none while sorting is off or the settings are not read", () => {
     expect(sortedFolders([row("a.pdf")], settings(false))).toBeUndefined();
-    expect(sortedFolders([row("a.pdf")], undefined)).toBeUndefined();
+    expect(sortedFolders([row("a.pdf")], { ...settings(true), isLoaded: false })).toBeUndefined();
   });
 
   it("gives a row its category's own folder, else a folder of its name in the download folder", () => {

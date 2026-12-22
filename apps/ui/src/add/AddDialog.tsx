@@ -1,9 +1,10 @@
 // The add dialog (FEATURES §5 "Add dialog", F-1.1): paste or type inputs,
 // see each one probed, then add them running or paused.
 
-import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
+import { type Accessor, createEffect, createSignal, For, on, onMount, Show } from "solid-js";
 
-import { useCategorySettings, type CategoryState } from "../category/settings";
+import { useCategories } from "../categories/context";
+import type { LiveCategories } from "../categories/list";
 import { Button, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
@@ -44,11 +45,11 @@ export interface AddDialogProps {
 export function AddDialog(props: AddDialogProps) {
   const form = createAddForm(props.api, props.initial, props.findJob);
   const queues = createQueues(props.api, localStorage, props.queue);
-  const categories = useCategorySettings(props.api);
+  const categories = useCategories();
   const checked = () => toAdd(form.entries()).map((entry) => entry.input).join("\n");
   const advanced = createAdvancedState(localStorage);
   const fallback = createDefaultConnections(props.api);
-  const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected(), categories), checked);
+  const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected(), categories()), checked);
   createEffect(on(() => props.arrival?.(), (arrived) => arrived !== undefined && form.append(arrived.text), { defer: true }));
   const add = async (isPaused: boolean) => {
     if (!form.canSubmit()) {
@@ -80,7 +81,7 @@ export function AddDialog(props: AddDialogProps) {
 interface AddBodyProps extends AddDialogProps {
   form: AddForm;
   queues: Queues;
-  categories: CategoryState;
+  categories: Accessor<LiveCategories>;
   space: ReturnType<typeof createFreeSpace>;
   advanced: AdvancedState;
   fallback: () => number | undefined;

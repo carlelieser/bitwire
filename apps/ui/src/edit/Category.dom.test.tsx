@@ -4,16 +4,20 @@ import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
 import { CHOSEN_BY_HAND, FINISHED } from "../preview/categoryFieldJobs";
-import { createCategorySettings, LiveCategories } from "../category/settings";
 import { fakeApi } from "../request/fakeApi";
+import { LiveCategoriesWindow } from "../testing/liveCategories";
 import { person, settleReads } from "../testing/user";
 import { EditSheet } from "./EditSheet";
 
 async function open(name: string) {
-  const { api, calls } = await fakeApi("categories");
+  const { api, calls, transport } = await fakeApi("category-field");
   const job = (await api.jobList()).jobs.find((entry) => entry.name === name) as JobView;
   const [jobs, setJobs] = createSignal<readonly JobView[]>([job]);
-  render(() => <EditSheet api={api} jobs={jobs()} queues={new Map()} sizeBase={1000} chooseFolder={async () => null} onClose={() => undefined} />);
+  render(() => (
+    <LiveCategoriesWindow api={api} transport={transport}>
+      <EditSheet api={api} jobs={jobs()} queues={new Map()} sizeBase={1000} chooseFolder={async () => null} onClose={() => undefined} />
+    </LiveCategoriesWindow>
+  ));
   await settleReads();
   return { api, calls, job, setJobs, user: person() };
 }
@@ -125,13 +129,12 @@ describe("the editor of a finished job", () => {
 
 describe("the editor with the settings kept live", () => {
   it("shows a renamed built-in category by its new name, as the job's own and in Automatic", async () => {
-    const { api, transport } = await fakeApi("categories");
+    const { api, transport } = await fakeApi("category-field");
     const job = (await api.jobList()).jobs.find((entry) => entry.name === CHOSEN_BY_HAND) as JobView;
-    const categories = createCategorySettings(api, transport);
     render(() => (
-      <LiveCategories value={categories}>
+      <LiveCategoriesWindow api={api} transport={transport}>
         <EditSheet api={api} jobs={[job]} queues={new Map()} sizeBase={1000} chooseFolder={async () => null} onClose={() => undefined} />
-      </LiveCategories>
+      </LiveCategoriesWindow>
     ));
     await settleReads();
     expect(trigger().textContent).toBe("Documents");

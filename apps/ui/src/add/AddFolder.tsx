@@ -1,6 +1,8 @@
 // The add dialog's Folder field and the folder its free space is asked of.
 
-import type { CategoryState } from "../category/settings";
+import type { Accessor } from "solid-js";
+
+import type { LiveCategories } from "../categories/list";
 import { Button, FieldMessage } from "../components";
 import type { FsFreeSpaceParams, QueueView } from "../engine/rpc.gen";
 import type { AddForm } from "./form";
@@ -8,13 +10,13 @@ import { folderSource } from "./queues";
 import { sortedFolders, type SortedFolders } from "./sorted";
 
 /** The category folders the checked rows go to: only while no folder is typed and the queue has none. */
-function sortedFor(form: AddForm, queue: QueueView | undefined, categories: CategoryState): SortedFolders | undefined {
+function sortedFor(form: AddForm, queue: QueueView | undefined, categories: LiveCategories): SortedFolders | undefined {
   const isOpen = form.folder().trim() === "" && queue?.directory === undefined;
-  return isOpen ? sortedFolders(form.entries(), categories.settings()) : undefined;
+  return isOpen ? sortedFolders(form.entries(), categories) : undefined;
 }
 
 /** The folder the engine should measure: the typed one, else the one category sorting gives every checked row; none while the typed folder is not a full path. */
-export function spaceQuestion(form: AddForm, queue: QueueView | undefined, categories: CategoryState): FsFreeSpaceParams | undefined {
+export function spaceQuestion(form: AddForm, queue: QueueView | undefined, categories: LiveCategories): FsFreeSpaceParams | undefined {
   if (!form.isFolderValid()) {
     return undefined;
   }
@@ -24,7 +26,7 @@ export function spaceQuestion(form: AddForm, queue: QueueView | undefined, categ
 }
 
 /** What the folder field says: an invalid path first, then a picker failure, then the source of the folder. */
-function folderMessage(form: AddForm, queue: QueueView | undefined, categories: CategoryState): { severity: "info" | "danger"; text: string } {
+function folderMessage(form: AddForm, queue: QueueView | undefined, categories: LiveCategories): { severity: "info" | "danger"; text: string } {
   const failure = form.folderFailure();
   if (!form.isFolderValid()) {
     return { severity: "danger", text: "Enter a full folder path." };
@@ -36,7 +38,7 @@ function folderMessage(form: AddForm, queue: QueueView | undefined, categories: 
 }
 
 /** The folder the field would use when empty, so the dialog shows where the files go. */
-function folderPlaceholder(form: AddForm, queue: QueueView | undefined, categories: CategoryState): string {
+function folderPlaceholder(form: AddForm, queue: QueueView | undefined, categories: LiveCategories): string {
   if (queue?.directory !== undefined) {
     return queue.directory;
   }
@@ -44,12 +46,12 @@ function folderPlaceholder(form: AddForm, queue: QueueView | undefined, categori
   if (sorted !== undefined) {
     return sorted.folders.length === 1 ? (sorted.folders[0] ?? "") : "Each file's category folder";
   }
-  return categories.settings()?.downloadFolder ?? "";
+  return categories.isLoaded ? categories.downloadFolder : "";
 }
 
-export function FolderField(props: { form: AddForm; queue: QueueView | undefined; categories: CategoryState; onChoose: () => void }) {
+export function FolderField(props: { form: AddForm; queue: QueueView | undefined; categories: Accessor<LiveCategories>; onChoose: () => void }) {
   const isValid = () => props.form.isFolderValid();
-  const message = () => folderMessage(props.form, props.queue, props.categories);
+  const message = () => folderMessage(props.form, props.queue, props.categories());
   return (
     <div class="bw-field">
       <label for="add-folder">Folder</label>
@@ -58,7 +60,7 @@ export function FolderField(props: { form: AddForm; queue: QueueView | undefined
           id="add-folder"
           class="bw-input"
           spellcheck={false}
-          placeholder={folderPlaceholder(props.form, props.queue, props.categories)}
+          placeholder={folderPlaceholder(props.form, props.queue, props.categories())}
           value={props.form.folder()}
           aria-invalid={!isValid()}
           aria-describedby="add-folder-message"

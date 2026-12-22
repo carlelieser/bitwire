@@ -5,12 +5,13 @@
 import { createUniqueId, Show } from "solid-js";
 
 import { FieldMessage, Select } from "../components";
-import { AUTOMATIC, type CategoryLists, categoryChoices, categoryName } from "./match";
+import type { CategoryItem } from "../categories/list";
+import { AUTOMATIC, categoryChoices, categoryName } from "./match";
 
 export interface CategoryFieldProps {
   /** Unknown while the settings are read, or when that failed. */
-  lists: CategoryLists | undefined;
-  /** What could not be read, shown under the field. */
+  items: readonly CategoryItem[] | undefined;
+  /** Why the categories could not be read, as the engine put it; the field words it. */
   failure?: string | undefined;
   /** A category's id, or `AUTOMATIC`. */
   value: string;
@@ -25,22 +26,22 @@ const HINT_AUTOMATIC = "Chosen from the name and type of the file.";
 const HINT_CHOSEN = "Chosen by hand. Choose Automatic to go back to the rules.";
 
 function automaticLabel(props: CategoryFieldProps): string {
-  const picked = props.lists === undefined || props.automatic === undefined ? undefined : categoryName(props.automatic, props.lists);
+  const picked = props.items === undefined || props.automatic === undefined ? undefined : categoryName(props.automatic, props.items);
   return picked === undefined ? "Automatic" : `Automatic (${picked})`;
 }
 
 function options(props: CategoryFieldProps) {
-  const choices = props.lists === undefined ? [] : categoryChoices(props.lists).map(({ id, name }) => ({ value: id, label: name }));
+  const choices = props.items === undefined ? [] : categoryChoices(props.items).map(({ id, name }) => ({ value: id, label: name }));
   return [{ value: AUTOMATIC, label: automaticLabel(props) }, ...choices];
 }
 
 export function CategoryField(props: CategoryFieldProps) {
   const id = createUniqueId();
-  const message = () => props.refusal ?? props.failure;
+  const message = () => props.refusal ?? (props.failure === undefined ? undefined : `Bitwire couldn't read the categories: ${props.failure}`);
   return (
     <div class="bw-field">
       <label for={id}>Category</label>
-      <Select id={id} label="Category" value={props.value} options={options(props)} disabled={props.lists === undefined} onChange={props.onChange} />
+      <Select id={id} label="Category" value={props.value} options={options(props)} disabled={props.items === undefined} onChange={props.onChange} />
       <Show when={message()} fallback={<FieldMessage id={`${id}-message`} severity="info" text={props.value === AUTOMATIC ? HINT_AUTOMATIC : HINT_CHOSEN} />}>
         {(text) => <FieldMessage id={`${id}-message`} severity="danger" text={text()} />}
       </Show>

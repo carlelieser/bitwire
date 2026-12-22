@@ -73,7 +73,7 @@ describe("selected view", () => {
 
 describe("categories", () => {
   const user = (id: string) => ({ id, name: id.toUpperCase(), extensions: [id] });
-  const loaded = (...own: ReturnType<typeof user>[]) => categoriesOf({ "categories.builtin": [...DEFAULT_BUILTIN], "categories.user": own });
+  const loaded = (...own: ReturnType<typeof user>[]) => categoriesOf({ "categories.builtin": [...DEFAULT_BUILTIN], "categories.user": own, "storage.sort_by_category": false, "storage.default_dir": "/d" });
 
   it("lists the eight built-in categories first, then the person's in their order", () => {
     createRoot((dispose) => {

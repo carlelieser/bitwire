@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import builtinTable from "../../../../api/builtin-categories.json";
+import { type CategoryItem, itemsOf } from "../categories/list";
 import type { CategorySetting } from "../engine/rpc.gen";
-import { assignCategory, categoryChoices, categoryFolder, categoryName, type CategoryLists, OTHER } from "./match";
+import { assignCategory, categoryChoices, categoryFolder, categoryName, OTHER } from "./match";
 
 const BUILTIN: CategorySetting[] = builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions }));
-const DEFAULTS: CategoryLists = { builtin: BUILTIN, user: [] };
+const DEFAULTS = itemsOf(BUILTIN, []);
 const ANIME: CategorySetting = { id: "anime", name: "Anime", extensions: ["mkv"], folder: "/media/anime" };
 
-const assigned = (name: string, mediaType?: string, lists: CategoryLists = DEFAULTS) => assignCategory(name, mediaType, lists);
+const assigned = (name: string, mediaType?: string, lists: readonly CategoryItem[] = DEFAULTS) => assignCategory(name, mediaType, lists);
 
 // The engine's own tests (crates/bw-core/tests/categories.rs and builtin_categories.rs) run these cases and this table.
 describe("the table the engine is checked against", () => {
@@ -62,7 +63,7 @@ describe("the engine's cases", () => {
   });
 
   it("matches the person's categories before the built-in ones, by extension only", () => {
-    const lists = { ...DEFAULTS, user: [ANIME] };
+    const lists = itemsOf(BUILTIN, [ANIME]);
 
     expect(assigned("episode.mkv", undefined, lists)).toBe("anime");
     expect(assigned("clip", "video/mp4", lists)).toBe("video");
@@ -70,17 +71,17 @@ describe("the engine's cases", () => {
 });
 
 describe("what the window shows", () => {
-  const lists = { builtin: BUILTIN.map((entry) => (entry.id === "documents" ? { ...entry, name: "Papers" } : entry)), user: [ANIME] };
+  const lists = itemsOf(BUILTIN.map((entry) => (entry.id === "documents" ? { ...entry, name: "Papers" } : entry)), [ANIME]);
 
   it("names a category as the settings do, the spec's name only for a built-in one they do not list", () => {
-    const partial = { builtin: BUILTIN.filter((entry) => entry.id !== "audio"), user: [] };
+    const partial = itemsOf(BUILTIN.filter((entry) => entry.id !== "audio"), []);
 
     expect([categoryName("documents", lists), categoryName("disk_images", lists), categoryName("anime", lists), categoryName("gone", lists)]).toEqual(["Papers", "Disk images", "Anime", "gone"]);
     expect(categoryName("audio", partial)).toBe("Audio");
   });
 
   it("matches a built-in category by the extensions the settings give it", () => {
-    const edited = { builtin: BUILTIN.map((entry) => (entry.id === "documents" ? { ...entry, extensions: ["pdf", "tex"] } : entry)), user: [] };
+    const edited = itemsOf(BUILTIN.map((entry) => (entry.id === "documents" ? { ...entry, extensions: ["pdf", "tex"] } : entry)), []);
 
     expect([assignCategory("paper.tex", undefined, edited), assignCategory("paper.txt", undefined, edited)]).toEqual(["documents", "other"]);
   });

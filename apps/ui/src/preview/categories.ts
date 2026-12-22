@@ -3,6 +3,7 @@
 
 import builtinTable from "../../../../api/builtin-categories.json";
 import type { AddEntry, CategorySetting, JobView } from "../engine/rpc.gen";
+import { itemsOf } from "../categories/list";
 import { assignCategory } from "../category/match";
 import { refused } from "./refusals";
 
@@ -13,7 +14,7 @@ export type CategoryList = () => readonly CategorySetting[];
 
 /** The category the engine's rules give a name, the person's before the built-in ones; the fake's sources report the media types its probe knows. */
 export function categoryOf(file: SortedFile, categories: readonly CategorySetting[]): string {
-  return assignCategory(file.name, file.mime, { builtin: categories, user: [] });
+  return assignCategory(file.name, file.mime, itemsOf([], categories));
 }
 
 /** What sorts a file: its name, and the media type its source reported. */

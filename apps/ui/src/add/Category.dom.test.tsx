@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
-import { createCategorySettings, LiveCategories } from "../category/settings";
 import { fakeApi } from "../request/fakeApi";
+import { LiveCategoriesWindow } from "../testing/liveCategories";
 import { person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 
@@ -10,8 +10,12 @@ const FILM = "https://files.example/film.mkv";
 const REPORT = "https://files.example/report.pdf";
 
 async function open(text: string) {
-  const { api, calls } = await fakeApi("categories");
-  render(() => <AddDialog api={api} isStandalone initial={text} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />);
+  const { api, calls, transport } = await fakeApi("category-field");
+  render(() => (
+    <LiveCategoriesWindow api={api} transport={transport}>
+      <AddDialog api={api} isStandalone initial={text} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+    </LiveCategoriesWindow>
+  ));
   await settleReads();
   return { calls, user: person() };
 }
@@ -136,12 +140,11 @@ describe("the Category field of several rows", () => {
 
 describe("the Category field with the settings kept live", () => {
   it("shows a built-in category under the name the settings give it, in the field, the preview, and the folder", async () => {
-    const { api, transport } = await fakeApi("categories");
-    const categories = createCategorySettings(api, transport);
+    const { api, transport } = await fakeApi("category-field");
     render(() => (
-      <LiveCategories value={categories}>
+      <LiveCategoriesWindow api={api} transport={transport}>
         <AddDialog api={api} isStandalone initial={REPORT} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
-      </LiveCategories>
+      </LiveCategoriesWindow>
     ));
     await settleReads();
     expect(trigger().textContent).toContain("Automatic (Documents)");

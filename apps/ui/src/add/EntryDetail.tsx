@@ -2,11 +2,11 @@
 // With one row they sit apart, Name above Folder and Checksum below Queue
 // ("Layout, one URL"); with several, together in the row's detail panel.
 
-import { Show } from "solid-js";
+import { type Accessor, Show } from "solid-js";
 
+import type { LiveCategories } from "../categories/list";
 import { AUTOMATIC } from "../category/match";
 import { CategoryField } from "../category/CategoryField";
-import type { CategoryState } from "../category/settings";
 import { ChecksumField } from "../checksum/ChecksumField";
 import { publishedLabel } from "../checksum/published";
 import { Button } from "../components";
@@ -37,16 +37,16 @@ export function EntryName(props: EntryFieldProps) {
 }
 
 /** The row's category: Automatic, which says what the rules pick for its name and type now, or one chosen by hand. */
-export function EntryCategory(props: EntryFieldProps & { categories: CategoryState }) {
-  const lists = () => props.categories.settings()?.lists;
+export function EntryCategory(props: EntryFieldProps & { categories: Accessor<LiveCategories> }) {
+  const items = () => (props.categories().isLoaded ? props.categories().items : undefined);
   const automatic = () => {
-    const found = lists();
+    const found = items();
     return found === undefined ? undefined : automaticCategory(props.entry, found);
   };
   return (
     <CategoryField
-      lists={lists()}
-      failure={props.categories.failure()}
+      items={items()}
+      failure={props.categories().failure}
       value={props.entry.category ?? AUTOMATIC}
       automatic={automatic()}
       refusal={props.entry.categoryRefusal}
@@ -92,7 +92,7 @@ export function EntryAdvanced(props: EntryFieldProps & { state: AdvancedState; f
   return <AdvancedSection form={props.form} entry={props.entry} state={props.state} fallback={props.fallback} />;
 }
 
-export function EntryDetail(props: EntryFieldProps & { categories: CategoryState; state: AdvancedState; fallback: number | undefined }) {
+export function EntryDetail(props: EntryFieldProps & { categories: Accessor<LiveCategories>; state: AdvancedState; fallback: number | undefined }) {
   return (
     <div class="add-detail" role="group" aria-label={`Name, category, and checksum of ${suggestedName(props.entry)}`}>
       <EntryName form={props.form} entry={props.entry} />

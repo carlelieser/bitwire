@@ -1,6 +1,7 @@
 // The add dialog's state, apart from the screen (FEATURES §5 "Add dialog").
 
-import { assignCategory, type CategoryLists } from "../category/match";
+import type { CategoryItem } from "../categories/list";
+import { assignCategory } from "../category/match";
 import { readChecksum, trimEdge } from "../checksum/text";
 import type { AddEntry, AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
@@ -155,9 +156,9 @@ export function displayName(entry: Entry): string {
 }
 
 /** The category the rules give the row now: its name, and the media type its probe reported. */
-export function automaticCategory(entry: Entry, lists: CategoryLists): string {
+export function automaticCategory(entry: Entry, items: readonly CategoryItem[]): string {
   const mediaType = entry.status.kind === "ready" ? entry.status.probe.mime : undefined;
-  return assignCategory(displayName(entry), mediaType, lists);
+  return assignCategory(displayName(entry), mediaType, items);
 }
 
 const FRIENDLY_TYPES: Record<string, string> = {

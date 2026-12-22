@@ -141,10 +141,10 @@ function FolderField(props: { form: EditForm; sheet: EditSheetProps }) {
 /** The job's category, which follows the job while the sheet is open until it is chosen here. */
 function CategoryOption(props: { form: EditForm; job: JobView | undefined }) {
   const { form } = props;
-  const lists = () => form.categories.settings()?.lists;
+  const items = () => (form.categories().isLoaded ? form.categories().items : undefined);
   /** What the rules pick: the category the engine reports while it is theirs, else the one this name and type give. */
   const automatic = () => {
-    const found = lists();
+    const found = items();
     if (found === undefined || props.job === undefined) {
       return undefined;
     }
@@ -152,8 +152,8 @@ function CategoryOption(props: { form: EditForm; job: JobView | undefined }) {
   };
   return (
     <CategoryField
-      lists={lists()}
-      failure={form.categories.failure()}
+      items={items()}
+      failure={form.categories().failure}
       value={form.value("category")}
       automatic={automatic()}
       refusal={form.refused()?.field === "category" ? form.refused()?.text : undefined}

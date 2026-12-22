@@ -5,18 +5,12 @@
 // `api/builtin-categories.json`.
 
 import builtinTable from "../../../../api/builtin-categories.json";
-import type { CategorySetting } from "../engine/rpc.gen";
+import type { CategoryItem } from "../categories/list";
 
 export const OTHER = "other";
 
 /** The select's value for "let the rules decide"; no category id can be written like it. */
 export const AUTOMATIC = "@automatic";
-
-/** The categories in effect: the built-in ones as the settings hold them, and the person's. */
-export interface CategoryLists {
-  builtin: readonly CategorySetting[];
-  user: readonly CategorySetting[];
-}
 
 const TYPES = builtinTable.map(({ id, mediaTypes }) => ({ id, patterns: mediaTypes }));
 const BUILTIN_NAMES = new Map(builtinTable.map(({ id, name }) => [id, name]));
@@ -34,28 +28,29 @@ function builtinForType(mediaType: string): string | undefined {
   return TYPES.find((type) => type.patterns.some(matches))?.id;
 }
 
-function everyCategory(lists: CategoryLists): CategorySetting[] {
-  return [...lists.user, ...lists.builtin];
+/** The categories in the order the rules try them: the person's, then the built-in ones. */
+function inMatchOrder(items: readonly CategoryItem[]): CategoryItem[] {
+  return [...items.filter((item) => !item.isBuiltin), ...items.filter((item) => item.isBuiltin)];
 }
 
 /** The id of the category a file of this name and media type is in. */
-export function assignCategory(name: string, mediaType: string | undefined, lists: CategoryLists): string {
-  const all = everyCategory(lists);
+export function assignCategory(name: string, mediaType: string | undefined, items: readonly CategoryItem[]): string {
+  const all = inMatchOrder(items);
   const extension = extensionOf(name);
-  const byExtension = extension === undefined ? undefined : all.find((category) => (category.extensions ?? []).includes(extension));
+  const byExtension = extension === undefined ? undefined : all.find((category) => category.extensions.includes(extension));
   const typeId = mediaType === undefined ? undefined : builtinForType(mediaType);
   const byType = typeId === undefined ? undefined : all.find((category) => category.id === typeId);
   return (byExtension ?? byType)?.id ?? OTHER;
 }
 
 /** What the window calls a category: the name the settings give it; the spec's name only for a built-in one the settings do not list. */
-export function categoryName(id: string, lists: CategoryLists): string {
-  return everyCategory(lists).find((category) => category.id === id)?.name ?? BUILTIN_NAMES.get(id) ?? id;
+export function categoryName(id: string, items: readonly CategoryItem[]): string {
+  return inMatchOrder(items).find((category) => category.id === id)?.name ?? BUILTIN_NAMES.get(id) ?? id;
 }
 
 /** Every category to choose from, by the settings' names: the built-in ones in their order, then the person's. */
-export function categoryChoices(lists: CategoryLists): { id: string; name: string }[] {
-  return [...lists.builtin, ...lists.user].map(({ id, name }) => ({ id, name }));
+export function categoryChoices(items: readonly CategoryItem[]): { id: string; name: string }[] {
+  return items.map(({ id, name }) => ({ id, name }));
 }
 
 /** Joins with the separator the folder already uses. */
@@ -65,7 +60,7 @@ function inside(folder: string, name: string): string {
 }
 
 /** The category's folder: its own, else a folder of its name in the download folder; none for an id that is no category. */
-export function categoryFolder(id: string, lists: CategoryLists, downloadFolder: string): string | undefined {
-  const category = everyCategory(lists).find((entry) => entry.id === id);
+export function categoryFolder(id: string, items: readonly CategoryItem[], downloadFolder: string): string | undefined {
+  const category = inMatchOrder(items).find((entry) => entry.id === id);
   return category === undefined ? undefined : (category.folder ?? inside(downloadFolder, category.name));
 }

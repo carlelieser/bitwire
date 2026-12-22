@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EngineApi, type JobView, type RpcCaller } from "../engine/rpc.gen";
 import builtinTable from "../../../../api/builtin-categories.json";
+import { itemsOf } from "../categories/list";
 import { publishedLabel } from "../checksum/published";
 import { addInput, automaticCategory, blocksAdding, checking, displayName, type Entry, hasBadChecksum, canUsePublished, isAbsoluteFolder, isPublishedInUse, parseInputs, probed, publishedChecksum, submit, toAdd, typeLabel } from "./model";
 
@@ -180,7 +181,7 @@ describe("published checksums", () => {
 });
 
 describe("a row's category", () => {
-  const lists = { builtin: builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions })), user: [{ id: "anime", name: "Anime", extensions: ["mkv"] }] };
+  const lists = itemsOf(builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions })), [{ id: "anime", name: "Anime", extensions: ["mkv"] }]);
   const row = (input: string) => checking(`https://a.example/${input}`);
 
   it("is sent as the entry's own category, and the plain input stays plain without one", () => {
