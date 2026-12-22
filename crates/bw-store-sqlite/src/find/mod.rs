@@ -10,6 +10,8 @@ mod order;
 mod page;
 #[cfg(test)]
 mod plan_tests;
+#[cfg(test)]
+mod result_tests;
 
 use bw_core::job::JobState;
 use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, SortBy};
