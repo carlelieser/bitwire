@@ -29,7 +29,8 @@ pub(crate) struct RequestPlan<'a> {
 
 /// The request for `plan` sent to `url`, a redirect target or the original.
 /// Cookies and extra headers go only to the original origin (scheme, host,
-/// and port), so a redirect cannot carry them to another server.
+/// and port), so a redirect cannot carry them to another server. The
+/// referrer follows [`referer_for`].
 pub(crate) fn build(plan: &RequestPlan<'_>, url: &Url) -> Result<Request<Empty<Bytes>>, AdapterFailure> {
     let mut builder = Request::get(url.as_str())
         .header(header::ACCEPT_ENCODING, "identity")
@@ -42,8 +43,13 @@ pub(crate) fn build(plan: &RequestPlan<'_>, url: &Url) -> Result<Request<Empty<B
     if let Some(validator) = plan.validator.and_then(if_range) {
         builder = builder.header(header::IF_RANGE, validator);
     }
-    if let Some(referrer) = &plan.context.referrer {
-        builder = builder.header(header::REFERER, referrer.as_str());
+    if let Some(referer) = plan
+        .context
+        .referrer
+        .as_ref()
+        .and_then(|referrer| referer_for(referrer, url))
+    {
+        builder = builder.header(header::REFERER, referer);
     }
     let headers = builder.headers_mut().expect("static headers are valid");
     if url.origin() == plan.url.origin() {
@@ -52,6 +58,20 @@ pub(crate) fn build(plan: &RequestPlan<'_>, url: &Url) -> Result<Request<Empty<B
     builder
         .body(Empty::new())
         .map_err(|_| invalid_header(url, "request"))
+}
+
+/// The `Referer` a browser sends to `url` under its default policy,
+/// `strict-origin-when-cross-origin`: the whole referrer to its own origin,
+/// only its origin to any other, and nothing from `https` to `http`.
+fn referer_for(referrer: &Url, url: &Url) -> Option<String> {
+    let is_downgrade = referrer.scheme() == "https" && url.scheme() != "https";
+    if is_downgrade {
+        return None;
+    }
+    if referrer.origin() == url.origin() {
+        return Some(referrer.as_str().to_owned());
+    }
+    Some(format!("{}/", referrer.origin().ascii_serialization()))
 }
 
 fn range_header(range: &Range<u64>) -> String {

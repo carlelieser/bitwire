@@ -508,8 +508,11 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    it. Every hop carries the same `Range` and `If-Range`. An eleventh redirect
    fails the request with a fatal `http_status` error; a loop ends the same
    way. Cookies and extra headers go only to the origin they were captured
-   for ([§12.3](#123-security)); the user agent and referrer go to every
-   hop, as a browser sends them.
+   for ([§12.3](#123-security)), so a hop to the same host over `http`
+   carries none. The user agent goes to every hop, and the referrer as a
+   browser's default policy, `strict-origin-when-cross-origin`, sends it:
+   whole to its own origin, only its origin (`https://example.com/`) to
+   any other, and nothing from an `https` referrer to an `http` URL.
 2. **Initial plan**: `n = min(connections.per_job, host_budget, ceil(size / min_segment))`
    equal segments. If ranges are unsupported, the size is unknown, or the
    server applies a content coding anyway, the job uses a single stream that
