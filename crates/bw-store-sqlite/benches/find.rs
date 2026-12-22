@@ -185,13 +185,19 @@ fn common_filter_lookups() -> Vec<(String, JobQuery)> {
     lookups
 }
 
-/// Ids alone; `named` re-checks a page of jobs spread through the history.
-fn id_lookups(jobs: u64) -> Vec<(&'static str, JobQuery)> {
+/// A page of jobs spread through the history, beside a word every job
+/// has, as a client re-checks the jobs it holds.
+fn named_every_word(jobs: u64) -> JobMatch {
     let page = u64::try_from(PAGE).expect("small");
-    let named = JobMatch {
+    JobMatch {
         ids: (0..page).map(|k| job(k * (jobs / page), jobs).id).collect(),
         ..text("example")
-    };
+    }
+}
+
+/// Ids alone.
+fn id_lookups(jobs: u64) -> Vec<(&'static str, JobQuery)> {
+    let named = named_every_word(jobs);
     let by_name = |filter| sorted(filter, SortBy::Name, Direction::Ascending);
     vec![
         ("all", first_page(JobMatch::default())),
@@ -220,6 +226,7 @@ fn counts(jobs: u64) -> Vec<(&'static str, JobMatch)> {
         ("every_word_narrowed", every_word_narrowed(jobs)),
         ("filters", filtered(jobs)),
         ("rare_state", paused),
+        ("named_every_word", named_every_word(jobs)),
     ]
 }
 

@@ -26,6 +26,12 @@ use crate::codec::{from_sql_int, to_sql_int};
 /// that do not match.
 const FEW_MATCHES: i64 = 2_000;
 
+/// A search tested on one job's row, beside a list of ids (at most 1,000
+/// on the wire): the named jobs are read by their primary key, and the
+/// search's other matches, however many, are never read.
+const SEARCH_OF_ROW: &str =
+    "EXISTS (SELECT 1 FROM jobs_fts WHERE jobs_fts MATCH ? AND jobs_fts.rowid = jobs.rowid)";
+
 #[derive(Default)]
 struct Conditions {
     clauses: Vec<String>,
@@ -140,6 +146,11 @@ fn filtered(connection: &Connection, filter: &JobMatch, plan: Plan) -> rusqlite:
         },
         None => None,
     };
+    if !filter.ids.is_empty() {
+        let mut conditions = conditions(filter, None);
+        conditions.add_optional(SEARCH_OF_ROW, terms);
+        return Ok(Some(conditions));
+    }
     let Plan::Page(order) = plan else {
         let mut conditions = conditions(filter, None);
         conditions.add_optional(
