@@ -7,7 +7,7 @@ use bytes::Bytes;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
+use crate::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 
 /// Part files on disk: allocate, write and read at offsets, finalize by
 /// atomic rename (FR-I3).
@@ -27,6 +27,11 @@ pub trait StoragePort: Send + Sync {
     /// Releases the handle and keeps the part file; `prepare` on the same
     /// target reopens it with its bytes (a paused or interrupted job).
     async fn close(&self, part: PartHandle) -> Result<(), StorageError>;
+    /// Moves the part to `target` as `policy` says and releases the handle.
+    /// It never replaces a file: a target taken under any policy but
+    /// `Rename` fails with `AlreadyExists` and keeps the part, which
+    /// `prepare` reopens as `close` leaves it. To overwrite, the engine
+    /// trashes the file first.
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
     /// Moves the closed part of `from` to `to`, creating `to`'s folder; does
@@ -34,7 +39,8 @@ pub trait StoragePort: Send + Sync {
     /// part of either is open, or when `to` already has a part or a file.
     async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError>;
     /// Moves a finished file to the Trash or Recycle Bin, and never deletes
-    /// it outright. Fails with `NotFound` when there is no such file.
+    /// it outright. Fails with `NotFound` when there is no such file, and
+    /// with `IsFolder` for a folder. A link is taken itself, never followed.
     async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError>;
     /// Moves the file the Trash holds as `trashed` back to `file`, the name
     /// it had, making its folder again if it was deleted, and never replaces
@@ -44,6 +50,10 @@ pub trait StoragePort: Send + Sync {
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
+    /// How the volume holding `folder` compares names, so two jobs never
+    /// take names it holds as one. A folder that does not exist yet is
+    /// judged by the nearest one above it.
+    async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError>;
     /// Checks that `folder` is an existing folder that files can be created
     /// in. Fails with `NotFound` when it is missing or not a folder, and
     /// with `PermissionDenied` when it cannot be written.
@@ -92,8 +102,10 @@ pub enum StorageErrorKind {
     NoSpace,
     PermissionDenied,
     NotFound,
-    /// Finalize found the target taken under `ConflictPolicy::Fail` or `Skip`.
+    /// Finalize found the target taken.
     AlreadyExists,
+    /// The path is a folder, which `trash` never takes.
+    IsFolder,
     UnknownPart,
     Other,
 }

@@ -3,13 +3,14 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 
-use super::{FoundJobs, JobMatch, JobQuery};
+use super::{FoundJobs, JobConflict, JobMatch, JobQuery};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::ports::{AuthChallenge, FailureDetail};
+use crate::response::ProbeResponse;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -37,6 +38,12 @@ pub trait StatePort: Send + Sync {
 
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;
+
+    /// The status and headers of the job's last probe, as stored by
+    /// [`StateWrite::PutLastResponse`]; `None` when it has none. Job reads
+    /// never load it. A stored value that no longer decodes is an error of
+    /// kind [`StateErrorKind::Corrupt`].
+    async fn last_response(&self, job: JobId) -> Result<Option<ProbeResponse>, StateError>;
 
     /// What was learned about `host` (`scheme://host:port`), however old.
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError>;
@@ -88,8 +95,16 @@ pub enum StateWrite {
     },
     /// Removes a job's request context, if it has one.
     DeleteRequestContext(JobId),
-    /// Removes a job with its resources, segment maps, request context, and
-    /// log.
+    /// Inserts or replaces the redacted response of the job's last probe;
+    /// the job must exist.
+    PutLastResponse {
+        job: JobId,
+        response: ProbeResponse,
+    },
+    /// Removes a job's last response, if it has one.
+    DeleteLastResponse(JobId),
+    /// Removes a job with its resources, segment maps, request context,
+    /// last response, and log.
     DeleteJob(JobId),
     /// Adds an entry to the job's log, which must exist, and drops the
     /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
@@ -243,6 +258,11 @@ pub struct JobRecord {
     /// The folder is its category's and follows the category until the
     /// file is first named.
     pub is_folder_by_category: bool,
+    /// Another job's download replaced this finished job's file: removing
+    /// it with its data, Open, and Reveal leave the file alone.
+    pub is_file_replaced: bool,
+    /// What the job does when a file has its name, fixed when it was added.
+    pub conflict: JobConflict,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

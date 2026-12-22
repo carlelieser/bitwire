@@ -1,31 +1,25 @@
 //! A server connection over an in-memory pipe, backed by an engine on fakes.
-#![allow(dead_code, reason = "each test file uses a different part")]
+#![allow(dead_code, unused_imports, reason = "each test file uses a different part")]
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
-use async_trait::async_trait;
 use bw_app::{Engine, Layers, Ports, Settings};
 use bw_core::api::{Id, Request, Response, frame_header, frame_len};
-use bw_core::checksum::Digest;
-use bw_core::ids::AdapterId;
-use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{
-    ByteStream, ContentDigests, DomainEvent, EventSink, Probe, ProtocolError, ProtocolPort,
-};
-use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
+use bw_core::locator::Locator;
+use bw_core::ports::{DomainEvent, EventSink};
 use bw_rpc::{ServerConfig, serve_connection};
-use bw_testkit::fakes::{
-    FNV1A_64, MemoryCredentials, MemoryProtocol, MemoryState, MemoryStorage, PausedClock,
-};
-use bytes::Bytes;
+use bw_testkit::fakes::{MemoryCredentials, MemoryState, MemoryStorage, PausedClock};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::broadcast;
-use url::Url;
+
+mod example;
+
+#[allow(unused_imports, reason = "each test file uses a different part")]
+pub use example::{ANSWER, BAD, Example, HANGING, MOVED, MOVED_TO, SLOW};
 
 pub const TOKEN: &str = "0123456789abcdef";
 pub const URL: &str = "https://example.com/file.bin";
@@ -42,113 +36,14 @@ impl EventSink for Broadcast {
     }
 }
 
-/// Claims every `https://example.com` URL: serves registered bodies,
-/// answers 404 for the rest, never answers a probe under `/hang/`, so
-/// those jobs stay running until a command stops them, never answers a
-/// request for a file under `/slow/` other than [`SLOW`] itself, and
-/// reports a probe under `/moved/` as redirected to [`MOVED_TO`]. Each
-/// response under `/bad/` sends other bytes than the last, under a content
-/// digest none of them match.
-#[derive(Default)]
-pub struct Example(MemoryProtocol, AtomicU8);
-
-pub const HANGING: &str = "https://example.com/hang/file.bin";
-pub const SLOW: &str = "https://example.com/slow/file.bin";
-pub const BAD: &str = "https://example.com/bad/file.bin";
-pub const MOVED: &str = "https://example.com/moved/file.bin";
-/// Where [`MOVED`] ends, with credentials and a signature in the URL.
-pub const MOVED_TO: &str =
-    "https://user:hunter2@mirror.example.net:8443/t0ken/file.bin?signature=s3cr3t#part";
-
-fn hangs(locator: &Locator) -> bool {
-    matches!(locator, Locator::Url(url) if url.path().starts_with("/hang/"))
-}
-
-#[async_trait]
-impl ProtocolPort for Example {
-    fn id(&self) -> AdapterId {
-        AdapterId::new("example")
+/// A request view's options alone: the tests of options leave the method
+/// and the last response to their own.
+pub fn options_only(mut request: Value) -> Value {
+    if let Some(fields) = request.as_object_mut() {
+        fields.remove("method");
+        fields.remove("lastResponse");
     }
-
-    fn handles(&self, locator: &Locator) -> Handles {
-        let is_example = matches!(locator, Locator::Url(url) if url.host_str() == Some("example.com"));
-        if is_example { Handles::Host } else { Handles::No }
-    }
-
-    async fn probe(
-        &self,
-        source: &SourceRef,
-        context: &RequestContext,
-        options: RequestOptions,
-    ) -> Result<Probe, ProtocolError> {
-        if hangs(&source.locator) {
-            std::future::pending::<()>().await;
-        }
-        let probe = self.0.probe(source, context, options).await?;
-        let is_moved = matches!(&source.locator, Locator::Url(url) if url.path().starts_with("/moved/"));
-        let redirected_to = is_moved.then(|| Locator::parse(MOVED_TO).expect("test URL"));
-        Ok(Probe {
-            redirected_to,
-            ..probe
-        })
-    }
-
-    async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
-        let locator = &request.source.locator;
-        let is_slow =
-            matches!(locator, Locator::Url(url) if url.path().starts_with("/slow/") && url.as_str() != SLOW);
-        if is_slow {
-            std::future::pending::<()>().await;
-        }
-        let is_bad = matches!(locator, Locator::Url(url) if url.path().starts_with("/bad/"));
-        let range = request.range.clone();
-        let stream = self.0.open(request).await?;
-        if !is_bad {
-            return Ok(stream);
-        }
-        let first = self.1.fetch_add(1, Ordering::SeqCst);
-        Ok(Box::new(Spoiled {
-            stream,
-            first: Some(first),
-            digests: wrong_digest(range),
-        }))
-    }
-}
-
-/// A stream whose first byte is replaced, under a digest of no bytes.
-struct Spoiled {
-    stream: Box<dyn ByteStream>,
-    first: Option<u8>,
-    digests: ContentDigests,
-}
-
-fn wrong_digest(range: std::ops::Range<u64>) -> ContentDigests {
-    ContentDigests {
-        covers: range,
-        digests: vec![(FNV1A_64.clone(), Digest::from_bytes(vec![0; 8]))],
-    }
-}
-
-#[async_trait]
-impl ByteStream for Spoiled {
-    async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
-        let Some(chunk) = self.stream.next_chunk().await? else {
-            return Ok(None);
-        };
-        let Some(first) = self.first.take() else {
-            return Ok(Some(chunk));
-        };
-        let mut bytes = chunk.to_vec();
-        bytes[0] = first;
-        Ok(Some(bytes.into()))
-    }
-
-    fn content_digests(&self) -> Option<&ContentDigests> {
-        Some(&self.digests)
-    }
-    fn answered_by(&self) -> Option<&Url> {
-        self.stream.answered_by()
-    }
+    request
 }
 
 pub struct Peer {

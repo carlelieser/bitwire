@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bw_core::path::NameFolding;
 use bw_core::ports::FreeSpace;
 
 use super::MemoryStorage;
@@ -38,6 +39,19 @@ impl MemoryStorage {
         self
     }
 
+    /// Makes every folder compare names as `folding` says, as a volume
+    /// that ignores case or normalization does.
+    #[must_use]
+    pub fn with_name_folding(self, folding: NameFolding) -> Self {
+        self.lock().folding = folding;
+        self
+    }
+
+    /// Puts a finished file at `path`, as another program would.
+    pub fn put_file(&self, path: impl Into<PathBuf>, data: &[u8]) {
+        self.lock().files.insert(path.into(), data.to_vec());
+    }
+
     /// Makes every later write fail with `NoSpace`.
     pub fn fill_disk(&self) {
         self.lock().is_full = true;
@@ -59,6 +73,13 @@ impl MemoryStorage {
     /// How many `exists` calls on the rendezvous path have started.
     pub fn rendezvous_arrivals(&self) -> usize {
         self.meeting.arrivals()
+    }
+
+    /// Makes the next `operation` (`trash` or `finalize`) fail with
+    /// `Other`, as when a file will not move or the engine stops midway;
+    /// a failed finalize keeps the part.
+    pub fn fail_next(&self, operation: &'static str) {
+        self.lock().failing = Some(operation);
     }
 
     /// Makes the Trash one that gives nothing back, as on macOS.

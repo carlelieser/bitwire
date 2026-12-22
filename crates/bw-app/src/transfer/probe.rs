@@ -2,8 +2,10 @@
 //! what the probe found.
 
 use bw_core::checksum::{ChecksumOrigin, with_added, with_found};
+use bw_core::ids::JobId;
 use bw_core::job::Event;
-use bw_core::ports::{JobRecord, Probe, ProtocolError};
+use bw_core::ports::{JobRecord, Probe, ProtocolError, StateWrite};
+use bw_core::response::ProbeResponse;
 
 use super::Attempt;
 use super::remote::Remote;
@@ -45,7 +47,7 @@ impl Attempt<'_> {
                     with_found(&found, &[], ChecksumOrigin::Body)
                 };
             },
-            extra: Vec::new(),
+            extra: vec![response_write(self.id, probe.response.as_ref())],
             notes: redirected.into_iter().collect(),
         };
         let jobs = &self.shared.jobs;
@@ -68,6 +70,32 @@ impl Attempt<'_> {
             let backoff = Backoff::from(&*self.shared.settings.get());
             quiet.hold_back(failure, clock.now(), &backoff);
         }
+        if let Err(error) = &probe {
+            self.keep_failed_response(error).await?;
+        }
         probe.map_err(protocol_failure)
+    }
+
+    /// The response that failed the probe replaces the stored one; a failure
+    /// with none, such as a refused connection, clears it, so the stored
+    /// response is never older than the last attempt.
+    async fn keep_failed_response(&self, error: &ProtocolError) -> Result<(), Halt> {
+        let response = match error {
+            ProtocolError::Failed(failure) => failure.response.as_deref(),
+            ProtocolError::NeedsInput(_) => None,
+        };
+        let write = response_write(self.id, response);
+        self.shared.jobs.commit(vec![write]).await.map_err(|_| Halt::Gone)
+    }
+}
+
+/// Stores `response` as the job's last, or clears it when there is none.
+fn response_write(job: JobId, response: Option<&ProbeResponse>) -> StateWrite {
+    match response {
+        Some(response) => StateWrite::PutLastResponse {
+            job,
+            response: response.clone(),
+        },
+        None => StateWrite::DeleteLastResponse(job),
     }
 }

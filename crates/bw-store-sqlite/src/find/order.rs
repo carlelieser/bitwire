@@ -1,6 +1,6 @@
 //! A [`JobOrder`] in SQL: each sort's column, then id, both in its
 //! direction, and where a page after a cursor starts. Every column is in
-//! an index that ends in id (schema v17); a page read by sorting writes
+//! an index that ends in id (schema v18); a page read by sorting writes
 //! each as `+column`, so SQLite cannot walk that index instead.
 
 use bw_core::job::JobState;

@@ -15,7 +15,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use bw_core::path::numbered;
-use bw_core::ports::{StorageError, Trashed};
+use bw_core::ports::{StorageError, StorageErrorKind, Trashed};
 
 use crate::io::storage_error;
 use crate::noreplace::Mover;
@@ -31,8 +31,17 @@ pub enum Trash {
 impl Trash {
     pub fn take(&self, path: &Path, mover: Mover) -> Result<Trashed, StorageError> {
         // A link is trashed itself, so a broken one still counts as there.
-        path.symlink_metadata()
+        let metadata = path
+            .symlink_metadata()
             .map_err(|error| storage_error("trash", path, &error))?;
+        if metadata.is_dir() {
+            return Err(StorageError {
+                kind: StorageErrorKind::IsFolder,
+                operation: "trash",
+                path: Some(path.to_owned()),
+                message: "a folder has this name".to_owned(),
+            });
+        }
         match self {
             Self::System => system::take(path),
             Self::Folder(folder) => into_folder(folder, path, mover),

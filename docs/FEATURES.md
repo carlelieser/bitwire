@@ -817,6 +817,36 @@ Free-form tags on jobs; filter and rules can match on tags.
 - Files appear at their final name only when complete and verified.
 - Conflict policy when the name exists: rename (`name (1).ext`, default),
   overwrite, skip, fail. The add dialog warns when the target already exists.
+  Overwrite from the add dialog needs the row's own name: the dialog shows
+  the name it will replace, which a server's suggestion would change; the
+  `storage.conflict` setting also applies to suggested names.
+  A job's policy is fixed when it is added (its own, else the setting as
+  it is then), so changing the setting never changes what a queued or
+  running download does to an existing file.
+  Results: rename saves under the first free numbered name; overwrite
+  replaces the file once the download is complete and verified, by moving
+  the old file to the Trash and then saving the download under its name;
+  it never replaces a folder ("Failed · a folder has this name") and
+  never follows a link to replace what it points to. A finished download
+  whose file is replaced this way no longer owns it: removing it with its
+  file, **Open**, and **Reveal** leave the new file alone. Skip with
+  a name the row gives adds no job when a file has it, and `job.add`
+  lists the row in `notAdded` with reason `file_exists`; when the file is
+  found later, the job fails with `file_exists`, before fetching when it
+  is found after the probe, or as soon as it is seen while fetching, which
+  then stops. Fail adds the job, which fails with `file_exists` before
+  fetching when the file is there before it fetches; a file that appears
+  while it fetches fails it at the end, keeping the download so **Retry**
+  places it once the name is free. Every **Retry** checks the name again.
+  A job stopped this way reads "Failed · skipped, a file has this name"
+  under skip and "Failed · stopped, a file has this name" under fail
+  (detail `conflict_skip`, `conflict_fail`). A name
+  another job holds is numbered under every policy, and a numbered name
+  never lands on an existing file. Names are compared as the folder's
+  volume compares them, so `Report.pdf` clashes with `report.pdf` where
+  case is ignored. A file that appears
+  during the download meets the same policy at finalize
+  ([ARCHITECTURE §7.5](ARCHITECTURE.md#75-disk-io)).
 - OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL.
 - **Accept:** no file exists at the final path at any point before
   verification; each conflict policy yields its documented result; the
@@ -1635,9 +1665,21 @@ password in it is shown and copied without them. **Copy request** copies the
 rows as a line each, label then text, and confirms "Copied request". **Edit…**
 opens the job editor; it is offered for a download that is not finished while
 the engine answers, also when the options cannot be read. A **Last response**
-disclosure, collapsed by default, lists the probe's status and response
-headers. The API reports no method yet, so the tab has no method row until
-`RequestView` carries one; it never shows an assumed method.
+disclosure, collapsed by default, lists the status and response headers of the
+job's last probe, which is the answer that failed it when the probe failed
+with one, and none when it got no answer. After redirects that ended on
+another site it adds an "Answered by" row with that site's origin alone,
+never a path, query, or login. A header whose value the engine kept is a row,
+its name wrapping in a column of bounded width so that a long name never
+squeezes the value, a value the engine cut ends with "(cut)", and a name the
+server sent on several lines shows its first value and "(sent {n} times)".
+Headers whose values are not shown are not rows: one line sums them up, "{n}
+headers hold values that are not shown: {names}." ("1 header holds a value
+that is not shown: {name}."), and headers the engine did not list are counted
+("3 more headers are not listed."). A job not probed yet has no disclosure.
+The **Method** row, after the link, shows the
+method the engine reports (`GET` for a download over HTTP); the tab never
+shows an assumed method, so a job whose view names none has no method row.
 
 The tab reads the options with `job.get` (`include: ["request"]`) once for the
 selected job, and again whenever the engine reports the job added, updated
@@ -2190,6 +2232,9 @@ warning, "This code is shown only once."; **Done**.
 | Export diagnostics | Button; saves the `engine.diagnostics` bundle; toast "Diagnostics saved" with **Reveal** | — | — |
 | Experimental features | A switch per flag with its description | Off | `experimental.*` |
 | Reset all settings | Button, confirmation dialog | — | — |
+
+*Stop engine when idle* lists a time set elsewhere, such as `"2h"` in
+`config.toml`, first, as it is written.
 
 *Skip certificate checks for* lists one host per row with **Remove**, or
 "No hosts." when empty, then a text field (placeholder "Host name or IP

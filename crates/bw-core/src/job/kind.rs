@@ -41,7 +41,7 @@ impl JobState {
     /// Where the state comes in a job's life, as the job list sorts states
     /// (FEATURES §5 "Sorting and order"): waiting to start, starting,
     /// downloading, held, finishing, then ended. The store keeps the same
-    /// ranks in `state_rank` (schema v17).
+    /// ranks in `state_rank` (schema v18).
     /// The state of `rank`; `None` for a rank no state has.
     pub fn from_rank(rank: u8) -> Option<Self> {
         Self::ALL.into_iter().find(|state| state.rank() == rank)

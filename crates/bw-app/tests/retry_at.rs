@@ -101,6 +101,8 @@ fn stale_waiting_job(queue: QueueId) -> JobRecord {
         category: bw_core::category::OTHER.to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,
+        is_file_replaced: false,
+        conflict: Default::default(),
     }
 }
 

@@ -6,7 +6,7 @@
 mod support;
 
 use serde_json::{Value, json};
-use support::{Peer, URL};
+use support::{Peer, URL, options_only};
 
 const BODY: &[u8] = b"twelve bytes";
 const SECRETS: [&str; 4] = ["c00k1e-s3cret", "t0ken-s3cret", "n3w-s3cret", "pr1vate-page"];
@@ -45,7 +45,7 @@ async fn request_view(peer: &mut Peer, id: &Value) -> Value {
         .ok("job.get", json!({ "id": id, "include": ["request"] }))
         .await;
     assert_hidden("job.get with the request", &fetched);
-    fetched["request"].clone()
+    options_only(fetched["request"].clone())
 }
 
 #[tokio::test(start_paused = true)]

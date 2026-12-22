@@ -1,8 +1,8 @@
 //! `job.update` (FEATURES, Job editor): renaming a job, moving it to
 //! another folder or queue, and changing its checksum, request options,
-//! connection limit, download limit, and category. Every part is checked before any
-//! applies, and the record takes them all in one batch, so a change that
-//! fails applies none of them. An active job is paused while its partial
+//! connection limit, download limit, conflict policy, and category. Every
+//! part is checked before any applies, and the record takes them all in
+//! one batch, so a change that fails applies none of them. An active job is paused while its partial
 //! file moves, then resumed.
 
 mod check;
@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
 
 use crate::jobs::Edit;
@@ -40,6 +41,9 @@ pub struct JobChange {
     /// The job's own download limit in bytes per second; `Some(None)`
     /// removes it.
     pub download_limit: Option<Option<u64>>,
+    /// What the job does when a file already has its name; applies from
+    /// its next check of the name.
+    pub conflict: Option<ConflictPolicy>,
     /// The category the person sets; `Some(None)` takes the one the job's
     /// name and media type give.
     pub category: Option<Option<String>>,
@@ -65,6 +69,9 @@ impl JobChange {
         }
         if let Some(limit) = self.download_limit {
             job.download_limit = limit;
+        }
+        if let Some(policy) = self.conflict {
+            job.conflict = policy.into();
         }
         if let Some(next) = revision {
             job.context_revision = next;

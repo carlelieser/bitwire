@@ -23,10 +23,12 @@ pub enum JobErrorKind {
     ScanRejected,
     PluginFault,
     HostKeyUnknown,
+    /// A file has the job's name and `storage.conflict` is `skip` or `fail`.
+    FileExists,
 }
 
 impl JobErrorKind {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Network,
         Self::HttpStatus,
         Self::Tls,
@@ -43,6 +45,7 @@ impl JobErrorKind {
         Self::ScanRejected,
         Self::PluginFault,
         Self::HostKeyUnknown,
+        Self::FileExists,
     ];
 
     /// The kind with this wire name.
@@ -69,6 +72,7 @@ impl JobErrorKind {
             Self::ScanRejected => "scan_rejected",
             Self::PluginFault => "plugin_fault",
             Self::HostKeyUnknown => "host_key_unknown",
+            Self::FileExists => "file_exists",
         }
     }
 }

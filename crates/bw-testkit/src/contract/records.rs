@@ -3,6 +3,7 @@
 
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{DiskFull, FailureDetail, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
@@ -15,6 +16,7 @@ pub async fn run(state: &dyn StatePort) {
     detail_fields_read_back(state).await;
     a_shortfall_reads_back(state).await;
     a_retry_time_reads_back(state).await;
+    a_conflict_policy_reads_back(state).await;
 }
 
 async fn records_read_back_exactly(state: &dyn StatePort) {
@@ -155,4 +157,28 @@ async fn a_retry_time_reads_back(state: &dyn StatePort) {
 
     assert_eq!(stored, Some(waiting.clone()), "the retry time did not read back");
     commit(state, vec![StateWrite::DeleteJob(waiting.id)]).await;
+}
+
+async fn a_conflict_policy_reads_back(state: &dyn StatePort) {
+    let policies = [
+        ConflictPolicy::Rename,
+        ConflictPolicy::Overwrite,
+        ConflictPolicy::Skip,
+        ConflictPolicy::Fail,
+    ];
+    for conflict in policies {
+        let mut record = job(36, MAIN, "chosen.iso", "https://example.com/chosen.iso");
+        record.directory = Some(std::env::temp_dir().join("chosen"));
+        record.conflict = conflict.into();
+        commit(state, vec![StateWrite::put_job(record.clone())]).await;
+
+        let stored = state.job(record.id).await.expect("job");
+
+        assert_eq!(
+            stored,
+            Some(record.clone()),
+            "conflict {conflict:?} did not read back"
+        );
+        commit(state, vec![StateWrite::DeleteJob(record.id)]).await;
+    }
 }

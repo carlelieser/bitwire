@@ -74,6 +74,17 @@
               "null"
             ]
           },
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What each job does when a file already has its name, in place of\n`storage.conflict`; `overwrite` needs the entry's own `name`."
+          },
           "cookies": {
             "anyOf": [
               {
@@ -163,6 +174,13 @@
           "jobs": {
             "items": {
               "$ref": "#/components/schemas/JobView"
+            },
+            "type": "array"
+          },
+          "notAdded": {
+            "description": "The inputs that added no job, each with why. Absent when none.",
+            "items": {
+              "$ref": "#/components/schemas/NotAdded"
             },
             "type": "array"
           },
@@ -386,6 +404,31 @@
           "isWeak"
         ],
         "type": "object"
+      },
+      "ConflictPolicy": {
+        "description": "What a job does when a file already has its name (`storage.conflict`,\nFEATURES F-4.2). Two jobs never share a name under any policy.",
+        "oneOf": [
+          {
+            "const": "rename",
+            "description": "Takes the first free name of `name (1).ext`, `name (2).ext`, ...",
+            "type": "string"
+          },
+          {
+            "const": "overwrite",
+            "description": "Replaces the file once the download is complete and verified.",
+            "type": "string"
+          },
+          {
+            "const": "skip",
+            "description": "Keeps the file and fails with `file_exists` before fetching anything.",
+            "type": "string"
+          },
+          {
+            "const": "fail",
+            "description": "Downloads, then keeps the file and fails with `file_exists`; the\npart stays, so a retry once the name is free, or after a rename,\nplaces it without fetching it again.",
+            "type": "string"
+          }
+        ]
       },
       "ConnectionStatus": {
         "description": "Where a connection is in its life.",
@@ -838,6 +881,11 @@
             "type": "string"
           },
           {
+            "const": "conflict",
+            "description": "`job.add`'s and `job.update`'s `conflict`.",
+            "type": "string"
+          },
+          {
             "const": "credentials",
             "description": "`job.add`'s, `job.update`'s, and `job.probe`'s `credentials`.",
             "type": "string"
@@ -913,6 +961,21 @@
           {
             "const": "credentials_unreadable",
             "description": "The key that seals request contexts is missing or malformed, the\nstore holds it in a form it cannot hand back, or the job's saved\ncontext does not open with it.",
+            "type": "string"
+          },
+          {
+            "const": "conflict_skip",
+            "description": "A file has the job's name, and the job's `skip` policy keeps it.",
+            "type": "string"
+          },
+          {
+            "const": "conflict_fail",
+            "description": "A file has the job's name, and the job's `fail` policy keeps it.",
+            "type": "string"
+          },
+          {
+            "const": "folder_in_the_way",
+            "description": "A folder has the job's name, which no policy replaces.",
             "type": "string"
           },
           {
@@ -1017,25 +1080,34 @@
       },
       "JobErrorKind": {
         "description": "Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).",
-        "enum": [
-          "network",
-          "http_status",
-          "tls",
-          "auth_required",
-          "link_expired",
-          "remote_changed",
-          "no_source",
-          "checksum_mismatch",
-          "storage",
-          "signature_invalid",
-          "post_process",
-          "archive_password",
-          "archive_incomplete",
-          "scan_rejected",
-          "plugin_fault",
-          "host_key_unknown"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "network",
+              "http_status",
+              "tls",
+              "auth_required",
+              "link_expired",
+              "remote_changed",
+              "no_source",
+              "checksum_mismatch",
+              "storage",
+              "signature_invalid",
+              "post_process",
+              "archive_password",
+              "archive_incomplete",
+              "scan_rejected",
+              "plugin_fault",
+              "host_key_unknown"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "file_exists",
+            "description": "A file has the job's name and `storage.conflict` is `skip` or `fail`.",
+            "type": "string"
+          }
+        ]
       },
       "JobErrorView": {
         "properties": {
@@ -1281,6 +1353,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "conflict": {
+            "$ref": "#/components/schemas/ConflictPolicy",
+            "description": "What the job does when a file already has its name, fixed when it\nwas added unless `job.update` changed it."
+          },
           "connections": {
             "description": "Only from `job.get` with `include: [\"connections\"]`.",
             "items": {
@@ -1340,6 +1416,10 @@
               }
             ],
             "description": "Set when `state` is `failed`."
+          },
+          "fileReplaced": {
+            "description": "Another job's download replaced this finished job's file: the job no\nlonger owns the name, so Open, Reveal, and removing it with its data\nleave the file alone. Absent when false.",
+            "type": "boolean"
           },
           "hasRanges": {
             "description": "Whether the download can resume and run segmented; absent until the\nsource has been probed.",
@@ -1488,7 +1568,8 @@
           "category",
           "isCategoryChosen",
           "completedBytes",
-          "createdAt"
+          "createdAt",
+          "conflict"
         ],
         "type": "object"
       },
@@ -1989,6 +2070,35 @@
         ],
         "type": "string"
       },
+      "NotAdded": {
+        "description": "An input `job.add` added no job for.",
+        "properties": {
+          "index": {
+            "description": "Its index in `inputs`.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NotAddedReason"
+          }
+        },
+        "required": [
+          "index",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "NotAddedReason": {
+        "description": "Why an input added no job.",
+        "oneOf": [
+          {
+            "const": "file_exists",
+            "description": "The entry's own name is a file's, and its policy is `skip`.",
+            "type": "string"
+          }
+        ]
+      },
       "OnDuplicate": {
         "description": "What `job.add` does with an input an existing job already has. An input\ngiven twice in one call counts once, except with `add`.",
         "oneOf": [
@@ -2016,8 +2126,19 @@
       },
       "OptionsChange": {
         "additionalProperties": false,
-        "description": "Request options, connection limit, and download limit, each given one\nin place of the one of the same name: in a `job.add` entry, the shared\none for that job alone. `null`, and for `headers` an empty list, leaves\nthe job none of it; a field left out keeps the shared one. Cookies,\nheaders, and the referrer go only to the entry's own origin.",
+        "description": "Request options, connection limit, download limit, and conflict\npolicy, each given one\nin place of the one of the same name: in a `job.add` entry, the shared\none for that job alone. `null`, and for `headers` an empty list, leaves\nthe job none of it; a field left out keeps the shared one. Cookies,\nheaders, and the referrer go only to the entry's own origin.",
         "properties": {
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the job does when a file already has its name, in place of the\nshared policy; `overwrite` needs the job's name to be known."
+          },
           "cookies": {
             "anyOf": [
               {
@@ -2168,6 +2289,41 @@
             "type": "string"
           }
         ]
+      },
+      "ProbeResponse": {
+        "description": "What a probe's response said: its status and the headers it sent, in order.",
+        "properties": {
+          "answeredBy": {
+            "description": "The origin (`https://cdn.example.net`) of the site that answered, when\nredirects ended on another site than the link's. Never a path, a\nquery, or a login, which can carry a secret.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "headers": {
+            "items": {
+              "$ref": "#/components/schemas/ResponseHeader"
+            },
+            "type": "array"
+          },
+          "omittedHeaders": {
+            "description": "How many headers past the cap, or with a name too long, are not listed.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "headers"
+        ],
+        "type": "object"
       },
       "ProbeResult": {
         "properties": {
@@ -2447,6 +2603,13 @@
         ],
         "type": "object"
       },
+      "RequestMethod": {
+        "description": "The HTTP method a job's requests use. A download only reads, so it is `GET`.",
+        "enum": [
+          "GET"
+        ],
+        "type": "string"
+      },
       "RequestParams": {
         "description": "Cookies, headers, user agent, referrer, and credentials for a request.\nThey are stored encrypted; cookies, headers, and credentials go only to\nthe input's own origin (scheme, host, and port).",
         "properties": {
@@ -2532,6 +2695,28 @@
             },
             "type": "array"
           },
+          "lastResponse": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProbeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last probe's status and headers, with the value of every header\nthat may be secret withheld; absent until the job is probed."
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestMethod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The method the job's requests use; absent for an input that is not\nfetched over HTTP."
+          },
           "referrerOrigin": {
             "description": "The referrer's origin alone, such as `https://example.com`: its path\nand query can name a private page, so they stay sealed like the\ncookies. The origin is what every other site is sent anyway.",
             "type": [
@@ -2547,6 +2732,38 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "ResponseHeader": {
+        "description": "One response header: its name, and its value unless it may be secret.",
+        "properties": {
+          "count": {
+            "description": "How many lines carried this name, when more than one; `value` is the\nfirst line's.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isValueCut": {
+            "description": "The value was longer than the cap and `value` is its start.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "description": "Absent when the header may hold a secret, or its value is not text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
         "type": "object"
       },
       "RestoreResult": {
@@ -2811,6 +3028,10 @@
           "connections.stall_after": {
             "type": "string"
           },
+          "engine.idle_exit": {
+            "description": "How long the engine runs with no client and no work before it\nexits, such as `\"10m\"`, or `\"never\"`.",
+            "type": "string"
+          },
           "limits.download": {
             "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
             "type": [
@@ -2861,6 +3082,10 @@
             "description": "The layer each setting above comes from, by its key.",
             "type": "object"
           },
+          "storage.conflict": {
+            "$ref": "#/components/schemas/ConflictPolicy",
+            "description": "What a job does when a file already has its name."
+          },
           "storage.default_dir": {
             "type": "string"
           },
@@ -2899,6 +3124,7 @@
           "retry.max_after",
           "resume.on_remote_change",
           "storage.preallocate",
+          "storage.conflict",
           "storage.default_dir",
           "storage.sort_by_category",
           "categories.builtin",
@@ -2909,6 +3135,7 @@
           "update.check",
           "update.channel",
           "tls.insecure_hosts",
+          "engine.idle_exit",
           "sources"
         ],
         "type": "object"
@@ -2928,7 +3155,12 @@
           },
           {
             "const": "already_exists",
-            "description": "Finalize found the target taken under `ConflictPolicy::Fail` or `Skip`.",
+            "description": "Finalize found the target taken.",
+            "type": "string"
+          },
+          {
+            "const": "is_folder",
+            "description": "The path is a folder, which `trash` never takes.",
             "type": "string"
           }
         ]
@@ -3506,6 +3738,21 @@
               "null"
             ],
             "x-clearable": true
+          }
+        },
+        {
+          "name": "conflict",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the job does when a file already has its name; `overwrite`\nneeds the job's name to be known, or `name` in the same update."
           }
         },
         {
@@ -4298,6 +4545,17 @@
           }
         },
         {
+          "name": "engine.idle_exit",
+          "required": false,
+          "schema": {
+            "description": "1 minute to 24 hours, such as `\"10m\"`, or `\"never\"`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "limits.download",
           "required": false,
           "schema": {
@@ -4376,6 +4634,20 @@
             "type": [
               "integer",
               "null"
+            ]
+          }
+        },
+        {
+          "name": "storage.conflict",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
