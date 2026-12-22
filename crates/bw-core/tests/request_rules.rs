@@ -58,6 +58,24 @@ fn headers_bitwire_sets_or_that_have_an_option_are_refused() {
 }
 
 #[test]
+fn conditional_headers_that_could_withhold_the_file_are_refused() {
+    for name in [
+        "If-None-Match",
+        "if-modified-since",
+        "If-Match",
+        "If-Unmodified-Since",
+        "Expect",
+        "If-Range",
+    ] {
+        assert_eq!(
+            refused_field(&with_header(name, "\"etag\"")),
+            RequestField::Headers,
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn a_header_name_that_is_not_a_token_is_refused_without_quoting_it() {
     let pasted = format!("Authorization: Bearer {SECRET}");
 

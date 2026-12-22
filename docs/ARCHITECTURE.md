@@ -801,7 +801,9 @@ Conventions:
   `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `TE`,
   `Trailer`, `Upgrade`, `Proxy-Authorization`, `Proxy-Connection`, which
   Bitwire or the connection sets, nor `Cookie`, `User-Agent`, `Referer`,
-  which have their own options. Values hold only printable ASCII and tabs;
+  which have their own options, nor `If-None-Match`, `If-Modified-Since`,
+  `If-Match`, `If-Unmodified-Since`, `Expect`, with which a server could
+  answer `304`, `412`, or `417` instead of the file. Values hold only printable ASCII and tabs;
   `cookies` and `userAgent` are not blank. `referrer` is an `http` or
   `https` URL without a user name or password; its fragment is dropped.
   A header value, `cookies`, `userAgent`, and `referrer` each hold at most

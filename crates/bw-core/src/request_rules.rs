@@ -80,6 +80,16 @@ const SET_BY_BITWIRE: [&str; 14] = [
     "proxy-connection",
 ];
 
+/// Headers that make a server answer without the file, or wait before it,
+/// by lowercase name.
+const CONDITIONAL: [&str; 5] = [
+    "if-none-match",
+    "if-modified-since",
+    "if-match",
+    "if-unmodified-since",
+    "expect",
+];
+
 /// Refuses a context the HTTP adapter could not send as given.
 pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
     if context.headers.len() > MAX_HEADERS {
@@ -155,6 +165,9 @@ fn check_header(name: &str, value: &str) -> Result<(), RequestRefusal> {
     }
     if SET_BY_BITWIRE.contains(&lowercase.as_str()) {
         return refuse(format!("the {name} header is set by Bitwire"));
+    }
+    if CONDITIONAL.contains(&lowercase.as_str()) {
+        return refuse(format!("the {name} header would keep the file from being sent"));
     }
     check_printable(RequestField::Headers, &format!("the {name} header"), value)
 }
