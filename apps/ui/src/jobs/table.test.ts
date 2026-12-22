@@ -162,6 +162,15 @@ describe("JobTable", () => {
     expect(table.withInput("https://example.com/J1.iso")).toBeUndefined();
   });
 
+  it("finds the job for a link that holds a login, which the job keeps apart from its link", () => {
+    const table = new JobTable();
+    table.load([job("j1")]);
+
+    expect(table.withInput("https://ann:pw@example.com/j1.iso")?.job.id).toBe("j1");
+    expect(table.withInput("https://ann@example.com/j1.iso")?.job.id).toBe("j1");
+    expect(table.withInput("https://ann:pw@example.com/J1.iso")).toBeUndefined();
+  });
+
   it("asks for a reload on resync", () => {
     expect(new JobTable().apply({ method: "events.resync", params: { seq: 9 } })).toBe("resync");
   });
