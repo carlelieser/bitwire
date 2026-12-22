@@ -40,7 +40,7 @@ export function ListTop(props: ListTopProps) {
   };
   const matches = () => search.total() ?? 0;
   const announcement = () => (search.phase() === "results" ? resultsAnnouncement(matches()) : "");
-  const count = () => titleCount(isShowingResults() ? matches() : undefined, data.viewCount());
+  const count = () => titleCount(isShowingResults() ? matches() : undefined, search.isActive() ? search.viewTotal() : search.total());
   return (
     <>
       <ViewTitle name={viewName(props.view, { queues: data.queueNames(), categories: data.categoryLabels() })} count={count()} onAdd={props.onAdd}>

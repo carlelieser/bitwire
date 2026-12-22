@@ -12,6 +12,7 @@ import { sizeBase } from "./format";
 import { ListEvents } from "./listEvents";
 import { listQuery, type ListQuery } from "./listQuery";
 import { listPhase, listProblem } from "./listText";
+import { createViewTotal } from "./listViewTotal";
 import { ListWindow } from "./listWindow";
 import { createQueryText, queryOf } from "./searchQuery";
 import { EMPTY, type Selection } from "./selection";
@@ -92,6 +93,9 @@ export function createJobList(data: JobsData, environment: ListEnvironment) {
   createEffect(on(environment.isDimmed, (isDimmed) => isDimmed && window.stop(), { defer: true }));
   const revision = data.refresh.revision;
   const isFiltered = createMemo(() => resolved().count > 0);
+  const isActive = createMemo(() => query() !== "" || isFiltered());
+  const total = () => (revision(), window.total);
+  const viewTotal = createViewTotal(data.api, { view: environment.view, isActive, matches: total, isDimmed: environment.isDimmed });
   const isPending = () => queryOf(input.text()) !== query() || (revision(), window.total === undefined);
   const phase = createMemo(() => (revision(), listPhase(window, { query: query(), isFiltered: isFiltered(), isPending: isPending() })));
   return {
@@ -99,13 +103,15 @@ export function createJobList(data: JobsData, environment: ListEnvironment) {
     show,
     /** Nothing while the field's text is not yet the query read: the rows shown would not be its answer. */
     ids: createMemo(() => (revision(), queryOf(input.text()) === query() ? window.ids() : []), undefined, { equals: false }) as Accessor<readonly string[]>,
-    total: () => (revision(), window.total),
+    total,
+    /** How many jobs the view holds while a search or filters narrow it, from the engine as the matches are. */
+    viewTotal,
     text: input.text,
     change: input.setText,
     clear: () => input.setText(""),
     query,
     isFiltered,
-    isActive: createMemo(() => query() !== "" || isFiltered()),
+    isActive,
     filters: input.filters,
     setFilters: input.setFilters,
     resolved,
