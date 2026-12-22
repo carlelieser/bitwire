@@ -189,52 +189,56 @@ async fn a_category_folder_that_cannot_take_files_is_refused_with_its_place() {
     assert!(fixture.engine.settings().categories_user.is_empty());
 }
 
-#[tokio::test(start_paused = true)]
-async fn no_two_categories_share_a_default_folder() {
-    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
+/// The built-in categories with Documents named `name`.
+fn documents_named(name: &str) -> SettingsPatch {
+    let builtin = builtin_defaults()
+        .iter()
+        .map(|category| {
+            let mut setting = CategorySetting::from(category);
+            if category.id == "documents" {
+                name.clone_into(&mut setting.name);
+            }
+            setting
+        })
+        .collect();
+    SettingsPatch {
+        categories_builtin: Some(builtin),
+        ..SettingsPatch::default()
+    }
+}
+
+/// Patches that would give two categories one folder, or a name no
+/// folder has as it is, and where each is refused.
+fn shared_folders() -> [(SettingsPatch, &'static str); 7] {
     let other_id = |name: &str| CategorySetting {
         id: "isos-2".to_owned(),
         ..isos(name)
     };
-    let renamed_documents: Vec<CategorySetting> = builtin_defaults()
-        .iter()
-        .map(|category| CategorySetting {
-            name: if category.id == "documents" {
-                "ISOS".to_owned()
-            } else {
-                category.name.clone()
-            },
-            ..CategorySetting::from(category)
-        })
-        .collect();
+    let first = "categories.user[0].name";
+    [
+        (user(vec![isos("a/b")]), first),
+        (user(vec![isos("Discs.")]), first),
+        (user(vec![isos("CON")]), first),
+        (
+            user(vec![isos("Stra\u{df}e"), other_id("STRASSE")]),
+            "categories.user[1].name",
+        ),
+        (user(vec![isos("Cafe\u{301}"), other_id("caf\u{e9}")]), first),
+        (user(vec![isos("VIDEO")]), first),
+        (documents_named("ISOS"), first),
+    ]
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_two_categories_share_a_default_folder() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
     fixture
         .engine
         .patch_settings(&user(vec![isos("ISOs")]))
         .await
         .expect("patch");
-    let cases = [
-        (user(vec![isos("a/b")]), "categories.user[0].name"),
-        (user(vec![isos("Discs.")]), "categories.user[0].name"),
-        (user(vec![isos("CON")]), "categories.user[0].name"),
-        (
-            user(vec![isos("Stra\u{df}e"), other_id("STRASSE")]),
-            "categories.user[1].name",
-        ),
-        (
-            user(vec![isos("Cafe\u{301}"), other_id("caf\u{e9}")]),
-            "categories.user[0].name",
-        ),
-        (user(vec![isos("VIDEO")]), "categories.user[0].name"),
-        (
-            SettingsPatch {
-                categories_builtin: Some(renamed_documents),
-                ..SettingsPatch::default()
-            },
-            "categories.user[0].name",
-        ),
-    ];
 
-    for (patch, path) in cases {
+    for (patch, path) in shared_folders() {
         let (_, refused_at) = refusal(fixture.engine.patch_settings(&patch).await);
         assert_eq!(refused_at, path);
     }
