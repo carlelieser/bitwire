@@ -10,7 +10,10 @@ pub(crate) fn since_boot() -> Duration {
 }
 
 /// Elsewhere `CLOCK_MONOTONIC`, which the BSDs count through sleep.
-#[cfg(all(unix, not(any(target_os = "linux", target_os = "android", target_vendor = "apple"))))]
+#[cfg(all(
+    unix,
+    not(any(target_os = "linux", target_os = "android", target_vendor = "apple"))
+))]
 pub(crate) fn since_boot() -> Duration {
     timespec(rustix::time::clock_gettime(rustix::time::ClockId::Monotonic))
 }
@@ -39,7 +42,11 @@ pub(crate) fn since_boot() -> Duration {
     // SAFETY: neither call reads memory; the second writes only `timebase`.
     let (ticks, status) = unsafe { (mach_continuous_time(), mach_timebase_info(&raw mut timebase)) };
     let is_known = status == 0 && timebase.denom != 0;
-    let (numer, denom) = if is_known { (timebase.numer, timebase.denom) } else { (1, 1) };
+    let (numer, denom) = if is_known {
+        (timebase.numer, timebase.denom)
+    } else {
+        (1, 1)
+    };
     let nanos = u128::from(ticks) * u128::from(numer) / u128::from(denom);
     Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX))
 }
