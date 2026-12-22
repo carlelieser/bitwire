@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, within } from "@solidjs/testing-library";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
 import { fakeApi } from "../request/fakeApi";
 import { person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
+import { PROBE_DELAY_MS } from "./prober";
 
 const FIRST = "https://files.example/first.iso";
 const SECOND = "https://files.example/second.iso";
@@ -246,5 +247,33 @@ describe("a link that holds a user name and password", () => {
     expect(screen.getByText("The user name or password in this link can't be used. Take them out of the link and type them under Sign-in.")).toBeTruthy();
     expect(within(row(0)).getByText("Options refused")).toBeTruthy();
     expect(download().disabled).toBe(true);
+  });
+});
+
+describe("a secret shown in one row", () => {
+  it("is masked again in the next row, for a password and for cookies", async () => {
+    const { user } = await open(`${FIRST}\n${SECOND}`);
+    await show(user, 0);
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    await user.click(screen.getByRole("button", { name: "Show cookies" }));
+    expect([field("Password").type, field("Cookies").type]).toEqual(["text", "text"]);
+
+    await show(user, 1);
+
+    expect([field("Password").type, field("Cookies").type]).toEqual(["password", "password"]);
+    expect(screen.getByRole("button", { name: "Show password" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("is masked again when the only row becomes another link", async () => {
+    const { user } = await open(FIRST);
+    await show(user, 0);
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+
+    const links = screen.getByLabelText("Links");
+    await user.clear(links);
+    await user.type(links, SECOND);
+    await vi.advanceTimersByTimeAsync(PROBE_DELAY_MS);
+
+    expect(field("Password").type).toBe("password");
   });
 });

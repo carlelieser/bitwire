@@ -2596,7 +2596,8 @@ referrer.
 - Header, cookie, and sign-in values are secrets: they are masked, never
   filled in by the browser, never written to local storage, never put in a
   link, a title, or an accessible name, and cleared when the dialog closes or
-  the jobs are added.
+  the jobs are added. A value shown with its show/hide button is masked again
+  in the next row.
 - Each row has its own Advanced section (with several URLs, in the selected
   row's detail panel). A refusal of one of the row's options opens the
   disclosure when it arrives, and so does going to a row that holds one; it
