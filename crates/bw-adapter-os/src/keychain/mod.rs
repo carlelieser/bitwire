@@ -1,26 +1,46 @@
 //! `CredentialPort` on the OS keychain: Keychain Services on macOS, the
 //! Credential Manager on Windows, the Secret Service elsewhere (NFR-S2).
 //! The store opens on first use, so an engine that never stores a secret
-//! never reaches the keychain.
+//! never reaches the keychain. Calls run one at a time on a thread of
+//! their own, and fetches of a reference already being fetched share that
+//! call's result, so a keychain that hangs parks one thread and nothing
+//! piles up behind it on the runtime.
 
+mod worker;
+
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bw_core::ports::{CredentialError, CredentialPort};
 use bw_core::request::{CredentialRef, Secret};
 use keyring_core::{CredentialStore, Entry, Error};
+use tokio::sync::oneshot;
 
+use self::worker::Worker;
+
+#[cfg(test)]
+mod failing;
+#[cfg(test)]
+mod gated;
 #[cfg(test)]
 mod tests;
 
 /// Opens a credential store.
 type OpenStore = fn() -> keyring_core::Result<Arc<CredentialStore>>;
 
+type Fetched = Result<Option<Secret>, CredentialError>;
+
+/// Callers waiting on the fetch in flight for each reference.
+type Waiting = Arc<Mutex<HashMap<String, Vec<oneshot::Sender<Fetched>>>>>;
+
 /// Secrets under one service name, each by its reference.
 pub struct Keychain {
     service: String,
     open: OpenStore,
     store: Arc<Mutex<Option<Arc<CredentialStore>>>>,
+    worker: Worker,
+    fetching: Waiting,
 }
 
 impl Keychain {
@@ -35,28 +55,53 @@ impl Keychain {
             service: service.into(),
             open,
             store: Arc::default(),
+            worker: Worker::default(),
+            fetching: Arc::default(),
         }
     }
 
-    /// Runs `call` on the entry for `reference`, off the async workers:
-    /// opening the store and every keychain call may wait on the system.
-    async fn with_entry<T: Send + 'static>(
+    /// `call` on the entry for `reference`, as a closure for the worker.
+    fn on_entry<T>(
         &self,
         reference: &CredentialRef,
         call: impl FnOnce(Entry) -> keyring_core::Result<T> + Send + 'static,
-    ) -> Result<keyring_core::Result<T>, CredentialError> {
+    ) -> impl FnOnce() -> keyring_core::Result<T> + Send + 'static {
         let (store, open) = (Arc::clone(&self.store), self.open);
         let (service, name) = (self.service.clone(), reference.0.clone());
-        let failed = |error: Error| CredentialError::new(reference, error.to_string());
-        let run = move || {
+        move || {
             let opened = opened(&store, open)?;
-            Ok(Entry::new_in_store(&opened, &service, &name).and_then(call))
-        };
-        let ran = tokio::task::spawn_blocking(run).await.map_err(|error| {
-            CredentialError::new(reference, format!("the keychain call stopped: {error}"))
-        })?;
-        ran.map_err(failed)
+            Entry::new_in_store(&opened, &service, &name).and_then(call)
+        }
     }
+
+    /// Runs the fetch for `reference` and hands its result to every caller
+    /// waiting on it.
+    fn start_fetch(&self, reference: &CredentialRef) {
+        let fetch = self.on_entry(reference, |entry| entry.get_password());
+        let (fetching, name) = (Arc::clone(&self.fetching), reference.clone());
+        let call = move || {
+            let fetched = match fetch() {
+                Ok(password) => Ok(Some(Secret::new(password))),
+                Err(Error::NoEntry) => Ok(None),
+                Err(error) => Err(failure(&name, &error)),
+            };
+            hand_out(&fetching, &name, &fetched);
+        };
+        if !self.worker.queue(Box::new(call)) {
+            hand_out(&self.fetching, reference, &Err(gone(reference)));
+        }
+    }
+}
+
+fn hand_out(fetching: &Waiting, reference: &CredentialRef, fetched: &Fetched) {
+    let waiting = fetching.lock().expect("keychain lock").remove(&reference.0);
+    for waiter in waiting.into_iter().flatten() {
+        let _ = waiter.send(fetched.clone());
+    }
+}
+
+fn gone(reference: &CredentialRef) -> CredentialError {
+    CredentialError::new(reference, "the keychain thread is gone")
 }
 
 /// The store, opened on first use.
@@ -74,18 +119,55 @@ fn opened(
 #[async_trait]
 impl CredentialPort for Keychain {
     async fn fetch(&self, reference: &CredentialRef) -> Result<Option<Secret>, CredentialError> {
-        match self.with_entry(reference, |entry| entry.get_password()).await? {
-            Ok(password) => Ok(Some(Secret::new(password))),
-            Err(Error::NoEntry) => Ok(None),
-            Err(error) => Err(CredentialError::new(reference, error.to_string())),
+        let (sender, fetched) = oneshot::channel();
+        let is_first = {
+            let mut fetching = self.fetching.lock().expect("keychain lock");
+            let waiting = fetching.entry(reference.0.clone()).or_default();
+            waiting.push(sender);
+            waiting.len() == 1
+        };
+        if is_first {
+            self.start_fetch(reference);
         }
+        fetched.await.map_err(|_| gone(reference))?
     }
 
-    async fn store(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
+    /// Reads before it writes; one call runs at a time, so nothing else in
+    /// the engine writes the entry between the two.
+    async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
         let secret = secret.clone();
-        self.with_entry(reference, move |entry| entry.set_password(secret.expose()))
-            .await?
-            .map_err(|error| CredentialError::new(reference, error.to_string()))
+        let create = self.on_entry(reference, move |entry| match entry.get_password() {
+            Ok(_) => Ok(false),
+            Err(Error::NoEntry) => entry.set_password(secret.expose()).map(|()| true),
+            Err(error) => Err(error),
+        });
+        let (sender, created) = oneshot::channel();
+        let call = move || {
+            let _ = sender.send(create());
+        };
+        if !self.worker.queue(Box::new(call)) {
+            return Err(gone(reference));
+        }
+        match created.await.map_err(|_| gone(reference))? {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(CredentialError::exists(reference)),
+            Err(error) => Err(failure(reference, &error)),
+        }
+    }
+}
+
+/// `error` as the port reports it: what unlocking the store would not fix
+/// is unreadable, the rest unavailable.
+fn failure(reference: &CredentialRef, error: &Error) -> CredentialError {
+    let message = error.to_string();
+    match error {
+        Error::Ambiguous(_)
+        | Error::BadEncoding(_)
+        | Error::BadDataFormat(..)
+        | Error::BadStoreFormat(_)
+        | Error::Invalid(..)
+        | Error::TooLong(..) => CredentialError::unreadable(reference, message),
+        _ => CredentialError::new(reference, message),
     }
 }
 

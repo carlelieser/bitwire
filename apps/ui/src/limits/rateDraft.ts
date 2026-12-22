@@ -2,7 +2,7 @@
 // (FEATURES §5): a switch, a number, and KB/s or MB/s, and what each
 // combination stands for in bytes per second.
 
-import type { LimitField } from "../engine/rpc.gen";
+import type { ErrorField } from "../engine/rpc.gen";
 import { parseRate } from "./rate";
 import { limitProblem } from "./refusal";
 
@@ -60,7 +60,7 @@ export function checkRate(draft: RateDraft): { value: number | null } | { proble
 }
 
 /** Why `bytes`, as parsed from what was typed, is not a limit the engine takes; `undefined` when it is one. */
-export function rateProblem(bytes: number | null | undefined, field: LimitField): string | undefined {
+export function rateProblem(bytes: number | null | undefined, field: ErrorField): string | undefined {
   if (typeof bytes !== "number") {
     return limitProblem(field, { name: "notARate" });
   }

@@ -1187,7 +1187,7 @@ out are in ARCHITECTURE §8.1; each reads:
 | `verified` | "Matches its {algorithms} checksum" |
 | `checksum_mismatch` | "Doesn't match its {algorithm} checksum. Downloading again." |
 | `completed` | "Completed" |
-| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}" |
+| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}"; with `detail`, "Failed: keychain unavailable" (`credentials_unavailable`) or "Failed: saved cookies unreadable" (`credentials_unreadable`), worded as the State column words it |
 | `stopped` | "Bitwire quit. Queued again at the next start." |
 | `interrupted` | "Bitwire stopped while this was running. Queued again." |
 | `retried` | "Retried" |
@@ -1886,9 +1886,9 @@ referrer, and a **Private download** toggle (F-7.3).
 All checked rows go in one `job.add`, each row's Advanced values as its
 entry's own options (ARCHITECTURE §9.2), so the rows are added together or
 not at all. A value a row sets replaces the shared one for that row alone,
-field by field; a value left unset keeps the shared one. Cookies, headers,
-and the referrer apply only to the site (scheme, host, and port) of the row
-that carries them: shared ones are refused when rows of more than one site
+field by field; a value left unset keeps the shared one. Cookies and
+headers apply only to the site (scheme, host, and port) of the row that
+carries them: shared ones are refused when rows of more than one site
 would take them. A refusal names the row and field (`data.path`, such as
 `inputs[1].options.headers[0].value`), and the dialog shows it under that
 row's field.
@@ -1945,7 +1945,7 @@ by the name `/Volumes` lists.
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
 | Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)." | — | Disabled |
 | Keychain unavailable for the add's cookies and headers (`data.error.detail: credentials_unavailable`) | Inline alert, error | Top of the dialog | "Bitwire couldn't reach the system keychain to keep the cookies and headers. Unlock it, then try again." | **Retry** | Dialog stays open; input kept |
-| The key for saved cookies and headers is missing (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the key for the saved ones is missing from the system keychain." | **Retry** | Dialog stays open; input kept |
+| The key for cookies and headers can't be read (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read." | **Retry** | Dialog stays open; input kept |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
 | Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads" | **Show** (opens the window with the jobs selected) | — |

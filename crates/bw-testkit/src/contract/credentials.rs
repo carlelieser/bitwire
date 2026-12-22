@@ -1,7 +1,8 @@
-//! `CredentialPort`: a stored secret reads back exactly under its own
-//! reference, a later one replaces it, and an unknown reference has none.
+//! `CredentialPort`: a created secret reads back exactly under its own
+//! reference, a second create under it is refused and changes nothing, and
+//! an unknown reference has none.
 
-use bw_core::ports::CredentialPort;
+use bw_core::ports::{CredentialErrorKind, CredentialPort};
 use bw_core::request::{CredentialRef, Secret};
 
 /// Runs the suite; `credentials` must hold nothing under the suite's references.
@@ -14,18 +15,27 @@ pub async fn run(credentials: &dyn CredentialPort) {
         "an unknown reference has no secret"
     );
 
-    for value in ["first secret", "second secret"] {
-        let secret = Secret::new(value);
-        credentials
-            .store(&key, &secret)
-            .await
-            .unwrap_or_else(|error| panic!("store failed: {error}"));
-        assert_eq!(
-            fetch(credentials, &key).await,
-            Some(secret),
-            "the latest secret reads back exactly"
-        );
-    }
+    let first = Secret::new("first secret");
+    credentials
+        .create(&key, &first)
+        .await
+        .unwrap_or_else(|error| panic!("create failed: {error}"));
+    assert_eq!(
+        fetch(credentials, &key).await,
+        Some(first.clone()),
+        "the secret reads back exactly"
+    );
+
+    let again = credentials.create(&key, &Secret::new("second secret")).await;
+    assert_eq!(
+        again.map_err(|error| error.kind),
+        Err(CredentialErrorKind::Exists)
+    );
+    assert_eq!(
+        fetch(credentials, &key).await,
+        Some(first),
+        "a refused create leaves the entry as it was"
+    );
     assert_eq!(
         fetch(credentials, &other).await,
         None,

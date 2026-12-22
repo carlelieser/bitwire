@@ -1,5 +1,6 @@
 //! A request context deleted with its job is overwritten in the database,
-//! not left in the free space of its page.
+//! not left in the free space of its page, and leaves the WAL at once, even
+//! when the engine stopped before it could empty the WAL.
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
@@ -7,6 +8,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord, SealedContext, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
+use rusqlite::Connection;
 
 const SEALED: &[u8] = b"sealed-context-bytes";
 
@@ -24,6 +26,7 @@ fn job(queue: QueueId) -> JobRecord {
         completed_at: None,
         error_message: None,
         error_detail: None,
+        context_revision: 0,
         disk_full: None,
         mime: None,
         has_ranges: None,
@@ -34,7 +37,6 @@ fn job(queue: QueueId) -> JobRecord {
         checksums: Vec::new(),
         mismatch_restarts: 0,
         max_connections: None,
-        context_revision: 0,
         ignores_content_digest: false,
         has_seen_content_digest: false,
     }
@@ -47,19 +49,21 @@ fn holds(dir: &std::path::Path, needle: &[u8]) -> bool {
         .any(|bytes| bytes.windows(needle.len()).any(|window| window == needle))
 }
 
-#[tokio::test]
-async fn a_deleted_context_is_overwritten_once_the_store_closes() {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let store = SqliteStore::open(&dir.path().join("bitwire.db")).expect("open");
-    let queue = QueueRecord {
+fn queue() -> QueueRecord {
+    QueueRecord {
         id: QueueId::from_parts(1, 1),
         name: "Main".into(),
         max_active: 3,
         directory: None,
         is_paused: false,
-        position: 0,
         download_limit: None,
-    };
+        position: 0,
+    }
+}
+
+/// A job with a sealed context, committed to `store`.
+async fn sealed_job(store: &SqliteStore) -> JobId {
+    let queue = queue();
     let job = job(queue.id);
     let sealed = SealedContext {
         nonce: vec![7; 24],
@@ -71,12 +75,52 @@ async fn a_deleted_context_is_overwritten_once_the_store_closes() {
         StateWrite::PutRequestContext { job: job.id, sealed },
     ];
     store.commit(writes).await.expect("commit");
+    job.id
+}
+
+#[tokio::test]
+async fn a_deleted_context_leaves_the_files_while_the_store_is_open() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store = SqliteStore::open(&dir.path().join("bitwire.db")).expect("open");
+    let id = sealed_job(&store).await;
+    assert!(holds(dir.path(), SEALED), "the context was written");
 
     store
-        .commit(vec![StateWrite::DeleteJob(job.id)])
+        .commit(vec![StateWrite::DeleteJob(id)])
         .await
         .expect("delete");
-    drop(store);
 
     assert!(!holds(dir.path(), SEALED), "the deleted context is still on disk");
+    drop(store);
+}
+
+#[tokio::test]
+async fn a_context_deleted_just_before_a_crash_leaves_the_files_at_the_next_open() {
+    let (dir, crashed) = (
+        tempfile::tempdir().expect("dir"),
+        tempfile::tempdir().expect("dir"),
+    );
+    let path = dir.path().join("bitwire.db");
+    let store = SqliteStore::open(&path).expect("open");
+    let id = sealed_job(&store).await;
+    drop(store);
+    let connection = Connection::open(&path).expect("open");
+    connection
+        .execute_batch("PRAGMA wal_autocheckpoint = 0; PRAGMA secure_delete = ON;")
+        .expect("configure");
+    connection
+        .execute("DELETE FROM request_ctx WHERE job_id = ?1", [id.to_string()])
+        .expect("delete");
+    for name in ["bitwire.db", "bitwire.db-wal"] {
+        std::fs::copy(dir.path().join(name), crashed.path().join(name)).expect("copy");
+    }
+    assert!(holds(crashed.path(), SEALED), "the crash left the context behind");
+
+    let store = SqliteStore::open(&crashed.path().join("bitwire.db")).expect("open");
+
+    assert!(
+        !holds(crashed.path(), SEALED),
+        "the deleted context is still on disk"
+    );
+    drop((store, connection));
 }

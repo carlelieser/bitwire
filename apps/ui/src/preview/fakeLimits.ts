@@ -2,7 +2,7 @@
 // checks, and its refusals, which carry the field and the rule broken.
 
 import type { EngineError } from "../engine/errors";
-import type { LimitField, LimitRule } from "../engine/rpc.gen";
+import type { ErrorField, LimitRule } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
 const MIN_RATE = 1_000;
@@ -31,12 +31,12 @@ function reason(rule: LimitRule): string {
   }
 }
 
-export function limitRefused(field: LimitField, rule: LimitRule): EngineError {
+export function limitRefused(field: ErrorField, rule: LimitRule): EngineError {
   return refused({ kind: "invalid_input", field, rule }, reason(rule));
 }
 
 /** `bytesPerSecond`, refused outside 1 KB/s to 100 GB/s. */
-export function checkedRate(bytesPerSecond: number, field: LimitField): number {
+export function checkedRate(bytesPerSecond: number, field: ErrorField): number {
   if (bytesPerSecond < MIN_RATE || bytesPerSecond > MAX_RATE) {
     throw limitRefused(field, { name: "outOfRange", min: MIN_RATE, max: MAX_RATE });
   }
@@ -44,7 +44,7 @@ export function checkedRate(bytesPerSecond: number, field: LimitField): number {
 }
 
 /** A limit written like `"5MB"`, in bytes per second. */
-export function parsedRate(text: string, field: LimitField): number {
+export function parsedRate(text: string, field: ErrorField): number {
   const match = /^(\d+)([KMG]i?B|B)?$/.exec(text.trim());
   const unit = UNITS[match?.[2] ?? "B"];
   if (match === null || unit === undefined) {

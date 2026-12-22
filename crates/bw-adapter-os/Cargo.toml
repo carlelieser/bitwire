@@ -13,7 +13,7 @@ async-trait = "0.1"
 bw-core.workspace = true
 bw-runtime.workspace = true
 keyring-core = "1"
-tokio = { version = "1", features = ["rt"] }
+tokio = { version = "1", features = ["rt", "sync"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["keychain"] }

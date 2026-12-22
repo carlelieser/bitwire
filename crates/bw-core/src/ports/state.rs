@@ -37,9 +37,6 @@ pub trait StatePort: Send + Sync {
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;
 
-    /// Whether any job has a request context stored.
-    async fn has_request_contexts(&self) -> Result<bool, StateError>;
-
     /// What was learned about `host` (`scheme://host:port`), however old.
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError>;
 
@@ -190,6 +187,9 @@ pub struct JobRecord {
     pub error_message: Option<String>,
     /// What the failure the job is in was, beyond its kind, when known.
     pub error_detail: Option<FailureDetail>,
+    /// The revision of the job's sealed request context; its row opens
+    /// only under this one.
+    pub context_revision: u32,
     /// What a `disk_full` pause ran into; `None` in any other state, or
     /// when the volume could not be read.
     pub disk_full: Option<DiskFull>,
@@ -220,9 +220,6 @@ pub struct JobRecord {
     pub mismatch_restarts: u32,
     /// The job's own `connections.per_job`; `None` uses the setting.
     pub max_connections: Option<u16>,
-    /// The revision of the job's sealed request context; a row opens only
-    /// under it (ARCHITECTURE §5).
-    pub context_revision: u32,
     /// The server's `Content-Digest` was found wrong, so the job no longer
     /// checks responses against it, until it is re-downloaded.
     pub ignores_content_digest: bool,

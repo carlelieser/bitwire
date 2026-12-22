@@ -55,11 +55,11 @@ pub(crate) fn build(plan: &RequestPlan<'_>, url: &Url) -> Result<Request<Empty<B
     }
     let headers = builder.headers_mut().expect("static headers are valid");
     if url.origin() == plan.url.origin() {
-        add_secrets(headers, plan.context).map_err(|name| invalid_header(url, &name))?;
+        add_secrets(headers, plan.context).map_err(|what| invalid(url, &what))?;
     }
     builder
         .body(Empty::new())
-        .map_err(|_| invalid_header(url, "request"))
+        .map_err(|_| invalid(url, "an invalid request"))
 }
 
 /// The `Referer` a browser sends to `url` under its default policy,
@@ -95,29 +95,29 @@ fn if_range(validator: &Validator) -> Option<String> {
     }
 }
 
-/// Adds the cookie and extra headers; on failure returns the header's name.
+/// Adds the cookie and extra headers; on failure says which was invalid,
+/// a header by its place in `headers`, never by its name.
 fn add_secrets(headers: &mut http::HeaderMap, context: &RequestContext) -> Result<(), String> {
     if let Some(cookies) = &context.cookies {
-        let mut value = HeaderValue::from_str(cookies.expose()).map_err(|_| "cookie".to_owned())?;
+        let mut value = HeaderValue::from_str(cookies.expose()).map_err(|_| "invalid cookies".to_owned())?;
         value.set_sensitive(true);
         headers.insert(header::COOKIE, value);
     }
-    for (name, value) in &context.headers {
-        let header_name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| name.clone())?;
-        let mut header_value = HeaderValue::from_str(value.expose()).map_err(|_| name.clone())?;
+    for (index, (name, value)) in context.headers.iter().enumerate() {
+        let invalid = || format!("an invalid headers[{index}]");
+        let header_name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| invalid())?;
+        let mut header_value = HeaderValue::from_str(value.expose()).map_err(|_| invalid())?;
         header_value.set_sensitive(true);
         headers.append(header_name, header_value);
     }
     Ok(())
 }
 
-fn invalid_header(url: &Url, name: &str) -> AdapterFailure {
+fn invalid(url: &Url, what: &str) -> AdapterFailure {
+    let host = url.host_str().unwrap_or("");
     AdapterFailure::new(
         JobErrorKind::HttpStatus,
         Retry::Fatal,
-        format!(
-            "request to {} has an invalid `{name}` header",
-            url.host_str().unwrap_or("")
-        ),
+        format!("request to {host} has {what}"),
     )
 }

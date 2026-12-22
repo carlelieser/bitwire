@@ -285,9 +285,10 @@ export interface ErrorData {
 
 /**
  * The parameter a refusal is about (`data.field`), by the name the caller
- * gave it: a request option or connection limit, or a speed limit.
+ * gave it. Each value is named on its own, so fields of other methods and
+ * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = OptionField | LimitField;
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -513,11 +514,6 @@ export interface JobsResult {
 }
 
 /**
- * The value a refused limit was given as.
- */
-export type LimitField = "limits.download" | "limits.presets" | "download" | "downloadLimit";
-
-/**
  * The rule a refused limit broke.
  */
 export type LimitRule = {
@@ -606,6 +602,7 @@ export type LogEntryView = {
 } | {
   kind: "completed";
 } | {
+  detail?: FailureDetail;
   error: JobErrorKind;
   kind: "failed";
   message?: string;
@@ -627,11 +624,6 @@ export type LogLevel = "info" | "warning" | "error";
  * given twice in one call counts once, except with `add`.
  */
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
-
-/**
- * A request option or connection limit that was refused.
- */
-export type OptionField = "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections";
 
 /**
  * Request options and connection limit, each given one in place of the

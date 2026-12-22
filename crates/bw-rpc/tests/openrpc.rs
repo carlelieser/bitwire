@@ -91,8 +91,6 @@ fn the_error_shape_is_described_and_resolves() {
         "FailureDetail",
         "StorageErrorKind",
         "ErrorField",
-        "OptionField",
-        "LimitField",
     ] {
         assert!(
             seen.iter().any(|found| found == name),

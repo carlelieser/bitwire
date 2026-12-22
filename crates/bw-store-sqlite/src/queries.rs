@@ -10,12 +10,27 @@ use crate::codec::{
 };
 use crate::{checksums, jobs, log};
 
+/// Applies `writes` in one transaction. One that deletes a sealed request
+/// context also empties the WAL, whose older frames still hold it.
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
+    let mut erased = 0;
     for write in writes {
+        if let StateWrite::DeleteJob(id) = &write {
+            erased += transaction.execute("DELETE FROM request_ctx WHERE job_id = ?1", [id.to_string()])?;
+        }
         apply(&transaction, write)?;
     }
-    transaction.commit()
+    transaction.commit()?;
+    if erased > 0 {
+        truncate_wal(connection)?;
+    }
+    Ok(())
+}
+
+/// Copies the WAL into the database and empties it.
+pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
+    connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
 }
 
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
@@ -163,10 +178,6 @@ pub fn request_context(connection: &mut Connection, job: JobId) -> rusqlite::Res
             },
         )
         .optional()
-}
-
-pub fn has_request_contexts(connection: &mut Connection) -> rusqlite::Result<bool> {
-    connection.query_row("SELECT EXISTS (SELECT 1 FROM request_ctx)", [], |row| row.get(0))
 }
 
 pub fn setting(connection: &mut Connection, key: &str) -> rusqlite::Result<Option<String>> {

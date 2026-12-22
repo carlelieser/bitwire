@@ -154,33 +154,48 @@ Job *───1 Profile
 **Request context.** Cookies, headers, referrer, user agent, and credential
 references are stored in `request_ctx`, encrypted per row with
 XChaCha20-Poly1305 under a random 24-byte nonce (the `nonce` column). The
-`ciphertext` column is a 5-byte header, the format version (`1`) and the
-context's revision (a big-endian `u32`, `0` as `job.add` stores it), then
-the sealed JSON of the context. The associated data is
-`bitwire/request-context`, a zero byte, the header, and the job id as text,
-so a row opens only for its own job and revision, and a changed header
-fails like changed ciphertext. A call that changes a stored context seals
-the next revision and opens the job's row only under it. A version above
+`ciphertext` column is a 21-byte header, the format version (`2`), the
+16-byte id of the key the row is sealed under, and the context's revision
+(a big-endian `u32`, `0` as `job.add` stores it), then the sealed JSON of
+the context. The associated data is `bitwire/request-context`, a zero
+byte, the header, and the job id as text, so a row opens only for its own
+job and revision under its own key, and a changed header fails like
+changed ciphertext. Version 1 named no key and was never released; a row
+in it is unreadable, and no migration reads it. The job keeps its
+context's revision in the `jobs.context_revision` column, and a row opens
+only when its header's revision matches it, so a stale row put back over a
+newer one fails. A version above
 the engine's is reported as written by a newer Bitwire; every field of the
 JSON is optional, so a field added later leaves older rows readable. A job
 whose context is empty has no row. The 256-bit key is held in the OS keychain
 through `CredentialPort` (or the file vault, [§12.3](#123-security)) as hex
-under the service `Bitwire` and the name `request-context-key-{key id}`,
-one key per data folder. The key id is 128 random bits in hex, stored in the
-database as the setting `contexts.key_id` when the first context is sealed.
+under the service `Bitwire` and the name `request-context-key-{key id}`.
+A key id is 128 random bits, in hex in the name. The setting
+`contexts.key_id` names the key new rows are sealed under; a row always
+opens with the key its header names, whatever the setting says.
 Because the id lives inside the data folder rather than coming from its
 path, a moved data folder keeps its key, while a second install, portable
 mode, `bitwired --data-dir`, and debug and release builds each have their
 own; `engine.lock` keeps a second engine off a data folder, so no two
-engines make one key at once. The key is made only when a context is sealed
-while `request_ctx` holds no row; opening a context never makes one, and
-sealing with rows stored and the key missing is refused, so a keychain that
-wrongly reports no key never replaces the one the rows were sealed under.
-An engine that never stores a context never reaches the keychain. Deleting
+engines make one key at once. When the key the setting names is not in
+the keychain, or there is no setting, sealing makes a key under a fresh id
+and points the setting at it; the keychain call creates only, failing
+when an entry of that name exists, so no key ever replaces another, and a
+keychain that wrongly reports no key costs only a second key. Opening a
+context never makes a key; a row whose key is missing fails alone.
+An engine that never stores a context never reaches the keychain.
+Keychain calls run one at a time on a thread of their own, and fetches of
+a key already being fetched share that call's result, so a keychain that
+hangs on a system prompt parks that one thread, never the runtime's.
+The engine overwrites a context's secrets, its JSON before sealing and after
+opening, and the key when it drops them, but not the copies others make:
+the HTTP client's request buffers, the keychain's, buffers the allocator
+moved or freed before the drop, swap, and core dumps. Deleting
 a data folder leaves its key in the keychain, unused: no other folder has
 its id, and Bitwire cannot tell the folder is gone, so removing the entry
 is left to the uninstaller or the user. A copied data folder shares its
-original's key, which both copies open. Rows are
+original's key, which both copies open; a copy that cannot find it makes
+its own. Rows are
 deleted when the job is removed or forgotten; while `job.restore` can bring
 a removed job back, the engine holds its sealed row in memory with it. If
 the keychain cannot be reached when an attempt starts, the job fails with
@@ -192,11 +207,10 @@ the keychain cannot seal adds nothing and fails with `storage` and the same
 `data.error.detail`. `job.update` opens the job's row under the revision
 stored with the job, applies its change, and seals the result under the
 next revision and a fresh nonce, storing that revision with the job in the
-same transaction (in the job's `options` JSON as `contextRevision` until
-the job has a column for it), so a row from before the change no longer
-opens. A change that leaves nothing deletes the row and still advances the
-revision. `job.update` makes a key only as `job.add` does, while
-`request_ctx` holds no row, and fails like `job.add` when the keychain
+same transaction, so a row from before the change no longer opens. A
+change that leaves nothing deletes the row, which empties the WAL as a
+removal does, and still advances the revision. `job.update` finds or makes
+its key as `job.add` does, and fails like `job.add` when the keychain
 cannot open or seal; it then changes nothing.
 
 ### 5.1 Job state machine
@@ -927,10 +941,16 @@ implementations where available.
 - One database per engine: `<data_dir>/bitwire.db`, WAL mode,
   `synchronous=NORMAL`, checkpoint on idle. After power loss the database may
   roll back to its last WAL sync; this only under-reports progress.
-  `secure_delete=ON` overwrites what a delete frees, so a removed job's
-  sealed request context leaves the database file at once and the WAL at
-  its next checkpoint; backups written before the delete still hold it,
-  sealed. The cost is within noise on the checkpoint benchmark.
+  `secure_delete=ON` overwrites what a delete frees in the database file,
+  but the WAL keeps the older frames until a checkpoint, so a commit that
+  deletes a sealed request context then runs `wal_checkpoint(TRUNCATE)`,
+  and so does every open, for a deletion a crash cut off before its
+  checkpoint. The removed context then leaves the database file and the
+  WAL before the commit returns; backups written before the delete still
+  hold it, sealed. `secure_delete` costs nothing measurable on the
+  checkpoint benchmark; the checkpoint adds about 0.6 ms to removing a job
+  with a context (0.83–0.93 ms against 0.21–0.24 ms without, release build,
+  macOS, 200 removals).
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
@@ -1021,7 +1041,7 @@ job, though none is written yet.
 | `verified` | info | The file matched | `algorithms` |
 | `checksum_mismatch` | warning | The first mismatch; the download starts over | `algorithm` |
 | `completed` | info | Complete | — |
-| `failed` | error | Failed | `error` (a job error kind), `message?`, `storage?` |
+| `failed` | error | Failed | `error` (a job error kind), `message?`, `storage?`, `detail?` (`credentials_unavailable`, `credentials_unreadable`, as on the job) |
 | `stopped` | info | The engine stopped cleanly while the job ran; the next start queues it again | — |
 | `interrupted` | warning | The engine started after a run that ended without stopping the job, as in a crash; the job is queued again | — |
 | `retried` | info | `job.retry` | — |
@@ -1147,8 +1167,18 @@ Conventions:
   A header value, `cookies`, `userAgent`, and `referrer` each hold at most
   8 KiB, all of them with the header names at most 64 KiB, and at most 64
   headers are given, so a sealed row and every request stay small.
+  Call-level secret options (`cookies`, `headers`) are allowed only when
+  every input that takes them, each whose entry does not replace that
+  option with its own, shares one origin (scheme, host, and port; an
+  input that is not a URL is an origin of its own), so no site gets
+  another's sign-in; an entry's own secrets go only to its own input's
+  origin. `userAgent` and `referrer` are not secrets and apply to any
+  inputs. Mixed origins are `invalid_input` with `data.field` `cookies`,
+  else `headers`.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
-  message never quotes a value. The options are stored sealed
+  message never quotes a value, and names a header by its place in
+  `headers` (`headers[1]`), never by its name. So does the failure of a
+  download whose request cannot carry a header. The options are stored sealed
   ([§5](#5-domain-model)), and no result or event reports a value of them
   (`job.get` names them, below). An input
   that `onDuplicate: "skip"` leaves out, or that repeats one of the same
@@ -1164,12 +1194,8 @@ Conventions:
   none of it (`connections.per_job` for `maxConnections`); a field left out
   keeps the shared one. The result is checked by the same rules and limits
   as the shared options, and the whole call stays atomic: one refused entry
-  adds nothing, seals nothing, and makes no key. Cookies, headers, and the
-  referrer are bound to one origin (scheme, host, and port): shared ones
-  are refused with `invalid_input` and `data.field` when the inputs that
-  would take them, those whose entry does not replace that option, span
-  more than one origin, so no site receives another's secrets as its own;
-  an entry's own go only to its own input's origin. `requestOptionsNotApplied`
+  adds nothing, seals nothing, and makes no key. Shared cookies and
+  headers reach one origin only, as above. `requestOptionsNotApplied`
   lists, by index in `inputs`, the inputs left out as duplicates whose
   options, shared or their own, no job took.
 - `job.probe` takes the same request options under `options`, checked and
@@ -1249,7 +1275,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the key is missing or malformed) |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
@@ -1264,7 +1290,8 @@ tell: `unresolved_host`, `untrusted_certificate`, and for `storage`,
 `credentials_unavailable` (the credential store was locked, refused, or
 missing; **Retry** runs the job once it is available) or
 `credentials_unreadable` (the request-context key is missing or malformed,
-or the job's saved context does not open with it). Neither is
+the store holds it in a form it cannot hand back, which unlocking does not
+change, or the job's saved context does not open with it). Neither is
 `auth_required`, which means the server asked for a sign-in.
 
 ### 9.4 Events

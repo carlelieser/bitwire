@@ -8,7 +8,6 @@ use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult};
 use bw_core::api::request::OptionsChange;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::Checksum;
-use bw_core::locator::Locator;
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use serde_json::Value;
@@ -32,7 +31,9 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         .iter()
         .map(|input| locator(input.input()))
         .collect::<Result<Vec<_>, _>>()?;
-    check_shared_origins(&params, &inputs).map_err(|refusal| refused(refusal.within(OPTIONS)))?;
+    let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
+    request_rules::check_one_origin(&shared.context, &inputs, takes)
+        .map_err(|refusal| refused(refusal.within(OPTIONS)))?;
     let mut adds = Vec::with_capacity(inputs.len());
     for (index, (input, locator)) in params.inputs.iter().zip(inputs).enumerate() {
         let job = AddJob {
@@ -158,39 +159,16 @@ fn own_options(
     Ok((context, max_connections))
 }
 
-/// A shared option bound to an origin, and whether an entry replaces it.
-type Secret = (RequestField, bool, fn(&OptionsChange) -> bool);
-
-/// Refuses shared cookies, headers, or referrer that inputs of more than
-/// one origin would take: each site would receive the others' as its own.
-fn check_shared_origins(params: &AddParams, inputs: &[Locator]) -> Result<(), RequestRefusal> {
-    let options = &params.options;
-    let secrets: [Secret; 3] = [
-        (RequestField::Headers, !options.headers.is_empty(), |own| {
-            own.headers.is_some()
-        }),
-        (RequestField::Cookies, options.cookies.is_some(), |own| {
-            own.cookies.is_some()
-        }),
-        (RequestField::Referrer, options.referrer.is_some(), |own| {
-            own.referrer.is_some()
-        }),
-    ];
-    for (field, _, is_replaced) in secrets.into_iter().filter(|(_, is_shared, _)| *is_shared) {
-        let mut origins = params
-            .inputs
-            .iter()
-            .zip(inputs)
-            .filter(|(input, _)| !input.own_options().is_some_and(is_replaced))
-            .map(|(_, locator)| locator.origin());
-        let first = origins.next();
-        if origins.any(|origin| Some(origin) != first) {
-            let reason = format!(
-                "the shared {} would reach more than one site; give each input its own",
-                field.name()
-            );
-            return Err(RequestRefusal::new(field, reason));
-        }
+/// Whether `input` takes the shared `field` rather than its own.
+fn takes_shared(input: &AddInput, field: RequestField) -> bool {
+    let Some(own) = input.own_options() else {
+        return true;
+    };
+    match field {
+        RequestField::Cookies => own.cookies.is_none(),
+        RequestField::Headers => own.headers.is_none(),
+        RequestField::UserAgent => own.user_agent.is_none(),
+        RequestField::Referrer => own.referrer.is_none(),
+        RequestField::MaxConnections => own.max_connections.is_none(),
     }
-    Ok(())
 }

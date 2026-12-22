@@ -119,17 +119,22 @@ pub struct ErrorData {
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
-/// gave it: a request option or connection limit, or a speed limit.
+/// gave it. Each value is named on its own, so fields of other methods and
+/// settings join the list as they are, whatever their spelling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
 pub enum ErrorField {
-    Option(OptionField),
-    Limit(LimitField),
-}
-
-/// A request option or connection limit that was refused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub enum OptionField {
+    /// `engine.setLimits`'s `download`.
+    #[serde(rename = "download")]
+    Download,
+    /// A queue's `downloadLimit` in `queue.create` or `queue.update`.
+    #[serde(rename = "downloadLimit")]
+    DownloadLimit,
+    /// The setting `limits.download`.
+    #[serde(rename = "limits.download")]
+    LimitsDownload,
+    /// The setting `limits.presets`.
+    #[serde(rename = "limits.presets")]
+    LimitsPresets,
     /// `job.add`'s `options.headers`.
     #[serde(rename = "headers")]
     Headers,
@@ -149,19 +154,24 @@ pub enum OptionField {
 
 impl From<RequestField> for ErrorField {
     fn from(field: RequestField) -> Self {
-        Self::Option(match field {
-            RequestField::Headers => OptionField::Headers,
-            RequestField::Cookies => OptionField::Cookies,
-            RequestField::UserAgent => OptionField::UserAgent,
-            RequestField::Referrer => OptionField::Referrer,
-            RequestField::MaxConnections => OptionField::MaxConnections,
-        })
+        match field {
+            RequestField::Headers => Self::Headers,
+            RequestField::Cookies => Self::Cookies,
+            RequestField::UserAgent => Self::UserAgent,
+            RequestField::Referrer => Self::Referrer,
+            RequestField::MaxConnections => Self::MaxConnections,
+        }
     }
 }
 
 impl From<LimitField> for ErrorField {
     fn from(field: LimitField) -> Self {
-        Self::Limit(field)
+        match field {
+            LimitField::Download => Self::Download,
+            LimitField::DownloadLimit => Self::DownloadLimit,
+            LimitField::LimitsDownload => Self::LimitsDownload,
+            LimitField::LimitsPresets => Self::LimitsPresets,
+        }
     }
 }
 
