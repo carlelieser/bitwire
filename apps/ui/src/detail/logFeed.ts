@@ -3,6 +3,7 @@
 
 import type { EngineApi, JobLogView, LogEntryView } from "../engine/rpc.gen";
 import { EMPTY_LOG, type LogState, mergeLog, newEntries } from "./logModel";
+import { createBackoff } from "./retry";
 
 export interface LogWatch {
   id: string;
@@ -27,17 +28,13 @@ function requireLog(log: JobLogView | undefined, id: string): JobLogView {
   return log;
 }
 
-/** A watch that is not polling retries a failed read after the first delay, doubling it each time up to the last. */
-export const RETRY_FIRST_MS = 1_000;
-export const RETRY_LAST_MS = 30_000;
-
 type Outcome = { log: JobLogView } | { error: unknown };
 
 /** Returns a stop function; nothing is reported after it is called. */
 export function watchLog(api: EngineApi, watch: LogWatch, listener: LogListener): () => void {
   let isStopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let retryMs = RETRY_FIRST_MS;
+  const nextRetry = createBackoff();
   let log = watch.from ?? EMPTY_LOG;
   let hasRead = watch.from !== undefined;
   const take = (reply: JobLogView) => {
@@ -65,9 +62,7 @@ export function watchLog(api: EngineApi, watch: LogWatch, listener: LogListener)
     if (!isFailure) {
       return null;
     }
-    const delay = retryMs;
-    retryMs = Math.min(retryMs * 2, RETRY_LAST_MS);
-    return delay;
+    return nextRetry();
   };
   const read = async () => {
     const outcome = await attempt();
