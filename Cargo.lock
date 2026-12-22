@@ -683,6 +683,7 @@ dependencies = [
  "bw-testkit",
  "dirs",
  "getrandom 0.4.4",
+ "refinery",
  "rusqlite",
  "serde_json",
  "sha2",

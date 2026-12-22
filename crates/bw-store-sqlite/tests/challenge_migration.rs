@@ -3,15 +3,22 @@
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{FailureDetail, StatePort};
-use bw_store_sqlite::{SqliteStore, latest_schema};
+use bw_store_sqlite::SqliteStore;
+use refinery::Target;
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, params};
 
-/// A database at the schema before the latest, holding one job that failed
-/// with `detail`.
+mod embedded {
+    refinery::embed_migrations!("migrations");
+}
+
+/// The schema just before the stored sign-in challenge.
+const BEFORE_CHALLENGES: i32 = 15;
+
+/// A database at the schema before challenges were kept, holding one job
+/// that failed with `detail`.
 fn before_challenges(path: &std::path::Path, job: JobId, detail: &str) {
-    drop(SqliteStore::open(path).expect("open"));
-    let connection = Connection::open(path).expect("raw open");
+    let mut connection = Connection::open(path).expect("raw open");
     // The search triggers call the store's function; the words do not
     // matter here.
     connection
@@ -19,15 +26,10 @@ fn before_challenges(path: &std::path::Path, job: JobId, detail: &str) {
             Ok(String::new())
         })
         .expect("search words");
-    connection
-        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge;")
-        .expect("the column the latest schema added");
-    connection
-        .execute(
-            "DELETE FROM refinery_schema_history WHERE version = ?1",
-            [latest_schema()],
-        )
-        .expect("history");
+    embedded::migrations::runner()
+        .set_target(Target::Version(BEFORE_CHALLENGES))
+        .run(&mut connection)
+        .expect("the schema before challenges");
     let queue = QueueId::from_parts(1, 1).to_string();
     connection
         .execute(

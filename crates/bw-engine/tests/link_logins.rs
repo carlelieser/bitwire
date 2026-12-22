@@ -20,9 +20,10 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::ports::{FailureDetail, StatePort};
 use bw_core::time::Timestamp;
-use bw_store_sqlite::{SqliteStore, latest_schema};
+use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryCredentials, RecordingSink};
 use bw_testkit::server::{FaultServer, Resource, Scheme, SignIn};
+use refinery::Target;
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, params};
 use url::Url;
@@ -33,11 +34,17 @@ const PASSWORD: &str = "pa55-s3cret";
 const BODY: &[u8] = b"the protected file";
 const JOB: JobId = JobId::from_parts(1, 1);
 
+mod embedded {
+    refinery::embed_migrations!("../bw-store-sqlite/migrations");
+}
+
+/// The schema just before the stored sign-in challenge.
+const BEFORE_CHALLENGES: i32 = 15;
+
 /// A database as the schema before the stored sign-in challenge wrote
 /// it, holding one job in `state` whose link holds a login.
 fn stored_before(path: &Path, link: &Url, state: &str) {
-    drop(SqliteStore::open(path).expect("open"));
-    let connection = Connection::open(path).expect("raw open");
+    let mut connection = Connection::open(path).expect("raw open");
     // The search triggers call the store's function; its words do not
     // matter here.
     connection
@@ -45,11 +52,10 @@ fn stored_before(path: &Path, link: &Url, state: &str) {
             Ok(String::new())
         })
         .expect("search words");
-    connection
-        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge;")
-        .expect("the schema before");
-    let history = "DELETE FROM refinery_schema_history WHERE version = ?1";
-    connection.execute(history, [latest_schema()]).expect("history");
+    embedded::migrations::runner()
+        .set_target(Target::Version(BEFORE_CHALLENGES))
+        .run(&mut connection)
+        .expect("the schema before challenges");
     let queue = QueueId::from_parts(1, 1).to_string();
     let queues = "INSERT INTO queues (id, name, max_active) VALUES (?1, 'Main', 3)";
     connection.execute(queues, [&queue]).expect("queue");
