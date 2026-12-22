@@ -1,6 +1,6 @@
 // The job view's timers and window-wide input.
 
-import { type Accessor, createSignal, onCleanup } from "solid-js";
+import { type Accessor, createMemo, createSignal, onCleanup } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { copier } from "../detail/copy";
@@ -114,34 +114,47 @@ export function createDialogs(api: EngineApi, table: JobTable, revision: Accesso
 /** The field the edit sheet opens on. */
 export type EditFocus = "name" | "checksum";
 
-/** The edit sheet: the jobs it is about while it is open, as the table has them now, and the field it opens on. */
+/** The edit sheet: the unfinished jobs it is about while it is open, as the table has them now, and the field it opens on. A job the table lost stays as it was last seen, and `gone` names it. */
 export function createEdit(table: JobTable, revision: Accessor<number>) {
   const [ids, setIds] = createSignal<readonly string[] | null>(null);
   const [focus, setFocus] = createSignal<EditFocus>("name");
-  let known: readonly JobView[] = [];
+  const seen = new Map<string, JobView>();
+  const jobs = createMemo(
+    () => {
+      const asked = ids();
+      revision();
+      return asked === null ? null : asked.flatMap((id) => seenJob(table, seen, id));
+    },
+    null,
+    { equals: sameJobs },
+  );
   const open = (opened: string[], field: EditFocus) => {
     setFocus(field);
-    known = opened.flatMap((id) => table.row(id)?.job ?? []);
+    seen.clear();
     setIds(opened);
   };
-  /** A job the table lost while the sheet is open stays as it was last seen. */
-  const jobs = (): readonly JobView[] | null => {
-    const opened = ids();
-    if (opened === null) {
-      return null;
-    }
-    revision();
-    const live = opened.flatMap((id) => table.row(id)?.job ?? []);
-    known = live.length === 0 ? known : live;
-    return known;
-  };
+  const gone = createMemo(() => (revision(), (ids() ?? []).filter((id) => table.row(id) === undefined)), [], { equals: (before, after) => before.join() === after.join() });
   return {
     jobs,
+    gone,
     focus,
-    ask: (ids: string[]) => open(ids, "name"),
-    askChecksum: (ids: string[]) => open(ids, "checksum"),
+    ask: (opened: string[]) => open(opened, "name"),
+    askChecksum: (opened: string[]) => open(opened, "checksum"),
     close: () => setIds(null),
   };
+}
+
+function seenJob(table: JobTable, seen: Map<string, JobView>, id: string): JobView[] {
+  const job = table.row(id)?.job ?? seen.get(id);
+  if (job === undefined) {
+    return [];
+  }
+  seen.set(id, job);
+  return [job];
+}
+
+function sameJobs(before: readonly JobView[] | null, after: readonly JobView[] | null): boolean {
+  return before === after || (before !== null && after !== null && before.length === after.length && before.every((job, index) => job === after[index]));
 }
 
 /** The re-download question: the jobs it is about while it is open, and what confirming does. */

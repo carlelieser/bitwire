@@ -1,5 +1,7 @@
 import { Minus, Plus } from "lucide-solid";
 
+import { isComposingKey } from "./composition";
+
 export interface StepperProps {
   /** The field's id, for a visible label. */
   id?: string;
@@ -28,6 +30,9 @@ export function Stepper(props: StepperProps) {
     }
   };
   const onKeyDown = (event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
+    if (isComposingKey(event)) {
+      return;
+    }
     if (event.key === "Enter") {
       props.onCommit(event.currentTarget.value);
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {

@@ -13,6 +13,8 @@ export interface ChecksumFieldProps {
   /** Why the engine refused the checksum, which the text alone does not tell. */
   refusal?: string | undefined;
   autofocus?: boolean;
+  /** A quiet line when nothing else is said. */
+  hint?: string | undefined;
   /** Says where a recognized checksum came from, in place of its algorithm alone. */
   origin?: string | undefined;
   /** A button beside the field. */
@@ -28,6 +30,9 @@ function message(props: ChecksumFieldProps): { severity: "info" | "danger"; text
   const read = readChecksum(props.value);
   if (read.kind === "malformed") {
     return { severity: "danger", text: MALFORMED_TEXT };
+  }
+  if (props.hint !== undefined) {
+    return { severity: "info", text: props.hint };
   }
   return read.kind === "recognized" ? { severity: "info", text: props.origin ?? read.label } : undefined;
 }

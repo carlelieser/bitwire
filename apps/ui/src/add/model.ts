@@ -29,7 +29,7 @@ export type Status =
   | { kind: "checking" }
   | { kind: "ready"; probe: ProbeResult }
   /** The engine refused an Advanced option; the refusal is on the entry, under its field. */
-  | { kind: "refused" }
+  | { kind: "refused"; /** What the probe found before the refusal, kept so clearing it needs no new probe. */ probe?: ProbeResult }
   | { kind: "failed"; reason: string };
 
 /** What to do with an input that is already a job. */
@@ -73,9 +73,14 @@ export function hasBadChecksum(entry: Entry): boolean {
   return readChecksum(entry.checksum ?? "").kind === "malformed";
 }
 
+/** Whether the row is to be added with an option typed that is not a valid value. */
+export function hasOptionProblem(entry: Entry): boolean {
+  return toAdd([entry]).length > 0 && draftProblem(entry.request) !== undefined;
+}
+
 /** Whether the row is to be added with a checksum or an option the engine refuses, which keeps Download disabled. */
 export function blocksAdding(entry: Entry): boolean {
-  const isRefused = entry.status.kind === "refused" || entry.categoryRefusal !== undefined || draftProblem(entry.request) !== undefined;
+  const isRefused = entry.status.kind === "refused" || entry.categoryRefusal !== undefined || hasOptionProblem(entry);
   return toAdd([entry]).length > 0 && (hasBadChecksum(entry) || isRefused);
 }
 
@@ -114,6 +119,12 @@ export function addInput(entry: Entry): AddInput {
   }
   const own = { ...(name === "" ? {} : { name }), ...(entry.category === undefined ? {} : { category: entry.category }) };
   return { input: entry.input, ...own, ...checksum, ...(options === undefined ? {} : { options }) };
+}
+
+/** The refusal's status for a row: it keeps the probe's answer the row had. */
+export function refusedStatus(entry: Entry): Status {
+  const probe = entry.status.kind === "ready" || entry.status.kind === "refused" ? entry.status.probe : undefined;
+  return probe === undefined ? { kind: "refused" } : { kind: "refused", probe };
 }
 
 /** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds checks it again. */

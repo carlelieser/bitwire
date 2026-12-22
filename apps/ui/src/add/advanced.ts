@@ -11,7 +11,9 @@ export function createAdvancedState(storage: Pick<Storage, "getItem" | "setItem"
     setOpen(next);
     storage.setItem(ADVANCED_KEY, next ? "open" : "closed");
   };
-  return { isOpen, toggle };
+  /** Opens it for a message in it, without changing what is remembered across opens. */
+  const reveal = () => setOpen(true);
+  return { isOpen, toggle, reveal };
 }
 
 export type AdvancedState = ReturnType<typeof createAdvancedState>;

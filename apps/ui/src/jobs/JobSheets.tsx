@@ -32,8 +32,8 @@ export function JobSheets(props: JobSheetsProps) {
     <>
       <RemoveDialog removal={removal} sizeBase={props.sizeBase} />
       <RedownloadDialog redownload={redownload} sizeBase={props.sizeBase} />
-      <Show when={edit.jobs() !== null}>
-        <EditSheet api={props.api} jobs={edit.jobs() ?? []} focus={edit.focus()} queues={props.queueNames()} sizeBase={props.sizeBase} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />
+      <Show when={edit.jobs()}>
+        {(jobs) => <EditSheet api={props.api} jobs={jobs()} removed={edit.gone()} focus={edit.focus()} queues={props.queueNames()} sizeBase={props.sizeBase} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
       </Show>
       <Show when={adder.initial() !== null}>
         <AddDialog api={props.api} findJob={props.findJob} initial={adder.initial() ?? ""} queue={adder.queue()} arrival={adder.arrival} sizeBase={props.sizeBase} isMac={props.isMac} onClose={adder.close} onAdded={props.onAdded} chooseFolder={props.shell.chooseFolder} />

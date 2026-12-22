@@ -4,6 +4,7 @@ import { createEffect, createSignal, on, Show } from "solid-js";
 
 import { isAbsoluteFolder } from "../add/model";
 import { Button, Select, type SelectOption, Stepper, Switch } from "../components";
+import { isComposingKey } from "../components/composition";
 import type { SettingsView } from "../engine/rpc.gen";
 import { createDraft } from "./draft";
 import type { EngineSettingsStore, SettingsKey } from "./engine";
@@ -98,7 +99,7 @@ export function FolderSetting(props: { engine: EngineSettingsStore; label: strin
           value={draft.text()}
           onInput={(event) => draft.edit(event.currentTarget.value)}
           onBlur={(event) => void draft.commit(event.currentTarget.value)}
-          onKeyDown={(event) => event.key === "Enter" && void draft.commit(event.currentTarget.value)}
+          onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && void draft.commit(event.currentTarget.value)}
         />
         <Button disabled={!props.engine.isEditable("storage.default_dir")} onClick={() => void choose()}>
           Choose…
