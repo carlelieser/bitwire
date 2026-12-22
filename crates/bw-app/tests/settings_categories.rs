@@ -6,13 +6,11 @@ mod support;
 
 use std::sync::Arc;
 
-use bw_app::{AddJob, AppError, Layers, NewJob};
+use bw_app::{AddJob, AppError, NewJob};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::category::{CategoryField, builtin_defaults};
 use bw_core::locator::Locator;
-use bw_core::ports::ManagedPolicy;
 use bw_testkit::fakes::MemoryStorage;
-use serde_json::json;
 use support::{BLOCK, Fixture, GatedProtocol, Setup, folder};
 
 const UBUNTU: &str = "https://example.com/ubuntu.iso";
