@@ -1,7 +1,7 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{JobMatch, JobQuery, JobRecord, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 
@@ -85,5 +85,18 @@ async fn a_purged_job_leaves_nothing_in_the_files() {
 
     store.purge().await.expect("purge");
 
+    assert_eq!(store.find_jobs(&searched(secret)).await.expect("find jobs"), Vec::new());
     assert!(!contains(&database_bytes(dir.path()), secret));
+}
+
+fn searched(text: &str) -> JobQuery {
+    let filter = JobMatch {
+        text: Some(text.to_owned()),
+        ..JobMatch::default()
+    };
+    JobQuery {
+        filter,
+        after: None,
+        limit: 10,
+    }
 }
