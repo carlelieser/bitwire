@@ -190,6 +190,15 @@ describe("refusals", () => {
       data: { kind: "storage", error: { kind: "storage", detail: "credentials_unavailable" } },
     });
   });
+
+  it("refuses an add as an engine that lost the key of saved cookies does", async () => {
+    const { engine } = start();
+
+    await expect(engine.jobAdd({ inputs: ["https://a.example/keychain-unreadable.zip"] })).rejects.toMatchObject({
+      code: 1301,
+      data: { kind: "storage", error: { kind: "storage", detail: "credentials_unreadable" } },
+    });
+  });
 });
 
 describe("settings", () => {
@@ -198,6 +207,30 @@ describe("settings", () => {
       code: 1104,
       message: "connections.per_host is set by BITWIRE_CONNECTIONS_PER_HOST, which takes precedence",
     });
+  });
+
+  it("refuses a key the policy locks, naming the key and the layer, by patch and by name", async () => {
+    const engine = new FakeEngine(SCENARIOS["policy-locked"], NOW);
+    const data = { kind: "invalid_input", locked: { key: "connections.per_job", layer: "policy" } };
+
+    await expect(engine.settingsPatch({ "connections.per_job": 2 })).rejects.toMatchObject({ code: 1104, data });
+    await expect(engine.settingsReset({ keys: ["connections.per_job"] })).rejects.toMatchObject({ code: 1104, data });
+  });
+
+  it("leaves a key a variable fixes as it is when it is reset by name", async () => {
+    const view = await start().engine.settingsReset({ keys: ["connections.per_host", "connections.per_job"] });
+
+    expect(view["connections.per_host"]).toBe(4);
+    expect(view["connections.per_job"]).toBe(12);
+  });
+
+  it("resets every other key and leaves the one the policy locks", async () => {
+    const engine = new FakeEngine(SCENARIOS["policy-locked"], NOW);
+
+    const view = await engine.settingsReset({});
+
+    expect(view["connections.per_job"]).toBe(6);
+    expect(view.sources["connections.per_job"]?.layer).toBe("policy");
   });
 
   it("stores a patch and tells listeners", async () => {

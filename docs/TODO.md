@@ -42,7 +42,7 @@ has decided yet.
 | --- | --- | --- |
 | `job.get` `include`: under `request` the probe's last response (status and headers) | Stored response headers | Unscheduled |
 | `job.add` per-job speed limit and sign-in | Per-job request options | Phase 3 |
-| Edit per-job speed limit and sign-in with `job.update`, and the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
+| Edit per-job speed limit and sign-in with `job.update`, and their fields in the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 
@@ -55,7 +55,6 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as upload speed limits | Their features | With each feature |
 
@@ -71,7 +70,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
-| Search and filter, and the palette's "Search downloads for…" row | History search | Phase 4 |
+| The category filter of search (the Filter popover shows no category control until then) | Categories in the engine (F-3.3) | Phase 4 |
 
 ### Settings window
 
@@ -110,14 +109,16 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Request tab | `include`: `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
+| Request method on the Request tab | A method field in `RequestView` | Unscheduled |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Sign in…** for `auth_required`; it offers Retry today | Credentials | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |
 
 ## Not verified yet
 
+- [ ] The managed policy on Windows: a read of a real `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire` key. The conversion of its values (types, case, text, subkeys) is tested on every system; the Windows-only lines that open the key, list its values and subkeys, and read each value's type were not built or run on Windows
+- [ ] The managed policy on macOS: the property list reader is tested on files in a temporary folder, but no configuration profile wrote `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist` and no run read one
 - [ ] The add dialog's free-space warning in the running desktop app: it was rendered in the browser preview only (the free space there is the fake engine's)
 - [ ] The OS keychain behind request contexts (`Keychain` in `bw-adapter-os`) on Windows and Linux: it is tested over keyring's in-memory store and the engine over an in-memory keychain; no key was stored in or read from a real Credential Manager or Secret Service (on macOS a throwaway entry was stored, read back, and deleted in the login Keychain with no prompt)
 - [ ] Volume labels on Windows and Linux: the label readers are tested on text and an unlabeled runner volume, and no labeled volume was mounted on either system
@@ -130,6 +131,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 - [ ] macOS notifications answered after Bitwire quit (ARCHITECTURE §13): the packaged debug app, run from outside Documents, registered its three button categories and found nothing to remove at start, as the system log shows, though the log does not show whether its delegate was set; a localhost download then finished and its notification was refused, since macOS reports notifications off for its bundle id, so no notification, button, or click was seen, and none was answered in a run macOS started after Bitwire quit
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, theme changes reaching the other window, the standalone add window (size, place, focus, above other windows) while the main window is hidden, links and text dropped on the main window, and links and files dropped on the Dock icon, which also needs the Info.plist types of a built app, the settings window opening on a section from the palette, and the older-than-your-data screen with a real newer database
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
+- [ ] The Filter popover's date inputs in the app's webviews (WKWebView, WebView2, WebKitGTK): rendered in the browser preview only. WebKitGTK may draw a date input as plain text; the parse and its messages cover typed text, and none of the three was run
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
 - [ ] The signed packages and feed steps of the release workflow
 - [ ] NFR-P7 (10,000 jobs scrolling while 100 report progress, p99 frame <= 16.7 ms) on an otherwise idle machine at the preview's default window size: the `many-jobs` scenario and `bitwirePreview.measureScroll` are the method and `apps/ui/README.md` "Measuring the job list" is where to record it; the runs so far were on a busy machine and missed it

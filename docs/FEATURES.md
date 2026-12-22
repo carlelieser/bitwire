@@ -508,6 +508,32 @@ User-editable.
 ### F-3.4 History and search — `MVP` · FR-O6
 
 - Full-text search over name, URL, host; filters by state, queue, category, date, size.
+- Search reads a job's name and its input as a person reads it: a URL with
+  its path and query decoded and its host in Unicode (`xn--bcher-kva.example`
+  is `bücher.example`), a magnet link decoded, a local file's path.
+- The job's text and the query become search words by one rule.
+  Compatibility forms are their plain letters (`ﬁ` is `fi`, `Ⓐ` is `a`,
+  full-width letters are ASCII). Case is ignored: dotted and dotless `i` are
+  `i`, final sigma is sigma, and `ß` is `ss`. Accents are ignored: the
+  combining diacritics shared by every script, the optional vowel marks of
+  Hebrew and Arabic, and the strokes of `ł ø đ ħ ŧ`; the marks a script
+  spells with, such as Devanagari vowel signs, Thai tone marks, and Japanese
+  voicing marks, stay with their letter. A word is a run of letters, digits,
+  and marks; anything else separates words and has no other meaning, so
+  search has no operators.
+- Scripts written without spaces (Chinese, Japanese, Thai, Lao, Khmer,
+  Myanmar) have no words to start, so each run of them is cut into
+  overlapping two-letter grams and its last letter: `動画` finds
+  `東京タワー動画`, and `東京動画` does not.
+- Every word of the query must start a word of the job; a query without
+  words matches nothing. A query holds at most 1 KiB of text and 16 search
+  words, a gram counting as one, once repeated words and words that start
+  another of its words are dropped; a longer one is refused, so one search
+  cannot hold the store for long.
+- Filters combine with the query and with each other: state is any of the
+  states given, date is the time added, size is the total size, and a job
+  of unknown size is outside any size bound. Category filters come with
+  categories (F-3.3).
 - Retention: keep forever / N days / N items; "clear completed" action.
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 
@@ -845,7 +871,7 @@ and at most two actions.
 | Failed                  | No failed downloads                        | —                                             |
 | A queue                 | No downloads in this queue                 | **Add download** to this queue                |
 | A category              | No downloads in this category              | —                                             |
-| Search / filter         | No results for "…"                         | **Clear search**                              |
+| Search / filter         | No results for "…"; "No results with these filters" | **Clear search**, **Clear filters**  |
 
 The **Add download** button shows its shortcut, `⌘N` or `Ctrl+N`. The paste
 hint reads "Or paste a URL anywhere with ⌘V." (`Ctrl+V` off macOS). "No jobs
@@ -893,6 +919,7 @@ The Start failed screen adds one action for the cause the engine reports:
 | Invalid configuration | **Start with default settings**: renames `config.toml` to `config.toml.broken-{date}` and starts; then a toast "Started with default settings. Your previous settings were saved as {file}." with **Reveal** |
 | Migration failed or database corrupt | **Restore backup** (`bitwired --restore-backup`); shown only when a `bitwire.db.pre-<schema>` backup exists |
 | Database newer than this engine | Message "This version is older than your data. Update Bitwire." with **Check for updates**; no restart offered |
+| Managed policy cannot be applied (exit status 79) | Message "Your organization's policy for Bitwire can't be applied: {reason}. Contact your administrator.", the reason naming the policy file or registry key and the value; **Restart engine** reads the policy again once an administrator has fixed it |
 | Data folder not writable | **Reveal data folder** |
 | Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
 
@@ -955,8 +982,14 @@ the code and data.
   sentence from the code and data alone, never from the message: the add
   dialog's failed probe (an HTTP status, a host that did not resolve, an
   untrusted certificate), an add or a failed job the credential store
-  refused (`credentials_unavailable`, `credentials_unreadable`), and the
-  edit sheet's taken name and unwritable folder.
+  refused (`credentials_unavailable`, `credentials_unreadable`), a refused
+  request option (from `data.field` and `data.path`: which option, and for
+  headers which row and whether its name or its value), the edit sheet's
+  taken name and unwritable folder, and the job list's refused search (from
+  `data.queryLimit`). The engine never sends a request option's
+  value, nor the rule it broke, so the sentence says where, and what the
+  option may hold. A kind the window has no words for shows the engine's
+  message.
 - Refused speed limits are worded the same way (Settings → Limits, "Refused
   speed limits").
 - Everywhere else, `{reason}` and "the engine's reason" are the engine's
@@ -976,9 +1009,153 @@ the code and data.
 | Element | Placement | Behavior |
 | --- | --- | --- |
 | View title | Left | Sidebar item name and job count in secondary text: "All · 1,284" |
-| Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears |
-| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2") |
+| Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears the text, then leaves for the list; `↓` and `Enter` leave for the list |
+| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2"). The category filter comes with categories (F-3.3) and is not shown before |
 | **Add** button (`+`) | Far right | Opens the add dialog |
+
+**Search** (the field and what it shows):
+
+- The field's placeholder is "Search". While empty it shows its shortcut
+  (`⌘F` or `Ctrl+F`) at its right end; once it holds text that is a **×**
+  button, "Clear search field", which empties the field and keeps the focus
+  in it. `⌘/Ctrl+F` focuses the field and selects its text, from anywhere in
+  the window and not while a sheet or dialog is open; a popover, the Filter
+  popover and the status bar's, is not one, so the shortcut works with one
+  open (and so does `⌘/Ctrl+K`). The key is found by its place on the
+  keyboard, so a layout of another script has it too.
+- `Esc` in a field that holds text clears it and keeps the focus. `Esc` in an
+  empty field, `↓`, and `Enter` go on to the list, selecting its first row
+  when nothing is selected, so the list's keys (selection and keyboard,
+  context menu, detail pane) work on the results as on the whole list. While
+  an input method composes, those keys are its own and the field leaves them
+  alone. When the first rows of the search have not come yet, the field
+  waits for them and then goes on; the wait ends if the text changes or the
+  focus leaves the field.
+- The text is trimmed and sent as the `job.list` `query`, which the engine
+  alone interprets (F-3.4); a text that is empty after trimming, or holds
+  only characters that draw nothing (a zero-width space), is no query and
+  shows the whole list at once.
+- The list shows only the jobs of the sidebar view that the query found, in
+  the list's order, and the rows only ever belong to the field's text: from
+  the keystroke that changes it until the first page of its answer comes
+  (also when the window has just reconnected), the list is empty and says
+  "Searching…". Selection, select-all, **Delete**, the context menu, and the
+  bulk actions therefore act on matches alone. The field's text stays across
+  views and across the engine's restarts.
+- Reading: the query is read once the typing has paused for 150 ms, and at
+  the latest 1 s after the first keystroke or event of a run, so steady
+  events cannot starve it. The answer is read a page at a time and each page
+  shows as it arrives: the first rows show after one read of a page once the
+  pause is over (the UI's latency target), and until the last page is in the
+  count says "still reading", the field's icon pulses, and the grid is marked
+  busy. A query that is superseded, or a read the engine's going away cuts
+  off, stops at its next page boundary. The field's text, when it changes,
+  starts a new answer and drops what the old one read.
+- Events keep the answer current without reading all of it (ARCHITECTURE
+  §9.2). A removed job leaves the matches with no read. A job's state change
+  reads nothing: the query matches name, URL, and host only. An update (or a
+  state change that carries one) that changes a job's name or input reads
+  the second the job was added in, to see whether it matches now. An added
+  job reads the jobs added since it, which join the matches. Lost events
+  (`events.resync`), the engine's return, and more than eight renamed jobs
+  at once read the whole answer again; while that is read the rows already
+  shown stay until the last page replaces them. Progress reads nothing.
+  Rows shown stay current from events as always.
+- A read that fails shows "Bitwire couldn't search your downloads: {reason}"
+  in a banner. If the query had results they stay, and the banner says "The
+  list shows the results from before."; if not, the list says "Nothing is
+  listed because the search did not finish. It is tried again on its own.",
+  never "No results". It is tried again after 1 s, then 2 s, doubling up to
+  30 s, and events during that wait do not shorten it. While the engine is
+  away nothing is read and the list keeps its last rows, dimmed; the search
+  is read in full when it returns.
+- The count beside the view's name reads "12 of 1,284": the matches in the
+  view, against all of its jobs; a selected job kept on screen after it
+  stopped matching is not counted. While the answer is not in, the count is
+  the view's jobs alone.
+- A polite live region says "{n} results", "1 result", or "No results" once
+  the answer is read; a refusal keeps its alert.
+- A new query starts with nothing selected. Clearing the search keeps the
+  selection. Rows cannot be dragged or moved by key while the list is
+  searched.
+- A query the engine refuses for its length (16 words or 1 KiB, F-3.4) shows
+  where the list was, with **Clear search**, "That search has too many
+  words. A search uses at most 16 words." or "That search is too long. A
+  search holds at most 1,024 bytes of text.", built from `data.queryLimit`.
+  The field is marked invalid until the text changes, and the query is not
+  sent again for an event or the engine's return, only when its text
+  changes. The count then reads the view's jobs alone.
+- A search that finds nothing shows "No results for "{query}"" with
+  **Clear search**, which empties the field and puts the focus in it
+  (Empty states).
+
+**Filter** (the button and its popover):
+
+- The button reads "Filter", and "Filter · {n}" with `n` filters in force:
+  state, queue, date added, and size count one each, however many of their
+  values are set; a filter whose text is wrong (below) does not count, and
+  the button takes the accent tint while any is in force. Its popover is the
+  app's popover, opening below the button from its right edge, by click,
+  `Enter`, or `Space`: focus moves into it, `Tab` goes through its fields,
+  and `Esc` closes it and returns focus to the button. Filters apply as they
+  are set, with no Apply button and no wait: the list changes with the edit.
+- Fields, in order. **State**: a checkbox for each state the sidebar lists,
+  where Downloading stands for every state of a running job; none ticked is
+  no filter. **Queue**: a select of "Any queue" and each queue, shown only
+  while queues are listed; a queue that goes away leaves the filter. **Date
+  added**: **From** and **To**, date fields, whole days in the person's time
+  zone, both included; one alone is open on the other side. **Size**: **At
+  least** and **At most**, each an amount (digits with a point or a comma
+  for the decimals, ".5" and "5." too, and spaces around it), with one unit, KB, MB, or GB, in
+  the base of the Size column; both included, and a job of unknown size is
+  outside any size bound (ARCHITECTURE §9.2). Category is not shown until there are
+  categories.
+- Text that is wrong shows a message under its field and applies nothing of
+  that field until it is right: "Enter dates as year, month, and day.",
+  "Enter a year with four digits, from 1000 to 9999." (a month that is not
+  1 to 12, and a day the month does not have, are the first of these),
+  "The first date is after the last.", "Enter a number, such as 5 or 1.5.",
+  or "The smallest size is larger than the largest.". The message is a live
+  region, so it is announced as it appears, and the input that is wrong is
+  marked invalid and described by it; of a range that runs backwards both
+  inputs are wrong. The engine is never sent a value it would refuse.
+- **Clear** empties every field and is disabled while they are empty; it puts
+  the focus in the first field, as it cannot keep it. The
+  fields stay across views and across the engine's restarts, as the search
+  text does, and are not kept when the app closes.
+- The State group is not shown in a sidebar view that is itself one state
+  (Downloading, Queued, Waiting, Paused, Completed, or Failed): its jobs are
+  of that state alone, so a state filter could only keep them all or none. A
+  state filter set before the view was chosen stays in force, is counted on
+  the button, and goes with **Clear**.
+- The list shows the jobs of the sidebar view that the query and the filters
+  all let through, so a filter narrows a view and never widens it: a queue
+  filter inside another queue's view lists nothing. The client applies the
+  filters itself, to each job it knows, and never asks the engine for them
+  (ARCHITECTURE §9.2): a filter edit reads nothing and the list changes with
+  it, with no "Searching…" and no "still reading" until a query reads. With a
+  query the engine is asked for the query alone, and a job is listed when the
+  view, the query's matches, and the filters all hold. The count reads "12 of
+  1,284" as for a search.
+- The filters copy the engine's `job.list` conditions. A job passes the
+  state filter when its state is one the ticked groups stand for, and the
+  queue filter when its queue is the one chosen. Its time added is in the
+  first day from the start of **From**, up to but not including the day
+  after **To** (the engine's `addedSince` is inclusive, `addedBefore`
+  exclusive). A job whose total
+  size is not known is outside a size bound, whichever bound is set and
+  whatever its value, 0 included (ARCHITECTURE §9.2). The days are read in
+  the time zone of the moment the list is checked, which is each event and
+  each edit, so a change of zone while the app is open shows at the next one.
+- Events keep the list current from what they carry, with no read: a job
+  whose state, queue, or total size changes, from an update or from
+  progress, enters or leaves the list at once. Reads belong to the query
+  alone, as in **Search**. A date filter never changes for an event: a job's
+  time added does not change.
+- Nothing listed with filters on says "No results with these filters", or
+  "No results for "{query}" with these filters" beside a query, with **Clear
+  filters** and, beside a query, **Clear search**. **Clear filters** empties
+  the fields and puts the focus in the search field.
 
 **Columns:**
 
@@ -1265,12 +1442,48 @@ hiding a level announces nothing. An entry whose kind this version does not
 know reads "An event this version doesn't know", counts in **Copy log**, and
 is not announced.
 
-**Request:** read-only method, URL, user agent, referrer, custom headers,
-and cookies (count and names). Cookie values show as `••••` with a **Show**
-button each; `Authorization` and credential values are never shown; **Copy**
-excludes hidden values. A **Last response** disclosure, collapsed by
-default, lists the probe's status and response headers. **Edit…** opens
-the job editor.
+**Request:** read-only method, link, user agent, referrer, connection limit, custom
+headers, and cookies, worded as the job editor words them: "Bitwire's own"
+without a user agent, "None" without a referrer, header, or cookie, "Default"
+without the job's own connection limit, the referrer as its site alone with
+"Only its site is shown.", and headers and cookies as "{n} headers saved:
+{names}. Values are not shown." ("1 header saved: {name}. Its value is not
+shown."). The engine never reports a header or cookie value (ARCHITECTURE
+§9.2), so no value is shown and the tab has no **Show** button; the link,
+user agent, and referrer are set in the mono face; a link with a user name or
+password in it is shown and copied without them. **Copy request** copies the
+rows as a line each, label then text, and confirms "Copied request". **Edit…**
+opens the job editor; it is offered for a download that is not finished while
+the engine answers, also when the options cannot be read. A **Last response**
+disclosure, collapsed by default, lists the probe's status and response
+headers. The API reports no method yet, so the tab has no method row until
+`RequestView` carries one; it never shows an assumed method.
+
+The tab reads the options with `job.get` (`include: ["request"]`) once for the
+selected job, and again whenever the engine reports the job added, updated
+(an edit of its saved headers, cookies, user agent, referrer, or connection
+limit is one, in any state, whether or not what the list shows changed), or in
+a new state, and when the engine connection returns; a running job's progress
+does not read it again. It reads nothing
+while it is not the selected tab, while the engine is away, or while the
+window is hidden, and starts over when another job is selected. Until the
+first read answers it says "Loading the request." (the tab is marked busy, as
+the Log tab's list is) A read that fails shows
+"Bitwire couldn't read this download's saved options: {reason}" (the editor's
+alert, with the same reason: "keychain unavailable" or "saved cookies
+unreadable" for a keychain failure, else the engine's) with a **Retry**
+link-button, and at once when **Retry** is pressed; the alert goes with the
+next read that answers. While a retry is read, **Retry** is marked busy and
+takes no second press; when it answers, the focus that left with the alert
+moves to the tab's content, and a retry that fails again is announced again.
+The rows and **Copy request** of an earlier read are not shown beside the
+alert of a later read that failed; **Edit…** stays. Whether it is tried again on its own depends on why it
+failed, so a failing keychain is not touched again and again: "saved cookies
+unreadable" is never tried again on its own; "keychain unavailable" is tried
+again three times, after 1 s, 2 s, then 4 s, and then waits. A read that is
+waiting is made again by **Retry**, by the window shown again, by the engine
+connection returning, and by another job being selected. Any other failure is
+tried again after 1 s, then 2 s, doubling up to 30 s, as the Log tab does.
 
 **Two or more jobs selected**: no tabs; "{n} selected", combined size,
 "{done} of {total}" with a combined progress bar, a count per sidebar
@@ -1289,8 +1502,8 @@ torrents).
 | Problem alert's action succeeds | None | The alert clears and the state line updates |
 
 - **Accept:** a job failed with `auth_required` shows **Sign in…** and
-  resumes after valid credentials; no cookie value or `Authorization`
-  value appears in the Request tab's copied text unless shown; the segment
+  resumes after valid credentials; no header, cookie, or
+  `Authorization` value appears in the Request tab or its copied text; the segment
   map's accessible label matches the `SegmentMap` counts.
 
 #### Tray and menu bar
@@ -1359,8 +1572,8 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    and closes the window, **Cancel** or Esc closes it. What is not a number is
    refused under the field before anything is sent, and a value the engine
    refuses is worded as under "Refused speed limits" below, from the
-   refusal's field and rule; a refusal that names no rule, such as a limit a
-   variable fixes, shows the engine's message there, as sent.
+   refusal's field and rule, or from the layer that fixes the limit; a
+   refusal that names neither shows the engine's message there, as sent.
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
    ago", each with a submenu **Open**, **Reveal**; then **Show all**
    (Completed view).
@@ -1539,6 +1752,13 @@ them), and **Restore defaults** resets both.
 bounds written as a rate, and shows each under the control that holds the
 value, whichever control changed. A refusal whose rule the window does not know
 shows the engine's message.
+
+A refusal that carries `data.locked` (`{key, layer}`) is worded from the layer
+alone, never from the engine's message, by the Settings window, the status bar
+popover, the Custom… window, the palette, the queue sheet, and the tray: layer
+`environment` is "Set by the {variable} variable.", `flag` is "Set by the --set
+flag the engine started with.", and `policy` is "Set by your organization's
+policy." The same sentences stand under a locked row in Settings.
 
 | Rule | `field` `download`, `downloadLimit`, `limits.download` | `field` `limits.presets` |
 | --- | --- | --- |
@@ -1727,10 +1947,13 @@ checks off is always named. Matching rules are in
 the OS keychain; the file vault is for headless installs.
 
 `settings.get` says which layer each value comes from: default, `config.toml`
-(with its path), stored, a `BITWIRE_*` variable (with its name), or `--set`.
-A value that a variable or `--set` sets cannot be changed in the window: its
-control is disabled, and under it an info line reads "Set by the {name}
-variable." or "Set by the --set flag the engine started with." Values from
+(with its path), stored, a `BITWIRE_*` variable (with its name), `--set`, or
+the managed policy ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)).
+A value that a variable, `--set`, or the policy sets cannot be changed in the
+window: its control is disabled, and under it an info line reads "Set by the
+{name} variable.", "Set by the --set flag the engine started with.", or "Set
+by your organization's policy." A locked setting has no other badge, and
+**Restore defaults** and **Reset all settings** leave it as it is. Values from
 `config.toml` or the defaults can be changed, which stores the change over
 them.
 
@@ -1757,17 +1980,46 @@ this device. Nothing is moved or deleted.
 
 Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
 Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
-"Use default ({n})"); Checksum (as in the add dialog); **Advanced**,
-collapsed: headers (key/value list), username and password (the password
-field reads "Saved" when stored and is never prefilled), user agent,
-referrer.
+"Use default ({n})", where {n} is `connections.per_job`); Checksum (as in the
+add dialog); **Advanced**, collapsed: headers (key/value list), cookies,
+username and password (the password field reads "Saved" when stored and is
+never prefilled), user agent, referrer.
 
-Until per-job request options are built (see [TODO](TODO.md)), the sheet has
-Name, Folder, Queue, and Checksum only. Checksum holds the one the user gave,
-written `algorithm:hex`, and **Save** replaces it; clearing the field removes
-it. Checksums from the server or a sidecar file are not editable. With several
-jobs selected only Folder and Queue appear; a field whose values differ shows
-"Mixed" as placeholder; fields left untouched are not applied.
+Until the per-job speed limit and sign-in are built (see [TODO](TODO.md)), the
+sheet has no Speed limit field and Advanced no username or password. Checksum
+holds the one the user gave, written `algorithm:hex`, and **Save** replaces it;
+clearing the field removes it. Checksums from the server or a sidecar file are
+not editable. With several jobs selected only Folder and Queue appear; a field
+whose values differ shows "Mixed" as placeholder; fields left untouched are
+not applied.
+
+**Request options.** The engine never reports a header or cookie value, so the
+sheet cannot show one. It reads the job's saved options when it opens
+(`job.get` with `include: ["request"]`) and Advanced shows them as follows:
+
+- **Headers** and **Cookies**, when the job has some saved, read "{n} headers
+  saved: {names}. Values are not shown." and "{n} cookies saved: {names}.
+  Values are not shown." (one: "1 header saved: {name}. Its value is not
+  shown.") with **Replace…** and **Remove**. **Replace…** opens the same fields
+  as the add dialog, empty, and a **Keep saved** button; **Save** then sends
+  what was typed in place of everything saved (a replaced header list holds
+  the whole list, since the engine replaces it whole), and sends nothing for an
+  option left empty. **Remove** says "Headers will be removed when you save." with
+  **Keep** to undo; **Save** then removes them. With nothing saved the
+  fields are shown empty.
+- **User agent** and **Referrer** show what is saved and are plain fields;
+  emptying one returns it to Bitwire's own or to none. The engine reports a
+  referrer as its origin only (its path and query can name a private page),
+  so the field shows that and says "Only its site is shown; the page is kept
+  unless you change it." A referrer left untouched is not sent again.
+- **Connections** shows the job's own limit, empty for none. Emptying it
+  returns the job to the setting.
+- Only what differs from what is saved is sent, in the same `job.update` as the
+  other fields. For a download that is running (Starting, Resolving,
+  Downloading) Advanced says "A running download keeps the options it started
+  with; pause and resume it to use the new ones."
+- Nothing typed in a header or cookie field is kept once **Save** has been
+  pressed successfully or the sheet is closed.
 
 The engine checks the name and the folder when **Save** is pressed, before
 it changes anything. A refusal (`invalid_input`, or `storage` with
@@ -1791,6 +2043,10 @@ completes; the sheet then closes.
 | Name taken in the folder (the engine refuses on **Save**) | Field message, error, under Name | "A file named {name} already exists in this folder." | Disabled |
 | Folder not writable | Field message, error, under Folder | "Bitwire can't write to this folder." | Disabled |
 | Another check refused | Field message, error, under the field that changed | "{reason}." | Disabled |
+| A request option refused | Field message, error, under Headers, Cookies, User agent, Referrer, or Connections, whichever `data.field` names; for a header, under its row, with that row's name or value marked | The window's words from `data.field` and `data.path`: "Header 2's name can't be used. Use letters, digits, and !#$%&'*+-.^_`\|~ only, and not a header that Bitwire or another option sets, such as Host, Range, or Cookie.", "Header 2's value can't be used: it must be printable ASCII, at most 8 KiB.", "This referrer can't be used: it must be an http or https address without a user name or password, at most 8 KiB." and likewise for the others | Disabled until an option or field is edited |
+| Saving options failed because the keychain did (`data.error.detail`) | Inline alert, error, top of the sheet | "Couldn't save the changes: keychain unavailable." or "…: saved cookies unreadable." | Sheet stays open |
+| Saving options failed for a reason that names no option | Inline alert, error, top of the sheet | "Couldn't save the changes: {reason}." | Sheet stays open |
+| Saved options could not be read | Inline alert, error, in Advanced | "Bitwire couldn't read this download's saved options: {reason}", where {reason} for a keychain failure is "keychain unavailable" or "saved cookies unreadable" and otherwise the engine's reason | Enabled for the other fields |
 | Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." ("these downloads need" for several) | Enabled |
 | Move failed | Inline alert, error, top of the sheet | "Couldn't move the file: {reason}." | Sheet stays open; job stays in its old folder, paused |
 | Saved | None | — | Row and detail pane update |
@@ -1890,6 +2146,16 @@ An empty query lists the 5 most recent commands, then **Commands**. No
 match shows one row, "Search downloads for '{query}'", which closes the
 palette and fills the job list's search field.
 
+The row's text is the trimmed query, and a query of only characters that
+draw nothing is empty, as in the search field. The palette's own count says
+"No matches" while the row is all that is offered. Choosing it, by `Enter` or a click,
+closes the palette, gives focus back as for any item, then replaces whatever
+the field held with that text and puts the focus in the field, so the next
+key edits the search. It keeps the sidebar view and the filters as they are,
+and while the engine is away it fills the field all the same: the search is
+read when the engine returns. The row is never offered beside another match,
+and `Enter` while an input method composes is the method's own.
+
 Details the table leaves open. Rows are titled **Recent** for the recent
 commands, and the typed link's row sits first without a heading. A **Go to**
 row reads "Go to {view}", and "Go to Settings: {section}" opens the settings
@@ -1898,7 +2164,7 @@ waiting, **Resume all** while any is paused, and neither while the engine is
 away. The current theme and density are not offered again. `⌘/Ctrl+K` while the
 palette is open closes it, and while a sheet or dialog is open it does nothing.
 Choosing a row closes the palette, then runs it. A failed command shows a
-toast. While the search fallback is unbuilt, no match shows "No matches".
+toast.
 
 #### Add dialog
 
@@ -1948,16 +2214,62 @@ even when another row is selected.
 3. The category's folder (F-3.3), when category sorting is on.
 4. The download folder from the welcome flow or Settings → General.
 
-**Advanced** (per job): connections, speed limit, custom headers (key/value
-list), username and password (stored via `CredentialPort`), user agent,
-referrer, and a **Private download** toggle (F-7.3).
+**Advanced** (per job), in this order: connections, speed limit, custom
+headers (key/value list), cookies, username and password (stored via
+`CredentialPort`), user agent, referrer, and a **Private download** toggle
+(F-7.3). Until the speed limit, sign-in, and Private download are built (see
+[TODO](TODO.md)), the section holds connections, headers, cookies, user agent,
+and referrer.
+
+- **Connections:** a stepper, 1–32; empty reads "Use default ({n})" with {n}
+  the `connections.per_job` setting ("Default" while it is unknown). A number
+  outside 1–32 reads "Enter a whole number from 1 to 32." under the field and
+  disables **Download**.
+- **Headers:** a list of name and value rows, **Add header** below it, and a
+  remove button on each row. **Add header** moves focus to the new row's name;
+  removing a row moves it to the row that took its place, else the one before,
+  else **Add header**. A row with neither name nor value is ignored. Values are
+  masked, with a show/hide button on each.
+- **Cookies:** one masked field, a `Cookie` value such as `name=value;
+  name=value`, with the same show/hide button.
+- **User agent** and **Referrer:** plain fields; empty sends Bitwire's own
+  user agent and no referrer.
+- Header and cookie values are secrets: they are masked, never filled in by
+  the browser, never written to local storage, and cleared when the dialog
+  closes or the jobs are added.
+- Each row has its own Advanced section (with several URLs, in the selected
+  row's detail panel). The disclosure is open while the engine's refusal sits
+  in it.
+- The options that reach a request (headers, cookies, user agent, referrer) go
+  with `job.probe` too, so a link that needs a cookie probes correctly. The row
+  probes again once typing in them settles (300 ms, as for the URL field). A
+  row whose probe failed and then succeeds is checked again; a row the person
+  unchecked stays unchecked.
+- The engine refuses an option in `job.probe` and `job.add` alike, naming it
+  (`data.field`) and, for `job.add`, the row and header (`data.path`, whose
+  header index counts the headers sent, so rows left empty do not shift it).
+  The message, in the window's words, shows under that field of that row (for
+  a header, under its row); the row reads "Options refused" with "See
+  Advanced" below, stays checked, and its **Download** is disabled until the
+  field is edited. A refusal of options shared by the whole call (the dialog
+  sends none: each row carries its own) shows in the alert at the top.
+- A row that is already a download and set to **Skip** is not sent, so what
+  was typed in its Advanced section is not used; the row says "Its options
+  won't be applied while it is skipped." If a link became a job after the
+  dialog looked and `job.add` skips it (`requestOptionsNotApplied`, by index
+  in the call), the toast "Options not applied to {names}: already in
+  downloads." follows the add ("{a}, {b} and {n} more" beyond two names).
+  The standalone add window has no toast: it closes, and the same sentence
+  is the body of its "Added" notification, or its title when no job was added.
 
 All checked rows go in one `job.add`, each row's Advanced values as its
 entry's own options (ARCHITECTURE §9.2), so the rows are added together or
-not at all. A value a row sets replaces the shared one for that row alone,
-field by field; a value left unset keeps the shared one. Cookies and
-headers apply only to the site (scheme, host, and port) of the row that
-carries them: shared ones are refused when rows of more than one site
+not at all. Rows set to **Add again** or **Replace** cannot share that call,
+since the duplicate treatment belongs to the call: they go in a call of their
+own for each treatment. A value a row sets replaces the shared one for that row alone,
+field by field; a value left unset keeps the shared one. Cookies and headers
+apply only to the site (scheme, host, and port) of the row
+that carries them: shared ones are refused when rows of more than one site
 would take them. A refusal names the row and field (`data.path`, such as
 `inputs[1].options.headers[0].value`), and the dialog shows it under that
 row's field.
@@ -2005,7 +2317,8 @@ by the name `/Volumes` lists.
 | Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
-| Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
+| Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
+| Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
 | Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
@@ -2017,7 +2330,9 @@ by the name `/Volumes` lists.
 | The key for cookies and headers can't be read (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read." | **Retry** | Dialog stays open; input kept |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
-| Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads" | **Show** (opens the window with the jobs selected) | — |
+| Added, a skipped duplicate's options not applied (`requestOptionsNotApplied`) | Toast | Bottom-center of the main window | "Options not applied to {names}: already in downloads." | — | Dialog closes |
+| Duplicate set to Skip with options typed | Row status, info | Third line under the name | "Its options won't be applied while it is skipped." | — | — |
+| Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads", with "Options not applied to {names}: already in downloads." as its body when a skipped duplicate's options were not applied (its title when no job was added, with no button) | **Show** (opens the window with the jobs selected) | — |
 | Quick add | Toast | Bottom-center | "Added {name}" | **Undo** (removes the job) | — |
 
 Free space is checked when the dialog opens, when the folder changes, and

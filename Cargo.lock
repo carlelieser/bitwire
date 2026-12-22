@@ -613,8 +613,14 @@ dependencies = [
  "bw-runtime",
  "bw-testkit",
  "keyring-core",
+ "plist",
+ "serde_json",
+ "tempfile",
  "tokio",
+ "toml",
  "windows-native-keyring-store",
+ "windows-registry",
+ "windows-result",
  "zbus-secret-service-keyring-store",
 ]
 
@@ -643,6 +649,7 @@ dependencies = [
  "async-trait",
  "bw-testkit",
  "bytes",
+ "idna",
  "mime",
  "percent-encoding",
  "pollster",
@@ -730,6 +737,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "unicode-normalization",
  "url",
 ]
 

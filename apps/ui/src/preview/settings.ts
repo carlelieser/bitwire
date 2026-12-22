@@ -92,3 +92,24 @@ export function withSidecarDiscovery(): SettingsView {
   const settings = sampleSettings();
   return { ...settings, "checksum.sidecar_discovery": true, sources: { ...settings.sources, "checksum.sidecar_discovery": { layer: "stored" } } };
 }
+
+/** Where the preview's managed policy lives, as the engine names it on Linux. */
+const POLICY_FILE = "/etc/bitwire/policy.toml";
+
+/** What the policy sets in the sample settings: a number, a switch, a choice, a folder, a list, and the speed limits. */
+const POLICY_VALUES: Partial<SettingsValues> = {
+  "connections.per_job": 6,
+  "update.check": false,
+  "update.channel": "stable",
+  "storage.default_dir": "/Users/preview/Managed",
+  "tls.insecure_hosts": [],
+  "limits.download": "5MB",
+  "limits.presets": ["1MB", "5MB"],
+};
+
+/** The sample settings with `POLICY_VALUES` locked by the managed policy. */
+export function withPolicy(): SettingsView {
+  const settings = sampleSettings();
+  const locked = Object.keys(POLICY_VALUES).map((key) => [key, { layer: "policy", origin: POLICY_FILE }]);
+  return { ...settings, ...POLICY_VALUES, sources: { ...settings.sources, ...Object.fromEntries(locked) } };
+}

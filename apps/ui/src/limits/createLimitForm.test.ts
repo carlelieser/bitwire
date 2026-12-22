@@ -78,6 +78,16 @@ describe("createLimitForm", () => {
     expect([form.refusal(), done]).toEqual([{ kind: "field", text: refusal.message }, []]);
   });
 
+  it("words a limit the policy fixes from its layer, not the engine's text", async () => {
+    const locked = new EngineError({ code: 1104, message: "engine text", data: { kind: "invalid_input", locked: { key: "limits.download", layer: "policy" } } });
+    const { form } = formOf(async () => Promise.reject(locked));
+    form.setAmount("5");
+
+    await form.submit();
+
+    expect(form.refusal()).toEqual({ kind: "field", text: "Set by your organization's policy." });
+  });
+
   it("gives the form any other failure", async () => {
     const { form } = formOf(async () => Promise.reject(new LinkError({ kind: "notConnected" })));
     form.setAmount("5");

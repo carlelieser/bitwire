@@ -5,7 +5,8 @@ import { SegmentedControl } from "../components";
 import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/format";
 import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
-import { blocksAdding, displayName, type Entry, typeLabel } from "./model";
+import { entryOptions } from "../request/model";
+import { blocksAdding, displayName, hasBadChecksum, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
   { value: "skip", label: "Skip" },
@@ -38,7 +39,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
       <EntryStatus entry={props.entry} onRetry={() => props.form.probe(props.entry.input)} />
-      <Show when={props.form.entries().length > 1 && blocksAdding(props.entry)}>
+      <Show when={props.form.entries().length > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
       <Show when={props.entry.duplicate}>
@@ -48,6 +49,9 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
             <SegmentedControl label={`What to do with ${name()}`} value={duplicate().choice} options={CHOICES} onChange={(choice) => props.form.choose(props.entry.input, choice)} />
           </div>
         )}
+      </Show>
+      <Show when={props.entry.duplicate?.choice === "skip" && entryOptions(props.entry.request) !== undefined}>
+        <div class="add-entry-note">Its options won't be applied while it is skipped.</div>
       </Show>
     </div>
   );
@@ -63,6 +67,12 @@ function EntryStatus(props: { entry: Entry; onRetry: () => void }) {
         </Match>
         <Match when={props.entry.status.kind === "ready" && props.entry.status.probe.size === undefined}>
           <span class="secondary">Size unknown</span>
+        </Match>
+        <Match when={props.entry.status.kind === "refused"}>
+          <span class="failed">
+            Options refused
+            <span class="failed-reason">See Advanced</span>
+          </span>
         </Match>
         <Match when={props.entry.status.kind === "failed" ? props.entry.status : undefined}>
           {(failed) => (

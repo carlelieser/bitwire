@@ -5,6 +5,9 @@ import { MALFORMED_TEXT, readChecksum, trimEdge } from "../checksum/text";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
+import { failureWords } from "../request/credentials";
+import type { HeaderRow } from "../request/model";
+import { type FieldRefusal, type OptionField, placeOf, refusalAt } from "../request/refusal";
 
 export type Field = "name" | "folder" | "queue" | "checksum";
 
@@ -65,12 +68,15 @@ function changeOf(field: Field, typed: string | undefined, current: string | und
   return field === "checksum" ? checksumChange(typed, current) : changed(typed, current);
 }
 
+/** The request options a one-job edit changes, which go in its call. */
+export type RequestChange = Omit<JobUpdateParams, "id">;
+
 /** The call for each job the draft changes; jobs it leaves alone are skipped. */
-export function updates(jobs: readonly JobView[], draft: Draft): JobUpdateParams[] {
+export function updates(jobs: readonly JobView[], draft: Draft, request: RequestChange = {}): JobUpdateParams[] {
   const fields = fieldsFor(jobs.length);
   const calls = jobs.map((job) => {
     const values = fields.map((field) => [field, changeOf(field, draft[field], PICK[field](job))] as const);
-    const params: JobUpdateParams = { id: job.id };
+    const params: JobUpdateParams = { id: job.id, ...(jobs.length === 1 ? request : {}) };
     for (const [field, value] of values) {
       if (value !== undefined) {
         Object.assign(params, { [PARAM[field]]: value });
@@ -103,7 +109,7 @@ export function touched(draft: Draft): Field[] {
 }
 
 /** A refused check shows under the field it concerns when that is the one field that changed; anything else at the top of the sheet. */
-export type Refusal = { field: Field | "sheet"; text: string };
+export type Refusal = { field: Field | OptionField | "sheet"; text: string; header?: FieldRefusal["header"] };
 
 /** A refused check in the sheet's words: `clause` is how the alert's "{reason}" says it, and `field` the field it concerns when the data says which. */
 type Check = { field?: Field; clause: string };
@@ -123,6 +129,20 @@ function checkRefusal(error: unknown): Check | undefined {
 /** A clause as a field message: its own sentence, capitalized. */
 function asSentence(clause: string): string {
   return endSentence(clause.charAt(0).toUpperCase() + clause.slice(1));
+}
+
+/** What a refused save says: an option under its field in the window's words, a failure of the credential store or of options alone as such, else as `refusal` words a move. `rows` are the header rows that were sent. */
+export function saveRefusal(draft: Draft, error: unknown, rows: readonly HeaderRow[] = []): Refusal {
+  const place = placeOf(error);
+  const shown = place === undefined ? undefined : refusalAt(place, rows)[place.field];
+  if (place !== undefined && shown !== undefined) {
+    return { field: place.field, ...shown };
+  }
+  const words = failureWords(error);
+  if (words !== undefined || touched(draft).length === 0) {
+    return { field: "sheet", text: `Couldn't save the changes: ${endSentence(words ?? reasonOf(error))}` };
+  }
+  return refusal(draft, error);
 }
 
 export function refusal(draft: Draft, error: unknown): Refusal {

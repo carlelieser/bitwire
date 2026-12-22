@@ -267,7 +267,7 @@ export interface ErrorData {
    */
   error?: ErrorCause;
   /**
-   * `invalid_input`: the parameter that was refused.
+   * `invalid_input` and `invalid_params`: the parameter that was refused.
    */
   field?: ErrorField;
   /**
@@ -279,11 +279,19 @@ export interface ErrorData {
    */
   kind: ErrorKind;
   /**
+   * `invalid_input`: the setting a layer above the stored ones fixes.
+   */
+  locked?: SettingLocked;
+  /**
    * `invalid_input` with a request option's `field`: where in the params
    * the refused value is, such as `inputs[1].options.headers[0].value`;
    * never the value.
    */
   path?: string;
+  /**
+   * `invalid_params`: the limit a refused `job.list` query went past.
+   */
+  queryLimit?: QueryLimit;
   /**
    * `invalid_input`: the rule the refused speed limit broke.
    */
@@ -303,7 +311,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "query";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -323,6 +331,23 @@ export interface FreeSpaceResult {
    * The volume's label, else its mount point or drive.
    */
   volume: string;
+}
+
+/**
+ * Why a layer's entry is not in effect although the policy is.
+ */
+export type IgnoredReason = "no_such_setting" | "conflicts_with_policy";
+
+/**
+ * An entry of a layer that is left out of what is in effect.
+ */
+export interface IgnoredSetting {
+  key: string;
+  /**
+   * The layer that holds the entry.
+   */
+  layer: SettingLayer;
+  reason: IgnoredReason;
 }
 
 export type Include = "segments" | "connections" | "request" | "log";
@@ -402,7 +427,7 @@ export interface JobRemovedEvent {
 }
 
 /**
- * A job's state on the wire.
+ * A job's state without its details; `job.state` on the wire.
  */
 export type JobState = "queued" | "starting" | "resolving" | "active" | "waiting" | "verifying" | "post_processing" | "complete" | "failed" | "paused";
 
@@ -709,6 +734,22 @@ export interface OptionsChange {
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
 
 /**
+ * The managed policy in effect (ARCHITECTURE §12.4), absent when the
+ * machine has none.
+ */
+export interface PolicyView {
+  /**
+   * What the engine left out, so an administrator can see a key a
+   * policy names for another version.
+   */
+  ignoredKeys: IgnoredSetting[];
+  /**
+   * The file or registry key it was read from.
+   */
+  origin: string;
+}
+
+/**
  * How much a part reserves up front (`storage.preallocate`).
  */
 export type Preallocate = "auto" | "full" | "none";
@@ -750,6 +791,17 @@ export interface PublishedChecksum {
    */
   url: string;
 }
+
+/**
+ * The limit a refused query went past (`data.queryLimit`).
+ */
+export type QueryLimit = {
+  maxBytes: number;
+  name: "tooLong";
+} | {
+  max: number;
+  name: "tooManyWords";
+};
 
 /**
  * The `queue.changed` notification; `queue` is absent once it is removed.
@@ -940,7 +992,16 @@ export interface SegmentsView {
 /**
  * The layer a setting's value comes from (ARCHITECTURE §12.4), lowest first.
  */
-export type SettingLayer = "default" | "file" | "stored" | "environment" | "flag";
+export type SettingLayer = "default" | "file" | "stored" | "environment" | "flag" | "policy";
+
+/**
+ * The key a refused change named and the layer that fixes its value
+ * (`data.locked` of an `invalid_input` error).
+ */
+export interface SettingLocked {
+  key: string;
+  layer: SettingLayer;
+}
 
 /**
  * Where one setting's value comes from.
@@ -993,6 +1054,10 @@ export interface SettingsView {
    * The limits per second the tray and status bar offer, slowest first.
    */
   "limits.presets"?: string[];
+  /**
+   * The managed policy, when the machine has one.
+   */
+  policy?: PolicyView;
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -1073,6 +1138,14 @@ export interface JobGetParams {
  */
 export interface JobListParams {
   /**
+   * Only jobs added before this, in Unix seconds.
+   */
+  addedBefore?: number;
+  /**
+   * Only jobs added at or after this, in Unix seconds.
+   */
+  addedSince?: number;
+  /**
    * `nextCursor` from the previous page.
    */
   cursor?: string;
@@ -1081,9 +1154,33 @@ export interface JobListParams {
    */
   limit?: number;
   /**
-   * Only jobs whose name or URL has a word starting with every word of this.
+   * Only jobs of at most this many bytes in all; leaves out jobs of
+   * unknown size.
+   */
+  maxSize?: number;
+  /**
+   * Only jobs of at least this many bytes in all; leaves out jobs of
+   * unknown size.
+   */
+  minSize?: number;
+  /**
+   * Only jobs with a word starting with every word of this, ignoring
+   * case and accents (FEATURES F-3.4): words of the name, of the URL
+   * decoded with its host in Unicode, or of the file's path. A word is
+   * a run of letters, digits, and marks, and a run of a script written
+   * without spaces matches any stretch of it; everything else separates
+   * words and means nothing more, so a query without words lists no
+   * jobs.
    */
   query?: string;
+  /**
+   * Only jobs in this queue, by id.
+   */
+  queue?: string;
+  /**
+   * Only jobs in one of these states; at least one.
+   */
+  states?: JobState[];
 }
 
 /**

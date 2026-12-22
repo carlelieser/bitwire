@@ -6,10 +6,19 @@ import { integrityJobs } from "./integrityJobs";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
 import { manyJobs } from "./manyJobs";
+import { BUSY_TICK_MS, busySearchJobs, filterSearchJobs, searchJobs } from "./searchJobs";
+import { requestJobs, requestTabJobs } from "./requestJobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import type { UndoPlan } from "./fakeUndo";
-import { sampleSettings, withDownloadLimit, withInsecureHosts, withLimits, withSidecarDiscovery } from "./settings";
+import {
+  sampleSettings,
+  withDownloadLimit,
+  withInsecureHosts,
+  withLimits,
+  withPolicy,
+  withSidecarDiscovery,
+} from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
@@ -77,7 +86,13 @@ export const SCENARIOS = {
     jobs: integrityJobs,
     settings: withSidecarDiscovery,
   },
+  "request-options": { ...EVERYTHING, description: "Downloads with request options saved: all of them, headers only, a cookie only, none, one downloading, and four whose keychain fails (`keychain-read-locked`, `-read-lost`, `-save-locked`, `-save-lost` in the name). A link with `needs-cookie` answers 403 until a cookie is given, one with `keychain-locked` or `keychain-unreadable` is refused as an add with a locked or an unreadable-key keychain is.", jobs: requestJobs },
+  request: { ...EVERYTHING, description: "The Request tab, with these downloads: `options-all-saved` (every option saved), `options-headers-only`, `options-cookie-only`, `options-none`, `options-while-downloading`, `options-finished` (a referrer, no **Edit…**), `options-slow-read` (every read takes 4 s: the loading line), `options-keychain-read-locked` and `options-keychain-read-lost` (reading the options fails and stays failed), `options-keychain-read-recovers` (a locked keychain: four reads fail, the fifth, **Retry** after the automatic ones, answers), and `options-keychain-save-locked` and `options-keychain-save-lost` (their reads answer; saving in the editor fails).", jobs: requestTabJobs },
   log: { ...EVERYTHING, description: "Logs on the Log tab: every entry kind, 500 entries over three days, evicted earlier entries, an empty log, and one gaining an entry a second.", jobs: logJobs },
+  search: { ...EVERYTHING, description: "Search: 1,200 quarterly reports (a search for \"report\" reads two pages), 6,000 archives (a search for \"archive\" reads six pages, each taking 0.7 s, so the pages are seen arriving) and three running downloads, names with accents, `ß`, strokes, a host written in Unicode (`bücher`), and Chinese, Japanese, and Thai text; a search for \"slow\" answers after 4 s; a query of 17 words or 1,025 bytes is refused. `bitwirePreview.engine.queryReads` lists the reads.", jobs: searchJobs },
+  "search-busy": { ...EVERYTHING, description: "The search scenario with an engine that is never quiet: four downloads change between running and paused ten times a second, so job.state events keep coming. A search reads nothing for them (see `bitwirePreview.engine.queryReads`).", jobs: busySearchJobs, progressEveryMs: BUSY_TICK_MS },
+  "search-filter": { ...EVERYTHING, description: "The Filter popover over the busy search scenario: four downloads flip between running and paused ten times a second, so a state filter lists and drops them at each flip and the engine is never read for a filter (see `bitwirePreview.engine.queryReads`), and three running downloads have no known size, which a size filter leaves out. Queued reports are in the Work queue.", jobs: filterSearchJobs, progressEveryMs: BUSY_TICK_MS },
+  "search-reconnects": { ...EVERYTHING, description: "The search scenario, with the engine going away after 10 s and answering the first reconnect.", jobs: searchJobs, connection: { kind: "drops", afterMs: 10_000, recoversOn: 1 } },
   "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null },
   "log-reconnects": { ...EVERYTHING, description: "The log scenario, with the engine going away after 10 s and answering the first reconnect.", jobs: logJobs, connection: { kind: "drops", afterMs: 10_000, recoversOn: 1 } },
   "low-space": { ...EVERYTHING, description: "2 GB free: the add dialog warns for 4.7 GB (a link with `big`).", space: { kind: "free", freeBytes: 2 * GB } },
@@ -108,6 +123,11 @@ export const SCENARIOS = {
     description: "A variable lists the hosts that skip certificate checks, so the window cannot change them.",
     settings: withInsecureHosts(["10.0.0.2", "nas.local"], { layer: "environment", origin: "BITWIRE_TLS_INSECURE_HOSTS" }),
   },
+  "policy-locked": {
+    ...EVERYTHING,
+    description: "The managed policy locks the connections per download, update checks, the update channel, the download folder, the insecure hosts, and the speed limits; the window cannot change them.",
+    settings: withPolicy,
+  },
   "limits-stored": {
     ...EVERYTHING,
     description: "A download limit of 2.5 MB/s and the most presets the engine keeps, 8, so adding one is refused.",
@@ -134,11 +154,25 @@ export const SCENARIOS = {
     description: "The engine refuses an invalid config.toml.",
     connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
   },
+  "start-failed-policy": {
+    ...EVERYTHING,
+    description: "The organization's managed policy cannot be applied, so the engine does not start: the cause points to an administrator and only Restart engine is offered.",
+    connection: {
+      kind: "refused",
+      cause: "Your organization's policy for Bitwire can't be applied: /etc/bitwire/policy.toml: connections.per_job must be 1 to 32. Contact your administrator.",
+      reason: "invalidPolicy",
+    },
+  },
   "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },
   "limit-fixed": {
     ...EVERYTHING,
     description: "A variable fixes the download limit at 2 MB/s, so the engine refuses every change.",
     settings: withDownloadLimit("2MB", { layer: "environment", origin: "BITWIRE_LIMITS_DOWNLOAD" }),
+  },
+  "limit-policy": {
+    ...EVERYTHING,
+    description: "The managed policy fixes the download limit at 2 MB/s, so the engine refuses every change from the status bar, the tray's Custom… window, the palette, and Settings, and each says the organization's policy sets it.",
+    settings: withDownloadLimit("2MB", { layer: "policy", origin: "/etc/bitwire/policy.toml" }),
   },
   "clipboard-on": { ...EVERYTHING, description: "The clipboard monitor is on; copy with bitwirePreview.desktop.copy(text), leave the window with setAttended(false), see bitwirePreview.desktop.shown.", settings: watching },
   "clipboard-unreadable": { ...EVERYTHING, description: "The monitor is on and the shell can't ask the system about the clipboard.", settings: watching, desktop: { clipboardAccess: "unreadable", permission: "granted" } },

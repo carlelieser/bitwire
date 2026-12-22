@@ -2,7 +2,9 @@
 
 import type { AddEntry, AddResult, ChecksumView, ConflictPolicy, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, NotAdded, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
+import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
+import { isListed, queryWords } from "./fakeSearch";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
@@ -30,6 +32,7 @@ export class FakeJobs {
   private readonly jobs = new Map<string, JobView>();
   /** What each job's requests carry, as `job.get` shows it; never a value. */
   private readonly requests = new Map<string, RequestView>();
+  private readonly recovering = new RecoveringKeychain();
   private readonly bus: EventBus;
   private readonly defaultQueue: string;
   private nextId: number;
@@ -47,6 +50,13 @@ export class FakeJobs {
     }
   }
 
+  /** The request options jobs start with, as the scenario describes them. */
+  seedRequests(views: ReadonlyMap<string, RequestView>): void {
+    for (const [id, view] of views) {
+      this.requests.set(id, view);
+    }
+  }
+
   /** Whether a job was added through `job.add`, even if it is gone now. */
   hasAdded(): boolean {
     return this.nextId > this.firstNewId;
@@ -57,8 +67,8 @@ export class FakeJobs {
   }
 
   list(params: JobListParams): ListResult {
-    const query = params.query?.toLowerCase() ?? "";
-    const matching = this.all().filter((entry) => entry.name.toLowerCase().includes(query));
+    const wanted = queryWords(params);
+    const matching = this.all().filter((entry) => isListed(entry, params, wanted));
     const from = params.cursor === undefined ? 0 : matching.findIndex((entry) => entry.id === params.cursor) + 1;
     const page = matching.slice(from, from + (params.limit ?? PAGE));
     const last = page.at(-1);
@@ -69,6 +79,10 @@ export class FakeJobs {
     const entry = this.require(params.id);
     if (params.include === undefined) {
       return entry;
+    }
+    if (params.include.includes("request")) {
+      checkKeychain(entry, "read");
+      this.recovering.check(entry);
     }
     const request = params.include.includes("request") ? { request: this.requests.get(entry.id) ?? {} } : {};
     return { ...entry, ...detailOf(entry), ...request };
@@ -117,14 +131,7 @@ export class FakeJobs {
     const plans = planAdd(params.inputs, params.options);
     const notApplied: number[] = [];
     const notAdded: NotAdded[] = [];
-    if (entries.some((entry) => entry.input.includes("keychain-locked"))) {
-      const error = { kind: "storage", detail: "credentials_unavailable" } as const;
-      throw refused({ kind: "storage", error }, "the credential store could not be reached: User interaction is not allowed.");
-    }
-    if (entries.some((entry) => entry.input.includes("keychain-unreadable"))) {
-      const error = { kind: "storage", detail: "credentials_unreadable" } as const;
-      throw refused({ kind: "storage", error }, "the saved request context cannot be read: the credential store cannot hand back the key");
-    }
+    checkKeychainAdd(entries.map((entry) => entry.input));
     for (const [index, entry] of entries.entries()) {
       const existing = this.all().find((job) => job.input === entry.input);
       const plan = { conflict, ...plans[index] };
@@ -197,6 +204,10 @@ export class FakeJobs {
 
   update(id: string, changes: JobChanges): JobView {
     const { checksum, headers, cookies, userAgent, referrer, maxConnections, ...fields } = changes;
+    const isChangingOptions = [headers, cookies, userAgent, referrer].some((given) => given !== undefined);
+    if (isChangingOptions) {
+      checkKeychain(this.require(id), "save");
+    }
     const request = updatedView(this.requests.get(id), { headers, cookies, userAgent, referrer });
     this.keepRequest(id, request);
     const limit = maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined };
@@ -243,7 +254,7 @@ export class FakeJobs {
   /** With discovery on, a link with "published" in it has a checksum file beside it. */
   probe(params: JobProbeParams, isDiscovering: boolean): ProbeResult {
     checkProbe(params.options);
-    return probeOf(params.input, isDiscovering);
+    return probeOf(params.input, isDiscovering, params.options);
   }
 
   /** Puts the job to work now; the next tick runs it. */

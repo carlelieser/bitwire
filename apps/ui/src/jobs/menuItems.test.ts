@@ -5,7 +5,7 @@ import { menuGroups } from "./actions";
 import { menuModel } from "./menuItems";
 import type { Row } from "./table";
 
-const row = (id: string, queue: string): Row => ({ job: { id, queue, state: "active" } as JobView, speed: 0, connections: 0 });
+const row = (id: string, queue: string): Row => ({ job: { id, queue, state: "active" } as JobView, speed: 0, connections: 0, revision: 0 });
 const queues = [
   { id: "q1", name: "Default" },
   { id: "q2", name: "Night" },

@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { FakeEngine } from "./engine";
+import { SCENARIOS } from "./scenario";
+import type { EngineNotification } from "../engine/transport";
+import { ARCHIVES, BUSY_NAMES, BUSY_TICK_MS, PAGE_READ_MS, REPORTS, SLOW_SEARCH_MS } from "./searchJobs";
+import { jobWords, searchWords } from "./searchWords";
+
+const NOW = 1_800_000_000;
+
+async function names(params: Parameters<FakeEngine["jobList"]>[0]): Promise<string[]> {
+  const engine = new FakeEngine(SCENARIOS.all, NOW);
+  return (await engine.jobList(params)).jobs.map((entry) => entry.name);
+}
+
+describe("job.list in the fake engine", () => {
+  it("matches word prefixes of the name and URL in any case", async () => {
+    const found = await names({ query: "UBUNTU desk" });
+
+    expect(found).toContain("ubuntu-26.04-desktop-amd64.iso");
+    expect(found.every((name) => name.includes("ubuntu"))).toBe(true);
+  });
+
+  it("matches nothing for a query without words or a word inside another", async () => {
+    expect(await names({ query: " -- " })).toEqual([]);
+    expect(await names({ query: "buntu" })).toEqual([]);
+  });
+
+  it("keeps the jobs in one of the states given", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+    const listed = await engine.jobList({ states: ["failed", "complete"] });
+
+    expect(listed.jobs.length).toBeGreaterThan(0);
+    expect(listed.jobs.every((entry) => entry.state === "failed" || entry.state === "complete")).toBe(true);
+  });
+});
+
+describe("search words in the fake engine", () => {
+  it("fold case, accents, and compatibility forms as the engine does", () => {
+    expect(searchWords("re\u0301sume\u0301")).toEqual(searchWords("RÉSUMÉ"));
+    expect(searchWords("İstanbul ıstanbul")).toEqual(["istanbul"]);
+    expect(searchWords("ΟΔΗΓΟΣ")).toEqual(searchWords("οδηγός"));
+    expect(searchWords("Ⓐrchive ﬁle")).toEqual(["archive", "file"]);
+    expect(searchWords("नमस्ते")).toEqual(["नमस्ते"]);
+  });
+
+  it("cut scripts without spaces into two-letter grams", () => {
+    expect(searchWords("東京タワー")).toEqual(["タワ", "ワー", "ー", "京タ", "東京"].sort());
+  });
+
+  it("read a job's URL decoded", () => {
+    expect(jobWords("menu.pdf", "https://example.com/Caf%C3%A9/m")).toContain("cafe");
+  });
+});
+
+describe("job.list refusals in the fake engine", () => {
+  it("refuses a query past either limit with the limit", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+    const words = Array.from({ length: 17 }, (_, index) => `w${index}x`).join(" ");
+
+    await expect(engine.jobList({ query: words })).rejects.toMatchObject({ data: { field: "query", queryLimit: { name: "tooManyWords", max: 16 } } });
+    await expect(engine.jobList({ query: "a".repeat(1_025) })).rejects.toMatchObject({ data: { queryLimit: { name: "tooLong", maxBytes: 1_024 } } });
+  });
+
+  it("refuses states that name none, as the engine does", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+
+    await expect(engine.jobList({ states: [] })).rejects.toMatchObject({ data: { kind: "invalid_params" } });
+  });
+});
+
+describe("the search scenario", () => {
+  const engine = () => new FakeEngine(SCENARIOS.search, NOW);
+  const namesOf = async (query: string) => (await engine().jobList({ query, limit: 1_000 })).jobs.map((entry) => entry.name);
+
+  it("has more reports than a page holds, so a search reads two pages", async () => {
+    const first = await engine().jobList({ query: "report", limit: 1_000 });
+
+    expect(REPORTS).toBeGreaterThan(1_000);
+    expect(first.jobs).toHaveLength(1_000);
+    expect(first.nextCursor).toBeDefined();
+  });
+
+  it("finds names by their folded words, a host in Unicode, and runs of text without spaces", async () => {
+    expect(await namesOf("cafe menu")).toEqual(["Café Menü Résumé.pdf"]);
+    expect(await namesOf("STRASSE")).toEqual(["Straße Übersicht.pdf"]);
+    expect(await namesOf("lodz")).toEqual(["Łódź photos 2026.zip"]);
+    expect(await namesOf("bücher")).toEqual(["katalog.pdf"]);
+    expect(await namesOf("動画")).toEqual(["東京タワー動画.mp4", "東京動画.mp4"]);
+    expect(await namesOf("東京動画")).toEqual(["東京動画.mp4"]);
+  });
+});
+
+describe("a slow search in the fake engine", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("answers a query with the slow word late, and others at once", async () => {
+    const engine = new FakeEngine(SCENARIOS.search, NOW);
+    let isAnswered = false;
+    void engine.jobList({ query: "slow notes" }).then(() => (isAnswered = true));
+    await vi.advanceTimersByTimeAsync(SLOW_SEARCH_MS - 1);
+    expect(isAnswered).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(isAnswered).toBe(true);
+
+    let isQuick = false;
+    void engine.jobList({ query: "report" }).then(() => (isQuick = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isQuick).toBe(true);
+  });
+});
+
+describe("the search scenario's large history", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("has archives enough to fill six pages, each page of a search for them taking its time", async () => {
+    const engine = new FakeEngine(SCENARIOS.search, NOW);
+    expect(ARCHIVES).toBeGreaterThan(5_000);
+    let isRead = false;
+
+    void engine.jobList({ query: "archive", limit: 1_000 }).then((page) => (isRead = page.nextCursor !== undefined));
+    await vi.advanceTimersByTimeAsync(PAGE_READ_MS - 1);
+    expect(isRead).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(isRead).toBe(true);
+    expect(engine.queryReads).toEqual([{ query: "archive", limit: 1_000 }]);
+  });
+});
+
+describe("the busy search scenario", () => {
+  it("changes four downloads between running and paused on every tick, and says so to its listeners", () => {
+    const scenario = SCENARIOS["search-busy"];
+    const engine = new FakeEngine(scenario, NOW);
+    const heard: EngineNotification[] = [];
+    engine.bus.listen((notification) => heard.push(notification));
+
+    engine.tick(NOW);
+    engine.tick(NOW + 1);
+
+    const states = heard.filter((notification) => notification.method === "job.state").map((notification) => (notification.params as { job: { name: string; state: string } }).job);
+    expect(states.map((job) => job.state)).toEqual(["paused", "paused", "paused", "paused", "active", "active", "active", "active"]);
+    expect(new Set(states.map((job) => job.name))).toEqual(new Set(BUSY_NAMES));
+    expect(scenario.progressEveryMs).toBe(BUSY_TICK_MS);
+  });
+});

@@ -21,6 +21,8 @@ export interface Actions {
   showView: (view: View) => void;
   openSettings: (section?: SectionId) => Promise<void>;
   add: (text: string) => void;
+  /** Fills the job list's search field with `text` and puts the focus in it. */
+  searchDownloads: (text: string) => void;
   pauseAll: () => Promise<void>;
   resumeAll: () => Promise<void>;
   patchSettings: (changes: Partial<ClientSettings>) => void;
@@ -160,5 +162,6 @@ export function buildSources(context: PaletteContext): Sources {
     downloads: (query) => downloadItems(context, query),
     addLink: (url) => ({ id: "add-link", group: "Top", label: `Add ${url}`, run: () => context.actions.add(url) }),
     speedLimit: (rate) => typedLimit(context, rate),
+    searchDownloads: (query) => ({ id: "search-downloads", group: "Top", iconOf: "Downloads", isFallback: true, label: `Search downloads for '${query}'`, run: () => context.actions.searchDownloads(query) }),
   };
 }

@@ -1,15 +1,12 @@
 //! `job.*` and `engine.status`, answered from the engine.
 
-use std::collections::HashSet;
 use std::path::Path;
 
 use bw_app::{AppError, Data, Engine};
 use bw_core::api::engine::EngineStatus;
-use bw_core::api::job::{
-    DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult, PublishedChecksum,
-};
+use bw_core::api::job::{JobView, ProbeParams, ProbeResult, PublishedChecksum};
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
-use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
+use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::JobId;
 use bw_core::job::State;
@@ -19,6 +16,7 @@ use bw_core::scheduler::holds_slot;
 use serde_json::Value;
 
 use crate::commands::jobs_result;
+use crate::errors::{app_error, invalid_params};
 use crate::request::{app_error_within, request_context};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
@@ -38,42 +36,6 @@ pub async fn status(engine: &Engine, version: &str) -> Outcome {
         queued_jobs: count(|state| state == State::Queued),
         paused_jobs: count(|state| matches!(state, State::Paused { .. })),
         has_had_jobs: engine.has_had_jobs().await.map_err(app_error)?,
-    })
-}
-
-pub async fn list(engine: &Engine, params: Value) -> Outcome {
-    let params: ListParams = parse(params)?;
-    let limit = params.limit.unwrap_or(DEFAULT_PAGE);
-    if !(1..=MAX_PAGE).contains(&limit) {
-        return Err(invalid_params(format!("limit must be 1 to {MAX_PAGE}")));
-    }
-    let after = params.cursor.as_deref().map(job_id).transpose()?;
-    let matches = match params.query.as_deref() {
-        Some(query) => Some(
-            engine
-                .search(query)
-                .await
-                .map_err(app_error)?
-                .into_iter()
-                .collect::<HashSet<_>>(),
-        ),
-        None => None,
-    };
-    let mut jobs = engine.jobs().await.map_err(app_error)?;
-    jobs.sort_by_key(|job| job.id);
-    let mut page: Vec<JobView> = jobs
-        .iter()
-        .filter(|job| after.is_none_or(|cursor| job.id > cursor))
-        .filter(|job| matches.as_ref().is_none_or(|ids| ids.contains(&job.id)))
-        .take(limit as usize + 1)
-        .map(|job| job_view(engine, job))
-        .collect();
-    let has_more = page.len() > limit as usize;
-    page.truncate(limit as usize);
-    let next_cursor = has_more.then(|| page.last().map(|job| job.id.clone())).flatten();
-    reply(&ListResult {
-        jobs: page,
-        next_cursor,
     })
 }
 
@@ -184,49 +146,4 @@ pub fn locator(input: &str) -> Result<Locator, RpcError> {
     Locator::parse(input)
         .or_else(|error| Locator::from_path(Path::new(input.trim())).map_err(|_| error))
         .map_err(|error| RpcError::new(ErrorKind::InvalidInput, error.to_string()))
-}
-
-pub fn invalid_params(message: impl Into<String>) -> RpcError {
-    RpcError::new(ErrorKind::InvalidParams, message)
-}
-
-pub fn app_error(error: AppError) -> RpcError {
-    let kind = match &error {
-        AppError::UnknownJob(_) | AppError::UnknownQueue(_) | AppError::UnknownRemoval(_) => {
-            ErrorKind::NotFound
-        }
-        AppError::Duplicate(_) => ErrorKind::Duplicate,
-        AppError::NotAllowed { .. } => ErrorKind::InvalidState,
-        AppError::InvalidInput(_)
-        | AppError::RequestOption(_)
-        | AppError::Limit(_)
-        | AppError::NameTaken(_)
-        | AppError::Adapter(_) => ErrorKind::InvalidInput,
-        AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
-        AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
-        AppError::State(_) => ErrorKind::Internal,
-    };
-    let mut data = ErrorData::of(kind);
-    match &error {
-        AppError::Adapter(failure) | AppError::Credentials(failure) => {
-            data.error = Some(ErrorCause {
-                kind: failure.kind,
-                status: failure.status,
-                detail: failure.detail,
-            });
-        }
-        AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
-        AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
-        AppError::Storage(storage) => data.storage = Some(storage.kind),
-        AppError::RequestOption(refusal) => {
-            data.field = Some(refusal.field.into());
-            data.path = Some(refusal.path.clone());
-        }
-        AppError::Limit(refusal) => {
-            data.field = Some(refusal.field.into());
-            data.rule = Some(refusal.rule);
-        }
-        _ => {}
-    }
-    RpcError::with_data(data, error.to_string())
 }

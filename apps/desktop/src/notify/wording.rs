@@ -75,17 +75,31 @@ pub fn failed(job: &JobView) -> Content {
     }
 }
 
-/// "Added {name}", or "Added {n} downloads", with **Show**.
-pub fn added(jobs: &[AddedJob]) -> Content {
-    let title = match jobs {
-        [only] => format!("Added {}", only.name),
-        _ => format!("Added {} downloads", jobs.len()),
-    };
+/// "Added {name}", or "Added {n} downloads", with **Show**. `notice` is the
+/// window's own sentence about the add, such as options a skipped duplicate
+/// did not take: the body, or the title when no job was added.
+pub fn added(jobs: &[AddedJob], notice: Option<&str>) -> Content {
     let ids: Vec<String> = jobs.iter().map(|job| job.id.clone()).collect();
+    let (title, body) = match (jobs, notice) {
+        ([], Some(notice)) => (notice.to_owned(), String::new()),
+        ([only], _) => (
+            format!("Added {}", only.name),
+            notice.unwrap_or_default().to_owned(),
+        ),
+        _ => (
+            format!("Added {} downloads", jobs.len()),
+            notice.unwrap_or_default().to_owned(),
+        ),
+    };
+    let actions = if jobs.is_empty() && notice.is_some() {
+        vec![]
+    } else {
+        vec![button(SHOW, show(ids.clone()))]
+    };
     Content {
         title,
-        body: String::new(),
-        actions: vec![button(SHOW, show(ids.clone()))],
+        body,
+        actions,
         effect: show(ids),
     }
 }

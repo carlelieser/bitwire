@@ -82,4 +82,19 @@ describe("JobSync", () => {
 
     expect(table.size).toBe(2);
   });
+
+  it("tells its listener each event with what it did to the table, a resync included, and nothing for progress of a job it lacks", async () => {
+    const engine = new FakeEngine();
+    engine.pages = [{ jobs: [job("j1")] }, { jobs: [job("j1")] }];
+    const heard: [string, string | undefined][] = [];
+    const sync = new JobSync(new EngineApi(engine), new JobTable(), (change, notification) => heard.push([change, notification?.method]));
+    await sync.start(engine);
+    heard.length = 0;
+
+    engine.listener({ method: "job.updated", params: { seq: 1, job: { ...job("j1"), name: "renamed.iso" } } });
+    engine.listener({ method: "job.progress", params: { seq: 2, jobs: [{ id: "j9", completedBytes: 1, bytesPerSecond: 0, connections: 0 }] } });
+    engine.listener({ method: "events.resync", params: { seq: 3 } });
+
+    expect(heard).toEqual([["identity", "job.updated"], ["resync", "events.resync"]]);
+  });
 });

@@ -48,6 +48,23 @@ pub enum SettingLayer {
     Environment,
     /// A `--set` flag. It fixes the value: `settings.patch` refuses the key.
     Flag,
+    /// The machine's managed policy, above every other layer. It locks the
+    /// key: `settings.patch` and `settings.reset` refuse it.
+    Policy,
+}
+
+/// The key a refused change named and the layer that fixes its value
+/// (`data.locked` of an `invalid_input` error).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SettingLocked {
+    pub key: String,
+    pub layer: SettingLayer,
+}
+
+/// The variable that sets `key`: `BITWIRE_` and the key in capitals with `_`
+/// for `.`, such as `BITWIRE_CONNECTIONS_PER_JOB`.
+pub fn variable_of(key: &str) -> String {
+    format!("BITWIRE_{}", key.to_uppercase().replace('.', "_"))
 }
 
 /// Where one setting's value comes from.
@@ -58,6 +75,38 @@ pub struct SettingSource {
     /// absent for defaults and stored values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+}
+
+/// Why a layer's entry is not in effect although the policy is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IgnoredReason {
+    /// This version has no setting of that name, such as a key a newer one
+    /// has.
+    NoSuchSetting,
+    /// The value conflicts with one the policy fixes; the policy's wins.
+    ConflictsWithPolicy,
+}
+
+/// An entry of a layer that is left out of what is in effect.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct IgnoredSetting {
+    pub key: String,
+    /// The layer that holds the entry.
+    pub layer: SettingLayer,
+    pub reason: IgnoredReason,
+}
+
+/// The managed policy in effect (ARCHITECTURE §12.4), absent when the
+/// machine has none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyView {
+    /// The file or registry key it was read from.
+    pub origin: String,
+    /// What the engine left out, so an administrator can see a key a
+    /// policy names for another version.
+    pub ignored_keys: Vec<IgnoredSetting>,
 }
 
 /// Where each setting comes from, by its key.
@@ -122,6 +171,9 @@ pub struct SettingsView {
     pub limit_presets: Vec<String>,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,
+    /// The managed policy, when the machine has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<PolicyView>,
 }
 
 /// `settings.patch`: the keys to change. Every value is checked before

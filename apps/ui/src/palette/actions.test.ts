@@ -13,7 +13,7 @@ function setup(api: Partial<EngineApi>, shell: { openSettings?: (section?: strin
     shell: { openSettings: () => Promise.resolve(), checkForUpdate: () => Promise.resolve(), ...shell },
     client: { patch: (changes) => void patches.push(changes) },
     queue,
-    window: { jobAction: () => undefined, showJob: () => undefined, showView: () => undefined, add: () => undefined, restartEngine: () => undefined },
+    window: { jobAction: () => undefined, showJob: () => undefined, showView: () => undefined, add: () => undefined, searchDownloads: () => undefined, restartEngine: () => undefined },
   });
   return { actions, queue, patches };
 }
@@ -78,6 +78,15 @@ describe("paletteActions", () => {
     await actions.setSpeedLimit(5_000_000);
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: limits.download is set by BITWIRE_LIMITS_DOWNLOAD."]);
+  });
+
+  it("words a speed limit the policy fixes from its layer, not the engine's text", async () => {
+    const refusal = new EngineError({ code: 1104, message: "engine text", data: { kind: "invalid_input", locked: { key: "limits.download", layer: "policy" } } });
+    const { actions, queue } = setup({ engineSetLimits: () => Promise.reject(refusal) } as unknown as Partial<EngineApi>);
+
+    await actions.setSpeedLimit(5_000_000);
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: Set by your organization's policy."]);
   });
 
   it("words a refused speed limit from the rule it broke", async () => {

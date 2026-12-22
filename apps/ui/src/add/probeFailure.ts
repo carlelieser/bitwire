@@ -4,6 +4,7 @@
 
 import { engineData, reasonOf } from "../engine/errors";
 import type { FailureDetail } from "../engine/rpc.gen";
+import { failureWords } from "../request/credentials";
 
 /** Reason phrases (RFC 9110 §15, RFC 6585, RFC 7725) of the statuses that fail a download. */
 const STATUS_PHRASES: Readonly<Record<number, string>> = {
@@ -49,7 +50,7 @@ const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
 /** The second line of a failed row. */
 export function probeFailure(error: unknown): string {
   const cause = engineData(error)?.error;
-  const worded = cause?.detail === undefined ? undefined : DETAILS[cause.detail];
+  const worded = (cause?.detail === undefined ? undefined : DETAILS[cause.detail]) ?? failureWords(error);
   if (worded !== undefined) {
     return worded;
   }

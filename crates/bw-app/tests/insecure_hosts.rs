@@ -141,7 +141,13 @@ async fn a_variable_sets_a_comma_separated_list_that_the_window_cannot_change() 
             origin: Some(VARIABLE.to_owned()),
         }
     );
-    assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{refused:?}");
+    let Err(AppError::Locked { key, layer, origin }) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(
+        (key.as_str(), layer, origin.as_str()),
+        (KEY, SettingLayer::Environment, VARIABLE)
+    );
 }
 
 #[tokio::test(start_paused = true)]

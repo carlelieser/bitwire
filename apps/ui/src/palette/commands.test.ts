@@ -8,7 +8,7 @@ import { countJobs } from "../sidebar/counts";
 import { type Actions, buildSources, DOWNLOAD_MATCHES, type PaletteContext } from "./commands";
 
 const job = (id: string, state: JobView["state"], name = `${id}.bin`): JobView => ({ id, state, name, queue: "q1" }) as JobView;
-const row = (view: JobView): Row => ({ job: view, speed: 0, connections: 0 });
+const row = (view: JobView): Row => ({ job: view, speed: 0, connections: 0, revision: 0 });
 
 function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
   const calls: unknown[][] = [];
@@ -20,6 +20,7 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
     showView: record("showView"),
     openSettings: recordAsync("openSettings"),
     add: record("add"),
+    searchDownloads: record("searchDownloads"),
     pauseAll: recordAsync("pauseAll"),
     resumeAll: recordAsync("resumeAll"),
     patchSettings: record("patchSettings"),
@@ -163,6 +164,18 @@ describe("add link", () => {
     buildSources(built).addLink("https://example.com/a.zip").run();
 
     expect(calls).toEqual([["add", "https://example.com/a.zip"]]);
+  });
+});
+
+describe("search downloads", () => {
+  it("fills the search field with the text typed", () => {
+    const { built, calls } = context([]);
+
+    const row = buildSources(built).searchDownloads("ubuntu iso");
+
+    expect(row.label).toBe("Search downloads for 'ubuntu iso'");
+    row.run();
+    expect(calls).toEqual([["searchDownloads", "ubuntu iso"]]);
   });
 });
 

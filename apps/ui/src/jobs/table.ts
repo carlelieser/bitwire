@@ -4,73 +4,36 @@
 import type { JobProgress, JobStateEvent, JobView } from "../engine/rpc.gen";
 import type { EngineNotification } from "../engine/transport";
 import { ALL, isInView, type View } from "../sidebar/views";
-import { checksumStatusRank, listChecksumStatus } from "./checksumStatus";
-import { percent, secondsLeft, viewState } from "./format";
+import { viewState } from "./format";
+import { byAdded, byPosition, comparer, LIVE_KEYS, type Row, type Sort } from "./tableOrder";
 
-export interface Row {
-  job: JobView;
-  /** Bytes per second from the latest progress event; 0 when idle. */
-  speed: number;
-  /** Open connections from the latest progress event; 0 when idle. */
-  connections: number;
-  /** Bytes hashed so far, from the latest progress event while the job verifies. */
-  verifiedBytes?: number;
-}
+export type { Direction, Row, Sort, SortKey } from "./tableOrder";
 
-export type SortKey = "name" | "size" | "progress" | "speed" | "eta" | "state" | "added" | "connections" | "checksum";
-export type Direction = "ascending" | "descending";
+/**
+ * What an event did to the table. `identity` is a job whose name or input
+ * is not what the table had, which can change who a search matches; it may
+ * have moved the list as well.
+ */
+export type Change = "none" | "rows" | "membership" | "identity" | "resync";
 
-export interface Sort {
-  key: SortKey;
-  direction: Direction;
-}
+/** Whether a job passes the filters. */
+export type JobFilter = (job: JobView) => boolean;
 
-/** Live values order rows once, when the sort is chosen; later changes move nothing. */
-const LIVE_KEYS: ReadonlySet<SortKey> = new Set(["progress", "speed", "eta", "connections"]);
+/** The filter now in force, or `null`; asked again at each event, so what it reads from the clock or the zone is current. */
+export type JobFilterSource = () => JobFilter | null;
 
-/** What an event did to the table. */
-export type Change = "none" | "rows" | "membership" | "resync";
-
-type Compare = (left: Row, right: Row) => number;
-
-const byAdded: Compare = (left, right) =>
-  left.job.createdAt - right.job.createdAt || (left.job.id < right.job.id ? -1 : left.job.id > right.job.id ? 1 : 0);
-
-/** A queue's own order: queue position, lowest first. */
-const byPosition: Compare = (left, right) =>
-  (left.job.position ?? Number.POSITIVE_INFINITY) - (right.job.position ?? Number.POSITIVE_INFINITY) || byAdded(left, right);
-
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-
-/** Missing values sort last whichever the direction. */
-const KEYS: Record<SortKey, (row: Row) => number | string | undefined> = {
-  name: (row) => row.job.name,
-  size: (row) => row.job.totalBytes,
-  progress: (row) => percent(row.job),
-  speed: (row) => row.speed,
-  eta: (row) => secondsLeft(row.job, row.speed),
-  state: (row) => viewState(row.job.state),
-  added: (row) => row.job.createdAt,
-  connections: (row) => row.connections,
-  checksum: (row) => checksumStatusRank(listChecksumStatus(row.job.checksums)),
-};
-
-function comparer(sort: Sort): Compare {
-  const key = KEYS[sort.key];
-  const sign = sort.direction === "ascending" ? 1 : -1;
-  return (left, right) => {
-    const [a, b] = [key(left), key(right)];
-    if (a === undefined || b === undefined) {
-      return a === b ? byAdded(right, left) : a === undefined ? 1 : -1;
-    }
-    const order = typeof a === "string" ? collator.compare(a, String(b)) : a - (b as number);
-    return sign * order || byAdded(right, left);
-  };
+function isIdentityChanged(before: JobView, after: JobView): boolean {
+  return before.name !== after.name || before.input !== after.input;
 }
 
 /** The row field for the bytes hashed, absent when unknown. */
 function verified(bytes: number | undefined): Pick<Row, "verifiedBytes"> {
   return bytes === undefined ? {} : { verifiedBytes: bytes };
+}
+
+/** A row's revision after an event for its job; a job the table did not have starts at 0. */
+function nextRevision(existing: Row | undefined): number {
+  return existing === undefined ? 0 : existing.revision + 1;
 }
 
 export class JobTable {
@@ -81,17 +44,29 @@ export class JobTable {
   private shown: string[] = [];
   private currentView: View = ALL;
   private kept: ReadonlySet<string> = new Set();
+  /** The ids a search found; `null` when none runs. */
+  private matches: ReadonlySet<string> | null = null;
   private currentSort: Sort | null = null;
+  private memberCount = 0;
+  private filterSource: JobFilterSource | null = null;
+  /** The Filter popover's conditions as last asked; `null` when none are in force. */
+  private filter: JobFilter | null = null;
 
   /** Replaces every job, as after `job.list`. */
   load(jobs: readonly JobView[]): void {
-    this.rows = new Map(jobs.map((job) => [job.id, { job, speed: 0, connections: 0 }]));
+    const before = this.rows;
+    this.rows = new Map(jobs.map((job) => [job.id, { job, speed: 0, connections: 0, revision: nextRevision(before.get(job.id)) }]));
     this.reorder();
   }
 
   /** The rows the list shows. */
   get size(): number {
     return this.shown.length;
+  }
+
+  /** The rows of the view, and of the search's results, that the list shows; selected jobs kept on screen after they left are not among them. */
+  get members(): number {
+    return this.memberCount;
   }
 
   /** Every job the table knows, whatever the view. */
@@ -101,10 +76,21 @@ export class JobTable {
     }
   }
 
-  /** Whether the job belongs to the view, as against a selected job kept on screen after it left. */
+  /** Whether the job belongs to the view and to the search's results, as against a selected job kept on screen after it left. */
   isMember(id: string): boolean {
     const row = this.rows.get(id);
-    return row !== undefined && isInView(this.currentView, row.job);
+    return row !== undefined && this.isListed(row.job) && (this.matches === null || this.matches.has(id));
+  }
+
+  /** Whether the job is in the view and passes the filters, whatever the search found. */
+  private isListed(job: JobView): boolean {
+    return isInView(this.currentView, job) && (this.filter === null || this.filter(job));
+  }
+
+  /** Shows only these jobs of the view; `null` ends the search. Returns whether the list changed. */
+  setMatches(ids: ReadonlySet<string> | null): boolean {
+    this.matches = ids;
+    return this.refilter();
   }
 
   get sort(): Sort | null {
@@ -145,7 +131,25 @@ export class JobTable {
     this.reorder();
   }
 
+  /** Shows only the jobs that pass; `null` ends the filtering. Returns whether the list changed. */
+  setFilter(source: JobFilterSource | null): boolean {
+    this.filterSource = source;
+    this.askFilter();
+    return this.refilter();
+  }
+
+  /** Asks the source again; returns whether it named another filter. */
+  private askFilter(): boolean {
+    const next = this.filterSource?.() ?? null;
+    const isChanged = next !== this.filter;
+    this.filter = next;
+    return isChanged;
+  }
+
   apply(notification: EngineNotification): Change {
+    if (this.askFilter()) {
+      this.refilter();
+    }
     const params = notification.params as Record<string, unknown>;
     switch (notification.method) {
       case "job.added":
@@ -168,7 +172,7 @@ export class JobTable {
     const existing = this.rows.get(job.id);
     // Bytes hashed belong to one verification: one that ended leaves none for the next.
     const isStillVerifying = job.state === "verifying" && existing?.job.state === "verifying";
-    this.rows.set(job.id, { job, speed: existing?.speed ?? 0, connections: existing?.connections ?? 0, ...verified(isStillVerifying ? existing.verifiedBytes : undefined) });
+    this.rows.set(job.id, { job, speed: existing?.speed ?? 0, connections: existing?.connections ?? 0, revision: nextRevision(existing), ...verified(isStillVerifying ? existing.verifiedBytes : undefined) });
     if (existing !== undefined) {
       return this.settle(existing.job, job);
     }
@@ -178,19 +182,29 @@ export class JobTable {
 
   /** A changed job moves the list only when it joined or left the view, or a queue's order changed. */
   private settle(before: JobView, after: JobView): Change {
+    const change = this.arrange(before, after);
+    return isIdentityChanged(before, after) ? "identity" : change;
+  }
+
+  private arrange(before: JobView, after: JobView): Change {
     const isOrderChange = this.currentView.kind === "queue" && this.currentSort === null && before.position !== after.position;
     if (isOrderChange) {
       this.reorder();
       return "membership";
     }
-    const isMovedAcross = isInView(this.currentView, before) !== isInView(this.currentView, after);
+    const isMovedAcross = this.isListed(before) !== this.isListed(after);
     return isMovedAcross && this.refilter() ? "membership" : "rows";
   }
 
   private changeState(event: JobStateEvent): Change {
     const existing = this.rows.get(event.id);
     const isDownloading = viewState(event.job.state) === "downloading";
-    this.rows.set(event.id, { job: event.job, speed: isDownloading ? (existing?.speed ?? 0) : 0, connections: isDownloading ? (existing?.connections ?? 0) : 0 });
+    this.rows.set(event.id, {
+      job: event.job,
+      speed: isDownloading ? (existing?.speed ?? 0) : 0,
+      connections: isDownloading ? (existing?.connections ?? 0) : 0,
+      revision: nextRevision(existing),
+    });
     if (existing === undefined) {
       this.insert(event.id);
       return "membership";
@@ -209,16 +223,18 @@ export class JobTable {
 
   private progress(updates: readonly JobProgress[]): Change {
     let change: Change = "none";
+    let isMoved = false;
     for (const update of updates) {
       const row = this.rows.get(update.id);
       if (row === undefined) {
         continue;
       }
       const job = { ...row.job, completedBytes: update.completedBytes, totalBytes: update.totalBytes ?? row.job.totalBytes };
-      this.rows.set(update.id, { job, speed: update.bytesPerSecond, connections: update.connections, ...verified(update.verifiedBytes) });
+      this.rows.set(update.id, { job, speed: update.bytesPerSecond, connections: update.connections, revision: row.revision, ...verified(update.verifiedBytes) });
       change = "rows";
+      isMoved ||= this.isListed(row.job) !== this.isListed(job);
     }
-    return change;
+    return isMoved && this.refilter() ? "membership" : change;
   }
 
   /** A new job joins in place, except under a live sort, where it goes first. */
@@ -240,7 +256,9 @@ export class JobTable {
 
   /** Returns whether the shown ids changed. */
   private refilter(): boolean {
-    const next = this.order.filter((id) => this.kept.has(id) || this.isMember(id));
+    const members = this.order.filter((id) => this.isMember(id));
+    this.memberCount = members.length;
+    const next = this.kept.size === 0 ? members : this.order.filter((id) => this.kept.has(id) || this.isMember(id));
     const isSame = next.length === this.shown.length && next.every((id, index) => id === this.shown[index]);
     this.shown = isSame ? this.shown : next;
     return !isSame;
