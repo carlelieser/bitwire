@@ -12,7 +12,7 @@ use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobRecord, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::actor::Stop;
@@ -89,7 +89,12 @@ pub(crate) struct Core {
     pub(crate) adding: tokio::sync::Mutex<()>,
     /// Sent as each job's run starts and once it has ended.
     pub(crate) activity: watch::Sender<()>,
+    /// Lines for the engine's log, sent as they happen.
+    pub(crate) warnings: broadcast::Sender<String>,
 }
+
+/// Warnings kept for a log writer that falls behind.
+const WARNINGS_KEPT: usize = 16;
 
 /// The running engine. Cloning shares it.
 #[derive(Clone)]
@@ -142,10 +147,17 @@ impl Engine {
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
+            warnings: broadcast::Sender::new(WARNINGS_KEPT),
         });
         run_beside(&core, kicks);
         core.kick();
         Ok(Self { core, default_queue })
+    }
+
+    /// The warnings the engine has from now on, one line each, for the
+    /// process that runs it to write to its log.
+    pub fn warnings(&self) -> broadcast::Receiver<String> {
+        self.core.warnings.subscribe()
     }
 
     /// Whether a verifier computes `algorithm`, so checksums in it are enforced.

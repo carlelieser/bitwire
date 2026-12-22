@@ -1,9 +1,9 @@
 //! A state store over [`MemoryState`] that can hold one read of a job, or
 //! of the queues, after it read the records, so a test can land a change
-//! between a read and what the reader does with it, and can refuse the
-//! batches a test picks.
+//! between a read and what the reader does with it, can refuse the
+//! batches a test picks, and can fail reads of the queues.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -28,6 +28,8 @@ pub struct GatedState {
     held: watch::Sender<usize>,
     is_released: watch::Sender<bool>,
     refused: Mutex<Option<Refusal>>,
+    /// Reads of the queues still to fail.
+    failing_queues_reads: AtomicUsize,
 }
 
 impl GatedState {
@@ -39,6 +41,7 @@ impl GatedState {
             held: watch::Sender::new(0),
             is_released: watch::Sender::new(false),
             refused: Mutex::new(None),
+            failing_queues_reads: AtomicUsize::new(0),
         }
     }
 
@@ -76,6 +79,19 @@ impl GatedState {
             .replace(Box::new(is_refused));
     }
 
+    /// The next `count` reads of the queues fail, as a failing disk.
+    pub fn fail_next_queues_reads(&self, count: usize) {
+        self.failing_queues_reads.store(count, Ordering::SeqCst);
+    }
+
+    fn is_failing_queues_read(&self) -> bool {
+        let take_one = |left: usize| left.checked_sub(1);
+        let failing = &self.failing_queues_reads;
+        failing
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, take_one)
+            .is_ok()
+    }
+
     async fn wait_if_held(&self, is_holding: &AtomicBool) {
         if !is_holding.swap(false, Ordering::SeqCst) {
             return;
@@ -107,6 +123,9 @@ impl StatePort for GatedState {
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
+        if self.is_failing_queues_read() {
+            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+        }
         let read = self.inner.queues().await;
         self.wait_if_held(&self.is_holding_queues).await;
         read

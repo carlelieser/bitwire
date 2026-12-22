@@ -8,14 +8,43 @@ use tokio::sync::watch;
 
 use crate::{AppError, Engine};
 
+/// How long after a failed read of its state the engine looks again; each
+/// failure in a row doubles it, up to [`LAST_RETRY`].
+const FIRST_RETRY: Duration = Duration::from_secs(1);
+const LAST_RETRY: Duration = Duration::from_secs(60);
+
 /// What the engine has to do while no client is connected.
 enum Look {
-    /// It has work, or cannot tell: its state could not be read.
+    /// It has work.
     Busy,
+    /// Its state could not be read, so it cannot tell.
+    Unread(AppError),
     /// It has none, and exits once it has had none for this long.
     Idle(Duration),
     /// It has none, and `engine.idle_exit` is `never`.
     Never,
+}
+
+/// Failed reads of the engine's state in a row.
+#[derive(Default)]
+struct Streak {
+    failures: u32,
+}
+
+impl Streak {
+    /// Counts `error`, and returns the warning to log for the first in a row.
+    fn fail(&mut self, error: &AppError) -> Option<String> {
+        self.failures = self.failures.saturating_add(1);
+        let warning = format!("can't read the engine's state to tell whether it is idle: {error}");
+        (self.failures == 1).then_some(warning)
+    }
+
+    fn retry_after(&self) -> Duration {
+        let doublings = self.failures.saturating_sub(1);
+        FIRST_RETRY
+            .saturating_mul(2_u32.saturating_pow(doublings))
+            .min(LAST_RETRY)
+    }
 }
 
 impl Engine {
@@ -37,16 +66,26 @@ impl Engine {
     /// job's run started or ended, while it waits starts the wait over.
     /// The count is the last thing it reads before it completes, so a
     /// caller that counts each client before it next polls this never sees
-    /// it complete with a client counted.
+    /// it complete with a client counted. A failed read of the state is
+    /// tried again after a growing delay, and logged once per streak.
     pub async fn until_idle(&self, clients: watch::Receiver<usize>) {
         let mut changes = Changes {
             clients,
             activity: self.core.activity.subscribe(),
         };
+        let mut streak = Streak::default();
         loop {
             changes.until_no_client().await;
-            let grace = match self.look().await {
+            let look = self.look().await;
+            if !matches!(look, Look::Unread(_)) {
+                streak = Streak::default();
+            }
+            let grace = match look {
                 Look::Idle(grace) => grace,
+                Look::Unread(error) => {
+                    self.after_failed_read(&mut streak, &error, &mut changes).await;
+                    continue;
+                }
                 Look::Busy | Look::Never => {
                     changes.next().await;
                     continue;
@@ -62,13 +101,24 @@ impl Engine {
     }
 
     async fn look(&self) -> Look {
-        if !matches!(self.has_work().await, Ok(false)) {
-            return Look::Busy;
+        match self.has_work().await {
+            Err(error) => Look::Unread(error),
+            Ok(true) => Look::Busy,
+            Ok(false) => match self.core.shared.settings.get().idle_exit {
+                Some(grace) => Look::Idle(grace),
+                None => Look::Never,
+            },
         }
-        match self.core.shared.settings.get().idle_exit {
-            Some(grace) => Look::Idle(grace),
-            None => Look::Never,
+    }
+
+    /// Counts `error` in `streak`, logs the first of a streak, and waits
+    /// out the streak's delay unless a change comes first.
+    async fn after_failed_read(&self, streak: &mut Streak, error: &AppError, changes: &mut Changes) {
+        if let Some(warning) = streak.fail(error) {
+            // No log writer listening is no reason to stop looking.
+            let _ = self.core.warnings.send(warning);
         }
+        self.until_changed_within(streak.retry_after(), changes).await;
     }
 
     /// Waits `delay` on the engine's clock; whether a client came or went,

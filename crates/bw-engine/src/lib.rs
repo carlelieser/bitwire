@@ -20,7 +20,7 @@ use bw_core::paths::{self, Endpoint};
 use bw_core::ports::{PolicyPort, StateError, StateErrorKind};
 use bw_rpc::{Listener, ServerConfig};
 use bw_store_sqlite::SqliteStore;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
 /// Where an engine keeps its files and listens.
@@ -182,6 +182,12 @@ impl Engine {
     pub fn policy_notices(&self) -> Vec<String> {
         let policy = self.app.settings().policy;
         policy.as_ref().map(notices::policy_notices).unwrap_or_default()
+    }
+
+    /// The engine's warnings from now on, one line each, for the process
+    /// that runs it to log.
+    pub fn warnings(&self) -> broadcast::Receiver<String> {
+        self.app.warnings()
     }
 
     pub fn endpoint(&self) -> &Endpoint {
