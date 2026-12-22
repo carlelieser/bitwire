@@ -14,8 +14,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bw_adapter_os::OsPolicy;
-pub use bw_adapter_os::{NoPolicy, TomlPolicy};
+pub use bw_adapter_os::{NoPolicy, OsPolicy, TomlPolicy};
 use bw_core::exit;
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::{PolicyPort, StateError, StateErrorKind};

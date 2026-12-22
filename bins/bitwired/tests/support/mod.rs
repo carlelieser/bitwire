@@ -6,7 +6,8 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
 use bw_core::api::ClientInfo;
-use bw_engine::EngineConfig;
+use bw_core::ports::PolicyPort;
+use bw_engine::{EngineConfig, OsPolicy};
 use bw_rpc_client::{Client, read_token};
 
 /// The line `bitwired` prints once it listens.
@@ -71,8 +72,24 @@ pub fn spawn(config: &EngineConfig) -> Daemon {
     Daemon::start(&mut command(config))
 }
 
+/// Stops a test that starts the real `bitwired` on a machine with a managed
+/// policy: the binary reads the machine's, and these tests assume there is
+/// none.
+pub fn require_unmanaged(policy: &dyn PolicyPort) {
+    let found = match policy.read() {
+        Ok(None) => return,
+        Ok(Some(found)) => found.origin,
+        Err(error) => error.origin,
+    };
+    panic!(
+        "this machine has a managed policy at {found}; tests that start the real bitwired \
+         read it and would not see their own settings. Run them on a machine without one."
+    );
+}
+
 /// `bitwired` for `config`, to add flags and variables to.
 pub fn command(config: &EngineConfig) -> Command {
+    require_unmanaged(&OsPolicy::system());
     let mut command = Command::new(env!("CARGO_BIN_EXE_bitwired"));
     command
         .arg("--data-dir")
