@@ -10,7 +10,7 @@ import { job } from "../sidebar/fixtures";
 import { ALL } from "../sidebar/views";
 import { drained, GatedList } from "../testing/gatedList";
 import { ManualScheduler } from "../testing/manualScheduler";
-import { EVENT_MAX_WAIT_MS, ListEvents } from "./listEvents";
+import { EVENT_MAX_WAIT_MS, EVENT_PAUSE_MS, ListEvents } from "./listEvents";
 import { listQuery } from "./listQuery";
 import { ListWindow } from "./listWindow";
 
@@ -57,5 +57,26 @@ describe("the list while the engine is away", () => {
     expect(after.some((call) => call.ids?.includes("j4990"))).toBe(true);
     expect(window.row(window.ids()[3_000] ?? "")).toBeDefined();
     expect(window.row("j4990")?.job.name).toBe("renamed.iso");
+  });
+
+  it("gives up a check under way when the engine goes away, reading nothing more for it", async () => {
+    const list = new GatedList(jobs(5_000));
+    const { window, scheduler, away, drain } = await watched(list);
+    list.isShut = true;
+    await list.engine.jobUpdate({ id: "j10", name: "renamed.iso" });
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+    expect(list.held).toBe(1);
+    const before = list.calls.length;
+
+    away();
+    list.isShut = false;
+    list.answer();
+    await drain();
+    scheduler.advance(RETRY_LAST_MS);
+    await drain();
+
+    expect(list.calls.slice(before)).toEqual([]);
+    expect(window.lastFailure).toBeNull();
   });
 });

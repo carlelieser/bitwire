@@ -12,6 +12,7 @@ import type { Scheduler } from "../engine/scheduler";
 import type { EngineNotification } from "../engine/transport";
 import { type Anchor, anchorOf, applyCheck, checkTouched } from "./listCheck";
 import type { ListParams } from "./listQuery";
+import { EngineAway, whileHere } from "./listRead";
 import type { ListWindow } from "./listWindow";
 import { progressRow, putRow, stateRow } from "./rowUpdates";
 
@@ -202,7 +203,7 @@ export class ListEvents {
     const running: Running = { epoch: window.epoch, removed: new Set(), pages: window.rows.pageCount };
     this.running = running;
     try {
-      const found = await checkTouched(this.deps.api, window, params, touched);
+      const found = await checkTouched(whileHere(this.deps.api, () => window.isAway), window, params, touched);
       this.settle(running, touched, found);
     } catch (error: unknown) {
       this.failed(running, touched, error);
@@ -227,7 +228,7 @@ export class ListEvents {
 
   private failed(running: Running, touched: readonly string[], error: unknown): void {
     this.requeue(running, touched);
-    if (running.epoch !== this.deps.window.epoch) {
+    if (running.epoch !== this.deps.window.epoch || error instanceof EngineAway) {
       return;
     }
     this.deps.window.noteCheck(error);

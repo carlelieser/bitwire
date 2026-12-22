@@ -10,6 +10,21 @@ import { queryLimitOf } from "./searchQuery";
 /** The most ids one call pages or names (`job.list` `limit` and `ids`). */
 export const PAGE = 1000;
 
+/** What the list reads through: `job.list` alone. */
+export type ListApi = Pick<EngineApi, "jobList">;
+
+/** The engine went away while a run of reads was under way; nothing more was asked of it. */
+export class EngineAway extends Error {
+  constructor() {
+    super("The engine went away.");
+  }
+}
+
+/** The api, refusing each read once `isAway` says the engine is gone, so a run of reads under way stops at the next one. */
+export function whileHere(api: ListApi, isAway: () => boolean): ListApi {
+  return { jobList: (params) => (isAway() ? Promise.reject(new EngineAway()) : api.jobList(params)) };
+}
+
 export interface IdsPage {
   ids: string[];
   /** Where the next page starts; absent on the last. */
@@ -32,24 +47,24 @@ export interface FirstPage extends IdsPage {
 }
 
 /** The start of the order with its rows, and how many jobs match. */
-export async function readFirst(api: EngineApi, params: ListParams): Promise<FirstPage> {
+export async function readFirst(api: ListApi, params: ListParams): Promise<FirstPage> {
   const page = await api.jobList({ ...params, limit: FIRST_ROWS });
   return { ids: page.jobs.map((job) => job.id), jobs: page.jobs, next: page.nextCursor, total: page.total };
 }
 
-export async function readIds(api: EngineApi, params: ListParams, cursor: string | undefined): Promise<IdsPage> {
+export async function readIds(api: ListApi, params: ListParams, cursor: string | undefined): Promise<IdsPage> {
   const page = await api.jobList({ ...params, fields: "ids", limit: PAGE, ...(cursor === undefined ? {} : { cursor }) });
   return { ids: page.ids ?? [], next: page.nextCursor, total: page.total };
 }
 
 /** How many jobs the params match now. */
-export async function readTotal(api: EngineApi, params: ListParams): Promise<number> {
+export async function readTotal(api: ListApi, params: ListParams): Promise<number> {
   const page = await api.jobList({ ...params, fields: "ids", limit: 1 });
   return page.total ?? 0;
 }
 
 /** The named jobs that the params still match, in the list's order; a job that left is not among them. */
-export async function readRows(api: EngineApi, params: ListParams, ids: readonly string[]): Promise<JobView[]> {
+export async function readRows(api: ListApi, params: ListParams, ids: readonly string[]): Promise<JobView[]> {
   const rows: JobView[] = [];
   for (let start = 0; start < ids.length; start += PAGE) {
     const named = ids.slice(start, start + PAGE);
@@ -60,7 +75,7 @@ export async function readRows(api: EngineApi, params: ListParams, ids: readonly
 }
 
 /** Which of the named jobs the params match now, in the list's order; at most PAGE ids. */
-export async function readOrder(api: EngineApi, params: ListParams, ids: readonly string[]): Promise<string[]> {
+export async function readOrder(api: ListApi, params: ListParams, ids: readonly string[]): Promise<string[]> {
   const page = await api.jobList({ ...params, ids: [...ids], fields: "ids", limit: ids.length });
   return page.ids ?? [];
 }

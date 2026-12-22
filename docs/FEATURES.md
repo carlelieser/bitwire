@@ -1488,7 +1488,9 @@ the code and data.
   your downloads: {reason}" and is tried again after 1 s, then 2 s, doubling
   up to 30 s.
 - While the engine is away nothing is read, not for a scroll, an event, or a
-  retry falling due, and the list keeps its rows, dimmed. When it returns
+  retry falling due, and the list keeps its rows, dimmed; a check of what
+  events touched that was under way asks nothing more, and its jobs wait
+  with the others. When it returns
   the list is built again: it reads from the top and
   opens at the job that was at the top of the view, looking for it in the
   first 5,000 rows, and keeps the search, filters, sort, and selection.

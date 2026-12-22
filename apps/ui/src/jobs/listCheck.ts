@@ -3,10 +3,9 @@
 // rows read, applied as moves to the order as it is when the answers are
 // in, so pages, removals, and events that landed meanwhile all hold.
 
-import type { EngineApi } from "../engine/rpc.gen";
 import type { ListParams } from "./listQuery";
 import { noPlacement, placeTouched, type Placement } from "./listPlace";
-import { readOrder, readTotal } from "./listRead";
+import { type ListApi, readOrder, readTotal } from "./listRead";
 import type { ListWindow } from "./listWindow";
 
 /** What a check found: the moves it made, and the jobs to check again, whose places the order moved from under it. */
@@ -24,7 +23,7 @@ function baseOf(window: ListWindow, touched: ReadonlySet<string>): string[] {
 }
 
 /** Under a live sort rows do not move: a job that came to match goes first, unless it sorts past the rows read, which its page brings. */
-async function livePlacement(api: EngineApi, params: ListParams, window: ListWindow, touched: readonly string[]): Promise<Placement> {
+async function livePlacement(api: ListApi, params: ListParams, window: ListWindow, touched: readonly string[]): Promise<Placement> {
   const set = new Set(touched);
   const edge = window.rows.edge.filter((id) => !set.has(id)).slice(-1);
   const answer = touched.length === 0 ? [] : await readOrder(api, params, [...touched, ...edge]);
@@ -41,7 +40,7 @@ async function livePlacement(api: EngineApi, params: ListParams, window: ListWin
   return placement;
 }
 
-export async function checkTouched(api: EngineApi, window: ListWindow, params: ListParams, touched: readonly string[]): Promise<{ placement: Placement; total: number }> {
+export async function checkTouched(api: ListApi, window: ListWindow, params: ListParams, touched: readonly string[]): Promise<{ placement: Placement; total: number }> {
   const read = (ids: readonly string[]) => readOrder(api, params, ids);
   const set = new Set(touched);
   const isLive = window.sort !== null;
