@@ -121,6 +121,7 @@ pub fn client_info() -> ClientInfo {
 /// Connects to an engine that listens, so its token is written.
 pub async fn connect(config: &EngineConfig) -> (Client, String) {
     let token = read_token(&config.data_dir).expect("token");
-    let client = Client::connect(&config.endpoint).await.expect("connect");
+    let endpoint = bw_rpc_client::location::endpoint(&config.data_dir);
+    let client = Client::connect(&endpoint).await.expect("connect");
     (client, token)
 }

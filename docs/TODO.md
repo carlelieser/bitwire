@@ -51,7 +51,6 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as upload speed limits | Their features | With each feature |
 
 Running downloads keep the settings they started with, except speed limits, which apply to them at once. This is by design for now.
@@ -112,6 +111,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 - [ ] The add dialog's free-space warning in the running desktop app: it was rendered in the browser preview only (the free space there is the fake engine's)
 - [ ] The OS keychain behind request contexts (`Keychain` in `bw-adapter-os`) on Windows and Linux: it is tested over keyring's in-memory store and the engine over an in-memory keychain; no key was stored in or read from a real Credential Manager or Secret Service (on macOS a throwaway entry was stored, read back, and deleted in the login Keychain with no prompt)
 - [ ] Volume labels on Windows and Linux: the label readers are tested on text and an unlabeled runner volume, and no labeled volume was mounted on either system
+- [ ] The engine `bitwire` starts on Windows: it is started with `DETACHED_PROCESS` and `CREATE_NEW_PROCESS_GROUP`, and no run on Windows checked that closing the console or its `Ctrl-C` leaves it running (on Unix a test checks it leads a process group of its own); CI is off, so that code was only type-checked for Windows (`check --target x86_64-pc-windows-msvc -p bitwire` on macOS), never linked or run there
 - [ ] `OsNetEnv` with the network really off on macOS, Windows, and Linux: the decision is tested with each system's own "no route" errors, but the real query ran only with the network on
 - [ ] The Recycle Bin on a developer's Windows machine: a developer's own Recycle Bin cannot be redirected, so the test runs only on CI runners, where it shows a file leaves its folder, is listed by the Recycle Bin under the handle Bitwire keeps, and comes back to its name through Bitwire's restore folder; no run outside CI
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start

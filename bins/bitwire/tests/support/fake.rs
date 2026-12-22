@@ -1,0 +1,91 @@
+//! An engine that speaks the wire protocol and answers as a test says, on a
+//! socket its data folder's record names: to rotate a token mid-hello, or
+//! to go silent.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use bw_core::api::{
+    API_VERSION, ErrorKind, HelloParams, HelloResult, Request, Response, RpcError, Scope, frame_header,
+    frame_len,
+};
+use bw_core::paths::{self, Endpoint};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{UnixListener, UnixStream};
+
+/// What the fake answers a request with, given its data folder; `None` is
+/// no answer at all.
+pub type Answer = dyn Fn(&Request, &Path) -> Option<Response> + Send + Sync;
+
+/// Writes `token` and a record of its socket in `data_dir`, and serves.
+pub fn serve(data_dir: &Path, token: &str, answer: Arc<Answer>) -> PathBuf {
+    std::fs::create_dir_all(data_dir).expect("create data dir");
+    std::fs::write(paths::token(data_dir), token).expect("write token");
+    let socket = data_dir.join("fake.sock");
+    let record = Endpoint::Socket(socket.clone()).record().expect("a record");
+    std::fs::write(paths::endpoint_record(data_dir), record).expect("write record");
+    let listener = UnixListener::bind(&socket).expect("bind");
+    let data_dir = data_dir.to_owned();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(answer_on(stream, data_dir.clone(), Arc::clone(&answer)));
+        }
+    });
+    socket
+}
+
+async fn answer_on(mut stream: UnixStream, data_dir: PathBuf, answer: Arc<Answer>) {
+    loop {
+        let mut header = [0; 4];
+        if stream.read_exact(&mut header).await.is_err() {
+            return;
+        }
+        let mut body = vec![0; frame_len(header).expect("a frame")];
+        stream.read_exact(&mut body).await.expect("a body");
+        let request: Request = serde_json::from_slice(&body).expect("a request");
+        let Some(response) = answer(&request, &data_dir) else {
+            std::future::pending::<()>().await;
+            return;
+        };
+        let reply = serde_json::to_vec(&response).expect("a reply");
+        stream
+            .write_all(&frame_header(reply.len()).expect("a header"))
+            .await
+            .expect("write");
+        stream.write_all(&reply).await.expect("write");
+    }
+}
+
+/// A hello the fake accepts.
+pub fn welcome(request: &Request) -> Response {
+    let hello = HelloResult {
+        version: API_VERSION,
+        engine: "fake".into(),
+        scope: Scope::Admin,
+    };
+    Response::success(request.id.clone(), serde_json::to_value(hello).expect("hello"))
+}
+
+/// Refuses every token but `current`, rotating the file to it as it does.
+pub fn rotating_to(current: &'static str, then: Arc<Answer>) -> Arc<Answer> {
+    Arc::new(move |request, data_dir| {
+        if request.method != "api.hello" {
+            return then(request, data_dir);
+        }
+        let params: HelloParams = serde_json::from_value(request.params.clone()).expect("hello params");
+        if params.token == current {
+            return Some(welcome(request));
+        }
+        std::fs::write(paths::token(data_dir), current).expect("rotate token");
+        let refused = RpcError::new(ErrorKind::Unauthorized, "the token is not this engine's");
+        Some(Response::failure(request.id.clone(), refused))
+    })
+}
+
+/// Fails every call after the hello with `message`, so a test sees it got that far.
+pub fn failing_with(message: &'static str) -> Arc<Answer> {
+    Arc::new(move |request, _| {
+        let failed = RpcError::new(ErrorKind::Internal, message);
+        Some(Response::failure(request.id.clone(), failed))
+    })
+}
