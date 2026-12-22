@@ -151,8 +151,9 @@ Job *───1 Profile
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
 
-**Request context.** Cookies, headers, referrer, user agent, and credential
-references are stored in `request_ctx`, encrypted per row with
+**Request context.** Cookies, headers, referrer, user agent, and credentials
+(a user name and password, or a bearer token, with whether they may go over
+`http`) are stored in `request_ctx`, encrypted per row with
 XChaCha20-Poly1305 under a random 24-byte nonce (the `nonce` column). The
 `ciphertext` column is a 21-byte header, the format version (`2`), the
 16-byte id of the key the row is sealed under, and the context's revision
@@ -346,6 +347,10 @@ pub trait ProtocolPort: Send + Sync {
 
     async fn open(&self, request: RangeRequest)
         -> Result<Box<dyn ByteStream>, ProtocolError>;
+
+    /// The attempt or probe that used `source` ended: drop what the
+    /// adapter kept for it, such as how its server asked for a sign-in.
+    fn release(&self, source: SourceId) {}
 }
 
 pub struct Probe {
@@ -555,7 +560,13 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    fails the request with a fatal `http_status` error; a loop ends the same
    way. Cookies and extra headers go only to the origin they were captured
    for ([§12.3](#123-security)), so a hop to the same host over `http`
-   carries none. The user agent goes to every hop, and the referrer as a
+   carries none; so do credentials, sent only once a hop of that origin
+   answers `401` ([FEATURES F-2.6](FEATURES.md#f-26-custom-request-options--mvp--fr-t12)).
+   A Digest server's `rspauth` (`Authentication-Info`) is not checked:
+   with `qop=auth` it covers no byte of the body, so it cannot tell a
+   file sent by the server from one swapped on the way; the job's
+   checksums and `Content-Digest` ([§7.6](#76-verification)) are what
+   check the bytes. The user agent goes to every hop, and the referrer as a
    browser's default policy, `strict-origin-when-cross-origin`, sends it:
    whole to its own origin, only its origin (`https://example.com/`) to
    any other, and nothing from an `https` referrer to an `http` URL.
@@ -612,7 +623,24 @@ offers no validator).
 
 `job.refreshSource` replaces an expired URL (403/410 → `Failed` with
 `link_expired`). Progress is kept when size and validator match the stored
-ones; otherwise `resume.on_remote_change` applies.
+ones; otherwise `resume.on_remote_change` applies. While the job has
+credentials (sealed, or a login its stored link still holds), a new URL on
+another origin is refused (`invalid_input`, `field: credentials`), so they
+never follow the link to a site they were not given for; reading that
+needs the credential store, whose failure is the error returned.
+
+A job stored before a link's user name and password moved into its
+credentials still holds them in its link. As the engine opens, a pass
+apart from its start moves each into the job's sealed context, unless it
+has credentials of its own, strips the link, bumps the context revision,
+in one commit, and then purges the store's files; it stops at the first
+job the credential store does not answer for. An attempt moves its own
+job's login before it plans a request, and fails with
+`credentials_unavailable` while the store does not answer, sending
+nothing; the login then stays only in the stored link, and every view,
+event, and message shows the link without it. A login no job could send
+is dropped with it. The pre-migration copy of the database is left as it
+was.
 
 ### 7.4 Bandwidth control
 
@@ -1186,8 +1214,18 @@ Conventions:
   keeps both, and by default only partial data is deleted.
 - `job.add`'s shared `options` also take the request options (F-2.6):
   `headers` (`[{ name, value }]`, in order, a name may repeat), `cookies`
-  (the `Cookie` header's value), `userAgent` (replaces Bitwire's), and
-  `referrer`. A header name is an RFC 9110 token and is none of `Host`,
+  (the `Cookie` header's value), `userAgent` (replaces Bitwire's),
+  `referrer`, and `credentials`: `{ scheme: "password", userName,
+  password, allowUnencrypted? }` or `{ scheme: "bearer", token,
+  allowUnencrypted? }`. A user name is text in any script without a
+  control character or a colon (Basic sends it in UTF-8, Digest as
+  `username*`), a password holds no control character, a token is
+  `token68`, each at most 8 KiB and counted in the 64 KiB; credentials
+  for an `http` input need `allowUnencrypted: true`. A URL input's own
+  user name and password become its credentials unless it is given some,
+  and leave the URL; ones that break these rules are refused at the
+  input's own path (`inputs[0]`, `inputs[1].input`, `input` for
+  `job.probe`). A header name is an RFC 9110 token and is none of `Host`,
   `Range`, `If-Range`, `Accept-Encoding`, `Want-Repr-Digest`,
   `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `TE`,
   `Trailer`, `Upgrade`, `Proxy-Authorization`, `Proxy-Connection`, which
@@ -1200,14 +1238,14 @@ Conventions:
   A header value, `cookies`, `userAgent`, and `referrer` each hold at most
   8 KiB, all of them with the header names at most 64 KiB, and at most 64
   headers are given, so a sealed row and every request stay small.
-  Call-level secret options (`cookies`, `headers`) are allowed only when
+  Call-level secret options (`cookies`, `headers`, `credentials`) are allowed only when
   every input that takes them, each whose entry does not replace that
   option with its own, shares one origin (scheme, host, and port; an
   input that is not a URL is an origin of its own), so no site gets
   another's sign-in; an entry's own secrets go only to its own input's
   origin. `userAgent` and `referrer` are not secrets and apply to any
   inputs. Mixed origins are `invalid_input` with `data.field` `cookies`,
-  else `headers`.
+  else `headers`, else `credentials`.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
   message never quotes a value, and names a header by its place in
   `headers` (`headers[1]`), never by its name. So does the failure of a
@@ -1226,12 +1264,12 @@ Conventions:
   A job reports its own `maxConnections` and `downloadLimit` in its view,
   each absent when it has none.
 - An entry's `options` take `headers`, `cookies`, `userAgent`, `referrer`,
-  `maxConnections`, and `downloadLimit`. Each one given replaces the shared
-  option of the same name for that entry's job alone, field by field:
-  `headers` replaces the whole list and `[]` sends none; `null` for any
-  other leaves the job none of it (`connections.per_job` for
-  `maxConnections`, no limit of its own for `downloadLimit`); a field left
-  out keeps the shared one. The result is checked by the same rules and limits
+  `credentials`, `maxConnections`, and `downloadLimit`. Each one given
+  replaces the shared option of the same name for that entry's job alone,
+  field by field: `headers` replaces the whole list and `[]` sends none;
+  `null` for any other leaves the job none of it (`connections.per_job`
+  for `maxConnections`, no limit of its own for `downloadLimit`); a field
+  left out keeps the shared one. The result is checked by the same rules and limits
   as the shared options, and the whole call stays atomic: one refused entry
   adds nothing, seals nothing, and makes no key. Shared cookies and
   headers reach one origin only, as above. `requestOptionsNotApplied`
@@ -1244,15 +1282,18 @@ Conventions:
   `data.field` and `data.path`, where the refused value is in the params:
   `options.headers[1].value` for `job.add` and `job.probe`,
   `inputs[2].options.cookies` for an entry, `headers[0].name` for
-  `job.update`. A header's `name` or `value` is named by the header's index.
-  A refused job `downloadLimit` is refused as a queue's, with `data.field`
-  and `data.rule`, and with `data.path` as well (`options.downloadLimit`,
-  `inputs[2].options.downloadLimit`, `downloadLimit`).
+  `job.update`. A header's `name` or `value` is named by the header's index;
+  credentials by their own field (`options.credentials.userName`), or as
+  `credentials` when their input is `http` and they lack
+  `allowUnencrypted`. A refused job `downloadLimit` is refused as a
+  queue's, with `data.field` and `data.rule`, and with `data.path` as well
+  (`options.downloadLimit`, `inputs[2].options.downloadLimit`,
+  `downloadLimit`).
 - `job.update` takes `headers` (replaces the list; `[]` removes them),
-  `cookies`, `userAgent`, and `referrer` (each replaced, or removed with
-  `null`), `maxConnections` (`null` returns to `connections.per_job`), and
-  `downloadLimit` (`null` removes it), checked as in `job.add` before
-  anything changes. The secrets stay bound
+  `cookies`, `userAgent`, `referrer`, and `credentials` (each replaced, or
+  removed with `null`), `maxConnections` (`null` returns to
+  `connections.per_job`), and `downloadLimit` (`null` removes it), checked
+  as in `job.add` before anything changes. The secrets stay bound
   to the job's own input's origin. The changed context is sealed under its
   next revision ([§5](#5-domain-model)), or the row is deleted when nothing
   is left. Like settings, these apply from the job's next attempt: a
@@ -1290,9 +1331,11 @@ Conventions:
   for the query alone.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { userAgent?, referrerOrigin?, headerNames,
-  cookies? { count, names } }`: the stored options with no header or
-  cookie value, and of the referrer only its origin, which every other
-  site is sent anyway; its path and query stay sealed. It is built from a
+  cookies? { count, names }, credentials? { scheme, allowUnencrypted } }`:
+  the stored options with no header or cookie value, and of the referrer
+  only its origin, which every other site is sent anyway; its path and
+  query stay sealed. Of credentials only their scheme shows, never the
+  user name, which can name a person or an account. It is built from a
   type that has no field for a value, so redaction is by type
   ([§12.2](#122-observability)). Opening the context needs the key, so a
   lost key or locked keychain fails the call with `storage` and
@@ -1347,14 +1390,14 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`; `data.path`, where it is in the params); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
 
-A failed job carries `error { kind, message, detail?, source_id? }` with one of:
+A failed job carries `error { kind, message, detail?, challenge?, source_id? }` with one of:
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,
 `remote_changed`, `no_source`, `checksum_mismatch`, `storage`,
 `signature_invalid`, `post_process`, `archive_password`,
@@ -1366,7 +1409,16 @@ missing; **Retry** runs the job once it is available) or
 `credentials_unreadable` (the request-context key is missing or malformed,
 the store holds it in a form it cannot hand back, which unlocking does not
 change, or the job's saved context does not open with it). Neither is
-`auth_required`, which means the server asked for a sign-in.
+`auth_required`, which means the server asked for a sign-in; its `detail`
+is `sign_in_needed` (no credentials, or none of a scheme offered),
+`sign_in_not_sent` (credentials the job may not send to the origin that
+asked: not their link's, or `http` without `allowUnencrypted`),
+`sign_in_rejected` (the server refused those sent), or
+`proxy_sign_in_needed` (a `407`), and `challenge { origin, schemes,
+realm? }` says how the server asked: the origin that asked, `basic`,
+`digest`, `bearer` in its order, and its realm as text to show, at most
+128 characters. The job stores both with
+its failure.
 
 ### 9.4 Events
 
@@ -1527,6 +1579,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
 | Plugin-driven UI abuse                  | Effects (open URL, clipboard, forms) only after a user gesture; `open-url` limited to `http(s)`; sign-in callback is a single-use loopback listener |
 | Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, including its own redirects; a redirect to any other origin is followed without them; deleted with job |
+| Credential leakage                      | As cookies, and sent only after the origin asks (`401`); over `http` only with `allowUnencrypted`; never to a proxy; a link's user name and password leave the stored link; no result, event, log entry, or error holds one |
 | TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only (below)    |
 | Unknown SFTP host                       | Host keys checked against `known_hosts`; unknown keys fail the job with `host_key_unknown` until the user accepts |
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |

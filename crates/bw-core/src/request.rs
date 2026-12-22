@@ -74,6 +74,24 @@ impl fmt::Debug for Referrer {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CredentialRef(pub String);
 
+/// How a job signs in to the origin of its own input (F-2.6): sent only
+/// once the server asks, and never to another origin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Credentials {
+    pub login: Login,
+    /// Whether they may go to an `http` origin, where anyone on the way
+    /// can read them.
+    pub can_send_unencrypted: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Login {
+    /// Sent with HTTP Digest or Basic, as the server asks.
+    Password { user_name: Secret, password: Secret },
+    /// Sent as `Authorization: Bearer`.
+    Bearer(Secret),
+}
+
 /// Cookies, headers, referrer, user agent, credentials, and plugin answers
 /// attached to a job. Stored encrypted at rest (ARCHITECTURE §5).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -84,7 +102,7 @@ pub struct RequestContext {
     pub headers: Vec<(String, Secret)>,
     pub referrer: Option<Referrer>,
     pub user_agent: Option<String>,
-    pub credential: Option<CredentialRef>,
+    pub credentials: Option<Credentials>,
     /// Answers to a plugin's `needs-input` form, by field id.
     pub answers: Vec<(String, Secret)>,
 }

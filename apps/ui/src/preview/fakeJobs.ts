@@ -8,7 +8,7 @@ import { isListed, queryWords } from "./fakeSearch";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
-import { type Planned, checkProbe, checkUpdate, planAdd, updatedView } from "./fakeRequest";
+import { type Planned, checkProbe, checkUpdate, planAdd, updatedView, withoutLogin } from "./fakeRequest";
 import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
 import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkAddCategories, checkCategory, withCategory } from "./categories";
 import { refused } from "./refusals";
@@ -121,7 +121,7 @@ export class FakeJobs {
 
   add(params: JobAddParams): AddResult {
     checkAddCategories(params.inputs, params.options?.category, this.categories());
-    const entries = params.inputs.map((given): AddEntry => withCategory(typeof given === "string" ? { input: given } : given, params.options?.category));
+    const entries = params.inputs.map((given): AddEntry => withCategory(withoutLogin(typeof given === "string" ? { input: given } : given), params.options?.category));
     const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
     const added: JobView[] = [];
     const skipped: JobView[] = [];
@@ -203,12 +203,12 @@ export class FakeJobs {
   }
 
   update(id: string, changes: JobChanges): JobView {
-    const { checksum, headers, cookies, userAgent, referrer, maxConnections, downloadLimit, category, ...fields } = changes;
-    const isChangingOptions = [headers, cookies, userAgent, referrer].some((given) => given !== undefined);
+    const { checksum, headers, cookies, userAgent, referrer, credentials, maxConnections, downloadLimit, category, ...fields } = changes;
+    const isChangingOptions = [headers, cookies, userAgent, referrer, credentials].some((given) => given !== undefined);
     if (isChangingOptions) {
       checkKeychain(this.require(id), "save");
     }
-    const request = updatedView(this.requests.get(id), { headers, cookies, userAgent, referrer });
+    const request = updatedView(this.requests.get(id), { headers, cookies, userAgent, referrer, credentials });
     this.keepRequest(id, request);
     const limits = {
       ...(maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined }),
@@ -223,7 +223,7 @@ export class FakeJobs {
   /** `job.update`: a name another download has in the folder, or a folder with `read-only` in its path, is refused as the engine refuses them: a new folder is checked before anything moves. */
   edit(id: string, changes: JobChanges): JobView {
     const current = this.require(id);
-    checkUpdate(changes);
+    checkUpdate(changes, current.input);
     const name = changes.name ?? current.name;
     const directory = changes.directory ?? current.directory;
     const isMoving = changes.name !== undefined || changes.directory !== undefined;
@@ -258,7 +258,7 @@ export class FakeJobs {
 
   /** With discovery on, a link with "published" in it has a checksum file beside it. */
   probe(params: JobProbeParams, isDiscovering: boolean): ProbeResult {
-    checkProbe(params.options);
+    checkProbe(params.options, params.input);
     return probeOf(params.input, isDiscovering, params.options);
   }
 

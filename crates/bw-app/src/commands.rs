@@ -6,10 +6,11 @@ use bw_core::ids::JobId;
 use bw_core::job::Event;
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StateWrite};
+use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use bw_core::segment::SegmentMap;
 
 use crate::jobs::Change;
-use crate::{AppError, Data, Engine};
+use crate::{AppError, Data, Engine, link_logins};
 
 impl Engine {
     /// Queues a failed job again. With `is_restart`, its progress is
@@ -38,8 +39,26 @@ impl Engine {
     /// Replaces a failed job's link and queues it again; its progress stays
     /// when the new link serves the same file (ARCHITECTURE §7.3).
     pub async fn refresh_source(&self, id: JobId, input: Locator) -> Result<JobRecord, AppError> {
+        if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
+            let reason = "the new link must not hold a user name or password; give them as credentials";
+            return Err(AppError::InvalidInput(reason.to_owned()));
+        }
         if self.core.shared.protocol_for_input(&input).is_none() {
             return Err(AppError::Unsupported(input.to_string()));
+        }
+        // Held to the change, so no credentials are set between the check
+        // and the new link.
+        let _editing = self.core.shared.contexts.editing.lock().await;
+        let job = self.core.shared.jobs.get(id).await?;
+        if job.input.origin() != input.origin()
+            && link_logins::holds_credentials(&self.core.shared, &job).await?
+        {
+            let reason =
+                "the job's credentials may not go to another site; the new link must keep its origin";
+            return Err(AppError::RequestOption(RequestRefusal::new(
+                RequestField::Credentials,
+                reason,
+            )));
         }
         let change = Change {
             event: Event::RefreshSource,

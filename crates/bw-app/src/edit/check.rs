@@ -5,6 +5,8 @@ use std::path::Path;
 use bw_core::filename::sanitize;
 use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::ports::{JobRecord, StorageErrorKind, StoragePort};
+use bw_core::request::RequestContext;
+use bw_core::request_rules;
 
 use super::JobChange;
 use crate::engine::absolute;
@@ -30,6 +32,13 @@ impl Engine {
         }
         let name = change.name.as_deref().map(valid_name).transpose()?;
         change.request.check().map_err(AppError::RequestOption)?;
+        if let Some(Some(credentials)) = &change.request.credentials {
+            let given = RequestContext {
+                credentials: Some(credentials.clone()),
+                ..RequestContext::default()
+            };
+            request_rules::check_sent_to(&given, &job.input).map_err(AppError::RequestOption)?;
+        }
         check_connections(change.max_connections.flatten()).map_err(AppError::RequestOption)?;
         check_limit(change.download_limit.flatten(), LimitField::DownloadLimit)?;
         Ok(name)

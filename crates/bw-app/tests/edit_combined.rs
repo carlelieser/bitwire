@@ -5,10 +5,11 @@ mod support;
 
 use std::sync::Arc;
 
-use bw_app::{AddJob, Engine, JobChange, NewJob, NewQueue};
+use bw_app::{AddJob, AppError, Engine, JobChange, NewJob, NewQueue, RequestChange};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
-use bw_core::ports::{DomainEvent, StateWrite};
+use bw_core::ports::{DomainEvent, StatePort, StateWrite};
+use bw_core::request::{Credentials, Login, Secret};
 use bw_testkit::fakes::MemoryState;
 use support::flowing::Flowing;
 use support::gated_state::GatedState;
@@ -102,4 +103,48 @@ async fn a_change_whose_move_fails_applies_nothing() {
     let released = Instant::now();
     fixture.protocol.release();
     assert_rate(LENGTH - HELD, fixture.completed(id, A).await - released, LIMIT);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_whose_credentials_may_not_go_to_its_link_applies_nothing() {
+    const PLAIN: &str = "http://example.com/a.bin";
+    let fixture = Limited::start(Flowing::default().serving(PLAIN, 1_000), settings(2)).await;
+    fixture.protocol.hold_after(500);
+    let job = AddJob {
+        input: Locator::parse(PLAIN).expect("fixture URL"),
+        directory: None,
+        queue: None,
+    };
+    let id = fixture.engine.add(NewJob::from(job)).await.expect("add").id;
+    fixture.stopped().await;
+    let before = (fixture.engine.job(id).await.expect("job"), updates(&fixture, id));
+    let credentials = Credentials {
+        login: Login::Password {
+            user_name: Secret::new("ann"),
+            password: Secret::new("pa55"),
+        },
+        can_send_unencrypted: false,
+    };
+    let change = JobChange {
+        name: Some("renamed.bin".to_owned()),
+        max_connections: Some(Some(3)),
+        request: RequestChange {
+            credentials: Some(Some(credentials)),
+            ..RequestChange::default()
+        },
+        ..JobChange::default()
+    };
+
+    let refused = fixture.engine.update_job(id, change).await;
+
+    let Err(AppError::RequestOption(refusal)) = refused else {
+        panic!("credentials for an http link are taken: {refused:?}");
+    };
+    assert_eq!(refusal.field.name(), "credentials");
+    let after = (fixture.engine.job(id).await.expect("job"), updates(&fixture, id));
+    assert_eq!(after, before, "the record and what clients were told");
+    assert_eq!(fixture.state.request_context(id).await.expect("read"), None);
+    fixture.protocol.release();
+    // Still running, not left paused by the refused move.
+    fixture.completed(id, PLAIN).await;
 }

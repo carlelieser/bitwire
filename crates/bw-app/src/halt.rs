@@ -42,6 +42,7 @@ pub(crate) fn state_failure(error: bw_core::ports::StateError) -> Halt {
 pub(crate) fn app_failure(error: AppError) -> Halt {
     match error {
         AppError::UnknownJob(_) | AppError::NotAllowed { .. } => Halt::Gone,
+        AppError::Credentials(failure) => Halt::from(failure),
         other => Halt::from(app_storage_failure(other)),
     }
 }
