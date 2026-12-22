@@ -1,0 +1,8 @@
+[
+  {"group": "downloading", "states": ["starting", "resolving", "active", "verifying", "post_processing"]},
+  {"group": "queued", "states": ["queued"]},
+  {"group": "waiting", "states": ["waiting"]},
+  {"group": "paused", "states": ["paused"]},
+  {"group": "completed", "states": ["complete"]},
+  {"group": "failed", "states": ["failed"]}
+]
