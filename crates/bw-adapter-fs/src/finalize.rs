@@ -43,6 +43,7 @@ impl Mover {
         };
         match claim::holder(candidate, part)? {
             Holder::This => std::fs::rename(part, candidate),
+            Holder::Linked => std::fs::remove_file(part),
             Holder::Nobody => {
                 remove_if_present(candidate)?;
                 self.move_if_free(part, candidate)

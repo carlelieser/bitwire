@@ -89,14 +89,16 @@ async fn only_a_live_claim_holds_its_name() {
     let folder = folder();
     let target = TargetPath::new(folder.target.clone()).expect("absolute");
     let storage = crate::FsStorage::new();
-    write(&folder.target, &folder.part).expect("claim");
+    let other = folder.dir.path().join("other.bwpart");
+    std::fs::write(&other, "other").expect("other part");
+    write(&folder.target, &other).expect("claim");
     assert_eq!(
         storage.exists(&target).await,
         Ok(true),
         "a live claim did not hold the name"
     );
 
-    std::fs::remove_file(&folder.part).expect("remove part");
+    std::fs::remove_file(&other).expect("remove part");
 
     assert_eq!(
         storage.exists(&target).await,
@@ -131,4 +133,35 @@ fn a_claim_is_made_only_on_a_free_name() {
     assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
     assert_eq!(read(&folder.target), "theirs");
     assert_eq!(read(&folder.part), "part");
+}
+
+#[test]
+fn a_names_own_part_claimed_or_linked_there_leaves_it_free() {
+    let claimed = folder();
+    write(&claimed.target, &claimed.part).expect("claim");
+    let linked = folder();
+    std::fs::hard_link(&linked.part, &linked.target).expect("link");
+
+    assert!(
+        !is_held(&claimed.target).expect("check"),
+        "its own claim held the name"
+    );
+    assert!(
+        !is_held(&linked.target).expect("check"),
+        "its own bytes held the name"
+    );
+}
+
+#[test]
+fn an_interrupted_link_is_finished_by_the_next_finalize() {
+    for mover in MOVERS {
+        let folder = folder();
+        std::fs::hard_link(&folder.part, &folder.target).expect("link");
+
+        let placed = mover.place(&folder.part, &folder.target, ConflictPolicy::Fail);
+
+        assert_eq!(placed.ok(), Some(folder.target.clone()), "{mover:?}");
+        assert_eq!(read(&folder.target), "part", "{mover:?}");
+        assert!(!folder.part.exists(), "{mover:?} left the part behind");
+    }
 }

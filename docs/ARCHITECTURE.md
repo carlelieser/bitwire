@@ -782,6 +782,14 @@ or a few bytes.
     finalize or move onto that name removes it. A crash before the tag
     reaches the disk can leave an empty file at the name, which counts as
     someone else's file.
+  - A name that holds its own part, `<name>.bwpart`, claimed there or
+    linked there by a `link` + `unlink` finalize that stopped before the
+    `unlink`, holds the job's own bytes: `exists` reports it free, so no
+    policy fails the job with `file_exists`, and the next finalize takes
+    it over, unlinking the part when it is already linked, so no part is
+    left behind. Windows tells linked files apart by file index, which the
+    standard library does not expose, so there a linked name counts as
+    taken (Windows finalizes with `MoveFileExW`, which leaves no link).
 - Free space is checked before start and at every checkpoint; the job moves
   to `Paused` with reason `disk_full` rather than failing.
 

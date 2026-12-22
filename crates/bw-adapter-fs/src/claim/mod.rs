@@ -9,6 +9,8 @@ use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use crate::part::part_path;
+
 const TAG: &[u8] = b"bitwire finalize claim\n";
 const MAX_CLAIM_BYTES: u64 = 1024;
 
@@ -19,6 +21,9 @@ pub(crate) enum Holder {
     Other,
     /// A claim for this part, left by a finalize that did not finish.
     This,
+    /// This part itself, linked at the name by a finalize that stopped
+    /// before it unlinked the part.
+    Linked,
     /// A claim whose part is gone: the finalize behind it is over.
     Nobody,
 }
@@ -40,6 +45,9 @@ pub(crate) fn write(to: &Path, part: &Path) -> io::Result<()> {
 
 /// What holds the taken name `path`, from the view of `part`.
 pub(crate) fn holder(path: &Path, part: &Path) -> io::Result<Holder> {
+    if is_same_file(path, part)? {
+        return Ok(Holder::Linked);
+    }
     match claimed_for(path)? {
         Some(holder) if holder == part => Ok(Holder::This),
         Some(_) if is_orphaned(path)? => Ok(Holder::Nobody),
@@ -47,10 +55,44 @@ pub(crate) fn holder(path: &Path, part: &Path) -> io::Result<Holder> {
     }
 }
 
-/// Whether anything holds `path`, a link that points nowhere included; a
-/// claim whose part is gone does not.
+/// Whether anything holds `path`, a link that points nowhere included. A
+/// claim whose part is gone does not, nor does `path`'s own part, claimed
+/// or linked there by a finalize that stopped midway: the job's own bytes.
 pub(crate) fn is_held(path: &Path) -> io::Result<bool> {
-    Ok(is_there(path)? && !is_orphaned(path)?)
+    if !is_there(path)? {
+        return Ok(false);
+    }
+    let own = part_path(path);
+    let is_own = is_same_file(path, &own)? || claimed_for(path)?.as_ref() == Some(&own);
+    Ok(!is_own && !is_orphaned(path)?)
+}
+
+/// Whether `one` and `other` are one file under two names; links are not
+/// followed.
+fn is_same_file(one: &Path, other: &Path) -> io::Result<bool> {
+    let (Some(one), Some(other)) = (identity(one)?, identity(other)?) else {
+        return Ok(false);
+    };
+    Ok(one == other)
+}
+
+/// The file `path` names, as its volume tells files apart.
+#[cfg(unix)]
+fn identity(path: &Path) -> io::Result<Option<(u64, u64)>> {
+    use std::os::unix::fs::MetadataExt;
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => Ok(Some((metadata.dev(), metadata.ino()))),
+        Ok(_) => Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Windows tells files apart by volume and file index, which the standard
+/// library does not expose yet; there no file counts as another's link.
+#[cfg(not(unix))]
+fn identity(_path: &Path) -> io::Result<Option<(u64, u64)>> {
+    Ok(None)
 }
 
 /// Whether `path` names anything, without following a link.
