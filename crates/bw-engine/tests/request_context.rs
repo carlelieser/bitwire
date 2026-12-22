@@ -5,7 +5,6 @@
 //! in the keychain opens them, while a lost key fails the job as an
 //! unreadable context. The clock never moves.
 
-use std::future::Future;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -34,6 +33,7 @@ const PAGE: &str = "/page/r3ferrer-s3cret";
 struct Setup {
     store: SqliteStore,
     credentials: Arc<MemoryCredentials>,
+    events: Arc<RecordingSink>,
     data: tempfile::TempDir,
     folder: tempfile::TempDir,
 }
@@ -45,6 +45,7 @@ impl Setup {
         Self {
             store,
             credentials: Arc::default(),
+            events: Arc::default(),
             data,
             folder: tempfile::tempdir().expect("temp dir"),
         }
@@ -63,6 +64,7 @@ impl Setup {
         Self {
             store,
             credentials: self.credentials.clone(),
+            events: Arc::default(),
             data,
             folder: tempfile::tempdir().expect("temp dir"),
         }
@@ -75,7 +77,7 @@ impl Setup {
             storage: Arc::new(FsStorage::new()),
             protocols: vec![Arc::new(HttpProtocol::new(clock.clone()).expect("client builds"))],
             clock,
-            events: Arc::new(RecordingSink::default()),
+            events: self.events.clone(),
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: Vec::new(),
             credentials: self.credentials.clone(),
@@ -111,16 +113,17 @@ async fn add(engine: &Engine, server: &FaultServer) -> JobId {
     engine.add(new).await.expect("add").id
 }
 
-/// Waits for the job to complete or fail, letting the servers run meanwhile.
-async fn ended(engine: &Engine, id: JobId) -> State {
-    let state = || async { engine.job(id).await.expect("job").state };
-    until(|| async { matches!(state().await, State::Complete | State::Failed(_)) }).await;
-    state().await
-}
-
-async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
-    while !condition().await {
-        tokio::task::yield_now().await;
+/// Waits for the job to complete or fail, reading it again after each event
+/// the engine publishes.
+async fn ended(setup: &Setup, engine: &Engine, id: JobId) -> State {
+    let mut published = setup.events.published();
+    loop {
+        published.mark_unchanged();
+        let state = engine.job(id).await.expect("job").state;
+        if matches!(state, State::Complete | State::Failed(_)) {
+            return state;
+        }
+        published.changed().await.expect("the sink lives");
     }
 }
 
@@ -158,7 +161,7 @@ async fn secrets_reach_only_their_origin_and_are_never_stored_in_plain_text() {
 
     let id = add(&engine, &origin).await;
 
-    assert_eq!(ended(&engine, id).await, State::Complete);
+    assert_eq!(ended(&setup, &engine, id).await, State::Complete);
     let saved = std::fs::read(setup.folder.path().join("private.bin")).expect("downloaded file");
     assert_eq!(saved, BODY);
     let (asked, redirected) = (origin.requests(), elsewhere.requests());
@@ -236,9 +239,10 @@ async fn run_after_restart(between: Between) -> Run {
     }
     let moved = (between == Between::FolderMoved).then(|| setup.moved());
 
-    let second = moved.as_ref().unwrap_or(&setup).engine().await;
+    let restarted = moved.as_ref().unwrap_or(&setup);
+    let second = restarted.engine().await;
     second.resume_queue(queue).await.expect("resume");
-    ended(&second, id).await;
+    ended(restarted, &second, id).await;
     let job = second.job(id).await.expect("job");
     second.stop().await;
     Run {
