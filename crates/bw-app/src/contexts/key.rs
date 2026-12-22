@@ -53,10 +53,10 @@ impl Keys {
     /// A database that fails is the engine's own fault, so it is not
     /// reported as the credential store's.
     pub async fn for_sealing(&self) -> Result<(KeyId, XChaCha20Poly1305), AppError> {
-        if let Some(id) = self.current().await? {
-            if let Some(cipher) = self.fetch(id).await.map_err(AppError::Credentials)? {
-                return Ok((id, cipher));
-            }
+        if let Some(id) = self.current().await?
+            && let Some(cipher) = self.fetch(id).await.map_err(AppError::Credentials)?
+        {
+            return Ok((id, cipher));
         }
         let id = KeyId::fresh();
         let cipher = self.make(id).await.map_err(AppError::Credentials)?;

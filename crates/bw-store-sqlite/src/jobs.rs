@@ -12,22 +12,24 @@ use crate::codec::{
     parsed, to_sql_int,
 };
 
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)
+     ON CONFLICT (id) DO UPDATE SET
+         queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
+         state = excluded.state, total_bytes = excluded.total_bytes,
+         completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
+         completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
+         error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
+         started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
+         disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed,
+         retry_at = excluded.retry_at, mismatch_restarts = excluded.mismatch_restarts,
+         ignores_content_digest = excluded.ignores_content_digest,
+         has_seen_content_digest = excluded.has_seen_content_digest,
+         error_detail = excluded.error_detail, context_revision = excluded.context_revision";
+
 pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
-        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
-         ON CONFLICT (id) DO UPDATE SET
-             queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
-             state = excluded.state, total_bytes = excluded.total_bytes,
-             completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
-             completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
-             error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
-             started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
-             disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed,
-             retry_at = excluded.retry_at, mismatch_restarts = excluded.mismatch_restarts,
-             ignores_content_digest = excluded.ignores_content_digest,
-             has_seen_content_digest = excluded.has_seen_content_digest,
-             error_detail = excluded.error_detail, context_revision = excluded.context_revision",
+        PUT_JOB,
         params![
             job.id.to_string(),
             job.queue.to_string(),
