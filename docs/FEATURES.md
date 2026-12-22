@@ -1464,9 +1464,10 @@ the code and data.
   a job the shell names (a notification's or the tray's). The bulk actions
   do not: they read the selected rows the list lacks by id (**Selection
   and keyboard**). The table, and with it the time and memory of loading
-  every job, stays until the engine reads that replace it (counts,
-  duplicates, totals of a selection), in open pull requests #136 and #137,
-  are taken up.
+  every job, stays until the window takes up the engine reads that replace
+  it: `job.counts` for the sidebar (**Counts**), `job.checkDuplicates` for
+  Add, and `job.list` by `ids` for a selection's totals are in the engine,
+  and the window does not call them yet.
 - A change of view, filter, or sort reads the list again from the top; the
   rows shown stay until the first page of the new read comes, except for a
   new search text (**Search**).
