@@ -327,3 +327,20 @@ async fn a_stale_record_is_read_again_while_the_started_engine_comes_up() {
     process.wait().expect("reap the stand-in");
     engine.shutdown().await;
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_engine_works_in_its_data_folder() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let script = dir.path().join("engine.sh");
+    let worked_in = dir.path().join("worked-in");
+    write_executable(&script, &format!("#!/bin/sh\npwd -P > '{}'\n", worked_in.display()));
+    let data_dir = dir.path().join("data");
+
+    let stopped = link::open(&Folders::in_data(data_dir.clone()), &script).await;
+
+    assert!(stopped.is_err(), "the stand-in never listens");
+    let worked_in = std::fs::read_to_string(&worked_in).expect("the stand-in ran");
+    let data_dir = data_dir.canonicalize().expect("the data folder exists");
+    assert_eq!(worked_in.trim_end(), data_dir.display().to_string());
+}

@@ -1298,7 +1298,12 @@ In portable mode (F-7.2, Windows and Linux) every folder above is
 (`bw_core::location`), first match wins: a `--data-dir` flag (`bitwired`
 and the CLI; an explicit override that puts data and config in that
 folder), a `portable.flag` beside the program, `BITWIRE_DATA_DIR` (data and
-config both in it), then the platform's per-user folders above. A running
+config both in it), then the platform's per-user folders above. A relative
+`--data-dir` or `BITWIRE_DATA_DIR` is read against the working folder of
+the program that reads it. A client starts the engine with both folders
+as flags and with the data folder, which it creates, as the engine's
+working folder, so a detached engine never holds the folder the client
+was run from, such as one on a removable drive. A running
 engine records the endpoint it listens on in `<data_dir>/rpc.endpoint`
 (`socket <path>` or `pipe <name>`, owner-only), and a client connects there
 before trying the endpoint it would compute, so a client whose environment

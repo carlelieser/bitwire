@@ -18,7 +18,7 @@ pub fn surroundings() -> Surroundings {
     Surroundings {
         moved: std::env::var_os("BITWIRE_DATA_DIR")
             .filter(|dir| !dir.is_empty())
-            .map(PathBuf::from),
+            .map(absolute),
         portable: portable_dir(),
         data_base: dirs::data_local_dir(),
         config_base: dirs::config_dir(),
@@ -72,6 +72,14 @@ pub fn is_absent(error: &io::Error) -> bool {
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
     )
+}
+
+/// A relative `BITWIRE_DATA_DIR` is read against this process's working
+/// folder, as a relative `--data-dir` is, before an engine started from
+/// here works in another; one whose working folder is gone stays as given.
+fn absolute(dir: std::ffi::OsString) -> PathBuf {
+    let dir = PathBuf::from(dir);
+    std::path::absolute(&dir).unwrap_or(dir)
 }
 
 fn recorded(data_dir: &Path) -> Option<Endpoint> {

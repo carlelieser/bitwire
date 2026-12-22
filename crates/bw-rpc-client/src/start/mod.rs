@@ -22,21 +22,36 @@ pub fn is_started_again(code: Option<i32>) -> bool {
 }
 
 /// The command that starts `program` as the engine of the `data` and
-/// `config` folders: nothing on its stdin and stdout, its stderr piped for
-/// the client to read why it did not start, and nothing else of this
-/// process's open files or pipes.
+/// `config` folders, in the data folder, which it creates, so the engine
+/// never holds the client's working folder, such as one on a removable
+/// drive: nothing on its stdin and stdout, its stderr piped for the client
+/// to read why it did not start, and nothing else of this process's open
+/// files or pipes.
 pub fn command(program: &Path, data: &Path, config: &Path) -> io::Result<Command> {
+    create_data_folder(data)?;
     let mut command = Command::new(program);
     command
         .arg("--data-dir")
         .arg(data)
         .arg("--config-dir")
         .arg(config)
+        .current_dir(data)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     inherit::standard_streams_only(&mut command)?;
     Ok(command)
+}
+
+/// Owner-only, as the engine keeps it.
+fn create_data_folder(data: &Path) -> io::Result<()> {
+    let mut folder = std::fs::DirBuilder::new();
+    folder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
+    folder
+        .create(data)
+        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", data.display())))
 }
 
 #[cfg(test)]
