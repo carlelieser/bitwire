@@ -83,8 +83,22 @@ export function checkProbe(options: RequestParams | undefined, input: string): v
   within("options", () => {
     const values = valuesOf(options ?? {});
     check(values);
-    checkSentTo(values.credentials, input);
   });
+  checkLinkLogin(input, "input");
+  within("options", () => checkSentTo(valuesOf(options ?? {}).credentials, input));
+}
+
+/** Refuses a login `link` holds that the engine could not send, at `path`, the link's own place in the params. */
+function checkLinkLogin(link: string, path: string): void {
+  const login = loginOf(link);
+  if (login === undefined) {
+    return;
+  }
+  try {
+    check({ headers: [], credentials: login });
+  } catch (error) {
+    throw error instanceof Refusal ? new Refusal(error.field, path, error.reason).toError() : error;
+  }
 }
 
 /** The options bound to one origin, in the order the engine checks them. */
@@ -113,14 +127,14 @@ function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
   }
 }
 
-/** The user name and password a link holds, as credentials that may go over `http`, since the link gave them. */
+/** The user name and password a link holds, as credentials that may go over `http` only when the link is `http`. */
 function loginOf(input: string): Values["credentials"] {
   const url = URL.parse(input);
   if (url === null || url.username === "") {
     return undefined;
   }
   const decode = (text: string) => decodeURIComponent(text);
-  return { scheme: "password", userName: decode(url.username), password: decode(url.password), allowUnencrypted: true };
+  return { scheme: "password", userName: decode(url.username), password: decode(url.password), allowUnencrypted: url.protocol === "http:" };
 }
 
 /** `entry` without the user name and password its link holds, as the engine stores and reports it. */
@@ -148,6 +162,7 @@ export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): 
     checkOrigins(inputs, options);
     return values;
   });
+  inputs.forEach((input, index) => checkLinkLogin(inputOf(input), typeof input === "string" ? `inputs[${index}]` : `inputs[${index}].input`));
   return inputs.map((input, index) => {
     const own = ownOf(input);
     const isShared = own?.credentials === undefined;

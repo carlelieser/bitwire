@@ -103,13 +103,21 @@ function checkCredentials(credentials: CredentialsParams): void {
     }
     return;
   }
-  checkFilled("credentials", "the user name", credentials.userName, "credentials.userName");
+  if (credentials.userName.trim().length === 0) {
+    throw new Refusal("credentials", "credentials.userName", "the user name must not be empty");
+  }
+  checkText("credentials.userName", "the user name", credentials.userName);
   if (credentials.userName.includes(":")) {
     throw new Refusal("credentials", "credentials.userName", "the user name must not hold a colon");
   }
-  checkLength("credentials.password", "the password", credentials.password);
-  if ([...credentials.password].some(isControl)) {
-    throw new Refusal("credentials", "credentials.password", "the password must not hold control characters");
+  checkText("credentials.password", "the password", credentials.password);
+}
+
+/** Refuses a user name or password past the length bound or with control characters; any script is taken. */
+function checkText(path: string, what: string, value: string): void {
+  checkLength(path, what, value);
+  if ([...value].some(isControl)) {
+    throw new Refusal("credentials", path, `${what} must not hold control characters`);
   }
 }
 

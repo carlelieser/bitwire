@@ -32,8 +32,27 @@ describe("credentials in the fake engine", () => {
 
     const fetched = await fake.jobGet({ id: job?.id ?? "", include: ["request"] });
     expect(fetched.input).toBe(SITE);
-    expect(fetched.request).toEqual({ credentials: { scheme: "password", allowUnencrypted: true } });
+    expect(fetched.request).toEqual({ credentials: { scheme: "password", allowUnencrypted: false } });
     expect(JSON.stringify([fetched, await fake.jobList()])).not.toMatch(/ann-us3r|pa55-s3cret/);
+  });
+
+  it("lets a link's login cross unencrypted only from an http link", async () => {
+    const fake = engine();
+
+    const [job] = (await fake.jobAdd({ inputs: ["http://ann-us3r:pa55-s3cret@files.example.org/a.zip"] })).jobs;
+
+    const fetched = await fake.jobGet({ id: job?.id ?? "", include: ["request"] });
+    expect(fetched.request).toEqual({ credentials: { scheme: "password", allowUnencrypted: true } });
+  });
+
+  it("takes a user name in any script and refuses a link's colon at the link", async () => {
+    const fake = engine();
+    const link = "https://ann%3Ax:pa55-s3cret@files.example.org/a.zip";
+
+    await fake.jobAdd({ inputs: [SITE], options: { credentials: { ...PASSWORD, userName: "Zoë 名前" } } });
+    await expect(fake.jobAdd({ inputs: [link] })).rejects.toMatchObject({ data: { field: "credentials", path: "inputs[0]" } });
+    await expect(fake.jobAdd({ inputs: [SITE, { input: link }] })).rejects.toMatchObject({ data: { path: "inputs[1].input" } });
+    await expect(fake.jobProbe({ input: link })).rejects.toMatchObject({ data: { path: "input" } });
   });
 
   it("refuses them where the engine does, with its path", async () => {
