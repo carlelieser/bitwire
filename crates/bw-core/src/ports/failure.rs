@@ -33,8 +33,9 @@ pub enum FailureDetail {
     /// The credential store is locked, refused access, or missing; the job
     /// can run once it is available again.
     CredentialsUnavailable,
-    /// The key that seals request contexts is missing or malformed, or the
-    /// job's saved context does not open with it.
+    /// The key that seals request contexts is missing or malformed, the
+    /// store holds it in a form it cannot hand back, or the job's saved
+    /// context does not open with it.
     CredentialsUnreadable,
 }
 

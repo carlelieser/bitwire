@@ -79,10 +79,10 @@ export function checkProbe(options: RequestParams | undefined): void {
   within("options", () => check(valuesOf(options ?? {})));
 }
 
+/** The options bound to one origin, in the order the engine checks them. */
 const SECRETS: readonly (readonly [ErrorField, (options: AddOptions) => boolean, (own: OptionsChange) => boolean])[] = [
-  ["headers", (options) => (options.headers?.length ?? 0) > 0, (own) => own.headers !== undefined],
   ["cookies", (options) => options.cookies !== undefined, (own) => own.cookies !== undefined],
-  ["referrer", (options) => options.referrer !== undefined, (own) => own.referrer !== undefined],
+  ["headers", (options) => (options.headers?.length ?? 0) > 0, (own) => own.headers !== undefined],
 ];
 
 const ownOf = (input: AddInput): OptionsChange | undefined => (typeof input === "string" ? undefined : input.options);
@@ -94,7 +94,7 @@ function originOf(input: string): string | symbol {
   return origin === undefined || origin === "null" ? Symbol(input) : origin;
 }
 
-/** Refuses shared secrets that inputs of more than one origin would take. */
+/** Refuses shared cookies or headers that inputs of more than one origin would take. */
 function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
   for (const [field, isShared, isReplaced] of SECRETS) {
     const inheriting = inputs.filter((input) => isShared(options) && !isReplaced(ownOf(input) ?? {}));

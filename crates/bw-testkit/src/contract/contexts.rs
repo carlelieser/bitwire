@@ -1,6 +1,5 @@
 //! `StatePort` request contexts: a sealed context reads back exactly, needs
-//! its job, outlives a rewrite of the job, leaves with it, and counts
-//! towards whether any context is stored.
+//! its job, outlives a rewrite of the job, and leaves with it.
 
 use bw_core::ids::JobId;
 use bw_core::ports::{SealedContext, StateErrorKind, StatePort, StateWrite};
@@ -10,7 +9,6 @@ use super::state::{MAIN, commit, job};
 pub async fn run(state: &dyn StatePort) {
     let owner = job(40, MAIN, "private.iso", "https://example.com/private.iso");
     assert_eq!(read(state, owner.id).await, None, "an unknown job has no context");
-    assert!(!has_any(state).await, "no context is stored yet");
     let orphan = state.commit(vec![put(owner.id, 1)]).await;
     assert_eq!(
         orphan.map_err(|error| error.kind),
@@ -20,7 +18,6 @@ pub async fn run(state: &dyn StatePort) {
 
     commit(state, vec![StateWrite::put_job(owner.clone()), put(owner.id, 1)]).await;
     assert_eq!(read(state, owner.id).await, Some(sealed(1)), "reads back exactly");
-    assert!(has_any(state).await, "a stored context counts");
     commit(state, vec![put(owner.id, 2)]).await;
     assert_eq!(
         read(state, owner.id).await,
@@ -48,11 +45,6 @@ pub async fn run(state: &dyn StatePort) {
 
     commit(state, vec![put(owner.id, 3), StateWrite::DeleteJob(owner.id)]).await;
     assert_eq!(read(state, owner.id).await, None, "the context left with its job");
-    assert!(!has_any(state).await, "none is left");
-}
-
-async fn has_any(state: &dyn StatePort) -> bool {
-    state.has_request_contexts().await.expect("read")
 }
 
 fn sealed(seed: u8) -> SealedContext {

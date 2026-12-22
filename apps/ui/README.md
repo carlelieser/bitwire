@@ -27,7 +27,7 @@ with these query parameters:
 
 | Parameter | Values | Default |
 | --- | --- | --- |
-| `window` | `main`, `settings`, `add` (the standalone add window; resize the tab to 640 px wide to see it as the desktop does) | the list of scenarios |
+| `window` | `main`, `settings`, `add` (the standalone add window; resize the tab to 640 px wide to see it as the desktop does), `limit` (the tray's **Custom…** window; 360 by 230 px) | the list of scenarios |
 | `scenario` | see below | `all` |
 | `theme` | `light`, `dark`, `system` | `light` |
 | `density` | `comfortable`, `compact` | `comfortable` |
@@ -42,7 +42,7 @@ Every load starts from empty browser storage, so an address always shows the sam
 thing. The add dialog is probed with fake links: a link containing `big` is
 4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size; `broken`
 answers 404, `unresolvable` has a host that does not resolve, `untrusted` has a
-certificate that is not trusted, `needs-cookie` answers 403 until the probe sends a cookie, `unsupported` is refused when added, `keychain-locked` and `keychain-lost` are refused as an engine whose keychain is locked, or lost the key of saved ones, refuses an add with cookies; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
+certificate that is not trusted, `needs-cookie` answers 403 until the probe sends a cookie, `unsupported` is refused when added, `keychain-locked` is refused as an engine whose keychain is locked refuses an add with cookies, and `keychain-unreadable` as one whose keychain holds the key in a form it can't read; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
 does, with the same codes, data, and wording: renaming a download to another's
 name, moving one to a folder with `read-only` in its path or renaming
 `paused-all.bin`, which sits in such a folder, and setting the download folder
@@ -60,7 +60,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `all` | A job in every state, pause reason, and failure kind; each disk-full message; a keychain that was locked and saved cookies that can't be read; running jobs with and without a connection target and host limit; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
 | `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not; two jobs with blocks that failed a Content-Digest, red in the segment map; two jobs whose server digest is ignored under your whole-file checksum, one verified and one not yet; one whose server digest is ignored for covering more than was asked for |
 | `published-checksums` | The `integrity` jobs with **Look for published checksums** on: in the add dialog a link with `published` in it has a `.sha256` file beside it, so the Checksum field offers **Use published checksum** |
-| `log` | The Log tab: a job with every entry kind, one with 500 entries over three days, one with earlier entries removed, an empty log, a log with only the removal notice, and a running download gaining an entry a second, its connection failures merging into one entry; the every-kind job has merged failures from yesterday, an interrupted entry, a stopped one between two starts, and storage failures, and an entry of a kind no version knows; one job's log refuses to read until `bitwirePreview.engine.repairLogs()` (the tab's alert, then its clearing), and one's first read takes 4 s (the loading line) |
+| `log` | The Log tab: a job with every entry kind, one with 500 entries over three days, one with earlier entries removed, an empty log, a log with only the removal notice, and a running download gaining an entry a second, its connection failures merging into one entry; the every-kind job has merged failures from yesterday, an interrupted entry, a stopped one between two starts, storage failures, and a locked keychain and unreadable saved cookies, and an entry of a kind no version knows; one job's log refuses to read until `bitwirePreview.engine.repairLogs()` (the tab's alert, then its clearing), and one's first read takes 4 s (the loading line) |
 | `log-reconnects` | The `log` scenario with the engine going away after 10 s and answering the first reconnect |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
@@ -74,6 +74,8 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
+| `limit-custom` | The engine's download limit is 3 MB/s, which is no preset: the status bar says so and the speed limit window starts from it |
+| `limit-fixed` | A variable fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette show the engine's message, as it names no rule |
 | `limits-stored`, `limits-file`, `limits-variable` | Settings > Limits with a stored limit and 8 presets (a ninth is refused), a limit and presets from `config.toml`, and ones a variable fixes; the queues Work and Overnight carry speed limits in every scenario |
 | `clipboard-on` | The clipboard monitor on, with its extension list |
 | `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |

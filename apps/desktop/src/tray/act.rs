@@ -2,11 +2,12 @@
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, Emitter, Manager};
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use super::face::Action;
 use super::{Tray, menu};
-use crate::{add, complaint, job_file, session, settings_window, window};
+use crate::{add, complaint, job_file, limit_window, session, settings_window, window};
 
 /// Asks the main window to select the job with this id.
 const SHOW_JOB: &str = "show-job";
@@ -14,17 +15,26 @@ const SHOW_JOB: &str = "show-job";
 const SHOW_VIEW: &str = "show-view";
 
 /// Handles the tray menu and the macOS app menu.
-pub fn on_menu(app: &AppHandle, id: &str) {
-    let Some(action) = menu::parse(id) else { return };
+pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let app = app.clone();
+    let id = id.to_owned();
     tauri::async_runtime::spawn(async move {
-        if let Err(cause) = act(&app, action).await {
+        if let Err(cause) = choose(&app, &id).await {
             complaint::show(&app, &cause);
         }
     });
 }
 
-async fn act(app: &AppHandle, action: Action) -> Result<(), String> {
+/// Does what the menu item `id` says, and answers once that is done; an id
+/// no item has does nothing.
+pub async fn choose<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String> {
+    match menu::parse(id) {
+        Some(action) => act(app, action).await,
+        None => Ok(()),
+    }
+}
+
+async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), String> {
     match action {
         Action::Show => window::show(app),
         Action::ShowJob(id) => {
@@ -48,6 +58,9 @@ async fn act(app: &AppHandle, action: Action) -> Result<(), String> {
         }
         Action::Settings => settings_window::open(app)
             .map_err(|error| format!("Bitwire can't open the settings: {error}."))?,
+        Action::SetLimit(limit) => set_limit(app, limit).await?,
+        Action::CustomLimit => limit_window::open(app)
+            .map_err(|error| format!("Bitwire can't open the speed limit window: {error}."))?,
         Action::RestartEngine => drop(session::restart(app).await?),
         Action::Quit => app.exit(0),
         Action::StopAndQuit => {
@@ -59,15 +72,23 @@ async fn act(app: &AppHandle, action: Action) -> Result<(), String> {
     Ok(())
 }
 
-fn tell(app: &AppHandle, event: &str, detail: &str) -> Result<(), String> {
+fn tell<R: Runtime>(app: &AppHandle<R>, event: &str, detail: &str) -> Result<(), String> {
     app.emit_to(window::MAIN, event, detail)
         .map_err(|error| format!("Bitwire can't reach its window: {error}."))
 }
 
-fn existing_file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+fn existing_file<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<PathBuf, String> {
     let job = app
         .state::<Tray>()
         .finished(id)
         .ok_or("That download is no longer in the list.")?;
     job_file::existing(&job)
+}
+
+/// The menu has checked the item already; the tray looks again either way, so
+/// the check shows what the engine did.
+async fn set_limit<R: Runtime>(app: &AppHandle<R>, limit: Option<u64>) -> Result<(), String> {
+    let set = session::request(app, "engine.setLimits", json!({ "download": limit })).await;
+    app.state::<Tray>().refresh();
+    set.map(drop).map_err(Into::into)
 }

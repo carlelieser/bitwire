@@ -1,7 +1,7 @@
 //! A job's request context through the engine: stored sealed only when it
 //! has something in it, refused before anything is stored, never added
 //! without the keychain, brought back by Undo with its job, and sealed
-//! under its data folder's own key, which is never made again once lost.
+//! under its data folder's own key.
 
 mod support;
 
@@ -11,6 +11,7 @@ use bw_app::{AddJob, AppError, Data, NewJob};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::locator::Locator;
+use bw_core::log::LogEvent;
 use bw_core::ports::{FailureDetail, JobRecord, StatePort};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::RequestField;
@@ -176,6 +177,18 @@ async fn a_locked_keychain_fails_the_attempt_until_a_retry_after_unlocking() {
         "{failed:?}"
     );
     assert_eq!(fixture.protocol.opens(), Vec::new(), "nothing was fetched");
+    let log = fixture.state.job_log(id, None).await.expect("log").entries;
+    let last = log.last().map(|logged| &logged.entry.event);
+    assert!(
+        matches!(
+            last,
+            Some(LogEvent::Failed {
+                detail: Some(FailureDetail::CredentialsUnavailable),
+                ..
+            })
+        ),
+        "{last:?}"
+    );
 
     fixture.credentials.set_unavailable(false);
     fixture.engine.retry(id, false).await.expect("retry");
@@ -203,37 +216,4 @@ async fn each_data_folder_keeps_its_own_key_in_a_shared_keychain() {
         fixture.engine.resume_queue(queue).await.expect("resume");
         fixture.wait_for_state(id, State::Active).await;
     }
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_lost_key_is_never_made_again_while_saved_contexts_need_it() {
-    let (fixture, id) = waiting_after_restart().await;
-    fixture.credentials.clear();
-
-    let queue = fixture.engine.default_queue();
-    fixture.engine.resume_queue(queue).await.expect("resume");
-    let failed = fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
-        .await;
-    assert!(
-        failed_with(&failed, FailureDetail::CredentialsUnreadable),
-        "{failed:?}"
-    );
-    assert_eq!(
-        fixture.credentials.names(),
-        Vec::<String>::new(),
-        "opening made no key"
-    );
-
-    let refused = fixture.engine.add(with_cookies("session=abc")).await;
-    let Err(AppError::Credentials(failure)) = refused else {
-        panic!("sealed under a new key: {refused:?}");
-    };
-    assert_eq!(failure.detail, Some(FailureDetail::CredentialsUnreadable));
-    assert_eq!(
-        fixture.credentials.names(),
-        Vec::<String>::new(),
-        "sealing made no key"
-    );
-    assert_eq!(fixture.engine.jobs().await.expect("jobs").len(), 1);
 }

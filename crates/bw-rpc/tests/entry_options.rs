@@ -1,7 +1,8 @@
 //! `job.add` entries with options of their own: each replaces the shared
 //! option of the same name for its job alone, a refused one adds nothing
-//! and names where it is, shared secrets never reach a second origin, and
-//! an entry left out as a duplicate is named as not applied.
+//! and names where it is, and an entry left out as a duplicate is named as
+//! not applied. Which origins the shared secrets reach is in
+//! `shared_origins`.
 
 mod support;
 
@@ -116,36 +117,6 @@ async fn a_malformed_entry_is_refused_by_its_path() {
 
     assert_eq!(error.code, -32602);
     assert_eq!(error.message, "`inputs[1].options.cookies` is not valid");
-}
-
-#[tokio::test(start_paused = true)]
-async fn shared_secrets_reach_one_origin_only() {
-    let mut peer = held().await;
-    let cookies = json!({ "cookies": "bank=s3cret" });
-    let spanning = json!({ "inputs": [URL, OTHER_SITE], "options": cookies });
-
-    let error = peer.call("job.add", spanning).await.error.expect("refused");
-
-    let data = json!({ "kind": "invalid_input", "field": "cookies", "path": "options.cookies" });
-    assert_eq!(error.data, data);
-    assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
-    assert_eq!(peer.credentials.names(), Vec::<String>::new(), "no key was made");
-    for own in [json!(null), json!("evil=own")] {
-        let replaced = json!([URL, SAME_SITE, { "input": OTHER_SITE, "options": { "cookies": own } }]);
-        let added = peer
-            .ok(
-                "job.add",
-                json!({ "inputs": replaced, "options": cookies, "onDuplicate": "add" }),
-            )
-            .await;
-        let other = request_view(&mut peer, &added["jobs"][2]["id"]).await;
-        let names = other["request"]["cookies"]["names"].clone();
-        assert_ne!(
-            names,
-            json!(["bank"]),
-            "the other site never gets the shared cookies"
-        );
-    }
 }
 
 #[tokio::test(start_paused = true)]

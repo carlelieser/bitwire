@@ -1,7 +1,7 @@
 //! A changed request context is sealed under the job's next revision, which
 //! is stored with the job, so a row from before the change never opens
-//! again; and `job.update` makes a key only as `job.add` does, while no
-//! context is stored.
+//! again; and `job.update` finds or makes its key as `job.add` does, never
+//! under the name of one that other rows need.
 
 mod support;
 
@@ -162,7 +162,7 @@ async fn clearing_the_only_context_lets_a_later_change_make_a_key() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_change_makes_no_key_while_other_contexts_need_the_lost_one() {
+async fn a_change_after_a_lost_key_seals_under_a_new_one_and_never_its_name() {
     let fixture = held_queue(Setup::default()).await;
     let id = fixture
         .engine
@@ -170,18 +170,24 @@ async fn a_change_makes_no_key_while_other_contexts_need_the_lost_one() {
         .await
         .expect("add")
         .id;
-    fixture.engine.add(with_cookies(OTHER, "t=0")).await.expect("add");
+    let other = fixture
+        .engine
+        .add(with_cookies(OTHER, "t=0"))
+        .await
+        .expect("add")
+        .id;
     update(&fixture, id, cookies(None)).await.expect("clear");
+    let lost = fixture.credentials.names();
     fixture.credentials.clear();
 
     let fixture = restarted(fixture).await;
-    let refused = update(&fixture, id, cookies(Some("s=1"))).await;
+    update(&fixture, id, cookies(Some("s=1"))).await.expect("update");
 
-    let Err(AppError::Credentials(failure)) = refused else {
-        panic!("sealed under a new key: {refused:?}");
-    };
-    assert_eq!(failure.detail, Some(FailureDetail::CredentialsUnreadable));
-    assert_eq!(fixture.credentials.names(), Vec::<String>::new(), "no key made");
-    assert_eq!(stored(&fixture, id).await, None, "nothing stored");
-    assert_eq!(fixture.engine.job(id).await.expect("job").context_revision, 1);
+    let made = fixture.credentials.names();
+    assert_eq!(made.len(), 1, "one key was made");
+    assert!(!lost.contains(&made[0]), "the lost key's name was taken again");
+    assert!(unreadable(fixture.engine.request_context(other).await));
+    let context = fixture.engine.request_context(id).await.expect("opens");
+    assert_eq!(context.cookies, Some(Secret::new("s=1")));
+    assert_eq!(fixture.engine.job(id).await.expect("job").context_revision, 2);
 }

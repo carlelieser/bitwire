@@ -3,11 +3,11 @@
 import { isAbsoluteFolder } from "../add/model";
 import { MALFORMED_TEXT, readChecksum, trimEdge } from "../checksum/text";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
-import type { EngineApi, JobUpdateParams, JobView, OptionField } from "../engine/rpc.gen";
+import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
 import { failureWords } from "../request/credentials";
 import type { HeaderRow } from "../request/model";
-import { type FieldRefusal, placeOf, refusalAt } from "../request/refusal";
+import { type FieldRefusal, type OptionField, placeOf, refusalAt } from "../request/refusal";
 
 export type Field = "name" | "folder" | "queue" | "checksum";
 

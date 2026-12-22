@@ -4,8 +4,11 @@
 // the window's own, built from those two.
 
 import { engineData } from "../engine/errors";
-import type { OptionField } from "../engine/rpc.gen";
+import type { ErrorField } from "../engine/rpc.gen";
 import { type HeaderRow, isFilled } from "./model";
+
+/** The request options a refusal can name; `ErrorField` also holds the limits' and the download's. */
+export type OptionField = Extract<ErrorField, "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections">;
 
 export type HeaderPart = "name" | "value";
 
@@ -51,7 +54,7 @@ function scopeOf(isEntry: boolean, hasOptions: boolean): Scope {
 /** The option and place a refusal names; `undefined` when it is not about a request option. */
 export function placeOf(error: unknown): Place | undefined {
   const data = engineData(error);
-  if (!isOptionField(data?.field)) {
+  if (data === undefined || !isOptionField(data.field)) {
     return undefined;
   }
   const found = data.path === undefined ? null : PATH.exec(data.path);
@@ -91,7 +94,6 @@ const HEADER_TEXT: Readonly<Record<HeaderPart | "row", (number: number) => strin
 const SHARED_TEXT: Readonly<Partial<Record<OptionField, string>>> = {
   headers: "The headers set for all of these links would reach more than one site. Give each link its own.",
   cookies: "The cookies set for all of these links would reach more than one site. Give each link its own.",
-  referrer: "The referrer set for all of these links would reach more than one site. Give each link its own.",
 };
 
 /** The refusal at `place`, with `rows` the header list it was sent from. */

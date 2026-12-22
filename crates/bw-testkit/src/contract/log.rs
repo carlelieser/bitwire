@@ -5,7 +5,7 @@
 use bw_core::ids::JobId;
 use bw_core::job::JobErrorKind;
 use bw_core::log::{ENTRIES_KEPT, ENTRIES_PER_JOB, LogEntry, LogEvent};
-use bw_core::ports::{StateErrorKind, StatePort, StateWrite};
+use bw_core::ports::{FailureDetail, StateErrorKind, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
 use super::state::{MAIN, commit, job};
@@ -37,9 +37,10 @@ fn append(job: JobId, at: i64, event: LogEvent) -> StateWrite {
 
 fn failed() -> LogEvent {
     LogEvent::Failed {
-        error: JobErrorKind::HttpStatus,
-        message: Some("HTTP 404".to_owned()),
+        error: JobErrorKind::Storage,
+        message: Some("the credential store is locked".to_owned()),
         storage: None,
+        detail: Some(FailureDetail::CredentialsUnavailable),
     }
 }
 

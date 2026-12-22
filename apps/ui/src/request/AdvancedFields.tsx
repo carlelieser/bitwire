@@ -6,10 +6,9 @@
 import { createUniqueId, type JSX, Show } from "solid-js";
 
 import { FieldMessage, Stepper } from "../components";
-import type { OptionField } from "../engine/rpc.gen";
 import { HeaderList } from "./HeaderList";
 import { CONNECTIONS, connectionsOf, connectionsProblem, type RequestDraft, type SavedRequest } from "./model";
-import type { RequestRefusals } from "./refusal";
+import type { OptionField, RequestRefusals } from "./refusal";
 import { SecretInput } from "./SecretInput";
 import "./request.css";
 

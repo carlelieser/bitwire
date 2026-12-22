@@ -81,22 +81,23 @@ function checkFilled(field: ErrorField, what: string, value: string): void {
 }
 
 function checkHeader(header: RequestHeader, index: number): void {
-  const name = `headers[${index}].name`;
+  const place = `headers[${index}]`;
+  const name = `${place}.name`;
   const lowercase = header.name.toLowerCase();
   if (!TOKEN.test(header.name)) {
-    throw new Refusal("headers", name, "a header name may hold only letters, digits, and !#$%&'*+-.^_`|~");
+    throw new Refusal("headers", name, `the name of ${place} may hold only letters, digits, and !#$%&'*+-.^_\`|~`);
   }
   const option = OWN_OPTION.get(lowercase);
   if (option !== undefined) {
-    throw new Refusal("headers", name, `the ${header.name} header is set with the ${option} option`);
+    throw new Refusal("headers", name, `${place} is set with the ${option} option`);
   }
   if (SET_BY_BITWIRE.has(lowercase)) {
-    throw new Refusal("headers", name, `the ${header.name} header is set by Bitwire`);
+    throw new Refusal("headers", name, `${place} is set by Bitwire`);
   }
   if (CONDITIONAL.has(lowercase)) {
-    throw new Refusal("headers", name, `the ${header.name} header would keep the file from being sent`);
+    throw new Refusal("headers", name, `${place} would keep the file from being sent`);
   }
-  checkPrintable("headers", `headers[${index}].value`, `the ${header.name} header`, header.value);
+  checkPrintable("headers", `${place}.value`, place, header.value);
 }
 
 /** Reads a referrer as the engine does: without its fragment, an `http` or `https` URL without a user. */

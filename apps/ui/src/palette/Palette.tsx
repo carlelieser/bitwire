@@ -95,7 +95,7 @@ function PaletteBody(props: PaletteProps) {
             <>
               <Show when={row.heading}>{(heading) => <li class="palette-heading" role="presentation">{heading()}</li>}</Show>
               <li id={optionId(index())} class="palette-option" role="option" aria-selected={index() === active()} onMouseMove={() => setActive(index())} onClick={() => choose(row.item)}>
-                <GroupIcon group={row.item.group} />
+                <GroupIcon group={row.item.iconOf ?? row.item.group} />
                 <span class="palette-label">{row.item.label}</span>
                 <Show when={row.item.hint}>{(hint) => <kbd class="palette-hint">{hint()}</kbd>}</Show>
               </li>

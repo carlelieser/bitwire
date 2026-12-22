@@ -29,7 +29,7 @@ export function checkKeychain(job: Pick<JobView, "name">, access: Access): void 
 /** The words of a link that make `job.add` fail as it does when the keychain cannot keep the add's cookies and headers. */
 const ADD_FAILURES: readonly (readonly [string, FailureDetail, string])[] = [
   ["keychain-locked", "credentials_unavailable", LOCKED],
-  ["keychain-lost", "credentials_unreadable", LOST],
+  ["keychain-unreadable", "credentials_unreadable", "the saved request context cannot be read: the credential store cannot hand back the key"],
 ];
 
 export function checkKeychainAdd(inputs: readonly string[]): void {

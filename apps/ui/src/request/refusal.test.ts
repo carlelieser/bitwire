@@ -47,7 +47,7 @@ describe("refusalAt", () => {
 
   it("words an option as a whole when no header is named, and shared ones as reaching several sites", () => {
     expect(refusalAt({ field: "maxConnections", scope: "own" }).maxConnections?.text).toBe("Enter a whole number from 1 to 32.");
-    expect(refusalAt({ field: "referrer", scope: "shared" }).referrer?.text).toContain("would reach more than one site");
+    expect(refusalAt({ field: "cookies", scope: "shared" }).cookies?.text).toContain("would reach more than one site");
   });
 
   it("drops a refusal once its field is edited and keeps the others", () => {

@@ -1,15 +1,15 @@
 //! Request contexts at rest (ARCHITECTURE §5): each job's is sealed with
 //! XChaCha20-Poly1305, a random nonce, and associated data that binds the
-//! format version, the context's revision, and the job id, under the data
-//! folder's key, which the credential store holds. The key is made the first
-//! time a context is sealed while none is stored, and never when one is
-//! opened.
+//! format version, the key id, the context's revision, and the job id. The
+//! credential store holds the keys; a row opens only with the key it names,
+//! and a key is made only to seal, never to open.
 
 mod format;
 mod key;
 mod plain;
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use bw_core::ids::JobId;
 use bw_core::job::JobErrorKind;
@@ -22,8 +22,8 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use tokio::sync::OnceCell;
 use zeroize::Zeroizing;
 
-use self::format::Header;
-use self::key::Keys;
+use self::format::{Header, Unknown};
+use self::key::{KeyId, Keys};
 use self::plain::Plain;
 use crate::AppError;
 
@@ -34,7 +34,8 @@ pub(crate) const FIRST_REVISION: u32 = 0;
 
 pub(crate) struct Contexts {
     keys: Keys,
-    cipher: OnceCell<XChaCha20Poly1305>,
+    sealing: OnceCell<(KeyId, XChaCha20Poly1305)>,
+    opening: Mutex<HashMap<KeyId, XChaCha20Poly1305>>,
     /// Held from opening a stored context to storing its change, so two
     /// `job.update`s never both start from the same one.
     pub editing: tokio::sync::Mutex<()>,
@@ -44,7 +45,8 @@ impl Contexts {
     pub fn new(credentials: Arc<dyn CredentialPort>, state: Arc<dyn StatePort>) -> Self {
         Self {
             keys: Keys { credentials, state },
-            cipher: OnceCell::new(),
+            sealing: OnceCell::new(),
+            opening: Mutex::default(),
             editing: tokio::sync::Mutex::default(),
         }
     }
@@ -55,14 +57,10 @@ impl Contexts {
         revision: u32,
         context: &RequestContext,
     ) -> Result<SealedContext, AppError> {
-        let cipher = self
-            .cipher
-            .get_or_try_init(|| self.keys.for_sealing())
-            .await
-            .map_err(AppError::Credentials)?;
+        let (key, cipher) = self.sealing.get_or_try_init(|| self.keys.for_sealing()).await?;
         let plain = plain::to_json(context);
         let nonce = XNonce::generate();
-        let header = Header::current(revision);
+        let header = Header::current(*key, revision);
         let aad = header.aad(job);
         let payload = Payload {
             msg: &plain,
@@ -80,7 +78,7 @@ impl Contexts {
     }
 
     /// The job's context. A credential store that cannot be reached, and a
-    /// context that cannot be read back because the key is gone or the row
+    /// context that cannot be read back because its key is gone or the row
     /// was altered, each fail the job with `storage` and their own detail.
     pub async fn open(
         &self,
@@ -88,22 +86,18 @@ impl Contexts {
         revision: u32,
         sealed: &SealedContext,
     ) -> Result<RequestContext, AdapterFailure> {
-        let (header, ciphertext) =
-            Header::split(&sealed.ciphertext).ok_or_else(|| unreadable("it is damaged"))?;
-        if header.version > format::VERSION {
-            return Err(unreadable("a newer Bitwire saved it"));
-        }
+        let (header, ciphertext) = Header::split(&sealed.ciphertext).map_err(|unknown| match unknown {
+            Unknown::Damaged => unreadable("it is damaged"),
+            Unknown::Newer => unreadable("a newer Bitwire saved it"),
+            Unknown::Older => unreadable("an unreleased Bitwire saved it in an older format"),
+        })?;
         if header.revision != revision {
             return Err(unreadable("it is not the job's current one"));
         }
-        let cipher = self.cipher.get_or_try_init(|| self.keys.for_opening()).await?;
+        let cipher = self.cipher_for(header.key).await?;
         let nonce =
             XNonce::try_from(sealed.nonce.as_slice()).map_err(|_| unreadable("its nonce is damaged"))?;
-        let expected = Header {
-            version: header.version,
-            revision,
-        };
-        let aad = expected.aad(job);
+        let aad = header.aad(job);
         let payload = Payload {
             msg: ciphertext,
             aad: &aad,
@@ -116,6 +110,16 @@ impl Contexts {
         plain
             .into_context()
             .ok_or_else(|| unreadable("its referrer is damaged"))
+    }
+
+    /// The key `id` names, kept once read.
+    async fn cipher_for(&self, id: KeyId) -> Result<XChaCha20Poly1305, AdapterFailure> {
+        if let Some(cipher) = self.opening.lock().expect("keys lock").get(&id) {
+            return Ok(cipher.clone());
+        }
+        let cipher = self.keys.for_opening(id).await?;
+        self.opening.lock().expect("keys lock").insert(id, cipher.clone());
+        Ok(cipher)
     }
 }
 

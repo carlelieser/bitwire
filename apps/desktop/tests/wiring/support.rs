@@ -1,0 +1,108 @@
+//! What the wiring tests share: an app over Tauri's mock runtime, and a real
+//! engine in a temporary folder.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use bitwire_desktop::link::Folders;
+use bitwire_desktop::notify::Alerts;
+use bitwire_desktop::notify::content::{Effect, Notification};
+use bitwire_desktop::notify::desk::Desk;
+use bitwire_desktop::session::{self, Connection};
+use bitwire_desktop::{clipboard, tray::Tray, update::Updates};
+use bw_engine::{Engine, EngineConfig};
+use serde_json::Value;
+use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
+use tauri::{App, AppHandle, Listener, Manager};
+use tokio::sync::mpsc;
+
+use crate::clock::ManualClock;
+
+/// What the shell asked of the system.
+#[derive(Default)]
+pub struct Told {
+    pub shown: Vec<Notification>,
+    pub stops: usize,
+    pub ran: Vec<Effect>,
+}
+
+#[derive(Default)]
+pub struct FakeDesk(Mutex<Told>);
+
+impl FakeDesk {
+    pub fn told(&self) -> std::sync::MutexGuard<'_, Told> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Desk<MockRuntime> for FakeDesk {
+    fn show(&self, _app: &AppHandle<MockRuntime>, notification: Notification) {
+        self.told().shown.push(notification);
+    }
+
+    fn stop(&self, _app: &AppHandle<MockRuntime>) {
+        self.told().stops += 1;
+    }
+
+    fn run(&self, _app: &AppHandle<MockRuntime>, effect: Effect) {
+        self.told().ran.push(effect);
+    }
+}
+
+/// The app's state as `run` manages it, over `desk`, for the engine in `data_dir`.
+pub fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
+    let app = mock_builder().build(mock_context(noop_assets())).expect("app");
+    app.manage(Connection::new(Some(Folders::in_data(data_dir.to_owned()))));
+    app.manage(Tray::default());
+    app.manage(Updates::default());
+    app.manage(clipboard::Watching::default());
+    let desk: Arc<dyn Desk<MockRuntime>> = Arc::clone(desk) as _;
+    app.manage(Alerts::new(Arc::new(ManualClock::new()), desk));
+    app
+}
+
+pub struct Running {
+    pub engine: Engine,
+    pub data_dir: std::path::PathBuf,
+    pub _dir: tempfile::TempDir,
+}
+
+pub async fn engine() -> Running {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let mut config = EngineConfig::for_data_dir(data_dir.clone());
+    config.download_dir = dir.path().join("downloads");
+    let engine = Engine::start(config).await.expect("engine");
+    Running {
+        engine,
+        data_dir,
+        _dir: dir,
+    }
+}
+
+pub async fn connect(app: &App<MockRuntime>) {
+    let handle = app.handle().clone();
+    session::engine_connect(handle, app.state::<Connection>())
+        .await
+        .expect("connected");
+}
+
+/// Each `engine-event` the windows are told, as `{ method, params }`.
+pub fn engine_events(app: &App<MockRuntime>) -> mpsc::UnboundedReceiver<Value> {
+    let (sender, events) = mpsc::unbounded_channel();
+    app.listen_any("engine-event", move |event| {
+        let told: Value = serde_json::from_str(event.payload()).expect("an engine event");
+        drop(sender.send(told));
+    });
+    events
+}
+
+/// Waits for the windows to be told an engine event that `matches`.
+pub async fn told_of(events: &mut mpsc::UnboundedReceiver<Value>, matches: impl Fn(&Value) -> bool) {
+    while let Some(event) = events.recv().await {
+        if matches(&event) {
+            return;
+        }
+    }
+    panic!("the engine events ended");
+}

@@ -59,17 +59,18 @@ impl Data {
             }
             StateWrite::PutJob(job) => self.put_job(*job)?,
             StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
-            StateWrite::PutRequestContext { job, sealed } => self.put_context(job, sealed)?,
-            StateWrite::DeleteRequestContext(job) => {
-                self.contexts.remove(&job);
+            StateWrite::PutRequestContext { job, sealed } => {
+                self.has_job(job)?;
+                self.contexts.insert(job, sealed);
             }
+            StateWrite::DeleteRequestContext(job) => drop(self.contexts.remove(&job)),
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::AppendLog { job, entry } => {
                 self.has_job(job).map(|()| self.log.append(job, entry))?
             }
             StateWrite::PutLog { job, entries } => self.has_job(job).map(|()| self.log.put(job, entries))?,
             StateWrite::PutResource(resource) => {
-                self.require_job(resource.job)?;
+                self.has_job(resource.job)?;
                 put(&mut self.resources, resource.clone(), |r| r.id == resource.id);
             }
             StateWrite::PutSegmentMap { resource, map } => {
@@ -88,17 +89,6 @@ impl Data {
             }
         }
         Ok(())
-    }
-
-    fn put_context(&mut self, job: JobId, sealed: SealedContext) -> Result<(), StateError> {
-        self.require_job(job)?;
-        self.contexts.insert(job, sealed);
-        Ok(())
-    }
-
-    fn require_job(&self, id: JobId) -> Result<(), StateError> {
-        let is_known = self.jobs.iter().any(|job| job.id == id);
-        if is_known { Ok(()) } else { Err(missing("job")) }
     }
 
     fn put_job(&mut self, job: JobRecord) -> Result<(), StateError> {
@@ -236,10 +226,6 @@ impl StatePort for MemoryState {
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
         self.read(|data| data.settings.get(key).cloned())
-    }
-
-    async fn has_request_contexts(&self) -> Result<bool, StateError> {
-        self.read(|data| !data.contexts.is_empty())
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {

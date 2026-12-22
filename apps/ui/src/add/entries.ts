@@ -2,9 +2,9 @@
 
 import { createSignal, onCleanup } from "solid-js";
 
-import type { EngineApi, JobView, OptionField } from "../engine/rpc.gen";
+import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { blankDraft, type RequestDraft } from "../request/model";
-import { type RequestRefusals, withoutRefusal } from "../request/refusal";
+import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
 import { checking, type DuplicateChoice, type Entry, parseInputs, publishedChecksum } from "./model";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 

@@ -8,6 +8,7 @@ import { render } from "solid-js/web";
 
 import { AddWindow } from "../add/AddWindow";
 import { App } from "../App";
+import { LimitWindow } from "../limits/LimitWindow";
 import { SettingsWindow } from "../settings/SettingsWindow";
 import { createClientSettingsFor } from "../settings/apply";
 import { FakeEngine } from "./engine";
@@ -50,6 +51,9 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {
       return <SettingsWindow transport={transport} shell={shell} client={client} />;
+    }
+    if (window === "limit") {
+      return <LimitWindow transport={transport} shell={shell} />;
     }
     if (window === "add") {
       return <AddWindow transport={transport} shell={shell} />;

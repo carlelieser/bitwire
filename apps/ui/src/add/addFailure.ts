@@ -7,7 +7,7 @@ import type { FailureDetail } from "../engine/rpc.gen";
 
 const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
   credentials_unavailable: "Bitwire couldn't reach the system keychain to keep the cookies and headers. Unlock it, then try again.",
-  credentials_unreadable: "Bitwire can't keep new cookies and headers: the key for the saved ones is missing from the system keychain.",
+  credentials_unreadable: "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read.",
 };
 
 /** The text of the alert at the top of the dialog. */

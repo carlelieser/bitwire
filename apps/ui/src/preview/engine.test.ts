@@ -194,7 +194,7 @@ describe("refusals", () => {
   it("refuses an add as an engine that lost the key of saved cookies does", async () => {
     const { engine } = start();
 
-    await expect(engine.jobAdd({ inputs: ["https://a.example/keychain-lost.zip"] })).rejects.toMatchObject({
+    await expect(engine.jobAdd({ inputs: ["https://a.example/keychain-unreadable.zip"] })).rejects.toMatchObject({
       code: 1301,
       data: { kind: "storage", error: { kind: "storage", detail: "credentials_unreadable" } },
     });
@@ -296,5 +296,35 @@ describe("undo", () => {
     const running = await find("ubuntu-26.04-desktop-amd64.iso");
 
     expect((await engine.jobRemove({ ids: [running?.id ?? ""] })).undo).toBeUndefined();
+  });
+});
+
+describe("engine.setLimits", () => {
+  const limitsOf = (events: { method: string; params?: unknown }[]) => events.filter((event) => event.method === "engine.limits").map((event) => (event.params as { download?: number }).download);
+
+  it("sets the limit, leaves it when absent, lifts it with null, and tells of each change", async () => {
+    const { engine, events } = start();
+
+    await engine.engineSetLimits({ download: 5_000_000 });
+    const left = await engine.engineSetLimits({});
+    await engine.engineSetLimits({ download: null });
+
+    expect(left).toEqual({ download: 5_000_000 });
+    expect((await engine.settingsGet())["limits.download"]).toBeUndefined();
+    expect(limitsOf(events)).toEqual([5_000_000, undefined]);
+  });
+
+  it.each([999, 100_000_000_001])("refuses %i with its field and rule", async (rate) => {
+    const { engine } = start();
+
+    await expect(engine.engineSetLimits({ download: rate })).rejects.toMatchObject({
+      data: { kind: "invalid_input", field: "download", rule: { name: "outOfRange", min: 1_000, max: 100_000_000_000 } },
+    });
+  });
+
+  it("refuses a change while a variable fixes the limit", async () => {
+    const engine = new FakeEngine(SCENARIOS["limit-fixed"], NOW);
+
+    await expect(engine.engineSetLimits({ download: 5_000_000 })).rejects.toMatchObject({ data: { kind: "invalid_input" } });
   });
 });

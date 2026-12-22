@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use bw_core::api::job::{JobState, JobView};
 use serde_json::json;
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{session, tray::jobs};
@@ -15,13 +15,13 @@ pub fn existing(job: &JobView) -> Result<PathBuf, String> {
     file.ok_or_else(|| format!("\"{}\" was moved or deleted.", job.name))
 }
 
-pub fn open(app: &AppHandle, file: PathBuf) -> Result<(), String> {
+pub fn open<R: Runtime>(app: &AppHandle<R>, file: PathBuf) -> Result<(), String> {
     app.opener()
         .open_path(file.display().to_string(), None::<&str>)
         .map_err(|error| cannot_open(&error))
 }
 
-pub fn reveal(app: &AppHandle, file: PathBuf) -> Result<(), String> {
+pub fn reveal<R: Runtime>(app: &AppHandle<R>, file: PathBuf) -> Result<(), String> {
     app.opener()
         .reveal_item_in_dir(file)
         .map_err(|error| cannot_open(&error))

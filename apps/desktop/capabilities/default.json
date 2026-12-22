@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "The windows: core events only. Engine access goes through the shell's own commands.",
-  "windows": ["main", "settings", "add"],
+  "windows": ["main", "settings", "add", "limit"],
   "permissions": ["core:default"]
 }

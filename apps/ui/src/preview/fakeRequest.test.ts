@@ -33,7 +33,7 @@ describe("request options in the fake engine", () => {
 
     await expect(fake.jobAdd({ inputs })).rejects.toMatchObject({
       code: 1104,
-      message: "the X-Token header may hold only printable ASCII characters",
+      message: "headers[0] may hold only printable ASCII characters",
       data: { kind: "invalid_input", field: "headers", path: "inputs[1].options.headers[0].value" },
     });
     expect((await fake.jobList()).jobs).toEqual([]);
@@ -41,14 +41,19 @@ describe("request options in the fake engine", () => {
 
   it("refuses shared cookies that two sites would take, unless the other site replaces them", async () => {
     const fake = engine();
-    const options = { cookies: "bank=1" };
+    const options = { cookies: "bank=1", headers: [{ name: "Authorization", value: "Bearer x" }] };
 
     await expect(fake.jobAdd({ inputs: [SITE, OTHER_SITE], options })).rejects.toMatchObject({
       message: "the shared cookies would reach more than one site; give each input its own",
       data: { kind: "invalid_input", field: "cookies", path: "options.cookies" },
     });
-    const added = await fake.jobAdd({ inputs: [SITE, { input: OTHER_SITE, options: { cookies: null } }], options });
+    await expect(fake.jobAdd({ inputs: [SITE, { input: OTHER_SITE, options: { cookies: null } }], options })).rejects.toMatchObject({
+      data: { kind: "invalid_input", field: "headers", path: "options.headers" },
+    });
+    const added = await fake.jobAdd({ inputs: [SITE, { input: OTHER_SITE, options: { cookies: null, headers: [] } }], options });
     expect(added.jobs).toHaveLength(2);
+    const spread = await fake.jobAdd({ inputs: [SITE, OTHER_SITE], options: { referrer: "https://example.org/page" }, onDuplicate: "add" });
+    expect(spread.jobs).toHaveLength(2);
   });
 
   it("lists a skipped input with options as not applied", async () => {

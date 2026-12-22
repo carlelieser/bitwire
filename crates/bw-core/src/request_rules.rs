@@ -2,8 +2,8 @@
 //! values are printable ASCII, the headers Bitwire sets stay its own, and a
 //! referrer is a plain `http` or `https` URL. Each value holds at most
 //! [`MAX_VALUE_BYTES`], all of them together [`MAX_TOTAL_BYTES`], and there
-//! are at most [`MAX_HEADERS`] headers. A refusal names the option and a
-//! valid header name, never a value.
+//! are at most [`MAX_HEADERS`] headers. A refusal names the option, and a
+//! header by its place in `headers`, never by its name or value.
 
 use std::fmt;
 
@@ -11,6 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::locator::Locator;
 use crate::request::{Referrer, RequestContext};
 
 /// The per-job option a refusal is about.
@@ -127,7 +128,7 @@ pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
         return Err(RequestRefusal::new(RequestField::Headers, reason));
     }
     for (index, (name, value)) in context.headers.iter().enumerate() {
-        check_header(name, value.expose()).map_err(|(part, refusal)| refusal.at_header(index, part))?;
+        check_header(index, name, value.expose())?;
     }
     check_total(context)?;
     if let Some(cookies) = &context.cookies {
@@ -137,6 +138,38 @@ pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
         check_filled(RequestField::UserAgent, "the user agent", user_agent)?;
     }
     context.referrer.as_deref().map_or(Ok(()), check_referrer)
+}
+
+/// Refuses cookies or headers given once for several inputs when the
+/// inputs that take them are on more than one origin (scheme, host, and
+/// port), so no site gets another's secrets; cookies are checked first.
+/// `takes(index, field)` says whether `inputs[index]` takes the shared
+/// `field` rather than its own. A magnet or file is an origin of its own.
+pub fn check_one_origin(
+    shared: &RequestContext,
+    inputs: &[Locator],
+    takes: impl Fn(usize, RequestField) -> bool,
+) -> Result<(), RequestRefusal> {
+    let secrets = [
+        (RequestField::Cookies, shared.cookies.is_some()),
+        (RequestField::Headers, !shared.headers.is_empty()),
+    ];
+    for (field, _) in secrets.into_iter().filter(|(_, is_given)| *is_given) {
+        let mut origins = inputs
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| takes(*index, field))
+            .map(|(_, input)| input.origin());
+        let first = origins.next();
+        if origins.any(|origin| Some(origin) != first) {
+            let reason = format!(
+                "the shared {} would reach more than one site; give each input its own",
+                field.name()
+            );
+            return Err(RequestRefusal::new(field, reason));
+        }
+    }
+    Ok(())
 }
 
 /// Reads `text` as a referrer, without the fragment, which browsers never send.
@@ -184,24 +217,28 @@ fn check_referrer(url: &Url) -> Result<(), RequestRefusal> {
     Ok(())
 }
 
-/// Refuses a header, saying whether its `name` or `value` is at fault.
-fn check_header(name: &str, value: &str) -> Result<(), (&'static str, RequestRefusal)> {
-    let refuse = |reason: String| Err(("name", RequestRefusal::new(RequestField::Headers, reason)));
+/// Refuses the header at `index`, with a path to its `name` or `value`.
+fn check_header(index: usize, name: &str, value: &str) -> Result<(), RequestRefusal> {
+    let header = format!("headers[{index}]");
+    let refuse =
+        |reason: String| Err(RequestRefusal::new(RequestField::Headers, reason).at_header(index, "name"));
     if name.is_empty() || !name.bytes().all(is_token) {
-        return refuse("a header name may hold only letters, digits, and !#$%&'*+-.^_`|~".to_owned());
+        return refuse(format!(
+            "the name of {header} may hold only letters, digits, and !#$%&'*+-.^_`|~"
+        ));
     }
     let lowercase = name.to_ascii_lowercase();
-    if let Some((_, option)) = OWN_OPTION.iter().find(|(header, _)| *header == lowercase) {
-        return refuse(format!("the {name} header is set with the {option} option"));
+    if let Some((_, option)) = OWN_OPTION.iter().find(|(own, _)| *own == lowercase) {
+        return refuse(format!("{header} is set with the {option} option"));
     }
     if SET_BY_BITWIRE.contains(&lowercase.as_str()) {
-        return refuse(format!("the {name} header is set by Bitwire"));
+        return refuse(format!("{header} is set by Bitwire"));
     }
     if CONDITIONAL.contains(&lowercase.as_str()) {
-        return refuse(format!("the {name} header would keep the file from being sent"));
+        return refuse(format!("{header} would keep the file from being sent"));
     }
-    check_printable(RequestField::Headers, &format!("the {name} header"), value)
-        .map_err(|refusal| ("value", refusal))
+    check_printable(RequestField::Headers, &header, value)
+        .map_err(|refusal| refusal.at_header(index, "value"))
 }
 
 fn check_filled(field: RequestField, what: &str, value: &str) -> Result<(), RequestRefusal> {

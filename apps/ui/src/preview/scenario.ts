@@ -10,7 +10,7 @@ import { requestJobs } from "./requestJobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import type { UndoPlan } from "./fakeUndo";
-import { sampleSettings, withInsecureHosts, withLimits, withSidecarDiscovery } from "./settings";
+import { sampleSettings, withDownloadLimit, withInsecureHosts, withLimits, withSidecarDiscovery } from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
@@ -78,7 +78,7 @@ export const SCENARIOS = {
     jobs: integrityJobs,
     settings: withSidecarDiscovery,
   },
-  "request-options": { ...EVERYTHING, description: "Downloads with request options saved: all of them, headers only, a cookie only, none, one downloading, and four whose keychain fails (`keychain-read-locked`, `-read-lost`, `-save-locked`, `-save-lost` in the name). A link with `needs-cookie` answers 403 until a cookie is given, one with `keychain-locked` and `keychain-lost` are refused as an add with a locked or a lost-key keychain is.", jobs: requestJobs },
+  "request-options": { ...EVERYTHING, description: "Downloads with request options saved: all of them, headers only, a cookie only, none, one downloading, and four whose keychain fails (`keychain-read-locked`, `-read-lost`, `-save-locked`, `-save-lost` in the name). A link with `needs-cookie` answers 403 until a cookie is given, one with `keychain-locked` or `keychain-unreadable` is refused as an add with a locked or an unreadable-key keychain is.", jobs: requestJobs },
   log: { ...EVERYTHING, description: "Logs on the Log tab: every entry kind, 500 entries over three days, evicted earlier entries, an empty log, and one gaining an entry a second.", jobs: logJobs },
   "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null },
   "log-reconnects": { ...EVERYTHING, description: "The log scenario, with the engine going away after 10 s and answering the first reconnect.", jobs: logJobs, connection: { kind: "drops", afterMs: 10_000, recoversOn: 1 } },
@@ -135,6 +135,12 @@ export const SCENARIOS = {
     ...EVERYTHING,
     description: "The engine refuses an invalid config.toml.",
     connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
+  },
+  "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },
+  "limit-fixed": {
+    ...EVERYTHING,
+    description: "A variable fixes the download limit at 2 MB/s, so the engine refuses every change.",
+    settings: withDownloadLimit("2MB", { layer: "environment", origin: "BITWIRE_LIMITS_DOWNLOAD" }),
   },
   "clipboard-on": { ...EVERYTHING, description: "The clipboard monitor is on; copy with bitwirePreview.desktop.copy(text), leave the window with setAttended(false), see bitwirePreview.desktop.shown.", settings: watching },
   "clipboard-unreadable": { ...EVERYTHING, description: "The monitor is on and the shell can't ask the system about the clipboard.", settings: watching, desktop: { clipboardAccess: "unreadable", permission: "granted" } },

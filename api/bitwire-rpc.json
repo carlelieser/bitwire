@@ -563,15 +563,54 @@
         "type": "object"
       },
       "ErrorField": {
-        "anyOf": [
+        "description": "The parameter a refusal is about (`data.field`), by the name the caller\ngave it. Each value is named on its own, so fields of other methods and\nsettings join the list as they are, whatever their spelling.",
+        "oneOf": [
           {
-            "$ref": "#/components/schemas/OptionField"
+            "const": "download",
+            "description": "`engine.setLimits`'s `download`.",
+            "type": "string"
           },
           {
-            "$ref": "#/components/schemas/LimitField"
+            "const": "downloadLimit",
+            "description": "A queue's `downloadLimit` in `queue.create` or `queue.update`.",
+            "type": "string"
+          },
+          {
+            "const": "limits.download",
+            "description": "The setting `limits.download`.",
+            "type": "string"
+          },
+          {
+            "const": "limits.presets",
+            "description": "The setting `limits.presets`.",
+            "type": "string"
+          },
+          {
+            "const": "headers",
+            "description": "`job.add`'s `options.headers`.",
+            "type": "string"
+          },
+          {
+            "const": "cookies",
+            "description": "`job.add`'s `options.cookies`.",
+            "type": "string"
+          },
+          {
+            "const": "userAgent",
+            "description": "`job.add`'s `options.userAgent`.",
+            "type": "string"
+          },
+          {
+            "const": "referrer",
+            "description": "`job.add`'s `options.referrer`.",
+            "type": "string"
+          },
+          {
+            "const": "maxConnections",
+            "description": "`job.add`'s and `job.update`'s `maxConnections`.",
+            "type": "string"
           }
-        ],
-        "description": "The parameter a refusal is about (`data.field`), by the name the caller\ngave it: a request option or connection limit, or a speed limit."
+        ]
       },
       "ErrorKind": {
         "description": "Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus\nBitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].",
@@ -616,7 +655,7 @@
           },
           {
             "const": "credentials_unreadable",
-            "description": "The key that seals request contexts is missing or malformed, or the\njob's saved context does not open with it.",
+            "description": "The key that seals request contexts is missing or malformed, the\nstore holds it in a form it cannot hand back, or the job's saved\ncontext does not open with it.",
             "type": "string"
           }
         ]
@@ -1118,28 +1157,6 @@
         ],
         "type": "object"
       },
-      "LimitField": {
-        "description": "The value a refused limit was given as.",
-        "oneOf": [
-          {
-            "enum": [
-              "limits.download",
-              "limits.presets"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "download",
-            "description": "`engine.setLimits`'s `download`.",
-            "type": "string"
-          },
-          {
-            "const": "downloadLimit",
-            "description": "A queue's `downloadLimit` in `queue.create` or `queue.update`.",
-            "type": "string"
-          }
-        ]
-      },
       "LimitRule": {
         "description": "The rule a refused limit broke.",
         "oneOf": [
@@ -1496,8 +1513,18 @@
             "type": "object"
           },
           {
-            "description": "`message` is the reason alone; a failure on disk adds `storage`.",
+            "description": "`message` is the reason alone; a failure on disk adds `storage`, and\none a client words itself adds `detail`.",
             "properties": {
+              "detail": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FailureDetail"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
               },
@@ -1633,36 +1660,6 @@
           {
             "const": "replace",
             "description": "Removes the existing job and adds it again. A finished file stays.",
-            "type": "string"
-          }
-        ]
-      },
-      "OptionField": {
-        "description": "A request option or connection limit that was refused.",
-        "oneOf": [
-          {
-            "const": "headers",
-            "description": "`job.add`'s `options.headers`.",
-            "type": "string"
-          },
-          {
-            "const": "cookies",
-            "description": "`job.add`'s `options.cookies`.",
-            "type": "string"
-          },
-          {
-            "const": "userAgent",
-            "description": "`job.add`'s `options.userAgent`.",
-            "type": "string"
-          },
-          {
-            "const": "referrer",
-            "description": "`job.add`'s `options.referrer`.",
-            "type": "string"
-          },
-          {
-            "const": "maxConnections",
-            "description": "`job.add`'s and `job.update`'s `maxConnections`.",
             "type": "string"
           }
         ]

@@ -101,6 +101,28 @@ async fn a_refused_option_names_its_field_and_adds_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_refused_header_is_named_by_its_place_not_its_name() {
+    let mut peer = Peer::ready().await;
+    let refused = [
+        ("X-N4me-S3cret", format!("{TOKEN}\n")),
+        ("Range", TOKEN.to_owned()),
+        ("Cookie", TOKEN.to_owned()),
+        ("If-None-Match", TOKEN.to_owned()),
+        ("X N4me S3cret", TOKEN.to_owned()),
+    ];
+
+    for (name, value) in refused {
+        let headers = json!([{ "name": "X-Fine", "value": "ok" }, { "name": name, "value": value }]);
+        let params = json!({ "inputs": [URL], "options": { "headers": headers } });
+        let error = peer.call("job.add", params).await.error.expect("refused");
+
+        assert!(error.message.contains("headers[1]"), "{}", error.message);
+        assert!(!error.message.contains(name), "{}", error.message);
+        assert_hidden("the refusal", &json!(error.message));
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_locked_keychain_refuses_the_add_as_unavailable_credentials() {
     let mut peer = Peer::ready().await;
     peer.credentials.set_unavailable(true);

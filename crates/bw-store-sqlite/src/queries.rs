@@ -10,12 +10,28 @@ use crate::codec::{
 };
 use crate::{checksums, jobs, log};
 
+/// Applies `writes` in one transaction. One that deletes a sealed request
+/// context, alone or with its job, also empties the WAL, whose older frames
+/// still hold it.
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
+    let mut erased = 0;
     for write in writes {
+        if let StateWrite::DeleteJob(id) | StateWrite::DeleteRequestContext(id) = &write {
+            erased += delete_request_context(&transaction, *id)?;
+        }
         apply(&transaction, write)?;
     }
-    transaction.commit()
+    transaction.commit()?;
+    if erased > 0 {
+        truncate_wal(connection)?;
+    }
+    Ok(())
+}
+
+/// Copies the WAL into the database and empties it.
+pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
+    connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
 }
 
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
@@ -27,7 +43,8 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
             checksums::put(transaction, job, &checksums).map(|()| checksums.len())
         }
         StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
-        StateWrite::DeleteRequestContext(job) => delete_request_context(transaction, job),
+        // Deleted in `commit`, which counts it to empty the WAL.
+        StateWrite::DeleteRequestContext(_) => Ok(0),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
@@ -163,10 +180,6 @@ pub fn request_context(connection: &mut Connection, job: JobId) -> rusqlite::Res
             },
         )
         .optional()
-}
-
-pub fn has_request_contexts(connection: &mut Connection) -> rusqlite::Result<bool> {
-    connection.query_row("SELECT EXISTS (SELECT 1 FROM request_ctx)", [], |row| row.get(0))
 }
 
 pub fn setting(connection: &mut Connection, key: &str) -> rusqlite::Result<Option<String>> {

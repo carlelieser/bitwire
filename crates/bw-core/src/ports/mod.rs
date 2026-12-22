@@ -17,7 +17,7 @@ mod storage;
 mod verify;
 
 pub use clock::ClockPort;
-pub use credentials::{CredentialError, CredentialPort};
+pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, FailureDetail, InputForm, Retry};
 pub use net_env::NetEnvPort;
