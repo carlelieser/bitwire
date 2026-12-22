@@ -61,6 +61,14 @@ describe("a retried sign-in in the fake engine", () => {
     expect((await fake.jobGet({ id })).state).toBe("active");
   });
 
+  it("reports another realm for a job asked again from the console", async () => {
+    const { fake, id } = await setup(SIGN_IN_NAMES.needed);
+
+    fake.askAgain(SIGN_IN_NAMES.needed);
+
+    expect((await fake.jobGet({ id })).error?.challenge?.realm).toBe("Ann's files (changed)");
+  });
+
   it("takes a token as it takes a password", async () => {
     const { fake, id, retry } = await setup(SIGN_IN_NAMES.token);
     await fake.jobUpdate({ id, credentials: { scheme: "bearer", token: REFUSED_SECRET } });

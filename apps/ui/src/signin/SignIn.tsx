@@ -55,6 +55,9 @@ function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
   return (
     <Sheet title="Sign in" width={480} isOpen={true} onClose={close} footer={footer}>
       <Show when={form.refusal()?.place === undefined ? form.refusal() : undefined}>{(found) => <InlineAlert severity="danger">{found().text}</InlineAlert>}</Show>
+      <Show when={form.isChanged()}>
+        <InlineAlert severity="warning">{REQUEST_CHANGED}</InlineAlert>
+      </Show>
       <Show when={form.notRestarted()}>{(reason) => <InlineAlert severity="danger">{notRestartedText(reason())}</InlineAlert>}</Show>
       <SheetDescription>
         <Receiver ask={props.ask} />
@@ -66,5 +69,7 @@ function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
     </Sheet>
   );
 }
+
+const REQUEST_CHANGED = "The site's request for a sign-in changed, so Bitwire cleared the password and token. Check who receives it, then type them again.";
 
 const notRestartedText = (reason: string) => `The sign-in is saved, but the download wasn't restarted: ${endSentence(reason)} Retry tries it again.`;

@@ -114,6 +114,14 @@ export class FakeEngine implements EngineMethods {
   repairLogs(): void {
     this.logs.repair();
   }
+  /** For the preview's console: the failed job named `name` reports that its server now asks under another realm, as a changed server would. */
+  askAgain(name: string): void {
+    const entry = this.jobs.all().find((each) => each.name === name);
+    const challenge = entry?.error?.challenge;
+    if (entry?.error !== undefined && challenge !== undefined) {
+      this.jobs.change(entry.id, { error: { ...entry.error, challenge: { ...challenge, realm: `${challenge.realm ?? "Files"} (changed)` } } });
+    }
+  }
   /** The `job.list` calls that carried a query, newest last, to see in a preview how often a search reads; read as `bitwirePreview.engine.queryReads`. */
   readonly queryReads: JobListParams[] = [];
 
