@@ -1,0 +1,117 @@
+// Fields of settings, forms, add-dialog and step options (PLUGINS §7.2),
+// read from a plugin's JSON. A field of a type this client does not know is
+// left out, as a newer minor version may add types (PLUGINS §10).
+
+import { isBoolean, isNumber, isObject, isString, JsonReader, Malformed } from "./json";
+import { compilePattern } from "./patternMatch";
+import type { Choice, ChoiceSource, Field, FieldType, Pattern } from "./schema";
+import { shownText, TEXT_BOUNDS } from "./text";
+
+export const FIELD_BOUNDS = {
+  /** Fields in one list: settings, a form, or one extension's fields. */
+  fields: 64,
+  /** Fixed choices of a select. */
+  choices: 500,
+  /** Entries a list or map may declare as its most. */
+  items: 1_000,
+  /** Entries when `maxItems` is not given. */
+  defaultItems: 100,
+} as const;
+
+const SCHEME = /^[a-z][a-z0-9+.-]{0,31}$/;
+
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.length <= FIELD_BOUNDS.items && value.every(isString);
+const isStringMap = (value: unknown): value is Record<string, string> => isObject(value) && Object.values(value).every(isString);
+
+function patternAt(read: JsonReader, key: string): Pattern | undefined {
+  const source = read.optional(key, isString);
+  if (source === undefined) {
+    return undefined;
+  }
+  const matcher = compilePattern(source);
+  if (matcher === undefined) {
+    throw new Malformed(`${read.path}.${key}`);
+  }
+  return { source, matcher };
+}
+
+function choiceOf(entry: unknown, path: string): Choice {
+  if (typeof entry === "string") {
+    return { value: entry, label: shownText(entry, "label") };
+  }
+  const read = new JsonReader(entry, path);
+  const value = read.optional("value", isString);
+  if (value === undefined) {
+    throw new Malformed(`${path}.value`);
+  }
+  return { value, label: read.text("label", "label") };
+}
+
+function choicesAt(read: JsonReader): ChoiceSource {
+  const source = read.optionalId("optionsFrom");
+  return source === undefined ? { kind: "fixed", choices: read.list("options", { max: FIELD_BOUNDS.choices, read: choiceOf }) } : { kind: "source", name: source };
+}
+
+function schemesAt(read: JsonReader): string[] {
+  const schemes = read.optional("schemes", isStrings) ?? ["https"];
+  if (schemes.length === 0 || !schemes.every((scheme) => SCHEME.test(scheme))) {
+    throw new Malformed(`${read.path}.schemes`);
+  }
+  return schemes;
+}
+
+/** The entries whose value is set. */
+function defined(entries: Record<string, unknown>): object {
+  return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
+}
+
+const lengthOf = (read: JsonReader) => read.count("maxLength", TEXT_BOUNDS.input) ?? TEXT_BOUNDS.input;
+const itemsOf = (read: JsonReader) => read.count("maxItems", FIELD_BOUNDS.items) ?? FIELD_BOUNDS.defaultItems;
+
+/** What each type adds to the common properties. */
+const EXTRAS: Readonly<Record<FieldType, (read: JsonReader) => object>> = {
+  string: (read) => defined({ default: read.optional("default", isString), pattern: patternAt(read, "pattern"), minLength: read.count("minLength", TEXT_BOUNDS.input), maxLength: lengthOf(read) }),
+  text: (read) => defined({ default: read.optional("default", isString), maxLength: lengthOf(read) }),
+  number: (read) => defined({ default: read.optional("default", isNumber), min: read.optional("min", isNumber), max: read.optional("max", isNumber), step: read.optional("step", isNumber) }),
+  bool: (read) => defined({ default: read.optional("default", isBoolean) }),
+  select: (read) => defined({ default: read.optional("default", isString), options: choicesAt(read) }),
+  multiselect: (read) => defined({ default: read.optional("default", isStrings), options: choicesAt(read) }),
+  list: (read) => defined({ default: read.optional("default", isStrings), pattern: patternAt(read, "pattern"), maxItems: itemsOf(read) }),
+  map: (read) => defined({ default: read.optional("default", isStringMap), keyPattern: patternAt(read, "keyPattern"), maxItems: itemsOf(read) }),
+  secret: (read) => defined({ credentialKey: read.optionalId("credentialKey") }),
+  url: (read) => defined({ default: read.optional("default", isString), schemes: schemesAt(read), grant: read.oneOf("grant", ["network", "sockets"]) }),
+  path: (read) => defined({ default: read.optional("default", isString) }),
+  button: (read) => ({ action: read.id("action") }),
+  info: () => ({}),
+};
+
+const isFieldType = (value: unknown): value is FieldType => typeof value === "string" && Object.hasOwn(EXTRAS, value);
+
+/** The field at `path`, or `undefined` for a type this client does not know. */
+export function fieldOf(entry: unknown, path: string): Field | undefined {
+  const read = new JsonReader(entry, path);
+  const type = read.optional("type", isString);
+  if (!isFieldType(type)) {
+    return undefined;
+  }
+  const common = defined({
+    id: read.id("id"),
+    type,
+    label: read.text("label", "label"),
+    description: read.optionalText("description", "prose"),
+    group: read.optionalId("group"),
+    isRequired: read.optional("required", isBoolean) ?? false,
+    placeholder: read.optionalText("placeholder", "label"),
+    visibleWhen: read.predicate("visibleWhen"),
+  });
+  return { ...common, ...EXTRAS[type](read) } as Field;
+}
+
+/** A list of fields; two with one id are refused, as a form keys its values by id. */
+export function fieldsAt(read: JsonReader, key: string): Field[] {
+  const fields = read.list(key, { max: FIELD_BOUNDS.fields, read: fieldOf });
+  if (new Set(fields.map((field) => field.id)).size !== fields.length) {
+    throw new Malformed(`${read.path}.${key}`);
+  }
+  return fields;
+}

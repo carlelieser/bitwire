@@ -1,12 +1,18 @@
-// The client reads `when` predicates and patterns as the cases shared with
-// the engine say (api/plugin-ui-cases.json), so the two cannot drift.
+// The client reads ui-schema documents, `when` predicates, field values,
+// patterns, and action effects as the cases shared with the engine say
+// (api/plugin-ui-cases.json), so the two cannot drift.
 
 import { describe, expect, it } from "vitest";
 
 import sharedCases from "../../../../api/plugin-ui-cases.json";
+import { checkDescription } from "./decode";
+import { fieldOf } from "./decodeFields";
+import { type Effect, effectsOf } from "./effects";
 import { holds, isShownFor, type JobFacts, type PredicateScope, type PredicateSettings } from "./evaluate";
 import { compilePattern, matches } from "./patternMatch";
 import { parsePredicate } from "./predicate";
+import type { FieldValue } from "./schema";
+import { checkValue } from "./validate";
 
 interface PredicateCase {
   about: string;
@@ -23,6 +29,13 @@ interface ActionCase {
   shown: boolean;
 }
 
+interface ValidationCase {
+  about: string;
+  field: unknown;
+  value?: FieldValue;
+  problem: unknown;
+}
+
 interface PatternCase {
   pattern: string;
   text?: string;
@@ -30,11 +43,32 @@ interface PatternCase {
   isRefused?: boolean;
 }
 
+interface DocumentCase {
+  about: string;
+  document: unknown;
+  isValid: boolean;
+  settings?: string[];
+}
+
+interface EffectCase {
+  about: string;
+  effects: unknown[];
+  applied: unknown[];
+}
+
 const cases = sharedCases as unknown as {
   predicates: PredicateCase[];
   actions: ActionCase[];
+  validations: ValidationCase[];
   patterns: PatternCase[];
+  documents: DocumentCase[];
+  effects: EffectCase[];
 };
+
+/** A form's fields are compared by id, as the cases name them. */
+function comparable(effect: Effect): unknown {
+  return effect.kind === "showForm" ? { kind: "showForm", title: effect.form.title, fields: effect.form.fields.map((field) => field.id) } : effect;
+}
 
 describe("shared plugin UI cases", () => {
   it.each(cases.predicates)("predicate: $about ($when)", (entry) => {
@@ -46,6 +80,15 @@ describe("shared plugin UI cases", () => {
     expect(isShownFor(predicate, entry.jobs, entry.settings)).toBe(entry.shown);
   });
 
+  it.each(cases.validations)("field: $about", (entry) => {
+    const field = fieldOf(entry.field, "field");
+    expect(field).toBeDefined();
+    if (field !== undefined) {
+      const choices = "options" in field && field.options.kind === "fixed" ? field.options.choices : undefined;
+      expect(checkValue(field, entry.value, choices) ?? null).toEqual(entry.problem);
+    }
+  });
+
   it.each(cases.patterns)("pattern: $pattern", (entry) => {
     const matcher = compilePattern(entry.pattern);
     if (entry.isRefused === true) {
@@ -53,5 +96,17 @@ describe("shared plugin UI cases", () => {
     } else {
       expect(matcher && matches(matcher, entry.text ?? "")).toBe(entry.matches);
     }
+  });
+
+  it.each(cases.documents)("document: $about", (entry) => {
+    const checked = checkDescription(entry.document);
+    expect(checked.isValid).toBe(entry.isValid);
+    if (checked.isValid) {
+      expect(checked.value.settings.map((field) => field.id)).toEqual(entry.settings);
+    }
+  });
+
+  it.each(cases.effects)("effects: $about", (entry) => {
+    expect(effectsOf(entry.effects).map(comparable)).toEqual(entry.applied);
   });
 });
