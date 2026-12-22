@@ -427,6 +427,7 @@ dependencies = [
  "bw-engine",
  "bw-rpc-client",
  "clap",
+ "rustix",
  "serde_json",
  "tempfile",
  "tokio",

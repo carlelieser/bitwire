@@ -59,6 +59,7 @@ impl Process {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
+        detach(&mut command);
         let mut child = command.spawn()?;
         let said = child.stderr.take().map(|stderr| std::thread::spawn(move || keep(stderr)));
         Ok(Engine {
@@ -127,6 +128,25 @@ impl Launched for Engine {
         let status = self.child.try_wait()?;
         Ok(status.map(|status| self.ended(status.code())))
     }
+}
+
+/// Puts the engine in a process group of its own, so the `Ctrl-C` or
+/// hang-up of the terminal this run was started from, which reach that
+/// terminal's foreground group, do not reach it.
+#[cfg(unix)]
+fn detach(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    command.process_group(0);
+}
+
+/// Starts the engine with no console and in a process group of its own,
+/// so closing the console or its `Ctrl-C` do not reach it.
+#[cfg(windows)]
+fn detach(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
 }
 
 /// Keeps reading after `KEPT`, so a chatty engine never blocks on a full pipe.
