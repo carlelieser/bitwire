@@ -1,6 +1,7 @@
 use std::fmt;
 
 use bw_core::api::job::JobState;
+use bw_core::api::settings::SettingLayer;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
@@ -27,6 +28,14 @@ pub enum AppError {
     InvalidInput(String),
     /// A request option the job could not send.
     RequestOption(RequestRefusal),
+    /// A setting a layer above the stored ones fixes: a variable, a flag,
+    /// or the managed policy.
+    Locked {
+        key: String,
+        layer: SettingLayer,
+        /// The variable, flag, or policy that holds the value.
+        origin: String,
+    },
     /// A speed limit that is not one.
     Limit(LimitRefusal),
     /// A file of this name is already in the folder.
@@ -76,6 +85,9 @@ impl fmt::Display for AppError {
             ),
             Self::InvalidInput(reason) => formatter.write_str(reason),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
+            Self::Locked { key, origin, .. } => {
+                write!(formatter, "{key} is set by {origin}, which takes precedence")
+            }
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::NameTaken(name) => {
                 write!(formatter, "a file named {name} already exists in this folder")

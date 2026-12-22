@@ -7,7 +7,7 @@ mod support;
 use std::sync::Arc;
 
 use bw_app::{AppError, Layers, NewQueue, QueueChange};
-use bw_core::api::settings::SettingsPatch;
+use bw_core::api::settings::{SettingLayer, SettingsPatch};
 use bw_core::ids::QueueId;
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule};
 use bw_core::ports::StatePort;
@@ -143,7 +143,13 @@ async fn a_variable_can_set_the_engine_limit_and_then_fixes_it() {
 
     assert_eq!(read(&fixture, "limits.download"), "2MB");
     let refused = fixture.engine.set_download_limit(None).await;
-    assert!(matches!(refused, Err(AppError::InvalidInput(_))));
+    let Err(AppError::Locked { key, layer, .. }) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(
+        (key.as_str(), layer),
+        ("limits.download", SettingLayer::Environment)
+    );
     assert_eq!(read(&fixture, "limits.download"), "2MB");
 }
 

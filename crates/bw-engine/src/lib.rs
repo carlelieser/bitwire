@@ -30,8 +30,23 @@ pub struct EngineConfig {
     pub download_dir: PathBuf,
     /// Where `config.toml` is read from.
     pub config_dir: PathBuf,
-    /// `--set <key>=<value>`, the settings layer over every other.
+    /// `--set <key>=<value>`, the settings layer under the managed policy.
     pub settings_flags: Vec<(String, String)>,
+    /// Where the managed policy is read from.
+    pub policy: PolicyLocation,
+}
+
+/// Where the managed policy that locks settings is read from (ARCHITECTURE
+/// §12.4).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum PolicyLocation {
+    /// No policy: the engine reads none.
+    #[default]
+    Unmanaged,
+    /// The machine's own: a file, managed preferences, or the registry.
+    System,
+    /// A TOML file shaped like `config.toml`, for tests.
+    File(PathBuf),
 }
 
 impl EngineConfig {
@@ -47,6 +62,7 @@ impl EngineConfig {
             endpoint,
             download_dir,
             settings_flags: Vec::new(),
+            policy: PolicyLocation::Unmanaged,
         }
     }
 
@@ -54,6 +70,7 @@ impl EngineConfig {
     pub fn default_location() -> Option<Self> {
         let mut config = Self::for_data_dir(paths::data_dir(&dirs::data_local_dir()?));
         config.config_dir = paths::config_dir(&dirs::config_dir()?);
+        config.policy = PolicyLocation::System;
         Some(config)
     }
 }
@@ -68,8 +85,8 @@ pub enum StartError {
         source: io::Error,
     },
     State(StateError),
-    /// A settings layer holds a value this engine refuses, or `config.toml`
-    /// is not TOML; the reason names where.
+    /// A settings layer holds a value this engine refuses, `config.toml` is
+    /// not TOML, or the managed policy cannot be read; the reason names where.
     Settings(String),
     /// An adapter or the application engine could not start.
     Setup(String),

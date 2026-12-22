@@ -47,6 +47,17 @@ pub enum SettingLayer {
     Environment,
     /// A `--set` flag. It fixes the value: `settings.patch` refuses the key.
     Flag,
+    /// The machine's managed policy, above every other layer. It locks the
+    /// key: `settings.patch` and `settings.reset` refuse it.
+    Policy,
+}
+
+/// The key a refused change named and the layer that fixes its value
+/// (`data.locked` of an `invalid_input` error).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SettingLocked {
+    pub key: String,
+    pub layer: SettingLayer,
 }
 
 /// Where one setting's value comes from.

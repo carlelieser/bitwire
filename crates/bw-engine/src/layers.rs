@@ -5,10 +5,12 @@ use std::ffi::OsString;
 use std::io;
 use std::path::Path;
 
+use bw_adapter_os::{OsPolicy, TomlPolicy};
 use bw_app::{ConfigFile, Layers};
+use bw_core::ports::{ManagedPolicy, PolicyPort};
 use bw_core::{dotted, paths};
 
-use crate::{EngineConfig, StartError};
+use crate::{EngineConfig, PolicyLocation, StartError};
 
 const PREFIX: &str = "BITWIRE_";
 
@@ -17,7 +19,19 @@ pub fn read(config: &EngineConfig) -> Result<Layers, StartError> {
         file: read_file(&paths::config_file(&config.config_dir))?,
         environment: environment(),
         flags: config.settings_flags.clone(),
+        policy: read_policy(&config.policy)?,
     })
+}
+
+/// No policy is no layer; one that exists and cannot be read refuses the
+/// start, since running without it would lift what it locks.
+fn read_policy(location: &PolicyLocation) -> Result<Option<ManagedPolicy>, StartError> {
+    let read = match location {
+        PolicyLocation::Unmanaged => return Ok(None),
+        PolicyLocation::System => OsPolicy::system().read(),
+        PolicyLocation::File(path) => TomlPolicy::new(path.clone()).read(),
+    };
+    read.map_err(|error| StartError::Settings(error.to_string()))
 }
 
 /// No file is no layer; a file that is not TOML refuses the start.

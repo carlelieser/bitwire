@@ -471,6 +471,17 @@
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
           },
+          "locked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingLocked"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: the setting a layer above the stored ones fixes."
+          },
           "rule": {
             "anyOf": [
               {
@@ -2006,8 +2017,29 @@
             "const": "flag",
             "description": "A `--set` flag. It fixes the value: `settings.patch` refuses the key.",
             "type": "string"
+          },
+          {
+            "const": "policy",
+            "description": "The machine's managed policy, above every other layer. It locks the\nkey: `settings.patch` and `settings.reset` refuse it.",
+            "type": "string"
           }
         ]
+      },
+      "SettingLocked": {
+        "description": "The key a refused change named and the layer that fixes its value\n(`data.locked` of an `invalid_input` error).",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "layer": {
+            "$ref": "#/components/schemas/SettingLayer"
+          }
+        },
+        "required": [
+          "key",
+          "layer"
+        ],
+        "type": "object"
       },
       "SettingSource": {
         "description": "Where one setting's value comes from.",

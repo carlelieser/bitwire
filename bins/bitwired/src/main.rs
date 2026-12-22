@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use bw_core::paths::{self, Endpoint};
-use bw_engine::{Engine, EngineConfig};
+use bw_engine::{Engine, EngineConfig, PolicyLocation};
 
 const USAGE: &str = "usage: bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
 
@@ -73,6 +73,7 @@ fn config_from_args() -> Result<EngineConfig, String> {
         config.config_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
     }
     config.settings_flags = args.settings;
+    config.policy = PolicyLocation::System;
     Ok(config)
 }
 

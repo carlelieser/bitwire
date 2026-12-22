@@ -5,6 +5,7 @@
 
 mod layers;
 mod parse;
+mod policy;
 mod values;
 
 use std::sync::{Arc, RwLock};
@@ -101,13 +102,18 @@ impl LiveSettings {
 
     /// Forgets what was stored for `keys`, or every key, so the file's
     /// value or the default applies; a key a variable or flag sets keeps
-    /// that value.
+    /// that value. Refuses a named key the policy locks; resetting every
+    /// key leaves those as the policy sets them.
     pub async fn reset(&self, jobs: &Jobs, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let mut stored = self.stored.lock().await;
+        let explicit = keys.is_some();
         let keys = keys.unwrap_or_else(|| KEYS.iter().map(|key| key.name.to_owned()).collect());
         let mut next_stored = stored.clone();
         for name in &keys {
             key(name).ok_or_else(|| invalid(name, "is not a setting"))?;
+            if explicit {
+                self.layers.check_resettable(name)?;
+            }
             next_stored.remove(name);
         }
         let next = self.layers.effective(&next_stored)?;

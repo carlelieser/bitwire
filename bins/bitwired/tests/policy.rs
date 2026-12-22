@@ -1,0 +1,117 @@
+//! The managed policy at boot, with the engine started in this process (ARCHITECTURE §12.4): read from its location,
+//! above every other layer, and a policy that cannot be read refuses the
+//! start.
+
+use std::path::Path;
+
+use bw_core::api::ClientInfo;
+use bw_core::api::settings::{SettingLayer, SettingsView};
+use bw_core::exit;
+use bw_engine::{Engine, EngineConfig, PolicyLocation, StartError};
+use bw_rpc_client::{Client, read_token};
+
+fn config(folder: &Path) -> EngineConfig {
+    let mut config = EngineConfig::for_data_dir(folder.join("data"));
+    config.download_dir = folder.join("downloads");
+    config.config_dir = folder.join("config");
+    config.policy = PolicyLocation::File(folder.join("policy.toml"));
+    config
+}
+
+async fn settings_of(config: &EngineConfig) -> SettingsView {
+    let engine = Engine::start(config.clone()).await.expect("engine starts");
+    let token = read_token(&config.data_dir).expect("token");
+    let mut client = Client::connect(&config.endpoint).await.expect("connect");
+    let info = ClientInfo {
+        name: "policy-test".into(),
+        version: "0".into(),
+    };
+    client.hello(&token, info).await.expect("hello");
+    let settings = client.settings_get().await.expect("settings.get");
+    engine.shutdown().await;
+    settings
+}
+
+async fn refusal(config: EngineConfig) -> StartError {
+    match Engine::start(config).await {
+        Err(error) => error,
+        Ok(engine) => {
+            engine.shutdown().await;
+            panic!("started");
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_policy_file_locks_its_keys_over_the_config_file_and_flags() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    let mut config = config(folder.path());
+    std::fs::create_dir_all(&config.config_dir).expect("config folder");
+    std::fs::write(
+        config.config_dir.join("config.toml"),
+        "[connections]\nper_job = 4\n",
+    )
+    .expect("config.toml");
+    std::fs::write(folder.path().join("policy.toml"), "[connections]\nper_job = 6\n").expect("policy");
+    config.settings_flags = vec![("connections.per_job".into(), "5".into())];
+
+    let settings = settings_of(&config).await;
+
+    assert_eq!(settings.connections_per_job, 6);
+    let source = &settings.sources["connections.per_job"];
+    assert_eq!(source.layer, SettingLayer::Policy);
+    let file = folder.path().join("policy.toml").display().to_string();
+    assert_eq!(source.origin.as_deref(), Some(file.as_str()));
+}
+
+#[tokio::test]
+async fn no_policy_file_is_no_policy() {
+    let folder = tempfile::tempdir().expect("temp dir");
+
+    let settings = settings_of(&config(folder.path())).await;
+
+    assert_eq!(settings.connections_per_job, 8);
+    assert_eq!(
+        settings.sources["connections.per_job"].layer,
+        SettingLayer::Default
+    );
+}
+
+#[tokio::test]
+async fn an_unmanaged_engine_reads_no_policy_though_a_file_is_there() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    std::fs::write(folder.path().join("policy.toml"), "[connections]\nper_job = 6\n").expect("policy");
+    let mut config = config(folder.path());
+    config.policy = PolicyLocation::Unmanaged;
+
+    let settings = settings_of(&config).await;
+
+    assert_eq!(settings.connections_per_job, 8);
+}
+
+#[tokio::test]
+async fn a_policy_that_is_not_toml_refuses_the_start_and_names_the_file() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    std::fs::write(folder.path().join("policy.toml"), "connections = = 6").expect("policy");
+
+    let error = refusal(config(folder.path())).await;
+
+    let StartError::Settings(reason) = &error else {
+        panic!("refused for another reason: {error}");
+    };
+    assert!(reason.contains("policy.toml"), "{reason}");
+    assert_eq!(error.exit_code(), exit::INVALID_SETTINGS);
+}
+
+#[tokio::test]
+async fn a_policy_naming_no_setting_refuses_the_start() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    std::fs::write(folder.path().join("policy.toml"), "[connections]\nper_jobs = 6\n").expect("policy");
+
+    let error = refusal(config(folder.path())).await;
+
+    let StartError::Settings(reason) = &error else {
+        panic!("refused for another reason: {error}");
+    };
+    assert!(reason.contains("connections.per_jobs"), "{reason}");
+}

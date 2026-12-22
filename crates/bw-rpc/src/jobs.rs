@@ -10,6 +10,7 @@ use bw_core::api::job::{
     DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult, PublishedChecksum,
 };
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
+use bw_core::api::settings::SettingLocked;
 use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::JobId;
@@ -286,6 +287,7 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_)
         | AppError::RequestOption(_)
+        | AppError::Locked { .. }
         | AppError::Limit(_)
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
@@ -306,6 +308,12 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
         AppError::RequestOption(refusal) => data.field = Some(refusal.field.into()),
+        AppError::Locked { key, layer, .. } => {
+            data.locked = Some(SettingLocked {
+                key: key.clone(),
+                layer: *layer,
+            });
+        }
         AppError::Limit(refusal) => {
             data.field = Some(refusal.field.into());
             data.rule = Some(refusal.rule);

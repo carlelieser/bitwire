@@ -1,11 +1,13 @@
 //! The settings layers, later wins (ARCHITECTURE §12.4): built-in defaults,
-//! `config.toml`, stored settings, `BITWIRE_*` variables, then flags.
+//! `config.toml`, stored settings, `BITWIRE_*` variables, flags, then the
+//! managed policy.
 
 use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
 
 use bw_core::api::settings::{SettingLayer, SettingSource, SettingSources};
+use bw_core::ports::ManagedPolicy;
 use serde_json::{Map, Value};
 
 use super::parse::Reason;
@@ -28,13 +30,16 @@ pub struct Layers {
     pub environment: Vec<(String, OsString)>,
     /// `--set <key>=<value>` flags, as key and value.
     pub flags: Vec<(String, String)>,
+    /// The machine's managed policy; it locks every key it names.
+    pub policy: Option<ManagedPolicy>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Origin {
+pub(super) enum Origin {
     File(PathBuf),
     Environment(String),
     Flag,
+    Policy(String),
 }
 
 impl Origin {
@@ -43,6 +48,7 @@ impl Origin {
             Self::File(_) => SettingLayer::File,
             Self::Environment(_) => SettingLayer::Environment,
             Self::Flag => SettingLayer::Flag,
+            Self::Policy(_) => SettingLayer::Policy,
         };
         SettingSource {
             layer,
@@ -57,14 +63,15 @@ impl fmt::Display for Origin {
             Self::File(path) => write!(formatter, "{}", path.display()),
             Self::Environment(name) => write!(formatter, "{name}"),
             Self::Flag => write!(formatter, "--set"),
+            Self::Policy(origin) => write!(formatter, "{origin}"),
         }
     }
 }
 
-struct Entry {
-    key: &'static Key,
-    value: Value,
-    origin: Origin,
+pub(super) struct Entry {
+    pub key: &'static Key,
+    pub value: Value,
+    pub origin: Origin,
 }
 
 /// Every layer but the stored one, resolved to keys.
@@ -74,11 +81,13 @@ pub(crate) struct Resolved {
     below: Vec<Entry>,
     /// Variables, then flags, over the stored settings.
     above: Vec<Entry>,
+    /// The managed policy, over everything.
+    policy: Vec<Entry>,
 }
 
 impl Resolved {
-    /// Refuses a key the file or a flag names that is not a setting, and a
-    /// variable or flag whose text is not of its key's kind.
+    /// Refuses a key the file, a flag, or the policy names that is not a
+    /// setting, and a variable or flag whose text is not of its key's kind.
     pub fn new(defaults: Settings, layers: Layers) -> Result<Self, AppError> {
         let below = match layers.file {
             Some(file) => from_file(file)?,
@@ -86,10 +95,15 @@ impl Resolved {
         };
         let mut above = from_environment(layers.environment)?;
         above.extend(from_flags(layers.flags)?);
+        let policy = match layers.policy {
+            Some(policy) => super::policy::entries(policy)?,
+            None => Vec::new(),
+        };
         Ok(Self {
             defaults,
             below,
             above,
+            policy,
         })
     }
 
@@ -104,7 +118,7 @@ impl Resolved {
             let key = key(name).ok_or_else(|| invalid(name, "is not a setting"))?;
             (key.set)(&mut settings, value).map_err(|refusal| refused_value(name, refusal))?;
         }
-        for entry in &self.above {
+        for entry in self.above.iter().chain(&self.policy) {
             apply(&mut settings, entry)?;
         }
         check_across(&settings)?;
@@ -121,7 +135,7 @@ impl Resolved {
 
     fn source(&self, name: &str, stored: &Map<String, Value>) -> SettingSource {
         let named = |entry: &&Entry| entry.key.name == name;
-        if let Some(entry) = self.above.iter().rev().find(named) {
+        if let Some(entry) = self.fixing(name) {
             return entry.origin.source();
         }
         if stored.contains_key(name) {
@@ -139,14 +153,39 @@ impl Resolved {
         }
     }
 
+    /// The entry of the topmost layer that sets `name` over the stored
+    /// settings.
+    fn fixing(&self, name: &str) -> Option<&Entry> {
+        let named = |entry: &&Entry| entry.key.name == name;
+        self.policy
+            .iter()
+            .find(named)
+            .or_else(|| self.above.iter().rev().find(named))
+    }
+
     /// Refuses a stored change to a key a later layer sets, which would
     /// not take effect.
     pub fn check_changeable(&self, name: &str) -> Result<(), AppError> {
-        let Some(entry) = self.above.iter().rev().find(|entry| entry.key.name == name) else {
-            return Ok(());
-        };
-        let reason = format!("is set by {}, which takes precedence", entry.origin);
-        Err(invalid(name, &reason))
+        match self.fixing(name) {
+            Some(entry) => Err(locked(entry)),
+            None => Ok(()),
+        }
+    }
+
+    /// Refuses a reset of a key the policy locks.
+    pub fn check_resettable(&self, name: &str) -> Result<(), AppError> {
+        match self.policy.iter().find(|entry| entry.key.name == name) {
+            Some(entry) => Err(locked(entry)),
+            None => Ok(()),
+        }
+    }
+}
+
+fn locked(entry: &Entry) -> AppError {
+    AppError::Locked {
+        key: entry.key.name.to_owned(),
+        layer: entry.origin.source().layer,
+        origin: entry.origin.to_string(),
     }
 }
 
@@ -155,7 +194,7 @@ fn apply(settings: &mut Settings, entry: &Entry) -> Result<(), AppError> {
         .map_err(|refusal| refused(&entry.origin, entry.key.name, &refusal.to_string()))
 }
 
-fn refused(origin: &Origin, name: &str, reason: &str) -> AppError {
+pub(super) fn refused(origin: &Origin, name: &str, reason: &str) -> AppError {
     AppError::InvalidInput(format!("{origin}: {name} {reason}"))
 }
 
