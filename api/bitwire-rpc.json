@@ -458,7 +458,7 @@
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the parameter that was refused."
+            "description": "`invalid_input` and `invalid_params`: the parameter that was refused."
           },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
@@ -470,6 +470,17 @@
           "kind": {
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
+          },
+          "queryLimit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QueryLimit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_params`: the limit a refused `job.list` query went past."
           },
           "rule": {
             "anyOf": [
@@ -547,6 +558,11 @@
           {
             "const": "referrer",
             "description": "`job.add`'s `options.referrer`.",
+            "type": "string"
+          },
+          {
+            "const": "query",
+            "description": "`job.list`'s `query`.",
             "type": "string"
           }
         ]
@@ -1711,6 +1727,49 @@
         ],
         "type": "object"
       },
+      "QueryLimit": {
+        "description": "The limit a refused query went past (`data.queryLimit`).",
+        "oneOf": [
+          {
+            "description": "More than `maxBytes` bytes of text.",
+            "properties": {
+              "maxBytes": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooLong",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "maxBytes"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "More than `max` search words.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooManyWords",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "max"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "QueueChangedEvent": {
         "description": "The `queue.changed` notification; `queue` is absent once it is removed.",
         "properties": {
@@ -2456,7 +2515,7 @@
           "name": "query",
           "required": false,
           "schema": {
-            "description": "Only jobs whose name or URL, its host included, has a word starting\nwith every word of this, ignoring case and the accents of Latin\nletters. A word is a run of letters and digits; everything else\nseparates words and means nothing more, so a query without words\nlists no jobs.",
+            "description": "Only jobs with a word starting with every word of this, ignoring\ncase and accents (FEATURES F-3.4): words of the name, of the URL\ndecoded with its host in Unicode, or of the file's path. A word is\na run of letters, digits, and marks, and a run of a script written\nwithout spaces matches any stretch of it; everything else separates\nwords and means nothing more, so a query without words lists no\njobs.",
             "type": [
               "string",
               "null"

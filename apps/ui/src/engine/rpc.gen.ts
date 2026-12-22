@@ -226,7 +226,7 @@ export interface ErrorData {
    */
   error?: ErrorCause;
   /**
-   * `invalid_input`: the parameter that was refused.
+   * `invalid_input` and `invalid_params`: the parameter that was refused.
    */
   field?: ErrorField;
   /**
@@ -237,6 +237,10 @@ export interface ErrorData {
    * Repeats the code's name.
    */
   kind: ErrorKind;
+  /**
+   * `invalid_params`: the limit a refused `job.list` query went past.
+   */
+  queryLimit?: QueryLimit;
   /**
    * `invalid_input`: the rule the refused speed limit broke.
    */
@@ -256,7 +260,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "query";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -635,6 +639,17 @@ export interface PublishedChecksum {
 }
 
 /**
+ * The limit a refused query went past (`data.queryLimit`).
+ */
+export type QueryLimit = {
+  maxBytes: number;
+  name: "tooLong";
+} | {
+  max: number;
+  name: "tooManyWords";
+};
+
+/**
  * The `queue.changed` notification; `queue` is absent once it is removed.
  */
 export interface QueueChangedEvent {
@@ -927,11 +942,13 @@ export interface JobListParams {
    */
   minSize?: number;
   /**
-   * Only jobs whose name or URL, its host included, has a word starting
-   * with every word of this, ignoring case and the accents of Latin
-   * letters. A word is a run of letters and digits; everything else
-   * separates words and means nothing more, so a query without words
-   * lists no jobs.
+   * Only jobs with a word starting with every word of this, ignoring
+   * case and accents (FEATURES F-3.4): words of the name, of the URL
+   * decoded with its host in Unicode, or of the file's path. A word is
+   * a run of letters, digits, and marks, and a run of a script written
+   * without spaces matches any stretch of it; everything else separates
+   * words and means nothing more, so a query without words lists no
+   * jobs.
    */
   query?: string;
   /**
