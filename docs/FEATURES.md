@@ -666,9 +666,10 @@ User-editable.
   130 ms over 1M. A first page of ids alone (`fields: "ids"`) with its
   total, by id, name, or state, costs 1.5 to 2.6 ms over 100k jobs and 10
   to 11 ms over 1M, and a later page under 0.15 ms; with a word nearly
-  every job has, 22 to 25 ms and 184 ms, and an `ids` filter of 101 jobs
-  beside that word 49 ms and 405 ms, since the search still reads every
-  match (store benchmark, release build, macOS).
+  every job has, 22 to 25 ms and 184 ms. An `ids` filter of 101 jobs
+  beside that word reads only those jobs and tests the word on each,
+  about 0.6 ms over 100k jobs and over 1M, and a list of ids carries no
+  total (store benchmark, release build, macOS).
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
