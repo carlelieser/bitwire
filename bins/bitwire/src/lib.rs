@@ -31,11 +31,9 @@ pub async fn run<C: Connect>(
         Ok(cli) => cli,
         Err(error) => return usage(&error, console),
     };
-    match execute(&cli, &connector(&cli.global)).await {
-        Ok(text) => {
-            console.result(&text);
-            exit::SUCCESS
-        }
+    let outcome = execute(&cli, &connector(&cli.global)).await;
+    match outcome.and_then(|text| console.result(&text).map_err(|error| Failure::unwritten(&error))) {
+        Ok(()) => exit::SUCCESS,
         Err(failure) => {
             console.failure(&failure);
             failure.code
@@ -55,7 +53,13 @@ fn usage(error: &clap::Error, console: &mut Console<'_>) -> u8 {
         console.usage(&text);
         exit::USAGE
     } else {
-        console.result(text.trim_end());
-        exit::SUCCESS
+        match console.result(text.trim_end()) {
+            Ok(()) => exit::SUCCESS,
+            Err(error) => {
+                let failure = Failure::unwritten(&error);
+                console.failure(&failure);
+                failure.code
+            }
+        }
     }
 }

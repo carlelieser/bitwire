@@ -2824,7 +2824,7 @@ bitwire config set connections.per_job 12
 
 | Topic | Rule |
 | --- | --- |
-| Streams | Results to stdout; errors, warnings, and progress to stderr |
+| Streams | Results to stdout; errors, warnings, and progress to stderr. A result stdout does not take, as a closed pipe: `error: Bitwire can't write its output: {reason}`, exit `1` |
 | `--json` | One JSON document per command; streaming commands (`watch --json`, `get --json`) emit NDJSON |
 | Color and progress | Only when the stream is a TTY; honors `NO_COLOR`; `--color auto\|always\|never` |
 | Verbosity | `-q` prints errors only; `-v` adds request detail and timings |
@@ -2861,7 +2861,7 @@ CLI never has a list of limits of its own.
 | --- | --- |
 | `config show [--effective]` | One `key = value` line per setting. A list is comma-separated, a list of categories is JSON, and no speed limit reads `unlimited`. `--effective` ends each line with where the value comes from, `(default)`, `(file: {path})`, `(stored)`, `(environment: {variable})`, `(flag: --set)`, or `(policy: {origin})`, then names the managed policy and the keys it names that this version leaves out |
 | `config get <key>` | The value alone, written as `show` writes it |
-| `config set <key> <value>` | Keeps the value, as the settings window does, and prints it. Text, numbers, and `true` or `false` are written as they are; a list is comma-separated (`a.example, b.example`) and empty text is the empty list; `categories.builtin` and `categories.user` are JSON; `limits.download` is a speed such as `5MB`, or `unlimited` |
+| `config set <key> <value>` | Keeps the value, as the settings window does, and prints it. Text, numbers, and `true` or `false` are written as they are; a list is comma-separated (`a.example, b.example`) and empty text is the empty list, with no escape for a comma as no list setting can hold one (host names, file extensions, and speeds have none); `categories.builtin` and `categories.user` are JSON; `limits.download` is a speed such as `5MB`, or `unlimited` |
 | `config reset [<key>…]` | Forgets what was kept for the keys, so the file's value or the default applies, and prints what is in effect. With no key it resets every setting **except the two category lists**, which are the person's own and are reset only when named; the help says so. It prints `Reset every setting except the category lists.`, or, when a variable, an engine `--set` flag, or the managed policy fixes some keys, `Reset every setting except the category lists and these, which another layer fixes:` and a `show --effective` line for each. It asks no confirmation (*Confirmations* is for commands that lose downloads or files): it forgets only kept preferences, which `config set` puts back |
 
 - A value that is not of its setting's kind (`many` for a number, `yes` for

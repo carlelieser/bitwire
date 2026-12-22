@@ -1,6 +1,6 @@
 //! Where results and errors go: results to stdout, errors to stderr.
 
-use std::io::Write;
+use std::io::{self, Write};
 
 use crate::failure::Failure;
 
@@ -14,12 +14,17 @@ impl<'a> Console<'a> {
         Self { out, err }
     }
 
-    pub fn result(&mut self, text: &str) {
+    /// Writes a result; a stdout that takes no more, such as a closed
+    /// pipe, is the caller's to report.
+    pub fn result(&mut self, text: &str) -> io::Result<()> {
         if !text.is_empty() {
-            let _ = writeln!(self.out, "{text}");
+            writeln!(self.out, "{text}")?;
         }
+        self.out.flush()
     }
 
+    /// Errors go to stderr; one that cannot be written has nowhere left
+    /// to go, and the exit status still tells it.
     pub fn failure(&mut self, failure: &Failure) {
         let _ = writeln!(self.err, "error: {}", failure.message);
         if let Some(hint) = &failure.hint {

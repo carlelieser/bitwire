@@ -29,6 +29,11 @@ impl Failure {
         self
     }
 
+    /// The result could not be written to stdout.
+    pub fn unwritten(error: &io::Error) -> Self {
+        Self::new(exit::FAILURE, format!("Bitwire can't write its output: {error}"))
+    }
+
     /// No engine listens, and `--no-spawn` says not to start one.
     pub fn engine_unavailable() -> Self {
         Self::new(exit::ENGINE_UNAVAILABLE, "Bitwire engine isn't running.")
