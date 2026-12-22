@@ -5,10 +5,9 @@
 
 import type { EngineApi } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
+import type { WindowPhase } from "./listPhase";
 import { isSameReading, type ListParams, type ListQuery } from "./listQuery";
-import { ReadPhase, type WindowPhase } from "./listPhase";
-import { RowFetch } from "./listFetch";
-import { IdPages, type Page } from "./listPages";
+import { ListReader } from "./listReader";
 import { PAGE, type ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
 import { type Meter, NO_METER } from "./listOrder";
@@ -39,25 +38,19 @@ const NOTHING: ListQuery = { params: null, live: null };
 export class ListWindow {
   private readonly deps: WindowDeps;
   private readonly held: WindowRows;
+  private readonly reader: ListReader;
   private query: ListQuery = NOTHING;
-  /** Counts the reads from the top; an answer to any but the latest is dropped. */
-  private generation = 0;
-  private readonly pages: IdPages;
-  private readonly fetcher: RowFetch;
-  private readonly reads: ReadPhase;
   private range = { first: 0, last: 0 };
   /** The index the order must be read through, for a key that goes to the end. */
   private through = -1;
   private anchor: { id: string; until: number } | null = null;
-  /** The rows of the read before stay on screen until the first page of this one comes. */
-  private isStale = false;
 
   constructor(deps: WindowDeps) {
     this.deps = deps;
     this.held = new WindowRows(deps.meter ?? NO_METER);
-    this.reads = new ReadPhase(deps.scheduler);
-    this.fetcher = new RowFetch(deps.api, this.held);
-    this.pages = new IdPages(deps.api);
+    const more = () => (deps.onChange(), this.pump());
+    const onPage = () => (this.findAnchor(), more());
+    this.reader = new ListReader({ api: deps.api, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.reload() });
   }
 
   /** The ids read so far, in the list's order. */
@@ -75,11 +68,11 @@ export class ListWindow {
   }
 
   get phase(): WindowPhase {
-    return this.reads.phase;
+    return this.reader.phase.phase;
   }
 
   get lastFailure(): ReadFailure | null {
-    return this.reads.failure;
+    return this.reader.phase.failure;
   }
 
   /** The live sort in force, if any. */
@@ -94,12 +87,12 @@ export class ListWindow {
 
   /** Whether every page of the order is in. */
   get isComplete(): boolean {
-    return this.pages.isComplete;
+    return this.reader.pages.isComplete;
   }
 
   /** Counts the reads from the top, so work begun for one is not applied to the next. */
   get epoch(): number {
-    return this.generation;
+    return this.reader.generation;
   }
 
   /** The rows in view, as `show` last gave them. */
@@ -163,13 +156,12 @@ export class ListWindow {
   }
 
   stop(): void {
-    this.generation += 1;
-    this.reads.stop();
+    this.reader.stop();
   }
 
   /** A check of what events touched failed, or answered again: the banner says so, and the rows shown stay. */
   noteCheck(error: unknown): void {
-    if (this.reads.note(error)) {
+    if (this.reader.phase.note(error)) {
       this.deps.onChange();
     }
   }
@@ -182,15 +174,7 @@ export class ListWindow {
 
   /** `keep`: the rows shown stay until the first page comes, as a new sort or filter of the same search reads. */
   private restart(anchor: ListWindow["anchor"], keep: boolean): void {
-    this.generation += 1;
-    this.pages.reset();
-    this.fetcher.clear();
-    const isNothing = this.query.params === null;
-    this.isStale = keep && !isNothing;
-    if (!this.isStale) {
-      this.held.clear(isNothing ? 0 : undefined);
-    }
-    this.reads.begin(isNothing);
+    this.reader.restart(this.query.params, keep);
     this.through = -1;
     this.anchor = anchor;
     this.deps.onChange();
@@ -198,52 +182,8 @@ export class ListWindow {
   }
 
   private pump(): void {
-    const params = this.query.params;
-    if (params === null || this.reads.isStopped) {
-      return;
-    }
-    if (this.needsIds() && this.pages.canRead) {
-      void this.readNext(params, this.generation);
-    }
-    const missing = this.isStale ? [] : this.fetcher.missing(this.range);
-    if (missing.length > 0) {
-      void this.fetch(params, missing, this.generation);
-    }
-    this.held.evict(this.range.first, this.range.last);
-  }
-
-  private needsIds(): boolean {
-    const wanted = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor?.until ?? -1);
-    return !this.pages.isStarted || this.held.length <= wanted;
-  }
-
-  private async readNext(params: ListParams, generation: number): Promise<void> {
-    try {
-      const page = await this.pages.read(params);
-      if (generation === this.generation) {
-        this.takePage(page);
-      }
-    } catch (error: unknown) {
-      if (generation === this.generation) {
-        this.pages.done(null);
-        this.fail(error);
-      }
-    }
-  }
-
-  private takePage(page: Page): void {
-    if (this.isStale) {
-      this.isStale = false;
-      this.held.clear(undefined);
-    }
-    this.held.append(page.ids);
-    this.held.take(page.jobs ?? []);
-    this.held.count = this.pages.isStarted ? this.held.count : page.total;
-    this.pages.done(page);
-    this.reads.ready();
-    this.findAnchor();
-    this.deps.onChange();
-    this.pump();
+    const through = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor?.until ?? -1);
+    this.reader.pump(this.query.params, { range: this.range, through });
   }
 
   private findAnchor(): void {
@@ -251,31 +191,11 @@ export class ListWindow {
       return;
     }
     const index = this.held.indexOf(this.anchor.id);
-    const isOver = this.pages.isComplete || this.held.length > this.anchor.until;
+    const isOver = this.isComplete || this.held.length > this.anchor.until;
     if (index >= 0 || isOver) {
       this.anchor = null;
       this.deps.onAnchor(Math.max(0, index));
     }
-  }
-
-  private async fetch(params: ListParams, ids: readonly string[], generation: number): Promise<void> {
-    const failure = await this.fetcher.read(params, ids, () => generation === this.generation);
-    if (generation !== this.generation) {
-      return;
-    }
-    if (failure !== null) {
-      return this.fail(failure.error);
-    }
-    this.deps.onChange();
-    this.pump();
-  }
-
-  private fail(error: unknown): void {
-    const failure = this.reads.fail(error, () => (this.deps.onChange(), this.pump()));
-    if (failure.kind === "cursor") {
-      return this.reload();
-    }
-    this.deps.onChange();
   }
 
   /** A live sort orders the rows held, once; ids whose rows are not held keep their places after them. */
