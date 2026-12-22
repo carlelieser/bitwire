@@ -162,6 +162,6 @@ export function buildSources(context: PaletteContext): Sources {
     downloads: (query) => downloadItems(context, query),
     addLink: (url) => ({ id: "add-link", group: "Top", label: `Add ${url}`, run: () => context.actions.add(url) }),
     speedLimit: (rate) => typedLimit(context, rate),
-    searchDownloads: (query) => ({ id: "search-downloads", group: "Top", iconOf: "Downloads", label: `Search downloads for '${query}'`, run: () => context.actions.searchDownloads(query) }),
+    searchDownloads: (query) => ({ id: "search-downloads", group: "Top", iconOf: "Downloads", isFallback: true, label: `Search downloads for '${query}'`, run: () => context.actions.searchDownloads(query) }),
   };
 }
