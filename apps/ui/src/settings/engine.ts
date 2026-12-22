@@ -10,12 +10,18 @@ import type { EngineNotification, EngineTransport } from "../engine/transport";
 
 export type SettingsKey = Exclude<keyof SettingsView, "sources">;
 
-/** Where a value fixed by the environment or a flag comes from, in words; `undefined` when a change can still take effect. */
+/** Where a value fixed by the environment, a flag, or the managed policy comes from, in words; `undefined` when a change can still take effect. */
 export function fixedBy(source: SettingSource | undefined): string | undefined {
-  if (source?.layer === "environment") {
-    return `Set by the ${source.origin} variable.`;
+  switch (source?.layer) {
+    case "environment":
+      return `Set by the ${source.origin} variable.`;
+    case "flag":
+      return "Set by the --set flag the engine started with.";
+    case "policy":
+      return "Set by your organization's policy.";
+    default:
+      return undefined;
   }
-  return source?.layer === "flag" ? "Set by the --set flag the engine started with." : undefined;
 }
 
 /** Why the engine refused, or `undefined` when it did as asked. */
@@ -61,8 +67,10 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
     failure,
     /** Whether the settings can be changed now. */
     isReady,
-    /** Why `key` cannot be changed, when a variable or flag sets it. */
+    /** Why `key` cannot be changed, when a variable, a flag, or the policy sets it. */
     fixedBy: (key: SettingsKey) => fixedBy(view()?.sources?.[key]),
+    /** Whether the managed policy locks `key`, which a reset by name is refused for too. */
+    isPolicyLocked: (key: SettingsKey) => view()?.sources?.[key]?.layer === "policy",
     /** Whether `key` can be changed now. */
     isEditable: (key: SettingsKey) => isReady() && fixedBy(view()?.sources?.[key]) === undefined,
     patch: (changes: SettingsPatchParams) => change(api.settingsPatch(changes)),

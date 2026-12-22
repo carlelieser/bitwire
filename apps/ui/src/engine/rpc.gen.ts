@@ -238,6 +238,10 @@ export interface ErrorData {
    */
   kind: ErrorKind;
   /**
+   * `invalid_input`: the setting a layer above the stored ones fixes.
+   */
+  locked?: SettingLocked;
+  /**
    * `invalid_input`: the rule the refused speed limit broke.
    */
   rule?: LimitRule;
@@ -772,7 +776,16 @@ export interface SegmentsView {
 /**
  * The layer a setting's value comes from (ARCHITECTURE §12.4), lowest first.
  */
-export type SettingLayer = "default" | "file" | "stored" | "environment" | "flag";
+export type SettingLayer = "default" | "file" | "stored" | "environment" | "flag" | "policy";
+
+/**
+ * The key a refused change named and the layer that fixes its value
+ * (`data.locked` of an `invalid_input` error).
+ */
+export interface SettingLocked {
+  key: string;
+  layer: SettingLayer;
+}
 
 /**
  * Where one setting's value comes from.

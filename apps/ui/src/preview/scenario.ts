@@ -9,7 +9,7 @@ import { manyJobs } from "./manyJobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import type { UndoPlan } from "./fakeUndo";
-import { sampleSettings, withInsecureHosts, withLimits, withSidecarDiscovery } from "./settings";
+import { sampleSettings, withInsecureHosts, withLimits, withPolicy, withSidecarDiscovery } from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
@@ -107,6 +107,11 @@ export const SCENARIOS = {
     ...EVERYTHING,
     description: "A variable lists the hosts that skip certificate checks, so the window cannot change them.",
     settings: withInsecureHosts(["10.0.0.2", "nas.local"], { layer: "environment", origin: "BITWIRE_TLS_INSECURE_HOSTS" }),
+  },
+  "policy-locked": {
+    ...EVERYTHING,
+    description: "The managed policy locks the connections per download, update checks, the update channel, the download folder, the insecure hosts, and the speed limits; the window cannot change them.",
+    settings: withPolicy,
   },
   "limits-stored": {
     ...EVERYTHING,
