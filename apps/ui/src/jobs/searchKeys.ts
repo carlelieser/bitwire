@@ -3,6 +3,7 @@
 
 import { onCleanup } from "solid-js";
 
+import { isComposingKey } from "../components/composition";
 import { isDialogShowing } from "../components/dialogShowing";
 
 function hasOnlyPlatformModifier(event: KeyboardEvent, isMac: boolean): boolean {
@@ -34,7 +35,7 @@ export interface FieldKeyActions {
 
 /** Esc clears text, and leaves from an empty field; ↓ and Enter leave. The keys it takes go no further; those of an input method composing are its own. */
 export function handleFieldKey(event: KeyboardEvent, value: string, actions: FieldKeyActions): void {
-  if (event.isComposing) {
+  if (isComposingKey(event)) {
     return;
   }
   const isLeaveKey = event.key === "ArrowDown" || event.key === "Enter";

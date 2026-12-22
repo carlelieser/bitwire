@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { CommandSurface } from "../components";
+import { isComposingKey } from "../components/composition";
 import { type GroupName, type Item, results, type Sources } from "./model";
 import "./palette.css";
 
@@ -61,7 +62,7 @@ function PaletteBody(props: PaletteProps) {
     if (step !== 0) {
       event.preventDefault();
       move(step);
-    } else if (event.key === "Enter" && !event.isComposing) {
+    } else if (event.key === "Enter" && !isComposingKey(event)) {
       event.preventDefault();
       choose(items()[active()]);
     }

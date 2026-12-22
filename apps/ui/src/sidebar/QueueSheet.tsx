@@ -3,6 +3,7 @@
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { Button, FieldMessage, InlineAlert, Sheet, Stepper } from "../components";
+import { isComposingKey } from "../components/composition";
 import type { QueueView } from "../engine/rpc.gen";
 import { RateField } from "../limits/RateField";
 import { isSameRate, type RateDraft } from "../limits/rateDraft";
@@ -64,7 +65,7 @@ export function QueueSheet(props: QueueSheetProps) {
     }
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.isComposing) {
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement && !isComposingKey(event)) {
       event.preventDefault();
       void state.submit();
     }
