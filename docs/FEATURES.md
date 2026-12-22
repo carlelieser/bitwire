@@ -2828,9 +2828,16 @@ name, what the add would do to the name now. The dialog asks the engine
 (`job.previewNames`, ARCHITECTURE §9.2) for the checked rows together, with
 the typed name, else the name the probe found, the type the probe found, the
 folder, queue, category and Overwrite choice of each, once typing has settled
-for 300 ms; it asks again when any of them changes, when a row is checked or unchecked, and when
-a setting changes (the policy included). A row shows nothing while its
-question is open, so a line never describes an earlier name. The answer is
+for 300 ms; it asks again when any of them changes, when a row is checked or
+unchecked, and when a setting changes (the policy included). It asks one
+question at a time: a change while one is open waits, only the newest
+waiting question is asked once the answer comes, and an answer to a
+question that changes have overtaken is dropped. One question carries at
+most the first 500 rows to be added, the most the engine takes; rows past
+them show no line. A row shows nothing while its question is open, so a
+line never describes an earlier name. The line itself is not announced; a
+polite live region reads the edited row's line, with the row's name, once
+its answer comes. The answer is
 advice: nothing is reserved, a file can appear before the add, and the add
 decides again. A row is judged after the rows above it, as the add judges
 it, so two rows with one name show the second numbered. A row that has no
