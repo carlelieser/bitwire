@@ -1516,6 +1516,12 @@ selection from before the wait. A bulk action acts on the jobs selected when
 it is given: a job added since is not among them, and a selected job that
 has since left the list is, shown dimmed (**Sorting and order**).
 
+The list's rows are the jobs it matches and the dimmed rows of selected jobs
+it no longer matches, at the top: the grid's row count, the scrollbar,
+`End`, and `⌘/Ctrl+A` all count both, and a key that goes to the end waits
+until the order is read that far, or to its end. `⌘/Ctrl+A` selects every
+job the list matches, and the dimmed rows keep their selection.
+
 With two or more rows selected, the detail pane shows "{n} selected",
 combined size and progress, and buttons for every applicable action.
 

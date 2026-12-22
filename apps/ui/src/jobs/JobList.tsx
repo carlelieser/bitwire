@@ -22,8 +22,10 @@ const OVERSCAN = 8;
 /** The list as the window read it. */
 export interface ListRows extends RowSource {
   ids: Accessor<readonly string[]>;
-  /** How many jobs the list holds in all; `undefined` until the engine said. */
-  total: () => number | undefined;
+  /** How many rows the list has, read or not: its jobs and the marked rows of selected jobs it no longer matches. */
+  extent: () => number;
+  /** Whether the whole order is read. */
+  isComplete: () => boolean;
   sort: () => Sort | null;
   /** The rows from `first` to `last` are in view. */
   show: (first: number, last: number) => void;
@@ -130,7 +132,7 @@ function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (w
       list.clearAnchor();
     }
   });
-  const extent = () => Math.max(list.total() ?? 0, list.ids().length);
+  const extent = () => list.extent();
   const pageRows = () => Math.max(1, Math.floor(height() / rowHeight()) - 1);
   return { visible, extent, reveal, toTop: () => scrollTo(0), attach: (element: HTMLDivElement) => (viewport = element), onScroll: () => setScrollTop(viewport?.scrollTop ?? 0), pageRows };
 }
@@ -187,7 +189,7 @@ export function JobList(props: JobListProps) {
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
   };
   selectRevealed(props.reveal, ids, select);
-  const keys = createKeyHandler({ ...props, selection, select, ids, extent: view.extent, pageRows: view.pageRows, reach: props.list.reach, rowOf: props.rowOf });
+  const keys = createKeyHandler({ ...props, selection, select, ids, extent: view.extent, isComplete: props.list.isComplete, pageRows: view.pageRows, reach: props.list.reach, rowOf: props.rowOf });
   createEffect(() => props.onWaiting(keys.isWaiting()));
   let rows: HTMLDivElement | undefined;
   const drag = createRowDrag({ ids, selected: () => selection().selected, rowHeight: () => props.rowHeight, onMove: props.reorder.move });

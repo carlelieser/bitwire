@@ -104,7 +104,8 @@ function windowRows(list: JobListView): ListRows {
   const window = list.window;
   return {
     ids: list.ids,
-    total: list.total,
+    extent: list.extent,
+    isComplete: list.isComplete,
     sort: list.sort,
     show: list.show,
     reach: (index) => window.reach(index),

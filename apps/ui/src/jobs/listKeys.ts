@@ -23,6 +23,8 @@ export interface KeyTarget {
   ids: Accessor<readonly string[]>;
   /** How many rows the list has in all, read or not. */
   extent: () => number;
+  /** Whether the whole order is read, so the ids read are every row. */
+  isComplete: () => boolean;
   /** Rows a page key moves by. */
   pageRows: () => number;
   /** Reads the order through this index. */
@@ -55,10 +57,11 @@ function createJumps(target: KeyTarget) {
   /** The selection the key makes, once the ids it needs are read. */
   const landing = (wanted: Wanted): Selection | undefined => {
     const ids = target.ids();
+    const isAllRead = target.isComplete() || ids.length >= target.extent();
     if (wanted.kind === "all") {
-      return ids.length >= target.extent() ? selectAll(target.selection(), ids) : undefined;
+      return isAllRead ? selectAll(target.selection(), ids) : undefined;
     }
-    const id = ids[Math.min(wanted.index, target.extent() - 1)];
+    const id = ids[Math.min(wanted.index, (target.isComplete() ? ids.length : target.extent()) - 1)];
     return id === undefined ? undefined : moveTo(target.selection(), id, wanted.extend, ids);
   };
   const land = (wanted: Wanted): boolean => {

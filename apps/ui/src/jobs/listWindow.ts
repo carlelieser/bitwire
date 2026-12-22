@@ -77,6 +77,11 @@ export class ListWindow {
     return this.held.count;
   }
 
+  /** How many rows the list has, read or not: the jobs it holds and the selected ones kept on screen, marked, after they stopped matching. */
+  get extent(): number {
+    return Math.max(this.held.length, (this.held.count ?? 0) + this.held.outsideCount);
+  }
+
   get phase(): WindowPhase {
     return this.reader.phase.phase;
   }

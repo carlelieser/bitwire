@@ -94,6 +94,10 @@ function createReadState(data: JobsData, window: ListWindow, read: { environment
   const phase = createMemo(() => (revision(), listPhase(window, { query: query(), isFiltered: isFiltered(), isPending: isPending() })));
   return {
     total,
+    /** How many rows the list has, read or not, marked ones included: what the grid sizes itself by and the keys go to the end of. */
+    extent: () => (revision(), window.extent),
+    /** Whether the whole order is read. */
+    isComplete: () => (revision(), window.isComplete),
     /** The query whose answer is read, its first page in; `null` while one is read. */
     answered: () => (revision(), window.phase === "ready" && window.total !== undefined ? JSON.stringify(window.params) : null),
     /** How many jobs the view holds while a search or filters narrow it, from the engine as the matches are. */

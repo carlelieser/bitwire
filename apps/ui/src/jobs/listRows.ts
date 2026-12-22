@@ -83,6 +83,11 @@ export class WindowRows {
     return this.outside.has(id);
   }
 
+  /** How many rows are marked as no longer matching: in the order, but not in the count. */
+  get outsideCount(): number {
+    return this.outside.size;
+  }
+
   isPinned(id: string): boolean {
     return this.pinned.has(id);
   }
