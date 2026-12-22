@@ -416,7 +416,10 @@ Bearer), TLS insecure opt-out (explicit, per host).
 - **Unencrypted links.** Credentials for an `http` link are refused
   unless `allowUnencrypted` says the person accepts that anyone on the
   way can read them (Basic and Bearer send them as they are; Digest
-  hashes the password, but only weakly with MD5). A link that holds its
+  hashes the password, but only weakly with MD5, and over `http` it gives
+  no protection against an active attacker, who can offer Basic in its
+  place, read the answer, or change the file, since `qop=auth` covers no
+  byte of it). A link that holds its
   own user name and password (`https://user:pass@host/`) gives them as
   credentials, which may go over `http` only when the link itself is
   `http`; they leave the link the job stores and reports. A
@@ -438,7 +441,7 @@ Bearer), TLS insecure opt-out (explicit, per host).
   from a proxy, which the job's credentials never go to:
   `proxy_sign_in_needed`, for the proxy settings (F-2.5). After
   `job.update` gives new credentials, `job.retry` resumes from the part.
-- **Accept:** each option is observable in the test server's request log; credentials are absent from the database and logs (NFR-S2).
+- **Accept:** each option is observable in the test server's request log; credentials are absent in plain text from the database and logs, which hold them only sealed under a key that only the OS keychain holds; one key opens every job's secrets, and the keychain gives no access control per credential (NFR-S2).
 
 ### F-2.7 HTTP/3 — `v0.4` · FR-T6
 
