@@ -3,23 +3,55 @@
 // screen after they left the list (FEATURES §5 "Sorting and order").
 
 import type { JobView } from "../engine/rpc.gen";
+import { IdOrder, type Meter } from "./listOrder";
 import { readRow } from "./rowUpdates";
 import type { Row } from "./tableOrder";
 
 /** The most rows held; past it, rows far from view are let go. */
 export const MAX_ROWS = 2_000;
 
+/** How many of the last page's ids mark where the order read ends. */
+const EDGE = 8;
+
+/** What a check of touched jobs moves; see `WindowRows.apply`. */
+export interface Moves {
+  out: ReadonlySet<string>;
+  after: ReadonlyMap<string, string | null>;
+  kept: readonly string[];
+  matched: readonly string[];
+}
+
 export class WindowRows {
-  private order: string[] = [];
-  private placed = new Set<string>();
+  private readonly order: IdOrder;
   private readonly rows = new Map<string, Row>();
   private readonly outside = new Set<string>();
   private pinned: ReadonlySet<string> = new Set();
+  private readonly awaiting = new Set<string>();
+  /** Jobs the engine said are gone since the selection last let go of them. */
+  private readonly gone = new Set<string>();
+  private pages = 0;
+  private lastPage: readonly string[] = [];
   /** How many jobs the list holds in all, from the engine. */
   count: number | undefined;
+  private readonly meter: Meter;
+
+  constructor(meter: Meter) {
+    this.meter = meter;
+    this.order = new IdOrder(meter);
+  }
 
   ids(): readonly string[] {
-    return this.order;
+    return this.order.ids();
+  }
+
+  /** The job's index in the order read; -1 when it is not in it. */
+  indexOf(id: string): number {
+    return this.order.indexOf(id);
+  }
+
+  /** How many ids are read. */
+  get length(): number {
+    return this.order.length;
   }
 
   row(id: string): Row | undefined {
@@ -30,8 +62,14 @@ export class WindowRows {
     return this.rows.size;
   }
 
-  isPlaced(id: string): boolean {
-    return this.placed.has(id);
+  /** Whether the job's id is in the order read. */
+  isRead(id: string): boolean {
+    return this.order.has(id);
+  }
+
+  /** The last ids of the latest page read, where the order read ends in the list's own order. */
+  get edge(): readonly string[] {
+    return this.lastPage;
   }
 
   isOutside(id: string): boolean {
@@ -42,20 +80,57 @@ export class WindowRows {
     return this.pinned.has(id);
   }
 
+  pinnedIds(): string[] {
+    return [...this.pinned];
+  }
+
+  /** Selected jobs the list no longer matches, not in the order read: they go first, marked, and are not counted. */
+  keepOutside(ids: readonly string[]): void {
+    const kept = ids.filter((id) => this.pinned.has(id) && !this.order.has(id));
+    kept.forEach((id) => this.outside.add(id));
+    this.order.replace([...kept, ...this.order.ids()]);
+  }
+
   /** Nothing read; the rows of selected jobs stay, as they are wanted whatever the list. */
   clear(count: number | undefined): void {
-    this.order = [];
-    this.placed = new Set();
+    this.order.clear();
     this.outside.clear();
+    this.awaiting.clear();
+    this.lastPage = [];
     [...this.rows.keys()].filter((id) => !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
     this.count = count;
   }
 
-  /** A page of ids, after those read; an id read before is shown once. */
+  /** A page of ids, after those read; an id read before is shown once, where it was, unless it awaited this page. */
   append(ids: readonly string[]): void {
-    const fresh = ids.filter((id) => !this.placed.has(id));
-    fresh.forEach((id) => this.placed.add(id));
-    this.order = [...this.order, ...fresh];
+    ids.filter((id) => this.awaiting.delete(id)).forEach((id) => this.order.remove(id));
+    this.order.append(ids);
+    this.pages += 1;
+    this.lastPage = ids.slice(-EDGE);
+  }
+
+  /** A selected job that matches but sorts past the rows read stays where it is until the page that brings it moves it there. */
+  awaitPage(id: string): void {
+    this.awaiting.add(id);
+  }
+
+  /** How many pages of ids have come, so a check can tell whether the order grew under it. */
+  get pageCount(): number {
+    return this.pages;
+  }
+
+  /** The order up to `index`, to be read again from there on; the rows stay until read again. */
+  cut(index: number): void {
+    this.order.replace(this.order.ids().slice(0, index));
+    [...this.outside].filter((id) => !this.order.has(id)).forEach((id) => this.outside.delete(id));
+  }
+
+  /** The first page read again: its ids lead the order, the rest keep theirs, and its count is the list's. */
+  lead(ids: readonly string[], jobs: readonly JobView[], count: number | undefined): void {
+    const first = new Set(ids);
+    this.order.replace([...ids, ...this.order.ids().filter((id) => !first.has(id))]);
+    this.take(jobs);
+    this.count = count;
   }
 
   take(jobs: readonly JobView[]): void {
@@ -73,16 +148,29 @@ export class WindowRows {
 
   /** The job is gone: it leaves everything, and the count if it was in it. */
   remove(id: string): void {
-    const isCounted = this.placed.has(id) && !this.outside.has(id);
+    const isCounted = this.order.has(id) && !this.outside.has(id);
     if (isCounted && this.count !== undefined) {
       this.count -= 1;
     }
     this.drop(id);
+    this.gone.add(id);
+  }
+
+  /** Whether the job is in the order read or its row is held. */
+  knows(id: string): boolean {
+    return this.order.has(id) || this.rows.has(id);
+  }
+
+  /** The jobs gone since the last call, for the selection to let go of. */
+  takeGone(): ReadonlySet<string> {
+    const gone = new Set(this.gone);
+    this.gone.clear();
+    return gone;
   }
 
   /** A job that no longer matches leaves the count and the list, unless selected: then it stays, marked. */
   leave(id: string): void {
-    if (!this.placed.has(id) || this.outside.has(id)) {
+    if (!this.order.has(id) || this.outside.has(id)) {
       return;
     }
     this.count = this.count === undefined ? undefined : this.count - 1;
@@ -101,35 +189,49 @@ export class WindowRows {
     return released.length > 0;
   }
 
-  /** The order after events placed, moved, or let go of jobs: selected jobs that left stay, marked, and jobs that match again lose the mark. */
-  settle(order: readonly string[], marks: { kept: readonly string[]; rejoined: readonly string[] }, count: number): void {
-    this.order = [...order];
-    this.placed = new Set(order);
-    marks.kept.forEach((id) => this.outside.add(id));
-    marks.rejoined.forEach((id) => this.outside.delete(id));
-    [...this.outside].filter((id) => !this.placed.has(id)).forEach((id) => this.outside.delete(id));
-    [...this.rows.keys()].filter((id) => !this.placed.has(id) && !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
+  /**
+   * Applies what a check of touched jobs found, to the order as it is now:
+   * the jobs in `out` leave their places, each job of `after` goes after the
+   * id it names (`null`: first), selected jobs that no longer match stay,
+   * marked, and jobs that match lose the mark.
+   */
+  apply(moves: Moves, count: number): void {
+    const following = new Map<string | null, string[]>();
+    moves.after.forEach((anchor, id) => following.set(anchor, [...(following.get(anchor) ?? []), id]));
+    const order = [...(following.get(null) ?? [])];
+    for (const id of this.order.ids()) {
+      if (!moves.out.has(id)) {
+        order.push(id, ...(following.get(id) ?? []));
+      }
+    }
+    this.order.replace(order);
+    moves.kept.forEach((id) => this.outside.add(id));
+    moves.matched.forEach((id) => this.outside.delete(id));
+    [...moves.out].filter((id) => !this.order.has(id)).forEach((id) => (this.outside.delete(id), this.pinned.has(id) ? undefined : this.rows.delete(id)));
     this.count = count;
   }
 
   reorder(order: readonly string[]): void {
-    this.order = [...order];
+    this.order.replace(order);
   }
 
-  /** Lets go of rows outside `keep` once more than MAX_ROWS are held; selected ones stay. */
+  /**
+   * Lets go of rows far from view once more than MAX_ROWS are held, selected
+   * or not: a selection holds ids, and a row let go is read again by id when
+   * it comes back into view.
+   */
   evict(first: number, last: number): void {
     if (this.rows.size <= MAX_ROWS) {
       return;
     }
-    const keep = new Set(this.order.slice(Math.max(0, first - MAX_ROWS / 4), last + MAX_ROWS / 4));
-    [...this.rows.keys()].filter((id) => !keep.has(id) && !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
+    const keep = new Set(this.order.ids().slice(Math.max(0, first - MAX_ROWS / 4), last + MAX_ROWS / 4));
+    this.meter.count(keep.size + this.rows.size);
+    [...this.rows.keys()].filter((id) => !keep.has(id)).forEach((id) => this.rows.delete(id));
   }
 
   private drop(id: string): void {
     this.outside.delete(id);
     this.rows.delete(id);
-    if (this.placed.delete(id)) {
-      this.order = this.order.filter((each) => each !== id);
-    }
+    this.order.remove(id);
   }
 }

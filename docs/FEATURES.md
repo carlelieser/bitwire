@@ -1000,7 +1000,7 @@ Order and contents, top to bottom:
    | Items | Every category, empty or not, each with its count: the built-in ones in the order `categories.builtin` holds them (F-3.3's table until the person changes it: Documents, Archives, Audio, Video, Images, Programs, Disk images, Other), then the person's in their order in `categories.user`. Until the settings have been read the built-in ones show as the table words them |
    | Names | The name each category's setting holds, a built-in one's too: the folder is named after it (F-3.3). One list, read from the settings, gives the sidebar, the Filter popover's Category control, the palette's **Go to** rows, and the list's title their names, so a rename shows in all four at once. Rows are told apart by id, so a person's category may take the name a built-in one had |
    | Icons | One icon for each built-in category (DESIGN "Iconography"), and a folder for each of the person's |
-   | Counts | The client counts the jobs it holds by their `category`, as it counts states and queues; a job whose category was removed counts in none until the engine hands it the category the rules give |
+   | Counts | The client counts every job by its `category`, as it counts states and queues, from the read of every job the sidebar's counts still make (**Reading the list**); a job whose category was removed counts in none until the engine hands it the category the rules give |
    | Selection | A category's view is `category:{id}` and holds the jobs of that category; the query and the filters narrow it as they narrow a state or queue view, except that the view is the category, so choosing it clears a category filter and the Filter popover has no Category control there. The group has no menu, no **+**, and no drag, as the person's categories are managed in Settings; it does not collapse, as no group does |
    | Keys | As the other groups: `↑`/`↓`, `Home` and `End` move focus through every item, and the arrow after the last queue goes to the first category; `Enter` or `Space` chooses |
    | Live | The categories are read from `settings.get` (`categories.builtin` and `categories.user`), follow `settings.changed`, are read again on `events.resync`, and after a failed read in 1 s, then 2 s, doubling up to 30 s, as the Log tab does, so an added, renamed, reordered, or removed category shows at once. A read that began before a change never replaces it, and a change no newer than the last one seen is ignored. A selected category that is removed falls back to All, as a removed queue's view does; a built-in category cannot be removed |
@@ -1219,11 +1219,15 @@ the code and data.
   away nothing is read and the list keeps its last rows, dimmed; the search
   is read again from the top when it returns.
 - The count beside the view's name reads "12 of 1,284": the matches in the
-  view, which the engine counts, against all of its jobs; a selected job kept
-  on screen after it stopped matching is not counted. While the answer is not
-  in, the count is the view's jobs alone.
-- A polite live region says "{n} results", "1 result", or "No results" once
-  the answer is read; a refusal keeps its alert.
+  view against all of its jobs, both counted by the engine: the view's own
+  count is read (`job.list` with the view alone, one row) each time the
+  matches change, so the two numbers come from one source. A selected job
+  kept on screen after it stopped matching is not counted. While the answer
+  is not in, the count is the matches alone; without a search or filters it
+  is the list's own count.
+- A polite live region says "{n} results", "1 result", or "No results" once,
+  when the first page of the answer comes; events that change the count
+  later say nothing, as the title shows it. A refusal keeps its alert.
 - A new query starts with nothing selected. Clearing the search keeps the
   selection. Rows cannot be dragged or moved by key while the list is
   searched.
@@ -1366,7 +1370,10 @@ the code and data.
   holds once, when the header is clicked, with no read; live values do not
   move rows. Rows read later, as the list scrolls, come in the order the list
   was read in before: the column sort before it, or the view's default
-  order. Clicking the header again re-sorts. The header of the column sorted
+  order. Clicking the header again re-sorts. Going from such a sort to one
+  the engine applies, the default included, reads the list again from the
+  top, the rows shown staying until the first page comes, as the rows held
+  are no longer in the order read. The header of the column sorted
   by carries `aria-sort`.
 - The engine sorts by Added, Name, Size, State, and Checksum, the values
   it stores, and by queue position, a queue view's default order
@@ -1392,7 +1399,18 @@ the code and data.
   once.
 - A row whose job leaves the current view (finishes while viewing
   Downloading) is removed, unless selected; a selected row stays, dimmed,
-  where it was, until deselected, and is not counted.
+  where it was, until deselected, and is not counted. A selected job whose
+  new key sorts after the last row read stays where it was, not dimmed,
+  until the page that brings it moves it to its place.
+- A change of filters that leaves selected jobs out keeps them selected:
+  once the new list's first page comes, the selected jobs it does not hold
+  are read by `ids` under it, 1,000 at a time; those it no longer matches
+  show at the top, dimmed and not counted, their rows read by id alone,
+  until deselected, and those it still matches show when their page is
+  read. Cancel, **Remove**, and **Redownload** act only on selected jobs
+  the list shows, so a job not yet shown is never cancelled or removed, and
+  the question counts how many of them match the list and how many do not:
+  "2 match this list and 1 does not."
 
 **Reading the list:**
 
@@ -1403,8 +1421,22 @@ the code and data.
   count; the rest of the order is read 1,000 ids at a time, at least 200
   rows ahead of the last row in view; and the rows in view and 50 on either
   side are read by id as they come near. At most 2,000 rows are held; rows
-  far from view are let go, selected ones never, and read again when scrolled
-  back to. Scrolling to the end of 100,000 jobs reads 100 pages of ids.
+  far from view are let go, selected ones too, as the selection holds ids,
+  and read again when scrolled back to. Scrolling to the end of 100,000 jobs
+  reads 100 pages of ids.
+- The order read is held as ids alone, every id read, so select-all, a
+  range, and `End` know every row: with an index from id to place, a job's
+  place is found without walking the order, a page of ids is added at its
+  end, and removals are marked and swept out together. That costs about 100
+  bytes an id, some 10 MB at 100,000 jobs and 100 MB at 1,000,000, however
+  far the list is scrolled; the rows stay at 2,000. A window of ids was not
+  chosen: the engine pages only by cursor, so ids let go could not be read
+  again by place.
+- Some parts still read every job, through the table the window keeps of
+  them all: the sidebar's counts, the details of a selected job whose row
+  the list let go, Add's duplicate check, the rows of the removal question,
+  and **Resume all**. Engine reads that replace them (counts, duplicates,
+  totals of a selection) are being built separately.
 - A change of view, filter, or sort reads the list again from the top; the
   rows shown stay until the first page of the new read comes, except for a
   new search text (**Search**).
@@ -1414,32 +1446,47 @@ the code and data.
   150 ms and at the latest 1 s after the first: one `job.list` read naming
   them by `ids`, under the list's query, says which still match and, with up
   to 1,000 ids in all of rows read spread evenly through the order, between
-  which two of those rows each falls; a second read naming the rows between
-  those two finds its exact place. A job that matches now goes there; one
-  that falls after the last row read while more of the order is to come is
-  left to the page that brings it; one that no longer matches leaves. A
-  one-row read gives the count again. More than 500 jobs touched at once,
-  lost events (`events.resync`), and the engine's return read the list again
-  from the top.
+  which two of those rows each falls; further reads naming the rows between
+  find each one's exact place, several jobs' at once, at most 1,000 ids a
+  read. A job that matches now goes there; one that falls after the last row
+  read while more of the order is to come is left to the page that brings
+  it; one that no longer matches leaves. A one-row read gives the count
+  again. One check runs at a time, events during it going into the next; it
+  places each job after a neighbour by id and moves it there in the order as
+  it is when the answer comes, so a page of ids, another check, or a removal
+  meanwhile is kept, and a job whose neighbour went, or that a page come
+  meanwhile may hold, is checked again. More than 500 jobs touched at once
+  read the list again from the top, through the row in view. Lost events
+  (`events.resync`) read it again around the view: from the page of ids the
+  view is in, then the first page, which brings the count; the ids between
+  stay as read, and the rows in and near view are read again. The engine's
+  return builds the list again (below).
 - Rows moving while the person looks: the first row in view that no event
   touched stays at its place on screen, so rows coming or going above it do
   not move what is being read. Under a sort by a live value no row moves:
-  jobs that no longer match leave, and jobs that come to match go first.
+  jobs that no longer match leave, and jobs that come to match go first,
+  unless the order read before puts them after the last row read, when
+  their page brings them.
 - A check that fails keeps the rows shown, says so in the banner (as
   **Search** words it), and checks the same jobs again after 1 s, then 2 s,
   doubling up to 30 s; events during that wait join the check and do not
-  shorten it.
+  shorten it. A new read of the list, for a change of view, filters,
+  search, or sort, ends the wait: events after it are checked at the pause.
 - A read the engine refuses for what it asks (`invalid_params`,
   `invalid_input`, or `not_found`) is not tried again until the view,
-  filters, search, or sort change: a refused sort shows "Bitwire couldn't
-  sort your downloads by {column}: {reason}" in a banner, and any other
-  refusal "Bitwire couldn't list your downloads: {reason}". A cursor the
+  filters, search, or sort change. The banner words it by the field the
+  engine names (`data.field`, ARCHITECTURE §9.2): a refused sort "Bitwire
+  couldn't sort your downloads by {column}: {reason}", a refused state or
+  category filter "Bitwire couldn't filter your downloads: {reason}", a
+  refused queue "Bitwire couldn't list this queue's downloads: {reason}",
+  and any other refusal "Bitwire couldn't list your downloads: {reason}". A cursor the
   engine no longer takes reads the list again from the top and goes back to
   the row the view was on. Any other failure shows "Bitwire couldn't load
   your downloads: {reason}" and is tried again after 1 s, then 2 s, doubling
   up to 30 s.
-- While the engine is away nothing is read and the list keeps its rows,
-  dimmed. When it returns the list is built again: it reads from the top and
+- While the engine is away nothing is read, not for a scroll, an event, or a
+  retry falling due, and the list keeps its rows, dimmed. When it returns
+  the list is built again: it reads from the top and
   opens at the job that was at the top of the view, looking for it in the
   first 5,000 rows, and keeps the search, filters, sort, and selection.
 
@@ -1461,10 +1508,13 @@ the code and data.
 The selection is a set of job ids, whether their rows are read or not.
 `Home`, `End`, the page keys, and `⌘/Ctrl+A` go to rows the list may not have
 read: the list reads its order through them first, a page of ids at a time
-(100 reads for 100,000 jobs), then selects; a click, another key, or a new
-read from the top meanwhile cancels the wait. A bulk action acts on the jobs
-selected when it is given: a job added since is not among them, and a
-selected job that has since left the list is.
+(100 reads for 100,000 jobs), then selects. While it waits the grid is busy
+(`aria-busy`) and the search field's icon pulses; a click in the grid, any
+key but a modifier (`Esc` among them), or a new read from the top meanwhile
+ends the wait, and that key does nothing else, so no key acts on the
+selection from before the wait. A bulk action acts on the jobs selected when
+it is given: a job added since is not among them, and a selected job that
+has since left the list is, shown dimmed (**Sorting and order**).
 
 With two or more rows selected, the detail pane shows "{n} selected",
 combined size and progress, and buttons for every applicable action.

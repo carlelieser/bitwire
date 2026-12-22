@@ -20,6 +20,17 @@ describe("planRemoval", () => {
 });
 
 describe("removalDialog", () => {
+  it("names how many of the jobs match the list and how many it shows marked as no longer matching", () => {
+    const isOutside = (id: string) => id.startsWith("x");
+    const some = removalDialog(planRemoval([row("a", "complete"), row("x1", "complete"), row("x2", "active")], isOutside), 1000);
+    const one = removalDialog(planRemoval([row("x1", "complete")], isOutside), 1000);
+    const none = removalDialog(planRemoval([row("a", "complete")], isOutside), 1000);
+
+    expect(some.body).toBe("1 are still downloading and will be cancelled. 1 matches this list and 2 do not.");
+    expect(one.body).toBe("The file stays on disk unless you choose otherwise. It no longer matches this list.");
+    expect(none.body).toBe("The file stays on disk unless you choose otherwise.");
+  });
+
   it("asks to cancel unfinished jobs, with the data on by default", () => {
     const one = labels([row("a", "active", 2_000_000)]);
     const many = labels([row("a", "active", 1_000_000), row("b", "paused", 1_000_000)]);

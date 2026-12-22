@@ -1,11 +1,12 @@
 import { fireEvent, screen, within } from "@solidjs/testing-library";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { JobListParams } from "../engine/rpc.gen";
 import { MANY_JOBS } from "../preview/manyJobs";
 import { SCENARIOS } from "../preview/scenario";
 import { mountMainWindow, redrawn } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
+import { EVENT_PAUSE_MS } from "./listEvents";
 import { ROW_HEIGHTS } from "../settings/client";
 
 const grid = () => screen.getByRole("grid", { name: "Downloads" });
@@ -73,7 +74,30 @@ describe("a list longer than the rows it holds", () => {
     expect(selected().map((row) => row.getAttribute("aria-rowindex"))).toEqual(["2"]);
     await person().keyboard("{PageDown}");
     await readThrough();
-    expect(selected().map((row) => row.getAttribute("aria-rowindex"))).not.toEqual(["2"]);
+    /** jsdom lays nothing out, so a page is the one row the list moves by at least. */
+    expect(selected().map((row) => row.getAttribute("aria-rowindex"))).toEqual(["3"]);
+  });
+
+  it("selects a row the window read with a click, extends with Shift, toggles with the modifier, and opens the menu on a right-click", async () => {
+    await manyJobs();
+    const cell = (index: number) => rowAt(index)?.querySelector(".file-name") as HTMLElement;
+    const indexes = () => selected().map((row) => row.getAttribute("aria-rowindex"));
+    const user = person();
+
+    await user.click(cell(1));
+    expect(indexes()).toEqual(["3"]);
+    await user.keyboard("{Shift>}");
+    await user.click(cell(3));
+    await user.keyboard("{/Shift}");
+    expect(indexes()).toEqual(["3", "4", "5"]);
+    await user.keyboard("{Control>}");
+    await user.click(cell(2));
+    await user.keyboard("{/Control}");
+    expect(indexes()).toEqual(["3", "5"]);
+
+    await user.pointer({ keys: "[MouseRight]", target: cell(5) });
+    expect(indexes()).toEqual(["7"]);
+    expect(screen.getByRole("menu")).toBeDefined();
   });
 
   it("selects every job with select-all, rows not read included, and acts on that selection though the list changes", async () => {
@@ -97,5 +121,31 @@ describe("a list longer than the rows it holds", () => {
     expect(removed.flat()).toHaveLength(MANY_JOBS);
     const { jobs } = await engine.jobList({ query: "came-after" });
     expect(removed.flat()).not.toContain(jobs[0]?.id);
+  });
+
+  it("acts on the job whose row action was pressed, though a check moved another job into its place before the release", async () => {
+    const { engine } = await manyJobs();
+    const paused: string[][] = [];
+    const pause = engine.jobPause;
+    engine.jobPause = async (params) => (paused.push([...(params?.ids ?? [])]), pause(params));
+    const name = within(grid()).getByRole("columnheader", { name: /Name/ });
+    fireEvent.click(within(name).getByRole("button"));
+    await readThrough();
+    fireEvent.click(within(name).getByRole("button"));
+    await readThrough();
+    const pressed = rowAt(0)?.id;
+    const button = rowAt(0)?.querySelector(".row-action") as HTMLElement;
+
+    fireEvent.pointerDown(button);
+    fireEvent.mouseDown(button);
+    await engine.jobUpdate({ id: "j6", name: "zzz.zip" });
+    await vi.advanceTimersByTimeAsync(EVENT_PAUSE_MS);
+    await readThrough();
+    expect(rowAt(0)?.id).toBe("job-j6");
+    fireEvent.mouseUp(button);
+    fireEvent.click(button);
+    await settleReads();
+
+    expect(paused).toEqual([[pressed?.replace("job-", "")]]);
   });
 });

@@ -47,8 +47,8 @@ type Wanted = { kind: "row"; index: number; extend: boolean } | { kind: "all" };
 
 /**
  * Goes to a row, or selects every row, now or once the ids are read. The wait
- * ends without selecting when the selection changes meanwhile, or the list is
- * read again from the top, so a click or a new search cancels it.
+ * ends without selecting when it is cancelled, the selection changes
+ * meanwhile, or the list is read again from the top.
  */
 function createJumps(target: KeyTarget) {
   const [pending, setPending] = createSignal<{ wanted: Wanted; from: Selection; read: number } | null>(null);
@@ -82,6 +82,8 @@ function createJumps(target: KeyTarget) {
     }
   };
   return {
+    isWaiting: () => pending() !== null,
+    cancel: () => setPending(null),
     jump: (to: Jump, extend: boolean) => {
       const index = targetOf(target, to);
       return index < 0 ? undefined : go({ kind: "row", index, extend }, index);
@@ -120,10 +122,23 @@ function run(target: KeyTarget, intent: KeyIntent, jumps: ReturnType<typeof crea
   }
 }
 
-/** Alt+↑/↓ reorders, arrows and Home, End, and the page keys move, ⌘/Ctrl+A selects all, Space pauses or resumes, ⌘/Ctrl+R reveals, Delete removes, Shift+F10 opens the menu. */
-export function createKeyHandler(target: KeyTarget): (event: KeyboardEvent) => void {
+/** Keys that only change another key, which do not end a wait. */
+const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta"]);
+
+/**
+ * Alt+↑/↓ reorders, arrows and Home, End, and the page keys move, ⌘/Ctrl+A
+ * selects all, Space pauses or resumes, ⌘/Ctrl+R reveals, Delete removes,
+ * Shift+F10 opens the menu. While a key waits for ids, any other key, Escape
+ * among them, only cancels the wait, so none acts on the selection from
+ * before it; `cancel` ends it for a click.
+ */
+export function createKeyHandler(target: KeyTarget) {
   const jumps = createJumps(target);
-  return (event) => {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (jumps.isWaiting() && !MODIFIERS.has(event.key)) {
+      event.preventDefault();
+      return jumps.cancel();
+    }
     const step = target.reorder.isAllowed() ? reorderKey(event) : undefined;
     if (step !== undefined) {
       event.preventDefault();
@@ -136,4 +151,5 @@ export function createKeyHandler(target: KeyTarget): (event: KeyboardEvent) => v
       event.preventDefault();
     }
   };
+  return { onKeyDown, isWaiting: jumps.isWaiting, cancel: jumps.cancel };
 }

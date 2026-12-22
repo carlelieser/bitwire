@@ -26,7 +26,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_app::Engine;
-use bw_core::api::{ErrorKind, RpcError};
+use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::ports::DomainEvent;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -128,6 +128,13 @@ type Outcome = Result<Value, RpcError>;
 /// Reads a method's params. A refusal names where they went wrong and never
 /// quotes them, as they may hold secrets (ARCHITECTURE §9.2).
 fn parse<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
+    parse_naming(params, |_| None)
+}
+
+/// As `parse`, the refusal's `data.field` being what `field_of` names for
+/// the top-level param that went wrong, so a client can say which of its
+/// choices was refused.
+fn parse_naming<T: DeserializeOwned>(params: Value, field_of: fn(&str) -> Option<ErrorField>) -> Result<T, RpcError> {
     let params = if params.is_null() {
         Value::Object(serde_json::Map::new())
     } else {
@@ -135,7 +142,12 @@ fn parse<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
     };
     serde_path_to_error::deserialize(params).map_err(|error| {
         let message = invalid_params(&error.path().to_string(), &error.inner().to_string());
-        RpcError::new(ErrorKind::InvalidParams, message)
+        let mut data = ErrorData::of(ErrorKind::InvalidParams);
+        data.field = match error.path().iter().next() {
+            Some(serde_path_to_error::Segment::Map { key }) => field_of(key),
+            _ => None,
+        };
+        RpcError::with_data(data, message)
     })
 }
 

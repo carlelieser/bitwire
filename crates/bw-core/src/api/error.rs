@@ -201,6 +201,15 @@ pub enum ErrorField {
     /// `job.list`'s `ids`: empty, past its bound, or not job ids.
     #[serde(rename = "ids")]
     Ids,
+    /// `job.list`'s `sort`: no sort the engine knows.
+    #[serde(rename = "sort")]
+    Sort,
+    /// `job.list`'s `states`: empty, or naming no state.
+    #[serde(rename = "states")]
+    States,
+    /// `job.list`'s `queue`: not a queue id, or no queue the engine has.
+    #[serde(rename = "queue")]
+    Queue,
 }
 
 impl From<CategoryField> for ErrorField {

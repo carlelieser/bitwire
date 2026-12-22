@@ -1044,6 +1044,21 @@
             "const": "ids",
             "description": "`job.list`'s `ids`: empty, past its bound, or not job ids.",
             "type": "string"
+          },
+          {
+            "const": "sort",
+            "description": "`job.list`'s `sort`: no sort the engine knows.",
+            "type": "string"
+          },
+          {
+            "const": "states",
+            "description": "`job.list`'s `states`: empty, or naming no state.",
+            "type": "string"
+          },
+          {
+            "const": "queue",
+            "description": "`job.list`'s `queue`: not a queue id, or no queue the engine has.",
+            "type": "string"
           }
         ]
       },

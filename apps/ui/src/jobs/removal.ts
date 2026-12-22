@@ -12,6 +12,8 @@ export interface RemovalPlan {
   finished: readonly Row[];
   /** Everything else: cancelled, with partial data kept or deleted. */
   unfinished: readonly Row[];
+  /** How many of them are selected jobs the list no longer matches, shown marked. */
+  outside: number;
 }
 
 export interface RemovalDialog {
@@ -54,19 +56,38 @@ function replacedNote(finished: readonly Row[]): string {
   return ` ${replaced} of them were replaced by other downloads and are left alone.`;
 }
 
-export function planRemoval(rows: readonly Row[]): RemovalPlan {
+export function planRemoval(rows: readonly Row[], isOutside: (id: string) => boolean = () => false): RemovalPlan {
   return {
     finished: rows.filter((row) => row.job.state === "complete"),
     unfinished: rows.filter((row) => row.job.state !== "complete"),
+    outside: rows.filter((row) => isOutside(row.job.id)).length,
   };
+}
+
+/** What the dialog says of jobs it acts on that the list no longer matches, so none is removed unseen. */
+function outsideNote(plan: RemovalPlan): string {
+  const all = plan.finished.length + plan.unfinished.length;
+  if (plan.outside === 0) {
+    return "";
+  }
+  if (plan.outside === all) {
+    return all === 1 ? " It no longer matches this list." : " None of them matches this list any more.";
+  }
+  const matching = all - plan.outside;
+  return ` ${matching} ${matching === 1 ? "matches" : "match"} this list and ${plan.outside} ${plan.outside === 1 ? "does" : "do"} not.`;
 }
 
 function downloads(rows: readonly Row[]): string {
   return rows.length === 1 ? (rows[0] as Row).job.name : `${rows.length} downloads`;
 }
 
-/** Only unfinished jobs: Cancel. Only finished: Remove. Both: Remove, saying what is cancelled. */
+/** Only unfinished jobs: Cancel. Only finished: Remove. Both: Remove, saying what is cancelled. Any the list no longer matches are counted. */
 export function removalDialog(plan: RemovalPlan, base: SizeBase): RemovalDialog {
+  const dialog = plainDialog(plan, base);
+  return { ...dialog, body: `${dialog.body}${outsideNote(plan)}` };
+}
+
+function plainDialog(plan: RemovalPlan, base: SizeBase): RemovalDialog {
   const { finished, unfinished } = plan;
   if (finished.length === 0) {
     const received = unfinished.reduce((sum, row) => sum + row.job.completedBytes, 0);

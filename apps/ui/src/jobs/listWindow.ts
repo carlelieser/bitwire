@@ -3,14 +3,17 @@
 // rows, the rest of the order is read a page of ids at a time as the person
 // scrolls, the rows in and near view are read by id, and only those are held. An answer to an earlier query is never applied.
 
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { EngineApi } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
+import type { WindowPhase } from "./listPhase";
 import { isSameReading, type ListParams, type ListQuery } from "./listQuery";
-import { ReadPhase, type WindowPhase } from "./listPhase";
-import { RowFetch } from "./listFetch";
-import { type IdsPage, PAGE, readFirst, readIds, type ReadFailure } from "./listRead";
+import type { Checkpoint } from "./listPages";
+import { ListReader } from "./listReader";
+import { PAGE, type ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
+import { type Meter, NO_METER } from "./listOrder";
 import { liveOrder } from "./liveOrder";
+import { placePinned } from "./listPinned";
 import type { Row } from "./tableOrder";
 
 /** Ids read past the last row in view, so scrolling seldom waits. */
@@ -28,32 +31,32 @@ export interface WindowDeps {
   onChange: () => void;
   /** A read from the top found the row the view was on, at this index. */
   onAnchor: (index: number) => void;
+  /** Counts the work done on the order; none is counted by default. */
+  meter?: Meter;
 }
 
 const NOTHING: ListQuery = { params: null, live: null };
 
 export class ListWindow {
   private readonly deps: WindowDeps;
-  private readonly held = new WindowRows();
+  private readonly held: WindowRows;
+  private readonly reader: ListReader;
   private query: ListQuery = NOTHING;
-  /** Counts the reads from the top; an answer to any but the latest is dropped. */
-  private generation = 0;
-  /** Where the next page of ids starts; `undefined` before the first, `null` after the last. */
-  private cursor: string | null | undefined = undefined;
-  private isReadingIds = false;
-  private readonly fetcher: RowFetch;
-  private readonly reads: ReadPhase;
   private range = { first: 0, last: 0 };
   /** The index the order must be read through, for a key that goes to the end. */
   private through = -1;
   private anchor: { id: string; until: number } | null = null;
-  /** The rows of the read before stay on screen until the first page of this one comes. */
-  private isStale = false;
+  /** The engine is away: nothing is read until it is back. */
+  private isAwayNow = false;
+  /** The read from the top whose first page checks the selected jobs it does not have. */
+  private pinCheck: number | null = null;
 
   constructor(deps: WindowDeps) {
     this.deps = deps;
-    this.reads = new ReadPhase(deps.scheduler);
-    this.fetcher = new RowFetch(deps.api, this.held);
+    this.held = new WindowRows(deps.meter ?? NO_METER);
+    const more = () => (deps.onChange(), this.pump());
+    const onPage = () => (this.findAnchor(), this.checkPinned(), more());
+    this.reader = new ListReader({ api: deps.api, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
   }
 
   /** The ids read so far, in the list's order. */
@@ -71,11 +74,11 @@ export class ListWindow {
   }
 
   get phase(): WindowPhase {
-    return this.reads.phase;
+    return this.reader.phase.phase;
   }
 
   get lastFailure(): ReadFailure | null {
-    return this.reads.failure;
+    return this.reader.phase.failure;
   }
 
   /** The live sort in force, if any. */
@@ -90,12 +93,12 @@ export class ListWindow {
 
   /** Whether every page of the order is in. */
   get isComplete(): boolean {
-    return this.cursor === null;
+    return this.reader.pages.isComplete;
   }
 
   /** Counts the reads from the top, so work begun for one is not applied to the next. */
   get epoch(): number {
-    return this.generation;
+    return this.reader.generation;
   }
 
   /** The rows in view, as `show` last gave them. */
@@ -108,16 +111,21 @@ export class ListWindow {
     return this.held;
   }
 
-  /** Reads `next` from the top; a query that differs only in its live sort orders what is read instead. */
+  /**
+   * Reads `next` from the top; a query that differs only in its live sort
+   * orders what is read instead. Leaving a live sort for the order read in
+   * reads that order again, as the rows held are no longer in it.
+   */
   setQuery(next: ListQuery): void {
-    const before = this.query.params;
-    const isSame = this.query !== NOTHING && isSameReading(this.query, next);
+    const before = this.query;
+    const isSame = before !== NOTHING && isSameReading(before, next);
     this.query = next;
-    if (isSame) {
+    const isLeavingLive = before.live !== null && next.live === null;
+    if (isSame && !isLeavingLive) {
       this.applyLive();
       return;
     }
-    const isSameSearch = before !== null && next.params !== null && before.query === next.params.query;
+    const isSameSearch = before.params !== null && next.params !== null && before.params.query === next.params.query;
     this.restart(null, isSameSearch);
   }
 
@@ -139,7 +147,7 @@ export class ListWindow {
     this.pump();
   }
 
-  /** Selected jobs: their rows are held wherever they are, and they stay on screen after they leave. */
+  /** Selected jobs, by id: they stay on screen, marked, after they leave the list. */
   pin(ids: ReadonlySet<string>): void {
     if (this.held.pin(ids)) {
       this.deps.onChange();
@@ -147,20 +155,51 @@ export class ListWindow {
     this.pump();
   }
 
-  /** Reads again from the top and finds the row the view was on; as after lost events or the engine's return. */
+  /**
+   * Reads again around the view and finds the row the view was on, as after
+   * lost events: from the page of ids the view is in, then the first page;
+   * the ids between stay as they were read.
+   */
   reload(): void {
     const id = this.held.ids()[this.range.first];
-    this.restart(id === undefined ? null : { id, until: Math.max(this.held.ids().length, this.range.last + 1) }, true);
+    const from = this.reader.pages.checkpointAt(this.range.first);
+    if (id === undefined || from === undefined) {
+      return this.restart(id === undefined ? null : { id, until: this.range.last + LOOKAHEAD }, true);
+    }
+    this.restart({ id, until: this.range.last + LOOKAHEAD }, true, from);
+  }
+
+  /** Reads again from the top through the row the view was on, as when the engine no longer takes a cursor or too many jobs changed to check. */
+  rebuild(): void {
+    const id = this.held.ids()[this.range.first];
+    this.restart(id === undefined ? null : { id, until: Math.max(this.held.length, this.range.last + 1) }, true);
   }
 
   stop(): void {
-    this.generation += 1;
-    this.reads.stop();
+    this.reader.stop();
+  }
+
+  get isAway(): boolean {
+    return this.isAwayNow;
+  }
+
+  /** The engine went away: reads under way are let go, retries cancelled, and nothing is read; the rows shown stay. */
+  pause(): void {
+    this.isAwayNow = true;
+    this.reader.stop();
+  }
+
+  /** The engine is back: the list is read again around the view, as events may have been missed. */
+  resume(): void {
+    if (this.isAwayNow) {
+      this.isAwayNow = false;
+      this.reload();
+    }
   }
 
   /** A check of what events touched failed, or answered again: the banner says so, and the rows shown stay. */
   noteCheck(error: unknown): void {
-    if (this.reads.note(error)) {
+    if (this.reader.phase.note(error)) {
       this.deps.onChange();
     }
   }
@@ -172,17 +211,9 @@ export class ListWindow {
   }
 
   /** `keep`: the rows shown stay until the first page comes, as a new sort or filter of the same search reads. */
-  private restart(anchor: ListWindow["anchor"], keep: boolean): void {
-    this.generation += 1;
-    this.cursor = undefined;
-    this.isReadingIds = false;
-    this.fetcher.clear();
-    const isNothing = this.query.params === null;
-    this.isStale = keep && !isNothing;
-    if (!this.isStale) {
-      this.held.clear(isNothing ? 0 : undefined);
-    }
-    this.reads.begin(isNothing);
+  private restart(anchor: ListWindow["anchor"], keep: boolean, from?: Checkpoint): void {
+    this.reader.restart(this.query.params, keep, from);
+    this.pinCheck = this.reader.generation;
     this.through = -1;
     this.anchor = anchor;
     this.deps.onChange();
@@ -190,94 +221,38 @@ export class ListWindow {
   }
 
   private pump(): void {
-    const params = this.query.params;
-    if (params === null || this.reads.isStopped) {
+    if (this.isAwayNow) {
       return;
     }
-    if (this.needsIds() && !this.isReadingIds) {
-      void this.readNext(params, this.generation);
-    }
-    const missing = this.isStale ? [] : this.fetcher.missing(this.range);
-    if (missing.length > 0) {
-      void this.fetch(params, missing, this.generation);
-    }
-    this.held.evict(this.range.first, this.range.last);
-  }
-
-  private needsIds(): boolean {
-    if (this.cursor === null) {
-      return false;
-    }
-    const wanted = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor?.until ?? -1);
-    return this.cursor === undefined || this.held.ids().length <= wanted;
-  }
-
-  private async readNext(params: ListParams, generation: number): Promise<void> {
-    this.isReadingIds = true;
-    try {
-      const page = await this.readPage(params);
-      if (generation === this.generation) {
-        this.isReadingIds = false;
-        this.takePage(page);
-      }
-    } catch (error: unknown) {
-      if (generation === this.generation) {
-        this.isReadingIds = false;
-        this.fail(error);
-      }
-    }
-  }
-
-  /** The first page brings its rows; the rest are ids. */
-  private async readPage(params: ListParams): Promise<IdsPage & { jobs?: JobView[] }> {
-    return this.cursor === undefined ? await readFirst(this.deps.api, params) : await readIds(this.deps.api, params, this.cursor ?? undefined);
-  }
-
-  private takePage(page: IdsPage & { jobs?: JobView[] }): void {
-    if (this.isStale) {
-      this.isStale = false;
-      this.held.clear(undefined);
-    }
-    this.held.append(page.ids);
-    this.held.take(page.jobs ?? []);
-    this.held.count = this.cursor === undefined ? page.total : this.held.count;
-    this.cursor = page.next ?? null;
-    this.reads.ready();
-    this.findAnchor();
-    this.deps.onChange();
-    this.pump();
+    const through = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor?.until ?? -1);
+    this.reader.pump(this.query.params, { range: this.range, through });
   }
 
   private findAnchor(): void {
-    if (this.anchor === null) {
+    if (this.anchor === null || this.reader.isResuming) {
       return;
     }
-    const index = this.held.ids().indexOf(this.anchor.id);
-    const isOver = this.cursor === null || this.held.ids().length > this.anchor.until;
+    const index = this.held.indexOf(this.anchor.id);
+    const isOver = this.isComplete || this.held.length > this.anchor.until;
     if (index >= 0 || isOver) {
       this.anchor = null;
       this.deps.onAnchor(Math.max(0, index));
     }
   }
 
-  private async fetch(params: ListParams, ids: readonly string[], generation: number): Promise<void> {
-    const failure = await this.fetcher.read(params, ids, () => generation === this.generation);
-    if (generation !== this.generation) {
+  /** After the first page of a new query: selected jobs it does not match stay on screen, marked. */
+  private checkPinned(): void {
+    const generation = this.reader.generation;
+    const params = this.query.params;
+    if (this.pinCheck !== generation || params === null) {
       return;
     }
-    if (failure !== null) {
-      return this.fail(failure.error);
-    }
-    this.deps.onChange();
-    this.pump();
-  }
-
-  private fail(error: unknown): void {
-    const failure = this.reads.fail(error, () => (this.deps.onChange(), this.pump()));
-    if (failure.kind === "cursor") {
-      return this.reload();
-    }
-    this.deps.onChange();
+    this.pinCheck = null;
+    const isCurrent = () => generation === this.reader.generation;
+    placePinned(this.deps.api, this.held, { params, isCurrent }).then(
+      (isMarked) => isMarked && this.changed(),
+      (error: unknown) => isCurrent() && this.noteCheck(error),
+    );
   }
 
   /** A live sort orders the rows held, once; ids whose rows are not held keep their places after them. */

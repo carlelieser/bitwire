@@ -19,7 +19,7 @@ import type { JobTable, Sort } from "./table";
 
 interface ListAndDetailsProps {
   api: EngineApi;
-  /** Every job the window knows, for the selection's details. */
+  /** Every job, for the details of a selected job whose row the list's window let go. */
   table: JobTable;
   list: JobListView;
   refresh: ReturnType<typeof createRefresh>;
@@ -58,9 +58,10 @@ function createListState(props: ListAndDetailsProps) {
   createComputed(on(props.searchKey, (query) => query !== "" && setSelection(EMPTY), { defer: true }));
   /** Selected jobs that leave the view stay listed until deselected (FEATURES §5 "Sorting and order"). */
   createEffect(() => props.list.window.pin(selection().selected));
-  /** A removed job leaves the selection, so **Undo** brings it back unselected (FEATURES §5.1). */
+  /** A job the engine removed leaves the selection, so **Undo** brings it back unselected (FEATURES §5.1). */
   createEffect(on(props.refresh.revision, () => {
-    const pruned = prune(selection(), (id) => props.table.row(id) !== undefined);
+    const gone = props.list.window.rows.takeGone();
+    const pruned = gone.size === 0 ? selection() : prune(selection(), (id) => !gone.has(id));
     return pruned.selected.size < selection().selected.size && setSelection(pruned);
   }));
   const hasMenu = () => menuGroups(selected(), props.isDimmed(), queueChoices(props.queueNames())).length > 0;
@@ -98,29 +99,36 @@ export function ListAndDetails(props: ListAndDetailsProps) {
   );
 }
 
+/** What the grid draws from: the window's order, rows, and marks. */
+function windowRows(list: JobListView): ListRows {
+  const window = list.window;
+  return {
+    ids: list.ids,
+    total: list.total,
+    sort: list.sort,
+    show: list.show,
+    reach: (index) => window.reach(index),
+    row: (id) => window.row(id),
+    knows: (id) => window.rows.knows(id),
+    isOutside: (id) => window.rows.isOutside(id),
+    anchorIndex: list.anchorIndex,
+    clearAnchor: list.clearAnchor,
+  };
+}
+
 function ListColumn(props: { list: ListAndDetailsProps; state: ListState; columns: ColumnState }) {
   const { list, state } = props;
   const now = createClock();
   const sort = (next: Sort | null) => list.list.setSort(next);
   const window = list.list.window;
-  const rows: ListRows = {
-    ids: list.list.ids,
-    total: list.list.total,
-    sort: list.list.sort,
-    show: list.list.show,
-    reach: (index) => window.reach(index),
-    row: (id) => window.row(id),
-    isOutside: (id) => window.rows.isOutside(id),
-    anchorIndex: list.list.anchorIndex,
-    clearAnchor: list.list.clearAnchor,
-  };
+  const rows = windowRows(list.list);
   return (
     <div class="jobs-column">
       {list.children}
       <Show when={list.list.ids().length > 0}>
         <JobList
           list={rows}
-          rowOf={(id) => list.table.row(id)}
+          rowOf={(id) => window.row(id) ?? list.table.row(id)}
           rowHeight={list.rowHeight}
           revision={list.refresh.revision}
           now={now}
@@ -130,6 +138,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState; column
           isMac={list.isMac}
           isDimmed={list.isDimmed}
           isBusy={list.isBusy}
+          onWaiting={list.list.setWaiting}
           onAction={list.onAction}
           onSort={sort}
           viewKey={() => `${viewKey(list.view())}\n${list.searchKey()}`}
