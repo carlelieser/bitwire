@@ -169,7 +169,7 @@ export class ListReader {
       held.clear(undefined);
       return true;
     }
-    const at = held.indexOf(this.resumed.after);
+    const at = held.readPlace(this.resumed.after);
     if (at >= 0) {
       held.cut(at + 1);
     }

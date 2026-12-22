@@ -27,6 +27,8 @@ export class WindowRows {
   private readonly outside = new Set<string>();
   private pinned: ReadonlySet<string> = new Set();
   private readonly awaiting = new Set<string>();
+  /** Jobs a check moved since their page was read, so they no longer stand where that page put them. */
+  private readonly moved = new Set<string>();
   private pages = 0;
   private lastPage: readonly string[] = [];
   /** How many jobs the list holds in all, from the engine. */
@@ -45,6 +47,11 @@ export class WindowRows {
   /** The job's index in the order read; -1 when it is not in it. */
   indexOf(id: string): number {
     return this.order.indexOf(id);
+  }
+
+  /** The job's index in the order read while it stands where its page put it; -1 once a check moved it, or when it is not in the order. */
+  readPlace(id: string): number {
+    return this.moved.has(id) ? -1 : this.order.indexOf(id);
   }
 
   /** How many ids are read. */
@@ -83,6 +90,7 @@ export class WindowRows {
     this.order.clear();
     this.outside.clear();
     this.awaiting.clear();
+    this.moved.clear();
     this.lastPage = [];
     [...this.rows.keys()].filter((id) => !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
     this.count = count;
@@ -115,6 +123,7 @@ export class WindowRows {
   /** The first page read again: its ids lead the order, the rest keep theirs, and its count is the list's. */
   lead(ids: readonly string[], jobs: readonly JobView[], count: number | undefined): void {
     const first = new Set(ids);
+    ids.forEach((id) => this.moved.delete(id));
     this.order.replace([...ids, ...this.order.ids().filter((id) => !first.has(id))]);
     this.take(jobs);
     this.count = count;
@@ -179,6 +188,7 @@ export class WindowRows {
       }
     }
     this.order.replace(order);
+    moves.after.forEach((_, id) => this.moved.add(id));
     moves.kept.forEach((id) => this.outside.add(id));
     moves.matched.forEach((id) => this.outside.delete(id));
     [...moves.out].filter((id) => !this.order.has(id)).forEach((id) => (this.outside.delete(id), this.pinned.has(id) ? undefined : this.rows.delete(id)));

@@ -49,6 +49,19 @@ describe("the list window read again after lost events", () => {
     expect(window.ids().at(-1)).toBe("j3000");
   });
 
+  it("keeps every job when a check moved the job the view's page began after", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list, MIDDLE);
+    await list.engine.jobUpdate({ id: "j1100", name: "n00050x.iso" });
+    await settle();
+    expect(window.ids().indexOf("j1100")).toBe(50);
+
+    list.engine.bus.emit("events.resync", {});
+    await drain();
+
+    await expectEngineOrder(list, window, drain);
+  });
+
   it("reads again from the page before when the job its page began after is gone", async () => {
     const list = new GatedList(jobs(3_000));
     const { window, settle, drain } = await watched(list, MIDDLE);

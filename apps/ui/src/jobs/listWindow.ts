@@ -157,7 +157,7 @@ export class ListWindow {
    */
   reload(): void {
     const id = this.held.ids()[this.range.first];
-    const from = this.reader.pages.checkpointAt(this.range.first, (each) => this.held.indexOf(each));
+    const from = this.reader.pages.checkpointAt(this.range.first, (each) => this.held.readPlace(each));
     if (id === undefined || from === undefined) {
       return this.restart(id === undefined ? null : { id, until: this.range.last + LOOKAHEAD }, true);
     }
