@@ -1,8 +1,9 @@
 //! The time the history ages by (FEATURES F-3.4): the wall clock, believed
 //! while it keeps pace with the time that passed on a clock that counts
-//! through sleep. A wall clock that falls behind is followed down at once;
-//! one that runs ahead is believed only after it has kept pace with its
-//! new reading for an hour.
+//! through sleep. A wall clock that falls behind is followed down at once,
+//! and believed in place of the trusted time once it has kept pace for an
+//! hour; one that runs ahead is believed only after it has kept pace with
+//! its new reading for an hour.
 
 use std::time::Duration;
 
@@ -62,6 +63,9 @@ pub struct TrustedTime {
     trusted: Option<Reading>,
     /// A reading ahead of `trusted`, watched until it has kept pace for [`HOLD`].
     held: Option<Reading>,
+    /// A reading behind `trusted`, followed at once, and believed in its
+    /// place once it has kept pace for [`HOLD`].
+    lower: Option<Reading>,
 }
 
 impl TrustedTime {
@@ -71,6 +75,7 @@ impl TrustedTime {
         Self {
             trusted: seen.map(|wall| Reading { wall, at }),
             held: None,
+            lower: None,
         }
     }
 
@@ -87,6 +92,7 @@ impl TrustedTime {
             // Behind: aging by the earlier time removes less. The belief
             // stays, so a clock that comes back to it is believed at once.
             self.held = None;
+            self.follow_down(now);
             return Verdict::Trusted(now.wall);
         }
         self.hold(now)
@@ -98,9 +104,40 @@ impl TrustedTime {
         self.trusted.map(|trusted| trusted.expected(at))
     }
 
+    /// When a job that completes at `now` starts to age: the wall clock,
+    /// never later than the trusted time, and the trusted time when the
+    /// wall clock is behind it beyond the slack. `None` while no time is
+    /// trusted or the wall clock is ahead of it, so the pass sets it once
+    /// one is.
+    pub fn ageing_start(&self, now: Reading) -> Option<Timestamp> {
+        let trusted = self.trusted?;
+        if self.held.is_some() {
+            return None;
+        }
+        let expected = trusted.expected(now.at);
+        if trusted.keeps_pace(now) {
+            return Some(Timestamp(now.wall.0.min(expected.0)));
+        }
+        (trusted.drift(now) < 0).then_some(expected)
+    }
+
     fn believe(&mut self, now: Reading) {
         self.trusted = Some(now);
         self.held = None;
+        self.lower = None;
+    }
+
+    /// Watches a wall clock behind the trusted time, and believes it once
+    /// it has kept pace for [`HOLD`]: it was put right, not glitched.
+    fn follow_down(&mut self, now: Reading) {
+        match self.lower {
+            Some(lower) if lower.keeps_pace(now) => {
+                if now.at >= lower.at + HOLD {
+                    self.believe(now);
+                }
+            }
+            _ => self.lower = Some(now),
+        }
     }
 
     fn hold(&mut self, now: Reading) -> Verdict {

@@ -1036,7 +1036,7 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock) and when it started to age in the history (`ages_from`, the trusted time as it completed, never later than it, and `NULL` until one is trusted; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
@@ -1694,7 +1694,7 @@ is the empty list.
 | `categories.builtin`           | the built-in categories | Every built-in category once: `{ id, name, extensions, folder? }` (F-3.3); a variable, flag, or registry value writes it as JSON |
 | `categories.user`              | `[]`          | At most 64 of the person's categories, the same way, matched before the built-in ones |
 | `checksum.sidecar_discovery`   | `false`       | `job.probe` looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder (FEATURES F-4.1) |
-| `history.retention`            | `"forever"`   | `forever`, `"<N>d"` (1 to 36500), `"<N> items"` (1 to 1000000); `Complete` jobs only, by completion time, applied by the engine at start, every 15 minutes, and on change, through the removal `job.remove` uses and with no undo (F-3.4) |
+| `history.retention`            | `"forever"`   | `forever`, `"<N>d"` (1 to 36500), `"<N> items"` (1 to 1000000); `Complete` jobs only, days from `ages_from` and items by `completion_seq`, applied by the engine at start, every 15 minutes, and on change, through the removal `job.remove` uses and with no undo (F-3.4) |
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |

@@ -41,6 +41,8 @@ fn job(n: u64) -> JobRecord {
         completed_bytes: 0,
         created_at: Timestamp(FIRST_ADDED + i64::try_from(n).expect("small") * 60),
         completed_at: None,
+        completion: None,
+        ages_from: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,

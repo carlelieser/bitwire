@@ -3,31 +3,15 @@
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{FailureDetail, StatePort};
-use bw_store_sqlite::{SqliteStore, latest_schema};
-use rusqlite::functions::FunctionFlags;
-use rusqlite::{Connection, params};
+use bw_store_sqlite::SqliteStore;
+use rusqlite::params;
 
-/// A database at the schema before the latest, holding one job that failed
-/// with `detail`.
+mod support;
+
+/// A database at the schema before the stored sign-in challenge, holding
+/// one job that failed with `detail`.
 fn before_challenges(path: &std::path::Path, job: JobId, detail: &str) {
-    drop(SqliteStore::open(path).expect("open"));
-    let connection = Connection::open(path).expect("raw open");
-    // The search triggers call the store's function; the words do not
-    // matter here.
-    connection
-        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
-            Ok(String::new())
-        })
-        .expect("search words");
-    connection
-        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge;")
-        .expect("the column the latest schema added");
-    connection
-        .execute(
-            "DELETE FROM refinery_schema_history WHERE version = ?1",
-            [latest_schema()],
-        )
-        .expect("history");
+    let connection = support::at_schema(path, 15);
     let queue = QueueId::from_parts(1, 1).to_string();
     connection
         .execute(

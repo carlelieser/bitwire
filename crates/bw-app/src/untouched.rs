@@ -22,6 +22,8 @@ pub(crate) fn untouched(id: JobId, queue: QueueId, input: Locator) -> JobRecord 
         completed_bytes: 0,
         created_at: Timestamp(0),
         completed_at: None,
+        completion: None,
+        ages_from: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,

@@ -13,8 +13,8 @@ use crate::codec::{
     encode_options, encode_state, from_sql_int, parsed, to_sql_int,
 };
 
-const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)
      ON CONFLICT (id) DO UPDATE SET
          queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
          state = excluded.state, total_bytes = excluded.total_bytes,
@@ -29,7 +29,8 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
          error_detail = excluded.error_detail, context_revision = excluded.context_revision,
          category = excluded.category, is_category_chosen = excluded.is_category_chosen,
          is_folder_by_category = excluded.is_folder_by_category,
-         error_challenge = excluded.error_challenge";
+         error_challenge = excluded.error_challenge,
+         completion_seq = excluded.completion_seq, ages_from = excluded.ages_from";
 
 pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
@@ -63,11 +64,13 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             job.is_category_chosen,
             job.is_folder_by_category,
             job.error_challenge.as_ref().map(encode_challenge),
+            job.completion.map(to_sql_int),
+            job.ages_from.map(|at| at.0),
         ],
     )
 }
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from";
 
 pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -87,6 +90,8 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         has_ranges: row.get(13)?,
         created_at: Timestamp(row.get(7)?),
         completed_at: row.get::<_, Option<i64>>(8)?.map(Timestamp),
+        completion: row.get::<_, Option<i64>>(28)?.map(from_sql_int),
+        ages_from: row.get::<_, Option<i64>>(29)?.map(Timestamp),
         started_at: row.get::<_, Option<i64>>(14)?.map(Timestamp),
         elapsed_seconds: from_sql_int(row.get(15)?),
         retry_at: row.get::<_, Option<i64>>(18)?.map(Timestamp),
@@ -169,6 +174,14 @@ pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Re
         Ok(JobRecord { checksums, ..job })
     })
     .collect()
+}
+
+/// Through the partial index on the completion order of complete jobs.
+pub fn last_completion(connection: &Connection) -> rusqlite::Result<Option<u64>> {
+    let last: Option<i64> = connection
+        .prepare_cached("SELECT MAX(completion_seq) FROM jobs WHERE state = 'complete'")?
+        .query_row([], |row| row.get(0))?;
+    Ok(last.map(from_sql_int))
 }
 
 /// Gives each job stored before categories its category by the built-in

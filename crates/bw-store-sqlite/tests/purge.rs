@@ -49,6 +49,8 @@ fn queued(queue: QueueId, secret: &str) -> JobRecord {
         completed_bytes: 0,
         created_at: Timestamp(1),
         completed_at: None,
+        completion: None,
+        ages_from: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,

@@ -123,6 +123,10 @@ impl StatePort for GatedState {
         self.inner.setting(key).await
     }
 
+    async fn last_completion(&self) -> Result<Option<u64>, StateError> {
+        self.inner.last_completion().await
+    }
+
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.inner.request_context(job).await
     }

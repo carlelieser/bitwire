@@ -9,8 +9,8 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::JobState;
-use bw_core::ports::{DomainEvent, EngineNotice, JobMatch, JobQuery, StateWrite};
+use bw_core::job::{JobState, State};
+use bw_core::ports::{DomainEvent, EngineNotice, JobMatch, JobQuery, JobRecord, StateWrite};
 use bw_core::retention::{Finished, Retention};
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::{TrustedTime, Verdict};
@@ -107,9 +107,9 @@ async fn pass(engine: &Engine, is_loaded: &mut bool) -> Result<Option<Duration>,
         *is_loaded = true;
     }
     let now = jobs.reading();
-    let (verdict, seen) = {
+    let (verdict, seen, ageing) = {
         let mut trust = jobs.trust.lock().expect("trust lock");
-        (trust.observe(now), trust.seen(now.at))
+        (trust.observe(now), trust.seen(now.at), trust.ageing_start(now))
     };
     if let Some(seen) = seen {
         let value = seen.0.to_string();
@@ -117,7 +117,7 @@ async fn pass(engine: &Engine, is_loaded: &mut bool) -> Result<Option<Duration>,
         jobs.commit(vec![StateWrite::PutSetting { key, value }]).await?;
     }
     match verdict {
-        Verdict::Trusted(at) => remove_expired(engine, at).await.map(|()| None),
+        Verdict::Trusted(at) => remove_expired(engine, at, ageing).await.map(|()| None),
         Verdict::Held { until } => Ok(Some(until.saturating_sub(now.at))),
     }
 }
@@ -136,21 +136,65 @@ async fn stored_seen(jobs: &Jobs) -> Result<Option<Timestamp>, AppError> {
     Ok(None)
 }
 
-async fn remove_expired(engine: &Engine, now: Timestamp) -> Result<(), AppError> {
+/// Starts the age of the jobs that completed while no time was trusted at
+/// `ageing`, then removes those the policy has run out for at `now`.
+async fn remove_expired(engine: &Engine, now: Timestamp, ageing: Option<Timestamp>) -> Result<(), AppError> {
+    let jobs = &engine.core.shared.jobs;
+    let mut complete = complete_jobs(jobs).await?;
+    if let Some(ageing) = ageing {
+        start_ageing(jobs, &mut complete, ageing).await?;
+    }
     let policy = policy_in_effect(engine);
     if policy == Retention::Forever {
         return Ok(());
     }
-    let expired = policy.expired(&finished(&engine.core.shared.jobs).await?, now);
+    let expired = policy.expired(&finished(&complete), now);
     remove_in_batches(engine, policy, &expired).await
+}
+
+/// Gives each complete job without an ageing start `at`, unless it left
+/// the history or completed again meanwhile.
+async fn start_ageing(jobs: &Jobs, complete: &mut [JobRecord], at: Timestamp) -> Result<(), AppError> {
+    for job in complete.iter_mut().filter(|job| job.ages_from.is_none()) {
+        let completion = job.completion;
+        let started = jobs
+            .update(
+                job.id,
+                |stored| {
+                    if stored.state == State::Complete && stored.completion == completion {
+                        stored.ages_from = stored.ages_from.or(Some(at));
+                    }
+                },
+                Vec::new(),
+            )
+            .await;
+        match started {
+            Ok(stored) => job.ages_from = stored.ages_from,
+            Err(AppError::UnknownJob(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+/// Every complete job with its place in the completion order and when it
+/// started to age; one without a place never ages.
+fn finished(complete: &[JobRecord]) -> Vec<Finished> {
+    let placed = complete.iter().filter_map(|job| {
+        Some(Finished {
+            ages_from: job.ages_from?,
+            completion: job.completion?,
+            job: job.id,
+        })
+    });
+    placed.collect()
 }
 
 fn policy_in_effect(engine: &Engine) -> Retention {
     engine.core.shared.settings.get().history_retention
 }
 
-/// Every complete job with its time; one without a time never ages.
-async fn finished(jobs: &Jobs) -> Result<Vec<Finished>, AppError> {
+async fn complete_jobs(jobs: &Jobs) -> Result<Vec<JobRecord>, AppError> {
     let filter = JobMatch {
         states: vec![JobState::Complete],
         ..JobMatch::default()
@@ -165,8 +209,7 @@ async fn finished(jobs: &Jobs) -> Result<Vec<Finished>, AppError> {
         let page = jobs.state.find_jobs(&query).await?;
         query.after = page.last().map(|job| job.id);
         let is_last = page.len() < PAGE;
-        let timed = page.iter().filter_map(|job| Some((job.completed_at?, job.id)));
-        finished.extend(timed.map(|(at, job)| Finished { at, job }));
+        finished.extend(page);
         if is_last {
             return Ok(finished);
         }

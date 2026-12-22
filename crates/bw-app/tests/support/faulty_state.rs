@@ -145,6 +145,10 @@ impl StatePort for FaultyState {
         self.inner.job_with_log(job, after).await
     }
 
+    async fn last_completion(&self) -> Result<Option<u64>, StateError> {
+        self.inner.last_completion().await
+    }
+
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.inner.request_context(job).await
     }

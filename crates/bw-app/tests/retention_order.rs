@@ -1,0 +1,167 @@
+//! `history.retention` (FEATURES F-3.4) goes by the order jobs completed
+//! in and by the trusted time, never by what the wall clock read as a job
+//! completed: a day of a fast clock or a clock that read 1970 removes no
+//! download that should stay.
+
+mod support;
+
+use std::time::Duration;
+
+use bw_core::retention::Retention;
+use support::history::{Begin, DAY, EVERY, History, START};
+
+const HOUR: Duration = Duration::from_secs(3_600);
+
+/// Sets the wall clock a day fast and passes until the engine believes it.
+async fn run_a_day_fast(history: &History) {
+    history.set_skew(DAY);
+    let held_from = history.clock.elapsed() + EVERY;
+    history.passes_until(held_from + HOUR).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn items_keep_a_download_finished_after_a_fast_day() {
+    let history = History::start(Retention::Items(3), 100).await;
+    run_a_day_fast(&history).await;
+    let fast = [
+        history.download().await,
+        history.download().await,
+        history.download().await,
+    ];
+    history.set_skew(0);
+    history.pass_after(EVERY).await;
+
+    let new = history.download().await;
+    history.pass_after(EVERY).await;
+
+    assert!(
+        history.is_listed(new.id).await,
+        "completed last, so among the newest"
+    );
+    assert!(!history.is_listed(fast[0].id).await, "completed first");
+    assert!(history.is_listed(fast[2].id).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn items_keep_a_download_finished_while_the_clock_read_1970() {
+    let history = History::start(Retention::Items(2), 100).await;
+    let first = history.download().await;
+    let second = history.download().await;
+    history.set_skew(-START);
+    history.pass_after(EVERY).await;
+
+    let in_1970 = history.download().await;
+    history.pass_after(EVERY).await;
+
+    assert!(
+        in_1970.completed_at.expect("completed").0 < DAY,
+        "shown as the clock read"
+    );
+    assert!(history.is_listed(in_1970.id).await, "completed last");
+    assert!(history.is_listed(second.id).await);
+    assert!(!history.is_listed(first.id).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn days_keep_a_download_finished_while_the_clock_read_1970() {
+    let history = History::start(Retention::Days(1), 100).await;
+    history.set_skew(-START);
+    history.pass_after(EVERY).await;
+    let in_1970 = history.download().await;
+
+    history.set_skew(0);
+    history.pass_after(EVERY).await;
+
+    assert!(
+        history.is_listed(in_1970.id).await,
+        "it ages from the trusted time"
+    );
+    let aged_at = history.clock.elapsed();
+    history
+        .passes_until(aged_at + Duration::from_secs(DAY as u64))
+        .await;
+    assert!(!history.is_listed(in_1970.id).await, "a day after it completed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn days_age_the_downloads_of_a_fast_day_from_then() {
+    let history = History::start(Retention::Days(1), 100).await;
+    run_a_day_fast(&history).await;
+    let fast = history.download().await;
+    history.set_skew(0);
+    history.passes_until(history.clock.elapsed() + HOUR + EVERY).await;
+
+    let new = history.download().await;
+    let day = Duration::from_secs(DAY as u64);
+    history.passes_until(history.clock.elapsed() + day - EVERY).await;
+
+    assert!(history.is_listed(new.id).await, "within its day");
+    assert!(
+        history.is_listed(fast.id).await,
+        "aged from the fast time it was trusted at"
+    );
+    history.passes_until(history.clock.elapsed() + 2 * EVERY).await;
+    assert!(!history.is_listed(new.id).await, "a day after it completed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_clock_put_right_after_running_fast_is_watched_again() {
+    let history = History::start(Retention::Days(30), 100).await;
+    run_a_day_fast(&history).await;
+    history.set_skew(0);
+    history.passes_until(history.clock.elapsed() + HOUR + EVERY).await;
+    let near = history.complete(29).await;
+
+    // Behind the fast time once trusted, but ahead of the corrected one.
+    history.set_skew(DAY - 2 * 3_600);
+    history.pass_after(EVERY).await;
+
+    assert!(
+        history.is_listed(near).await,
+        "a jump ahead of the corrected clock is held"
+    );
+    history.passes_until(history.clock.elapsed() + HOUR).await;
+    assert!(!history.is_listed(near).await, "believed after the hour");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_download_finished_while_the_clock_is_held_ages_from_when_it_is_believed() {
+    let history = History::begin(Begin {
+        seen: None,
+        ..Begin::new(Retention::Days(1))
+    })
+    .await;
+    let held = history.download().await;
+    history.passes_until(HOUR).await;
+    let believed_at = history.clock.elapsed();
+
+    let day = Duration::from_secs(DAY as u64);
+    history.passes_until(day + EVERY).await;
+    assert!(
+        history.is_listed(held.id).await,
+        "a day since it completed, not since it aged"
+    );
+    history.passes_until(believed_at + day + EVERY).await;
+    assert!(
+        !history.is_listed(held.id).await,
+        "a day since the time was believed"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_download_finished_on_a_clock_held_ahead_ages_from_the_trusted_time() {
+    let history = History::start(Retention::Days(1), 100).await;
+    history.set_skew(DAY);
+    history.pass_after(EVERY).await;
+    let ahead = history.download().await;
+    history.set_skew(0);
+    history.pass_after(EVERY).await;
+
+    let day = Duration::from_secs(DAY as u64);
+    history.passes_until(history.clock.elapsed() + day + EVERY).await;
+
+    assert!(
+        !history.is_listed(ahead.id).await,
+        "aged from the time trusted, not the day ahead"
+    );
+}

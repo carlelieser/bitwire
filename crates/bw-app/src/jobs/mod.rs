@@ -19,6 +19,7 @@ use crate::progress::Progress;
 use crate::{AppError, log};
 
 mod arrange;
+mod completion;
 mod held;
 mod running;
 
@@ -114,8 +115,7 @@ impl Jobs {
         let before = job.checksums.clone();
         (change.edit)(&mut job);
         job.state = current;
-        let at = self.clock.wall();
-        stamp(&mut job, previous, at);
+        let at = self.stamp_change(&mut job, previous).await?;
         let logged = log::transition(change.event, previous, &job);
         let waiting = Waiting::take(self.progress(id));
         let mut writes = change.extra;

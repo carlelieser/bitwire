@@ -654,9 +654,16 @@ User-editable.
 - Retention (`history.retention`): `forever`, `<N>d` (1 to 36500 days), or
   `<N> items` (1 to 1000000). Only `Complete` jobs age: a failed job stays
   until the person retries or removes it, and a job that is not finished is
-  never touched. Days count from the time the job completed, and a job is out
-  when it completed more than N days ago; items keep the N most recently
-  completed. A complete job without a completion time is never removed.
+  never touched. Days count from when the job started to age: the trusted
+  time (below) as it completed, never later, and the trusted time itself
+  when the wall clock read far earlier; a job that completes while no time
+  is trusted, or while the wall clock is held, starts to age at the first
+  pass that trusts one. A job is out when it started to age more than N days
+  ago. Items keep the N most recently completed by the order jobs completed
+  in, which only moves forward whatever the clock reads. The completion time
+  shown stays the wall clock's. A job that completed before this order was
+  kept takes its place by its completion time, then its id, and ages from
+  that time; a complete job without a completion time is never removed.
   The engine applies the policy as it starts, every 15 minutes, and when the
   setting changes, and removes the jobs it has run out for the way a
   person's removal from history does: `job.removed` is sent for each, the
@@ -672,7 +679,8 @@ User-editable.
   of the trusted time plus the time that passed becomes the trusted time.
   A wall clock behind that is followed down at once, since ageing by an
   earlier time removes less, and is believed again as soon as it is back
-  in step. A wall clock ahead of it by more than 2 minutes, whether it
+  in step; one that keeps step with itself behind it for an hour was put
+  right, and becomes the trusted time. A wall clock ahead of it by more than 2 minutes, whether it
   jumped while the engine ran or reads ahead of the stored `history.seen`
   at start (a long shutdown looks the same), removes nothing on that
   reading: the engine watches it for an hour of elapsed time, and if it is

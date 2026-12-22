@@ -120,6 +120,10 @@ impl StatePort for SqliteStore {
             .await
     }
 
+    async fn last_completion(&self) -> Result<Option<u64>, StateError> {
+        self.run(|connection| jobs::last_completion(connection)).await
+    }
+
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.run(move |connection| queries::request_context(connection, job))
             .await

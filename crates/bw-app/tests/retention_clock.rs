@@ -17,12 +17,6 @@ const HOUR: Duration = Duration::from_secs(3_600);
 const MINUTE: Duration = Duration::from_secs(60);
 
 /// Passes every 15 minutes until `until` after the clock's start.
-async fn passes_until(history: &History, until: Duration) {
-    while history.clock.elapsed() + EVERY <= until {
-        history.pass_after(EVERY).await;
-    }
-}
-
 #[tokio::test(start_paused = true)]
 async fn time_asleep_counts_toward_age() {
     let history = History::start(Retention::Days(30), 100).await;
@@ -88,7 +82,7 @@ async fn a_forward_jump_put_right_within_the_hour_removes_nothing() {
     history.pass_after(EVERY).await;
     history.pass_after(EVERY).await;
     history.set_skew(0);
-    passes_until(&history, 3 * HOUR).await;
+    history.passes_until(3 * HOUR).await;
 
     assert!(history.is_listed(young).await);
     let seen: i64 = history.seen().await.expect("seen").parse().expect("time");
@@ -102,7 +96,7 @@ async fn a_forward_jump_that_lasts_is_believed_after_an_hour() {
     let later = history.complete(1).await;
 
     history.set_skew(2 * DAY);
-    passes_until(&history, EVERY + HOUR - EVERY).await;
+    history.passes_until(EVERY + HOUR - EVERY).await;
     assert!(history.is_listed(young).await, "held for the hour");
 
     history.pass_after(EVERY).await;
@@ -128,7 +122,7 @@ async fn a_restart_holds_a_date_set_forward_while_off_for_an_hour() {
         ..Begin::new(Retention::Days(30))
     })
     .await;
-    passes_until(&second, HOUR - EVERY).await;
+    second.passes_until(HOUR - EVERY).await;
     assert!(
         second.is_listed(young).await,
         "a long shutdown is held like a jump"
@@ -147,7 +141,7 @@ async fn a_first_start_holds_for_an_hour() {
     .await;
     let old = history.complete(40).await;
 
-    passes_until(&history, HOUR - EVERY).await;
+    history.passes_until(HOUR - EVERY).await;
     assert!(history.is_listed(old).await);
 
     history.pass_after(EVERY).await;
@@ -166,7 +160,7 @@ async fn a_clock_wrong_only_at_boot_removes_nothing_by_it() {
     let old = history.complete(40).await;
 
     history.set_skew(0);
-    passes_until(&history, EVERY + HOUR - EVERY).await;
+    history.passes_until(EVERY + HOUR - EVERY).await;
     assert!(history.is_listed(old).await, "the corrected time is watched anew");
 
     history.pass_after(EVERY).await;
@@ -196,7 +190,7 @@ async fn an_unreadable_seen_time_is_reported_and_held() {
             .events()
             .contains(&DomainEvent::Notice(notice))
     );
-    passes_until(&history, HOUR).await;
+    history.passes_until(HOUR).await;
     assert!(!history.is_listed(old).await);
 }
 
@@ -207,7 +201,7 @@ async fn a_hold_wakes_the_pass_as_it_ends() {
     let history = History::start(Retention::Days(31), 100).await;
     let young = history.complete(29).await;
     history.set_skew(2 * DAY);
-    passes_until(&history, 4 * EVERY).await;
+    history.passes_until(4 * EVERY).await;
     history.clock.advance(5 * MINUTE);
     let at = history.clock.elapsed();
 

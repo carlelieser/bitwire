@@ -93,7 +93,14 @@ pub struct JobRecord {
     /// resume; `None` until the job has been probed.
     pub has_ranges: Option<bool>,
     pub created_at: Timestamp,
+    /// When the job last completed, by the wall clock, as shown to people.
     pub completed_at: Option<Timestamp>,
+    /// The job's place in the order jobs completed in, which only moves
+    /// forward whatever the clock reads; `None` until it first completes.
+    pub completion: Option<u64>,
+    /// When the job started to age in the history, by the time the engine
+    /// trusts (FEATURES F-3.4); `None` while the engine trusts none yet.
+    pub ages_from: Option<Timestamp>,
     /// When the run in progress began; `None` while the job holds no queue slot.
     pub started_at: Option<Timestamp>,
     /// When the next attempt starts; `Some` only while the job is `Waiting`.

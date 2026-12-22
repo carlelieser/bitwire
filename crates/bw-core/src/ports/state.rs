@@ -30,6 +30,10 @@ pub trait StatePort: Send + Sync {
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError>;
 
+    /// The latest place in the completion order a `Complete` job holds;
+    /// `None` while no job is complete.
+    async fn last_completion(&self) -> Result<Option<u64>, StateError>;
+
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;
 
