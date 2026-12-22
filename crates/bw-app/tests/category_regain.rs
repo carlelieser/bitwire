@@ -4,10 +4,16 @@
 
 mod support;
 
-use bw_app::AddJob;
+use std::sync::Arc;
+
+use bw_app::{AddJob, Layers};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
+use bw_core::ids::JobId;
 use bw_core::locator::Locator;
-use support::{Fixture, GatedProtocol, idle};
+use bw_core::ports::ManagedPolicy;
+use bw_testkit::fakes::MemoryState;
+use serde_json::json;
+use support::{BLOCK, Fixture, GatedProtocol, Setup, idle};
 
 const UBUNTU: &str = "https://example.com/ubuntu.iso";
 
@@ -50,4 +56,67 @@ async fn a_change_that_drops_no_category_reads_no_jobs() {
     fixture.engine.patch_settings(&user(vec![isos()])).await.expect("patch");
 
     assert_eq!(fixture.state.job_list_reads(), before);
+}
+
+/// An engine on `state` under `layers`.
+async fn start(state: &Arc<MemoryState>, layers: Layers) -> Fixture {
+    let setup = Setup {
+        state: Arc::clone(state),
+        layers,
+        ..Setup::default()
+    };
+    Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await
+}
+
+/// A job in the person's `isos` category, added by an engine that the
+/// flag gives it, and stopped.
+async fn sorted_into_isos(state: &Arc<MemoryState>) -> JobId {
+    let flag = ("categories.user".to_owned(), json!([isos()]).to_string());
+    let layers = Layers {
+        flags: vec![flag],
+        ..Layers::default()
+    };
+    let first = start(state, layers).await;
+    let job = first.engine.add(ubuntu()).await.expect("add");
+    assert_eq!(job.category, "isos");
+    first.engine.stop().await;
+    job.id
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_category_gone_with_its_flag_hands_its_jobs_back_at_start() {
+    let state = Arc::new(MemoryState::default());
+    let id = sorted_into_isos(&state).await;
+
+    let second = start(&state, Layers::default()).await;
+
+    let job = second.engine.job(id).await.expect("job");
+    assert_eq!(job.category, "disk_images");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stored_category_the_policy_overrides_hands_its_jobs_back_at_start() {
+    let state = Arc::new(MemoryState::default());
+    let first = start(&state, Layers::default()).await;
+    first.engine.patch_settings(&user(vec![isos()])).await.expect("patch");
+    let id = first.engine.add(ubuntu()).await.expect("add").id;
+    first.engine.stop().await;
+    drop(first);
+    let serde_json::Value::Object(values) = json!({ "categories.user": [] }) else {
+        unreachable!("an object");
+    };
+    let policy = ManagedPolicy {
+        origin: "/etc/bitwire/policy.toml".to_owned(),
+        values,
+        ..ManagedPolicy::default()
+    };
+
+    let layers = Layers {
+        policy: Some(policy),
+        ..Layers::default()
+    };
+    let second = start(&state, layers).await;
+
+    let job = second.engine.job(id).await.expect("job");
+    assert_eq!(job.category, "disk_images");
 }

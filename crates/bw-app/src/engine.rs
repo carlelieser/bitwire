@@ -22,7 +22,7 @@ use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
 use crate::jobs::Jobs;
 use crate::settings::{Layers, LiveSettings};
-use crate::startup::{default_queue, requeue_interrupted};
+use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, schedule};
@@ -116,6 +116,7 @@ impl Engine {
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
         requeue_interrupted(&jobs).await?;
+        regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         let caps = ConnectionCaps::new(&settings.get());
         let shared = Shared {
