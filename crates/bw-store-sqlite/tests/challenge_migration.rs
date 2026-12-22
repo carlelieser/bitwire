@@ -3,7 +3,10 @@
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{FailureDetail, StatePort};
-use bw_store_sqlite::{SqliteStore, latest_schema};
+use bw_store_sqlite::SqliteStore;
+
+/// The schema that added the stored sign-in challenge.
+const CHALLENGE_SCHEMA: u32 = 16;
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, params};
 
@@ -20,12 +23,12 @@ fn before_challenges(path: &std::path::Path, job: JobId, detail: &str) {
         })
         .expect("search words");
     connection
-        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge;")
+        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge; ALTER TABLE jobs DROP COLUMN last_response;")
         .expect("the column the latest schema added");
     connection
         .execute(
-            "DELETE FROM refinery_schema_history WHERE version = ?1",
-            [latest_schema()],
+            "DELETE FROM refinery_schema_history WHERE version >= ?1",
+            [CHALLENGE_SCHEMA],
         )
         .expect("history");
     let queue = QueueId::from_parts(1, 1).to_string();

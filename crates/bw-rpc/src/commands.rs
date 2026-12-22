@@ -50,7 +50,7 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
     }
     if params.include.contains(&Include::Request) {
         let context = engine.request_context(id).await.map_err(app_error)?;
-        view.request = Some(RequestView::from(&context));
+        view.request = Some(RequestView::of(&job, &context));
     }
     reply(&view)
 }

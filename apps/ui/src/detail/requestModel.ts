@@ -1,7 +1,7 @@
 // What the Request tab lists: the saved options as the engine reports them,
 // names and counts, never a value (ARCHITECTURE §9.2), worded as the editor words them.
 
-import type { JobView, RequestView } from "../engine/rpc.gen";
+import type { JobView, ProbeResponse, RequestView } from "../engine/rpc.gen";
 import { formatRate } from "../limits/rate";
 import { savedOf, savedSummary } from "../request/model";
 import { linkWithoutLogin } from "../request/signIn";
@@ -35,6 +35,7 @@ export function requestRows(job: Pick<JobView, "input" | "maxConnections" | "dow
   const saved = savedOf(job, view);
   return [
     machine("Link", linkWithoutLogin(job.input)),
+    ...(view.method === undefined ? [] : [machine("Method", view.method)]),
     saved.userAgent === "" ? plain("User agent", "Bitwire's own") : machine("User agent", saved.userAgent),
     saved.referrer === "" ? plain("Referrer", "None") : machine("Referrer", saved.referrer, REFERRER_NOTE),
     plain("Headers", savedSummary("header", saved.headerNames, saved.headerNames.length) ?? "None"),
@@ -47,6 +48,29 @@ export function requestRows(job: Pick<JobView, "input" | "maxConnections" | "dow
 /** What Copy request puts on the clipboard: a line a row, with no value of a header or cookie. */
 export function requestText(rows: readonly RequestRow[]): string {
   return rows.map((row) => `${row.label}: ${row.text}`).join("\n");
+}
+
+/** A line of the last response: the header's name, then its value, or that it is not shown. */
+export interface ResponseLine {
+  name: string;
+  text: string;
+}
+
+export const WITHHELD = "Value not shown.";
+export const CUT = "(cut)";
+
+/** The probe's status, then each header; the engine withholds the value of one that may be secret. */
+export function responseLines(response: ProbeResponse): ResponseLine[] {
+  return response.headers.map((header) => ({
+    name: header.name,
+    text: header.value === undefined ? WITHHELD : `${header.value}${header.isValueCut === true ? ` ${CUT}` : ""}`,
+  }));
+}
+
+/** "3 more headers are not listed."; nothing when every header is. */
+export function omittedText(response: ProbeResponse): string | undefined {
+  const count = response.omittedHeaders ?? 0;
+  return count === 0 ? undefined : `${count} more ${count === 1 ? "header is" : "headers are"} not listed.`;
 }
 
 export const LOADING = "Loading the request.";

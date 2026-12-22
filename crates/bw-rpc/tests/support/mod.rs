@@ -17,6 +17,7 @@ use bw_core::ports::{
     ByteStream, ContentDigests, DomainEvent, EventSink, Probe, ProtocolError, ProtocolPort,
 };
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
+use bw_core::response::ProbeResponse;
 use bw_rpc::{ServerConfig, serve_connection};
 use bw_testkit::fakes::{
     FNV1A_64, MemoryCredentials, MemoryProtocol, MemoryState, MemoryStorage, PausedClock,
@@ -52,6 +53,16 @@ impl EventSink for Broadcast {
 #[derive(Default)]
 pub struct Example(MemoryProtocol, AtomicU8);
 
+/// A request view's options alone: the tests of options leave the method
+/// and the last response to their own.
+pub fn options_only(mut request: Value) -> Value {
+    if let Some(fields) = request.as_object_mut() {
+        fields.remove("method");
+        fields.remove("lastResponse");
+    }
+    request
+}
+
 pub const HANGING: &str = "https://example.com/hang/file.bin";
 pub const SLOW: &str = "https://example.com/slow/file.bin";
 pub const BAD: &str = "https://example.com/bad/file.bin";
@@ -59,6 +70,12 @@ pub const MOVED: &str = "https://example.com/moved/file.bin";
 /// Where [`MOVED`] ends, with credentials and a signature in the URL.
 pub const MOVED_TO: &str =
     "https://user:hunter2@mirror.example.net:8443/t0ken/file.bin?signature=s3cr3t#part";
+
+/// The headers every probe here is answered with; the cookie is a secret.
+pub const ANSWER: [(&str, &[u8]); 2] = [
+    ("content-type", b"application/octet-stream"),
+    ("set-cookie", b"session=c00k1e-s3cret"),
+];
 
 fn hangs(locator: &Locator) -> bool {
     matches!(locator, Locator::Url(url) if url.path().starts_with("/hang/"))
@@ -89,6 +106,7 @@ impl ProtocolPort for Example {
         let redirected_to = is_moved.then(|| Locator::parse(MOVED_TO).expect("test URL"));
         Ok(Probe {
             redirected_to,
+            response: Some(ProbeResponse::capture(206, ANSWER)),
             ..probe
         })
     }

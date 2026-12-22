@@ -1593,9 +1593,13 @@ password in it is shown and copied without them. **Copy request** copies the
 rows as a line each, label then text, and confirms "Copied request". **Edit…**
 opens the job editor; it is offered for a download that is not finished while
 the engine answers, also when the options cannot be read. A **Last response**
-disclosure, collapsed by default, lists the probe's status and response
-headers. The API reports no method yet, so the tab has no method row until
-`RequestView` carries one; it never shows an assumed method.
+disclosure, collapsed by default, lists the status and response headers of the
+job's last probe, each as the engine reports it: a header whose value may be
+secret shows "Value not shown.", a value the engine cut ends with "(cut)", and
+headers it did not list are counted ("3 more headers are not listed."). A job
+not probed yet has no disclosure. The **Method** row, after the link, shows the
+method the engine reports (`GET` for a download over HTTP); the tab never
+shows an assumed method, so a job whose view names none has no method row.
 
 The tab reads the options with `job.get` (`include: ["request"]`) once for the
 selected job, and again whenever the engine reports the job added, updated

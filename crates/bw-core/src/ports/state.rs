@@ -10,6 +10,7 @@ use crate::job::State;
 use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::ports::{AuthChallenge, FailureDetail};
+use crate::response::ProbeResponse;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -205,6 +206,9 @@ pub struct JobRecord {
     /// Whether the last probe found range support, so the download can
     /// resume; `None` until the job has been probed.
     pub has_ranges: Option<bool>,
+    /// The last probe's status and headers, redacted; `None` until the job
+    /// has been probed since this was kept.
+    pub last_response: Option<ProbeResponse>,
     pub created_at: Timestamp,
     pub completed_at: Option<Timestamp>,
     /// When the run in progress began; `None` while the job holds no queue slot.

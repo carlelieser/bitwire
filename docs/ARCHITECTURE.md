@@ -151,6 +151,27 @@ Job *───1 Profile
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
 
+**Last response.** The probe of each attempt stores the status and headers of
+its response in `jobs.last_response`, as JSON in the shape `job.get` sends
+(`lastResponse`), replacing the previous one; it is the response to the
+probe's own `Range: bytes=0-0` request, after redirects, and a probe that
+fails stores nothing. Response headers can carry secrets (`Set-Cookie`, the
+parameters of `WWW-Authenticate`, a `Location` with a token, an echoed
+`Authorization`), so the value of a header is kept only when its name is on a
+fixed list that cannot hold one (`Accept-Ranges`, `Age`, `Cache-Control`,
+`Content-Disposition`, `Content-Encoding`, `Content-Language`,
+`Content-Length`, `Content-Range`, `Content-Type`, `Date`, `ETag`, `Expires`,
+`Last-Modified`, `Retry-After`, `Server`, `Vary`); every other header keeps its
+name alone and a value that is not text is dropped. The redaction runs in the
+adapter before the probe is returned, so no raw header reaches the engine, a
+log, or the database, and the column, holding no secret, is a plain one. At
+most 64 headers are kept, a name over 128 bytes is not, and a value over 256
+bytes is cut on a character and flagged `isValueCut`; the headers left out are
+counted in `omittedHeaders`. The column goes with the job's row when the job is
+removed or forgotten, and a removed job brought back by `job.restore` has it
+back. A job probed before the column existed has none, and `job.get` omits
+`lastResponse` instead of failing, until its next probe.
+
 **Request context.** Cookies, headers, referrer, user agent, and credentials
 (a user name and password, or a bearer token, with whether they may go over
 `http`) are stored in `request_ctx`, encrypted per row with
@@ -1018,7 +1039,7 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, the last probe's redacted response (§5), whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
@@ -1330,8 +1351,13 @@ Conventions:
   and to the events, with a query or without one, and then asks the engine
   for the query alone.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
-  `request` adds `request { userAgent?, referrerOrigin?, headerNames,
-  cookies? { count, names }, credentials? { scheme, allowUnencrypted } }`:
+  `request` adds `request { method?, lastResponse?, userAgent?,
+  referrerOrigin?, headerNames, cookies? { count, names }, credentials?
+  { scheme, allowUnencrypted } }`: `method` is `GET` for a job fetched over
+  HTTP and absent for any other input; `lastResponse { status, headers,
+  omittedHeaders? }` is what the job's last probe was answered with
+  ([§5](#5-domain-model), Last response), absent until it is probed, and
+  each header is `{ name, value?, isValueCut? }`;
   the stored options with no header or cookie value, and of the referrer
   only its origin, which every other site is sent anyway; its path and
   query stay sealed. Of credentials only their scheme shows, never the

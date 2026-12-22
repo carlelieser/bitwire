@@ -36,6 +36,7 @@ impl Attempt<'_> {
                     category::assign(job, &settings.get().categories, media_type.as_deref());
                 }
                 job.has_ranges = Some(probe.has_ranges);
+                job.last_response.clone_from(&probe.response);
                 job.checksums = if job.mismatch_restarts > 0 {
                     with_added(&job.checksums, &probe.digests)
                 } else if is_resumed {

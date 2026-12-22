@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RequestView } from "../engine/rpc.gen";
-import { requestRows, requestText } from "./requestModel";
+import { CUT, omittedText, requestRows, requestText, responseLines, WITHHELD } from "./requestModel";
 
 const LINK = "https://example.com/a.iso";
 const SAVED: RequestView = {
@@ -102,5 +102,27 @@ describe("requestText", () => {
     expect(requestText(rowsOf({ headerNames: ["X-Token"] }))).toBe(
       [`Link: ${LINK}`, "User agent: Bitwire's own", "Referrer: None", "Headers: 1 header saved: X-Token. Its value is not shown.", "Cookies: None", "Connections: Default", "Speed limit: None"].join("\n"),
     );
+  });
+});
+
+describe("method and last response", () => {
+  it("lists the method the engine reports after the link, and never assumes one", () => {
+    expect(rowsOf({ method: "GET" }).map((row) => row.label).slice(0, 3)).toEqual(["Link", "Method", "User agent"]);
+    expect(rowsOf({}).some((row) => row.label === "Method")).toBe(false);
+  });
+
+  it("says a withheld value is not shown, and a cut one is cut", () => {
+    const lines = responseLines({
+      status: 206,
+      headers: [{ name: "etag", value: '"v1"' }, { name: "set-cookie" }, { name: "content-disposition", value: "attachment", isValueCut: true }],
+    });
+
+    expect(lines.map((line) => line.text)).toEqual(['"v1"', WITHHELD, `attachment ${CUT}`]);
+  });
+
+  it("counts the headers it was not given", () => {
+    expect(omittedText({ status: 200, headers: [] })).toBeUndefined();
+    expect(omittedText({ status: 200, headers: [], omittedHeaders: 1 })).toBe("1 more header is not listed.");
+    expect(omittedText({ status: 200, headers: [], omittedHeaders: 3 })).toBe("3 more headers are not listed.");
   });
 });

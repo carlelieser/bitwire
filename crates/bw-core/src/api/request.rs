@@ -4,7 +4,10 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::locator::Locator;
+use crate::ports::JobRecord;
 use crate::request::{Credentials, Login, RequestContext, Secret};
+use crate::response::ProbeResponse;
 
 /// Cookies, headers, user agent, referrer, and credentials for a request.
 /// They are stored encrypted; cookies, headers, and credentials go only to
@@ -157,6 +160,14 @@ pub struct RequestHeader {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestView {
+    /// The method the job's requests use; absent for an input that is not
+    /// fetched over HTTP.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<RequestMethod>,
+    /// The last probe's status and headers, with the value of every header
+    /// that may be secret withheld; absent until the job is probed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_response: Option<ProbeResponse>,
     /// Absent when Bitwire sends its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_agent: Option<String>,
@@ -174,6 +185,13 @@ pub struct RequestView {
     /// Absent when the job has no credentials.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credentials: Option<CredentialsView>,
+}
+
+/// The HTTP method a job's requests use. A download only reads, so it is `GET`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum RequestMethod {
+    #[serde(rename = "GET")]
+    Get,
 }
 
 /// That the job has credentials, and of what kind, without them.
@@ -215,9 +233,23 @@ pub struct CookiesView {
     pub names: Vec<String>,
 }
 
+impl RequestView {
+    /// What `job` sends with `context`, and the response it last got.
+    pub fn of(job: &JobRecord, context: &RequestContext) -> Self {
+        let is_http = matches!(&job.input, Locator::Url(url) if matches!(url.scheme(), "http" | "https"));
+        Self {
+            method: is_http.then_some(RequestMethod::Get),
+            last_response: job.last_response.clone(),
+            ..Self::from(context)
+        }
+    }
+}
+
 impl From<&RequestContext> for RequestView {
     fn from(context: &RequestContext) -> Self {
         Self {
+            method: None,
+            last_response: None,
             user_agent: context.user_agent.clone(),
             referrer_origin: context
                 .referrer

@@ -27,10 +27,22 @@ export const PLAIN_HTTP = "options-http.iso";
 
 const VIEWS: Readonly<Record<string, RequestView>> = {
   [EVERYTHING_SAVED]: {
+    method: "GET",
     headerNames: ["Authorization", "X-Api-Key"],
     cookies: { count: 2, names: ["session", "theme"] },
     userAgent: "Mozilla/5.0 (preview)",
     referrerOrigin: "https://example.com",
+    lastResponse: {
+      status: 206,
+      headers: [
+        { name: "content-type", value: "application/x-iso9660-image" },
+        { name: "content-range", value: "bytes 0-0/1073741824" },
+        { name: "etag", value: '"5d41402abc4b2a76b9719d911017c592"' },
+        { name: "set-cookie" },
+        { name: "content-disposition", value: `attachment; filename="${"long-name-".repeat(26)}"`, isValueCut: true },
+      ],
+      omittedHeaders: 3,
+    },
   },
   [ONLY_HEADERS]: { headerNames: ["Authorization"] },
   [WITH_COOKIE]: { cookies: { count: 1, names: ["session"] } },
