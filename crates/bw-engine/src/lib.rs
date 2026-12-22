@@ -188,8 +188,12 @@ impl Engine {
         &self.endpoint
     }
 
-    /// Returns once a client has asked the engine to stop
-    /// (`engine.shutdown`).
+    /// Returns once the engine is asked to stop: by a client
+    /// (`engine.shutdown`), or by itself once idle for `engine.idle_exit`
+    /// (ARCHITECTURE §2). Either way the server stops listening, and the
+    /// caller must then call [`Engine::shutdown`]: until then `engine.lock`
+    /// stays held with no endpoint, so no other engine can start on the
+    /// folder.
     pub async fn stop_requested(&self) {
         let mut requested = self.shutdown.subscribe();
         // The sender lives in `self`, so the wait ends only when set.

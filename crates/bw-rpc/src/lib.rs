@@ -56,8 +56,10 @@ pub struct ServerConfig {
     pub engine_version: String,
     pub engine: Engine,
     pub events: Subscribe,
-    /// Set by `engine.shutdown`; `serve` stops on it, and the process
-    /// that started the server watches it.
+    /// Set by `engine.shutdown`, and by `serve` once the engine has been
+    /// idle for `engine.idle_exit`; `serve` stops on it. The process that
+    /// started the server watches it and must then stop the engine, which
+    /// releases `engine.lock`.
     pub shutdown: watch::Sender<bool>,
 }
 
