@@ -1078,7 +1078,7 @@ the code and data.
   least** and **At most**, each an amount (digits with a point or a comma
   for the decimals, ".5" and "5." too, and spaces around it), with one unit, KB, MB, or GB, in
   the base of the Size column; both included, and a job of unknown size is
-  outside any size bound (F-3.4). Category is not shown until there are
+  outside any size bound (ARCHITECTURE §9.2). Category is not shown until there are
   categories.
 - Text that is wrong shows a message under its field and applies nothing of
   that field until it is right: "Enter dates as year, month, and day.",
