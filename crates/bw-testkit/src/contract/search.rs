@@ -65,6 +65,17 @@ pub async fn run(state: &dyn StatePort) {
         let ids: Vec<_> = expected.iter().map(|&pick| jobs[pick].id).collect();
         assert_eq!(found(state, &text).await, ids, "text {text:?}");
     }
+    a_renamed_job_is_found_by_its_new_name(state).await;
+}
+
+async fn a_renamed_job_is_found_by_its_new_name(state: &dyn StatePort) {
+    let mut renamed = job(750, SEARCHED, "before.bin", "https://example.com/x");
+    commit(state, vec![StateWrite::put_job(renamed.clone())]).await;
+    renamed.name = "after.bin".into();
+    commit(state, vec![StateWrite::put_job(renamed.clone())]).await;
+
+    assert_eq!(found(state, "before").await, []);
+    assert_eq!(found(state, "after").await, [renamed.id]);
 }
 
 fn lower_case(text: &str) -> String {

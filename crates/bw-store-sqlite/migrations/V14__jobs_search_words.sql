@@ -20,7 +20,10 @@ CREATE TRIGGER jobs_fts_delete AFTER DELETE ON jobs BEGIN
     DELETE FROM jobs_fts WHERE rowid = old.rowid;
 END;
 
-CREATE TRIGGER jobs_fts_update AFTER UPDATE OF name, input ON jobs BEGIN
+-- Every write of a job sets name and input, so only a change to either
+-- indexes it again.
+CREATE TRIGGER jobs_fts_update AFTER UPDATE OF name, input ON jobs
+WHEN old.name IS NOT new.name OR old.input IS NOT new.input BEGIN
     DELETE FROM jobs_fts WHERE rowid = old.rowid;
     INSERT INTO jobs_fts (rowid, words) VALUES (new.rowid, bw_search_words(new.name, new.input));
 END;
