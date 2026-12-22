@@ -3,9 +3,9 @@
 
 import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
 
-import { Button, FieldMessage, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
+import { Button, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
 import { isComposingKey } from "../components/composition";
-import type { EngineApi, FsFreeSpaceParams, JobView, QueueView } from "../engine/rpc.gen";
+import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { createDefaultConnections } from "../request/defaults";
 import { type AdvancedState, createAdvancedState } from "./advanced";
@@ -14,7 +14,8 @@ import { EntryList } from "./EntryList";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm } from "./form";
 import { displayName, toAdd } from "./model";
-import { createQueues, folderSource, type Queues } from "./queues";
+import { FolderField, spaceQuestion } from "./AddFolder";
+import { createQueues, type Queues } from "./queues";
 import type { Arrival } from "./session";
 import { createFreeSpace, shortage, shortageText } from "./space";
 import { addsOnKey } from "./submitKey";
@@ -138,15 +139,6 @@ function ShortageAlert(props: AddBodyProps) {
   );
 }
 
-/** The folder the engine should measure; none while the typed folder is not a full path. */
-function spaceQuestion(form: AddForm, queue: QueueView | undefined): FsFreeSpaceParams | undefined {
-  if (!form.isFolderValid()) {
-    return undefined;
-  }
-  const directory = form.folder().trim();
-  return { ...(directory === "" ? {} : { directory }), ...(queue === undefined ? {} : { queue: queue.id }) };
-}
-
 /** Enter downloads, ⌘/Ctrl+Enter adds paused, Esc cancels. */
 function Footer(props: { canSubmit: boolean; onCancel: () => void; onAdd: (isPaused: boolean) => void }) {
   return (
@@ -192,41 +184,6 @@ function Rejected(props: { lines: string[] }) {
         </Show>
       </InlineAlert>
     </Show>
-  );
-}
-
-/** What the folder field says: an invalid path first, then a picker failure, then the source of the folder. */
-function folderMessage(form: AddForm, queue: QueueView | undefined): { severity: "info" | "danger"; text: string } {
-  const failure = form.folderFailure();
-  if (!form.isFolderValid()) {
-    return { severity: "danger", text: "Enter a full folder path." };
-  }
-  if (failure !== undefined) {
-    return { severity: "danger", text: failure };
-  }
-  return { severity: "info", text: folderSource(form.folder(), queue) };
-}
-
-function FolderField(props: { form: AddForm; queue: QueueView | undefined; onChoose: () => void }) {
-  const isValid = () => props.form.isFolderValid();
-  const message = () => folderMessage(props.form, props.queue);
-  return (
-    <div class="bw-field">
-      <label for="add-folder">Folder</label>
-      <div class="add-folder">
-        <input
-          id="add-folder"
-          class="bw-input"
-          spellcheck={false}
-          value={props.form.folder()}
-          aria-invalid={!isValid()}
-          aria-describedby="add-folder-message"
-          onInput={(event) => props.form.setFolder(event.currentTarget.value)}
-        />
-        <Button onClick={() => props.onChoose()}>Choose…</Button>
-      </div>
-      <FieldMessage id="add-folder-message" severity={message().severity} text={message().text} />
-    </div>
   );
 }
 
