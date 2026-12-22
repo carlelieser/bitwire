@@ -10,14 +10,13 @@ import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
 import { FakeLogs } from "./fakeLog";
-import { SlowRequestReads } from "./fakeRequest";
+import { SlowRequestReads, checkMoved } from "./fakeRequest";
 import { SlowSearch } from "./fakeSearch";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
 import { FakeSignIns } from "./fakeSignIn";
 import { isSignInRequest } from "../signin/ask";
 import { FakeUndo } from "./fakeUndo";
-import { checkRefreshOrigin } from "./fakeRequest";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
@@ -150,10 +149,10 @@ export class FakeEngine implements EngineMethods {
     }
     return { jobs: this.jobs.retry(params, params.isRestart === true) };
   };
-  /** A link on another origin is refused while the job has credentials, as the engine refuses it. */
+  /** A link on another origin is refused while the job holds secrets, as the engine refuses it. */
   jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => {
     const job = this.jobs.get({ id, include: ["request"] });
-    checkRefreshOrigin(job.request?.credentials !== undefined, job.input, input);
+    checkMoved(job.request, job.input, input);
     return this.jobs.update(id, { input });
   };
   jobForget: EngineApi["jobForget"] = async (params = {}) => ({ removed: this.jobs.remove(this.jobs.select(params).map((entry) => entry.id)) });

@@ -84,13 +84,12 @@ function viewOf(values: Values): RequestView | undefined {
   return Object.keys(view).length === 0 ? undefined : view;
 }
 
-/** Refuses a new link on another origin than `current` for a job that has credentials. */
-export function checkRefreshOrigin(hasCredentials: boolean, current: string, next: string): void {
-  if (hasCredentials && originOf(current) !== originOf(next)) {
-    const reason = "the job's credentials may not go to another site; the new link must keep its origin";
-    throw new Refusal("credentials", "credentials", reason).toError();
-  }
-}
+/** The secrets a job's view shows it holds, in the order the engine names them. */
+const HELD: readonly (readonly [ErrorField, (view: RequestView) => boolean])[] = [
+  ["cookies", (view) => view.cookies !== undefined],
+  ["headers", (view) => view.headerNames !== undefined],
+  ["credentials", (view) => view.credentials !== undefined],
+];
 
 /** `job.probe`'s options for `input`, refused as the engine refuses them. */
 export function checkProbe(options: RequestParams | undefined, input: string): void {
@@ -139,6 +138,15 @@ function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
       throw new Refusal(field, field, `the shared ${field} would reach more than one site; give each input its own`);
     }
   }
+}
+
+/** Refuses `to` as a job's new link when it is on another origin than `from` while the job holds secrets, as `job.refreshSource` does. */
+export function checkMoved(view: RequestView | undefined, from: string, to: string): void {
+  const held = HELD.find(([, isHeld]) => view !== undefined && isHeld(view))?.[0];
+  if (held === undefined || originOf(from) === originOf(to)) {
+    return;
+  }
+  throw new Refusal(held, held, `the secrets saved as the job's ${held} reach only the site they were given for; clear them before giving a link on another site`).toError();
 }
 
 /** The user name and password a link holds, as credentials that may go over `http` only when the link is `http`. */

@@ -1,5 +1,6 @@
 //! What a request carries across a redirect: the cookie and the extra
-//! headers go only to the origin they were captured for (ARCHITECTURE §12.3).
+//! headers go only to the origin the context binds them to, whatever URL
+//! the request starts at (ARCHITECTURE §12.3).
 
 use std::sync::Arc;
 
@@ -47,10 +48,15 @@ fn http() -> HttpProtocol {
     HttpProtocol::new(Arc::new(TokioClock)).expect("client builds")
 }
 
-async fn download(start: Url) -> Vec<u8> {
+/// Downloads `start` with secrets bound to `bound`.
+async fn download_bound(start: Url, bound: Option<url::Origin>) -> Vec<u8> {
+    let context = RequestContext {
+        origin: bound,
+        ..context()
+    };
     let request = RangeRequest {
         source: source(start),
-        context: context(),
+        context,
         options: RequestOptions::default(),
         range: 0..BODY.len() as u64,
         validator: None,
@@ -61,6 +67,11 @@ async fn download(start: Url) -> Vec<u8> {
         body.extend_from_slice(&chunk);
     }
     body
+}
+
+async fn download(start: Url) -> Vec<u8> {
+    let bound = Some(start.origin());
+    download_bound(start, bound).await
 }
 
 fn carried(request: &Recorded) -> Vec<&'static str> {
@@ -117,12 +128,39 @@ async fn a_probe_keeps_secrets_from_another_origin_too() {
     let origin = serving().await;
     let elsewhere = serving().await;
     origin.redirect("/go", Redirect::new(301, elsewhere.url(PATH).as_str()));
+    let bound = RequestContext {
+        origin: Some(origin.url("/").origin()),
+        ..context()
+    };
 
     let probe = http()
-        .probe(&source(origin.url("/go")), &context(), RequestOptions::default())
+        .probe(&source(origin.url("/go")), &bound, RequestOptions::default())
         .await
         .expect("the probe follows the redirect");
 
     assert_eq!(probe.size, Some(BODY.len() as u64));
+    assert_eq!(carried(&origin.requests()[0]), SECRET_HEADERS);
     assert_eq!(carried(&elsewhere.requests()[0]), Vec::<&str>::new());
+}
+
+#[tokio::test]
+async fn secrets_bound_to_another_origin_are_not_sent_to_the_link_itself() {
+    let given_for = serving().await;
+    let link = serving().await;
+
+    let body = download_bound(link.url(PATH), Some(given_for.url("/").origin())).await;
+
+    assert_eq!(body, BODY);
+    assert_eq!(carried(&link.requests()[0]), Vec::<&str>::new());
+    assert!(given_for.requests().is_empty());
+}
+
+#[tokio::test]
+async fn secrets_bound_to_no_origin_are_sent_nowhere() {
+    let link = serving().await;
+
+    let body = download_bound(link.url(PATH), None).await;
+
+    assert_eq!(body, BODY);
+    assert_eq!(carried(&link.requests()[0]), Vec::<&str>::new());
 }
