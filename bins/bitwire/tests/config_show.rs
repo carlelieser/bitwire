@@ -2,13 +2,12 @@
 
 mod support;
 
-use bw_app::Layers;
 use serde_json::{Value, json};
-use support::{CONFIG_FILE, POLICY, Server, every_layer, pairs};
+use support::{Running, Setup, pairs};
 
 #[tokio::test]
 async fn show_prints_every_setting_with_its_value() {
-    let server = Server::start(Layers::default()).await;
+    let server = Running::start(Setup::default()).await;
 
     let ran = server.bitwire(&["config", "show"]).await;
 
@@ -26,7 +25,7 @@ async fn show_prints_every_setting_with_its_value() {
 
 #[tokio::test]
 async fn effective_names_the_layer_of_each_value() {
-    let server = Server::start(every_layer()).await;
+    let server = Running::start(Setup::every_layer()).await;
     server.bitwire(&["config", "set", "retry.base", "2s"]).await;
 
     let ran = server.bitwire(&["config", "show", "--effective"]).await;
@@ -42,16 +41,16 @@ async fn effective_names_the_layer_of_each_value() {
             .expect("a source")
     };
     assert_eq!(line("connections.min_segment"), "default");
-    assert_eq!(line("retry.cap"), format!("file: {CONFIG_FILE}"));
+    assert_eq!(line("retry.cap"), format!("file: {}", server.config_file()));
     assert_eq!(line("retry.base"), "stored");
     assert_eq!(
         line("connections.global"),
         "environment: BITWIRE_CONNECTIONS_GLOBAL"
     );
     assert_eq!(line("connections.per_host"), "flag: --set");
-    assert_eq!(line("connections.per_job"), format!("policy: {POLICY}"));
+    assert_eq!(line("connections.per_job"), format!("policy: {}", server.policy_file()));
     assert!(
-        ran.out.contains(&format!("Managed policy: {POLICY}")),
+        ran.out.contains(&format!("Managed policy: {}", server.policy_file())),
         "{}",
         ran.out
     );
@@ -65,7 +64,7 @@ async fn effective_names_the_layer_of_each_value() {
 
 #[tokio::test]
 async fn json_has_the_settings_and_with_effective_their_sources() {
-    let server = Server::start(every_layer()).await;
+    let server = Running::start(Setup::every_layer()).await;
 
     let plain: Value = serde_json::from_str(&server.bitwire(&["config", "show", "--json"]).await.out)
         .expect("one JSON document");
@@ -87,16 +86,16 @@ async fn json_has_the_settings_and_with_effective_their_sources() {
     assert_eq!(effective["settings"], plain["settings"]);
     assert_eq!(
         effective["sources"]["connections.per_job"],
-        json!({ "layer": "policy", "origin": POLICY })
+        json!({ "layer": "policy", "origin": server.policy_file() })
     );
     assert_eq!(effective["sources"]["retry.base"], json!({ "layer": "default" }));
-    assert_eq!(effective["policy"]["origin"], POLICY);
+    assert_eq!(effective["policy"]["origin"], server.policy_file());
     assert_eq!(effective["policy"]["ignoredKeys"][0]["key"], "remote.enabled");
 }
 
 #[tokio::test]
 async fn get_prints_the_value_alone() {
-    let server = Server::start(every_layer()).await;
+    let server = Running::start(Setup::every_layer()).await;
 
     let number = server.bitwire(&["config", "get", "connections.per_job"]).await;
     let list = server.bitwire(&["config", "get", "limits.presets"]).await;
@@ -109,6 +108,6 @@ async fn get_prints_the_value_alone() {
     let document: Value = serde_json::from_str(&json.out).expect("one JSON document");
     assert_eq!(
         document,
-        json!({ "key": "retry.cap", "value": "10m", "source": { "layer": "file", "origin": CONFIG_FILE } })
+        json!({ "key": "retry.cap", "value": "10m", "source": { "layer": "file", "origin": server.config_file() } })
     );
 }

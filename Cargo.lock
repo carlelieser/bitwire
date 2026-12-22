@@ -423,12 +423,9 @@ dependencies = [
 name = "bitwire"
 version = "0.0.0"
 dependencies = [
- "bw-app",
  "bw-core",
  "bw-engine",
- "bw-rpc",
  "bw-rpc-client",
- "bw-testkit",
  "clap",
  "serde_json",
  "tempfile",

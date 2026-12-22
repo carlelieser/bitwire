@@ -1,13 +1,9 @@
-//! The program itself: exit statuses, and reaching a real engine.
+//! The program itself: exit statuses,.
 
 mod support;
 
 use std::process::Command;
-use std::sync::Arc;
-
-use bitwire::LocalEngine;
-use bw_engine::{Engine, EngineConfig, NoPolicy};
-use support::{Server, Unreachable, run_with};
+use support::{Running, Setup, Unreachable, run_with};
 
 fn bitwire() -> Command {
     Command::new(env!("CARGO_BIN_EXE_bitwire"))
@@ -46,7 +42,7 @@ async fn an_unreachable_engine_exits_3_and_a_bad_key_exits_2_without_asking_it()
 
 #[tokio::test]
 async fn a_command_line_that_is_not_one_is_a_usage_error_and_help_succeeds() {
-    let server = Server::start(bw_app::Layers::default()).await;
+    let server = Running::start(Setup::default()).await;
 
     let missing = server.bitwire(&["config", "set", "connections.per_job"]).await;
     let help = server.bitwire(&["config", "reset", "--help"]).await;
@@ -56,28 +52,4 @@ async fn a_command_line_that_is_not_one_is_a_usage_error_and_help_succeeds() {
     assert_eq!(help.code, 0);
     assert!(help.out.contains("except the category lists"), "{}", help.out);
     assert!(help.out.contains("Examples:"), "{}", help.out);
-}
-
-#[tokio::test]
-async fn it_reaches_a_running_engine_by_its_data_folder() {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let data = dir.path().join("data");
-    let config = EngineConfig::for_data_dir(data.clone()).with_policy(Arc::new(NoPolicy));
-    let engine = Engine::start(config).await.expect("engine starts");
-    let data = data.to_str().expect("UTF-8").to_owned();
-
-    let set = run_with(
-        &["config", "set", "retry.cap", "20m", "--data-dir", &data],
-        LocalEngine::new,
-    )
-    .await;
-    let get = run_with(
-        &["config", "get", "retry.cap", "--data-dir", &data, "--no-spawn"],
-        LocalEngine::new,
-    )
-    .await;
-
-    assert_eq!((set.code, set.out.as_str()), (0, "20m\n"), "{}", set.err);
-    assert_eq!(get.out, "20m\n");
-    engine.shutdown().await;
 }

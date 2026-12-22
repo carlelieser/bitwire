@@ -2,9 +2,8 @@
 
 mod support;
 
-use bw_app::Layers;
 use serde_json::{Value, json};
-use support::{POLICY, Server, every_layer};
+use support::{Running, Setup};
 
 fn refusal(key_and_value: (&str, &str), ran: &support::Ran) -> String {
     let (key, value) = key_and_value;
@@ -19,7 +18,7 @@ fn refusal(key_and_value: (&str, &str), ran: &support::Ran) -> String {
 
 #[tokio::test]
 async fn set_changes_one_setting_and_keeps_it() {
-    let server = Server::start(Layers::default()).await;
+    let server = Running::start(Setup::default()).await;
 
     let numeric = server
         .bitwire(&["config", "set", "connections.per_job", "12"])
@@ -46,7 +45,7 @@ async fn set_changes_one_setting_and_keeps_it() {
 
 #[tokio::test]
 async fn a_value_that_is_not_of_the_kind_is_refused_before_the_engine_sees_it() {
-    let server = Server::start(Layers::default()).await;
+    let server = Running::start(Setup::default()).await;
 
     let number = server
         .bitwire(&["config", "set", "connections.per_job", "many"])
@@ -74,7 +73,7 @@ async fn a_value_that_is_not_of_the_kind_is_refused_before_the_engine_sees_it() 
 
 #[tokio::test]
 async fn a_value_the_engine_refuses_is_worded_from_its_typed_data() {
-    let server = Server::start(Layers::default()).await;
+    let server = Running::start(Setup::default()).await;
 
     let range = server
         .bitwire(&["config", "set", "connections.per_job", "99"])
@@ -119,7 +118,7 @@ async fn a_value_the_engine_refuses_is_worded_from_its_typed_data() {
 
 #[tokio::test]
 async fn a_key_another_layer_fixes_names_who_fixed_it() {
-    let server = Server::start(every_layer()).await;
+    let server = Running::start(Setup::every_layer()).await;
 
     let policy = server
         .bitwire(&["config", "set", "connections.per_job", "2"])
@@ -132,7 +131,8 @@ async fn a_key_another_layer_fixes_names_who_fixed_it() {
         .await;
     let reset = server.bitwire(&["config", "reset", "connections.per_job"]).await;
 
-    let fixed = format!("error: connections.per_job is fixed by the managed policy {POLICY}\n");
+    let policy_file = server.policy_file();
+    let fixed = format!("error: connections.per_job is fixed by the managed policy {policy_file}\n");
     assert_eq!(policy.code, 1);
     assert_eq!(
         policy.err,
@@ -153,7 +153,7 @@ async fn a_key_another_layer_fixes_names_who_fixed_it() {
 
 #[tokio::test]
 async fn reset_with_keys_puts_them_back_and_prints_what_is_in_effect() {
-    let server = Server::start(Layers::default()).await;
+    let server = Running::start(Setup::default()).await;
     server
         .bitwire(&["config", "set", "connections.per_job", "12"])
         .await;
@@ -169,7 +169,7 @@ async fn reset_with_keys_puts_them_back_and_prints_what_is_in_effect() {
 
 #[tokio::test]
 async fn reset_with_no_key_keeps_the_category_lists() {
-    let server = Server::start(Layers::default()).await;
+    let server = Running::start(Setup::default()).await;
     let mine = r#"[{"id":"mine","name":"Mine","extensions":["xyz"]}]"#;
     server.bitwire(&["config", "set", "categories.user", mine]).await;
     server
