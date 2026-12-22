@@ -28,9 +28,12 @@ export function previewInput(entry: Entry): PreviewInput {
   };
 }
 
-/** The rows the add would make, in order, and the options they share; none while nothing is to be added or the folder is not a full path. */
+/** The most rows one `job.previewNames` takes (ARCHITECTURE §9.2); rows past them show no line. */
+export const MAX_PREVIEW_ROWS = 500;
+
+/** The rows the add would make, in order, up to the most one question takes, and the options they share; none while nothing is to be added or the folder is not a full path. */
 export function previewQuestion(choices: Choices, isFolderValid: boolean): JobPreviewNamesParams | undefined {
-  const rows = toAdd(choices.entries);
+  const rows = toAdd(choices.entries).slice(0, MAX_PREVIEW_ROWS);
   if (rows.length === 0 || !isFolderValid) {
     return undefined;
   }

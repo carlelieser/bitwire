@@ -126,6 +126,10 @@ pub struct ErrorData {
     /// `invalid_input`: the setting a layer above the stored ones fixes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locked: Option<SettingLocked>,
+    /// `invalid_params`: the most rows one `job.previewNames` takes, when
+    /// `inputs` held more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_rows: Option<u64>,
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
@@ -234,6 +238,7 @@ impl ErrorData {
             rule: None,
             query_limit: None,
             locked: None,
+            max_rows: None,
         }
     }
 }

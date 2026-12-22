@@ -78,6 +78,25 @@ async fn rows_are_required() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn more_rows_than_one_call_takes_are_refused_with_the_most_it_takes() {
+    let mut peer = Peer::ready().await;
+    let rows = |count| vec![json!({ "input": URL, "name": "a.pdf" }); count];
+
+    let most = peer
+        .call("job.previewNames", json!({ "inputs": rows(500) }))
+        .await;
+    let error = peer
+        .call("job.previewNames", json!({ "inputs": rows(501) }))
+        .await
+        .error
+        .expect("refused");
+
+    assert!(most.error.is_none(), "{:?}", most.error);
+    assert_eq!(error.code, -32602);
+    assert_eq!(error.data, json!({ "kind": "invalid_params", "maxRows": 500 }));
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_input_no_protocol_takes_or_a_gone_queue_is_refused_as_job_add_refuses_it() {
     let mut peer = Peer::ready().await;
     let gone = "01HF8Q2K0000000000000000QQ";

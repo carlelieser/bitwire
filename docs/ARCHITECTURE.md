@@ -1488,7 +1488,9 @@ Conventions:
   `options.category`, an input no protocol takes is `unsupported_locator`
   with `data.path` `inputs[N].input` (`job.add` gives the same path, or
   `inputs[N]` for a plain string), and a queue that is gone is
-  `not_found`. The result is `names[]`,
+  `not_found`. One call takes at most 500 rows; more is `invalid_params`
+  with `data.maxRows` `500`, so one question holds the volume for a bounded
+  time. The result is `names[]`,
   one for each input, in order, each tagged by `kind` and with no sentence in
   it: `save_as { name, numbered }` (`numbered` when a file, another job, or an
   earlier row has the name asked for), `replace { name }` (policy `overwrite`

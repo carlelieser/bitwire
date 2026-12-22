@@ -1,8 +1,8 @@
 //! `job.previewNames`: what `job.add` would do to each row's name.
 
 use bw_app::{AddJob, Engine, NewJob, PreviewRow};
-use bw_core::api::RpcError;
-use bw_core::api::names::{PreviewInput, PreviewNamesParams, PreviewNamesResult};
+use bw_core::api::names::{MAX_PREVIEW_ROWS, PreviewInput, PreviewNamesParams, PreviewNamesResult};
+use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::path::ConflictPolicy;
 use bw_core::request_rules::{RequestField, RequestRefusal};
 use serde_json::Value;
@@ -18,6 +18,9 @@ pub async fn preview(engine: &Engine, params: Value) -> Outcome {
     let params: PreviewNamesParams = parse(params)?;
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
+    }
+    if params.inputs.len() > MAX_PREVIEW_ROWS {
+        return Err(too_many_rows());
     }
     let own = params.inputs.iter().map(|input| input.category.as_ref());
     check_categories(engine, params.options.category.as_ref(), own)?;
@@ -64,4 +67,11 @@ fn check_overwrite(
     } else {
         refusal.within(OPTIONS)
     }))
+}
+
+/// The refusal of a question with more rows than one call takes.
+fn too_many_rows() -> RpcError {
+    let mut data = ErrorData::of(ErrorKind::InvalidParams);
+    data.max_rows = Some(MAX_PREVIEW_ROWS as u64);
+    RpcError::with_data(data, format!("inputs has more than {MAX_PREVIEW_ROWS} rows"))
 }

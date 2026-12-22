@@ -779,6 +779,15 @@
             ],
             "description": "`invalid_input`: the setting a layer above the stored ones fixes."
           },
+          "maxRows": {
+            "description": "`invalid_params`: the most rows one `job.previewNames` takes, when\n`inputs` held more.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "path": {
             "description": "`invalid_input` with a request option's or a category's `field`, or\na job's `downloadLimit`: where in the params the refused value is,\nsuch as `inputs[1].options.headers[0].value` or\n`categories.user[2].name`; never the value.",
             "type": [
@@ -3733,7 +3742,7 @@
           "name": "inputs",
           "required": true,
           "schema": {
-            "description": "The rows of one add, in order: a row's name is numbered around the\nnames of the rows before it.",
+            "description": "The rows of one add, in order: a row's name is numbered around the\nnames of the rows before it. At most [`MAX_PREVIEW_ROWS`].",
             "items": {
               "$ref": "#/components/schemas/PreviewInput"
             },

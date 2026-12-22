@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::path::ConflictPolicy;
 
+/// The most rows one `job.previewNames` takes, so one question cannot hold
+/// the volume for long (ARCHITECTURE §9.2).
+pub const MAX_PREVIEW_ROWS: usize = 500;
+
 /// `job.previewNames`: what `job.add` would do to each row's name now. The
 /// answer is advice: nothing is reserved or changed, and the add decides
 /// again.
@@ -12,7 +16,7 @@ use crate::path::ConflictPolicy;
 #[serde(rename_all = "camelCase")]
 pub struct PreviewNamesParams {
     /// The rows of one add, in order: a row's name is numbered around the
-    /// names of the rows before it.
+    /// names of the rows before it. At most [`MAX_PREVIEW_ROWS`].
     pub inputs: Vec<PreviewInput>,
     #[serde(default)]
     pub options: PreviewOptions,

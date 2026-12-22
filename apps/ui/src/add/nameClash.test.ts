@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { NamePreview } from "../engine/rpc.gen";
 import { checking, type Entry } from "./model";
-import { clashLine, previewInput, previewQuestion } from "./nameClash";
+import { clashLine, MAX_PREVIEW_ROWS, previewInput, previewQuestion } from "./nameClash";
 
 const LINK = "https://files.example/a.zip";
 const ready = (suggestedName?: string): Entry => ({ ...checking(LINK), status: { kind: "ready", probe: { hasRanges: true, ...(suggestedName === undefined ? {} : { suggestedName }) } } });
@@ -40,6 +40,15 @@ describe("the question about the checked rows", () => {
     const question = previewQuestion({ entries: rows, folder: " /data ", queue: "q1" }, true);
 
     expect(question).toEqual({ inputs: [{ input: `${LINK}?b`, suggestedName: "b.zip" }], options: { directory: "/data", queue: "q1" } });
+  });
+
+  it("asks about no more rows than one question takes, the first of them", () => {
+    const many = Array.from({ length: MAX_PREVIEW_ROWS + 2 }, (_, index) => ({ ...ready(`${index}.zip`), input: `${LINK}?${index}` }));
+
+    const question = previewQuestion({ entries: many, folder: "" }, true);
+
+    expect(question?.inputs).toHaveLength(MAX_PREVIEW_ROWS);
+    expect(question?.inputs.at(-1)?.input).toBe(`${LINK}?${MAX_PREVIEW_ROWS - 1}`);
   });
 
   it("asks nothing while no row is to be added or the folder is not a full path", () => {
