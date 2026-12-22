@@ -1126,7 +1126,20 @@ job, though none is written yet.
 | Windows  | `%APPDATA%\Bitwire` (config), `%LOCALAPPDATA%\Bitwire` (data) | Known Folder `Downloads` | `\\.\pipe\bitwire-<hash of data_dir>` |
 | Linux, FreeBSD | `$XDG_CONFIG_HOME/bitwire`, `$XDG_DATA_HOME/bitwire` | XDG `DOWNLOAD` dir | `$XDG_RUNTIME_DIR/bitwire/rpc-<hash of data_dir>.sock`, else `<data_dir>/rpc.sock` |
 
-In portable mode (F-7.2) every path above is `<binary dir>/data`.
+In portable mode (F-7.2, Windows and Linux) every folder above is
+`<binary dir>/data`; the endpoint follows that folder by the rule above.
+
+`bitwired`, the desktop app, and the CLI find the folders the same way
+(`bw_core::location`), first match wins: a `--data-dir` flag (`bitwired`
+and the CLI; an explicit override that puts data and config in that
+folder), a `portable.flag` beside the program, `BITWIRE_DATA_DIR` (data and
+config both in it), then the platform's per-user folders above. A running
+engine records the endpoint it listens on in `<data_dir>/rpc.endpoint`
+(`socket <path>` or `pipe <name>`, owner-only), and a client connects there
+before trying the endpoint it would compute, so a client whose environment
+is not the engine's (an ssh session without `XDG_RUNTIME_DIR`, say) still
+finds the engine. A record left by an engine that has stopped is refused by
+the system on connect, as a missing socket is, and the next engine replaces it.
 
 `config.toml` lives in the config folder. `bitwired --config-dir <path>` sets
 it; with `--data-dir` alone it is `<data_dir>/config.toml`, so tests and

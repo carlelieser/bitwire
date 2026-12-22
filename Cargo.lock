@@ -442,7 +442,6 @@ dependencies = [
  "bw-core",
  "bw-engine",
  "bw-rpc-client",
- "dirs",
  "futures-lite",
  "getrandom 0.4.4",
  "gtk",
@@ -771,8 +770,10 @@ name = "bw-rpc-client"
 version = "0.0.0"
 dependencies = [
  "bw-core",
+ "dirs",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 

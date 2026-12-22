@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 pub use bw_adapter_os::{NoPolicy, OsPolicy, TomlPolicy};
 use bw_core::exit;
+use bw_core::location::{self, Location, Surroundings};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::{PolicyPort, StateError, StateErrorKind};
 use bw_rpc::{Listener, ServerConfig};
@@ -60,16 +61,14 @@ impl std::fmt::Debug for EngineConfig {
 }
 
 impl EngineConfig {
-    /// An engine using `data_dir`, listening where clients look for it,
-    /// with its `config.toml` there too, under the machine's managed policy.
-    pub fn for_data_dir(data_dir: PathBuf) -> Self {
-        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
-        let endpoint = paths::endpoint(&data_dir, runtime_dir.as_deref());
-        let download_dir = dirs::download_dir().unwrap_or_else(|| data_dir.join("Downloads"));
+    /// An engine at `location` (`bw_core::location`), under the machine's
+    /// managed policy, with the platform's downloads folder as default.
+    pub fn at(location: Location) -> Self {
+        let download_dir = dirs::download_dir().unwrap_or_else(|| location.data.join("Downloads"));
         Self {
-            config_dir: data_dir.clone(),
-            data_dir,
-            endpoint,
+            data_dir: location.data,
+            config_dir: location.config,
+            endpoint: location.endpoint,
             download_dir,
             settings_flags: Vec::new(),
             environment: layers::settings_variables(std::env::vars_os()),
@@ -77,18 +76,18 @@ impl EngineConfig {
         }
     }
 
+    /// An engine with everything in `data_dir`, its endpoint included, as
+    /// tests and embedders run one; it records where it listens.
+    pub fn for_data_dir(data_dir: PathBuf) -> Self {
+        let location = location::locate(&Surroundings::default(), Some(&data_dir));
+        Self::at(location.expect("a data folder is a location"))
+    }
+
     /// The same engine reading its managed policy from `policy`.
     #[must_use]
     pub fn with_policy(mut self, policy: Arc<dyn PolicyPort>) -> Self {
         self.policy = policy;
         self
-    }
-
-    /// The platform's per-user locations (ARCHITECTURE §8.2).
-    pub fn default_location() -> Option<Self> {
-        let mut config = Self::for_data_dir(paths::data_dir(&dirs::data_local_dir()?));
-        config.config_dir = paths::config_dir(&dirs::config_dir()?);
-        Some(config)
     }
 }
 
@@ -180,6 +179,8 @@ impl Engine {
         let token = token::rotate(data_dir).map_err(io_error("write", &paths::token(data_dir)))?;
         let listener = Listener::bind(&config.endpoint)
             .map_err(io_error("listen on", &endpoint_path(&config.endpoint)))?;
+        let record = paths::endpoint_record(data_dir);
+        token::record_endpoint(&record, &config.endpoint).map_err(io_error("write", &record))?;
         let shutdown = watch::Sender::new(false);
         let server_config = Arc::new(ServerConfig {
             token,

@@ -11,6 +11,7 @@ pub mod ids;
 pub mod insecure_hosts;
 pub mod job;
 pub mod limit_rules;
+pub mod location;
 pub mod locator;
 pub mod log;
 pub mod path;

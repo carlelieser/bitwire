@@ -26,6 +26,9 @@ pub struct Setup {
     pub flags: &'static [(&'static str, &'static str)],
     /// The managed policy file.
     pub policy: Option<&'static str>,
+    /// Listens on a socket outside the data folder, as an engine started
+    /// with `XDG_RUNTIME_DIR` does, where a client without it does not look.
+    pub is_listening_elsewhere: bool,
 }
 
 impl Setup {
@@ -39,6 +42,7 @@ impl Setup {
             environment: &[("BITWIRE_CONNECTIONS_GLOBAL", "100")],
             flags: &[("connections.per_host", "20")],
             policy: Some("[connections]\nper_job = 6\n\n[remote]\nenabled = false\n"),
+            is_listening_elsewhere: false,
         }
     }
 }
@@ -56,6 +60,9 @@ impl Running {
         std::fs::write(data.join("config.toml"), setup.file).expect("write config.toml");
         let mut config = EngineConfig::for_data_dir(data);
         config.download_dir = dir.path().join("downloads");
+        if setup.is_listening_elsewhere {
+            config.endpoint = elsewhere(dir.path());
+        }
         config.environment = setup
             .environment
             .iter()
@@ -87,6 +94,10 @@ impl Running {
             .to_string()
     }
 
+    pub fn data_dir(&self) -> std::path::PathBuf {
+        self.dir.path().join("data")
+    }
+
     pub fn policy_file(&self) -> String {
         self.dir.path().join("policy.toml").display().to_string()
     }
@@ -106,6 +117,17 @@ impl Running {
     pub async fn stop(self) {
         self.engine.shutdown().await;
     }
+}
+
+#[cfg(unix)]
+fn elsewhere(dir: &std::path::Path) -> bw_core::paths::Endpoint {
+    bw_core::paths::Endpoint::Socket(dir.join("run").join("rpc.sock"))
+}
+
+#[cfg(windows)]
+fn elsewhere(dir: &std::path::Path) -> bw_core::paths::Endpoint {
+    let name = dir.file_name().expect("a temp folder name").to_string_lossy();
+    bw_core::paths::Endpoint::Pipe(format!(r"\\.\pipe\bitwire-test-{name}"))
 }
 
 /// A run whose engine cannot be reached.

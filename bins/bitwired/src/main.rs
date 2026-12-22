@@ -2,9 +2,10 @@
 //!
 //! `bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...`
 //! starts the engine, prints where it listens, and runs until interrupted
-//! or terminated. `config.toml` is read from `--config-dir`, else from the
-//! data folder when `--data-dir` is given, else from the platform's config
-//! folder. Each `--set` sets one setting over `config.toml`, the
+//! or terminated. Its folders are `--data-dir`, else as ARCHITECTURE §8.2
+//! has them (portable mode, `BITWIRE_DATA_DIR`, the platform's). `config.toml`
+//! is read from `--config-dir`, else from the data folder when it holds
+//! both, else from the platform's config folder. Each `--set` sets one setting over `config.toml`, the
 //! stored settings, and `BITWIRE_*` variables. A refused start exits with
 //! `bw_core::exit` codes: 3 when another engine runs, 78 when a settings
 //! layer is invalid, 1 otherwise; 2 is a usage error.
@@ -14,6 +15,7 @@ use std::process::ExitCode;
 
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig};
+use bw_rpc_client::location;
 
 const USAGE: &str = "usage: bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
 
@@ -61,11 +63,9 @@ fn add_setting(settings: &mut Vec<(String, String)>, flag: &str) -> Result<(), S
 
 fn config_from_args() -> Result<EngineConfig, String> {
     let args = parse_args()?;
-    let mut config = match args.data_dir {
-        Some(dir) => EngineConfig::for_data_dir(dir),
-        None => EngineConfig::default_location()
-            .ok_or("no per-user data folder on this system; pass --data-dir")?,
-    };
+    let location = location::this_user(args.data_dir.as_deref())
+        .ok_or("no per-user data folder on this system; pass --data-dir")?;
+    let mut config = EngineConfig::at(location);
     if let Some(dir) = args.download_dir {
         config.download_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
     }

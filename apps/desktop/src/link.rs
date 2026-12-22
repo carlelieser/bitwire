@@ -10,8 +10,8 @@ use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
 use bw_core::exit;
-use bw_core::paths::{self, Endpoint};
-use bw_rpc_client::{Client, ClientError, read_token};
+use bw_core::paths::Endpoint;
+use bw_rpc_client::{Client, ClientError, location, read_token};
 use failure::Spawned;
 use serde::Serialize;
 
@@ -73,10 +73,9 @@ pub async fn open_owned(
     folders: &Folders,
     engine: &Path,
 ) -> Result<(Client, EngineInfo, Option<Child>), Failure> {
-    let endpoint = endpoint(&folders.data);
-    let (client, process) = match Client::connect(&endpoint).await {
+    let (client, process) = match Client::connect(&endpoint(&folders.data)).await {
         Ok(client) => (client, None),
-        Err(_) => start(folders, &endpoint, engine).await?,
+        Err(_) => start(folders, engine).await?,
     };
     let (client, info) = hello(&folders.data, client).await?;
     Ok((client, info, process))
@@ -127,8 +126,7 @@ pub async fn forward(mut events: Client, deliver: impl Fn(Request)) {
 }
 
 fn endpoint(data_dir: &Path) -> Endpoint {
-    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
-    paths::endpoint(data_dir, runtime_dir.as_deref())
+    location::endpoint(data_dir)
 }
 
 async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInfo), String> {
@@ -167,15 +165,12 @@ fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
         .map_err(|error| format!("Bitwire can't start the engine at {}: {error}.", engine.display()))
 }
 
-async fn start(
-    folders: &Folders,
-    endpoint: &Endpoint,
-    engine: &Path,
-) -> Result<(Client, Option<Child>), Failure> {
+/// Waits for the engine to listen where it records it does.
+async fn start(folders: &Folders, engine: &Path) -> Result<(Client, Option<Child>), Failure> {
     let mut process = spawn(folders, engine)?;
     let deadline = Instant::now() + START_TIMEOUT;
     while Instant::now() < deadline {
-        if let Ok(client) = Client::connect(endpoint).await {
+        if let Ok(client) = Client::connect(&endpoint(&folders.data)).await {
             return Ok((client, still_running(process.child)));
         }
         match process.child.try_wait() {

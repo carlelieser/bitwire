@@ -13,6 +13,7 @@ use bw_core::api::{
 use bw_core::paths::{self, Endpoint};
 
 mod events;
+pub mod location;
 mod methods;
 
 pub use events::Event;

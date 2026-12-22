@@ -2,13 +2,13 @@
 //! not to (ARCHITECTURE §2).
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use bw_core::api::ClientInfo;
-use bw_engine::EngineConfig;
-use bw_rpc_client::{Client, ClientError, read_token};
+use bw_core::location::Location;
+use bw_rpc_client::{Client, ClientError, location, read_token};
 
 use crate::cli::GlobalArgs;
 use crate::exit;
@@ -38,19 +38,22 @@ impl LocalEngine {
         }
     }
 
-    fn location(&self) -> Result<EngineConfig, Failure> {
-        let Some(dir) = &self.data_dir else {
-            return EngineConfig::default_location().ok_or_else(|| {
-                Failure::new(exit::USAGE, "no per-user data folder on this system").hint("pass --data-dir.")
-            });
+    /// Where the engine lives: `--data-dir`, else as `bitwired` finds it
+    /// (ARCHITECTURE §8.2).
+    fn location(&self) -> Result<Location, Failure> {
+        let explicit = match &self.data_dir {
+            Some(dir) => Some(std::path::absolute(dir).map_err(|error| {
+                Failure::new(exit::USAGE, format!("--data-dir {}: {error}", dir.display()))
+            })?),
+            None => None,
         };
-        let absolute = std::path::absolute(dir)
-            .map_err(|error| Failure::new(exit::USAGE, format!("--data-dir {}: {error}", dir.display())))?;
-        Ok(EngineConfig::for_data_dir(absolute))
+        location::this_user(explicit.as_deref()).ok_or_else(|| {
+            Failure::new(exit::USAGE, "no per-user data folder on this system").hint("pass --data-dir.")
+        })
     }
 
-    async fn start_and_open(&self, config: &EngineConfig) -> Result<Client, Failure> {
-        launch(self.data_dir.as_deref()).map_err(|_| Failure::engine_unavailable())?;
+    async fn start_and_open(&self, config: &Location) -> Result<Client, Failure> {
+        launch(config).map_err(|_| Failure::engine_unavailable())?;
         for _ in 0..START_ATTEMPTS {
             tokio::time::sleep(START_POLL).await;
             match open(config).await {
@@ -73,9 +76,9 @@ impl Connect for LocalEngine {
     }
 }
 
-async fn open(config: &EngineConfig) -> Result<Client, ClientError> {
-    let token = read_token(&config.data_dir)?;
-    let mut client = Client::connect(&config.endpoint).await?;
+async fn open(config: &Location) -> Result<Client, ClientError> {
+    let token = read_token(&config.data)?;
+    let mut client = Client::connect(&location::endpoint(&config.data)).await?;
     let info = ClientInfo {
         name: "bitwire".into(),
         version: env!("CARGO_PKG_VERSION").into(),
@@ -92,16 +95,17 @@ fn is_absent(error: &ClientError) -> bool {
     ))
 }
 
-/// Starts `bitwired` beside this program, else the one on the path, and
-/// leaves it running.
-fn launch(data_dir: Option<&Path>) -> io::Result<()> {
+/// Starts `bitwired` beside this program, else the one on the path, on
+/// `location`'s folders, and leaves it running.
+fn launch(location: &Location) -> io::Result<()> {
     let name = format!("bitwired{}", std::env::consts::EXE_SUFFIX);
     let beside = std::env::current_exe()?.with_file_name(&name);
     let mut engine = Command::new(if beside.is_file() { beside } else { name.into() });
-    if let Some(dir) = data_dir {
-        engine.arg("--data-dir").arg(dir);
-    }
     engine
+        .arg("--data-dir")
+        .arg(&location.data)
+        .arg("--config-dir")
+        .arg(&location.config)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
