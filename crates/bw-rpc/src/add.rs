@@ -29,12 +29,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     let shared = Shared::new(&params.options).map_err(|error| error.within(OPTIONS))?;
     let directory = directory(&params.options)?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
-    let inputs = params
-        .inputs
-        .iter()
-        .enumerate()
-        .map(|(index, input)| link(index, input))
-        .collect::<Result<Vec<_>, _>>()?;
+    let inputs = links(&params.inputs)?;
     let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
     request_rules::check_one_origin(&shared.context, &inputs, takes)
         .map_err(|refusal| refused(refusal.within(OPTIONS)))?;
@@ -61,6 +56,12 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
             .map(|&index| wire_index(index))
             .collect(),
     })
+}
+
+/// Each entry's input, in order, or the first refusal.
+fn links(inputs: &[AddInput]) -> Result<Vec<Locator>, RpcError> {
+    let links = inputs.iter().enumerate();
+    links.map(|(index, input)| link(index, input)).collect()
 }
 
 /// The entry's input, refused at its own path when the login it holds could
