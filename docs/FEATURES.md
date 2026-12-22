@@ -2001,7 +2001,8 @@ and referrer.
   dialog looked and `job.add` skips it (`requestOptionsNotApplied`, by index
   in the call), the toast "Options not applied to {names}: already in
   downloads." follows the add ("{a}, {b} and {n} more" beyond two names).
-  Only the main window shows it; the standalone add window has no toast.
+  The standalone add window has no toast: it closes, and the same sentence
+  is the body of its "Added" notification, or its title when no job was added.
 
 All checked rows go in one `job.add`, each row's Advanced values as its
 entry's own options (ARCHITECTURE §9.2), so the rows are added together or
@@ -2073,7 +2074,7 @@ by the name `/Volumes` lists.
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
 | Added, a skipped duplicate's options not applied (`requestOptionsNotApplied`) | Toast | Bottom-center of the main window | "Options not applied to {names}: already in downloads." | — | Dialog closes |
 | Duplicate set to Skip with options typed | Row status, info | Third line under the name | "Its options won't be applied while it is skipped." | — | — |
-| Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads" | **Show** (opens the window with the jobs selected) | — |
+| Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads", with "Options not applied to {names}: already in downloads." as its body when a skipped duplicate's options were not applied (its title when no job was added, with no button) | **Show** (opens the window with the jobs selected) | — |
 | Quick add | Toast | Bottom-center | "Added {name}" | **Undo** (removes the job) | — |
 
 Free space is checked when the dialog opens, when the folder changes, and

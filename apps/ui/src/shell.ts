@@ -22,8 +22,8 @@ export interface Shell {
   onClipboardFailed(listener: (cause: string) => void): () => void;
   /** The system refused to show a notification, with why; told once. */
   onNotificationRefused(listener: (cause: string) => void): () => void;
-  /** Tells of jobs the add window added while the main window is hidden. */
-  notifyAdded(jobs: AddedJob[]): void;
+  /** Tells of jobs the add window added while the main window is hidden, and of `notice`, the window's sentence about the add. */
+  notifyAdded(jobs: AddedJob[], notice?: string): void;
   notificationPermission(): Promise<NotificationPermission>;
   /** Opens the system's notification settings; rejects with the reason when it can't. */
   openNotificationSettings(): Promise<void>;
@@ -83,7 +83,7 @@ export const tauriShell: Shell = {
   onClipboardOffer: (listener) => subscribe("clipboard-offer", listener),
   onClipboardFailed: (listener) => subscribe("clipboard-failed", listener),
   onNotificationRefused: (listener) => subscribe("notification-refused", listener),
-  notifyAdded: (jobs) => void invoke("notify_added", { jobs }),
+  notifyAdded: (jobs, notice) => void invoke("notify_added", { jobs, notice }),
   onShowJobs: (listener) => followShownJobs({ listen: (heard) => subscribe("show-jobs", heard), take: () => invoke<string[]>("take_shown_jobs") }, listener),
   notificationPermission: () => invoke("notification_permission"),
   openNotificationSettings: () => invoke("open_notification_settings"),

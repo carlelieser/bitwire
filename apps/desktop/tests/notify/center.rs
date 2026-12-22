@@ -166,7 +166,7 @@ fn only_jobs_notifications_within_24_hours_stay_for_a_later_run() {
     let finished = shown(Kind::Finished, finished(&engine_job("a.iso", "complete")));
     let failed = shown(Kind::Failed, failed(&engine_job("b.iso", "failed")));
     let offer = shown(Kind::Clipboard, copied_links(&[link()]));
-    let added = shown(Kind::Added, added(&[]));
+    let added = shown(Kind::Added, added(&[], None));
 
     assert!(delivered(&finished, Duration::ZERO).is_kept());
     assert!(delivered(&failed, Duration::ZERO).is_kept());
@@ -201,7 +201,7 @@ fn every_notification_is_shown_in_a_category_registered_at_start() {
     let contents = [
         finished(&engine_job("a.iso", "complete")),
         failed(&engine_job("a.iso", "failed")),
-        added(&[]),
+        added(&[], None),
         copied_links(&[link()]),
     ];
 
