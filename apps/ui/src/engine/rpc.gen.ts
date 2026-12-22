@@ -1658,7 +1658,7 @@ export interface SettingsPatchParams {
  */
 export interface SettingsResetParams {
   /**
-   * The keys to reset, such as `connections.per_job`; every one when absent.
+   * The keys to reset, such as `connections.per_job`; every one but the categories when absent.
    */
   keys?: string[];
 }
@@ -1899,7 +1899,7 @@ export class EngineApi {
   }
 
   /**
-   * Puts the given settings, or every one, back to the defaults.
+   * Puts the given settings back to the defaults; with no keys, every setting but the categories.
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;

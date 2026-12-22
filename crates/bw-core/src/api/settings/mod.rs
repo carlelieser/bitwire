@@ -191,7 +191,7 @@ pub struct SettingsView {
 /// `settings.reset`: back to the defaults.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SettingsResetParams {
-    /// The keys to reset, such as `connections.per_job`; every one when absent.
+    /// The keys to reset, such as `connections.per_job`; every one but the categories when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<Vec<String>>,
 }
