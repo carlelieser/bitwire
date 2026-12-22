@@ -108,16 +108,21 @@ export class ListWindow {
     return this.held;
   }
 
-  /** Reads `next` from the top; a query that differs only in its live sort orders what is read instead. */
+  /**
+   * Reads `next` from the top; a query that differs only in its live sort
+   * orders what is read instead. Leaving a live sort for the order read in
+   * reads that order again, as the rows held are no longer in it.
+   */
   setQuery(next: ListQuery): void {
-    const before = this.query.params;
-    const isSame = this.query !== NOTHING && isSameReading(this.query, next);
+    const before = this.query;
+    const isSame = before !== NOTHING && isSameReading(before, next);
     this.query = next;
-    if (isSame) {
+    const isLeavingLive = before.live !== null && next.live === null;
+    if (isSame && !isLeavingLive) {
       this.applyLive();
       return;
     }
-    const isSameSearch = before !== null && next.params !== null && before.query === next.params.query;
+    const isSameSearch = before.params !== null && next.params !== null && before.params.query === next.params.query;
     this.restart(null, isSameSearch);
   }
 

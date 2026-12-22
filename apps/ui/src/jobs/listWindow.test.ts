@@ -95,6 +95,31 @@ describe("the list window", () => {
     expect(list.calls).toHaveLength(reads);
   });
 
+  it("reads the stored order again from the top when a live sort gives way to it, keeping the rows shown until the answer", async () => {
+    const list = new GatedList(jobs(3, (index) => ({ name: `n${index}.iso`, state: "active", completedBytes: [50, 10, 90][index], totalBytes: 100 })));
+    const { window, drain } = opened(list);
+    const input = (sort: Sort | null) => ({ view: ALL, filters: {}, query: "", sort });
+    const byName = listQuery(null, input({ key: "name", direction: "ascending" }));
+    window.setQuery(byName);
+    await drain();
+    const byProgress = listQuery(byName, input({ key: "progress", direction: "descending" }));
+    window.setQuery(byProgress);
+    expect(window.ids()).toEqual(["j3", "j1", "j2"]);
+    list.isShut = true;
+
+    window.setQuery(listQuery(byProgress, input({ key: "name", direction: "ascending" })));
+    expect(window.ids()).toEqual(["j3", "j1", "j2"]);
+    list.answer();
+    await drain();
+    expect(window.ids()).toEqual(["j1", "j2", "j3"]);
+
+    window.setQuery(listQuery(null, input({ key: "progress", direction: "ascending" })));
+    window.setQuery(listQuery(null, input(null)));
+    list.answer();
+    await drain();
+    expect(window.ids()).toEqual(["j3", "j2", "j1"]);
+  });
+
   it("stops and says so when the engine refuses the list, and tries a failure again after a delay that grows", async () => {
     const list = new GatedList(jobs(3));
     const { window, scheduler, drain } = opened(list);
