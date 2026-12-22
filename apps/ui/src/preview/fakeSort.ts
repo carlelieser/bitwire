@@ -148,12 +148,27 @@ function sortedAt(parts: readonly string[], sort: ListSort): [Key, string] {
   return [key, id];
 }
 
+/** The first index whose job is past the cursor: `sorted` is in the cursor's order, so those past it are all at its end. */
+function firstAfter(sorted: readonly JobView[], isPast: (entry: JobView) => boolean): number {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (isPast(sorted[middle] as JobView)) {
+      high = middle;
+    } else {
+      low = middle + 1;
+    }
+  }
+  return low;
+}
+
 /** The jobs after `cursor` in `sorted`, which is in `sort`'s order; a cursor of another order, or a malformed one, is refused. */
 export function afterCursor(sorted: readonly JobView[], cursor: string, sort: ListSort | undefined): JobView[] {
   const parts = cursor.split(".");
   if (sort !== undefined) {
     const at = sortedAt(parts, sort);
-    return sorted.filter((entry) => compareAt(sort, [keyOf(entry, sort.by), entry.id], at) > 0);
+    return sorted.slice(firstAfter(sorted, (entry) => compareAt(sort, [keyOf(entry, sort.by), entry.id], at) > 0));
   }
   if (parts.length >= 4) {
     throw anotherOrder();
@@ -161,5 +176,5 @@ export function afterCursor(sorted: readonly JobView[], cursor: string, sort: Li
   if (!isJobId(cursor)) {
     throw notSent();
   }
-  return sorted.filter((entry) => compareIds(entry.id, cursor) > 0);
+  return sorted.slice(firstAfter(sorted, (entry) => compareIds(entry.id, cursor) > 0));
 }
