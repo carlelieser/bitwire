@@ -6,7 +6,9 @@ import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
 import { Button, FieldMessage, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
 import type { EngineApi, FsFreeSpaceParams, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
-import { EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
+import { createDefaultConnections } from "../request/defaults";
+import { type AdvancedState, createAdvancedState } from "./advanced";
+import { EntryAdvanced, EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
 import { EntryList } from "./EntryList";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm } from "./form";
@@ -39,6 +41,8 @@ export function AddDialog(props: AddDialogProps) {
   const form = createAddForm(props.api, props.initial, props.findJob);
   const queues = createQueues(props.api, localStorage, props.queue);
   const checked = () => toAdd(form.entries()).map((entry) => entry.input).join("\n");
+  const advanced = createAdvancedState(localStorage);
+  const fallback = createDefaultConnections(props.api);
   const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected()), checked);
   createEffect(on(() => props.arrival?.(), (arrived) => arrived !== undefined && form.append(arrived.text), { defer: true }));
   const add = async (isPaused: boolean) => {
@@ -51,7 +55,7 @@ export function AddDialog(props: AddDialogProps) {
     }
   };
   const footer = <Footer canSubmit={form.canSubmit()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;
-  const body = <AddBody {...props} form={form} queues={queues} space={space} onAdd={(isPaused) => void add(isPaused)} />;
+  const body = <AddBody {...props} form={form} queues={queues} space={space} advanced={advanced} fallback={fallback} onAdd={(isPaused) => void add(isPaused)} />;
   return (
     <Show
       when={props.isStandalone === true}
@@ -72,6 +76,8 @@ interface AddBodyProps extends AddDialogProps {
   form: AddForm;
   queues: Queues;
   space: ReturnType<typeof createFreeSpace>;
+  advanced: AdvancedState;
+  fallback: () => number | undefined;
   onAdd: (isPaused: boolean) => void;
 }
 
@@ -103,7 +109,7 @@ function AddBody(props: AddBodyProps) {
       <Show when={form.entries().length > 0}>
         <EntryList form={form} sizeBase={props.sizeBase} />
       </Show>
-      <Show when={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} />}</Show>
+      <Show when={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} state={props.advanced} fallback={props.fallback()} />}</Show>
       <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} />}</Show>
       <FolderField form={form} queue={queues.selected()} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
       <Show when={queues.failure()}>
@@ -111,14 +117,22 @@ function AddBody(props: AddBodyProps) {
       </Show>
       <Show when={queues.selected()}>{(queue) => <QueueField queues={queues} queue={queue()} />}</Show>
       <Show when={alone()}>{(entry) => <EntryChecksum form={form} entry={entry()} />}</Show>
-      <Show when={shortage(form.entries(), props.space())}>
-        {(found) => (
-          <InlineAlert severity="warning" action={{ label: "Change folder", onClick: () => void form.chooseFolder(props.chooseFolder) }}>
-            {shortageText(found(), props.sizeBase)}
-          </InlineAlert>
-        )}
-      </Show>
+      <Show when={alone()}>{(entry) => <EntryAdvanced form={form} entry={entry()} state={props.advanced} fallback={props.fallback()} />}</Show>
+      <ShortageAlert {...props} />
     </div>
+  );
+}
+
+/** The warning for a volume with less room than the checked rows need. */
+function ShortageAlert(props: AddBodyProps) {
+  return (
+    <Show when={shortage(props.form.entries(), props.space())}>
+      {(found) => (
+        <InlineAlert severity="warning" action={{ label: "Change folder", onClick: () => void props.form.chooseFolder(props.chooseFolder) }}>
+          {shortageText(found(), props.sizeBase)}
+        </InlineAlert>
+      )}
+    </Show>
   );
 }
 
