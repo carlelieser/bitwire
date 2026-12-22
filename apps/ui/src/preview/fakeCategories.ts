@@ -115,15 +115,20 @@ function checkedFolders(list: ListKey, entries: readonly CategorySetting[]): voi
   });
 }
 
-/** The categories a patch leaves, normalized as the engine keeps them, or the engine's refusal; the lists a patch leaves out stay as they are. */
-export function patchedCategories(params: SettingsPatchParams, view: SettingsView): Pick<SettingsView, ListKey> {
-  const builtin = params["categories.builtin"] === undefined ? view["categories.builtin"] : checkedBuiltin(params["categories.builtin"]);
-  const user = params["categories.user"] === undefined ? view["categories.user"] : checkedUser(params["categories.user"]);
+/** Refuses a person's category whose name would give it a built-in one's folder, as every change to the settings does once the lists are read together. */
+export function checkDistinctNames(builtin: readonly CategorySetting[], user: readonly CategorySetting[]): void {
   const taken = new Set(builtin.map((entry) => folderKey(entry.name)));
   const repeated = user.findIndex((entry) => taken.has(folderKey(entry.name)));
   if (repeated >= 0) {
     refuse("categories.user", `[${repeated}].name`, "repeats a built-in category's name");
   }
+}
+
+/** The categories a patch leaves, normalized as the engine keeps them, or the engine's refusal; the lists a patch leaves out stay as they are. */
+export function patchedCategories(params: SettingsPatchParams, view: SettingsView): Pick<SettingsView, ListKey> {
+  const builtin = params["categories.builtin"] === undefined ? view["categories.builtin"] : checkedBuiltin(params["categories.builtin"]);
+  const user = params["categories.user"] === undefined ? view["categories.user"] : checkedUser(params["categories.user"]);
+  checkDistinctNames(builtin, user);
   if (params["categories.builtin"] !== undefined) {
     checkedFolders("categories.builtin", builtin);
   }

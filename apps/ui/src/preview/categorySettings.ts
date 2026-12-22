@@ -29,3 +29,9 @@ export function withLockedCategories(): SettingsView {
   } as const;
   return { ...settings, sources };
 }
+
+/** `withCategorySettings` with the person's list fixed by the managed policy, while the built-in Audio is still renamed Sounds and the person's own Audio has its name: restoring the built-in list would repeat it. */
+export function withLockedUserCategories(): SettingsView {
+  const settings = withCategorySettings();
+  return { ...settings, sources: { ...settings.sources, "categories.user": { layer: "policy", origin: "/etc/bitwire/policy.toml" } } };
+}

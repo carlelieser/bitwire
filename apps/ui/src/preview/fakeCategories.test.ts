@@ -55,6 +55,24 @@ describe("the fake engine's category lists", () => {
     expect(refused?.data).toMatchObject({ field: "categories.user", path: "categories.user[0].name" });
   });
 
+  it("refuses to reset the built-in list while a category of the person's has a default built-in name, and changes nothing", async () => {
+    const fake = new FakeEngine(SCENARIOS["category-settings"], NOW);
+
+    const refused = await fake.settingsReset({ keys: ["categories.builtin"] }).catch((error: unknown) => engineData(error));
+
+    expect(refused).toMatchObject({ kind: "invalid_input", field: "categories.user", path: "categories.user[1].name" });
+    expect((await fake.settingsGet())["categories.builtin"][2]?.name).toBe("Sounds");
+  });
+
+  it("resets both lists together, which leaves the person's list empty and so repeats no name", async () => {
+    const fake = new FakeEngine(SCENARIOS["category-settings"], NOW);
+
+    const view = await fake.settingsReset({ keys: ["categories.builtin", "categories.user"] });
+
+    expect(view["categories.builtin"][2]?.name).toBe("Audio");
+    expect(view["categories.user"]).toEqual([]);
+  });
+
   it("refuses a folder that is not a full path, is missing, or is read-only", async () => {
     const relative = await refusal({ "categories.user": [{ ...comics, folder: "Media" }] });
     const missing = await refusal({ "categories.user": [{ ...comics, folder: "/Media/missing" }] });

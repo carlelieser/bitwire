@@ -4,7 +4,7 @@ import type { FailureReason } from "../engine/transport";
 import type { LeftOver } from "../settings/leftOver";
 import { categoryJobs, withFonts } from "./categoryJobs";
 import { categoryFieldJobs, RETIRED } from "./categoryFieldJobs";
-import { withCategorySettings, withLockedCategories } from "./categorySettings";
+import { withCategorySettings, withLockedCategories, withLockedUserCategories } from "./categorySettings";
 import { integrityJobs } from "./integrityJobs";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
@@ -148,6 +148,12 @@ export const SCENARIOS = {
     description: "The Categories section with the built-in list fixed by a variable, the person's by the managed policy, and sorting by category by a flag.",
     jobs: categoryJobs,
     settings: withLockedCategories,
+  },
+  "category-settings-user-locked": {
+    ...EVERYTHING,
+    description: "The Categories section with the person's list fixed by the managed policy, and a built-in category renamed so that restoring the built-in list would repeat the name of the person's Audio.",
+    jobs: categoryJobs,
+    settings: withLockedUserCategories,
   },
   "policy-locked": {
     ...EVERYTHING,

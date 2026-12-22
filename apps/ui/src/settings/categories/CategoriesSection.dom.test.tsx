@@ -99,13 +99,15 @@ describe("Settings Categories: edit", () => {
 
 describe("Settings Categories: restore built-in categories", () => {
   it("puts the built-in ones back as Bitwire has them and keeps the person's", async () => {
-    const { user } = await openCategories();
+    const { user, engine } = await openCategories();
+    await engine.settingsPatch({ "categories.user": [{ id: "fonts", name: "Fonts", extensions: ["ttf"] }, { id: "podcasts", name: "Podcasts", extensions: [] }] });
+    await flush();
     await user.click(screen.getByRole("button", { name: "Restore built-in categories" }));
     await user.click(screen.getByRole("button", { name: "Restore" }));
     await flush();
 
     expect(listed("Built-in categories")[2]).toBe("Audio");
-    expect(listed("Your categories")).toEqual(["Fonts", "Audio", "Anime"]);
+    expect(listed("Your categories")).toEqual(["Fonts", "Podcasts"]);
   });
 });
 
