@@ -12,6 +12,7 @@ function Host() {
   const [isAdding, setAdding] = createSignal(false);
   const actions: Actions = {
     jobAction: () => undefined,
+    setSpeedLimit: () => Promise.resolve(),
     showJob: () => undefined,
     showView: () => undefined,
     openSettings: () => Promise.resolve(),
