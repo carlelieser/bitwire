@@ -11,17 +11,19 @@ const SAVED: RequestView = {
   referrerOrigin: "https://example.com",
 };
 
-const rowsOf = (view: RequestView, maxConnections?: number) => requestRows({ input: LINK, ...(maxConnections === undefined ? {} : { maxConnections }) }, view);
+const rowsOf = (view: RequestView, maxConnections?: number, downloadLimit?: number) =>
+  requestRows({ input: LINK, ...(maxConnections === undefined ? {} : { maxConnections }), ...(downloadLimit === undefined ? {} : { downloadLimit }) }, view);
 
 describe("requestRows", () => {
   it("lists what is saved, worded as the editor words it", () => {
-    expect(rowsOf(SAVED, 6).map((row) => [row.label, row.text, row.note])).toEqual([
+    expect(rowsOf(SAVED, 6, 5_000_000).map((row) => [row.label, row.text, row.note])).toEqual([
       ["Link", LINK, undefined],
       ["User agent", "Mozilla/5.0", undefined],
       ["Referrer", "https://example.com", "Only its site is shown."],
       ["Headers", "2 headers saved: Authorization, X-Api-Key. Values are not shown.", undefined],
       ["Cookies", "3 cookies saved: session, theme. Values are not shown.", undefined],
       ["Connections", "6", undefined],
+      ["Speed limit", "5 MB/s", undefined],
     ]);
   });
 
@@ -33,12 +35,13 @@ describe("requestRows", () => {
       ["Headers", "None"],
       ["Cookies", "None"],
       ["Connections", "Default"],
+      ["Speed limit", "None"],
     ]);
   });
 
   it("sets machine strings in the mono face and words in the sans", () => {
-    expect(rowsOf(SAVED).map((row) => row.isMonospace)).toEqual([true, true, true, false, false, false]);
-    expect(rowsOf({}).map((row) => row.isMonospace)).toEqual([true, false, false, false, false, false]);
+    expect(rowsOf(SAVED).map((row) => row.isMonospace)).toEqual([true, true, true, false, false, false, false]);
+    expect(rowsOf({}).map((row) => row.isMonospace)).toEqual([true, false, false, false, false, false, false]);
   });
 
   it("shows no method, which the API does not report", () => {
@@ -51,6 +54,21 @@ describe("requestRows", () => {
 
     expect(headers?.text).toBe("1 header saved: X-Token. Its value is not shown.");
     expect(cookies?.text).toBe("1 cookie saved: session. Its value is not shown.");
+  });
+});
+
+describe("the speed limit row", () => {
+  it("reads as the editor's field does: in MB/s from 1 MB/s when whole KB/s, else in KB/s", () => {
+    const text = (limit: number) => rowsOf({}, undefined, limit).find((row) => row.label === "Speed limit")?.text;
+
+    expect(text(1_500_000)).toBe("1.5 MB/s");
+    expect(text(500_000)).toBe("500 KB/s");
+    expect(text(1_234)).toBe("1.234 KB/s");
+    expect(text(100_000_000_000)).toBe("100000 MB/s");
+  });
+
+  it("is copied with the others", () => {
+    expect(requestText(rowsOf({}, undefined, 2_000_000))).toContain("Speed limit: 2 MB/s");
   });
 });
 
@@ -82,7 +100,7 @@ describe("a link with a user name and password", () => {
 describe("requestText", () => {
   it("is a line a row, label and text", () => {
     expect(requestText(rowsOf({ headerNames: ["X-Token"] }))).toBe(
-      [`Link: ${LINK}`, "User agent: Bitwire's own", "Referrer: None", "Headers: 1 header saved: X-Token. Its value is not shown.", "Cookies: None", "Connections: Default"].join("\n"),
+      [`Link: ${LINK}`, "User agent: Bitwire's own", "Referrer: None", "Headers: 1 header saved: X-Token. Its value is not shown.", "Cookies: None", "Connections: Default", "Speed limit: None"].join("\n"),
     );
   });
 });

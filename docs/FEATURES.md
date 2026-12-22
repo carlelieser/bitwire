@@ -1412,10 +1412,12 @@ hiding a level announces nothing. An entry whose kind this version does not
 know reads "An event this version doesn't know", counts in **Copy log**, and
 is not announced.
 
-**Request:** read-only method, link, user agent, referrer, connection limit, custom
-headers, and cookies, worded as the job editor words them: "Bitwire's own"
-without a user agent, "None" without a referrer, header, or cookie, "Default"
-without the job's own connection limit, the referrer as its site alone with
+**Request:** read-only method, link, user agent, referrer, connection limit,
+speed limit, custom headers, and cookies, worded as the job editor words them:
+"Bitwire's own" without a user agent, "None" without a referrer, header,
+cookie, or speed limit of its own, "Default" without the job's own connection
+limit, the speed limit as the editor's field shows it ("5 MB/s", "500 KB/s"),
+the referrer as its site alone with
 "Only its site is shown.", and headers and cookies as "{n} headers saved:
 {names}. Values are not shown." ("1 header saved: {name}. Its value is not
 shown."). The engine never reports a header or cookie value (ARCHITECTURE
@@ -1431,8 +1433,8 @@ headers. The API reports no method yet, so the tab has no method row until
 
 The tab reads the options with `job.get` (`include: ["request"]`) once for the
 selected job, and again whenever the engine reports the job added, updated
-(an edit of its saved headers, cookies, user agent, referrer, or connection
-limit is one, in any state, whether or not what the list shows changed), or in
+(an edit of its saved headers, cookies, user agent, referrer, connection
+limit, or speed limit is one, in any state, whether or not what the list shows changed), or in
 a new state, and when the engine connection returns; a running job's progress
 does not read it again. It reads nothing
 while it is not the selected tab, while the engine is away, or while the
