@@ -662,9 +662,14 @@ User-editable.
   selection the pass acts on now: `count`, how many finished downloads
   that value would remove now (for days while a wall clock reading is
   watched, by the lower bound below); and while one is watched, for days,
-  `pending { count, remainingSeconds }`, how many it would have removed in
-  all once the reading is believed and the engine's running time still to
-  watch it. Items never carry `pending`. Settings asks before a value that
+  `pending { count, remainingSeconds }`: `count`, how many it would remove
+  in all were the watched wall clock's current reading the time, and
+  `remainingSeconds`, the engine's running time still to watch it. The
+  count is an estimate of what goes when the watch ends: the engine then
+  believes the reading it first watched plus the running time watched
+  (below), which is the current reading plus `remainingSeconds` less the
+  time the engine was off since it first watched, so more or fewer may go
+  then. Items never carry `pending`. Settings asks before a value that
   removes downloads now or once the clock is confirmed (Confirmation
   dialogs). Only `Complete` jobs age: a failed job stays
   until the person retries or removes it, and a job that is not finished is

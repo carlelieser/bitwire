@@ -2594,10 +2594,10 @@
         ]
       },
       "PendingExpiry": {
-        "description": "What a `history.retention` value would remove once the wall clock\nreading the engine watches is believed.",
+        "description": "What a `history.retention` value would remove by the wall clock reading\nthe engine watches, which it believes once it has watched it long\nenough.",
         "properties": {
           "count": {
-            "description": "The finished downloads it would have removed in all by then, those\nof `count` among them.",
+            "description": "The finished downloads the value would remove in all were the wall\nclock's current reading the time, those of `count` among them. It\nis an estimate of what goes when the watch ends: the engine then\nbelieves the reading it first watched plus the running time watched,\nwhich is this reading plus the running time still to watch less\nthe time the engine was off since it first watched, so more or\nfewer may go.",
             "format": "uint64",
             "minimum": 0,
             "type": "integer"

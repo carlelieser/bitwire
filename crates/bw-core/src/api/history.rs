@@ -22,13 +22,19 @@ pub struct CountExpiredResult {
     pub pending: Option<PendingExpiry>,
 }
 
-/// What a `history.retention` value would remove once the wall clock
-/// reading the engine watches is believed.
+/// What a `history.retention` value would remove by the wall clock reading
+/// the engine watches, which it believes once it has watched it long
+/// enough.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingExpiry {
-    /// The finished downloads it would have removed in all by then, those
-    /// of `count` among them.
+    /// The finished downloads the value would remove in all were the wall
+    /// clock's current reading the time, those of `count` among them. It
+    /// is an estimate of what goes when the watch ends: the engine then
+    /// believes the reading it first watched plus the running time watched,
+    /// which is this reading plus the running time still to watch less
+    /// the time the engine was off since it first watched, so more or
+    /// fewer may go.
     pub count: u64,
     /// The engine's running time still to watch the reading for, in
     /// whole seconds rounded up; the time the engine is not running does
