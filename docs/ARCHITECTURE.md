@@ -188,7 +188,15 @@ and **Retry** runs it once the keychain is available; if the key is lost or
 the row does not open, it fails the same way with
 `credentials_unreadable` ([§9.3](#93-errors)). A `job.add` whose context
 the keychain cannot seal adds nothing and fails with `storage` and the same
-`data.error.detail`.
+`data.error.detail`. `job.update` opens the job's row under the revision
+stored with the job, applies its change, and seals the result under the
+next revision and a fresh nonce, storing that revision with the job in the
+same transaction (in the job's `options` JSON as `contextRevision` until
+the job has a column for it), so a row from before the change no longer
+opens. A change that leaves nothing deletes the row and still advances the
+revision. `job.update` makes a key only as `job.add` does, while
+`request_ctx` holds no row, and fails like `job.add` when the keychain
+cannot open or seal; it then changes nothing.
 
 ### 5.1 Job state machine
 
@@ -796,7 +804,8 @@ Conventions:
   those features.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
-  `{ input, name?, checksum? }` for the options only its own job takes. A
+  `{ input, name?, checksum?, options? }` for the options only its own job
+  takes. A
   checksum is `algorithm:hex`, or bare hex named by its length (32 digits
   MD5, 40 SHA-1, 64 SHA-256, 128 SHA-512); anything else is `invalid_input`
   and adds no jobs. `job.update` takes the same `checksum`, or `null` to
@@ -825,25 +834,46 @@ Conventions:
   headers are given, so a sealed row and every request stay small.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
   message never quotes a value. The options are stored sealed
-  ([§5](#5-domain-model)), and no result or event reports them. An input
+  ([§5](#5-domain-model)), and no result or event reports a value of them
+  (`job.get` names them, below). An input
   that `onDuplicate: "skip"` leaves out, or that repeats one of the same
-  call, takes no options: the existing job keeps its own, the result says
-  `requestOptionsNotApplied: true`, and nothing is sealed for it, so an add
+  call, takes no options: the existing job keeps its own, the result lists
+  the input in `requestOptionsNotApplied`, and nothing is sealed for it, so an add
   that adds nothing makes no key. `maxConnections` (1 to 32, the range of
   `connections.per_job`) replaces `connections.per_job` for the job; the
   per-host and total caps still bound it ([§7.2](#72-segmentation)).
-  `job.probe` takes the same request options under `options`, checked and
-  sent as `job.add` sends them (cookies and headers to the input's origin
-  only) and never stored.
+- An entry's `options` take `headers`, `cookies`, `userAgent`, `referrer`,
+  and `maxConnections`. Each one given replaces the shared option of the
+  same name for that entry's job alone, field by field: `headers` replaces
+  the whole list and `[]` sends none; `null` for any other leaves the job
+  none of it (`connections.per_job` for `maxConnections`); a field left out
+  keeps the shared one. The result is checked by the same rules and limits
+  as the shared options, and the whole call stays atomic: one refused entry
+  adds nothing, seals nothing, and makes no key. Cookies, headers, and the
+  referrer are bound to one origin (scheme, host, and port): shared ones
+  are refused with `invalid_input` and `data.field` when the inputs that
+  would take them, those whose entry does not replace that option, span
+  more than one origin, so no site receives another's secrets as its own;
+  an entry's own go only to its own input's origin. `requestOptionsNotApplied`
+  lists, by index in `inputs`, the inputs left out as duplicates whose
+  options, shared or their own, no job took.
+- `job.probe` takes the same request options under `options`, checked and
+  sent as `job.add` sends them, bound to the probed input's origin, and
+  never stored.
+- A refused request option or connection limit is `invalid_input` with
+  `data.field` and `data.path`, where the refused value is in the params:
+  `options.headers[1].value` for `job.add` and `job.probe`,
+  `inputs[2].options.cookies` for an entry, `headers[0].name` for
+  `job.update`. A header's `name` or `value` is named by the header's index.
 - `job.update` takes `headers` (replaces the list; `[]` removes them),
   `cookies`, `userAgent`, and `referrer` (each replaced, or removed with
   `null`), and `maxConnections` (`null` returns to `connections.per_job`),
-  checked as in `job.add` before anything changes. The changed context is
-  sealed again under a fresh nonce, replacing the row, or the row is
-  deleted when nothing is left. Like settings, these apply from the job's
-  next attempt: a running attempt keeps the options and connection limit
-  it started with and is not restarted; pausing and resuming starts a new
-  one.
+  checked as in `job.add` before anything changes. The secrets stay bound
+  to the job's own input's origin. The changed context is sealed under its
+  next revision ([§5](#5-domain-model)), or the row is deleted when nothing
+  is left. Like settings, these apply from the job's next attempt: a
+  running attempt keeps the options and connection limit it started with
+  and is not restarted; pausing and resuming starts a new one.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
@@ -854,12 +884,14 @@ Conventions:
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
 - `job.get` takes `include` (`segments`, `connections`, `request`).
-  `request` adds `request { userAgent?, referrer?, headerNames, cookies?
-  { count, names } }`: the stored options with no header or cookie value,
-  and the referrer without its query. It is built from a type that has no
-  field for a value, so redaction is by type ([§12.2](#122-observability)).
-  Opening the context needs the key, so a lost key or locked keychain
-  fails the call as an attempt would fail. `connections` also
+  `request` adds `request { userAgent?, referrerOrigin?, headerNames,
+  cookies? { count, names } }`: the stored options with no header or
+  cookie value, and of the referrer only its origin, which every other
+  site is sent anyway; its path and query stay sealed. It is built from a
+  type that has no field for a value, so redaction is by type
+  ([§12.2](#122-observability)). Opening the context needs the key, so a
+  lost key or locked keychain fails the call with `storage` and
+  `data.error.detail`, as an attempt would fail. `connections` also
   adds `targetConnections`, the count the job aims for now, and
   `hostConnectionLimit`, the `HostProfile` count for its host; each is
   absent when unknown.
@@ -890,7 +922,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the key is missing or malformed) |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
