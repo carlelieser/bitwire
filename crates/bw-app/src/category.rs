@@ -5,7 +5,7 @@
 
 use bw_core::category::{Categories, Category, CategoryRefusal};
 use bw_core::ids::JobId;
-use bw_core::ports::{DomainEvent, JobMatch, JobQuery, JobRecord, Probe, StatePort};
+use bw_core::ports::{DomainEvent, JobMatch, JobOrder, JobQuery, JobRecord, Probe, StatePort};
 
 use crate::engine::Shared;
 use crate::{AppError, Engine, Settings};
@@ -120,14 +120,15 @@ pub(crate) async fn regained(
                 category: Some(id.clone()),
                 ..JobMatch::default()
             },
+            order: JobOrder::default(),
             after: None,
             limit: PAGE,
         };
         loop {
             let page = state.find_jobs(&query).await?;
-            query.after = page.last().map(|job| job.id);
-            let is_last = page.len() < PAGE;
-            for mut job in page {
+            query.after = page.next;
+            let is_last = page.jobs.len() < PAGE;
+            for mut job in page.jobs {
                 keep_known(&mut job, next);
                 regained.push(job);
             }

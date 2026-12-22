@@ -652,6 +652,29 @@ User-editable.
   of unknown size is outside any size bound. Category is one category's
   jobs, by its id (F-3.3); an id that names no category is refused.
 - Retention: keep forever / N days / N items; "clear completed" action.
+- The 100 ms bound holds up to 100,000 jobs, the history size search
+  supports. A filter that keeps 2,000 jobs or fewer reads its own index
+  and sorts what it keeps. One that keeps more walks the order's index,
+  testing each job, in rounds of 4,000 jobs and then four times the last,
+  and sorts its matches once they are no more than the next round would
+  read. A round reads its first jobs twice, to find its boundary and
+  then its rows, and before each next round the page counts its matches
+  up to that round's length; a page that sorts reads its matches twice
+  more, to count and to sort, from its cursor where the order lets its
+  filters' index seek there, otherwise from the index's start. A page
+  that sorts after the first round so reads at most the probe's rows,
+  8,000, and twice its matches; each further round adds three times its
+  length and one (ARCHITECTURE §8.1). Where the filters' jobs come often
+  along the order, as for a common state, queue, or category in each
+  order, or two states newest first, a page costs under 2.5 ms over 1M
+  jobs; the newest 2,500 jobs by id cost about 1 ms. A search reads
+  every match from the index and sorts them after one round, so a page
+  of a word nearly every job has costs about 13 ms over 100k jobs and
+  155 ms over 1M, and its total about 5 ms and 40 ms. A date and size
+  bound beside a state whose jobs start half way along the order cost
+  about 25 ms over 100k and 210 ms over 1M; a total with any filter
+  reads every job the filter keeps: 6 to 15 ms over 100k, 70 to 140 ms
+  over 1M (store benchmark, release build, macOS).
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
@@ -1337,6 +1360,26 @@ the code and data.
   {the download | n downloads}: {reason}".
 - Sorting by Speed, ETA, or Progress orders rows once, when the header is
   clicked; live values do not move rows. Clicking the header again re-sorts.
+- The engine sorts by Added, Name, Size, State, and Checksum, the values
+  it stores. Progress, Speed, ETA, and Connections change live and only the
+  window holds them, so it orders those itself, and that order covers only
+  the rows it has loaded. Name ignores case and accents, folded as search
+  words are (F-3.4), then compares by code point. State goes by where the
+  state comes in a job's life: Queued, Starting, Resolving, Active,
+  Waiting, Paused, Verifying, Post-processing, Failed, Complete. Checksum
+  puts a mismatch first, then unverified, then verified, then jobs without
+  a checksum; a piece checksum of a job that stopped checking
+  `Content-Digest` is left out, as the column leaves it out, and a checksum
+  in an algorithm no verifier computes counts as unverified, as the store
+  cannot know the verifiers. An unknown size comes before every known one.
+  Rows that tie go by id, and descending is the exact reverse of
+  ascending, ties included.
+- A list read a page at a time goes on from the last row's sort key, not
+  its position: a job whose key changes between two pages (renamed, or a
+  new state or size) shows where its new key falls on a later page, or not
+  at all if that place was already read, and can show twice when its key
+  moves past the cursor; the window keys rows by id, so it shows a job
+  once.
 - A row whose job leaves the current view (finishes while viewing
   Downloading) is removed, unless selected; a selected row stays, dimmed,
   until deselected.
