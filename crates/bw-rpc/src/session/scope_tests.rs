@@ -57,7 +57,11 @@ async fn a_preview_of_names_needs_admin_as_it_tells_which_files_exist() {
         assert_eq!(error.code, 1002, "under {scope:?}");
         assert_eq!(error.data, json!({ "kind": "forbidden" }), "under {scope:?}");
     }
-    let admitted = session(Scope::Admin).await.handle(&message).await.expect("a reply");
+    let admitted = session(Scope::Admin)
+        .await
+        .handle(&message)
+        .await
+        .expect("a reply");
     let refusal = admitted.error.map(|error| error.code);
     assert_ne!(refusal, Some(1002), "admin was refused the method");
 }
