@@ -663,7 +663,12 @@ User-editable.
   over 100k jobs and 140 ms over 1M, and its total about 4 ms and 40 ms.
   A date or size bound beside a state, and a total with any filter, read
   every job the state or index range holds: 6 to 13 ms over 100k, 70 to
-  130 ms over 1M (store benchmark, release build, macOS).
+  130 ms over 1M. A first page of ids alone (`fields: "ids"`) with its
+  total, by id, name, or state, costs 1.5 to 2.6 ms over 100k jobs and 10
+  to 11 ms over 1M, and a later page under 0.15 ms; with a word nearly
+  every job has, 22 to 25 ms and 184 ms, and an `ids` filter of 101 jobs
+  beside that word 49 ms and 405 ms, since the search still reads every
+  match (store benchmark, release build, macOS).
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
