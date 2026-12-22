@@ -30,6 +30,18 @@ impl MemoryCredentials {
         self.lock().get(reference).cloned()
     }
 
+    /// The names of every stored secret, in order.
+    pub fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.lock().keys().cloned().collect();
+        names.sort();
+        names
+    }
+
+    /// Stores `secret` under `reference` as a keychain the user changed would.
+    pub fn put(&self, reference: &str, secret: &str) {
+        self.lock().insert(reference.to_owned(), Secret::new(secret));
+    }
+
     fn check(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
         if self.is_unavailable.load(Ordering::SeqCst) {
             return Err(CredentialError::new(reference, "the keychain is locked"));

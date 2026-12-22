@@ -49,6 +49,24 @@ impl Setup {
         }
     }
 
+    /// The data folder copied to another place while no engine runs, as a
+    /// user moving it would; downloads still go to the first one's folder.
+    fn moved(&self) -> Self {
+        let data = tempfile::tempdir().expect("temp dir");
+        for entry in std::fs::read_dir(self.data.path()).expect("data folder") {
+            let path = entry.expect("entry").path();
+            let name = path.file_name().expect("a file name");
+            std::fs::copy(&path, data.path().join(name)).expect("copied");
+        }
+        let store = SqliteStore::open(&data.path().join("bitwire.db")).expect("open");
+        Self {
+            store,
+            credentials: self.credentials.clone(),
+            data,
+            folder: tempfile::tempdir().expect("temp dir"),
+        }
+    }
+
     async fn engine(&self) -> Engine {
         let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
         let ports = Ports {
@@ -161,10 +179,9 @@ async fn secrets_reach_only_their_origin_and_are_never_stored_in_plain_text() {
     );
 
     engine.stop().await;
-    let key = setup
-        .credentials
-        .secret("request-context-key")
-        .expect("a key was made");
+    let names = setup.credentials.names();
+    assert_eq!(names.len(), 1, "one key was made: {names:?}");
+    let key = setup.credentials.secret(&names[0]).expect("the key");
     let stored = stored_bytes(setup.data.path());
     for plain in ["c00k1e-s3cret", "t0ken-s3cret", AGENT, key.expose()] {
         assert!(!holds(&stored, plain), "the data folder holds {plain:?}");
@@ -173,9 +190,17 @@ async fn secrets_reach_only_their_origin_and_are_never_stored_in_plain_text() {
     assert!(sealed.is_some(), "the context stays with the job");
 }
 
-/// Adds a job while its queue is paused, restarts the engine, with the
-/// keychain emptied when `is_key_lost`, and lets the job run.
-async fn run_after_restart(is_key_lost: bool) -> (JobRecord, Vec<Recorded>) {
+/// What happens while the engine is stopped.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Between {
+    Nothing,
+    KeyLost,
+    FolderMoved,
+}
+
+/// Adds a job while its queue is paused, restarts the engine after
+/// `between`, and lets the job run.
+async fn run_after_restart(between: Between) -> (JobRecord, Vec<Recorded>) {
     let server = FaultServer::start().await;
     server.serve(PATH, Resource::new(BODY));
     let setup = Setup::new();
@@ -184,11 +209,12 @@ async fn run_after_restart(is_key_lost: bool) -> (JobRecord, Vec<Recorded>) {
     first.pause_queue(queue).await.expect("pause");
     let id = add(&first, Locator::Url(server.url(PATH))).await;
     first.stop().await;
-    if is_key_lost {
+    if between == Between::KeyLost {
         setup.credentials.clear();
     }
+    let moved = (between == Between::FolderMoved).then(|| setup.moved());
 
-    let second = setup.engine().await;
+    let second = moved.as_ref().unwrap_or(&setup).engine().await;
     second.resume_queue(queue).await.expect("resume");
     ended(&second, id).await;
     let job = second.job(id).await.expect("job");
@@ -198,7 +224,7 @@ async fn run_after_restart(is_key_lost: bool) -> (JobRecord, Vec<Recorded>) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_kept_key_opens_the_context_after_a_restart() {
-    let (job, requests) = run_after_restart(false).await;
+    let (job, requests) = run_after_restart(Between::Nothing).await;
 
     assert_eq!(job.state, State::Complete);
     assert!(!requests.is_empty());
@@ -211,7 +237,7 @@ async fn the_kept_key_opens_the_context_after_a_restart() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lost_key_fails_the_job_as_unreadable_before_any_request() {
-    let (job, requests) = run_after_restart(true).await;
+    let (job, requests) = run_after_restart(Between::KeyLost).await;
 
     let State::Failed(failure) = job.state else {
         panic!("the job did not fail: {job:?}");
@@ -219,4 +245,13 @@ async fn a_lost_key_fails_the_job_as_unreadable_before_any_request() {
     assert_eq!(failure.kind, JobErrorKind::Storage);
     assert_eq!(job.error_detail, Some(FailureDetail::CredentialsUnreadable));
     assert_eq!(requests, Vec::new(), "nothing was sent without the context");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_data_folder_in_another_place_keeps_its_key() {
+    let (job, requests) = run_after_restart(Between::FolderMoved).await;
+
+    assert_eq!(job.state, State::Complete);
+    assert!(!requests.is_empty());
+    assert!(requests.iter().all(carries_secrets));
 }

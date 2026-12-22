@@ -153,11 +153,24 @@ Job *───1 Profile
 **Request context.** Cookies, headers, referrer, user agent, and credential
 references are stored in `request_ctx`, encrypted per row with
 XChaCha20-Poly1305 (random nonce, job id as associated data). A job whose
-context is empty has no row. The 256-bit key is generated the first time the
-engine seals or opens a context, so an engine that never stores one never
-reaches the keychain, and held in the OS keychain through `CredentialPort`
-(or the file vault, [§12.3](#123-security)) as hex under the service
-`Bitwire` and the name `request-context-key`, one key per OS user. Rows are
+context is empty has no row. The 256-bit key is held in the OS keychain
+through `CredentialPort` (or the file vault, [§12.3](#123-security)) as hex
+under the service `Bitwire` and the name `request-context-key-{key id}`,
+one key per data folder. The key id is 128 random bits in hex, stored in the
+database as the setting `contexts.key_id` when the first context is sealed.
+Because the id lives inside the data folder rather than coming from its
+path, a moved data folder keeps its key, while a second install, portable
+mode, `bitwired --data-dir`, and debug and release builds each have their
+own; `engine.lock` keeps a second engine off a data folder, so no two
+engines make one key at once. The key is made only when a context is sealed
+while `request_ctx` holds no row; opening a context never makes one, and
+sealing with rows stored and the key missing is refused, so a keychain that
+wrongly reports no key never replaces the one the rows were sealed under.
+An engine that never stores a context never reaches the keychain. Deleting
+a data folder leaves its key in the keychain, unused: no other folder has
+its id, and Bitwire cannot tell the folder is gone, so removing the entry
+is left to the uninstaller or the user. A copied data folder shares its
+original's key, which both copies open. Rows are
 deleted when the job is removed or forgotten; while `job.restore` can bring
 a removed job back, the engine holds its sealed row in memory with it. If
 the keychain cannot be reached when an attempt starts, the job fails with
@@ -1028,7 +1041,9 @@ request meant for the other.
 without a keychain), secrets live in `<data_dir>/vault`, encrypted with
 XChaCha20-Poly1305 under a key read from the file named by
 `credentials.vault_key_file`. The engine never falls back to the vault
-silently.
+silently. Portable mode (F-7.2, not built) must not use the OS keychain:
+a key left there would outlive the portable folder on every host it ran
+on, so its secrets, the request-context key included, go in the vault.
 
 ### 12.4 Configuration
 
