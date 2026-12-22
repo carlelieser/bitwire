@@ -25,10 +25,26 @@ export interface JobFilters {
 
 export const NO_FILTERS: JobFilters = { states: [], queue: "", addedFrom: "", addedTo: "", minSize: "", maxSize: "", unit: "MB" };
 
+/** The two inputs of a range. */
+export type RangeEnd = "first" | "last";
+
+/** What is wrong with a range's text and in which of its inputs. */
+export interface FilterProblem {
+  text: string;
+  ends: readonly RangeEnd[];
+}
+
 /** What is wrong with a filter's text; a filter with a problem is not applied. */
 export interface FilterProblems {
-  date?: string;
-  size?: string;
+  date?: FilterProblem;
+  size?: FilterProblem;
+}
+
+const BOTH_ENDS: readonly RangeEnd[] = ["first", "last"];
+
+/** The ends of a range whose value is not a number. */
+function badEnds(first: number | undefined, last: number | undefined): RangeEnd[] {
+  return [...(Number.isNaN(first) ? ["first" as const] : []), ...(Number.isNaN(last) ? ["last" as const] : [])];
 }
 
 export interface ResolvedFilters {
@@ -60,14 +76,15 @@ function dayStart(text: string, daysAfter: number): number {
   return isReal ? start.getTime() / 1000 : Number.NaN;
 }
 
-function dateParams(filters: JobFilters): { params: FilterParams; problem?: string } {
+function dateParams(filters: JobFilters): { params: FilterParams; problem?: FilterProblem } {
   const since = filters.addedFrom === "" ? undefined : dayStart(filters.addedFrom, 0);
   const before = filters.addedTo === "" ? undefined : dayStart(filters.addedTo, 1);
-  if (Number.isNaN(since) || Number.isNaN(before)) {
-    return { params: {}, problem: DATE_PROBLEM };
+  const ends = badEnds(since, before);
+  if (ends.length > 0) {
+    return { params: {}, problem: { text: DATE_PROBLEM, ends } };
   }
   if (since !== undefined && before !== undefined && since >= before) {
-    return { params: {}, problem: DATE_ORDER_PROBLEM };
+    return { params: {}, problem: { text: DATE_ORDER_PROBLEM, ends: BOTH_ENDS } };
   }
   return { params: { ...(since === undefined ? {} : { addedSince: since }), ...(before === undefined ? {} : { addedBefore: before }) } };
 }
@@ -81,14 +98,15 @@ function bytesOf(text: string, filters: JobFilters, base: SizeBase): number {
   return Number.isSafeInteger(bytes) ? bytes : Number.NaN;
 }
 
-function sizeParams(filters: JobFilters, base: SizeBase): { params: FilterParams; problem?: string } {
+function sizeParams(filters: JobFilters, base: SizeBase): { params: FilterParams; problem?: FilterProblem } {
   const min = filters.minSize === "" ? undefined : bytesOf(filters.minSize, filters, base);
   const max = filters.maxSize === "" ? undefined : bytesOf(filters.maxSize, filters, base);
-  if (Number.isNaN(min) || Number.isNaN(max)) {
-    return { params: {}, problem: NOT_A_SIZE };
+  const ends = badEnds(min, max);
+  if (ends.length > 0) {
+    return { params: {}, problem: { text: NOT_A_SIZE, ends } };
   }
   if (min !== undefined && max !== undefined && min > max) {
-    return { params: {}, problem: SIZE_ORDER_PROBLEM };
+    return { params: {}, problem: { text: SIZE_ORDER_PROBLEM, ends: BOTH_ENDS } };
   }
   return { params: { ...(min === undefined ? {} : { minSize: min }), ...(max === undefined ? {} : { maxSize: max }) } };
 }

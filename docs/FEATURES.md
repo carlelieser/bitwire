@@ -1078,10 +1078,12 @@ the code and data.
   outside any size bound (F-3.4). Category is not shown until there are
   categories.
 - Text that is wrong shows a message under its field and applies nothing of
-  that field until it is right, and the field is marked invalid: "Enter dates
-  as year, month, and day.", "The first date is after the last.", "Enter a
-  number, such as 5 or 1.5.", or "The smallest size is larger than the
-  largest.". The engine is never sent a value it would refuse.
+  that field until it is right: "Enter dates as year, month, and day.",
+  "The first date is after the last.", "Enter a number, such as 5 or 1.5.",
+  or "The smallest size is larger than the largest.". The message is a live
+  region, so it is announced as it appears, and the input that is wrong is
+  marked invalid and described by it; of a range that runs backwards both
+  inputs are wrong. The engine is never sent a value it would refuse.
 - **Clear** empties every field and is disabled while they are empty. The
   fields stay across views and across the engine's restarts, as the search
   text does, and are not kept when the app closes.

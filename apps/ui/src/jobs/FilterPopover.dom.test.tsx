@@ -87,7 +87,7 @@ describe("the Filter popover", () => {
     expect(screen.getByText('No results for "live" with these filters')).toBeTruthy();
   });
 
-  it("says what is wrong with a size, marks the field, and applies nothing until it is right", async () => {
+  it("says what is wrong with a size where a reader finds it, marks only the input that is wrong, and applies nothing until it is right", async () => {
     await mountMainWindow(SCENARIOS["search-filter"]);
     await openPopover();
     const before = rowNames().length;
@@ -95,13 +95,35 @@ describe("the Filter popover", () => {
     fireEvent.input(screen.getByLabelText("At least"), { target: { value: "five" } });
     await applied();
 
-    expect(screen.getByText("Enter a number, such as 5 or 1.5.")).toBeTruthy();
+    const message = screen.getByText("Enter a number, such as 5 or 1.5.");
+    expect(message.closest("[role='status']")).not.toBeNull();
     expect(screen.getByLabelText("At least").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("At least").getAttribute("aria-describedby")).toBe(message.id);
+    expect(screen.getByLabelText("At most").getAttribute("aria-invalid")).toBe("false");
+    expect(screen.getByLabelText("At most").getAttribute("aria-describedby")).toBeNull();
     expect(button().textContent).toBe("Filter");
     expect(rowNames()).toHaveLength(before);
     fireEvent.input(screen.getByLabelText("At least"), { target: { value: "5" } });
     fireEvent.input(screen.getByLabelText("At most"), { target: { value: "4" } });
     expect(screen.getByText("The smallest size is larger than the largest.")).toBeTruthy();
+    expect(screen.getByLabelText("At least").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("At most").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("describes backwards dates by the message, on both inputs", async () => {
+    await mountMainWindow();
+    await openPopover();
+
+    fireEvent.input(screen.getByLabelText("From"), { target: { value: "2026-03-05" } });
+    expect(screen.getByLabelText("From").getAttribute("aria-invalid")).toBe("false");
+    fireEvent.input(screen.getByLabelText("To"), { target: { value: "2026-03-04" } });
+
+    const message = screen.getByText("The first date is after the last.");
+    expect(message.closest("[role='status']")).not.toBeNull();
+    for (const label of ["From", "To"]) {
+      expect(screen.getByLabelText(label).getAttribute("aria-invalid")).toBe("true");
+      expect(screen.getByLabelText(label).getAttribute("aria-describedby")).toBe(message.id);
+    }
   });
 
   it("keeps its filters when the view changes, and narrows the view it is in", async () => {

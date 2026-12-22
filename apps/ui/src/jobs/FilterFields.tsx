@@ -3,7 +3,7 @@
 import { type JSX, Show } from "solid-js";
 
 import { Checkbox, FieldMessage, Select, type SelectOption } from "../components";
-import { type FilterProblems, type JobFilters, SIZE_UNITS, type SizeUnit } from "./filters";
+import { type FilterProblem, type FilterProblems, type JobFilters, type RangeEnd, SIZE_UNITS, type SizeUnit } from "./filters";
 import { STATE_ORDER } from "../sidebar/views";
 import { VIEW_LABELS, type ViewState } from "./format";
 
@@ -43,42 +43,56 @@ export function QueueField(props: FieldsProps & { queues: ReadonlyMap<string, st
   );
 }
 
-/** Two fields that bound one range, and what is wrong with them. */
-function RangeField(props: { legend: string; problem: string | undefined; messageId: string; children: JSX.Element }) {
+/** Two inputs that bound one range, and what is wrong with them; the message is announced when it appears. */
+function RangeField(props: { legend: string; problem: FilterProblem | undefined; messageId: string; children: JSX.Element }) {
   return (
-    <fieldset class="filter-group" aria-describedby={props.problem === undefined ? undefined : props.messageId}>
+    <fieldset class="filter-group">
       <legend>{props.legend}</legend>
       <div class="filter-range">{props.children}</div>
-      <Show when={props.problem}>{(text) => <FieldMessage id={props.messageId} severity="danger" text={text()} />}</Show>
+      <div role="status">
+        <Show when={props.problem}>{(problem) => <FieldMessage id={props.messageId} severity="danger" text={problem().text} />}</Show>
+      </div>
     </fieldset>
   );
 }
 
-function Input(props: { label: string; value: string; type: "date" | "text"; isInvalid: boolean; onInput: (value: string) => void }) {
+interface InputProps {
+  label: string;
+  value: string;
+  type: "date" | "text";
+  /** The range's problem and which of its ends is this input. */
+  problem: FilterProblem | undefined;
+  end: RangeEnd;
+  messageId: string;
+  onInput: (value: string) => void;
+}
+
+function Input(props: InputProps) {
+  const isInvalid = () => props.problem?.ends.includes(props.end) === true;
   return (
     <label class="filter-input">
       {props.label}
-      <input class="bw-input numeric" type={props.type} inputmode={props.type === "text" ? "decimal" : undefined} autocomplete="off" value={props.value} aria-invalid={props.isInvalid} onInput={(event) => props.onInput(event.currentTarget.value)} />
+      <input class="bw-input numeric" type={props.type} inputmode={props.type === "text" ? "decimal" : undefined} autocomplete="off" value={props.value} aria-invalid={isInvalid()} aria-describedby={isInvalid() ? props.messageId : undefined} onInput={(event) => props.onInput(event.currentTarget.value)} />
     </label>
   );
 }
 
 export function DateField(props: FieldsProps & { problems: FilterProblems }) {
-  const isInvalid = () => props.problems.date !== undefined;
+  const range = () => ({ problem: props.problems.date, messageId: "filter-date-message", type: "date" as const });
   return (
     <RangeField legend="Date added" problem={props.problems.date} messageId="filter-date-message">
-      <Input label="From" type="date" value={props.filters.addedFrom} isInvalid={isInvalid()} onInput={(addedFrom) => props.onChange({ ...props.filters, addedFrom })} />
-      <Input label="To" type="date" value={props.filters.addedTo} isInvalid={isInvalid()} onInput={(addedTo) => props.onChange({ ...props.filters, addedTo })} />
+      <Input {...range()} label="From" end="first" value={props.filters.addedFrom} onInput={(addedFrom) => props.onChange({ ...props.filters, addedFrom })} />
+      <Input {...range()} label="To" end="last" value={props.filters.addedTo} onInput={(addedTo) => props.onChange({ ...props.filters, addedTo })} />
     </RangeField>
   );
 }
 
 export function SizeField(props: FieldsProps & { problems: FilterProblems }) {
-  const isInvalid = () => props.problems.size !== undefined;
+  const range = () => ({ problem: props.problems.size, messageId: "filter-size-message", type: "text" as const });
   return (
     <RangeField legend="Size" problem={props.problems.size} messageId="filter-size-message">
-      <Input label="At least" type="text" value={props.filters.minSize} isInvalid={isInvalid()} onInput={(minSize) => props.onChange({ ...props.filters, minSize })} />
-      <Input label="At most" type="text" value={props.filters.maxSize} isInvalid={isInvalid()} onInput={(maxSize) => props.onChange({ ...props.filters, maxSize })} />
+      <Input {...range()} label="At least" end="first" value={props.filters.minSize} onInput={(minSize) => props.onChange({ ...props.filters, minSize })} />
+      <Input {...range()} label="At most" end="last" value={props.filters.maxSize} onInput={(maxSize) => props.onChange({ ...props.filters, maxSize })} />
       <Select<SizeUnit> label="Size unit" value={props.filters.unit} options={UNIT_OPTIONS} onChange={(unit) => props.onChange({ ...props.filters, unit })} />
     </RangeField>
   );
