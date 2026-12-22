@@ -1769,8 +1769,8 @@ Conventions:
   `replace` to remove, so the add is a plain add. A
   job is found by its `input` through the index `jobs_by_input`, so the
   call and the add read the jobs that have the links, not every job: about
-  0.02 ms for one link and 5 ms for 500 over 100,000 or 1,000,000 jobs
-  (same run).
+  0.02 ms for one link and 5 ms for 500 over 100,000 jobs, and 0.15 ms and
+  8 ms over 1,000,000 (the run above).
 - `job.list` with `ids` also serves the totals of a selection: its jobs
   carry state, `totalBytes`, and `completedBytes` (FEATURES §5 "Two or more
   jobs selected"), and 1,000 ids is a call's bound.
