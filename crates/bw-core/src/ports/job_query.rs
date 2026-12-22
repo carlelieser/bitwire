@@ -6,8 +6,9 @@ use crate::job::JobState;
 use crate::search::SearchText;
 use crate::time::Timestamp;
 
-/// A page of the jobs that match `filter`, by id, so oldest first.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// A page of the jobs that match `filter`, by id, so oldest first. It has
+/// no default: a page of none is never what a caller wants.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JobQuery {
     pub filter: JobMatch,
     /// Only jobs whose id comes after this one.
