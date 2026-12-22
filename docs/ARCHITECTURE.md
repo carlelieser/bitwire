@@ -1366,9 +1366,10 @@ Conventions:
   `invalid_params` with `data.field` `query` and `data.queryLimit`
   `{ name: "tooLong", maxBytes }` or `{ name: "tooManyWords", max }`. The
   store answers the page itself, from `jobs_fts` and the job
-  rows, so a search reads one page however long the history is. The cursor
-  stays the last job's id: a job whose state changes between pages may move
-  into or out of a filtered view. A client cannot apply a `query` itself,
+  rows: a search reads every match from `jobs_fts`, then the page's jobs,
+  so it costs as its matches do, not as the history does (FEATURES
+  F-3.4). The cursor stays the last job's id: a job whose state changes
+  between pages may move into or out of a filtered view. A client cannot apply a `query` itself,
   as only the engine's search words decide what it matches, so a client
   that shows a list with a query reads `job.list` again, debounced, when
   `job.*` events arrive. Filters it may apply itself, to the jobs it holds
