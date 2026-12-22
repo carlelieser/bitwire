@@ -510,8 +510,13 @@ User-editable.
 - **Settings.** `categories.builtin` lists every built-in category once;
   its name, extensions, and folder can change, and none can be removed.
   `categories.user` holds at most 64 of the person's own, each with a
-  name, extensions, and an optional folder. Within a list, ids and names
-  (ignoring case) are each used once. Each is replaced whole, like other
+  name, extensions, and an optional folder. A name is 1 to 64 characters
+  that are a folder's name as they are (no `/` or `\`, control
+  characters, trailing dots or spaces, or device names such as `CON`).
+  Within a list ids are each used once, and across both lists names are,
+  compared in NFC and ignoring case, so no two categories share a default
+  folder; a person's name that repeats a built-in one is refused at the
+  person's entry. Each is replaced whole, like other
   list settings; **Restore built-in categories** is `settings.reset` of
   `categories.builtin`, which keeps the person's.
 - **Assignment.** A job's category is the first that lists its name's

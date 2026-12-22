@@ -10,6 +10,7 @@ use bw_core::api::settings::{PolicyView, SettingLayer, SettingSource, SettingSou
 use bw_core::ports::ManagedPolicy;
 use serde_json::{Map, Value};
 
+use super::categories::distinct_names;
 use super::conflicts::find;
 use super::keys::{KEYS, Key, Kind, key};
 use super::parse::Reason;
@@ -113,6 +114,7 @@ impl Resolved {
     /// variables.
     pub fn effective(&self, stored: &Map<String, Value>) -> Result<Settings, AppError> {
         let settings = self.build(stored)?;
+        distinct_names(&settings.categories).map_err(AppError::Category)?;
         match find(&settings) {
             Some(conflict) => Err(self.conflict_error(&conflict, stored)),
             None => Ok(settings),

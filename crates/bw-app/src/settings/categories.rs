@@ -4,7 +4,10 @@
 use std::collections::HashSet;
 
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
-use bw_core::category::{Categories, Category, CategoryField, CategoryRefusal, builtin_ids, is_builtin};
+use bw_core::category::{
+    Categories, Category, CategoryField, CategoryRefusal, builtin_ids, folder_key, is_builtin,
+};
+use bw_core::filename::sanitize;
 use bw_core::ports::StoragePort;
 use serde_json::Value;
 
@@ -43,6 +46,24 @@ impl List {
             path: format!("{}{place}", self.key),
             reason: reason.into(),
         }
+    }
+}
+
+/// Refuses a person's category whose name would give it a built-in
+/// one's folder.
+pub(super) fn distinct_names(categories: &Categories) -> Result<(), CategoryRefusal> {
+    let builtin: HashSet<String> = categories
+        .builtin
+        .iter()
+        .map(|category| folder_key(&category.name))
+        .collect();
+    let repeated = categories
+        .user
+        .iter()
+        .position(|category| builtin.contains(&folder_key(&category.name)));
+    match repeated {
+        Some(index) => Err(USER.refusal(&format!("[{index}].name"), "repeats a built-in category's name")),
+        None => Ok(()),
     }
 }
 
@@ -116,7 +137,7 @@ fn read(list: List, value: &Value) -> Result<Vec<Category>, Refusal> {
         if !ids.insert(category.id.clone()) {
             return Err(list.refused(&format!("[{index}].id"), "repeats another category's id"));
         }
-        if !names.insert(category.name.to_lowercase()) {
+        if !names.insert(folder_key(&category.name)) {
             return Err(list.refused(&format!("[{index}].name"), "repeats another category's name"));
         }
         categories.push(category);
@@ -129,6 +150,9 @@ fn entry(list: List, index: usize, setting: CategorySetting) -> Result<Category,
     let name = setting.name.trim().to_owned();
     if !(1..=MAX_NAME_CHARS).contains(&name.chars().count()) {
         return Err(list.refused(&at("name"), "must be 1 to 64 characters"));
+    }
+    if sanitize(&name) != name {
+        return Err(list.refused(&at("name"), "cannot be a folder's name as it is"));
     }
     let listed = Value::from(setting.extensions);
     let extensions = extensions(&listed).map_err(|reason| list.refused(&at("extensions"), reason))?;

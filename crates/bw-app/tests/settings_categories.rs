@@ -188,3 +188,41 @@ async fn a_category_folder_that_cannot_take_files_is_refused_with_its_place() {
     }
     assert!(fixture.engine.settings().categories_user.is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn no_two_categories_share_a_default_folder() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
+    let other_id = |name: &str| CategorySetting {
+        id: "isos-2".to_owned(),
+        ..isos(name)
+    };
+    let renamed_documents: Vec<CategorySetting> = builtin_defaults()
+        .iter()
+        .map(|category| CategorySetting {
+            name: if category.id == "documents" { "ISOS".to_owned() } else { category.name.clone() },
+            ..CategorySetting::from(category)
+        })
+        .collect();
+    fixture.engine.patch_settings(&user(vec![isos("ISOs")])).await.expect("patch");
+    let cases = [
+        (user(vec![isos("a/b")]), "categories.user[0].name"),
+        (user(vec![isos("Discs.")]), "categories.user[0].name"),
+        (user(vec![isos("CON")]), "categories.user[0].name"),
+        (user(vec![isos("Stra\u{df}e"), other_id("STRASSE")]), "categories.user[1].name"),
+        (user(vec![isos("Cafe\u{301}"), other_id("caf\u{e9}")]), "categories.user[0].name"),
+        (user(vec![isos("VIDEO")]), "categories.user[0].name"),
+        (
+            SettingsPatch {
+                categories_builtin: Some(renamed_documents),
+                ..SettingsPatch::default()
+            },
+            "categories.user[0].name",
+        ),
+    ];
+
+    for (patch, path) in cases {
+        let (_, refused_at) = refusal(fixture.engine.patch_settings(&patch).await);
+        assert_eq!(refused_at, path);
+    }
+    assert_eq!(fixture.engine.settings().categories_user[0].name, "ISOs");
+}
