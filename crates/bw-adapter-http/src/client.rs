@@ -4,7 +4,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use http::{Response, StatusCode, header};
+use http::{HeaderValue, Response, StatusCode, header};
 use http_body_util::Empty;
 use hyper::body::Incoming;
 use hyper_rustls::HttpsConnector;
@@ -19,6 +19,7 @@ use url::Url;
 
 use bw_core::ports::AdapterFailure;
 
+use crate::auth::{self, Tried};
 use crate::failure;
 use crate::patience::Patience;
 use crate::request::{RequestPlan, build};
@@ -102,26 +103,69 @@ pub(crate) struct Fetched {
 }
 
 /// Sends `plan`, following up to ten redirects, each waiting for its
-/// response as long as `patience` allows. Each hop checks the certificate
-/// unless its own host is listed as insecure.
+/// response as long as `patience` allows and signing in when its server
+/// asks and may have the job's credentials. Each hop checks the
+/// certificate unless its own host is listed as insecure.
 pub(crate) async fn fetch(
     client: &HttpClient,
     plan: &RequestPlan<'_>,
     patience: &Patience,
 ) -> Result<Fetched, AdapterFailure> {
+    let exchange = Exchange {
+        client,
+        plan,
+        patience,
+    };
     let mut url = plan.url.clone();
     for _ in 0..=MAX_REDIRECTS {
-        let request = build(plan, &url)?;
-        let response = patience
-            .wait(&url, client.for_hop(plan, &url).request(request))
-            .await?
-            .map_err(|error| failure::from_transport(&url, &error))?;
+        let response = exchange.send_signed(&url).await?;
         match redirect_target(&url, &response) {
             Some(next) => url = next,
             None => return Ok(Fetched { response, url }),
         }
     }
     Err(failure::too_many_redirects(plan.url))
+}
+
+/// One fetch of a plan, hop by hop.
+struct Exchange<'a> {
+    client: &'a HttpClient,
+    plan: &'a RequestPlan<'a>,
+    patience: &'a Patience,
+}
+
+impl Exchange<'_> {
+    /// Sends to `url`, answering a `401` with the job's credentials until
+    /// the server takes them, refuses them, or they may not go there. A
+    /// `407` comes from a proxy, which they never go to.
+    async fn send_signed(&self, url: &Url) -> Result<Response<Incoming>, AdapterFailure> {
+        let mut authorization = auth::remembered(self.plan, url);
+        let mut tried = Tried::Remembered;
+        loop {
+            let response = self.send(url, authorization.as_ref()).await?;
+            match response.status() {
+                StatusCode::UNAUTHORIZED => {}
+                StatusCode::PROXY_AUTHENTICATION_REQUIRED => return Err(auth::proxy_failure(url)),
+                _ => return Ok(response),
+            }
+            let (answer, next) = auth::answer(self.plan, url, response.headers(), tried)?;
+            authorization = Some(answer);
+            tried = next;
+        }
+    }
+
+    async fn send(
+        &self,
+        url: &Url,
+        authorization: Option<&HeaderValue>,
+    ) -> Result<Response<Incoming>, AdapterFailure> {
+        let request = build(self.plan, url, authorization)?;
+        let pool = self.client.for_hop(self.plan, url);
+        self.patience
+            .wait(url, pool.request(request))
+            .await?
+            .map_err(|error| failure::from_transport(url, &error))
+    }
 }
 
 fn redirect_target(current: &Url, response: &Response<Incoming>) -> Option<Url> {

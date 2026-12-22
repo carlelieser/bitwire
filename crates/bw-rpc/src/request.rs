@@ -4,7 +4,7 @@
 use bw_app::{AppError, RequestChange};
 use bw_core::api::RpcError;
 use bw_core::api::request::{OptionsChange, RequestHeader, RequestParams};
-use bw_core::request::{RequestContext, Secret};
+use bw_core::request::{Credentials, RequestContext, Secret};
 use bw_core::request_rules::{self, RequestRefusal};
 
 use crate::jobs::app_error;
@@ -20,6 +20,7 @@ pub fn request_context(params: &RequestParams) -> Result<RequestContext, Request
         headers: header_pairs(&params.headers),
         referrer: referrer.transpose()?,
         user_agent: params.user_agent.clone(),
+        credentials: params.credentials.as_ref().map(Credentials::from),
         ..RequestContext::default()
     })
 }
@@ -38,6 +39,10 @@ pub fn request_change(options: &OptionsChange) -> Result<RequestChange, RequestR
         cookies: options.cookies.clone(),
         user_agent: options.user_agent.clone(),
         referrer: referrer.transpose()?,
+        credentials: options
+            .credentials
+            .as_ref()
+            .map(|credentials| credentials.as_ref().map(Credentials::from)),
     })
 }
 

@@ -6,6 +6,7 @@ use bw_core::ids::JobId;
 use bw_core::job::Event;
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StateWrite};
+use bw_core::request_rules;
 use bw_core::segment::SegmentMap;
 
 use crate::jobs::Change;
@@ -38,6 +39,10 @@ impl Engine {
     /// Replaces a failed job's link and queues it again; its progress stays
     /// when the new link serves the same file (ARCHITECTURE §7.3).
     pub async fn refresh_source(&self, id: JobId, input: Locator) -> Result<JobRecord, AppError> {
+        if request_rules::take_login(input.clone()).1.is_some() {
+            let reason = "the new link must not hold a user name or password; give them as credentials";
+            return Err(AppError::InvalidInput(reason.to_owned()));
+        }
         if self.core.shared.protocol_for_input(&input).is_none() {
             return Err(AppError::Unsupported(input.to_string()));
         }

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::job::JobErrorKind;
 use crate::limit_rules::{LimitField, LimitRule};
-use crate::ports::{FailureDetail, StorageErrorKind};
+use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
 use crate::request_rules::RequestField;
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -150,6 +150,9 @@ pub enum ErrorField {
     /// `job.add`'s and `job.update`'s `maxConnections`.
     #[serde(rename = "maxConnections")]
     MaxConnections,
+    /// `job.add`'s, `job.update`'s, and `job.probe`'s `credentials`.
+    #[serde(rename = "credentials")]
+    Credentials,
 }
 
 impl From<RequestField> for ErrorField {
@@ -160,6 +163,7 @@ impl From<RequestField> for ErrorField {
             RequestField::UserAgent => Self::UserAgent,
             RequestField::Referrer => Self::Referrer,
             RequestField::MaxConnections => Self::MaxConnections,
+            RequestField::Credentials => Self::Credentials,
         }
     }
 }
@@ -201,4 +205,7 @@ pub struct ErrorCause {
     /// What went wrong beyond the kind, when the adapter could tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<FailureDetail>,
+    /// How the server asked for a sign-in, for `auth_required`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub challenge: Option<AuthChallenge>,
 }

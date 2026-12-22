@@ -1,6 +1,7 @@
 //! A `job.update` that clears every request option deletes the job's
 //! sealed row through the store's deleting commit, so the row leaves the
-//! data folder's files, the WAL included, while the engine still runs.
+//! data folder's files, the WAL included, while the engine still runs;
+//! clearing a job's credentials, its only option, does too.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use bw_adapter_http::HttpProtocol;
 use bw_app::{AddJob, Engine, JobChange, Layers, NewJob, Ports, RequestChange, Settings};
 use bw_core::locator::Locator;
 use bw_core::ports::StatePort;
-use bw_core::request::{RequestContext, Secret};
+use bw_core::request::{Credentials, Login, RequestContext, Secret};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryCredentials, RecordingSink};
@@ -44,23 +45,57 @@ async fn engine(store: Arc<SqliteStore>, folder: &Path) -> Engine {
         .expect("engine starts")
 }
 
-fn with_cookies() -> NewJob {
+fn with(context: RequestContext) -> NewJob {
     let job = AddJob {
         input: Locator::parse(URL).expect("URL"),
         directory: None,
         queue: None,
     };
     NewJob {
-        context: RequestContext {
-            cookies: Some(Secret::new("session=s3cret")),
-            ..RequestContext::default()
-        },
+        context,
         ..job.into()
     }
 }
 
+fn cookies() -> (RequestContext, RequestChange) {
+    let context = RequestContext {
+        cookies: Some(Secret::new("session=s3cret")),
+        ..RequestContext::default()
+    };
+    let clear = RequestChange {
+        cookies: Some(None),
+        ..RequestChange::default()
+    };
+    (context, clear)
+}
+
+fn credentials() -> (RequestContext, RequestChange) {
+    let login = Login::Password {
+        user_name: Secret::new("ann"),
+        password: Secret::new("s3cret"),
+    };
+    let context = RequestContext {
+        credentials: Some(Credentials {
+            login,
+            can_send_unencrypted: false,
+        }),
+        ..RequestContext::default()
+    };
+    let clear = RequestChange {
+        credentials: Some(None),
+        ..RequestChange::default()
+    };
+    (context, clear)
+}
+
 #[tokio::test]
 async fn clearing_every_option_erases_the_sealed_row_from_the_open_store() {
+    for (context, clear) in [cookies(), credentials()] {
+        clears_from_the_files(context, clear).await;
+    }
+}
+
+async fn clears_from_the_files(context: RequestContext, clear: RequestChange) {
     let (data, folder) = (
         tempfile::tempdir().expect("dir"),
         tempfile::tempdir().expect("dir"),
@@ -68,15 +103,11 @@ async fn clearing_every_option_erases_the_sealed_row_from_the_open_store() {
     let store = Arc::new(SqliteStore::open(&data.path().join("bitwire.db")).expect("open"));
     let engine = engine(Arc::clone(&store), folder.path()).await;
     engine.pause_queue(engine.default_queue()).await.expect("pause");
-    let id = engine.add(with_cookies()).await.expect("add").id;
+    let id = engine.add(with(context)).await.expect("add").id;
     let sealed = store.request_context(id).await.expect("read").expect("sealed");
     let ciphertext = &sealed.ciphertext[HEADER_BYTES..];
     assert!(holds(data.path(), ciphertext), "the row was written");
 
-    let clear = RequestChange {
-        cookies: Some(None),
-        ..RequestChange::default()
-    };
     let change = JobChange {
         request: clear,
         ..JobChange::default()

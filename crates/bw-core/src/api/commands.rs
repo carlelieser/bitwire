@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::request::{OptionsChange, RequestHeader};
+use super::request::{CredentialsParams, OptionsChange, RequestHeader};
 use super::select::Selection;
 use crate::request::Secret;
 
@@ -138,6 +138,14 @@ pub struct UpdateParams {
     )]
     #[schemars(extend("x-clearable" = true))]
     pub referrer: Option<Option<Secret>>,
+    /// Replaces the credentials, or `null` to remove them.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub credentials: Option<Option<CredentialsParams>>,
 }
 
 impl UpdateParams {
@@ -149,6 +157,7 @@ impl UpdateParams {
             cookies: self.cookies.clone(),
             user_agent: self.user_agent.clone(),
             referrer: self.referrer.clone(),
+            credentials: self.credentials.clone(),
         }
     }
 }

@@ -32,6 +32,7 @@ impl Engine {
     /// probe carries `context`, refused as `job.add` would refuse it.
     pub async fn probe(&self, input: Locator, context: RequestContext) -> Result<Probe, AppError> {
         request_rules::check(&context).map_err(AppError::RequestOption)?;
+        request_rules::check_sent_to(&context, &input).map_err(AppError::RequestOption)?;
         let shared = &self.core.shared;
         let protocol = shared
             .protocol_for_input(&input)

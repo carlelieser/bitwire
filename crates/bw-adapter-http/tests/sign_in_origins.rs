@@ -1,0 +1,83 @@
+//! Where a job's credentials go (ARCHITECTURE §12.3): only to the origin
+//! of its own input, so never after a redirect to another origin nor to
+//! `http` from `https`, and over `http` only when the person allowed it.
+//! Each test's requests run one after another on one task, so each
+//! server sees them in the order they are sent.
+
+mod support;
+
+use bw_core::ports::FailureDetail;
+use bw_core::request::RequestContext;
+use bw_testkit::server::{FaultServer, Redirect, Scheme, SignIn};
+
+use support::{BODY, PATH, Signed, authorizations, password, serving};
+
+fn ann() -> SignIn {
+    SignIn::new(&[Scheme::Basic], "ann", "right")
+}
+
+#[tokio::test]
+async fn a_redirect_to_another_origin_carries_no_credentials() {
+    let origin = FaultServer::start().await;
+    let elsewhere = serving(FaultServer::start().await).await;
+    origin.protect("/go", ann());
+    origin.redirect("/go", Redirect::new(302, elsewhere.url(PATH).as_str()));
+    elsewhere.protect(PATH, ann());
+    let start = origin.url("/go");
+    let signed = Signed::starting_at(origin, start, Vec::new());
+
+    let failure = signed.probe_failure(&password("ann", "right")).await;
+
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert!(signed.authorizations()[1].is_some(), "the origin is signed in to");
+    assert_eq!(authorizations(&elsewhere), [None]);
+}
+
+#[tokio::test]
+async fn a_redirect_from_https_to_http_carries_no_credentials() {
+    let secure = FaultServer::start_tls().await;
+    let plain = serving(FaultServer::start().await).await;
+    secure.protect("/go", ann());
+    secure.redirect("/go", Redirect::new(302, plain.url(PATH).as_str()));
+    plain.protect(PATH, ann());
+    let roots = secure.root_certificate().into_iter().collect();
+    let start = secure.url("/go");
+    let signed = Signed::starting_at(secure, start, roots);
+
+    let failure = signed.probe_failure(&password("ann", "right")).await;
+
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert_eq!(authorizations(&plain), [None]);
+}
+
+#[tokio::test]
+async fn a_redirect_within_the_origin_keeps_its_sign_in() {
+    let signed = support::plain().await;
+    signed.server.redirect("/go", Redirect::new(302, PATH));
+    signed.server.protect(PATH, ann());
+    let start = signed.server.url("/go");
+    let signed = Signed::starting_at(signed.server, start, Vec::new());
+
+    let body = signed
+        .download(&password("ann", "right"))
+        .await
+        .expect("the download signs in");
+
+    assert_eq!(body, BODY);
+}
+
+#[tokio::test]
+async fn credentials_go_over_http_only_when_allowed() {
+    let signed = support::plain().await;
+    signed.server.protect(PATH, ann());
+    let mut context = password("ann", "right");
+    let credentials = context.credentials.as_mut().expect("credentials");
+    credentials.can_send_unencrypted = false;
+
+    let failure = signed.probe_failure(&context).await;
+
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert_eq!(signed.authorizations(), [None]);
+    let allowed: RequestContext = password("ann", "right");
+    signed.probe(&allowed).await;
+}

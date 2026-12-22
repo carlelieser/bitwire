@@ -4,11 +4,11 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::request::{RequestContext, Secret};
+use crate::request::{Credentials, Login, RequestContext, Secret};
 
-/// Cookies, headers, user agent, and referrer for a request. They are
-/// stored encrypted; cookies and headers go only to the input's own origin
-/// (scheme, host, and port).
+/// Cookies, headers, user agent, referrer, and credentials for a request.
+/// They are stored encrypted; cookies, headers, and credentials go only to
+/// the input's own origin (scheme, host, and port).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestParams {
@@ -25,6 +25,57 @@ pub struct RequestParams {
     /// It can name a private page, so it is a secret like the cookies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub referrer: Option<Secret>,
+    /// How to sign in when the server asks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credentials: Option<CredentialsParams>,
+}
+
+/// How to sign in, sent only once the server asks and only to the input's
+/// own origin. To an `http` input only with `allowUnencrypted`, as anyone
+/// on the way could read them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "scheme", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum CredentialsParams {
+    /// Sent with HTTP Digest or Basic, as the server asks; Digest when it offers both.
+    Password {
+        /// Printable ASCII without a colon.
+        user_name: Secret,
+        password: Secret,
+        #[serde(default)]
+        allow_unencrypted: bool,
+    },
+    /// Sent as `Authorization: Bearer`.
+    Bearer {
+        /// `token68`: letters, digits, and `-._~+/`, then any `=` signs.
+        token: Secret,
+        #[serde(default)]
+        allow_unencrypted: bool,
+    },
+}
+
+impl From<&CredentialsParams> for Credentials {
+    fn from(params: &CredentialsParams) -> Self {
+        match params {
+            CredentialsParams::Password {
+                user_name,
+                password,
+                allow_unencrypted,
+            } => Self {
+                login: Login::Password {
+                    user_name: user_name.clone(),
+                    password: password.clone(),
+                },
+                can_send_unencrypted: *allow_unencrypted,
+            },
+            CredentialsParams::Bearer {
+                token,
+                allow_unencrypted,
+            } => Self {
+                login: Login::Bearer(token.clone()),
+                can_send_unencrypted: *allow_unencrypted,
+            },
+        }
+    }
 }
 
 /// Request options and connection limit, each given one in place of the
@@ -70,6 +121,14 @@ pub struct OptionsChange {
     )]
     #[schemars(extend("x-clearable" = true))]
     pub referrer: Option<Option<Secret>>,
+    /// Replaces the shared credentials, or `null` to sign in with none.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub credentials: Option<Option<CredentialsParams>>,
 }
 
 /// One extra request header.
@@ -84,8 +143,8 @@ pub struct RequestHeader {
 }
 
 /// What a job's requests carry, as `job.get` with `include: ["request"]`
-/// shows it. It has no field for a header or cookie value, so no secret
-/// can reach it (ARCHITECTURE §12.2).
+/// shows it. It has no field for a header or cookie value, nor for a user
+/// name, password, or token, so no secret can reach it (ARCHITECTURE §12.2).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestView {
@@ -103,6 +162,39 @@ pub struct RequestView {
     /// Absent when the job sends no cookies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cookies: Option<CookiesView>,
+    /// Absent when the job has no credentials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credentials: Option<CredentialsView>,
+}
+
+/// That the job has credentials, and of what kind, without them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CredentialsView {
+    pub scheme: CredentialsScheme,
+    /// Whether they may go to an `http` origin.
+    pub allow_unencrypted: bool,
+}
+
+/// What a job's credentials are, as `scheme` names them in `credentials`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum CredentialsScheme {
+    Password,
+    Bearer,
+}
+
+impl From<&Credentials> for CredentialsView {
+    fn from(credentials: &Credentials) -> Self {
+        let scheme = match credentials.login {
+            Login::Password { .. } => CredentialsScheme::Password,
+            Login::Bearer(_) => CredentialsScheme::Bearer,
+        };
+        Self {
+            scheme,
+            allow_unencrypted: credentials.can_send_unencrypted,
+        }
+    }
 }
 
 /// The job's cookies, without their values.
@@ -127,6 +219,7 @@ impl From<&RequestContext> for RequestView {
                 .cookies
                 .as_ref()
                 .map(|cookies| cookie_names(cookies.expose())),
+            credentials: context.credentials.as_ref().map(CredentialsView::from),
         }
     }
 }

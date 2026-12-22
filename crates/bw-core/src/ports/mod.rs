@@ -19,7 +19,7 @@ mod verify;
 pub use clock::ClockPort;
 pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use events::{DomainEvent, EventSink};
-pub use failure::{AdapterFailure, FailureDetail, InputForm, Retry};
+pub use failure::{AdapterFailure, AuthChallenge, AuthScheme, FailureDetail, InputForm, Retry};
 pub use net_env::NetEnvPort;
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};

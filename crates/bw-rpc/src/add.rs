@@ -127,6 +127,12 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         Some(options) => own_options(options, shared).map_err(EntryError::Option)?,
         None => (shared.context.clone(), shared.max_connections),
     };
+    if let Err(refusal) = request_rules::check_sent_to(&context, &job.input) {
+        if takes_shared(input, RequestField::Credentials) {
+            return Err(EntryError::Other(refused(refusal.within(OPTIONS))));
+        }
+        return Err(EntryError::Option(refusal));
+    }
     let (name, checksums) = match input {
         AddInput::Input(_) => (None, Vec::new()),
         AddInput::Entry(entry) => (
@@ -170,5 +176,6 @@ fn takes_shared(input: &AddInput, field: RequestField) -> bool {
         RequestField::UserAgent => own.user_agent.is_none(),
         RequestField::Referrer => own.referrer.is_none(),
         RequestField::MaxConnections => own.max_connections.is_none(),
+        RequestField::Credentials => own.credentials.is_none(),
     }
 }

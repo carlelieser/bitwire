@@ -3,6 +3,7 @@
 //! Requests send `Accept-Encoding: identity` so ranges and digests refer to
 //! file bytes, and resumed ranges carry `If-Range` with the stored validator.
 
+mod auth;
 mod client;
 mod dictionary;
 mod digest_headers;
@@ -29,6 +30,7 @@ use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 
 pub use client::SetupError;
 
+use crate::auth::Sessions;
 use crate::client::{HttpClient, build_client, fetch};
 use crate::patience::Patience;
 use crate::request::RequestPlan;
@@ -41,11 +43,13 @@ const SCHEMES: [&str; 2] = ["http", "https"];
 /// the next body bytes are due, fails with a transient `network` error; the
 /// timeout runs on `clock`. Certificates are checked except for the hosts
 /// each request lists as insecure, whose connections are never shared with
-/// checked ones.
+/// checked ones. A job's credentials go only to its input's origin, once
+/// the server asks for them.
 #[derive(Clone)]
 pub struct HttpProtocol {
     client: HttpClient,
     clock: Arc<dyn ClockPort>,
+    sessions: Arc<Sessions>,
 }
 
 impl HttpProtocol {
@@ -62,6 +66,7 @@ impl HttpProtocol {
         Ok(Self {
             client: build_client(roots)?,
             clock,
+            sessions: Arc::default(),
         })
     }
 
@@ -116,6 +121,8 @@ impl ProtocolPort for HttpProtocol {
             range: 0..1,
             validator: None,
             insecure_hosts: &options.insecure_hosts,
+            source: source.id,
+            sessions: &self.sessions,
         };
         let fetched = fetch(&self.client, &plan, &self.patience(&options)).await?;
         let (status, headers) = (fetched.response.status(), fetched.response.headers());
@@ -139,6 +146,8 @@ impl ProtocolPort for HttpProtocol {
             range: request.range.clone(),
             validator: request.validator.as_ref(),
             insecure_hosts: &request.options.insecure_hosts,
+            source: request.source.id,
+            sessions: &self.sessions,
         };
         let patience = self.patience(&request.options);
         let fetched = fetch(&self.client, &plan, &patience).await?;

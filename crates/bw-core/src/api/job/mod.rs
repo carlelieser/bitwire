@@ -20,7 +20,7 @@ use super::commands::{ConnectionView, SegmentsView};
 use super::request::RequestView;
 use crate::checksum::Algorithm;
 use crate::job::{Failure, State};
-use crate::ports::{FailureDetail, JobRecord};
+use crate::ports::{AuthChallenge, FailureDetail, JobRecord};
 
 /// A job as clients see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -111,6 +111,9 @@ pub struct JobErrorView {
     /// What went wrong beyond the kind, when the engine could tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<FailureDetail>,
+    /// How the server asked for a sign-in, for `auth_required`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub challenge: Option<AuthChallenge>,
 }
 
 /// The volume a `disk_full` pause found full.
@@ -135,6 +138,7 @@ fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
                 kind: kind.name().to_owned(),
                 message: job.error_message.clone(),
                 detail: job.error_detail,
+                challenge: job.error_challenge.clone(),
             }),
         ),
         _ => (None, None),

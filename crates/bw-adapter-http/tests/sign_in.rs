@@ -1,55 +1,213 @@
-//! A server that asks for a sign-in: a job with no credentials fails with
-//! `auth_required` and never retries.
+//! A server that asks for a sign-in (F-2.6): the job answers with its
+//! credentials once asked, in the strongest scheme offered; without
+//! usable credentials, or with wrong ones, it fails with `auth_required`
+//! and never retries. Each test's requests run one after another on one
+//! task, so the server sees them in the order they are sent.
 
-use std::sync::Arc;
+mod support;
 
-use bw_adapter_http::HttpProtocol;
-use bw_core::ids::{ResourceId, SourceId};
 use bw_core::job::JobErrorKind;
-use bw_core::locator::Locator;
-use bw_core::ports::{AdapterFailure, ProtocolError, ProtocolPort, Retry};
-use bw_core::request::{RequestContext, RequestOptions, SourceRef};
-use bw_runtime::TokioClock;
-use bw_testkit::server::{Fault, FaultServer, Resource};
-use bytes::Bytes;
+use bw_core::ports::ProtocolPort;
+use bw_core::ports::{AuthChallenge, AuthScheme, FailureDetail, Retry};
+use bw_core::request::{RequestContext, RequestOptions};
+use bw_testkit::server::{Fault, Scheme, SignIn};
 
-const BODY: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-const PATH: &str = "/files/alphabet.txt";
-
-async fn serving() -> (FaultServer, SourceRef) {
-    let server = FaultServer::start().await;
-    server.serve(PATH, Resource::new(Bytes::from_static(BODY)));
-    let source = SourceRef {
-        id: SourceId::from_parts(1, 1),
-        resource: ResourceId::from_parts(1, 2),
-        locator: Locator::Url(server.url(PATH)),
-        state: None,
-    };
-    (server, source)
-}
-
-fn http() -> HttpProtocol {
-    HttpProtocol::new(Arc::new(TokioClock)).expect("client builds")
-}
-
-async fn probe_failure(source: &SourceRef, context: &RequestContext) -> AdapterFailure {
-    let probed = http().probe(source, context, RequestOptions::default()).await;
-    match probed.expect_err("the probe must fail") {
-        ProtocolError::Failed(failure) => failure,
-        ProtocolError::NeedsInput(_) => panic!("http never asks for input"),
-    }
-}
+use support::{BODY, PATH, bearer, password, plain};
 
 #[tokio::test]
 async fn a_sign_in_the_job_cannot_give_fails_it_for_good() {
     for status in [401, 407] {
-        let (server, source) = serving().await;
-        server.inject(PATH, Fault::Status(status));
+        let signed = plain().await;
+        signed.server.inject(PATH, Fault::Status(status));
 
-        let failure = probe_failure(&source, &RequestContext::default()).await;
+        let failure = signed.probe_failure(&RequestContext::default()).await;
 
         assert_eq!(failure.kind, JobErrorKind::AuthRequired, "{status}");
         assert_eq!(failure.retry, Retry::Fatal, "{status}");
         assert_eq!(failure.status, Some(status));
     }
+}
+
+#[tokio::test]
+async fn a_proxy_asking_for_a_sign_in_is_told_apart() {
+    let signed = plain().await;
+    signed.server.inject(PATH, Fault::Status(407));
+
+    let failure = signed.probe_failure(&password("ann", "right")).await;
+
+    assert_eq!(failure.detail, Some(FailureDetail::ProxySignInNeeded));
+    assert!(signed.authorizations().iter().all(Option::is_none));
+}
+
+#[tokio::test]
+async fn each_scheme_signs_in_only_after_the_server_asks() {
+    let cases = [
+        (Scheme::Basic, password("ann", "right"), "Basic "),
+        (Scheme::DigestMd5, password("ann", "right"), "Digest "),
+        (Scheme::DigestSha256, password("ann", "right"), "Digest "),
+        (Scheme::Bearer, bearer("right"), "Bearer "),
+    ];
+    for (scheme, context, prefix) in cases {
+        let signed = plain().await;
+        signed
+            .server
+            .protect(PATH, SignIn::new(&[scheme], "ann", "right"));
+
+        let body = signed.download(&context).await.expect("the download signs in");
+
+        assert_eq!(body, BODY, "{scheme:?}");
+        let sent = signed.authorizations();
+        assert_eq!(sent.len(), 2, "{scheme:?}");
+        assert_eq!(sent[0], None, "{scheme:?} is sent before the server asks");
+        assert!(
+            sent[1].as_deref().is_some_and(|value| value.starts_with(prefix)),
+            "{scheme:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_password_answers_with_the_strongest_scheme_offered() {
+    let signed = plain().await;
+    let offered = [Scheme::Basic, Scheme::DigestMd5, Scheme::DigestSha256];
+    signed.server.protect(PATH, SignIn::new(&offered, "ann", "right"));
+
+    signed
+        .download(&password("ann", "right"))
+        .await
+        .expect("the download signs in");
+
+    let answer = signed.authorizations().pop().flatten().expect("an answer");
+    assert!(answer.contains("algorithm=SHA-256"), "{answer}");
+}
+
+#[tokio::test]
+async fn a_missing_sign_in_says_how_the_server_asked() {
+    let signed = plain().await;
+    let offered = [Scheme::DigestSha256, Scheme::Basic, Scheme::DigestMd5];
+    signed.server.protect(PATH, SignIn::new(&offered, "ann", "right"));
+
+    let failure = signed.probe_failure(&RequestContext::default()).await;
+
+    assert_eq!(failure.kind, JobErrorKind::AuthRequired);
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    let challenge = AuthChallenge {
+        schemes: vec![AuthScheme::Digest, AuthScheme::Basic],
+        realm: Some("files@example.test".to_owned()),
+    };
+    assert_eq!(failure.challenge.as_deref(), Some(&challenge));
+}
+
+#[tokio::test]
+async fn a_wrong_password_is_told_apart_from_a_missing_one() {
+    for scheme in [Scheme::Basic, Scheme::DigestSha256, Scheme::Bearer] {
+        let signed = plain().await;
+        signed
+            .server
+            .protect(PATH, SignIn::new(&[scheme], "ann", "right"));
+        let context = match scheme {
+            Scheme::Bearer => bearer("wrong"),
+            _ => password("ann", "wrong"),
+        };
+
+        let failure = signed.probe_failure(&context).await;
+
+        assert_eq!(failure.detail, Some(FailureDetail::SignInRejected), "{scheme:?}");
+        assert_eq!(failure.retry, Retry::Fatal);
+        assert_eq!(signed.authorizations().len(), 2, "{scheme:?} is answered once");
+    }
+}
+
+#[tokio::test]
+async fn credentials_of_the_wrong_kind_are_never_sent() {
+    let signed = plain().await;
+    signed
+        .server
+        .protect(PATH, SignIn::new(&[Scheme::Bearer], "ann", "right"));
+
+    let failure = signed.probe_failure(&password("ann", "right")).await;
+
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert_eq!(signed.authorizations(), [None]);
+}
+
+#[tokio::test]
+async fn a_digest_nonce_counts_its_uses_across_requests() {
+    let signed = plain().await;
+    signed
+        .server
+        .protect(PATH, SignIn::new(&[Scheme::DigestSha256], "ann", "right"));
+    let context = password("ann", "right");
+
+    signed.probe(&context).await;
+    signed.download(&context).await.expect("the first range signs in");
+    signed
+        .download(&context)
+        .await
+        .expect("the second range signs in");
+
+    let counts: Vec<String> = signed
+        .authorizations()
+        .iter()
+        .flatten()
+        .map(|value| param(value, "nc"))
+        .collect();
+    assert_eq!(counts, ["00000001", "00000002", "00000003"]);
+}
+
+#[tokio::test]
+async fn a_stale_nonce_is_answered_again_with_the_new_one() {
+    let signed = plain().await;
+    let sign_in = SignIn {
+        nonce_uses: Some(1),
+        ..SignIn::new(&[Scheme::DigestMd5], "ann", "right")
+    };
+    signed.server.protect(PATH, sign_in);
+    let context = password("ann", "right");
+
+    signed.probe(&context).await;
+    let body = signed.download(&context).await.expect("the range signs in again");
+
+    assert_eq!(body, BODY);
+    let nonces: Vec<String> = signed
+        .authorizations()
+        .iter()
+        .flatten()
+        .map(|value| param(value, "nonce"))
+        .collect();
+    assert_eq!(nonces, ["nonce-1", "nonce-1", "nonce-2"]);
+}
+
+#[tokio::test]
+async fn an_answer_called_stale_is_given_once_more() {
+    for (stale_answers, is_signed_in) in [(1, true), (2, false)] {
+        let signed = plain().await;
+        let sign_in = SignIn {
+            stale_answers,
+            ..SignIn::new(&[Scheme::DigestSha256], "ann", "right")
+        };
+        signed.server.protect(PATH, sign_in);
+
+        let context = password("ann", "right");
+        let probed = signed
+            .http
+            .probe(&signed.source, &context, RequestOptions::default())
+            .await;
+
+        assert_eq!(probed.is_ok(), is_signed_in, "{stale_answers} stale");
+        let nonces: Vec<String> = signed
+            .authorizations()
+            .iter()
+            .flatten()
+            .map(|value| param(value, "nonce"))
+            .collect();
+        assert_eq!(nonces, ["nonce-1", "nonce-2"], "{stale_answers} stale");
+    }
+}
+
+/// The value of `name` in a Digest answer.
+fn param(answer: &str, name: &str) -> String {
+    let start = answer.find(&format!("{name}=")).expect("the parameter") + name.len() + 1;
+    let value = answer[start..].split(',').next().expect("a value");
+    value.trim_matches('"').to_owned()
 }

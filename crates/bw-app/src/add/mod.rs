@@ -77,6 +77,18 @@ fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras)
     positions
 }
 
+/// `new` with the user name and password its link holds moved into its
+/// credentials, unless it has its own, and gone from the link it stores
+/// and reports.
+fn login_moved(mut new: NewJob) -> NewJob {
+    let (input, login) = request_rules::take_login(new.job.input);
+    new.job.input = input;
+    if new.context.credentials.is_none() {
+        new.context.credentials = login;
+    }
+    new
+}
+
 /// What `Engine::add_all` did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Added {
@@ -109,8 +121,9 @@ impl Engine {
         let mut extras = Extras::default();
         let mut contexts = HashMap::new();
         for (index, add) in adds.into_iter().enumerate() {
-            let new: NewJob = add.into();
+            let new = login_moved(add.into());
             request_rules::check(&new.context).map_err(AppError::RequestOption)?;
+            request_rules::check_sent_to(&new.context, &new.job.input).map_err(AppError::RequestOption)?;
             check_connections(new.max_connections).map_err(AppError::RequestOption)?;
             let context = new.context.clone();
             let (record, chosen_name) = self.record(new).await?;
@@ -178,6 +191,7 @@ impl Engine {
             completed_at: None,
             error_message: None,
             error_detail: None,
+            error_challenge: None,
             context_revision: FIRST_REVISION,
             disk_full: None,
             mime: None,
