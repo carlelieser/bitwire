@@ -62,15 +62,27 @@ struct Extras {
     sealed: HashMap<JobId, SealedContext>,
 }
 
+/// The positions of the adds whose context no job took, in order.
+fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras) -> Vec<usize> {
+    let mut positions: Vec<usize> = contexts
+        .iter()
+        .filter(|(id, _)| !extras.sealed.contains_key(id))
+        .map(|(_, (position, _))| *position)
+        .collect();
+    positions.sort_unstable();
+    positions
+}
+
 /// What `Engine::add_all` did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Added {
     pub jobs: Vec<JobRecord>,
     /// Existing jobs `OnDuplicate::Skip` left in place of an input.
     pub skipped: Vec<JobRecord>,
-    /// An input left out as a duplicate carried request options, which no
-    /// job took: the existing job keeps its own.
-    pub has_unapplied_context: bool,
+    /// The positions in the adds of those left out as duplicates that
+    /// carried request options, which no job took: the existing job keeps
+    /// its own. In order.
+    pub unapplied_contexts: Vec<usize>,
 }
 
 impl Engine {
@@ -92,15 +104,15 @@ impl Engine {
         let mut records = Vec::with_capacity(adds.len());
         let mut extras = Extras::default();
         let mut contexts = HashMap::new();
-        for add in adds {
+        for (index, add) in adds.into_iter().enumerate() {
             let new: NewJob = add.into();
             request_rules::check(&new.context).map_err(AppError::RequestOption)?;
-            check_connections(new.max_connections)?;
+            check_connections(new.max_connections).map_err(AppError::RequestOption)?;
             let context = new.context.clone();
             let (record, chosen_name) = self.record(new).await?;
             extras.named.extend(chosen_name);
             if context != RequestContext::default() {
-                contexts.insert(record.id, context);
+                contexts.insert(record.id, (index, context));
             }
             records.push(record);
         }
@@ -109,47 +121,42 @@ impl Engine {
         } else {
             self.settle_duplicates(&mut records, on_duplicate).await?
         };
-        let has_unapplied_context = contexts.len() > self.seal_kept(&records, &contexts, &mut extras).await?;
+        self.seal_kept(&records, &contexts, &mut extras).await?;
+        let unapplied_contexts = unsealed(&contexts, &extras);
         let _naming = self.core.shared.naming.lock().await;
         self.number_taken(&mut records).await?;
         self.store_new(&mut records, &extras).await?;
         Ok(Added {
             jobs: records,
             skipped,
-            has_unapplied_context,
+            unapplied_contexts,
         })
     }
 
     /// Seals the contexts of the jobs that are added, once duplicates are
-    /// settled, so no key is made for an add that adds nothing. Returns how
-    /// many it sealed.
+    /// settled, so no key is made for an add that adds nothing.
     async fn seal_kept(
         &self,
         records: &[JobRecord],
-        contexts: &HashMap<JobId, RequestContext>,
+        contexts: &HashMap<JobId, (usize, RequestContext)>,
         extras: &mut Extras,
-    ) -> Result<usize, AppError> {
+    ) -> Result<(), AppError> {
         let sealer = &self.core.shared.contexts;
         for record in records {
-            let Some(context) = contexts.get(&record.id) else {
+            let Some((_, context)) = contexts.get(&record.id) else {
                 continue;
             };
             let sealed = sealer.seal(record.id, FIRST_REVISION, context).await?;
             extras.sealed.insert(record.id, sealed);
         }
-        Ok(extras.sealed.len())
+        Ok(())
     }
 
     /// The job `add` asks for, without its position, and its id when the
     /// name was chosen.
     async fn record(&self, new: NewJob) -> Result<(JobRecord, Option<JobId>), AppError> {
-        let NewJob {
-            job: add,
-            name,
-            checksum,
-            max_connections,
-            ..
-        } = new;
+        let (add, name, checksum) = (new.job, new.name, new.checksum);
+        let max_connections = new.max_connections;
         let name = name.as_deref().map(valid_name).transpose()?;
         self.check(&add)?;
         let shared = &self.core.shared;

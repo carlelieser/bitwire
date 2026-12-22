@@ -21,6 +21,17 @@
               "string",
               "null"
             ]
+          },
+          "options": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptionsChange"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Request options and connection limit for this job alone, each in\nplace of the shared one of the same name."
           }
         },
         "required": [
@@ -37,7 +48,7 @@
             "$ref": "#/components/schemas/AddEntry"
           }
         ],
-        "description": "One input of `job.add`: the input alone, or with options of its own."
+        "description": "One input of `job.add`: the input alone, or with options of its own.\nAn entry is read field by field, so a refusal names the path inside it."
       },
       "AddOptions": {
         "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted; no result reports a header or cookie value. Cookies\nand headers go only to each input's own origin (scheme, host, and port).",
@@ -115,8 +126,13 @@
             "type": "array"
           },
           "requestOptionsNotApplied": {
-            "description": "An input left out as a duplicate carried request options, which no\njob took: the existing job keeps its own. Absent when false.",
-            "type": "boolean"
+            "description": "The indices in `inputs` of the inputs left out as duplicates that\ncarried request options, shared or their own, which no job took:\nthe existing job keeps its own. Absent when none.",
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
           },
           "skipped": {
             "description": "The existing jobs `onDuplicate: \"skip\"` left in place.",
@@ -1078,6 +1094,66 @@
             "type": "string"
           }
         ]
+      },
+      "OptionsChange": {
+        "additionalProperties": false,
+        "description": "Request options and connection limit, each given one in place of the\none of the same name: in a `job.add` entry, the shared one for that job\nalone. `null`, and for `headers` an empty list, leaves the job none of\nit; a field left out keeps the shared one. Cookies, headers, and the\nreferrer go only to the entry's own origin.",
+        "properties": {
+          "cookies": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces the shared `Cookie` value, or `null` to send none.",
+            "x-clearable": true
+          },
+          "headers": {
+            "description": "Replaces the shared headers; an empty list sends none.",
+            "items": {
+              "$ref": "#/components/schemas/RequestHeader"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "maxConnections": {
+            "description": "1 to 32 concurrent range requests, or `null` for `connections.per_job`.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-clearable": true
+          },
+          "referrer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces the shared referrer, or `null` to send none.",
+            "x-clearable": true
+          },
+          "userAgent": {
+            "description": "Replaces the shared user agent, or `null` for Bitwire's own.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        "type": "object"
       },
       "PausedReason": {
         "description": "Why a job is paused.",

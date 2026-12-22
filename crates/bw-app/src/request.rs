@@ -13,7 +13,8 @@ use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use crate::settings::PER_JOB;
 use crate::{AppError, Engine};
 
-/// What `job.update` does to a job's request options; `None` keeps one,
+/// What `job.update` does to a job's request options, and what a `job.add`
+/// entry does to the shared ones; `None` keeps one,
 /// `Some(None)` and an empty header list remove it. `Debug` names the
 /// options it changes, never a value.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -52,7 +53,12 @@ impl RequestChange {
         }
     }
 
-    fn apply(self, context: &mut RequestContext) {
+    /// Refuses new values the job could not send, before anything changes.
+    pub fn check(&self) -> Result<(), RequestRefusal> {
+        request_rules::check(&self.given())
+    }
+
+    pub fn apply(self, context: &mut RequestContext) {
         if let Some(headers) = self.headers {
             context.headers = headers;
         }
@@ -68,21 +74,13 @@ impl RequestChange {
     }
 }
 
-/// Refuses a change the job could not send, before anything is stored.
-pub(crate) fn check(change: &RequestChange) -> Result<(), AppError> {
-    request_rules::check(&change.given()).map_err(AppError::RequestOption)
-}
-
 /// Refuses a per-job connection count outside `connections.per_job`'s range.
 /// The per-host and total caps still bound the job.
-pub(crate) fn check_connections(count: Option<u16>) -> Result<(), AppError> {
+pub fn check_connections(count: Option<u16>) -> Result<(), RequestRefusal> {
     match count {
         Some(count) if !PER_JOB.contains(&count) => {
             let reason = format!("connections must be {} to {}", PER_JOB.start(), PER_JOB.end());
-            Err(AppError::RequestOption(RequestRefusal::new(
-                RequestField::MaxConnections,
-                reason,
-            )))
+            Err(RequestRefusal::new(RequestField::MaxConnections, reason))
         }
         _ => Ok(()),
     }

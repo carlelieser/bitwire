@@ -28,6 +28,51 @@ pub struct RequestParams {
     pub referrer: Option<Secret>,
 }
 
+/// Request options and connection limit, each given one in place of the
+/// one of the same name: in a `job.add` entry, the shared one for that job
+/// alone. `null`, and for `headers` an empty list, leaves the job none of
+/// it; a field left out keeps the shared one. Cookies, headers, and the
+/// referrer go only to the entry's own origin.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OptionsChange {
+    /// 1 to 32 concurrent range requests, or `null` for `connections.per_job`.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub max_connections: Option<Option<u16>>,
+    /// Replaces the shared headers; an empty list sends none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<Vec<RequestHeader>>,
+    /// Replaces the shared `Cookie` value, or `null` to send none.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub cookies: Option<Option<Secret>>,
+    /// Replaces the shared user agent, or `null` for Bitwire's own.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub user_agent: Option<Option<String>>,
+    /// Replaces the shared referrer, or `null` to send none.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub referrer: Option<Option<Secret>>,
+}
+
 /// One extra request header.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::request::RequestHeader;
+use super::request::{OptionsChange, RequestHeader};
 use super::select::Selection;
 use crate::request::Secret;
 
@@ -129,6 +129,19 @@ pub struct UpdateParams {
     )]
     #[schemars(extend("x-clearable" = true))]
     pub referrer: Option<Option<Secret>>,
+}
+
+impl UpdateParams {
+    /// The request options and connection limit the update changes.
+    pub fn options(&self) -> OptionsChange {
+        OptionsChange {
+            max_connections: self.max_connections,
+            headers: self.headers.clone(),
+            cookies: self.cookies.clone(),
+            user_agent: self.user_agent.clone(),
+            referrer: self.referrer.clone(),
+        }
+    }
 }
 
 /// `job.retry`: queues failed jobs again.

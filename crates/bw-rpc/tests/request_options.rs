@@ -166,7 +166,7 @@ async fn a_skipped_duplicate_says_its_options_were_not_applied_and_makes_no_key(
     assert_eq!(skipped["jobs"], json!([]));
     assert_eq!(skipped["skipped"][0]["id"], first["jobs"][0]["id"]);
     assert_eq!(peer.credentials.names(), Vec::<String>::new(), "no key was made");
-    assert_eq!(skipped["requestOptionsNotApplied"], true);
+    assert_eq!(skipped["requestOptionsNotApplied"], json!([0]));
     let plain = peer
         .ok("job.add", json!({ "inputs": [URL], "onDuplicate": "skip" }))
         .await;

@@ -16,7 +16,7 @@ use bw_core::scheduler::holds_slot;
 use crate::actor::Stop;
 use crate::engine::absolute;
 use crate::jobs::Placement;
-use crate::request::{self, RequestChange, check_connections};
+use crate::request::{RequestChange, check_connections};
 use crate::{AppError, Engine, claims, fresh};
 
 const COMMAND: &str = "job.update";
@@ -67,8 +67,8 @@ impl Engine {
             }
         }
         let name = change.name.as_deref().map(valid_name).transpose()?;
-        request::check(&change.request)?;
-        check_connections(change.max_connections.flatten())?;
+        change.request.check().map_err(AppError::RequestOption)?;
+        check_connections(change.max_connections.flatten()).map_err(AppError::RequestOption)?;
         self.set_options(id, change.request, change.max_connections)
             .await?;
         if name.is_some() || change.directory.is_some() {

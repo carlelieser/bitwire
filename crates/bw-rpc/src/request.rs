@@ -3,8 +3,7 @@
 
 use bw_app::{AppError, RequestChange};
 use bw_core::api::RpcError;
-use bw_core::api::commands::UpdateParams;
-use bw_core::api::request::{RequestHeader, RequestParams};
+use bw_core::api::request::{OptionsChange, RequestHeader, RequestParams};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::{self, RequestRefusal};
 
@@ -25,18 +24,19 @@ pub fn request_context(params: &RequestParams) -> Result<RequestContext, Request
     })
 }
 
-/// What `job.update` changes of the job's request options.
-pub fn request_change(params: &UpdateParams) -> Result<RequestChange, RpcError> {
-    let referrer = params.referrer.as_ref().map(|referrer| {
-        let parsed = referrer
+/// What `options` change of a job's request options: the stored ones for
+/// `job.update`, the shared ones for a `job.add` entry.
+pub fn request_change(options: &OptionsChange) -> Result<RequestChange, RequestRefusal> {
+    let referrer = options.referrer.as_ref().map(|referrer| {
+        referrer
             .as_ref()
-            .map(|referrer| request_rules::referrer(referrer.expose()));
-        parsed.transpose().map_err(refused)
+            .map(|referrer| request_rules::referrer(referrer.expose()))
+            .transpose()
     });
     Ok(RequestChange {
-        headers: params.headers.as_deref().map(header_pairs),
-        cookies: params.cookies.clone(),
-        user_agent: params.user_agent.clone(),
+        headers: options.headers.as_deref().map(header_pairs),
+        cookies: options.cookies.clone(),
+        user_agent: options.user_agent.clone(),
         referrer: referrer.transpose()?,
     })
 }

@@ -17,7 +17,6 @@ use bw_core::scheduler::holds_slot;
 use serde_json::Value;
 
 use crate::commands::jobs_result;
-use crate::queues::queue_id;
 use crate::request::{app_error_within, request_context};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};

@@ -18,10 +18,16 @@ export interface AddEntry {
    * The file's name, instead of the one the server suggests.
    */
   name?: string;
+  /**
+   * Request options and connection limit for this job alone, each in
+   * place of the shared one of the same name.
+   */
+  options?: OptionsChange;
 }
 
 /**
  * One input of `job.add`: the input alone, or with options of its own.
+ * An entry is read field by field, so a refusal names the path inside it.
  */
 export type AddInput = string | AddEntry;
 
@@ -69,10 +75,11 @@ export interface AddOptions {
 export interface AddResult {
   jobs: JobView[];
   /**
-   * An input left out as a duplicate carried request options, which no
-   * job took: the existing job keeps its own. Absent when false.
+   * The indices in `inputs` of the inputs left out as duplicates that
+   * carried request options, shared or their own, which no job took:
+   * the existing job keeps its own. Absent when none.
    */
-  requestOptionsNotApplied?: boolean;
+  requestOptionsNotApplied?: number[];
   /**
    * The existing jobs `onDuplicate: "skip"` left in place.
    */
@@ -479,6 +486,36 @@ export interface ListResult {
  * given twice in one call counts once, except with `add`.
  */
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
+
+/**
+ * Request options and connection limit, each given one in place of the
+ * one of the same name: in a `job.add` entry, the shared one for that job
+ * alone. `null`, and for `headers` an empty list, leaves the job none of
+ * it; a field left out keeps the shared one. Cookies, headers, and the
+ * referrer go only to the entry's own origin.
+ */
+export interface OptionsChange {
+  /**
+   * Replaces the shared `Cookie` value, or `null` to send none.
+   */
+  cookies?: Secret | null;
+  /**
+   * Replaces the shared headers; an empty list sends none.
+   */
+  headers?: RequestHeader[];
+  /**
+   * 1 to 32 concurrent range requests, or `null` for `connections.per_job`.
+   */
+  maxConnections?: number | null;
+  /**
+   * Replaces the shared referrer, or `null` to send none.
+   */
+  referrer?: Secret | null;
+  /**
+   * Replaces the shared user agent, or `null` for Bitwire's own.
+   */
+  userAgent?: string | null;
+}
 
 /**
  * Why a job is paused.
