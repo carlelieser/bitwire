@@ -78,7 +78,7 @@ export function JobsView(props: JobsViewProps) {
   const focus = createSearchFocus(table, chosen);
   const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), restartEngine: props.onRestartEngine };
   const palette = createPaletteContext({ api, shell: props.shell, client: props.client, limit: props.limit, window, data, chosen, isDimmed: props.isDimmed, isMac });
-  const list = { chosen, reorder, searchKey: search.query, isBusy: search.isPending, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
+  const list = { chosen, reorder, searchKey: search.query, isBusy: search.isReading, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>

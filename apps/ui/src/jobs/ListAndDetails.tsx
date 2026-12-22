@@ -103,7 +103,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState; column
     list.refresh.now();
   };
   return (
-    <div class="jobs-column" data-busy={list.isBusy() ? "" : undefined} aria-busy={list.isBusy()}>
+    <div class="jobs-column" aria-busy={list.isBusy()}>
       {list.children}
       <Show when={(list.refresh.revision(), list.table.size) > 0}>
         <JobList

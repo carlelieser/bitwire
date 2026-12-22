@@ -13,6 +13,9 @@ import { type AddedWindow, readPages } from "./searchRead";
 /** The pause after the last keystroke or event before the engine is asked (FEATURES §5 "Job list"). */
 export const SEARCH_DEBOUNCE_MS = 150;
 
+/** The longest a read waits for that pause to hold, so a steady stream of events cannot starve it. */
+export const SEARCH_MAX_WAIT_MS = 1_000;
+
 export interface SearchResult {
   /** The query these ids answer. */
   query: string;
@@ -22,15 +25,15 @@ export interface SearchResult {
 export interface SearchState {
   /** The latest answer; `null` while there is no query, and before the first answer. */
   result: SearchResult | null;
-  /** The query changed, or an event asked for a new read, and the answer has not come. */
-  isPending: boolean;
+  /** A read is waiting for its pause or on its way: the query changed, or an event asked for the answer again. */
+  isReading: boolean;
   /** The limit the engine refused the query for; `result` then holds no jobs. */
   refusal: QueryLimit | null;
   /** The last read failed for a reason that is no limit; the earlier answer stays. */
   failure: { error: unknown } | null;
 }
 
-export const NO_SEARCH: SearchState = { result: null, isPending: false, refusal: null, failure: null };
+export const NO_SEARCH: SearchState = { result: null, isReading: false, refusal: null, failure: null };
 
 /** The limit in a refusal of the query, from the error's data alone. */
 export function queryLimitOf(error: unknown): QueryLimit | undefined {
@@ -58,6 +61,7 @@ export class JobSearch {
   private isConnected = true;
   private isStopped = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private maxWait: ReturnType<typeof setTimeout> | undefined;
   /** Set while a failed read waits to be tried again; events do not shorten the wait. */
   private retry: ReturnType<typeof setTimeout> | undefined;
   private nextRetry = createBackoff();
@@ -84,7 +88,7 @@ export class JobSearch {
       return;
     }
     this.work.readAll();
-    this.set({ ...this.state, isPending: true, refusal: null, failure: null });
+    this.set({ ...this.state, isReading: true, refusal: null, failure: null });
     this.schedule();
   }
 
@@ -97,7 +101,7 @@ export class JobSearch {
     this.stopWaiting();
     if (isConnected && this.query !== "") {
       this.work.readAll();
-      this.set({ ...this.state, isPending: true });
+      this.set({ ...this.state, isReading: true });
       this.schedule();
     }
   }
@@ -121,6 +125,8 @@ export class JobSearch {
 
   private stopWaiting(): void {
     clearTimeout(this.timer);
+    clearTimeout(this.maxWait);
+    this.maxWait = undefined;
     clearTimeout(this.retry);
     this.retry = undefined;
   }
@@ -133,17 +139,32 @@ export class JobSearch {
   }
 
   private reread(): void {
-    if (this.reading !== this.version && !this.work.isEmpty()) {
+    if (this.work.isEmpty() || this.retry !== undefined) {
+      return;
+    }
+    if (!this.state.isReading) {
+      this.set({ ...this.state, isReading: true });
+    }
+    if (this.reading !== this.version) {
       this.schedule();
     }
   }
 
+  /** Reads after the pause, and at the latest `SEARCH_MAX_WAIT_MS` after the first call that began a wait. */
   private schedule(): void {
     if (this.retry !== undefined) {
       return;
     }
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.read(), SEARCH_DEBOUNCE_MS);
+    this.timer = setTimeout(() => this.start(), SEARCH_DEBOUNCE_MS);
+    this.maxWait ??= setTimeout(() => this.start(), SEARCH_MAX_WAIT_MS);
+  }
+
+  private start(): void {
+    clearTimeout(this.timer);
+    clearTimeout(this.maxWait);
+    this.maxWait = undefined;
+    void this.read();
   }
 
   private set(state: SearchState): void {
@@ -155,7 +176,7 @@ export class JobSearch {
 
   private show(): void {
     const ids = new Set(this.answer);
-    this.set({ result: { query: this.query, ids }, isPending: false, refusal: null, failure: null });
+    this.set({ result: { query: this.query, ids }, isReading: !this.work.isEmpty(), refusal: null, failure: null });
   }
 
   private async read(): Promise<void> {
@@ -165,6 +186,9 @@ export class JobSearch {
     }
     const plan = this.work.take();
     this.reading = version;
+    if (!this.state.isReading) {
+      this.set({ ...this.state, isReading: true });
+    }
     this.gone = new Set();
     const outcome = await this.perform(plan, query, version);
     if (outcome === "stale" || version !== this.version) {
@@ -186,10 +210,10 @@ export class JobSearch {
     const refusal = queryLimitOf(outcome.error);
     if (refusal !== undefined) {
       this.answer = new Set();
-      this.set({ result: { query: this.query, ids: new Set() }, isPending: false, refusal, failure: null });
+      this.set({ result: { query: this.query, ids: new Set() }, isReading: false, refusal, failure: null });
     } else if (this.isConnected) {
       this.work.readAll();
-      this.set({ ...this.state, isPending: false, failure: { error: outcome.error } });
+      this.set({ ...this.state, isReading: false, failure: { error: outcome.error } });
       this.retryLater();
     }
   }

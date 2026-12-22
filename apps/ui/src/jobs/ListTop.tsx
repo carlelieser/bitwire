@@ -43,7 +43,7 @@ export function ListTop(props: ListTopProps) {
         <SearchField
           value={search.text()}
           isMac={props.isMac}
-          isBusy={search.isPending()}
+          isBusy={search.isReading()}
           describedBy={search.refusalText() === undefined ? undefined : RESULT_ID}
           onInput={search.change}
           onLeave={props.focus.enterList}

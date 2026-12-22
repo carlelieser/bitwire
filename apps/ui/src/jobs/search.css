@@ -85,10 +85,6 @@
   }
 }
 
-.jobs-column[data-busy] .job-grid {
-  opacity: 0.6;
-}
-
 .search-result-text {
   max-width: 480px;
   margin: 0;

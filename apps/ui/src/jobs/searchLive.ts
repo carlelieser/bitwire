@@ -50,7 +50,7 @@ export function createJobSearch(data: JobsData, environment: SearchEnvironment) 
     /** The query the list shows results of; empty when it shows the whole list. */
     query: () => state().result?.query ?? "",
     isActive: () => state().result !== null,
-    isPending: () => state().isPending,
+    isReading: () => state().isReading,
     refusalText: () => {
       const limit = state().refusal;
       return limit === null ? undefined : refusalText(limit);

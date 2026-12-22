@@ -35,7 +35,7 @@ describe("JobSearch", () => {
     search.setText("  ");
 
     expect(latest().result).toBeNull();
-    expect(latest().isPending).toBe(false);
+    expect(latest().isReading).toBe(false);
     await pause();
     expect(calls).toHaveLength(1);
   });
@@ -58,15 +58,15 @@ describe("JobSearch", () => {
     await pause();
     search.setText("ab");
     await pause();
-    expect(latest().isPending).toBe(true);
+    expect(latest().isReading).toBe(true);
 
     await answer(found("old"), 0);
     expect(latest().result).toBeNull();
-    expect(latest().isPending).toBe(true);
+    expect(latest().isReading).toBe(true);
     await answer(found("new"), 1);
 
     expect(calls).toHaveLength(2);
-    expect(latest()).toMatchObject({ isPending: false, result: { query: "ab", ids: new Set(["new"]) } });
+    expect(latest()).toMatchObject({ isReading: false, result: { query: "ab", ids: new Set(["new"]) } });
   });
 
   it("stops reading pages for a query that is gone", async () => {
@@ -88,7 +88,7 @@ describe("JobSearch", () => {
 
     search.setText("ab");
 
-    expect(latest()).toMatchObject({ isPending: true, result: { query: "a" } });
+    expect(latest()).toMatchObject({ isReading: true, result: { query: "a" } });
   });
 
   it("takes a refused query as a limit, from the engine's data and not its message", async () => {
@@ -99,7 +99,7 @@ describe("JobSearch", () => {
     const queryLimit = { name: "tooManyWords", max: 16 } as const;
     await answer(refused({ kind: "invalid_params", field: "query", queryLimit }, "words: 17 > 16"));
 
-    expect(latest()).toMatchObject({ refusal: queryLimit, failure: null, isPending: false, result: { query: "one two", ids: new Set() } });
+    expect(latest()).toMatchObject({ refusal: queryLimit, failure: null, isReading: false, result: { query: "one two", ids: new Set() } });
   });
 
   it("does not take a refusal of anything else as a limit", () => {
@@ -154,7 +154,7 @@ describe("JobSearch", () => {
     await answer(refused({ kind: "storage", storage: "other" }, "disk"), 0);
 
     expect(latest().failure).toBeNull();
-    expect(latest().isPending).toBe(true);
+    expect(latest().isReading).toBe(true);
   });
 
   it("starts the delays between tries again for a new query", async () => {
