@@ -80,7 +80,7 @@ impl Keys {
 
     async fn make(&self, reference: &CredentialRef) -> Result<XChaCha20Poly1305, AdapterFailure> {
         let mut key = Key::<XChaCha20Poly1305>::generate();
-        let encoded = Secret::new(hex::encode(&key));
+        let encoded = Secret::new(hex::encode(key.as_slice()));
         let cipher = XChaCha20Poly1305::new(&key);
         key.as_mut_slice().zeroize();
         self.credentials

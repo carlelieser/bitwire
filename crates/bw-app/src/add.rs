@@ -138,12 +138,7 @@ impl Engine {
     /// The job `add` asks for, without its position, and its id when the
     /// name was chosen.
     async fn record(&self, new: NewJob) -> Result<(JobRecord, Option<JobId>), AppError> {
-        let NewJob {
-            job: add,
-            name,
-            checksum,
-            ..
-        } = new;
+        let (add, name, checksum) = (new.job, new.name, new.checksum);
         let name = name.as_deref().map(valid_name).transpose()?;
         self.check(&add)?;
         let shared = &self.core.shared;

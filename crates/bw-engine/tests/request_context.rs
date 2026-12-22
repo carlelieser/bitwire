@@ -174,23 +174,21 @@ async fn secrets_reach_only_their_origin_and_are_never_stored_in_plain_text() {
     );
     assert!(redirected.len() >= 2, "a probe and a range: {redirected:?}");
     let page_origin = format!("{}/", page.origin().ascii_serialization());
+    let carries_no_secret =
+        |request: &Recorded| request.header("cookie").is_none() && request.header("authorization").is_none();
     assert!(
         redirected
             .iter()
-            .all(|request| carries_context(request, &page_origin))
-    );
-    assert!(
-        redirected
-            .iter()
-            .all(|request| request.header("cookie").is_none())
-    );
-    assert!(
-        redirected
-            .iter()
-            .all(|request| request.header("authorization").is_none())
+            .all(|request| carries_context(request, &page_origin) && carries_no_secret(request))
     );
 
     engine.stop().await;
+    assert_sealed_at_rest(&setup, id).await;
+}
+
+/// The data folder holds the job's context sealed, and nothing of it, or
+/// of the key, in plain text.
+async fn assert_sealed_at_rest(setup: &Setup, id: JobId) {
     let names = setup.credentials.names();
     assert_eq!(names.len(), 1, "one key was made: {names:?}");
     let key = setup.credentials.secret(&names[0]).expect("the key");
