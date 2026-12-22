@@ -9,6 +9,7 @@ use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
 use crate::request_rules::RequestField;
 use crate::retention::RetentionRule;
 use crate::search::QueryLimit;
+use crate::setting_rules::AllowedValues;
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
 /// Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
@@ -112,10 +113,10 @@ pub struct ErrorData {
     /// `invalid_input` and `invalid_params`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
-    /// `invalid_input` with a request option's or a category's `field`, or
-    /// a job's `downloadLimit`: where in the params the refused value is,
-    /// such as `inputs[1].options.headers[0].value` or
-    /// `categories.user[2].name`; never the value.
+    /// `invalid_input` with a request option's or a category's `field`, a
+    /// job's `downloadLimit`, or `data.allowed`: where in the params the
+    /// refused value is, such as `inputs[1].options.headers[0].value`,
+    /// `categories.user[2].name`, or a setting's key; never the value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// `invalid_input`: the rule the refused speed limit or
@@ -128,6 +129,10 @@ pub struct ErrorData {
     /// `invalid_input`: the setting a layer above the stored ones fixes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locked: Option<SettingLocked>,
+    /// `invalid_input` of a setting other than a speed limit or a
+    /// category: what the setting `data.path` names allows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed: Option<AllowedValues>,
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
@@ -259,6 +264,7 @@ impl ErrorData {
             rule: None,
             query_limit: None,
             locked: None,
+            allowed: None,
         }
     }
 }

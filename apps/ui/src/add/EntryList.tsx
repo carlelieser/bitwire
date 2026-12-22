@@ -7,7 +7,7 @@ import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
 import { entryOptions } from "../request/model";
 import { linkWithoutLogin } from "../request/signIn";
-import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, type Entry, typeLabel } from "./model";
+import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
   { value: "skip", label: "Skip" },
@@ -50,6 +50,9 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
             <SegmentedControl label={`What to do with ${name()}`} value={duplicate().choice} options={CHOICES} onChange={(choice) => props.form.choose(props.entry.input, choice)} />
           </div>
         )}
+      </Show>
+      <Show when={props.form.entries().length > 1 && isOverwritten(props.entry)}>
+        <div class="add-entry-note">{`Overwrite is on: an existing ${name()} is replaced.`}</div>
       </Show>
       <Show when={props.entry.duplicate?.choice === "skip" && entryOptions(props.entry.request) !== undefined}>
         <div class="add-entry-note">Its options won't be applied while it is skipped.</div>

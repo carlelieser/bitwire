@@ -1,95 +1,88 @@
-//! A database at an earlier schema, as an older engine left it, for the
-//! tests of the migrations after it.
+//! What the store's tests share: a seeded generator, so the tests that
+//! hold the SQLite store to the memory fake check the same cases every
+//! run, and jobs.
+#![allow(dead_code, reason = "each test file uses a different part")]
 
-use std::path::Path;
+use bw_core::ids::{JobId, QueueId};
+use bw_core::job::State;
+use bw_core::locator::Locator;
+use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::time::Timestamp;
 
-use rusqlite::Connection;
-use rusqlite::functions::FunctionFlags;
+/// A seeded xorshift generator.
+pub struct Draw(pub u64);
 
-/// Every migration up to the newest one a test starts before.
-const MIGRATIONS: [(&str, &str); 17] = [
-    ("V1__initial", include_str!("../../migrations/V1__initial.sql")),
-    (
-        "V2__job_position",
-        include_str!("../../migrations/V2__job_position.sql"),
-    ),
-    (
-        "V3__job_error_message",
-        include_str!("../../migrations/V3__job_error_message.sql"),
-    ),
-    (
-        "V4__job_probe",
-        include_str!("../../migrations/V4__job_probe.sql"),
-    ),
-    (
-        "V5__job_elapsed",
-        include_str!("../../migrations/V5__job_elapsed.sql"),
-    ),
-    (
-        "V6__job_disk_full",
-        include_str!("../../migrations/V6__job_disk_full.sql"),
-    ),
-    (
-        "V7__job_retry_at",
-        include_str!("../../migrations/V7__job_retry_at.sql"),
-    ),
-    (
-        "V8__queue_position",
-        include_str!("../../migrations/V8__queue_position.sql"),
-    ),
-    (
-        "V9__job_checksums",
-        include_str!("../../migrations/V9__job_checksums.sql"),
-    ),
-    ("V10__job_log", include_str!("../../migrations/V10__job_log.sql")),
-    (
-        "V11__job_content_digest",
-        include_str!("../../migrations/V11__job_content_digest.sql"),
-    ),
-    (
-        "V12__job_seen_content_digest",
-        include_str!("../../migrations/V12__job_seen_content_digest.sql"),
-    ),
-    (
-        "V13__job_error_detail",
-        include_str!("../../migrations/V13__job_error_detail.sql"),
-    ),
-    (
-        "V14__jobs_search_words",
-        include_str!("../../migrations/V14__jobs_search_words.sql"),
-    ),
-    (
-        "V15__job_category",
-        include_str!("../../migrations/V15__job_category.sql"),
-    ),
-    (
-        "V16__job_error_challenge",
-        include_str!("../../migrations/V16__job_error_challenge.sql"),
-    ),
-    (
-        "V17__job_last_response",
-        include_str!("../../migrations/V17__job_last_response.sql"),
-    ),
-];
+impl Draw {
+    pub fn below(&mut self, bound: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        let bound = u64::try_from(bound).expect("small");
+        usize::try_from(self.0 % bound).expect("small")
+    }
 
-/// Opens `path` migrated to `schema`, with the search index fed each job's
-/// name: only the store's own connection has the engine's search words.
-pub fn at_schema(path: &Path, schema: usize) -> Connection {
-    let mut connection = Connection::open(path).expect("raw open");
-    connection
-        .create_scalar_function(
-            "bw_search_words",
-            2,
-            FunctionFlags::SQLITE_DETERMINISTIC,
-            |call| call.get::<String>(0),
-        )
-        .expect("search words");
-    let migrations: Vec<refinery::Migration> = MIGRATIONS[..schema]
+    pub fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        &items[self.below(items.len())]
+    }
+}
+
+/// A queued job of unknown size in `queue`, added at 1, named `a.iso`;
+/// callers set its name and input.
+pub fn job(id: JobId, queue: QueueId) -> JobRecord {
+    JobRecord {
+        id,
+        queue,
+        name: "a.iso".to_owned(),
+        input: Locator::parse("https://example.com/a.iso").expect("URL"),
+        state: State::Queued,
+        directory: None,
+        total_bytes: None,
+        completed_bytes: 0,
+        created_at: Timestamp(1),
+        completed_at: None,
+        completion: None,
+        ages_from: None,
+        error_message: None,
+        error_detail: None,
+        error_challenge: None,
+        context_revision: 0,
+        disk_full: None,
+        mime: None,
+        has_ranges: None,
+        started_at: None,
+        retry_at: None,
+        elapsed_seconds: 0,
+        position: 0,
+        checksums: Vec::new(),
+        mismatch_restarts: 0,
+        max_connections: None,
+        download_limit: None,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
+        category: bw_core::category::OTHER.to_owned(),
+        is_category_chosen: false,
+        is_folder_by_category: false,
+        is_file_replaced: false,
+        conflict: Default::default(),
+    }
+}
+
+/// Puts `queues`, then `jobs`, in one commit.
+pub async fn filled(state: &dyn StatePort, queues: &[QueueId], jobs: &[JobRecord]) {
+    let mut writes: Vec<StateWrite> = queues
         .iter()
-        .map(|(name, sql)| refinery::Migration::unapplied(name, sql).expect("migration"))
+        .map(|&id| {
+            StateWrite::PutQueue(QueueRecord {
+                id,
+                name: id.to_string(),
+                max_active: 3,
+                directory: None,
+                is_paused: false,
+                position: 0,
+                download_limit: None,
+            })
+        })
         .collect();
-    refinery::Runner::new(&migrations)
-        .run(&mut connection)
-        .expect("earlier schema");
-    connection
+    writes.extend(jobs.iter().cloned().map(StateWrite::put_job));
+    state.commit(writes).await.expect("commit");
 }

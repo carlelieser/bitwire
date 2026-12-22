@@ -1,4 +1,4 @@
--- Schema v18: the order jobs completed in, and when each started to age in
+-- Schema v19: the order jobs completed in, and when each started to age in
 -- the history by the time the engine trusts (FEATURES F-3.4), so retention
 -- never goes by what the wall clock read as a job completed. Jobs that
 -- completed before this are ordered by their completion time, then their

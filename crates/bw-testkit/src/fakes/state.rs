@@ -7,8 +7,8 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HistoryCut, HistoryEntry, HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext,
-    StateError, StateErrorKind, StatePort, StateWrite,
+    FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCursor, JobMatch, JobQuery, JobRecord, QueueRecord,
+    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use tokio::sync::watch;
@@ -264,17 +264,32 @@ impl StatePort for MemoryState {
         Ok(())
     }
 
-    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
+    async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError> {
+        if !query.has_cursor_of_order() {
+            return Err(StateError::new(
+                StateErrorKind::InvalidQuery,
+                "the cursor is of another order",
+            ));
+        }
         self.job_list_reads.fetch_add(1, Ordering::SeqCst);
         self.read(|data| {
             let mut found: Vec<&JobRecord> = data
                 .jobs
                 .iter()
-                .filter(|job| query.after.is_none_or(|after| job.id > after))
+                .filter(|job| query.is_after_cursor(job))
                 .filter(|job| job_match::matches(job, &query.filter))
                 .collect();
-            found.sort_by_key(|job| job.id);
-            found.into_iter().take(query.limit).cloned().collect()
+            found.sort_by(|left, right| query.order.compare(left, right));
+            let jobs: Vec<JobRecord> = found.into_iter().take(query.limit).cloned().collect();
+            let next = jobs.last().map(|job| JobCursor::after(job, query.order));
+            FoundJobs { jobs, next }
+        })
+    }
+
+    async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
+        self.read(|data| {
+            let matching = data.jobs.iter().filter(|job| job_match::matches(job, filter));
+            u64::try_from(matching.count()).expect("job count fits u64")
         })
     }
 }

@@ -8,4 +8,4 @@ mod words;
 
 pub use indexed::job_words;
 pub use query::{MAX_QUERY_BYTES, MAX_QUERY_WORDS, QueryLimit, SearchText};
-pub use words::search_words;
+pub use words::{search_words, sort_name};

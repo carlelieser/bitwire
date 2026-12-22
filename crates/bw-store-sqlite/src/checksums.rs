@@ -39,7 +39,7 @@ pub fn put(transaction: &Transaction<'_>, job: JobId, checksums: &[Checksum]) ->
 pub fn of_job(connection: &Connection, job: JobId) -> rusqlite::Result<Vec<Checksum>> {
     let sql = format!("SELECT {COLUMNS} FROM checksums WHERE job_id = ?1 ORDER BY position");
     let mut statement = connection.prepare(&sql)?;
-    let rows = statement.query_map([job.to_string()], checksum_from_row)?;
+    let rows = statement.query_map([job.to_string()], |row| checksum_from_row(row, 0))?;
     rows.collect()
 }
 
@@ -53,32 +53,52 @@ pub fn by_job(connection: &Connection) -> rusqlite::Result<HashMap<String, Vec<C
         grouped
             .entry(row.get(0)?)
             .or_default()
-            .push(checksum_from_row(row)?);
+            .push(checksum_from_row(row, 0)?);
     }
     Ok(grouped)
 }
 
-fn checksum_from_row(row: &Row<'_>) -> rusqlite::Result<Checksum> {
-    let scope: String = row.get(4)?;
-    let origin: String = row.get(5)?;
+/// `COLUMNS` of the `checksums` table in a join.
+pub fn joined_columns() -> String {
+    let columns: Vec<String> = COLUMNS
+        .split(", ")
+        .map(|column| format!("checksums.{column}"))
+        .collect();
+    columns.join(", ")
+}
+
+/// The checksum in [`joined_columns`] from column `first` on; `None` for
+/// a job a left join found none for.
+pub fn joined(row: &Row<'_>, first: usize) -> rusqlite::Result<Option<Checksum>> {
+    if row.get::<_, Option<String>>(first)?.is_none() {
+        return Ok(None);
+    }
+    checksum_from_row(row, first).map(Some)
+}
+
+/// The checksum in `COLUMNS` from column `first` on.
+fn checksum_from_row(row: &Row<'_>, first: usize) -> rusqlite::Result<Checksum> {
+    let scope: String = row.get(first + 4)?;
+    let origin: String = row.get(first + 5)?;
     Ok(Checksum {
-        algorithm: Algorithm::from_name(&row.get::<_, String>(1)?),
-        expected: Digest::from_bytes(row.get(2)?),
-        actual: row.get::<_, Option<Vec<u8>>>(3)?.map(Digest::from_bytes),
-        scope: decode_scope(&scope).ok_or_else(|| corrupt(4, "checksum scope", &scope))?,
-        origin: ChecksumOrigin::from_name(&origin).ok_or_else(|| corrupt(5, "checksum origin", &origin))?,
-        verified_at: row.get::<_, Option<i64>>(6)?.map(Timestamp),
-        resource: resource(row)?,
+        algorithm: Algorithm::from_name(&row.get::<_, String>(first + 1)?),
+        expected: Digest::from_bytes(row.get(first + 2)?),
+        actual: row.get::<_, Option<Vec<u8>>>(first + 3)?.map(Digest::from_bytes),
+        scope: decode_scope(&scope).ok_or_else(|| corrupt(first + 4, "checksum scope", &scope))?,
+        origin: ChecksumOrigin::from_name(&origin)
+            .ok_or_else(|| corrupt(first + 5, "checksum origin", &origin))?,
+        verified_at: row.get::<_, Option<i64>>(first + 6)?.map(Timestamp),
+        resource: resource(row, first + 7)?,
     })
 }
 
-fn resource(row: &Row<'_>) -> rusqlite::Result<Option<ResourceId>> {
-    let Some(text) = row.get::<_, Option<String>>(7)? else {
+fn resource(row: &Row<'_>, at: usize) -> rusqlite::Result<Option<ResourceId>> {
+    let Some(text) = row.get::<_, Option<String>>(at)? else {
         return Ok(None);
     };
     text.parse()
         .map(Some)
-        .map_err(|_| corrupt(7, "resource id", &text))
+        .map_err(|_| corrupt(at, "resource id", &text))
 }
 
 fn encode_scope(scope: &ChecksumScope) -> String {

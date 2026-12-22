@@ -206,6 +206,106 @@
         ],
         "type": "object"
       },
+      "AllowedValues": {
+        "description": "The values a setting takes: its choices, or its kind with its range.",
+        "oneOf": [
+          {
+            "description": "One of `values`.",
+            "properties": {
+              "name": {
+                "const": "oneOf",
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "values"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A whole number from `min` to `max`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "wholeNumber",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A size from `min` to `max` bytes, written such as `\"1MiB\"`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "size",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A duration from `min` to `max` milliseconds, written such as `\"5m\"`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "duration",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "AuthChallenge": {
         "description": "How a server asked for a sign-in, for a client to ask the person.",
         "properties": {
@@ -773,6 +873,17 @@
       "ErrorData": {
         "description": "What an RPC error's `data` carries (ARCHITECTURE §9.3), so a client can\ntell refusals apart without reading the message.",
         "properties": {
+          "allowed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllowedValues"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input` of a setting other than a speed limit or a\ncategory: what the setting `data.path` names allows."
+          },
           "error": {
             "anyOf": [
               {
@@ -818,7 +929,7 @@
             "description": "`invalid_input`: the setting a layer above the stored ones fixes."
           },
           "path": {
-            "description": "`invalid_input` with a request option's or a category's `field`, or\na job's `downloadLimit`: where in the params the refused value is,\nsuch as `inputs[1].options.headers[0].value` or\n`categories.user[2].name`; never the value.",
+            "description": "`invalid_input` with a request option's or a category's `field`, a\njob's `downloadLimit`, or `data.allowed`: where in the params the\nrefused value is, such as `inputs[1].options.headers[0].value`,\n`categories.user[2].name`, or a setting's key; never the value.",
             "type": [
               "string",
               "null"

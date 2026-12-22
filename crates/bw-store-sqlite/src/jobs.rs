@@ -33,42 +33,64 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
          error_challenge = excluded.error_challenge,
          completion_seq = excluded.completion_seq, ages_from = excluded.ages_from";
 
+/// A write of a job whose indexed columns, and the columns triggers
+/// watch, hold what is stored: it sets only the others, so a checkpoint
+/// rewrites no index and fires no trigger. Its parameters are `PUT_JOB`'s.
+const PUT_UNINDEXED: &str = "UPDATE jobs SET
+         completed_bytes = ?7, completed_at = ?9, options = ?10, error_message = ?12, mime = ?13,
+         has_ranges = ?14, started_at = ?15, elapsed_seconds = ?16, disk_full_volume = ?17,
+         disk_full_needed = ?18, retry_at = ?19, mismatch_restarts = ?20, has_seen_content_digest = ?22,
+         error_detail = ?23, context_revision = ?24, is_category_chosen = ?26,
+         is_folder_by_category = ?27, error_challenge = ?28
+     WHERE id = ?1 AND queue_id IS ?2 AND name IS ?3 AND input IS ?4 AND state IS ?5
+         AND total_bytes IS ?6 AND created_at IS ?8 AND position IS ?11
+         AND ignores_content_digest IS ?21 AND category IS ?25
+         AND completion_seq IS ?29 AND ages_from IS ?30";
+
+/// Writes `job`: only its unindexed columns when no indexed one changed,
+/// as at a checkpoint, else the whole row.
 pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
-    transaction.execute(
-        PUT_JOB,
-        params![
-            job.id.to_string(),
-            job.queue.to_string(),
-            job.name,
-            encode_locator(&job.input),
-            encode_state(job.state),
-            job.total_bytes.map(to_sql_int),
-            to_sql_int(job.completed_bytes),
-            job.created_at.0,
-            job.completed_at.map(|at| at.0),
-            encode_options(job),
-            job.position,
-            job.error_message,
-            job.mime,
-            job.has_ranges,
-            job.started_at.map(|at| at.0),
-            to_sql_int(job.elapsed_seconds),
-            job.disk_full.as_ref().map(|full| &full.volume),
-            needed_bytes(job),
-            job.retry_at.map(|at| at.0),
-            job.mismatch_restarts,
-            job.ignores_content_digest,
-            job.has_seen_content_digest,
-            job.error_detail.map(FailureDetail::name),
-            job.context_revision,
-            job.category,
-            job.is_category_chosen,
-            job.is_folder_by_category,
-            job.error_challenge.as_ref().map(encode_challenge),
-            job.completion.map(to_sql_int),
-            job.ages_from.map(|at| at.0),
-        ],
-    )
+    let updated = put_with(transaction, PUT_UNINDEXED, job)?;
+    if updated > 0 {
+        return Ok(updated);
+    }
+    put_with(transaction, PUT_JOB, job)
+}
+
+/// Runs `sql` with `job`'s columns as `PUT_JOB` numbers them.
+fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqlite::Result<usize> {
+    transaction.prepare_cached(sql)?.execute(params![
+        job.id.to_string(),
+        job.queue.to_string(),
+        job.name,
+        encode_locator(&job.input),
+        encode_state(job.state),
+        job.total_bytes.map(to_sql_int),
+        to_sql_int(job.completed_bytes),
+        job.created_at.0,
+        job.completed_at.map(|at| at.0),
+        encode_options(job),
+        job.position,
+        job.error_message,
+        job.mime,
+        job.has_ranges,
+        job.started_at.map(|at| at.0),
+        to_sql_int(job.elapsed_seconds),
+        job.disk_full.as_ref().map(|full| &full.volume),
+        needed_bytes(job),
+        job.retry_at.map(|at| at.0),
+        job.mismatch_restarts,
+        job.ignores_content_digest,
+        job.has_seen_content_digest,
+        job.error_detail.map(FailureDetail::name),
+        job.context_revision,
+        job.category,
+        job.is_category_chosen,
+        job.is_folder_by_category,
+        job.error_challenge.as_ref().map(encode_challenge),
+        job.completion.map(to_sql_int),
+        job.ages_from.map(|at| at.0),
+    ])
 }
 
 pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from";

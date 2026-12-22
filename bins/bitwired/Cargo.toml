@@ -11,10 +11,10 @@ publish.workspace = true
 [dependencies]
 bw-core.workspace = true
 bw-engine.workspace = true
+bw-rpc-client.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync"] }
 
 [dev-dependencies]
-bw-rpc-client.workspace = true
 bw-testkit.workspace = true
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

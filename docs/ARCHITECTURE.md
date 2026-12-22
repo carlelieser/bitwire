@@ -1189,6 +1189,12 @@ implementations where available.
   runner applies only versions above the newest applied, so the engine
   refuses a database whose applied versions skip one, and a build whose
   own do, rather than leave a migration out.
+- The job list's sort indexes add about 40 MB per 100,000 jobs, so the
+  database roughly doubles. The migration that builds them takes about
+  0.9 s at 100,000 jobs and 9 s at 1,000,000, in one transaction at
+  startup after the backup copy. A list page holds the store's single
+  connection for its whole read, about 26 ms at worst at 100,000 jobs, so
+  an engine commit waits that long.
 - The engine refuses to start on a newer schema than it knows. A downgraded
   engine that finds a matching backup offers to restore it
   (`bitwired --restore-backup`); part files then resume from the older map.
@@ -1200,7 +1206,7 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock) and when it started to age in the history (`ages_from`, the trusted time as it completed, never later than it, and `NULL` until one is trusted; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read; two partial indexes over complete jobs, on the order and on the age, serve the retention pass, which reads only a job's id, order, and age, and only of the jobs past the policy, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock) and when it started to age in the history (`ages_from`, the trusted time as it completed, never later than it, and `NULL` until one is trusted; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read; two partial indexes over complete jobs, on the order and on the age, serve the retention pass, which reads only a job's id, order, and age, and only of the jobs past the policy, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, time added, size, name, checksum), so a page is read from its cursor on; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4) |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
@@ -1291,7 +1297,20 @@ job, though none is written yet.
 | Windows  | `%APPDATA%\Bitwire` (config), `%LOCALAPPDATA%\Bitwire` (data) | Known Folder `Downloads` | `\\.\pipe\bitwire-<hash of data_dir>` |
 | Linux, FreeBSD | `$XDG_CONFIG_HOME/bitwire`, `$XDG_DATA_HOME/bitwire` | XDG `DOWNLOAD` dir | `$XDG_RUNTIME_DIR/bitwire/rpc-<hash of data_dir>.sock`, else `<data_dir>/rpc.sock` |
 
-In portable mode (F-7.2) every path above is `<binary dir>/data`.
+In portable mode (F-7.2, Windows and Linux) every folder above is
+`<binary dir>/data`; the endpoint follows that folder by the rule above.
+
+`bitwired`, the desktop app, and the CLI find the folders the same way
+(`bw_core::location`), first match wins: a `--data-dir` flag (`bitwired`
+and the CLI; an explicit override that puts data and config in that
+folder), a `portable.flag` beside the program, `BITWIRE_DATA_DIR` (data and
+config both in it), then the platform's per-user folders above. A running
+engine records the endpoint it listens on in `<data_dir>/rpc.endpoint`
+(`socket <path>` or `pipe <name>`, owner-only), and a client connects there
+before trying the endpoint it would compute, so a client whose environment
+is not the engine's (an ssh session without `XDG_RUNTIME_DIR`, say) still
+finds the engine. A record left by an engine that has stopped is refused by
+the system on connect, as a missing socket is, and the next engine replaces it.
 
 `config.toml` lives in the config folder. `bitwired --config-dir <path>` sets
 it; with `--data-dir` alone it is `<data_dir>/config.toml`, so tests and
@@ -1549,9 +1568,10 @@ Conventions:
   `invalid_params` with `data.field` `query` and `data.queryLimit`
   `{ name: "tooLong", maxBytes }` or `{ name: "tooManyWords", max }`. The
   store answers the page itself, from `jobs_fts` and the job
-  rows, so a search reads one page however long the history is. The cursor
-  stays the last job's id: a job whose state changes between pages may move
-  into or out of a filtered view. A client cannot apply a `query` itself,
+  rows: a search reads every match from `jobs_fts`, then the page's jobs,
+  so it costs as its matches do, not as the history does (FEATURES
+  F-3.4). The cursor stays the last job's id: a job whose state changes
+  between pages may move into or out of a filtered view. A client cannot apply a `query` itself,
   as only the engine's search words decide what it matches, so a client
   that shows a list with a query reads `job.list` again, debounced, when
   `job.*` events arrive. Filters it may apply itself, to the jobs it holds
@@ -1623,7 +1643,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
@@ -1736,6 +1756,11 @@ deltas rather than full snapshots:
 
 - Built on `bw-rpc-client` + `clap`. Every RPC method maps to a subcommand.
 - `--json` for machine output; human output is the default.
+- `bitwire config` reads and changes settings through `settings.get`,
+  `settings.patch`, and `settings.reset`. The CLI turns a value's text into
+  JSON by the key's kind, the same rule as a variable or `--set` (`bw-core`
+  `SettingKind`), and the engine checks it; a refusal is worded from its
+  typed data (`data.rule`, `data.allowed`, `data.path`, `data.locked`), never from its text.
 - `bitwire get <url>` runs a one-shot foreground download with progress, using the
   running engine or an ephemeral in-process engine (`--standalone`, embedding
   `bw-engine` with a temporary data directory) for CI.
@@ -1884,7 +1909,7 @@ is the empty list.
 | `categories.builtin`           | the built-in categories | Every built-in category once: `{ id, name, extensions, folder? }` (F-3.3); a variable, flag, or registry value writes it as JSON |
 | `categories.user`              | `[]`          | At most 64 of the person's categories, the same way, matched before the built-in ones |
 | `checksum.sidecar_discovery`   | `false`       | `job.probe` looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder (FEATURES F-4.1) |
-| `history.retention`            | `"forever"`   | `forever`, `"<N>d"` (1 to 36500), `"<N> items"` (1 to 1000000); `Complete` jobs only, days from `ages_from` and items by `completion_seq`, applied by the engine at start, every 15 minutes, and on change, through the removal `job.remove` uses and with no undo (F-3.4) |
+| `history.retention`            | `"forever"`   | `forever`, `"<N>d"` (1 to 36500), `"<N> items"` (1 to 1000000; `"1 item"` too); `Complete` jobs only, days from `ages_from` and items by `completion_seq`, applied by the engine at start, every 15 minutes, and on change, through the removal `job.remove` uses and with no undo (F-3.4) |
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |

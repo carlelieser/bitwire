@@ -4,7 +4,8 @@ import { EngineApi, type JobView, type RpcCaller } from "../engine/rpc.gen";
 import builtinTable from "../../../../api/builtin-categories.json";
 import { itemsOf } from "../categories/list";
 import { publishedLabel } from "../checksum/published";
-import { addInput, automaticCategory, blocksAdding, checking, displayName, type Entry, hasBadChecksum, canUsePublished, isAbsoluteFolder, isPublishedInUse, parseInputs, probed, publishedChecksum, refusedStatus, submit, suggestedName, toAdd, typeLabel } from "./model";
+import { addInput, automaticCategory, blocksAdding, checking, displayName, type Entry, hasBadChecksum, canUsePublished, isAbsoluteFolder, isPublishedInUse, parseInputs, probed, publishedChecksum, refusedStatus, suggestedName, toAdd, typeLabel } from "./model";
+import { submit } from "./submit";
 
 describe("parseInputs", () => {
   it("takes one input per line and lists the lines that aren't inputs", () => {

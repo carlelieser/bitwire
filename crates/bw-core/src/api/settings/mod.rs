@@ -12,9 +12,11 @@ use crate::ports::Preallocate;
 
 mod categories;
 mod patch;
+mod text;
 
 pub use categories::CategorySetting;
 pub use patch::SettingsPatch;
+pub use text::{ABSENT_WHEN_UNLIMITED, KindRefusal, SETTING_KINDS, SettingKind, kind_of};
 
 /// Which releases the desktop app offers (`update.channel`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

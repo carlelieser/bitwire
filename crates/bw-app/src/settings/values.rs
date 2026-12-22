@@ -7,6 +7,7 @@ use std::time::Duration;
 use bw_core::api::settings::{CategorySetting, SettingSources, SettingsView};
 use bw_core::category::Category;
 use bw_core::ports::{StorageErrorKind, StoragePort};
+use bw_core::setting_rules::SettingRefusal;
 use bw_core::units::{format_duration, format_rate, format_size};
 
 use super::parse::Refusal;
@@ -88,6 +89,10 @@ pub(crate) fn invalid(key: &str, reason: &str) -> AppError {
 pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
     match refusal {
         Refusal::Reason(reason) => invalid(key, &reason),
+        Refusal::Allowed(allowed) => AppError::Setting(SettingRefusal {
+            key: key.to_owned(),
+            allowed,
+        }),
         Refusal::Limit(refusal) => AppError::Limit(refusal),
         Refusal::Category(refusal) => AppError::Category(refusal),
         Refusal::Retention(rule) => AppError::Retention(rule),

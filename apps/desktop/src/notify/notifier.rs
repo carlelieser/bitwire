@@ -125,6 +125,15 @@ impl Notifier {
         !std::mem::replace(&mut self.has_complained, true)
     }
 
+    /// The words of notification `id` when the system refused it and the
+    /// person must hear of it anyway; none for any other.
+    pub fn unreached(&self, id: &str) -> Option<String> {
+        self.waiting
+            .iter()
+            .find(|(notification, _)| notification.id == id && notification.kind.must_reach())
+            .map(|(notification, _)| notification.content.title.clone())
+    }
+
     fn forget_expired(&mut self) {
         let now = self.clock.now();
         self.waiting

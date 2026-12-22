@@ -2,10 +2,10 @@ use std::fmt;
 
 use async_trait::async_trait;
 
-use super::JobQuery;
 use super::records::{
     HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext,
 };
+use super::{FoundJobs, JobMatch, JobQuery};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::log::{JobLog, LogEntry, LoggedEntry};
@@ -54,8 +54,12 @@ pub trait StatePort: Send + Sync {
     /// What was learned about `host` (`scheme://host:port`), however old.
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError>;
 
-    /// A page of the jobs `query` matches, with their checksums, by id.
-    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError>;
+    /// A page of the jobs `query` matches, with their checksums, in its
+    /// order, and the cursor of the page after it.
+    async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError>;
+
+    /// How many jobs `filter` matches in all.
+    async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError>;
 
     /// The log of a job that exists, oldest first; with `after`, only
     /// entries after that `seq`.
@@ -157,6 +161,8 @@ pub enum StateErrorKind {
     SchemaGap,
     /// A stored value no longer decodes; the store is damaged.
     Corrupt,
+    /// A read no store can answer: a page after a cursor of another order.
+    InvalidQuery,
     Io,
 }
 

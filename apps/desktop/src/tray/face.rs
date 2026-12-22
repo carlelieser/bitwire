@@ -199,7 +199,8 @@ fn recent(jobs: &Jobs, now: i64) -> Entry {
         .take(LISTED)
         .map(|job| {
             let ago = text::ago(job.completed_at.unwrap_or(now), now);
-            let has_file = file_of(job).is_some();
+            // Another download replaced a replaced job's file: Open and Reveal would act on the new one.
+            let has_file = file_of(job).is_some() && !job.file_replaced;
             Entry::Submenu {
                 text: format!("{} · {ago}", text::short_name(&job.name)),
                 entries: vec![

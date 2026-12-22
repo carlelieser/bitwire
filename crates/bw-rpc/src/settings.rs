@@ -3,10 +3,12 @@
 //! `history.countExpired`, which counts what a `history.retention` would
 //! remove.
 
-use bw_app::Engine;
+use bw_app::{AppError, Engine};
+use bw_core::api::RpcError;
 use bw_core::api::engine::{EngineLimits, SetLimitsParams};
 use bw_core::api::history::{CountExpiredParams, CountExpiredResult};
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams};
+use bw_core::setting_rules::AllowedValues;
 use serde_json::Value;
 
 use crate::errors::app_error;
@@ -16,10 +18,34 @@ pub fn get(engine: &Engine) -> Outcome {
     reply(&engine.settings())
 }
 
+/// A value of the right JSON type that the params' types still refuse, a
+/// choice that is none or a number past the wire type, is refused as the
+/// key's own rule words it, with its typed data; any other stays a refusal
+/// of the params.
 pub async fn patch(engine: &Engine, params: Value) -> Outcome {
-    let patch: SettingsPatch = parse(params)?;
+    let patch: SettingsPatch =
+        parse(params.clone()).map_err(|error| refused_by_rule(&params).unwrap_or(error))?;
     let view = engine.patch_settings(&patch).await.map_err(app_error)?;
     reply(&view)
+}
+
+fn refused_by_rule(params: &Value) -> Option<RpcError> {
+    let entries = params.as_object()?;
+    let refusal = entries.iter().find_map(|(key, value)| {
+        bw_app::refusal_of(key, value).filter(|refusal| is_of_its_kind(refusal, value))
+    })?;
+    Some(app_error(refusal))
+}
+
+fn is_of_its_kind(refusal: &AppError, value: &Value) -> bool {
+    let AppError::Setting(refusal) = refusal else {
+        return false;
+    };
+    match refusal.allowed {
+        AllowedValues::OneOf { .. } => value.is_string(),
+        AllowedValues::WholeNumber { .. } => value.is_u64(),
+        AllowedValues::Size { .. } | AllowedValues::Duration { .. } => false,
+    }
 }
 
 /// Absent fields stay as they are; `null` lifts a limit.

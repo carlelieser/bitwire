@@ -61,6 +61,7 @@ async fn a_query_pages_through_its_matches() {
     let second = peer.ok("job.list", params).await;
 
     assert_eq!(ids(&first), [added[0].clone()]);
+    assert_eq!(first["nextCursor"], added[0], "the cursor is the last job's id");
     assert_eq!(ids(&second), [added[2].clone()]);
     assert!(second.get("nextCursor").is_none());
 }

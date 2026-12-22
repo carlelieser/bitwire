@@ -42,6 +42,12 @@ pub fn token(data_dir: &Path) -> PathBuf {
     data_dir.join("rpc.token")
 }
 
+/// Where the running engine wrote the endpoint it listens on, so a client
+/// whose environment differs from the engine's finds it (ARCHITECTURE §8.2).
+pub fn endpoint_record(data_dir: &Path) -> PathBuf {
+    data_dir.join("rpc.endpoint")
+}
+
 /// Where local clients connect.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Endpoint {
@@ -50,6 +56,30 @@ pub enum Endpoint {
     /// A Windows named pipe, such as `\\.\pipe\bitwire-…`.
     Pipe(String),
 }
+
+impl Endpoint {
+    /// The endpoint as [`endpoint_record`] holds it: `socket <path>` or
+    /// `pipe <name>`; none for a socket path that is not UTF-8.
+    pub fn record(&self) -> Option<String> {
+        match self {
+            Self::Socket(path) => Some(format!("{SOCKET}{}", path.to_str()?)),
+            Self::Pipe(name) => Some(format!("{PIPE}{name}")),
+        }
+    }
+
+    /// The endpoint a record names; none when the text is not one.
+    pub fn from_record(text: &str) -> Option<Self> {
+        let line = text.trim_end_matches(['\r', '\n']);
+        if let Some(path) = line.strip_prefix(SOCKET).filter(|path| !path.is_empty()) {
+            return Some(Self::Socket(PathBuf::from(path)));
+        }
+        let name = line.strip_prefix(PIPE).filter(|name| !name.is_empty())?;
+        Some(Self::Pipe(name.to_owned()))
+    }
+}
+
+const SOCKET: &str = "socket ";
+const PIPE: &str = "pipe ";
 
 /// The local RPC endpoint for an engine using `data_dir`. `runtime_dir` is
 /// `$XDG_RUNTIME_DIR` where it is set; it is used on Linux and FreeBSD.

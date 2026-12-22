@@ -10,8 +10,8 @@ use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
 use bw_core::exit;
-use bw_core::paths::{self, Endpoint};
-use bw_rpc_client::{Client, ClientError, read_token};
+use bw_core::paths::Endpoint;
+use bw_rpc_client::{Client, ClientError, location, read_token};
 use failure::Spawned;
 use serde::Serialize;
 
@@ -157,8 +157,7 @@ pub async fn forward(mut events: Client, deliver: impl Fn(Request)) {
 }
 
 fn endpoint(data_dir: &Path) -> Endpoint {
-    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
-    paths::endpoint(data_dir, runtime_dir.as_deref())
+    location::endpoint(data_dir)
 }
 
 /// Why `api.hello` opened no session.
@@ -215,6 +214,7 @@ fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
         .map_err(|error| format!("Bitwire can't start the engine at {}: {error}.", engine.display()))
 }
 
+/// Waits for the engine to listen where it records it does.
 async fn start(
     folders: &Folders,
     endpoint: &Endpoint,

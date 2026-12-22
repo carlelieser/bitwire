@@ -6,7 +6,7 @@ mod support;
 use std::time::Duration;
 
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
-use bw_core::ports::{DomainEvent, JobMatch, JobQuery, SealedContext, StatePort, StateWrite};
+use bw_core::ports::{DomainEvent, JobMatch, JobOrder, JobQuery, SealedContext, StatePort, StateWrite};
 use bw_core::retention::Retention;
 use bw_core::search::SearchText;
 use support::history::{DAY, EVERY, History, PAUSE, START};
@@ -179,16 +179,20 @@ async fn a_removed_job_is_announced_and_leaves_no_context_or_search_words() {
             text: Some(SearchText::parse("file.bin").expect("text")),
             ..JobMatch::default()
         },
+        order: JobOrder::default(),
         after: None,
         limit: 10,
     };
     let found = history.fixture.state.find_jobs(&query).await.expect("find");
-    assert_eq!(found.len(), 2);
+    assert_eq!(found.jobs.len(), 2);
 
     history.pass_after(EVERY).await;
 
     let found = history.fixture.state.find_jobs(&query).await.expect("find");
-    assert_eq!(found.iter().map(|job| job.id).collect::<Vec<_>>(), vec![kept]);
+    assert_eq!(
+        found.jobs.iter().map(|job| job.id).collect::<Vec<_>>(),
+        vec![kept]
+    );
     assert_eq!(
         history.fixture.state.request_context(old).await.expect("read"),
         None

@@ -79,7 +79,7 @@ pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
 pub use request::{RequestChange, check_connections};
 pub use retention::Pace;
-pub use settings::{ConfigFile, Layers};
+pub use settings::{ConfigFile, Layers, refusal_of};
 pub use undo::{Removed, Restored};
 
 /// The adapters the engine runs on, chosen by the composition root.

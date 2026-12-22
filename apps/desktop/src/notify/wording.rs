@@ -75,32 +75,30 @@ pub fn failed(job: &JobView) -> Content {
     }
 }
 
-/// "Added {name}", or "Added {n} downloads", with **Show**. `notice` is the
-/// window's own sentence about the add, such as options a skipped duplicate
-/// did not take: the body, or the title when no job was added.
-pub fn added(jobs: &[AddedJob], notice: Option<&str>) -> Content {
+/// "Added {name}", or "Added {n} downloads", with **Show**.
+pub fn added(jobs: &[AddedJob]) -> Content {
     let ids: Vec<String> = jobs.iter().map(|job| job.id.clone()).collect();
-    let (title, body) = match (jobs, notice) {
-        ([], Some(notice)) => (notice.to_owned(), String::new()),
-        ([only], _) => (
-            format!("Added {}", only.name),
-            notice.unwrap_or_default().to_owned(),
-        ),
-        _ => (
-            format!("Added {} downloads", jobs.len()),
-            notice.unwrap_or_default().to_owned(),
-        ),
-    };
-    let actions = if jobs.is_empty() && notice.is_some() {
-        vec![]
-    } else {
-        vec![button(SHOW, show(ids.clone()))]
+    let title = match jobs {
+        [only] => format!("Added {}", only.name),
+        _ => format!("Added {} downloads", jobs.len()),
     };
     Content {
         title,
-        body,
-        actions,
+        body: String::new(),
+        actions: vec![button(SHOW, show(ids.clone()))],
         effect: show(ids),
+    }
+}
+
+/// The window's own sentence about what an add left out or did not apply,
+/// such as rows `skip` dropped or options a skipped duplicate did not take.
+/// It is the title, and has no button: nothing was made to show.
+pub fn not_added(notice: &str) -> Content {
+    Content {
+        title: notice.to_owned(),
+        body: String::new(),
+        actions: vec![],
+        effect: show(vec![]),
     }
 }
 

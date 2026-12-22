@@ -22,6 +22,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         | AppError::Locked { .. }
         | AppError::Limit(_)
         | AppError::Retention(_)
+        | AppError::Setting(_)
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
@@ -44,6 +45,21 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
+        AppError::Locked { key, layer, .. } => {
+            data.locked = Some(SettingLocked {
+                key: key.clone(),
+                layer: *layer,
+            });
+        }
+        _ => refused_value(&error, &mut data),
+    }
+    RpcError::with_data(data, error.to_string())
+}
+
+/// The typed data of a refused value: where it is, and the rule it broke
+/// or what its setting allows.
+fn refused_value(error: &AppError, data: &mut ErrorData) {
+    match error {
         AppError::RequestOption(refusal) => {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
@@ -51,12 +67,6 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Category(refusal) => {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
-        }
-        AppError::Locked { key, layer, .. } => {
-            data.locked = Some(SettingLocked {
-                key: key.clone(),
-                layer: *layer,
-            });
         }
         AppError::Limit(refusal) => {
             data.field = Some(refusal.field.into());
@@ -66,7 +76,10 @@ pub fn app_error(error: AppError) -> RpcError {
             data.field = Some(ErrorField::HistoryRetention);
             data.rule = Some((*rule).into());
         }
+        AppError::Setting(refusal) => {
+            data.path = Some(refusal.key.clone());
+            data.allowed = Some(refusal.allowed.clone());
+        }
         _ => {}
     }
-    RpcError::with_data(data, error.to_string())
 }

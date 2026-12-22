@@ -68,7 +68,7 @@ function StandaloneDialog(props: AddWindowProps) {
           sizeBase={sizeBase(navigator.platform)}
           isMac={/mac/i.test(navigator.platform)}
           onClose={close}
-          onAdded={(jobs, notApplied) => reportAdded(props.shell, jobs, notApplied)}
+          onAdded={(jobs, notice) => reportAdded(props.shell, jobs, notice)}
           chooseFolder={props.shell.chooseFolder}
         />
       </CategoriesProvider>

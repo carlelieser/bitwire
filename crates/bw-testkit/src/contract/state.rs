@@ -23,6 +23,7 @@ pub async fn run(state: &dyn StatePort) {
     settings_and_maps_are_replaced(state).await;
     super::find::run(state).await;
     super::search::run(state).await;
+    super::sort::run(state).await;
     super::hosts::run(state).await;
     super::queues::run(state).await;
 }

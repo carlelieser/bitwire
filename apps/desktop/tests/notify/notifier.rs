@@ -58,7 +58,7 @@ fn each_notification_is_shown_under_a_new_id_while_its_switch_is_on() {
         .expect("an id")
         .expect("shown");
     let second = notifier
-        .prepare(Kind::Added, added(&[], None))
+        .prepare(Kind::Added, added(&[]))
         .expect("an id")
         .expect("shown");
 
@@ -224,7 +224,7 @@ fn what_is_due_before_the_switches_are_known_waits_and_shows_only_if_switched_on
     let mut notifier = unswitched();
 
     assert_eq!(notifier.prepare(Kind::Finished, done("a.iso")), Ok(None));
-    assert_eq!(notifier.prepare(Kind::Added, added(&[], None)), Ok(None));
+    assert_eq!(notifier.prepare(Kind::Added, added(&[])), Ok(None));
     let due = notifier.set_switches(Switches {
         notify_finished: false,
         ..Switches::default()
@@ -234,7 +234,7 @@ fn what_is_due_before_the_switches_are_known_waits_and_shows_only_if_switched_on
         .into_iter()
         .map(|notification| notification.expect("an id").content)
         .collect();
-    assert_eq!(shown, [added(&[], None)]);
+    assert_eq!(shown, [added(&[])]);
 }
 
 #[test]

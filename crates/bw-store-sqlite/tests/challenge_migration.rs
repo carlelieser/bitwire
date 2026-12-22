@@ -4,14 +4,32 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{FailureDetail, StatePort};
 use bw_store_sqlite::SqliteStore;
-use rusqlite::params;
+use refinery::Target;
+use rusqlite::functions::FunctionFlags;
+use rusqlite::{Connection, params};
 
-mod support;
+mod embedded {
+    refinery::embed_migrations!("migrations");
+}
 
-/// A database at the schema before the stored sign-in challenge, holding
-/// one job that failed with `detail`.
+/// The schema just before the stored sign-in challenge.
+const BEFORE_CHALLENGES: i32 = 15;
+
+/// A database at the schema before challenges were kept, holding one job
+/// that failed with `detail`.
 fn before_challenges(path: &std::path::Path, job: JobId, detail: &str) {
-    let connection = support::at_schema(path, 15);
+    let mut connection = Connection::open(path).expect("raw open");
+    // The search triggers call the store's function; the words do not
+    // matter here.
+    connection
+        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
+            Ok(String::new())
+        })
+        .expect("search words");
+    embedded::migrations::runner()
+        .set_target(Target::Version(BEFORE_CHALLENGES))
+        .run(&mut connection)
+        .expect("the schema before challenges");
     let queue = QueueId::from_parts(1, 1).to_string();
     connection
         .execute(

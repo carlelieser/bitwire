@@ -5,14 +5,21 @@ import { createSignal } from "solid-js";
 import { reasonOf } from "../engine/errors";
 import { isAbsoluteFolder } from "./model";
 
-export function createFolderField() {
+/** `onMoved` runs when the folder changes to another one. */
+export function createFolderField(onMoved: () => void) {
   const [folder, writeFolder] = createSignal("");
   const [folderFailure, setFolderFailure] = createSignal<string | undefined>(undefined);
+  const moveTo = (next: string) => {
+    if (next !== folder()) {
+      onMoved();
+    }
+    writeFolder(next);
+  };
   const isFolderValid = () => folder().trim() === "" || isAbsoluteFolder(folder());
   /** Typing in the field replaces the folder, so an earlier picker failure no longer applies. */
   const setFolder = (next: string) => {
     setFolderFailure(undefined);
-    writeFolder(next);
+    moveTo(next);
   };
   /** A cancelled pick leaves the folder as it was; a failed pick is shown under the folder field. */
   const chooseFolder = async (pick: (current: string) => Promise<string | null>): Promise<void> => {
@@ -20,7 +27,7 @@ export function createFolderField() {
     try {
       const picked = await pick(folder());
       if (picked !== null) {
-        writeFolder(picked);
+        moveTo(picked);
       }
     } catch (error: unknown) {
       setFolderFailure(`Bitwire couldn't open the folder picker: ${reasonOf(error)}`);

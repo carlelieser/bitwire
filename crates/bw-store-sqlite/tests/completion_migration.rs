@@ -6,11 +6,18 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::StatePort;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
-use rusqlite::params;
+use refinery::Target;
+use rusqlite::functions::FunctionFlags;
+use rusqlite::{Connection, params};
 
-mod support;
+mod embedded {
+    refinery::embed_migrations!("migrations");
+}
 
-/// Ids, states, and completion times as schema 17 stored them.
+/// The schema just before the completion order.
+const BEFORE_ORDER: i32 = 18;
+
+/// Ids, states, and completion times as the schema before it stored them.
 const STORED: [(u64, &str, Option<i64>); 5] = [
     (1, "complete", Some(300)),
     (2, "complete", Some(100)),
@@ -24,7 +31,18 @@ fn id(n: u64) -> JobId {
 }
 
 fn before_completion_order(path: &std::path::Path) {
-    let connection = support::at_schema(path, 17);
+    let mut connection = Connection::open(path).expect("raw open");
+    // The search triggers call the store's function; the words do not
+    // matter here.
+    connection
+        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
+            Ok(String::new())
+        })
+        .expect("search words");
+    embedded::migrations::runner()
+        .set_target(Target::Version(BEFORE_ORDER))
+        .run(&mut connection)
+        .expect("the schema before the completion order");
     let queue = QueueId::from_parts(1, 1).to_string();
     connection
         .execute(

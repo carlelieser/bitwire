@@ -714,6 +714,30 @@ User-editable.
   holds within an hour while the clock keeps step and within about two
   hours after a jump or a long shutdown, and a clock that is wrong only briefly as the machine
   starts, before it syncs, removes nothing.
+- "Clear completed" action.
+- The 100 ms bound holds up to 100,000 jobs, the history size search
+  supports. A filter that keeps 2,000 jobs or fewer reads its own index
+  and sorts what it keeps. One that keeps more walks the order's index,
+  testing each job, in rounds of 4,000 jobs and then four times the last,
+  and sorts its matches once they are no more than the next round would
+  read. A round reads its first jobs twice, to find its boundary and
+  then its rows, and before each next round the page counts its matches
+  up to that round's length; a page that sorts reads its matches twice
+  more, to count and to sort, from its cursor where the order lets its
+  filters' index seek there, otherwise from the index's start. A page
+  that sorts after the first round so reads at most the probe's rows,
+  8,000, and twice its matches; each further round adds three times its
+  length and one (ARCHITECTURE §8.1). Where the filters' jobs come often
+  along the order, as for a common state, queue, or category in each
+  order, or two states newest first, a page costs under 2.5 ms over 1M
+  jobs; the newest 2,500 jobs by id cost about 1 ms. A search reads
+  every match from the index and sorts them after one round, so a page
+  of a word nearly every job has costs about 13 ms over 100k jobs and
+  155 ms over 1M, and its total about 5 ms and 40 ms. A date and size
+  bound beside a state whose jobs start half way along the order cost
+  about 25 ms over 100k and 210 ms over 1M; a total with any filter
+  reads every job the filter keeps: 6 to 15 ms over 100k, 70 to 140 ms
+  over 1M (store benchmark, release build, macOS).
 - **Accept:** search over 100k history rows returns in < 100 ms; while the engine runs, rows past the retention policy are gone within one hour while the wall clock keeps step with the trusted time, and within about two hours after it jumps forward or the engine starts for the first time or after a long shutdown.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
@@ -1399,6 +1423,26 @@ the code and data.
   {the download | n downloads}: {reason}".
 - Sorting by Speed, ETA, or Progress orders rows once, when the header is
   clicked; live values do not move rows. Clicking the header again re-sorts.
+- The engine sorts by Added, Name, Size, State, and Checksum, the values
+  it stores. Progress, Speed, ETA, and Connections change live and only the
+  window holds them, so it orders those itself, and that order covers only
+  the rows it has loaded. Name ignores case and accents, folded as search
+  words are (F-3.4), then compares by code point. State goes by where the
+  state comes in a job's life: Queued, Starting, Resolving, Active,
+  Waiting, Paused, Verifying, Post-processing, Failed, Complete. Checksum
+  puts a mismatch first, then unverified, then verified, then jobs without
+  a checksum; a piece checksum of a job that stopped checking
+  `Content-Digest` is left out, as the column leaves it out, and a checksum
+  in an algorithm no verifier computes counts as unverified, as the store
+  cannot know the verifiers. An unknown size comes before every known one.
+  Rows that tie go by id, and descending is the exact reverse of
+  ascending, ties included.
+- A list read a page at a time goes on from the last row's sort key, not
+  its position: a job whose key changes between two pages (renamed, or a
+  new state or size) shows where its new key falls on a later page, or not
+  at all if that place was already read, and can show twice when its key
+  moves past the cursor; the window keys rows by id, so it shows a job
+  once.
 - A row whose job leaves the current view (finishes while viewing
   Downloading) is removed, unless selected; a selected row stays, dimmed,
   until deselected.
@@ -1508,8 +1552,21 @@ are not updated until scrolled into view.
    | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Sign in…** |
    | Proxy sign-in (`detail: proxy_sign_in_needed`) | "The proxy needs a sign-in." | — |
+   | `file_exists`, `detail: conflict_skip` | "A file in the folder already has this name, so the download was skipped. Move that file or rename this download with Edit…, then retry." | **Retry** (checks the name again) |
+   | `file_exists`, `detail: conflict_fail` or none | "A file in the folder already has this name, so the download stopped. Move that file or rename this download with Edit…, then retry." | **Retry** |
+   | `file_exists`, `detail: folder_in_the_way` | "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry." | **Retry** |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
+
+   A download added with Overwrite (`conflict: overwrite` in `job.get`'s view,
+   as in the list's) that has not finished says, as an info alert above the
+   progress: "Replaces an existing file with the same name."
+
+   A finished download whose file another download replaced (`fileReplaced`)
+   shows a warning above the progress: "Another download replaced this file.
+   Open and Reveal are off for this one, and removing it with its file leaves
+   the new file alone." Its row has no **Reveal** button, and **Open** and
+   **Reveal** are left out of its menu; **Enter** goes to the details.
 
    **Sign-in sheet** (from **Sign in…**, which opens a sheet and so ends in an
    ellipsis, where the add dialog's row says "Sign-in required" and its **Sign
@@ -1827,8 +1884,8 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    refusal's field and rule, or from the layer that fixes the limit; a
    refusal that names neither shows the engine's message there, as sent.
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
-   ago", each with a submenu **Open**, **Reveal**; then **Show all**
-   (Completed view).
+   ago", each with a submenu **Open**, **Reveal** (both off for a job whose
+   file another download replaced); then **Show all** (Completed view).
 8. "{n} failed downloads", only while unseen failures exist; opens the
    Failed view. A failure is seen once the main window has focus while it
    shows the Failed view; the window tells the shell which view it shows.
@@ -1917,6 +1974,15 @@ window comes forward:
 | Answered only on the screen (Windows, run as administrator) | Info | "Bitwire is running as administrator, so a notification can be answered only while it is on the screen, not from the Action Center." |
 | Can't be asked | Warning | "Bitwire can't tell whether it may show notifications: {reason}" |
 
+**What was not added** is no "Added" notification and has no switch. When an
+add from the add window's own window leaves rows out (Skip's names, or the
+options a skipped duplicate did not take), the shell posts that sentence as
+a notification of its own, apart from "Added {name}", whatever the Download
+added switch says; it has no button. When the system will not show it (it
+is off for Bitwire, or refuses it), the sentence waits in the shell and the
+main window shows it as a toast the next time it is shown, as it takes the
+jobs a notification asked it to show.
+
 Linux has no way to tell, so nothing shows there. Activating a
 notification itself shows the jobs it names. The first notification asks
 for permission on macOS, which needs the packaged app. A notification the
@@ -1936,7 +2002,7 @@ the Action Center or Notification Center after Bitwire quit, through the
 run the system starts for them, once it is connected to the engine; for
 a job removed since, the window opens and nothing more. Every other
 notification belongs to the run that showed it: on Windows and macOS a
-clipboard offer, which holds the copied links, and "Added"; on Linux
+clipboard offer, which holds the copied links, "Added", and what was not added; on Linux
 every notification, since the notification server cannot start Bitwire.
 Bitwire removes those when it quits, and, on Windows and macOS, what an
 earlier run left of them at the next start. Dismissing a notification
@@ -1955,6 +2021,13 @@ the run and all of them leave the Action Center when it quits.
 | Setting | Control | Default | Key |
 | --- | --- | --- | --- |
 | When a file already exists | Select: Rename, Overwrite, Skip, Fail | Rename | `storage.conflict` |
+
+While **Overwrite** is the value, the row says under the control: "Overwrite
+moves an existing file with the same name to the Trash when a download
+completes." It does so whoever fixes the value (a variable, a flag, the
+policy), with the note of who fixes it after it. Changing the value to
+Overwrite asks first (Confirmation dialogs); a value fixed to it asks nothing,
+since nothing changes.
 | Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
 | Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs) | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
@@ -2472,6 +2545,16 @@ is deleted.
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
+| Change "When a file already exists" to Overwrite | "Overwrite existing files?" | "Overwrite moves an existing file with the same name to the Trash when a download completes. This applies to every download you add, including suggested names, quick add, and clipboard adds." | — | **Cancel** (the value stays as it was) / **Use Overwrite** |
+
+A finished download whose file another download replaced (`fileReplaced`) has
+no file of its own to trash: the engine leaves the new file alone. When every
+finished download removed is such a one, the dialog has no "Move the file to
+the Trash" check and its body adds "Another download replaced this file, so it
+is left alone." ("Other downloads replaced these files, so they are left
+alone."); when only some are, the check reads "Move {n} of {m} files to the
+Trash" and the body adds "{k} of them were replaced by other downloads and are
+left alone."
 
 After confirming:
 
@@ -2479,6 +2562,7 @@ After confirming:
 | --- | --- | --- |
 | Remove, file kept | "Removed {n} downloads." | **Undo** |
 | Remove, file to Trash | "Moved {n} files to the Trash." | **Undo** (restores rows and files) |
+| Remove, some files to Trash (others replaced) | "Removed {n} downloads. Moved {k} files to the Trash." | **Undo** |
 | Clear completed | "Cleared {n} downloads." | **Undo** |
 | Cancel | None; partial data is deleted | — |
 
@@ -2837,7 +2921,15 @@ clearing the field brings the button back.
 
 **Name clashes** with an existing file in the target folder follow
 `storage.conflict` (default `rename`: `name (1).ext`); overwriting is
-opt-in per row.
+opt-in per row. **Overwrite** is a checkbox under the Name field, in the
+one-URL layout and in the row's detail panel alike. It is disabled until a
+name is typed, because it replaces the file of that name and a server's
+suggestion could change it; clearing the name unchecks it. It replaces the
+file of that name in one folder, so changing what decides the folder unchecks
+it too: the row's Category, or the dialog's Folder or Queue. A checked row is
+sent with its own `conflict: overwrite` and its `name`. The words under the box sit in a
+status region that is always on the page, so a screen reader announces them
+when the box is ticked.
 
 **Remembered across opens:** last queue and the Advanced disclosure state.
 Opened from **Add download** in an empty queue view, the dialog starts on
@@ -2868,6 +2960,11 @@ by the name `/Volumes` lists.
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
+| Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
+| Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known) | — | — |
+| Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced." | — | — |
+| Rows left out by the Skip policy (`notAdded`, `reason: file_exists`) | Toast | Bottom-center of the main window | "Skipped {names}: a file has this name." for `reason: file_exists`, and "{names} was (were) not added." for a reason this window does not know; one sentence per reason (two names, then "and {n} more"; the options notice follows it in the same text) | — | Dialog closes; in a hidden window it is a notification of its own (Notifications), whatever the switches say |
+| The engine refuses Overwrite (`data.field: conflict`) | Inline alert, error | Top of the dialog | "Overwrite needs the name of the file to replace. Type it in the row's Name field, or turn Overwrite off." | **Retry** | Dialog stays open; input kept |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
@@ -2933,14 +3030,15 @@ bitwire config set connections.per_job 12
 
 | Topic | Rule |
 | --- | --- |
-| Streams | Results to stdout; errors, warnings, and progress to stderr |
+| Streams | Results to stdout; errors, warnings, and progress to stderr. A result stdout does not take, as a closed pipe: `error: Bitwire can't write its output: {reason}`, exit `1` |
 | `--json` | One JSON document per command; streaming commands (`watch --json`, `get --json`) emit NDJSON |
 | Color and progress | Only when the stream is a TTY; honors `NO_COLOR`; `--color auto\|always\|never` |
 | Verbosity | `-q` prints errors only; `-v` adds request detail and timings |
 | Units | Output uses IEC units (`4.4 GiB`, `24.3 MiB/s`) so scripts read exact values. Input: `K`, `M`, `G` decimal; `Ki`, `Mi`, `Gi` binary; rates per second |
 | Job references | Full ULID or a unique prefix of at least 4 characters; an ambiguous prefix exits `2` listing the candidates |
 | Errors | `error: {message}`, optionally followed by `hint: {fix}` |
-| Engine unavailable | The CLI starts the engine unless `--no-spawn`; failing that: `error: Bitwire engine isn't running.` / `hint: run 'bitwire engine start'.`, exit `3` |
+| Engine unavailable | The CLI starts the engine unless `--no-spawn`. With `--no-spawn` and no engine: `error: Bitwire engine isn't running.` / `hint: run the command without --no-spawn to start it.`, exit `3`. An engine the CLI started that ends before it listens ends the wait at once: `error: the engine didn't start: {the reason it gave on stderr}`, or its exit status's meaning (ARCHITECTURE §12.4, F-5.1 *Engine connection*) when it gave none, with a hint by that status (invalid settings: correct the setting it names; managed policy: ask the administrator; newer data: update Bitwire), exit `3`. One that ends because another engine holds the data folder is no failure: the CLI keeps trying that one, and if it never listens says `error: an engine holds {data folder} but does not listen at {endpoint}`, exit `3` |
+| Waiting for the engine | An engine the CLI started is tried every 100 ms for up to 30 s. A connection and its hello may take 5 s, and each call 30 s; past either the command ends with `error: {what} got no answer within {n} s`, exit `3`. An engine that refuses the token the CLI read is tried again, as it may have just rotated it; a token the CLI may not read is `error: Bitwire can't read the engine's access token {path}: {reason}`, exit `3`, never "isn't running" |
 | Confirmations | On a TTY: `{question} [y/N]`, default No. Off a TTY without `--yes`: `error: refusing to {action} without --yes`, exit `2` |
 | Partial failure | One `error:` line per failed job, then `{Verb} {k} of {n}.`, exit `1` |
 
@@ -2956,17 +3054,73 @@ bitwire config set connections.per_job 12
 | `get <url>` | TTY: one line redrawn in place, `big.iso  42% ██████▌░░░░░░  1.9/4.4 GiB  24.3 MiB/s  ETA 2m`; off a TTY, a plain line every 5 s. Done: `Saved ./big.iso (4.4 GiB in 3m 12s, sha256 verified)`. `Ctrl-C` cancels, deletes the partial file unless `--keep-partial`, prints `Cancelled.`, exits `130` |
 | `watch` | Full-screen TUI: header with total speeds, active count, limit; the `ls` table; footer with key hints. Keys: `↑↓`/`jk` select, `p` pause or resume, `r` retry, `d` remove (inline confirm), `/` filter, `s` cycle sort, `?` help, `q` quit. Refreshes at 4 Hz; on disconnect the header reads `Engine disconnected, reconnecting…`. Off a TTY: exit `2`, `hint: use 'bitwire watch --json' to stream progress` |
 | `limit [rate\|off]` | No argument prints global and per-queue limits; `limit 5M` sets 5 MB/s; `off` clears; `--queue <name>` targets a queue |
-| `config get\|set\|show [--effective]` | Invalid value: `error: invalid value 'x' for storage.conflict` / `hint: expected one of rename, overwrite, skip, fail`, exit `2` |
+| `config show\|get\|set\|reset` | See *`bitwire config`* below. Invalid value: `error: invalid value 'x' for resume.on_remote_change` / `hint: expected one of restart, fail, trust`, exit `2` |
 | `engine status\|start\|stop\|restart\|logs\|diagnostics` | `status` prints version, uptime, data folder, connected clients; `restart` per F-5.1 *Engine connection* |
 | `integrate browser` | One line per detected browser: `✓ Chrome  connected`, `✗ Firefox  native host missing, repaired` |
 | `completions <shell>` | Prints the script for bash, zsh, fish, or PowerShell |
+
+**`bitwire config`** reads and changes the settings of ARCHITECTURE §12.4 by
+their dotted keys. Every value is checked by the engine's own rules, so the
+CLI never has a list of limits of its own.
+
+| Command | Behavior |
+| --- | --- |
+| `config show [--effective]` | One `key = value` line per setting. A list is comma-separated, a list of categories is JSON, and no speed limit reads `unlimited`. `--effective` ends each line with where the value comes from, `(default)`, `(file: {path})`, `(stored)`, `(environment: {variable})`, `(flag: --set)`, or `(policy: {origin})`, then names the managed policy and the keys it names that this version leaves out |
+| `config get <key>` | The value alone, written as `show` writes it |
+| `config set <key> <value>` | Keeps the value, as the settings window does, and prints it. Text, numbers, and `true` or `false` are written as they are; a list is comma-separated (`a.example, b.example`) and empty text is the empty list, with no escape for a comma as no list setting can hold one (host names, file extensions, and speeds have none); `categories.builtin` and `categories.user` are JSON; `limits.download` is a speed such as `5MB`, or `unlimited` |
+| `config reset [<key>…]` | Forgets what was kept for the keys, so the file's value or the default applies, and prints what is in effect. With no key it resets every setting **except the two category lists**, which are the person's own and are reset only when named; the help says so. It prints `Reset every setting except the category lists.`, or, when a variable, an engine `--set` flag, or the managed policy fixes some keys, `Reset every setting except the category lists and these, which another layer fixes:` and a `show --effective` line for each. It asks no confirmation (*Confirmations* is for commands that lose downloads or files): it forgets only kept preferences, which `config set` puts back |
+
+- A value that is not of its setting's kind (`many` for a number, `yes` for
+  `true` or `false`, text that is not JSON) is refused before the engine
+  sees it, with the reason as the hint. A value the engine refuses is worded
+  from the refusal's typed data: a speed limit by `data.rule` (the range,
+  the most presets, a size per second); a choice, number, size, or duration
+  by `data.allowed` (`expected one of …`, `expected a whole number from 1
+  to 32`, `expected a size from 256KiB to 16MiB`, `expected a duration from
+  100ms to 1h`), with sizes, speeds, and durations in units, never bytes;
+  a category by `data.path`; only `storage.default_dir`,
+  `tls.insecure_hosts`, `clipboard.extensions`, and `engine.idle_exit`
+  (`never` or a duration, which no `data.allowed` form holds), which carry
+  no typed data, by the engine's reason. Both exit `2`.
+- A key that another layer fixes is refused with exit `1`, naming who fixed
+  it, from `data.locked` and the layer's origin: `error: connections.per_job
+  is fixed by the managed policy /etc/bitwire/policy.toml` / `hint: ask your
+  administrator to change the policy.`; for a variable or an engine `--set`
+  flag, `hint: start the engine without it to change this setting.`
+- An unknown key exits `2` with `hint: run 'bitwire config show' to list the
+  settings.`, before the engine is asked.
+- `--json`: `show`, with or without `--effective`, prints the
+  `SettingsView` exactly as `settings.get` returns it (its dotted keys,
+  `"sources"`, and `"policy"` when the machine has one; no `limits.download`
+  when there is no speed limit), and `reset` the `SettingsView` that
+  `settings.reset` returns; both validate against those methods' result
+  schemas in `api/bitwire-rpc.json`. No RPC result holds one setting, so
+  `get` and `set` print the CLI's own document, `{"key", "value",
+  "source"}`: `value` as the key's value in `SettingsView`, `null` for no
+  speed limit, and `source` a `SettingSource`.
+- No setting holds a secret (credentials live in the system keychain), so
+  nothing is redacted; a setting that held one must be masked here before
+  it is built.
+- Global options: `--json`, `--no-spawn`, `-q`, `-v`, `--color`, and
+  `--data-dir <path>`. `-q` prints errors only: a command that succeeds
+  prints nothing, its `--json` document included. `-v` writes, on stderr
+  before the result, `bitwire: connected to {endpoint}` and one
+  `bitwire: {method} answered in {n} ms` (or `failed in`) per request; `-q`
+  with `-v` is a usage error. `--color auto|always|never` and `NO_COLOR`
+  are read by every command, but `config` prints no color, so they change
+  its output in nothing; the commands that color (`ls`, `get`, `watch`)
+  follow them. Without
+  `--data-dir` the CLI finds the engine where `bitwired` and the desktop
+  app do (ARCHITECTURE §8.2: portable mode, then `BITWIRE_DATA_DIR`, then
+  the per-user folders); `--data-dir` is an explicit override of all three
+  that picks the engine of that data folder.
 
 `--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),
 Control (`pause`, `resume`, `retry`, `rm`, `mv`, `limit`), Organize
 (`queue`, `rule`), and System (`config`, `engine`, `integrate`, `plugin`,
 `completions`). Each command's help ends with two examples.
 
-- **Accept:** CI proves every RPC method has a subcommand; `--json` output validates against the OpenRPC result schemas; each exit code is produced by its scenario.
+- **Accept:** CI proves every RPC method has a subcommand; `--json` output validates against the OpenRPC result schemas, except the documents this section defines as the CLI's own (`config get` and `config set`); each exit code is produced by its scenario.
 
 ### F-5.3 RPC API — `MVP` · FR-U3
 
