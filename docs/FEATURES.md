@@ -1422,11 +1422,11 @@ are not updated until scrolled into view.
    client never asks for a password that could not be sent there. It is
    never offered for `sign_in_not_sent` or `proxy_sign_in_needed`: a
    proxy's sign-in is not a job's, and credentials the job may not send to
-   the site that asked cannot be fixed by typing them again. It is in the alert of one selected job only, not in the row, the
-   context menu, the palette, or the many-jobs pane, even when several
-   selected jobs failed for the same site and realm; **Retry** stays on the
-   header's row button and in the menu, since an alert holds at most one
-   action.
+   the site that asked cannot be fixed by typing them again. It is in the
+   alert of one selected job only, not in the row, the context menu, the
+   palette, or the many-jobs pane, even when several selected jobs failed
+   for the same site and realm; **Retry** stays on the header's row button
+   and in the menu, since an alert holds at most one action.
 
    | Part | Behavior |
    | --- | --- |
@@ -1441,7 +1441,7 @@ are not updated until scrolled into view.
    | Screen reader | The sheet's description, read with its title as it opens, is who receives the sign-in, the line on the `https` upgrade, the server's words, and the warnings. The disabled **Sign in** of an `http` link is described by the message under the checkbox (`aria-describedby`), so the reason it is off is heard |
    | Request changed | If the job fails again while the sheet is open and the request differs (who receives it, the `https` upgrade that asked, the realm, the kinds offered, or the link's scheme), the sheet shows the new request, clears the password and the token (the user name stays), and says at its top "The site's request for a sign-in changed, so Bitwire cleared the password and token. Check who receives it, then type them again." until a field is edited. The same request reported again changes nothing |
    | Keyboard | Opens on the first field; `Enter` in a field saves, except while an input method composes; `Esc` closes, giving the focus back to **Sign in…**. After a save, which removes the alert, the focus moves to the detail pane. A sheet whose job is no longer failing this way closes |
-   | Secrets | A password or token is never shown back, and appears in no URL, title, label, hint, log, or preview log; the sheet's state is dropped when it closes |
+   | Secrets | A saved password or token is never shown back: **Show** reveals only what is being typed. What is typed appears in no URL, title, label, hint, attribute, log, or preview log, and is gone from the page once the sheet closes, its state dropped with it |
 
 2. **Progress**: 6 pt bar; "1.2 GB of 4.7 GB · 26%"; speed and ETA;
    elapsed time. Completed jobs show total time and average speed.
