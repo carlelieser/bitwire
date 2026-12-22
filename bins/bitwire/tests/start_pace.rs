@@ -77,3 +77,30 @@ async fn the_wait_names_the_engine_holding_the_folder_whatever_its_last_try_met(
     );
     assert_eq!((ran.code, ran.err), (3, held));
 }
+
+// The fake closes each connection before the hello is answered, as an
+// engine on its way out does; the engine started never listens, so no
+// try after its launch starts another.
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn an_engine_that_closes_the_connection_unanswered_is_replaced_after_the_pause() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = dir.path().join("data");
+    support::fake::serve_closing(&data);
+    let launcher = Counted::new(Scripted::Nothing);
+    let start = Start {
+        launcher: &launcher,
+        pace: Pace {
+            attempts: 10,
+            ..Pace::default()
+        },
+        deadlines: DEADLINES,
+    };
+    let began = Instant::now();
+
+    let ran = tokio::time::timeout(BOUND, get(&data, start)).await;
+
+    assert_eq!(ran.expect("the run ends by its own wait").code, 3);
+    let launched: Vec<Duration> = launcher.launched().iter().map(|at| *at - began).collect();
+    assert_eq!(launched, [Duration::from_millis(500)]);
+}

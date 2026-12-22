@@ -100,18 +100,20 @@ impl<L: Launch> LocalEngine<L> {
 }
 
 impl<L: Launch> LocalEngine<L> {
-    /// Reaches the engine; one that is absent, or that closes the
-    /// connection before it answers the hello, is on its way out or never
-    /// ran, so one is started unless `--no-spawn` says not to.
+    /// Reaches the engine; one that is absent never ran or has gone, so
+    /// one is started unless `--no-spawn` says not to; one that closes the
+    /// connection before it answers the hello is on its way out, so one is
+    /// started after the pause (FEATURES F-5.2 *Engine unavailable*).
     async fn reach(&self, at: &Location) -> Result<Session, Failure> {
         match attempt(at, self.start.deadlines).await {
             Ok(session) => Ok(session),
             Err(Missed::Failed(failure)) => Err(failure),
             Err(Missed::Refused(_)) => self.wait(at, Started::None).await,
-            Err(Missed::Absent | Missed::Gone) if self.may_spawn => {
+            Err(Missed::Absent) if self.may_spawn => {
                 let started = self.launch(at).await?;
                 self.wait(at, started).await
             }
+            Err(Missed::Gone) if self.may_spawn => self.wait(at, Started::Paused).await,
             Err(Missed::Absent | Missed::Gone) => Err(Failure::engine_unavailable()),
         }
     }

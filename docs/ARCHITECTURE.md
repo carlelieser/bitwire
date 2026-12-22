@@ -102,7 +102,9 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
   wait by one rule (`bw_rpc_client::start::Wait`): a try every 100 ms
   for 30 s, each first following the engine started, and a start again
   500 ms after one that exited 3, the pause counted among those tries,
-  so the wait never passes 30 s. A hello the engine answers
+  so the wait never passes 30 s. The CLI reads a connection closed
+  before the hello is answered as an engine on its way out, and starts
+  one after the same pause. A hello the engine answers
   with a refusal (a wrong token, no common API version) is an error, not
   a reason to start another. The desktop's event connection, opened while
   its call connection holds the engine, reads a connection closed before

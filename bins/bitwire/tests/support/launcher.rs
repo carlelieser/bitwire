@@ -50,28 +50,33 @@ pub fn start_now<L: Launch>(launcher: L, attempts: u32) -> Start<L> {
     }
 }
 
-/// Counts the launches of `L`.
+/// Counts the launches of `L`, and when on Tokio's clock each came.
 pub struct Counted<L> {
     launcher: L,
-    launches: Mutex<usize>,
+    launched: Mutex<Vec<tokio::time::Instant>>,
 }
 
 impl<L: Launch> Counted<L> {
     pub fn new(launcher: L) -> Self {
         Self {
             launcher,
-            launches: Mutex::new(0),
+            launched: Mutex::default(),
         }
     }
 
     pub fn launches(&self) -> usize {
-        *self.launches.lock().expect("launches")
+        self.launched().len()
+    }
+
+    pub fn launched(&self) -> Vec<tokio::time::Instant> {
+        self.launched.lock().expect("launches").clone()
     }
 }
 
 impl<L: Launch> Launch for &Counted<L> {
     async fn launch(&self, location: &Location) -> Result<Box<dyn Launched>, StartError> {
-        *self.launches.lock().expect("launches") += 1;
+        let now = tokio::time::Instant::now();
+        self.launched.lock().expect("launches").push(now);
         self.launcher.launch(location).await
     }
 }

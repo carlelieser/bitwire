@@ -17,9 +17,10 @@ pub(super) enum Started {
     /// This run started none, or none yet.
     None,
     Running(Box<dyn Launched>),
-    /// Ended because another held the data folder; started again once
-    /// the wait's pause is over.
-    Held,
+    /// To be started once the wait's pause is over: the engine this run
+    /// started found another holding the data folder, or an engine closed
+    /// the connection before it answered the hello.
+    Paused,
 }
 
 /// What the tries met: an engine that refused the token at the last, else
@@ -34,18 +35,19 @@ enum Waiting {
 impl<L: Launch> LocalEngine<L> {
     /// Tries until the engine answers, as the shared [`Wait`] paces it.
     /// Before each try it follows the engine this run started; an engine
-    /// that is absent or goes away while this run has started none is
-    /// started, unless `--no-spawn` says not to.
+    /// that is absent while this run has started none is started, and one
+    /// that goes away is after the pause, unless `--no-spawn` says not to.
     pub(super) async fn wait(&self, at: &Location, mut started: Started) -> Result<Session, Failure> {
         let mut tries = Wait::new(self.start.pace);
+        if matches!(started, Started::Paused) {
+            tries.pause();
+        }
         let mut last = Waiting::Absent;
         while let Some(turn) = tries.next().await {
             let was_running = matches!(started, Started::Running(_));
             started = self.follow(at, started, turn).await?;
-            if was_running && matches!(started, Started::Held) {
+            if was_running && matches!(started, Started::Paused) {
                 tries.pause();
-            }
-            if matches!(started, Started::Held) {
                 last = Waiting::Held;
             }
             let is_ours_absent = matches!(started, Started::None) && self.may_spawn;
@@ -53,7 +55,11 @@ impl<L: Launch> LocalEngine<L> {
                 Ok(session) => return Ok(session),
                 Err(Missed::Failed(failure)) => return Err(failure),
                 Err(Missed::Refused(endpoint)) => last = Waiting::Refused(endpoint),
-                Err(Missed::Absent | Missed::Gone) if is_ours_absent => started = self.launch(at).await?,
+                Err(Missed::Absent) if is_ours_absent => started = self.launch(at).await?,
+                Err(Missed::Gone) if is_ours_absent => {
+                    started = Started::Paused;
+                    tries.pause();
+                }
                 Err(Missed::Absent | Missed::Gone) => {}
             }
         }
@@ -79,9 +85,9 @@ impl<L: Launch> LocalEngine<L> {
                 if !start::is_started_again(exited.code) {
                     return Err(Failure::ended(&exited));
                 }
-                Ok(Started::Held)
+                Ok(Started::Paused)
             }
-            Started::Held if turn == Turn::StartAgain => self.launch(at).await,
+            Started::Paused if turn == Turn::StartAgain => self.launch(at).await,
             other => Ok(other),
         }
     }
