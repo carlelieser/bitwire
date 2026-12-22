@@ -4,6 +4,7 @@
   {"about": "an update that moved the job to another queue or category", "method": "job.updated", "params": {"hasMoved": true, "job": {"state": "active"}}, "expected": true},
   {"about": "an update that moved the job to the category its probe's media type sorts it into", "method": "job.updated", "params": {"hasMoved": true, "job": {"state": "active"}}, "expected": true},
   {"about": "an update of a name, a reorder, a login, or a file marked replaced", "method": "job.updated", "params": {"hasMoved": false, "job": {"state": "active"}}, "expected": false},
+  {"about": "an update from an engine that predates hasMoved", "method": "job.updated", "params": {"job": {"state": "active"}}, "expected": false},
   {"about": "a state in another group", "method": "job.state", "params": {"previous": "active", "job": {"state": "complete"}}, "expected": true},
   {"about": "a state in another group", "method": "job.state", "params": {"previous": "queued", "job": {"state": "starting"}}, "expected": true},
   {"about": "a state in another group", "method": "job.state", "params": {"previous": "waiting", "job": {"state": "failed"}}, "expected": true},

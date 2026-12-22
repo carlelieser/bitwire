@@ -1518,7 +1518,8 @@
         "description": "`job.updated`.",
         "properties": {
           "hasMoved": {
-            "description": "The change put the job in another queue or category, so the\nsidebar's counts changed (`job.counts`). A change of anything else,\na reorder or a new name among them, leaves them as they were.",
+            "default": false,
+            "description": "The change put the job in another queue or category, so the\nsidebar's counts changed (`job.counts`). A change of anything else,\na reorder or a new name among them, leaves them as they were. Absent\nfrom an engine that predates it, which reads as false.",
             "type": "boolean"
           },
           "job": {
@@ -1533,8 +1534,7 @@
         },
         "required": [
           "seq",
-          "job",
-          "hasMoved"
+          "job"
         ],
         "type": "object"
       },
