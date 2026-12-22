@@ -92,6 +92,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `limit-fixed` | A variable fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette say the variable sets it |
 | `limit-policy` | The managed policy fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette say "Set by your organization's policy." |
 | `limits-stored`, `limits-file`, `limits-variable` | Settings > Limits with a stored limit and 8 presets (a ninth is refused), a limit and presets from `config.toml`, and ones a variable fixes; the queues Work and Overnight carry speed limits in every scenario |
+| `idle-exit-file` | Settings > Advanced with `config.toml` stopping the engine after 2 hours idle, a time **Stop engine when idle** does not offer, shown first in its list; `policy-locked` locks it at Never |
 | `clipboard-on` | The clipboard monitor on, with its extension list |
 | `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |
 | `notifications-denied`, `notifications-unknown`, `notifications-unreported`, `notifications-screen-only`, `notifications-unreadable` | The Notifications section where the system has turned notifications off, has not been asked, does not say (Linux), answers them only on the screen (Windows, run as administrator), or can't be asked |

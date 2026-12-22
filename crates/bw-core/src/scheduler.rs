@@ -46,3 +46,11 @@ pub fn admit(queues: &[QueueRecord], jobs: &[JobRecord]) -> Vec<JobId> {
     }
     admitted
 }
+
+/// Whether a job holds a slot or would get one: work the engine does
+/// whether or not a client is connected. A job queued in a paused or
+/// unknown queue waits for a command, so it is not work.
+pub fn has_work(queues: &[QueueRecord], jobs: &[JobRecord]) -> bool {
+    let holds_one = jobs.iter().any(|job| holds_slot(job.state));
+    holds_one || !admit(queues, jobs).is_empty()
+}

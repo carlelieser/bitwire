@@ -14,6 +14,7 @@ use std::process::ExitCode;
 
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig};
+use tokio::sync::broadcast::{self, error::RecvError};
 
 const USAGE: &str = "usage: bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
 
@@ -115,12 +116,23 @@ async fn main() -> ExitCode {
         Endpoint::Pipe(name) => name.clone(),
     };
     eprintln!("bitwired: listening on {endpoint}");
+    tokio::spawn(log_warnings(engine.warnings()));
     tokio::select! {
         () = wait_for_stop_signal() => {}
         () = engine.stop_requested() => {}
     }
     engine.shutdown().await;
     ExitCode::SUCCESS
+}
+
+async fn log_warnings(mut warnings: broadcast::Receiver<String>) {
+    loop {
+        match warnings.recv().await {
+            Ok(warning) => eprintln!("bitwired: warning: {warning}"),
+            Err(RecvError::Lagged(missed)) => eprintln!("bitwired: warning: {missed} more warnings"),
+            Err(RecvError::Closed) => return,
+        }
+    }
 }
 
 async fn wait_for_stop_signal() {

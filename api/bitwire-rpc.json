@@ -3141,6 +3141,10 @@
           "connections.stall_after": {
             "type": "string"
           },
+          "engine.idle_exit": {
+            "description": "How long the engine runs with no client and no work before it\nexits, such as `\"10m\"`, or `\"never\"`.",
+            "type": "string"
+          },
           "limits.download": {
             "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
             "type": [
@@ -3244,6 +3248,7 @@
           "update.check",
           "update.channel",
           "tls.insecure_hosts",
+          "engine.idle_exit",
           "sources"
         ],
         "type": "object"
@@ -4679,6 +4684,17 @@
           "name": "connections.stall_after",
           "required": false,
           "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "engine.idle_exit",
+          "required": false,
+          "schema": {
+            "description": "1 minute to 24 hours, such as `\"10m\"`, or `\"never\"`.",
             "type": [
               "string",
               "null"

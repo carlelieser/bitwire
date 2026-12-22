@@ -2,6 +2,7 @@
 //! of a value.
 
 use std::path::Path;
+use std::time::Duration;
 
 use bw_core::api::settings::{CategorySetting, SettingSources, SettingsView};
 use bw_core::ports::{StorageErrorKind, StoragePort};
@@ -47,9 +48,15 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         insecure_hosts: settings.insecure_hosts.names().map(str::to_owned).collect(),
         download_limit: settings.download_limit.map(format_rate),
         limit_presets: settings.limit_presets.iter().copied().map(format_rate).collect(),
+        idle_exit: idle_exit_text(settings.idle_exit),
         sources,
         policy: None,
     }
+}
+
+/// `engine.idle_exit` as written: a duration, or `never`.
+fn idle_exit_text(idle_exit: Option<Duration>) -> String {
+    idle_exit.map_or_else(|| "never".to_owned(), format_duration)
 }
 
 /// Refuses a folder that is missing or cannot be written to.
