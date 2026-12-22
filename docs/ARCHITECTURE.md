@@ -554,29 +554,47 @@ measure what passed and `connections.read_timeout` never counts time spent
 waiting for it. Probes and sidecar files are not paced; they read no body
 or a few bytes.
 
-- **Pieces.** A chunk passes a piece at a time: at most 64 KiB and a
-  quarter second of the tightest rate above the job, so a connection under
-  1 KB/s still receives four times a second and does not show as stalled.
-  An idle bucket keeps credit for one piece of its own.
-- **Fairness.** A job's connections take turns, one piece each. Each
+- **Pieces.** A chunk passes a piece at a time: a quarter second of the
+  tightest rate above the job, but no more than 64 KiB or a millisecond of
+  that rate, whichever is larger, since a wait lasts whole milliseconds.
+  An idle bucket keeps credit for one piece or 20 ms
+  of its rate, whichever is larger, so a wait that ends late loses nothing
+  and the full range up to 100 GB/s holds.
+- **Fairness.** A job's connections take turns, one piece each, and a
+  connection passes the piece it paid for over as many chunks as it takes,
+  so they share the job's rate by bytes whatever their chunk sizes; what a
+  stream that ended had paid for and not passed goes to the others. Each
   bucket is paid in blocks of its own piece size, the same for every job
   under it, so jobs share it by bytes whatever their connection count; the
   next block is reserved ahead, so waiting at one level overlaps the pace
   of another and a job limited by its queue still gets its queue's rate.
-- **Changes.** A rate change applies at once: reservations already waiting
-  keep their place and wait at the new rate for what is still owed, credit
-  paid at the old rate is dropped, and every waiting piece looks again. A
+- **Changes.** A rate change applies at once: the bucket keeps what it
+  earned and drops every reservation beyond that, the jobs under it forfeit
+  what they paid and reserved in it at the old rate (credit in other
+  buckets stays), every waiting piece looks again, and a piece is sized at
+  the rate in effect after each wait. A
   job moved to another queue waits on that queue's bucket from its next
-  piece.
+  piece. What a job paid or reserved and will not pass goes back to the
+  bucket when its attempt ends, a read waiting for it is dropped with it,
+  or the job leaves the bucket's queue, so the next reservation gets it.
+- **Connections.** Under a limit a job runs no more connections than its
+  share keeps receiving: its share is each limited bucket's rate split
+  evenly among the jobs under it, the smallest of these, and each
+  connection receives a piece at least every half of
+  `connections.stall_after`, so none shows as stalled; at least one runs.
+  While a piece of the job waits for the limiter its speeds are the
+  limit's, so no connection is replaced as slow, the endgame races none,
+  and the adaptive count holds; once no piece waits the count probes
+  upward again ([§7.2](#72-segmentation)).
 - **No limit.** Unlimited levels short-circuit; with no limit anywhere a
   chunk passes without taking a lock.
 - **Learning.** An attempt that waited for the limiter does not store its
   connection count in the host's profile ([§7.2](#72-segmentation)): it
   says nothing about the host.
 
-- **Plugin protocol adapters** are paced where the host pulls: the host
-  acquires tokens before each `transfer.read`
-  ([PLUGINS.md §5](PLUGINS.md#5-host-integration)).
+- **Plugin protocol adapters** are paced by the same wrapper as the
+  built-in ones: the limiter wraps the protocol port an attempt uses,
+  whichever adapter is behind it, so `bw-plugin-host` takes no part.
 - **Swarm sessions** receive a rate, not tokens ([§6.3](#63-swarmport)).
 - **Auto mode** (F-2.12, v1.0) yields to interactive traffic: the engine
   times a TCP handshake to an active download host every 2 s, tracks the
@@ -700,6 +718,74 @@ implementations where available.
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
+**Job log.** Every entry in `events` today belongs to a job and makes up
+its log (FEATURES F-5.1, Log): a typed entry with the wall time from
+`ClockPort`, ordered by `seq`, which only grows and is never reused. An
+entry of a job references it (`job_id`, `ON DELETE CASCADE`), so
+`job.remove` and `job.forget` take the job's log along, and Undo puts it
+back with its `seq`; `job_id` may be empty, for an entry that belongs to no
+job, though none is written yet.
+
+- **Bounds.** The ring's default size, and today its only one, is 10,000
+  rows in all; each job keeps its newest 500. No setting changes either
+  yet. An entry appended or put back past either bound drops the oldest
+  rows, the job's first, then the ring's. Triggers keep the row counts in
+  `event_counts`, so neither bound scans the table, and opening the store
+  counts them again from `events`, so a count that drifted never drops
+  rows the bounds keep.
+- **Repeated failures.** Consecutive `connection_failed` entries of one
+  job with the same `error` become one entry: `count` failures, the first
+  at `firstAt`, the last at the entry's `at`, with the newest `message`.
+  The merged entry replaces the job's newest and takes a new `seq`, so a
+  flaky link fills one entry, not the job's 500.
+- **Earlier entries.** Every log starts with `added`; the migration that
+  made the log gave the newest 10,000 existing jobs one at their creation
+  time. A log whose oldest entry is another kind, or that is empty, lost
+  earlier entries (`hasEarlier`).
+- **Durability.** A state change is logged in the transaction that stores
+  it, at the time the change stamps on the job. A connection's failure,
+  which does not change the state, waits in memory for the job's next
+  checkpoint, so a transfer never waits on the log; a change to the job
+  stores the waiting entries first, in its own transaction, so they are
+  never logged after the change that followed them. A failed checkpoint
+  keeps those entries for the next one, and a crash loses them along with
+  the progress since the last. Stopping the engine leaves running jobs in
+  their state and logs `stopped` for each; at the next start the engine
+  queues them again, and logs `interrupted` for a job whose newest entry
+  is not `stopped`, which only a crash leaves.
+- **Redaction.** A URL is logged as its scheme, host, and port alone,
+  never its path, query, fragment, or credentials. A failure's message is
+  the reason alone and names no file-system path: a failure on disk is
+  `error: storage` with `storage { kind, file? }`, the storage error kind
+  and the file's name without its folder.
+- **Stored shape.** `data` holds the entry's kind and fields as JSON in
+  the shape `job.get` sends, so that shape is a stored format: a kind or
+  field is never renamed or removed and keeps its meaning, a field added
+  later is optional, and a client shows a kind it does not know as an
+  unknown event and never fails on it.
+
+| Kind | Level | When | Fields |
+| --- | --- | --- | --- |
+| `added` | info | `job.add` | — |
+| `started` | info | The job got a queue slot | — |
+| `redirected` | info | The probe was redirected | `to` |
+| `downloading` | info | The probe succeeded | `totalBytes?`, `hasRanges` |
+| `connection_failed` | warning | Connections failed while others ran | `error`, `message`, `count`, `firstAt` |
+| `retrying` | warning | The attempt failed and waits for the next | `error`, `message`, `retryAt` |
+| `offline` | warning | The network went down | — |
+| `host_busy` | warning | The host's `Retry-After` holds the probe back | `retryAt` |
+| `paused` | info; warning unless `user`, `all`, `queue` | Paused | `reason` |
+| `resumed` | info | Resumed | — |
+| `verifying` | info | Every byte is on disk and the job has checksums | — |
+| `verified` | info | The file matched | `algorithms` |
+| `checksum_mismatch` | warning | The first mismatch; the download starts over | `algorithm` |
+| `completed` | info | Complete | — |
+| `failed` | error | Failed | `error` (a job error kind), `message?`, `storage?` |
+| `stopped` | info | The engine stopped cleanly while the job ran; the next start queues it again | — |
+| `interrupted` | warning | The engine started after a run that ended without stopping the job, as in a crash; the job is queued again | — |
+| `retried` | info | `job.retry` | — |
+| `link_updated` | info | `job.refreshSource` | — |
+
 ### 8.2 Platform directories
 
 | Platform | Data / config                                      | Default downloads   | Local RPC endpoint |
@@ -779,15 +865,17 @@ Conventions:
   which is how bulk actions and "clear completed" work. A filtered command
   passes over jobs it does not apply to. Category and tag filters come with
   those features.
-- `engine.setLimits { download }` sets `limits.download` in bytes per
-  second, `null` for unlimited, as `settings.patch` would, and answers the
-  limits in effect; it lets a `control` client change the limit. A value
+- `engine.setLimits { download? }` sets `limits.download` in bytes per
+  second, `null` for unlimited, as `settings.patch` would; an absent field
+  leaves its limit as it is. It answers the limits in effect, absent being
+  unlimited; it lets a `control` client change the limit. A value
   outside 1,000 to 100,000,000,000, or one a variable or flag fixes, is
   `invalid_input`. A queue's limit is `downloadLimit` in `queue.create`,
   `queue.update` (`null` removes it), and the queue view; absent is
   unlimited in what the engine answers. Clients read the
   engine's limit from `settings.get` and see it change in
-  `settings.changed`, and a queue's in `queue.changed`.
+  `engine.limits` and `settings.changed`, and a queue's in
+  `queue.changed`.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum? }` for the options only its own job takes. A
@@ -810,7 +898,17 @@ Conventions:
   removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
-- `job.get` takes `include` (`segments`, `connections`). `connections` also
+- `job.get` takes `include` (`segments`, `connections`, `log`). `log` adds
+  `log { entries, hasEarlier }`, oldest first, each entry `seq`, `at`,
+  `level`, `kind`, and the kind's fields ([§8.1](#81-engine-state-sqlite));
+  with `logAfter`, a `seq`, only newer entries, so a client following the
+  log fetches what is new; `logAfter` without `log` is refused
+  (`invalid_params`). The job and its log are read in one store read, so
+  they agree. `at`, `firstAt`, and `retryAt` are Unix seconds, which the
+  client formats. The client applies entries in `seq` order; only then is
+  the next rule deterministic. A `connection_failed` entry whose `count`
+  is above 1 replaces the client's newest entry of the job when that is a
+  `connection_failed` with the same `error`. `connections` also
   adds `targetConnections`, the count the job aims for now, and
   `hostConnectionLimit`, the `HostProfile` count for its host; each is
   absent when unknown.
@@ -838,7 +936,7 @@ refusals apart by `code` and `data`, never by the message;
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`) |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
@@ -860,9 +958,11 @@ deltas rather than full snapshots:
 - `job.progress` — batched every 250 ms per subscriber (configurable 100 ms–2 s),
   containing only changed jobs.
 - `job.added`, `job.removed`, `job.state`, `job.updated`, `queue.changed`,
-  `settings.changed`, `plugin.changed`; `engine.limits` (v1.0), the rates
-  in effect, comes with auto mode, the one thing that changes them without
-  changing a setting.
+  `settings.changed`, `plugin.changed`.
+- `engine.limits` `{ seq, download? }`: the engine's download limit in
+  effect, in bytes per second (absent is unlimited), sent only when it
+  changes: by `engine.setLimits`, `settings.patch` or `settings.reset`, and
+  by auto mode once it exists (v1.0).
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`.
@@ -1054,7 +1154,7 @@ is the empty list.
 | `connections.min_segment`      | `"1MiB"`      | Smallest range worth a connection                    |
 | `connections.read_timeout`     | `"30s"`       | Silence, 5 s to 10 min, after which a request fails and is retried ([§7.2](#72-segmentation)) |
 | `connections.stall_after`      | `"10s"`       | Silence, 1 s to 10 min and shorter than the read timeout, after which a connection shows as stalled |
-| `limits.download`              | unlimited     | Global download cap per second, 1KB to 100GB, such as `"5MB"`; `null` or `"unlimited"` is none |
+| `limits.download`              | unlimited     | Global download cap per second, 1KB to 100GB, such as `"5MB"`; `null` or `"unlimited"` is none. Running downloads take a change at once ([§7.4](#74-bandwidth-control)) |
 | `limits.upload`                | unlimited     | Global upload cap, the same way; with torrents       |
 | `limits.presets`               | `["1MB", "5MB", "10MB"]` | Speed limit presets for tray and status bar (per second): at most 8, each 1KB to 100GB, kept slowest first and each once |
 | `limits.auto`                  | `false`       | Delay-based yield ([§7.4](#74-bandwidth-control))    |

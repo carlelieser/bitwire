@@ -4,7 +4,7 @@ use super::{Method, inline, method, reference};
 use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
-use bw_core::api::engine::{EngineLimits, EngineStatus};
+use bw_core::api::engine::{EngineLimits, EngineStatus, SetLimitsParams};
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
 use bw_core::api::job::{JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult};
@@ -38,7 +38,7 @@ pub const METHODS: [Method; 31] = [
         )
     },
     Method {
-        params: Some(inline::<EngineLimits>),
+        params: Some(inline::<SetLimitsParams>),
         result: reference::<EngineLimits>,
         ..method(
             "engine.setLimits",

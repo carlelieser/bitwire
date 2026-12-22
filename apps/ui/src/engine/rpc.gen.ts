@@ -137,13 +137,11 @@ export interface DiskFullView {
 export type Edge = "top" | "bottom";
 
 /**
- * `engine.setLimits`, and what it answers. The engine's limits are the
- * settings `limits.download`; a queue's is set with `queue.update`.
+ * The engine's limits in effect: what `engine.setLimits` answers.
  */
 export interface EngineLimits {
   /**
-   * 1,000 to 100,000,000,000 bytes per second; absent or `null` is
-   * unlimited.
+   * Bytes per second; absent is unlimited.
    */
   download?: number;
 }
@@ -194,6 +192,10 @@ export interface ErrorData {
    */
   error?: ErrorCause;
   /**
+   * `invalid_input`: the speed limit that was refused.
+   */
+  field?: LimitField;
+  /**
    * `duplicate`: the job that already has the input.
    */
   jobId?: string;
@@ -201,6 +203,10 @@ export interface ErrorData {
    * Repeats the code's name.
    */
   kind: ErrorKind;
+  /**
+   * `invalid_input`: the rule the refused speed limit broke.
+   */
+  rule?: LimitRule;
   /**
    * `storage`: what went wrong on disk.
    */
@@ -231,7 +237,7 @@ export interface FreeSpaceResult {
   volume: string;
 }
 
-export type Include = "segments" | "connections";
+export type Include = "segments" | "connections" | "log";
 
 /**
  * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
@@ -266,6 +272,17 @@ export interface JobFilter {
    */
   queue?: string;
   state?: JobState;
+}
+
+export interface JobLogView {
+  /**
+   * Oldest first.
+   */
+  entries: LogEntryView[];
+  /**
+   * Older entries were dropped to keep the log within its bounds.
+   */
+  hasEarlier: boolean;
 }
 
 export interface JobProgress {
@@ -364,6 +381,10 @@ export interface JobView {
    */
   input: string;
   /**
+   * Only from `job.get` with `include: ["log"]`.
+   */
+  log?: JobLogView;
+  /**
    * The media type the source reported.
    */
   mime?: string;
@@ -407,6 +428,36 @@ export interface JobsResult {
   jobs: JobView[];
 }
 
+/**
+ * The value a refused limit was given as.
+ */
+export type LimitField = "limits.download" | "limits.presets" | "download" | "downloadLimit";
+
+/**
+ * The rule a refused limit broke.
+ */
+export type LimitRule = {
+  max: number;
+  min: number;
+  name: "outOfRange";
+} | {
+  max: number;
+  name: "tooManyPresets";
+} | {
+  name: "notARate";
+};
+
+/**
+ * `engine.limits`: the engine's limits in effect, sent when they change.
+ */
+export interface LimitsEvent {
+  /**
+   * Download bytes per second; absent is unlimited.
+   */
+  download?: number;
+  seq: number;
+}
+
 export interface ListResult {
   jobs: JobView[];
   /**
@@ -416,13 +467,86 @@ export interface ListResult {
 }
 
 /**
+ * One thing that happened to a job.
+ */
+export type LogEntryView = {
+  /**
+   * Unix seconds.
+   */
+  at: number;
+  level: LogLevel;
+  /**
+   * Grows with every entry; `logAfter` takes it to fetch only newer ones.
+   */
+  seq: number;
+} & ({
+  kind: "added";
+} | {
+  kind: "started";
+} | {
+  kind: "redirected";
+  to: string;
+} | {
+  hasRanges: boolean;
+  kind: "downloading";
+  totalBytes?: number;
+} | {
+  count: number;
+  error: JobErrorKind;
+  firstAt: number;
+  kind: "connection_failed";
+  message: string;
+} | {
+  error: JobErrorKind;
+  kind: "retrying";
+  message: string;
+  retryAt: number;
+} | {
+  kind: "offline";
+} | {
+  kind: "host_busy";
+  retryAt: number;
+} | {
+  kind: "paused";
+  reason: PausedReason;
+} | {
+  kind: "resumed";
+} | {
+  kind: "verifying";
+} | {
+  algorithms: string[];
+  kind: "verified";
+} | {
+  algorithm: string;
+  kind: "checksum_mismatch";
+} | {
+  kind: "completed";
+} | {
+  error: JobErrorKind;
+  kind: "failed";
+  message?: string;
+  storage?: StorageFault;
+} | {
+  kind: "stopped";
+} | {
+  kind: "interrupted";
+} | {
+  kind: "retried";
+} | {
+  kind: "link_updated";
+});
+
+export type LogLevel = "info" | "warning" | "error";
+
+/**
  * What `job.add` does with an input an existing job already has. An input
  * given twice in one call counts once, except with `add`.
  */
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
 /**
- * Why a job is paused.
+ * Why a job is paused. Resume scopes match on it, so `engine.resumeAll`
+ * never resumes a job the user paused individually.
  */
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
 
@@ -611,7 +735,7 @@ export interface SettingsView {
   /**
    * The limits per second the tray and status bar offer, slowest first.
    */
-  "limits.presets": string[];
+  "limits.presets"?: string[];
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -640,6 +764,15 @@ export interface SettingsView {
  */
 export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists";
 
+/**
+ * A failure on disk as a client is told it: what went wrong, and the
+ * name of the file without its folder.
+ */
+export interface StorageFault {
+  file?: string;
+  kind: StorageErrorKind;
+}
+
 export interface SubscribeResult {
   subscription: number;
 }
@@ -654,10 +787,9 @@ export type UpdateChannel = "stable" | "beta";
  */
 export interface EngineSetLimitsParams {
   /**
-   * 1,000 to 100,000,000,000 bytes per second; absent or `null` is
-   * unlimited.
+   * 1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.
    */
-  download?: number;
+  download?: number | null;
 }
 
 /**
@@ -669,6 +801,10 @@ export interface JobGetParams {
    * Extra parts of the job to return.
    */
   include?: Include[];
+  /**
+   * With `include: ["log"]`: only entries whose `seq` is greater.
+   */
+  logAfter?: number;
 }
 
 /**
@@ -1025,6 +1161,7 @@ export interface EngineEvents {
   "job.progress": ProgressEvent;
   "queue.changed": QueueChangedEvent;
   "settings.changed": SettingsChangedEvent;
+  "engine.limits": LimitsEvent;
   "events.resync": ResyncEvent;
 }
 

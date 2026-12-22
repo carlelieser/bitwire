@@ -5,7 +5,8 @@
 use std::sync::Arc;
 
 use bw_core::api::settings::SettingsPatch;
-use bw_core::bandwidth::RATES;
+use bw_core::limit_rules::{LimitField, checked_rate};
+use bw_core::ports::DomainEvent;
 use bw_core::units::format_rate;
 
 use crate::bandwidth::Bandwidth;
@@ -15,11 +16,19 @@ use crate::settings::LiveSettings;
 use crate::{AppError, Engine};
 
 impl Engine {
+    /// The engine's download limit in effect, in bytes per second; `None`
+    /// is unlimited.
+    pub fn download_limit(&self) -> Option<u64> {
+        self.core.shared.settings.get().download_limit
+    }
+
     /// Sets the engine's download limit in bytes per second, `None` for
     /// unlimited, as `settings.patch` sets `limits.download`; refused while
     /// a variable or flag fixes that key.
     pub async fn set_download_limit(&self, limit: Option<u64>) -> Result<Option<u64>, AppError> {
-        let limit = limit.map(checked_limit).transpose()?;
+        let limit = limit
+            .map(|limit| checked_rate(limit, LimitField::Download))
+            .transpose()?;
         let patch = SettingsPatch {
             download_limit: Some(limit.map(format_rate)),
             ..SettingsPatch::default()
@@ -39,17 +48,12 @@ pub(crate) async fn limiter(jobs: &Jobs, settings: &LiveSettings) -> Result<Arc<
     Ok(Arc::new(bandwidth))
 }
 
-/// Puts the engine's limit from the settings in effect into the limiter.
-pub(crate) fn sync(shared: &Shared) {
+/// Puts the engine's limit from the settings in effect into the limiter,
+/// and tells clients when it is not `before`.
+pub(crate) fn sync(shared: &Shared, before: Option<u64>) {
     let limit = shared.settings.get().download_limit;
     shared.bandwidth.set_global(limit);
-}
-
-pub(crate) fn checked_limit(limit: u64) -> Result<u64, AppError> {
-    if RATES.contains(&limit) {
-        return Ok(limit);
+    if limit != before {
+        shared.jobs.events.publish(DomainEvent::LimitsChanged);
     }
-    Err(AppError::InvalidInput(format!(
-        "a speed limit of {limit} bytes per second is outside 1KB to 100GB per second"
-    )))
 }

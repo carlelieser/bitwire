@@ -41,7 +41,7 @@ has decided yet.
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `job.get` `include`: `log` and `request` | Stored job events; stored request and response headers | Unscheduled |
+| `job.get` `include`: `request` | Stored request and response headers | Unscheduled |
 | `job.add` per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
 | Edit those same fields with `job.update`, and the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
@@ -60,7 +60,7 @@ Job data the API doesn't report, which the detail pane needs:
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as upload speed limits and file conflicts | Their features | With each feature |
 
-Running downloads keep the settings they started with. This is by design for now.
+Running downloads keep the settings they started with, except speed limits, which apply to them at once. This is by design for now.
 
 ## Desktop
 
@@ -70,7 +70,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | Categories in the engine (F-3.3) | Unscheduled |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
-| **Speed limit** field in the queue sheet (FEATURES §5 "Sidebar") | Bandwidth limiter | Phase 3 |
+| **Speed limit** field in the queue sheet (FEATURES §5 "Sidebar") | — | Phase 3 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
 | Search and filter, and the palette's "Search downloads for…" row | History search | Phase 4 |
@@ -112,7 +112,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Log and Request tabs | `include`: `log`, `request` | Unscheduled |
+| Request tab | `include`: `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
 | Failed blocks in the segment map | Per-chunk checksums (`Content-Digest` on each `206`, F-4.1) | Phase 4 |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |

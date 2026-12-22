@@ -2,6 +2,7 @@
 
 import type { SettingSource, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
+import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
 import { settingRefused } from "./refusals";
 import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
 
@@ -49,6 +50,14 @@ const FOLDER_REFUSALS: readonly (readonly [string, string])[] = [
   ["read-only", "is not writable"],
 ];
 
+/** `limits.download` as the engine keeps it: absent when unlimited. */
+function downloadLimit(limit: string | null): string | undefined {
+  if (limit === null || limit === "unlimited") {
+    return undefined;
+  }
+  return rateText(parsedRate(limit, "limits.download"));
+}
+
 export class FakeSettings {
   private view: SettingsView;
   private readonly baseline: SettingsView;
@@ -74,10 +83,11 @@ export class FakeSettings {
     }
     const extensions = params["clipboard.extensions"];
     const hosts = params["tls.insecure_hosts"];
-    const { "limits.download": limit, ...rest } = params;
+    const { "limits.download": limit, "limits.presets": presets, ...rest } = params;
     const normalized = {
       ...rest,
-      ...(limit === undefined ? {} : { "limits.download": limit === null || limit === "unlimited" ? undefined : limit }),
+      ...(limit === undefined ? {} : { "limits.download": downloadLimit(limit) }),
+      ...(presets === undefined ? {} : { "limits.presets": checkedPresets(presets) }),
       ...(extensions === undefined ? {} : { "clipboard.extensions": normalizeExtensions(extensions) }),
       ...(hosts === undefined ? {} : { "tls.insecure_hosts": canonicalHosts(hosts) }),
     };
@@ -111,8 +121,13 @@ export class FakeSettings {
   }
 
   private publish(next: SettingsView): SettingsView {
+    const limit = next["limits.download"];
+    const hasLimitChanged = limit !== this.view["limits.download"];
     this.view = next;
     this.bus.emit("settings.changed", { settings: next });
+    if (hasLimitChanged) {
+      this.bus.emit("engine.limits", limit === undefined ? {} : { download: parsedRate(limit, "limits.download") });
+    }
     return next;
   }
 }

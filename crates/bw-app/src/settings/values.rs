@@ -10,7 +10,7 @@ use bw_core::ports::{StorageErrorKind, StoragePort};
 use bw_core::units::{format_duration, format_rate, format_size};
 use serde_json::Value;
 
-use super::parse::{choice, count, duration, extensions, folder, hosts, rate, rates, size};
+use super::parse::{Refusal, choice, count, duration, extensions, folder, hosts, rate, rates, size};
 use crate::{AppError, Settings};
 
 const PER_JOB: RangeInclusive<u16> = 1..=32;
@@ -34,14 +34,11 @@ pub(crate) enum Kind {
     List,
 }
 
-/// The reason a value is refused, without the key.
-pub(crate) type Reason = String;
-
 pub(crate) struct Key {
     pub name: &'static str,
     pub kind: Kind,
     /// Checks `value` and puts it in effect.
-    pub set: fn(&mut Settings, &Value) -> Result<(), Reason>,
+    pub set: fn(&mut Settings, &Value) -> Result<(), Refusal>,
 }
 
 pub(crate) const KEYS: &[Key] = &[
@@ -266,4 +263,12 @@ pub(crate) async fn usable_folder(storage: &dyn StoragePort, folder: &Path) -> R
 
 pub(crate) fn invalid(key: &str, reason: &str) -> AppError {
     AppError::InvalidInput(format!("{key} {reason}"))
+}
+
+/// A refused value of `key`; a speed limit's carries its field and rule.
+pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
+    match refusal {
+        Refusal::Reason(reason) => invalid(key, &reason),
+        Refusal::Limit(refusal) => AppError::Limit(refusal),
+    }
 }

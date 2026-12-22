@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
+use bw_core::log::LoggedEntry;
 use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite, Trashed};
 use bw_core::scheduler::holds_slot;
@@ -22,6 +23,8 @@ pub struct Removed {
     pub(crate) resources: Vec<ResourceRecord>,
     /// Its segment maps, as `PutSegmentMap` writes.
     pub(crate) maps: Vec<StateWrite>,
+    /// Its log, oldest first, put back with each entry's `seq`.
+    pub(crate) log: Vec<LoggedEntry>,
     /// Where its file is or will be; no other job takes this name meanwhile.
     pub(crate) target: TargetPath,
     /// How its file left for the Trash, when it did.
@@ -190,5 +193,9 @@ fn writes(removed: &Removed, job: &JobRecord) -> Vec<StateWrite> {
     let mut writes = jobs::stored(job, &[]);
     writes.extend(removed.resources.iter().cloned().map(StateWrite::PutResource));
     writes.extend(removed.maps.iter().cloned());
+    writes.push(StateWrite::PutLog {
+        job: job.id,
+        entries: removed.log.clone(),
+    });
     writes
 }

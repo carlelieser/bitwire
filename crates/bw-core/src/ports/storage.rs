@@ -104,7 +104,27 @@ pub struct StorageError {
     /// The storage operation that failed, such as `write_at`.
     pub operation: &'static str,
     pub path: Option<PathBuf>,
+    /// Why, without the path, which is a field of its own.
     pub message: String,
+}
+
+/// A failure on disk as a client is told it: what went wrong, and the
+/// name of the file without its folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StorageFault {
+    pub kind: StorageErrorKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+}
+
+impl From<&StorageError> for StorageFault {
+    fn from(error: &StorageError) -> Self {
+        let name = error.path.as_deref().and_then(Path::file_name);
+        Self {
+            kind: error.kind,
+            file: name.map(|name| name.to_string_lossy().into_owned()),
+        }
+    }
 }
 
 /// What failed and why; `kind` is a field of its own.

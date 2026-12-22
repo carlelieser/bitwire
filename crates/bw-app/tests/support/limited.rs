@@ -21,6 +21,7 @@ pub struct Limited {
     pub engine: Engine,
     pub protocol: Arc<Flowing>,
     pub storage: Arc<MemoryStorage>,
+    pub state: Arc<MemoryState>,
     events: Arc<Events>,
 }
 
@@ -42,8 +43,9 @@ impl Limited {
     pub async fn start(protocol: Flowing, settings: Settings) -> Self {
         let protocol = Arc::new(protocol);
         let (events, storage) = (Arc::new(Events::default()), storage());
+        let state = Arc::new(MemoryState::default());
         let ports = Ports {
-            state: Arc::new(MemoryState::default()),
+            state: state.clone(),
             storage: storage.clone(),
             protocols: vec![protocol.clone()],
             clock: Arc::new(PausedClock::default()),
@@ -58,6 +60,7 @@ impl Limited {
             engine,
             protocol,
             storage,
+            state,
             events,
         }
     }
@@ -112,9 +115,15 @@ impl Limited {
     /// Once a stream has passed everything the server let out and asks
     /// for more.
     pub async fn stopped(&self) {
+        self.streams_stopped(1).await;
+    }
+
+    /// Once `streams` streams have each passed everything the server let
+    /// out and wait at the gate.
+    pub async fn streams_stopped(&self, streams: u64) {
         let mut stopped = self.protocol.stopped();
-        let reached = within(stopped.wait_for(|times| *times > 0)).await;
-        assert!(reached.is_some(), "no stream reached the gate");
+        let reached = within(stopped.wait_for(|times| *times >= streams)).await;
+        assert!(reached.is_some(), "{streams} streams never reached the gate");
     }
 }
 

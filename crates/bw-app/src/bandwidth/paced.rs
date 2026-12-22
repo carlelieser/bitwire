@@ -2,69 +2,62 @@
 //! Probes are not paced: they read no body.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
-use bw_core::ids::{AdapterId, JobId, QueueId};
+use bw_core::ids::{AdapterId, JobId};
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{ByteStream, Probe, ProtocolError, ProtocolPort};
+use bw_core::ports::{ByteStream, JobRecord, Probe, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bytes::Bytes;
-use tokio::sync::Mutex;
 
 use super::Bandwidth;
-use super::credit::Credit;
-
-/// What a job's streams share: the limiter, and the line its connections
-/// wait in, one piece at a time, with what the job has paid for.
-struct Turns {
-    bandwidth: Arc<Bandwidth>,
-    job: JobId,
-    line: Mutex<Credit>,
-}
-
-impl Drop for Turns {
-    fn drop(&mut self) {
-        self.bandwidth.leave(self.job);
-    }
-}
-
-impl Turns {
-    /// Waits until `available` bytes, or as many of them as one piece
-    /// holds, may pass; returns how many may.
-    async fn take(&self, available: u64) -> u64 {
-        let Some(piece) = self.bandwidth.piece(self.job) else {
-            return available;
-        };
-        let bytes = available.min(piece);
-        let mut credit = self.line.lock().await;
-        self.bandwidth.pass(self.job, bytes, &mut credit).await;
-        bytes
-    }
-}
+use super::turns::{Quantum, Reader, Turns};
 
 pub(crate) struct Paced {
     inner: Arc<dyn ProtocolPort>,
     turns: Arc<Turns>,
+    pace: Pace,
+}
+
+/// What the limiter tells a job's connections about its pace.
+#[derive(Clone)]
+pub(crate) struct Pace {
+    bandwidth: Arc<Bandwidth>,
+    job: JobId,
+}
+
+impl Pace {
+    /// How many times a piece of the job waited for the limiter.
+    pub fn waits(&self) -> u64 {
+        self.bandwidth.waits(self.job)
+    }
+
+    /// Under a limit, the most connections the job runs so each still
+    /// receives a piece every `every`; `None` without a limit.
+    pub fn most_connections(&self, every: Duration) -> Option<usize> {
+        self.bandwidth.most_connections(self.job, every)
+    }
 }
 
 impl Paced {
-    /// Paces `job`'s transfer over `inner` under `queue`'s bucket, until
+    /// Paces `job`'s transfer over `inner` under its queue's bucket, until
     /// the job moves; ends once this and every stream it opened drop.
-    pub fn new(
-        bandwidth: &Arc<Bandwidth>,
-        (job, queue): (JobId, QueueId),
-        inner: Arc<dyn ProtocolPort>,
-    ) -> Self {
-        bandwidth.join(job, queue);
-        let turns = Turns {
+    pub fn new(bandwidth: &Arc<Bandwidth>, job: &JobRecord, inner: Arc<dyn ProtocolPort>) -> Self {
+        bandwidth.join(job.id, job.queue);
+        let pace = Pace {
             bandwidth: Arc::clone(bandwidth),
-            job,
-            line: Mutex::new(Credit::default()),
+            job: job.id,
         };
         Self {
             inner,
-            turns: Arc::new(turns),
+            turns: Arc::new(Turns::new(bandwidth, job.id)),
+            pace,
         }
+    }
+
+    pub fn pace(&self) -> Pace {
+        self.pace.clone()
     }
 }
 
@@ -88,11 +81,17 @@ impl ProtocolPort for Paced {
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
+        let left = request.range.end.saturating_sub(request.range.start);
         let inner = self.inner.open(request).await?;
+        let reader = Reader {
+            quantum: Quantum::default(),
+            left,
+        };
         Ok(Box::new(PacedStream {
             inner,
             held: Bytes::new(),
             turns: Arc::clone(&self.turns),
+            reader,
         }))
     }
 }
@@ -102,6 +101,13 @@ struct PacedStream {
     /// The rest of a chunk read but not yet passed on.
     held: Bytes,
     turns: Arc<Turns>,
+    reader: Reader,
+}
+
+impl Drop for PacedStream {
+    fn drop(&mut self) {
+        self.turns.keep(self.reader.quantum);
+    }
 }
 
 #[async_trait]
@@ -113,7 +119,7 @@ impl ByteStream for PacedStream {
             };
             self.held = chunk;
         }
-        let passed = self.turns.take(self.held.len() as u64).await;
+        let passed = self.turns.take(self.held.len() as u64, &mut self.reader).await;
         let passed = usize::try_from(passed).expect("at most the held bytes");
         Ok(Some(self.held.split_to(passed)))
     }

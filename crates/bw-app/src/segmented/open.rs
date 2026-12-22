@@ -26,7 +26,7 @@ impl Connections {
 
     fn wants_connection(&self, now: Instant) -> bool {
         let has_work = !self.unassigned.is_empty() || self.running() > 0;
-        let has_room = self.running() < self.adapt.target;
+        let has_room = self.running() < self.allowed();
         let can_open = self.acquiring.is_none() && !self.is_quiet(now);
         has_work && has_room && can_open
     }
