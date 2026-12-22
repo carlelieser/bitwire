@@ -187,6 +187,7 @@ impl Engine {
             checksums: new.checksums,
             mismatch_restarts: 0,
             max_connections: new.max_connections,
+            download_limit: None,
             ignores_content_digest: false,
             has_seen_content_digest: false,
         };
