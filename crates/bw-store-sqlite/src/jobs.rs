@@ -54,9 +54,9 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
     )
 }
 
-const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest";
 
-fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
+pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
         id: parsed(row, 0, "job id", |text| text.parse().ok())?,
         queue: parsed(row, 1, "queue id", |text| text.parse().ok())?,

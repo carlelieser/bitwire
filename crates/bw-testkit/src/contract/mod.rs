@@ -11,6 +11,7 @@
 pub mod checksums;
 pub mod clock;
 pub mod events;
+pub mod find;
 pub mod hosts;
 pub mod log;
 pub mod protocol;

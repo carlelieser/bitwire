@@ -8,6 +8,7 @@
 mod clock;
 mod events;
 mod failure;
+mod job_query;
 mod net_env;
 mod protocol;
 mod resolver;
@@ -18,6 +19,7 @@ mod verify;
 pub use clock::ClockPort;
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, FailureDetail, InputForm, Retry};
+pub use job_query::{JobMatch, JobQuery, SizeRange, TimeRange, search_words};
 pub use net_env::NetEnvPort;
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};

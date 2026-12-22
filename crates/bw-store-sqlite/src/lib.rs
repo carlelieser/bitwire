@@ -4,6 +4,7 @@
 
 mod checksums;
 mod codec;
+mod find;
 mod jobs;
 mod log;
 mod migrate;
@@ -16,7 +17,8 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
+    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort,
+    StateWrite,
 };
 use rusqlite::Connection;
 
@@ -119,10 +121,9 @@ impl StatePort for SqliteStore {
             .await
     }
 
-    async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError> {
-        let query = query.to_owned();
-        self.run(move |connection| queries::search(connection, &query))
-            .await
+    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
+        let query = query.clone();
+        self.run(move |connection| find::find(connection, &query)).await
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {

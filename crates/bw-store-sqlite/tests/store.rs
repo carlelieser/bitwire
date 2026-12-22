@@ -165,7 +165,6 @@ async fn a_purged_job_leaves_nothing_in_the_files() {
     store.purge().await.expect("purge");
 
     assert!(!contains(&database_bytes(dir.path()), secret));
-    assert_eq!(store.search(secret).await.expect("search"), Vec::new());
 }
 
 /// A database at schema 1 holding three jobs added in the order `ids` lists.

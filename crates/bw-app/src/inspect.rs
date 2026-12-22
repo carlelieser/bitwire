@@ -2,7 +2,7 @@
 
 use bw_core::ids::{JobId, ResourceId, SourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, Probe, ProtocolError};
+use bw_core::ports::{JobQuery, JobRecord, Probe, ProtocolError};
 use bw_core::request::{RequestContext, SourceRef};
 
 use crate::{AppError, Engine, fresh};
@@ -17,9 +17,9 @@ impl Engine {
         Ok(self.core.shared.jobs.state.jobs(None).await?)
     }
 
-    /// Jobs whose name or URL has a word starting with every word of `query`.
-    pub async fn search(&self, query: &str) -> Result<Vec<JobId>, AppError> {
-        Ok(self.core.shared.jobs.state.search(query).await?)
+    /// A page of the jobs `query` matches, by id (FEATURES F-3.4).
+    pub async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, AppError> {
+        Ok(self.core.shared.jobs.state.find_jobs(query).await?)
     }
 
     /// Whether some adapter can download `input`.

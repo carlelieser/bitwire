@@ -3,6 +3,7 @@
 mod changes;
 mod clock;
 mod events;
+mod job_match;
 mod log;
 mod manual_clock;
 mod net_env;
