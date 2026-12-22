@@ -65,6 +65,14 @@ export function settled(draft: RateDraft): RateDraft {
   return rateDraftOf(checked.value);
 }
 
+/** The unit chosen in the select: a unit typed with the number gives way to it, and the number stays. */
+export function withUnit(draft: RateDraft, unit: RateUnit): RateDraft {
+  const number = NUMBER_PREFIX.exec(draft.amount.trim())?.[0];
+  return { ...draft, unit, amount: isBareAmount(draft.amount) || number === undefined ? draft.amount : number };
+}
+
+const NUMBER_PREFIX = /^(\d+(\.\d+)?|\.\d+)/;
+
 /** Why `bytes`, as parsed from what was typed, is not a limit the engine takes; `undefined` when it is one. */
 export function rateProblem(bytes: number | null | undefined, field: ErrorField): string | undefined {
   if (typeof bytes !== "number") {

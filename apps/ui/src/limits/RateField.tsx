@@ -3,7 +3,7 @@
 import { Select, Switch } from "../components";
 import { isComposingKey } from "../components/composition";
 import "./rate.css";
-import { RATE_UNITS, type RateDraft, type RateUnit, settled, withSwitch } from "./rateDraft";
+import { RATE_UNITS, type RateDraft, type RateUnit, settled, withSwitch, withUnit } from "./rateDraft";
 
 export interface RateFieldProps {
   /** Ids the visible label's `for` and the message's `aria-describedby`. */
@@ -47,7 +47,7 @@ export function RateField(props: RateFieldProps) {
         value={props.draft.unit}
         options={[...RATE_UNITS]}
         disabled={isDisabled() || !props.draft.isOn}
-        onChange={(unit) => commit({ ...props.draft, unit })}
+        onChange={(unit) => commit(withUnit(props.draft, unit))}
       />
     </div>
   );

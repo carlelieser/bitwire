@@ -105,4 +105,13 @@ describe("a number typed with its own unit", () => {
 
     expect(draft().downloadLimit).toEqual({ isOn: true, amount: "500", unit: "KB" });
   });
+
+  it("gives way to a unit chosen afterwards, which keeps the number", async () => {
+    const { user, draft } = open({ downloadLimit: { isOn: true, amount: "2m", unit: "MB" } });
+
+    await user.click(screen.getByRole("button", { name: "Speed limit, unit MB/s" }));
+    await user.click(screen.getByRole("option", { name: "KB/s" }));
+
+    expect(draft().downloadLimit).toEqual({ isOn: true, amount: "2", unit: "KB" });
+  });
 });
