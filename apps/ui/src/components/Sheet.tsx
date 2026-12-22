@@ -1,7 +1,7 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "solid-js";
 
-import { focusMarked } from "./sheetFocus";
+import { focusMarked, rememberOpener } from "./sheetFocus";
 
 export interface SheetProps {
   title: string;
@@ -15,12 +15,13 @@ export interface SheetProps {
 
 /** A modal sheet over the main window: focus stays inside, Esc closes (DESIGN §2). */
 export function Sheet(props: SheetProps) {
+  const returnFocus = rememberOpener();
   return (
     <Dialog open={props.isOpen} onOpenChange={(isOpen) => !isOpen && props.onClose()} modal>
       <Dialog.Portal>
         <Dialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position">
-          <Dialog.Content class="bw-sheet" onOpenAutoFocus={focusMarked} style={props.width === undefined ? undefined : { "--sheet-width": `${props.width}px` }}>
+          <Dialog.Content class="bw-sheet" onOpenAutoFocus={focusMarked} onCloseAutoFocus={returnFocus} style={props.width === undefined ? undefined : { "--sheet-width": `${props.width}px` }}>
             <Dialog.Title class="bw-sheet-title">{props.title}</Dialog.Title>
             <div class="bw-sheet-body">{props.children}</div>
             <div class="bw-sheet-footer">{props.footer}</div>
