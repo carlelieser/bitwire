@@ -68,6 +68,16 @@ impl Pending {
         }
     }
 
+    /// What this watch has confirmed by `at`: the reading first watched
+    /// plus the running time watched since.
+    pub(super) fn believed(self, at: Duration) -> Reading {
+        let watched = i64::try_from(self.watched(at).as_secs()).unwrap_or(i64::MAX);
+        Reading {
+            wall: Timestamp(self.first.0.saturating_add(watched)),
+            at,
+        }
+    }
+
     /// Whether `now` keeps pace with the reading this run watches.
     pub(super) fn is_in_step(self, now: Reading) -> bool {
         match self.anchor {

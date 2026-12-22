@@ -746,7 +746,12 @@ User-editable.
   that drops it, as one that starts before it syncs or on a firmware date
   does, and the next reading ahead is watched from nothing. Once a reading
   has kept step for an hour of running time in all, over as many runs as
-  that takes, it is believed and the policy applies in full. While a
+  that takes, the engine believes the reading it first watched plus the
+  running time watched since, never what the wall clock reads at the time:
+  a start can be checked only for not being behind the last run, so a start
+  that reads a year ahead must not inherit the time watched before it. A
+  wall clock still more than 2 minutes ahead of that belief is watched
+  anew, from its reading then. While a
   reading is watched, days age by the lower bound, the time last believed
   plus the running time since, which is never later than the real time,
   so the history ages by less, never more; items go by the completion

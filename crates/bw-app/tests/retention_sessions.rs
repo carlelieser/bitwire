@@ -40,12 +40,13 @@ async fn next_day(history: History) -> History {
 #[tokio::test(start_paused = true)]
 async fn twenty_minutes_a_day_removes_from_the_fourth_session_on() {
     let mut history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
-    // Due before the first session, between the fifth and sixth, and never.
+    // Due before the first session, between the fifth and sixth, and never:
+    // each fourth session believes the reading watched since the last.
     let due_first = history.seed(State::Complete, Some(START - 7 * DAY - 7_200)).await;
     let due_fifth = history.seed(State::Complete, Some(START - 3 * DAY + 3_600)).await;
     let young = history.seed(State::Complete, Some(START + 2 * DAY)).await;
 
-    for session in 1..=8 {
+    for session in 1..=12 {
         if session > 1 {
             history = next_day(history).await;
         }
@@ -57,7 +58,7 @@ async fn twenty_minutes_a_day_removes_from_the_fourth_session_on() {
         );
         assert_eq!(
             history.is_listed(due_fifth).await,
-            session < 8,
+            session < 12,
             "session {session}"
         );
         assert!(history.is_listed(young).await, "session {session}");
