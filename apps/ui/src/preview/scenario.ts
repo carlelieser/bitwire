@@ -2,6 +2,7 @@
 
 import type { FailureReason } from "../engine/transport";
 import type { LeftOver } from "../settings/leftOver";
+import { categoryJobs, withFonts } from "./categoryJobs";
 import { integrityJobs } from "./integrityJobs";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
@@ -75,6 +76,7 @@ const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
 export const SCENARIOS = {
   all: EVERYTHING,
   empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
+  categories: { ...EVERYTHING, description: "The sidebar's Categories group: every built-in category has downloads, in states of their own, and so has the person's Fonts, which Settings can remove (`bitwirePreview.engine.settingsPatch({ \"categories.user\": [] })`).", jobs: categoryJobs, settings: withFonts },
   integrity: {
     ...EVERYTHING,
     description: "Checksums in every state: unverified, verifying 63%, verified, mismatch, unsupported, weak, none; blocks that failed a Content-Digest; two downloads go on to verify. A digest ending in dead never matches.",

@@ -1,10 +1,22 @@
-import { List, ListOrdered } from "lucide-solid";
-import { type JSX, Show } from "solid-js";
+import { AppWindow, Archive, Disc3, File, FileText, Film, Folder, Image, List, ListOrdered, Music } from "lucide-solid";
+import { type Component, type JSX, Show } from "solid-js";
 
 import { StateIcon } from "../jobs/icons";
 import { type View, viewKey } from "./views";
 
 const countFormat = new Intl.NumberFormat();
+
+/** One icon for each built-in category; the person's own share a folder. */
+const CATEGORY_ICONS: Readonly<Record<string, Component<{ size: number; "stroke-width": number; "aria-hidden": boolean }>>> = {
+  documents: FileText,
+  archives: Archive,
+  audio: Music,
+  video: Film,
+  images: Image,
+  programs: AppWindow,
+  disk_images: Disc3,
+  other: File,
+};
 
 function ViewIcon(props: { view: View }): JSX.Element {
   switch (props.view.kind) {
@@ -14,6 +26,10 @@ function ViewIcon(props: { view: View }): JSX.Element {
       return <StateIcon state={props.view.state} />;
     case "queue":
       return <ListOrdered size={16} stroke-width={1.75} aria-hidden={true} />;
+    case "category": {
+      const Icon = CATEGORY_ICONS[props.view.id] ?? Folder;
+      return <Icon size={16} stroke-width={1.75} aria-hidden={true} />;
+    }
   }
 }
 

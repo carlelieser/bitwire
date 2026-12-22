@@ -1,9 +1,10 @@
 // What the sidebar and the job list share: the selected view, kept across
-// launches, the queues, and the live counts.
+// launches, the queues, the person's categories, and the live counts.
 
 import { type Accessor, createMemo, createSignal } from "solid-js";
 
-import type { QueueView } from "../engine/rpc.gen";
+import type { CategorySetting, QueueView } from "../engine/rpc.gen";
+import { type CategoryItem, categoryItems } from "./categories";
 import type { Counts } from "./counts";
 import { ALL, parseViewKey, resolveView, type View, viewKey } from "./views";
 
@@ -19,9 +20,11 @@ export function loadView(storage: ViewStorage): View {
 export function createSidebarState(storage: ViewStorage) {
   const [chosen, setChosen] = createSignal<View>(loadView(storage));
   const [queues, setQueues] = createSignal<readonly QueueView[] | null>(null);
+  const [userCategories, setUserCategories] = createSignal<readonly CategorySetting[] | null>(null);
+  const categories = createMemo<readonly CategoryItem[]>(() => categoryItems(userCategories() ?? []));
   const [counts, setCounts] = createSignal<Counts | null>(null);
   const view: Accessor<View> = createMemo(
-    () => resolveView(chosen(), queues()?.map((queue) => queue.id) ?? null),
+    () => resolveView(chosen(), { queues: queues()?.map((queue) => queue.id) ?? null, categories: userCategories() === null ? null : categories().map((category) => category.id) }),
     ALL,
     { equals: (left, right) => viewKey(left) === viewKey(right) },
   );
@@ -32,8 +35,11 @@ export function createSidebarState(storage: ViewStorage) {
   return {
     view,
     queues,
+    /** The built-in categories and the person's; the person's are missing until the settings have loaded. */
+    categories,
     counts,
     setQueues,
+    setUserCategories,
     setCounts,
     select,
     /** Opens the view a stored key names; a key that names none changes nothing. */

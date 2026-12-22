@@ -879,6 +879,16 @@ Order and contents, top to bottom:
    | Failures | Pause, resume, delete, or move refused by the engine: toast "Bitwire couldn't {pause, resume, delete, move} the queue {name}: {reason}" |
    | Focus | After the sheet or the delete question closes, focus returns to the queue (to **+** after a new queue; to the Default queue after a delete) |
 4. **Categories** — built-in and user categories (F-3.3).
+
+   | Detail | Behavior |
+   | --- | --- |
+   | Items | Every category, empty or not, each with its count: the eight built-in ones in the order of F-3.3's table (Documents, Archives, Audio, Video, Images, Programs, Disk images, Other), then the person's in their order in `categories.user`. The group needs no engine read for its items, so the built-in ones show before the settings have loaded |
+   | Names | A built-in category shows Bitwire's wording above, whatever name its setting holds; the person's show their own names |
+   | Icons | One icon for each built-in category (DESIGN "Iconography"), and a folder for each of the person's |
+   | Counts | The client counts the jobs it holds by their `category`, as it counts states and queues; a job whose category was removed counts in none until the engine hands it the category the rules give |
+   | Selection | A category's view is `category:{id}` and holds the jobs of that category; the query and the filters narrow it as they narrow a state or queue view. The group has no menu, no **+**, and no drag, as the person's categories are managed in Settings; it does not collapse, as no group does |
+   | Keys | As the other groups: `↑`/`↓`, `Home` and `End` move focus through every item, and the arrow after the last queue goes to the first category; `Enter` or `Space` chooses |
+   | Live | The person's categories are read from `settings.get` and follow `settings.changed`, so an added, renamed, reordered, or removed category shows at once. A selected category that is removed falls back to All, as a removed queue's view does; a built-in category cannot be removed |
 5. **Tags** — from v1.
 
 Each item shows a live count. The selection at launch is the last view

@@ -33,6 +33,7 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
     isMac: true,
     selection: [],
     queueNames: new Map([["q1", "Default"]]),
+    categoryNames: new Map([["audio", "Audio"]]),
     counts: countJobs(jobs),
     jobs: () => jobs,
     settings: DEFAULTS,
@@ -98,7 +99,7 @@ describe("go to", () => {
   it("lists every sidebar view, the queues, and the settings with each section", () => {
     const goTo = labels(buildSources(context([]).built).goTo);
 
-    expect(goTo).toEqual(expect.arrayContaining(["Go to All", "Go to Downloading", "Go to Failed", "Go to Default", "Go to Settings", "Go to Settings: Appearance"]));
+    expect(goTo).toEqual(expect.arrayContaining(["Go to All", "Go to Downloading", "Go to Failed", "Go to Default", "Go to Audio", "Go to Settings", "Go to Settings: Appearance"]));
   });
 
   it("opens a view, and a settings section", () => {
@@ -107,10 +108,11 @@ describe("go to", () => {
 
     find(goTo, "go:failed")?.run();
     find(goTo, "go:queue:q1")?.run();
+    find(goTo, "go:category:audio")?.run();
     find(goTo, "go:settings:appearance")?.run();
     find(goTo, "go:settings")?.run();
 
-    expect(calls).toEqual([["showView", { kind: "state", state: "failed" }], ["showView", { kind: "queue", id: "q1" }], ["openSettings", "appearance"], ["openSettings"]]);
+    expect(calls).toEqual([["showView", { kind: "state", state: "failed" }], ["showView", { kind: "queue", id: "q1" }], ["showView", { kind: "category", id: "audio" }], ["openSettings", "appearance"], ["openSettings"]]);
   });
 });
 

@@ -69,3 +69,35 @@ describe("selected view", () => {
     });
   });
 });
+
+describe("categories", () => {
+  const user = (id: string) => ({ id, name: id.toUpperCase(), extensions: [id] });
+
+  it("lists the eight built-in categories first, then the person's in their order", () => {
+    createRoot((dispose) => {
+      const state = createSidebarState(storage());
+      expect(state.categories().map((category) => category.id)).toEqual(["documents", "archives", "audio", "video", "images", "programs", "disk_images", "other"]);
+
+      state.setUserCategories([user("zz"), user("aa")]);
+
+      expect(state.categories().slice(8).map((category) => [category.id, category.name, category.isBuiltin])).toEqual([["zz", "ZZ", false], ["aa", "AA", false]]);
+      dispose();
+    });
+  });
+
+  it("keeps a stored built-in category view at once, and a person's until the settings say it is gone", () => {
+    createRoot((dispose) => {
+      const builtin = createSidebarState(storage({ "sidebar-view": "category:audio" }));
+      const own = createSidebarState(storage({ "sidebar-view": "category:isos" }));
+      expect(builtin.view()).toEqual({ kind: "category", id: "audio" });
+      expect(own.view()).toEqual({ kind: "category", id: "isos" });
+
+      own.setUserCategories([user("isos")]);
+      expect(own.view()).toEqual({ kind: "category", id: "isos" });
+      own.setUserCategories([]);
+
+      expect(own.view()).toEqual(ALL);
+      dispose();
+    });
+  });
+});

@@ -76,6 +76,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 
 - Use Lucide (`lucide-solid`) outline icons at `icon` size (16px) with a 1.75 stroke, colored with the text they sit beside. 20px only in empty states and the welcome flow.
 - One icon per meaning across the app: pause, play (resume), rotate-ccw (retry), check (completed), circle-alert (failed), clock (queued), hourglass (waiting), folder-open (reveal), copy, ellipsis (⋯).
+- Categories: file-text (Documents), archive (Archives), music (Audio), film (Video), image (Images), app-window (Programs), disc-3 (Disk images), file (Other), and folder for each category the person made.
 - Icons never stand alone for state: the state label is always beside them, and icon-only buttons carry an accessible name and a tooltip.
 - There is no Bitwire logo yet. Set the name in `sans` at weight 600 wherever a mark would go, and do not draw one.
 

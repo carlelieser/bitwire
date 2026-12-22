@@ -39,6 +39,7 @@ export interface PaletteContext {
   /** The context menu's groups for the selected jobs. */
   selection: readonly (readonly MenuEntry[])[];
   queueNames: ReadonlyMap<string, string>;
+  categoryNames: ReadonlyMap<string, string>;
   /** `null` until the list has loaded. */
   counts: Counts | null;
   jobs: () => Iterable<JobView>;
@@ -73,6 +74,7 @@ function viewItems(context: PaletteContext): Item[] {
     { id: "all", label: "All", view: ALL },
     ...STATE_ORDER.map((state) => ({ id: state, label: VIEW_LABELS[state], view: { kind: "state", state } as View })),
     ...[...context.queueNames].map(([id, name]) => ({ id: `queue:${id}`, label: name, view: { kind: "queue", id } as View })),
+    ...[...context.categoryNames].map(([id, name]) => ({ id: `category:${id}`, label: name, view: { kind: "category", id } as View })),
   ];
   return views.map(({ id, label, view }) => ({ id: `go:${id}`, group: "Go to", label: `Go to ${label}`, aliases: [label], run: () => actions.showView(view) }));
 }

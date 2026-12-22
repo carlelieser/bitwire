@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import builtinTable from "../../../../api/builtin-categories.json";
 import { categoryOf } from "./categories";
+import { FONTS } from "./categoryJobs";
 import { FakeEngine } from "./engine";
 import { SCENARIOS } from "./scenario";
 
@@ -78,5 +79,28 @@ describe("the fake engine's categories", () => {
       await expect(call).rejects.toMatchObject({ data: { kind: "invalid_input", field: "category", path } });
     }
     expect((await engine.jobList({})).jobs).toHaveLength(1);
+  });
+});
+
+describe("the categories scenario", () => {
+  it("has downloads in every built-in category and in one of the person's, which the engine lists", async () => {
+    const engine = new FakeEngine(SCENARIOS.categories, NOW);
+
+    const settings = await engine.settingsGet();
+    const listed = (await engine.jobList({})).jobs;
+
+    expect(settings["categories.user"]).toEqual([FONTS]);
+    for (const id of [...builtinTable.map((category) => category.id), FONTS.id]) {
+      expect(listed.some((job) => job.category === id), id).toBe(true);
+    }
+  });
+
+  it("sorts the sample downloads of the other scenarios by their names", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+
+    const jobs = (await engine.jobList({})).jobs;
+
+    expect(jobs.find((job) => job.name === "complete-example.pdf")?.category).toBe("documents");
+    expect(jobs.find((job) => job.name === "failed-tls.bin")?.category).toBe("other");
   });
 });

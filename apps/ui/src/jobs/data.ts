@@ -6,6 +6,8 @@ import { createComputed, createEffect, createMemo, createSignal, on, onCleanup }
 import { createQueues } from "../detail/live";
 import { EngineApi } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
+import { categoryNames } from "../sidebar/categories";
+import { createUserCategories } from "../sidebar/liveCategories";
 import { countJobs, countOf, sameCounts } from "../sidebar/counts";
 import type { SidebarState } from "../sidebar/state";
 import { reasonOf } from "../engine/errors";
@@ -38,6 +40,8 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   );
   const queues = createQueues(api, transport, (error) => setFailure(`Bitwire couldn't load your queues: ${reasonOf(error)}`));
   const queueNames = createMemo(() => new Map((queues() ?? []).map((queue) => [queue.id, queue.name])));
+  const userCategories = createUserCategories(api, transport, (error) => setFailure(`Bitwire couldn't load your categories: ${reasonOf(error)}`));
+  const categoryLabels = createMemo(() => categoryNames(sidebar.categories()));
   const counts = createMemo(() => (isLoaded() ? (refresh.revision(), countJobs(table.jobs())) : null), null, {
     equals: (left, right) => left === right || (left !== null && right !== null && sameCounts(left, right)),
   });
@@ -48,6 +52,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   const hasHadJobs = createHistory(api, () => (counts()?.all ?? 0) > 0, (error) => setFailure(`Bitwire couldn't load your download history: ${reasonOf(error)}`));
   const pausedIds = () => [...table.jobs()].filter((job) => job.state === "paused").map((job) => job.id);
   createEffect(() => sidebar.setQueues(queues()));
+  createEffect(() => sidebar.setUserCategories(userCategories()));
   createEffect(() => sidebar.setCounts(counts()));
   createComputed(
     on(sidebar.view, (view) => {
@@ -55,7 +60,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
       refresh.now();
     }),
   );
-  return { api, table, refresh, onApplied, failure, queueNames, counts, viewCount, pausedIds, hasHadJobs };
+  return { api, table, refresh, onApplied, failure, queueNames, categories: sidebar.categories, categoryLabels, isCategoriesLoaded: () => userCategories() !== null, counts, viewCount, pausedIds, hasHadJobs };
 }
 
 export type JobsData = ReturnType<typeof createJobsData>;

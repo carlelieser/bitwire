@@ -9,7 +9,7 @@ import { type ActionDeps, paletteActions } from "./actions";
 import type { PaletteContext } from "./commands";
 
 export interface ContextDeps extends ActionDeps {
-  data: Pick<JobsData, "table" | "counts" | "queueNames">;
+  data: Pick<JobsData, "table" | "counts" | "queueNames" | "categoryLabels">;
   chosen: Pick<SelectedJobs, "selected">;
   isDimmed: () => boolean;
   isMac: boolean;
@@ -25,6 +25,7 @@ export function createPaletteContext(deps: ContextDeps): () => PaletteContext {
     isMac: deps.isMac,
     selection: menuGroups(deps.chosen.selected(), deps.isDimmed(), queueChoices(deps.data.queueNames())),
     queueNames: deps.data.queueNames(),
+    categoryNames: deps.data.categoryLabels(),
     counts: deps.data.counts(),
     jobs: () => deps.data.table.jobs(),
     settings: deps.client.settings(),

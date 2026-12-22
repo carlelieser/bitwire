@@ -46,7 +46,7 @@ export function ListTop(props: ListTopProps) {
   };
   return (
     <>
-      <ViewTitle name={viewName(props.view, data.queueNames())} count={count()} onAdd={props.onAdd}>
+      <ViewTitle name={viewName(props.view, { queues: data.queueNames(), categories: data.categoryLabels() })} count={count()} onAdd={props.onAdd}>
         <SearchField
           value={search.text()}
           isMac={props.isMac}
