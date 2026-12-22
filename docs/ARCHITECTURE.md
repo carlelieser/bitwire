@@ -1352,11 +1352,14 @@ missing; **Retry** runs the job once it is available) or
 the store holds it in a form it cannot hand back, which unlocking does not
 change, or the job's saved context does not open with it). Neither is
 `auth_required`, which means the server asked for a sign-in; its `detail`
-is `sign_in_needed` (no credentials the job may send there),
+is `sign_in_needed` (no credentials, or none of a scheme offered),
+`sign_in_not_sent` (credentials the job may not send to the origin that
+asked: not their link's, or `http` without `allowUnencrypted`),
 `sign_in_rejected` (the server refused those sent), or
-`proxy_sign_in_needed` (a `407`), and `challenge { schemes, realm? }` says
-how the server asked: `basic`, `digest`, `bearer` in its order, and its
-realm as text to show, at most 128 characters. The job stores both with
+`proxy_sign_in_needed` (a `407`), and `challenge { origin, schemes,
+realm? }` says how the server asked: the origin that asked, `basic`,
+`digest`, `bearer` in its order, and its realm as text to show, at most
+128 characters. The job stores both with
 its failure.
 
 ### 9.4 Events

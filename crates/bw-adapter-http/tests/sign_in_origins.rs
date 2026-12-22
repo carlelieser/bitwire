@@ -28,7 +28,9 @@ async fn a_redirect_to_another_origin_carries_no_credentials() {
 
     let failure = signed.probe_failure(&password("ann", "right")).await;
 
-    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNotSent));
+    let asking = failure.challenge.expect("the challenge").origin;
+    assert_eq!(asking, elsewhere.url("/").origin().ascii_serialization());
     assert!(signed.authorizations()[1].is_some(), "the origin is signed in to");
     assert_eq!(authorizations(&elsewhere), [None]);
 }
@@ -46,7 +48,7 @@ async fn a_redirect_from_https_to_http_carries_no_credentials() {
 
     let failure = signed.probe_failure(&password("ann", "right")).await;
 
-    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNotSent));
     assert_eq!(authorizations(&plain), [None]);
 }
 
@@ -76,7 +78,7 @@ async fn credentials_go_over_http_only_when_allowed() {
 
     let failure = signed.probe_failure(&context).await;
 
-    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNotSent));
     assert_eq!(signed.authorizations(), [None]);
     let allowed: RequestContext = password("ann", "right");
     signed.probe(&allowed).await;
@@ -95,7 +97,7 @@ async fn an_http_link_moved_to_https_on_another_port_carries_no_credentials() {
 
     let failure = signed.probe_failure(&password("ann", "right")).await;
 
-    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNotSent));
     assert!(signed.authorizations()[1].is_some(), "the link's own origin is signed in to");
     assert_eq!(authorizations(&secure), [None]);
 }

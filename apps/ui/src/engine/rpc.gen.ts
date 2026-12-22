@@ -101,6 +101,11 @@ export interface AddResult {
  */
 export interface AuthChallenge {
   /**
+   * The origin that asked (`https://files.example.com`), which may be a
+   * redirect's rather than the link's own.
+   */
+  origin: string;
+  /**
    * The server's name for what it protects: its own text, to show as it
    * is and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]
    * characters, without control characters; absent when it gave none.
@@ -377,7 +382,7 @@ export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" |
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "sign_in_needed" | "sign_in_rejected" | "proxy_sign_in_needed";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
 
 export interface FreeSpaceResult {
   freeBytes: number;

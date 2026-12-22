@@ -57,9 +57,15 @@ pub(crate) fn answer(
     tried: Tried,
 ) -> Result<(HeaderValue, Tried), AdapterFailure> {
     let challenges = challenge::read(headers);
-    let offered = offered(&challenges);
+    let offered = offered(url, &challenges);
     let needed = || sign_in_failure(url, FailureDetail::SignInNeeded, offered.clone());
-    let credentials = sendable(plan, url).ok_or_else(needed)?;
+    let Some(credentials) = sendable(plan, url) else {
+        let detail = match plan.context.credentials {
+            Some(_) => FailureDetail::SignInNotSent,
+            None => FailureDetail::SignInNeeded,
+        };
+        return Err(sign_in_failure(url, detail, offered));
+    };
     let is_stale = challenges
         .iter()
         .filter_map(DigestChallenge::read)
@@ -99,6 +105,9 @@ pub(crate) fn proxy_failure(url: &Url) -> AdapterFailure {
 fn sign_in_failure(url: &Url, detail: FailureDetail, challenge: AuthChallenge) -> AdapterFailure {
     let message = match detail {
         FailureDetail::SignInRejected => format!("{} refused the sign-in", host(url)),
+        FailureDetail::SignInNotSent => {
+            format!("{} asked for a sign-in the job's credentials may not go to", host(url))
+        }
         _ => format!("{} asked for a sign-in", host(url)),
     };
     AdapterFailure::new(JobErrorKind::AuthRequired, Retry::Fatal, message)
@@ -107,9 +116,9 @@ fn sign_in_failure(url: &Url, detail: FailureDetail, challenge: AuthChallenge) -
         .with_challenge(challenge)
 }
 
-/// The schemes Bitwire answers among `challenges`, and the first realm,
-/// as text only and cut to length.
-fn offered(challenges: &[Challenge]) -> AuthChallenge {
+/// The origin of `url`, which sent `challenges`, the schemes Bitwire
+/// answers among them, and the first realm, as text only and cut to length.
+fn offered(url: &Url, challenges: &[Challenge]) -> AuthChallenge {
     let mut schemes = Vec::new();
     for scheme in challenges
         .iter()
@@ -121,6 +130,7 @@ fn offered(challenges: &[Challenge]) -> AuthChallenge {
     }
     let realm = challenges.iter().find_map(|challenge| challenge.param("realm"));
     AuthChallenge {
+        origin: url.origin().ascii_serialization(),
         schemes,
         realm: realm.map(shown).filter(|realm| !realm.is_empty()),
     }

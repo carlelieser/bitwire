@@ -38,8 +38,12 @@ pub enum FailureDetail {
     /// context does not open with it.
     CredentialsUnreadable,
     /// The server asked for a sign-in the job has no credentials for, or
-    /// none it can send there.
+    /// none of a kind it offered.
     SignInNeeded,
+    /// The server asked for a sign-in the job's credentials may not go
+    /// to: another origin than their link's, or `http` without
+    /// `allowUnencrypted`. New ones would not be sent either.
+    SignInNotSent,
     /// The server refused the job's credentials.
     SignInRejected,
     /// A proxy asked for a sign-in (`407`); proxies sign in with their own
@@ -48,12 +52,13 @@ pub enum FailureDetail {
 }
 
 impl FailureDetail {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::UnresolvedHost,
         Self::UntrustedCertificate,
         Self::CredentialsUnavailable,
         Self::CredentialsUnreadable,
         Self::SignInNeeded,
+        Self::SignInNotSent,
         Self::SignInRejected,
         Self::ProxySignInNeeded,
     ];
@@ -66,6 +71,7 @@ impl FailureDetail {
             Self::CredentialsUnavailable => "credentials_unavailable",
             Self::CredentialsUnreadable => "credentials_unreadable",
             Self::SignInNeeded => "sign_in_needed",
+            Self::SignInNotSent => "sign_in_not_sent",
             Self::SignInRejected => "sign_in_rejected",
             Self::ProxySignInNeeded => "proxy_sign_in_needed",
         }
@@ -92,6 +98,9 @@ pub enum AuthScheme {
 /// How a server asked for a sign-in, for a client to ask the person.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AuthChallenge {
+    /// The origin that asked (`https://files.example.com`), which may be a
+    /// redirect's rather than the link's own.
+    pub origin: String,
     /// The schemes the server offered that Bitwire answers, in the
     /// server's order and without repeats; empty when it offered none of them.
     pub schemes: Vec<AuthScheme>,

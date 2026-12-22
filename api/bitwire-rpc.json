@@ -168,6 +168,10 @@
       "AuthChallenge": {
         "description": "How a server asked for a sign-in, for a client to ask the person.",
         "properties": {
+          "origin": {
+            "description": "The origin that asked (`https://files.example.com`), which may be a\nredirect's rather than the link's own.",
+            "type": "string"
+          },
           "realm": {
             "description": "The server's name for what it protects: its own text, to show as it\nis and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]\ncharacters, without control characters; absent when it gave none.",
             "type": [
@@ -184,6 +188,7 @@
           }
         },
         "required": [
+          "origin",
           "schemes"
         ],
         "type": "object"
@@ -835,7 +840,12 @@
           },
           {
             "const": "sign_in_needed",
-            "description": "The server asked for a sign-in the job has no credentials for, or\nnone it can send there.",
+            "description": "The server asked for a sign-in the job has no credentials for, or\nnone of a kind it offered.",
+            "type": "string"
+          },
+          {
+            "const": "sign_in_not_sent",
+            "description": "The server asked for a sign-in the job's credentials may not go\nto: another origin than their link's, or `http` without\n`allowUnencrypted`. New ones would not be sent either.",
             "type": "string"
           },
           {

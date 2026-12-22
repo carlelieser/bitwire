@@ -213,6 +213,7 @@ async fn a_missing_sign_in_fails_the_job_with_how_the_server_asked() {
     let job = setup.engine.job(id).await.expect("job");
     assert_eq!(job.error_detail, Some(FailureDetail::SignInNeeded));
     let challenge = job.error_challenge.expect("the challenge");
+    assert_eq!(challenge.origin, server.url("/").origin().ascii_serialization());
     assert_eq!(challenge.schemes, [AuthScheme::Basic]);
     assert_eq!(challenge.realm.as_deref(), Some("files@example.test"));
     setup.engine.stop().await;
