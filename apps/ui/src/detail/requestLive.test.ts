@@ -1,0 +1,257 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { EngineApi, type JobView, type RequestView } from "../engine/rpc.gen";
+import { job } from "../sidebar/fixtures";
+import { createRequest } from "./requestLive";
+import { RETRY_FIRST_MS } from "./retry";
+
+const FIRST: RequestView = { headerNames: ["Authorization"] };
+const SECOND: RequestView = { cookies: { count: 1, names: ["session"] } };
+
+/** An engine holding `views` by job id, whose keychain is locked while `isLocked` is set. */
+function engine(views: Record<string, RequestView>, isLocked: boolean) {
+  const reads: string[] = [];
+  const keychain = { isLocked };
+  const api = new EngineApi({
+    call: (_method, params) => {
+      const { id } = params as { id: string };
+      reads.push(id);
+      return keychain.isLocked ? Promise.reject(new Error("locked")) : Promise.resolve({ request: views[id] ?? {} });
+    },
+  });
+  return { api, reads, keychain };
+}
+
+interface Start {
+  isLocked?: boolean;
+  isHidden?: boolean;
+  isAway?: boolean;
+}
+
+function harness(views: Record<string, RequestView>, first: JobView = job("j1", { state: "paused" }), start: Start = {}) {
+  const fake = engine(views, start.isLocked === true);
+  return createRoot((dispose) => {
+    const [current, setJob] = createSignal(first);
+    const [isVisible, setVisible] = createSignal(start.isHidden !== true);
+    const [isConnected, setConnected] = createSignal(start.isAway !== true);
+    const live = createRequest(fake.api, current, { isVisible, isConnected });
+    return { ...fake, live, dispose, setJob, setVisible, setConnected, job: current };
+  });
+}
+
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+describe("createRequest", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("reads the options of the job when it starts", async () => {
+    const fake = harness({ j1: FIRST });
+    expect(fake.live.isLoaded()).toBe(false);
+    await settle();
+
+    expect(fake.live.request()).toEqual(FIRST);
+    expect(fake.live.isLoaded()).toBe(true);
+    expect(fake.reads).toEqual(["j1"]);
+    fake.dispose();
+  });
+
+  it("shows nothing of the job before it when another is selected, until its first reply", async () => {
+    const fake = harness({ j1: FIRST, j2: SECOND });
+    await settle();
+
+    fake.setJob(job("j2", { state: "paused" }));
+    expect(fake.live.request()).toBeUndefined();
+    expect(fake.live.isLoaded()).toBe(false);
+    await settle();
+
+    expect(fake.live.request()).toEqual(SECOND);
+    fake.dispose();
+  });
+
+  it("clears the failure of one job when another is selected", async () => {
+    const fake = harness({ j1: FIRST, j2: SECOND }, undefined, { isLocked: true });
+    await settle();
+    expect(fake.live.failure()).toBeDefined();
+
+    fake.keychain.isLocked = false;
+    fake.setJob(job("j2", { state: "paused" }));
+    expect(fake.live.failure()).toBeUndefined();
+    await settle();
+
+    expect(fake.live.request()).toEqual(SECOND);
+    fake.dispose();
+  });
+
+  it("keeps what it shows while a state change is read again", async () => {
+    const fake = harness({ j1: FIRST });
+    await settle();
+
+    fake.setJob(job("j1", { state: "queued" }));
+
+    expect(fake.live.request()).toEqual(FIRST);
+    await settle();
+    expect(fake.reads).toEqual(["j1", "j1"]);
+    fake.dispose();
+  });
+
+  it("reads a job that is not running again when its data changes", async () => {
+    const fake = harness({ j1: FIRST });
+    await settle();
+
+    fake.setJob({ ...fake.job(), queue: "q2" });
+    await settle();
+
+    expect(fake.reads).toEqual(["j1", "j1"]);
+    fake.dispose();
+  });
+
+  it("does not read again for a running job's progress", async () => {
+    const fake = harness({ j1: FIRST }, job("j1", { state: "active" }));
+    await settle();
+
+    fake.setJob({ ...fake.job(), completedBytes: 10 });
+    fake.setJob({ ...fake.job(), completedBytes: 20 });
+    await settle();
+
+    expect(fake.reads).toEqual(["j1"]);
+    fake.dispose();
+  });
+
+  it("reads a running job again when its own connection limit changes", async () => {
+    const fake = harness({ j1: FIRST }, job("j1", { state: "active" }));
+    await settle();
+
+    fake.setJob({ ...fake.job(), maxConnections: 4 });
+    await settle();
+
+    expect(fake.reads).toEqual(["j1", "j1"]);
+    fake.dispose();
+  });
+
+  it("reads nothing while the window is hidden, and once when it shows", async () => {
+    const fake = harness({ j1: FIRST }, undefined, { isHidden: true });
+    await settle();
+    expect(fake.reads).toEqual([]);
+
+    fake.setVisible(true);
+    await settle();
+
+    expect(fake.reads).toEqual(["j1"]);
+    fake.dispose();
+  });
+
+  it("does not read again when the window shows after the options were read", async () => {
+    const fake = harness({ j1: FIRST });
+    await settle();
+
+    fake.setVisible(false);
+    fake.setVisible(true);
+    await settle();
+
+    expect(fake.reads).toEqual(["j1"]);
+    fake.dispose();
+  });
+
+  it("reads what changed while the window was hidden when it shows", async () => {
+    const fake = harness({ j1: FIRST });
+    await settle();
+    fake.setVisible(false);
+    fake.setJob(job("j1", { state: "queued" }));
+    await settle();
+    expect(fake.reads).toEqual(["j1"]);
+
+    fake.setVisible(true);
+    await settle();
+
+    expect(fake.reads).toEqual(["j1", "j1"]);
+    fake.dispose();
+  });
+
+  it("stops retrying a failed read while the window is hidden, and tries again when it shows", async () => {
+    const fake = harness({ j1: FIRST }, undefined, { isLocked: true });
+    await settle();
+    fake.setVisible(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fake.reads).toEqual(["j1"]);
+
+    fake.keychain.isLocked = false;
+    fake.setVisible(true);
+    await settle();
+
+    expect(fake.live.request()).toEqual(FIRST);
+    expect(fake.live.failure()).toBeUndefined();
+    fake.dispose();
+  });
+
+  it("reads nothing while the engine is away, and at once when it returns", async () => {
+    const fake = harness({ j1: FIRST }, undefined, { isAway: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fake.reads).toEqual([]);
+
+    fake.setConnected(true);
+    await settle();
+
+    expect(fake.live.request()).toEqual(FIRST);
+    fake.dispose();
+  });
+
+  it("reads again when the engine returns, keeping what it showed meanwhile", async () => {
+    const fake = harness({ j1: FIRST });
+    await settle();
+    fake.setConnected(false);
+    expect(fake.live.request()).toEqual(FIRST);
+
+    fake.setConnected(true);
+    await settle();
+
+    expect(fake.reads).toEqual(["j1", "j1"]);
+    expect(fake.live.request()).toEqual(FIRST);
+    fake.dispose();
+  });
+
+  it("shows a failure, tries again on its own, and clears it when a read answers", async () => {
+    const fake = harness({ j1: FIRST }, undefined, { isLocked: true });
+    await settle();
+    expect(fake.live.failure()).toBeDefined();
+    expect(fake.live.isLoaded()).toBe(false);
+
+    fake.keychain.isLocked = false;
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS);
+
+    expect(fake.live.failure()).toBeUndefined();
+    expect(fake.live.request()).toEqual(FIRST);
+    fake.dispose();
+  });
+
+  it("tries again at once when asked", async () => {
+    const fake = harness({ j1: FIRST }, undefined, { isLocked: true });
+    await settle();
+    fake.keychain.isLocked = false;
+
+    fake.live.retry();
+    await settle();
+
+    expect(fake.live.failure()).toBeUndefined();
+    expect(fake.live.request()).toEqual(FIRST);
+    expect(fake.reads).toEqual(["j1", "j1"]);
+    fake.dispose();
+  });
+
+  it("starts the delays again after a retry the person asked for", async () => {
+    const fake = harness({ j1: FIRST }, undefined, { isLocked: true });
+    await settle();
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS);
+    expect(fake.reads).toHaveLength(2);
+
+    fake.live.retry();
+    await settle();
+    expect(fake.reads).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS - 1);
+    expect(fake.reads).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fake.reads).toHaveLength(4);
+    fake.dispose();
+  });
+});

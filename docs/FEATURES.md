@@ -1240,12 +1240,34 @@ hiding a level announces nothing. An entry whose kind this version does not
 know reads "An event this version doesn't know", counts in **Copy log**, and
 is not announced.
 
-**Request:** read-only method, URL, user agent, referrer, custom headers,
-and cookies (count and names). Cookie values show as `••••` with a **Show**
-button each; `Authorization` and credential values are never shown; **Copy**
-excludes hidden values. A **Last response** disclosure, collapsed by
-default, lists the probe's status and response headers. **Edit…** opens
-the job editor.
+**Request:** read-only link, user agent, referrer, connection limit, custom
+headers, and cookies, worded as the job editor words them: "Bitwire's own"
+without a user agent, "None" without a referrer, header, or cookie, "Default"
+without the job's own connection limit, the referrer as its site alone with
+"Only its site is shown.", and headers and cookies as "{n} headers saved:
+{names}. Values are not shown." ("1 header saved: {name}. Its value is not
+shown."). The engine never reports a header or cookie value (ARCHITECTURE
+§9.2), so no value is shown and the tab has no **Show** button; the link,
+user agent, and referrer are set in the mono face. **Copy request** copies the
+rows as a line each, label then text, and confirms "Copied request". **Edit…**
+opens the job editor; it is offered for a download that is not finished while
+the engine answers, also when the options cannot be read. A **Last response**
+disclosure, collapsed by default, lists the probe's status and response
+headers.
+
+The tab reads the options with `job.get` (`include: ["request"]`) once for the
+selected job, and again on each state change of a job and when the engine
+connection returns, and for a job that is not running whenever its data
+changes; a running job's progress does not read it again. It reads nothing
+while it is not the selected tab, while the engine is away, or while the
+window is hidden, and starts over when another job is selected. Until the
+first read answers it says "Loading the request." A read that fails shows
+"Bitwire couldn't read this download's saved options: {reason}" (the editor's
+alert, with the same reason: "keychain unavailable" or "saved cookies
+unreadable" for a keychain failure, else the engine's) with a **Retry**
+link-button, and is tried again after 1 s, then 2 s, doubling up to 30 s, and
+at once when **Retry** is pressed; the alert goes with the next read that
+answers.
 
 **Two or more jobs selected**: no tabs; "{n} selected", combined size,
 "{done} of {total}" with a combined progress bar, a count per sidebar
@@ -1264,8 +1286,8 @@ torrents).
 | Problem alert's action succeeds | None | The alert clears and the state line updates |
 
 - **Accept:** a job failed with `auth_required` shows **Sign in…** and
-  resumes after valid credentials; no cookie value or `Authorization`
-  value appears in the Request tab's copied text unless shown; the segment
+  resumes after valid credentials; no header, cookie, or
+  `Authorization` value appears in the Request tab or its copied text; the segment
   map's accessible label matches the `SegmentMap` counts.
 
 #### Tray and menu bar

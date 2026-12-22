@@ -43,7 +43,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 
 #### Type
 
-- One family for the interface: IBM Plex Sans (`sans`); IBM Plex Mono (`mono`) only for machine strings: checksums, URLs in the Request tab, logs, access codes.
+- One family for the interface: IBM Plex Sans (`sans`); IBM Plex Mono (`mono`) only for machine strings: checksums, the link, user agent, and referrer in the Request tab, logs, access codes.
 - The base is `body` at 13px, the desktop norm; buttons and tabs use `label`. Use `heading` for the view title and the detail pane name, `title` for sheets and dialogs, `display` only in the welcome flow.
 - Every changing number (size, progress, speed, ETA, counts) sets `font-variant-numeric: tabular-nums` so columns do not jitter at 4 Hz.
 - Truncate file names in the middle to keep the extension; never wrap a row.
@@ -135,7 +135,7 @@ the app; the web UI serves the same files.
 | `body` | `sans` | 13px / 20px | 400 | Default UI text: rows, fields, menus, alerts, toasts. |
 | `label` | `sans` | 13px / 20px | 500 | Buttons, tabs, sidebar items, column headers. |
 | `caption` | `sans` | 12px / 16px | 400 | Field messages, row second lines, counts, tooltips. |
-| `mono` | `mono` | 12px / 18px | 400 | Checksums, URLs in the Request tab, log lines, access codes. |
+| `mono` | `mono` | 12px / 18px | 400 | Checksums, the link, user agent, and referrer in the Request tab, log lines, access codes. |
 
 ### 3.3 Spacing
 
