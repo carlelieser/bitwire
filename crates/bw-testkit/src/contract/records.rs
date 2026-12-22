@@ -110,6 +110,7 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
     failed.elapsed_seconds = 75;
     failed.mismatch_restarts = 1;
     failed.max_connections = Some(32);
+    failed.context_revision = 7;
     commit(state, vec![StateWrite::put_job(failed.clone())]).await;
 
     let stored = state.job(failed.id).await.expect("job");

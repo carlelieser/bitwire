@@ -206,6 +206,7 @@ fn active_job(queue: bw_core::ids::QueueId) -> JobRecord {
         checksums: Vec::new(),
         mismatch_restarts: 0,
         max_connections: None,
+        context_revision: 0,
     }
 }
 

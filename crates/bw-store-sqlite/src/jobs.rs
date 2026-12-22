@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::checksums;
 use crate::codec::{
-    corrupt, decode_directory, decode_max_connections, decode_state, encode_locator, encode_options,
+    corrupt, decode_context_revision, decode_directory, decode_max_connections, decode_state, encode_locator, encode_options,
     encode_state, from_sql_int, parsed, to_sql_int,
 };
 
@@ -81,6 +81,7 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         checksums: Vec::new(),
         mismatch_restarts: row.get(19)?,
         max_connections: parsed(row, 9, "job options", decode_max_connections)?,
+        context_revision: parsed(row, 9, "job options", decode_context_revision)?,
     })
 }
 

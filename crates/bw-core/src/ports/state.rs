@@ -191,6 +191,9 @@ pub struct JobRecord {
     pub mismatch_restarts: u32,
     /// The job's own `connections.per_job`; `None` uses the setting.
     pub max_connections: Option<u16>,
+    /// The revision of the job's sealed request context; a row opens only
+    /// under it (ARCHITECTURE §5).
+    pub context_revision: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

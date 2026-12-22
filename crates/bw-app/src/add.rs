@@ -179,6 +179,7 @@ impl Engine {
             checksums: checksum.into_iter().collect(),
             mismatch_restarts: 0,
             max_connections,
+            context_revision: FIRST_REVISION,
         };
         Ok((record, name.map(|_| id)))
     }

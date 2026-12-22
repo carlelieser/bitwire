@@ -83,8 +83,9 @@ impl Engine {
         self.job(id).await
     }
 
-    /// Stores changed request options and connection limit together. A
-    /// running attempt keeps what it started with; the next one uses them.
+    /// Stores changed request options and connection limit together, with
+    /// the context's next revision. A running attempt keeps what it started
+    /// with; the next one uses them.
     async fn set_options(
         &self,
         id: JobId,
@@ -96,16 +97,22 @@ impl Engine {
         }
         let _editing = self.core.shared.contexts.editing.lock().await;
         let mut writes = Vec::new();
+        let mut revision = None;
         if !request.is_empty() {
-            writes.push(self.changed_context(id, request).await?);
+            let (next, write) = self.changed_context(&self.job(id).await?, request).await?;
+            revision = Some(next);
+            writes.push(write);
         }
         let jobs = &self.core.shared.jobs;
-        let limit = |job: &mut JobRecord| {
+        let change = |job: &mut JobRecord| {
             if let Some(count) = max_connections {
                 job.max_connections = count;
             }
+            if let Some(next) = revision {
+                job.context_revision = next;
+            }
         };
-        jobs.update(id, limit, writes).await?;
+        jobs.update(id, change, writes).await?;
         jobs.events.publish(DomainEvent::JobUpdated { job: id });
         Ok(())
     }
