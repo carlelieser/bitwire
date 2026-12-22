@@ -7,19 +7,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bw_app::{AddJob, Pace, Settings};
-use bw_core::api::settings::SettingsPatch;
-use bw_core::ids::JobId;
-use bw_core::job::State;
-use bw_core::locator::Locator;
-use bw_core::ports::{ClockPort, JobRecord, StatePort, StateWrite};
+use bw_app::{Pace, Settings};
+use bw_core::ports::{ClockPort, StatePort, StateWrite};
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::{ManualClock, MemoryState, Sleeper};
 use tokio::sync::broadcast;
 
 use super::gated_state::GatedState;
-use super::{Fixture, GatedProtocol, Setup, URL, active_job, settings, within};
+use super::{Fixture, GatedProtocol, Setup, settings, within};
+
+mod jobs;
 
 pub const START: i64 = 1_700_000_000;
 pub const DAY: i64 = 86_400;
@@ -200,53 +198,6 @@ impl History {
         while self.clock.elapsed() + EVERY <= until {
             self.pass_after(EVERY).await;
         }
-    }
-
-    /// A job stored as one that completed before the completion order was
-    /// kept: placed and aged by its completion time.
-    pub async fn seed(&self, state: State, completed: Option<i64>) -> JobId {
-        let mut job = active_job(self.fixture.engine.default_queue());
-        let id = JobId::from_parts(0, u128::from(self.next.fetch_add(1, Ordering::SeqCst)));
-        job.id = id;
-        job.state = state;
-        job.completed_at = completed.map(Timestamp);
-        job.completion = completed.map(|at| u64::try_from(at).expect("after 1970"));
-        job.ages_from = job.completed_at;
-        let write = StateWrite::put_job(job);
-        self.fixture.state.commit(vec![write]).await.expect("seed");
-        id
-    }
-
-    /// A complete job that finished `days` days before the clock started.
-    pub async fn complete(&self, days: i64) -> JobId {
-        self.seed(State::Complete, Some(START - days * DAY)).await
-    }
-
-    /// A job the engine downloads to the end now, by the wall clock it reads.
-    pub async fn download(&self) -> JobRecord {
-        let add = AddJob {
-            input: Locator::parse(URL).expect("URL"),
-            directory: None,
-            queue: None,
-        };
-        let id = self.fixture.engine.add(add).await.expect("add").id;
-        self.fixture.wait_for_state(id, State::Complete).await
-    }
-
-    pub async fn is_listed(&self, id: JobId) -> bool {
-        self.fixture.state.job(id).await.expect("read").is_some()
-    }
-
-    pub async fn listed(&self) -> usize {
-        self.fixture.state.jobs(None).await.expect("jobs").len()
-    }
-
-    pub async fn patch(&self, text: &str) {
-        let patch = SettingsPatch {
-            history_retention: Some(text.to_owned()),
-            ..SettingsPatch::default()
-        };
-        self.fixture.engine.patch_settings(&patch).await.expect("patch");
     }
 
     /// The warnings the engine logged since the last call.
