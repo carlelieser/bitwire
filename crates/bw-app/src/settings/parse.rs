@@ -7,6 +7,7 @@ use std::time::Duration;
 use bw_core::category::CategoryRefusal;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule, MAX_PRESETS, checked_rate};
+use bw_core::retention::RetentionRule;
 use bw_core::units::{parse_duration, parse_size};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -20,6 +21,13 @@ pub(crate) enum Refusal {
     Reason(Reason),
     Limit(LimitRefusal),
     Category(CategoryRefusal),
+    Retention(RetentionRule),
+}
+
+impl From<RetentionRule> for Refusal {
+    fn from(rule: RetentionRule) -> Self {
+        Self::Retention(rule)
+    }
 }
 
 impl From<Reason> for Refusal {
@@ -40,6 +48,7 @@ impl std::fmt::Display for Refusal {
             Self::Reason(reason) => formatter.write_str(reason),
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Category(refusal) => write!(formatter, "{refusal}"),
+            Self::Retention(rule) => write!(formatter, "{rule}"),
         }
     }
 }

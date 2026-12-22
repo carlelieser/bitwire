@@ -9,6 +9,7 @@ use bw_core::limit_rules::LimitRefusal;
 use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
+use bw_core::retention::RetentionRule;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -44,6 +45,8 @@ pub enum AppError {
     },
     /// A speed limit that is not one.
     Limit(LimitRefusal),
+    /// A `history.retention` that is not one.
+    Retention(RetentionRule),
     /// A file of this name is already in the folder.
     NameTaken(String),
     /// This job already has the input.
@@ -96,6 +99,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "{key} is set by {origin}, which takes precedence")
             }
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
+            Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::NameTaken(name) => {
                 write!(formatter, "a file named {name} already exists in this folder")
             }

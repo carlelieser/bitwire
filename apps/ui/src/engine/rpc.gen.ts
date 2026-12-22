@@ -266,6 +266,15 @@ export interface CookiesView {
 }
 
 /**
+ * The counts a policy of a unit may keep, from `min` to `max`.
+ */
+export interface CountRange {
+  max: number;
+  min: number;
+  unit: RetentionUnit;
+}
+
+/**
  * How to sign in, sent only once the server asks and only to the input's
  * own origin. To an `http` input only with `allowUnencrypted`, as anyone
  * on the way could read them.
@@ -410,9 +419,10 @@ export interface ErrorData {
    */
   queryLimit?: QueryLimit;
   /**
-   * `invalid_input`: the rule the refused speed limit broke.
+   * `invalid_input`: the rule the refused speed limit or
+   * `history.retention` broke.
    */
-  rule?: LimitRule;
+  rule?: RefusedRule;
   /**
    * `storage`: what went wrong on disk.
    */
@@ -428,7 +438,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -1018,6 +1028,11 @@ export interface QueueView {
 }
 
 /**
+ * The rule a refused value broke (`data.rule`), told apart by its `name`.
+ */
+export type RefusedRule = LimitRule | RetentionRule;
+
+/**
  * What to do when the stored bytes cannot be confirmed against the source
  * (`resume.on_remote_change`, ARCHITECTURE §7.3).
  */
@@ -1158,6 +1173,26 @@ export interface RestoreResult {
 export interface ResyncEvent {
   seq: number;
 }
+
+/**
+ * The rule a refused `history.retention` broke, so a client can word it.
+ */
+export type RetentionRule = {
+  name: "notARetention";
+} | {
+  name: "notACount";
+} | {
+  name: "tooLarge";
+  range: CountRange;
+} | {
+  name: "tooSmall";
+  range: CountRange;
+};
+
+/**
+ * What a policy counts.
+ */
+export type RetentionUnit = "days" | "items";
 
 /**
  * A refused call. `data` is kept as sent, so a client passes on what a

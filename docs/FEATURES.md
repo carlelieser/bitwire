@@ -652,7 +652,12 @@ User-editable.
   of unknown size is outside any size bound. Category is one category's
   jobs, by its id (F-3.3); an id that names no category is refused.
 - Retention (`history.retention`): `forever`, `<N>d` (1 to 36500 days), or
-  `<N> items` (1 to 1000000). Only `Complete` jobs age: a failed job stays
+  `<N> items` (1 to 1000000; `1 item` too), in any case; it reads back in
+  that form, `1 item` for one. A refused value carries `data.field`
+  `history.retention` and the rule it broke in `data.rule`, for a client
+  to word: `notARetention` (none of the forms), `notACount` (the count is
+  not a whole number), or `tooLarge` / `tooSmall` with the `range` it may
+  keep (`unit` `days` or `items`, `min`, `max`). Only `Complete` jobs age: a failed job stays
   until the person retries or removes it, and a job that is not finished is
   never touched. Days count from when the job started to age: the trusted
   time (below) as it completed, never later, and the trusted time itself

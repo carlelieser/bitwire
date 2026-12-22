@@ -2,7 +2,7 @@
 
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
-use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
+use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
 
 pub fn invalid_params(message: impl Into<String>) -> RpcError {
     RpcError::new(ErrorKind::InvalidParams, message)
@@ -21,6 +21,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         | AppError::Category(_)
         | AppError::Locked { .. }
         | AppError::Limit(_)
+        | AppError::Retention(_)
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
@@ -59,7 +60,11 @@ pub fn app_error(error: AppError) -> RpcError {
         }
         AppError::Limit(refusal) => {
             data.field = Some(refusal.field.into());
-            data.rule = Some(refusal.rule);
+            data.rule = Some(refusal.rule.into());
+        }
+        AppError::Retention(rule) => {
+            data.field = Some(ErrorField::HistoryRetention);
+            data.rule = Some((*rule).into());
         }
         _ => {}
     }

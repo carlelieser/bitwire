@@ -83,11 +83,13 @@ pub(crate) fn invalid(key: &str, reason: &str) -> AppError {
     AppError::InvalidInput(format!("{key} {reason}"))
 }
 
-/// A refused value of `key`; a speed limit's carries its field and rule.
+/// A refused value of `key`; a speed limit's and `history.retention`'s
+/// carry their rule.
 pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
     match refusal {
         Refusal::Reason(reason) => invalid(key, &reason),
         Refusal::Limit(refusal) => AppError::Limit(refusal),
         Refusal::Category(refusal) => AppError::Category(refusal),
+        Refusal::Retention(rule) => AppError::Retention(rule),
     }
 }

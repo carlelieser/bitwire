@@ -528,6 +528,30 @@
         ],
         "type": "object"
       },
+      "CountRange": {
+        "description": "The counts a policy of a unit may keep, from `min` to `max`.",
+        "properties": {
+          "max": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/RetentionUnit"
+          }
+        },
+        "required": [
+          "unit",
+          "min",
+          "max"
+        ],
+        "type": "object"
+      },
       "CredentialsParams": {
         "description": "How to sign in, sent only once the server asks and only to the input's\nown origin. To an `http` input only with `allowUnencrypted`, as anyone\non the way could read them.",
         "oneOf": [
@@ -800,13 +824,13 @@
           "rule": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/LimitRule"
+                "$ref": "#/components/schemas/RefusedRule"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the rule the refused speed limit broke."
+            "description": "`invalid_input`: the rule the refused speed limit or\n`history.retention` broke."
           },
           "storage": {
             "anyOf": [
@@ -853,6 +877,11 @@
           {
             "const": "limits.presets",
             "description": "The setting `limits.presets`.",
+            "type": "string"
+          },
+          {
+            "const": "history.retention",
+            "description": "The setting `history.retention`.",
             "type": "string"
           },
           {
@@ -2543,6 +2572,17 @@
         ],
         "type": "object"
       },
+      "RefusedRule": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/LimitRule"
+          },
+          {
+            "$ref": "#/components/schemas/RetentionRule"
+          }
+        ],
+        "description": "The rule a refused value broke (`data.rule`), told apart by its `name`."
+      },
       "RemoteChange": {
         "description": "What to do when the stored bytes cannot be confirmed against the source\n(`resume.on_remote_change`, ARCHITECTURE §7.3).",
         "oneOf": [
@@ -2801,6 +2841,79 @@
           "seq"
         ],
         "type": "object"
+      },
+      "RetentionRule": {
+        "description": "The rule a refused `history.retention` broke, so a client can word it.",
+        "oneOf": [
+          {
+            "description": "Not `forever`, a number of days, or a number of items.",
+            "properties": {
+              "name": {
+                "const": "notARetention",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The count is not a whole number.",
+            "properties": {
+              "name": {
+                "const": "notACount",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The count is above the range.",
+            "properties": {
+              "name": {
+                "const": "tooLarge",
+                "type": "string"
+              },
+              "range": {
+                "$ref": "#/components/schemas/CountRange"
+              }
+            },
+            "required": [
+              "name",
+              "range"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The count is below the range.",
+            "properties": {
+              "name": {
+                "const": "tooSmall",
+                "type": "string"
+              },
+              "range": {
+                "$ref": "#/components/schemas/CountRange"
+              }
+            },
+            "required": [
+              "name",
+              "range"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RetentionUnit": {
+        "description": "What a policy counts.",
+        "enum": [
+          "days",
+          "items"
+        ],
+        "type": "string"
       },
       "RpcError": {
         "description": "A refused call. `data` is kept as sent, so a client passes on what a\nnewer engine adds; the engine always sends an [`ErrorData`].",

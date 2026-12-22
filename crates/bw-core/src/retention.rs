@@ -4,6 +4,9 @@
 use std::fmt;
 use std::str::FromStr;
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use crate::ports::HistoryCut;
 use crate::time::Timestamp;
 
@@ -48,38 +51,118 @@ impl fmt::Display for Retention {
         match self {
             Self::Forever => formatter.write_str("forever"),
             Self::Days(days) => write!(formatter, "{days}d"),
+            Self::Items(1) => formatter.write_str("1 item"),
             Self::Items(items) => write!(formatter, "{items} items"),
         }
     }
 }
 
 impl FromStr for Retention {
-    type Err = String;
+    type Err = RetentionRule;
 
-    /// `forever`, `<N>d`, or `<N> items`, in any case.
-    fn from_str(text: &str) -> Result<Self, String> {
+    /// `forever`, `<N>d`, `1 item`, or `<N> items`, in any case.
+    fn from_str(text: &str) -> Result<Self, RetentionRule> {
         let text = text.trim().to_ascii_lowercase();
         if text == "forever" {
             return Ok(Self::Forever);
         }
         if let Some(days) = text.strip_suffix('d') {
-            return count(days, MAX_DAYS).map(Self::Days);
+            return count(days, RetentionUnit::Days).map(Self::Days);
         }
-        match text.strip_suffix(" items") {
-            Some(items) => count(items, MAX_ITEMS).map(Self::Items),
-            None => Err("must be \"forever\", such as \"30d\", or such as \"500 items\"".to_owned()),
+        let items = text.strip_suffix(" items").or_else(|| text.strip_suffix(" item"));
+        let items = items.ok_or(RetentionRule::NotARetention)?;
+        count(items, RetentionUnit::Items).map(Self::Items)
+    }
+}
+
+/// What a policy counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum RetentionUnit {
+    Days,
+    Items,
+}
+
+impl RetentionUnit {
+    fn most(self) -> u32 {
+        match self {
+            Self::Days => MAX_DAYS,
+            Self::Items => MAX_ITEMS,
+        }
+    }
+
+    fn range(self) -> CountRange {
+        CountRange {
+            unit: self,
+            min: 1,
+            max: self.most(),
         }
     }
 }
 
-fn count(digits: &str, most: u32) -> Result<u32, String> {
-    let number = digits
-        .parse::<u32>()
-        .map_err(|_| "has a count that is not a whole number")?;
-    if (1..=most).contains(&number) {
-        return Ok(number);
+/// The counts a policy of a unit may keep, from `min` to `max`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CountRange {
+    pub unit: RetentionUnit,
+    pub min: u32,
+    pub max: u32,
+}
+
+impl fmt::Display for CountRange {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let unit = match self.unit {
+            RetentionUnit::Days => "days",
+            RetentionUnit::Items => "items",
+        };
+        write!(formatter, "keep from {} to {} {unit}", self.min, self.max)
     }
-    Err(format!("must keep from 1 to {most}"))
+}
+
+/// The rule a refused `history.retention` broke, so a client can word it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "name", rename_all = "camelCase")]
+pub enum RetentionRule {
+    /// Not `forever`, a number of days, or a number of items.
+    NotARetention,
+    /// The count is not a whole number.
+    NotACount,
+    /// The count is above the range.
+    TooLarge { range: CountRange },
+    /// The count is below the range.
+    TooSmall { range: CountRange },
+}
+
+/// Words that follow the setting's name.
+impl fmt::Display for RetentionRule {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotARetention => formatter.write_str(
+                "must be \"forever\", a number of days such as \"30d\", or a number of downloads such as \"500 items\"",
+            ),
+            Self::NotACount => formatter.write_str("needs a whole number of days or items"),
+            Self::TooLarge { range } => write!(formatter, "is too large: {range}"),
+            Self::TooSmall { range } => write!(formatter, "is too small: {range}"),
+        }
+    }
+}
+
+impl std::error::Error for RetentionRule {}
+
+fn count(digits: &str, unit: RetentionUnit) -> Result<u32, RetentionRule> {
+    let range = unit.range();
+    let is_whole = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+    if !is_whole {
+        return Err(RetentionRule::NotACount);
+    }
+    // Digits past what a u64 holds are a count far too large.
+    let number = digits.parse::<u64>().unwrap_or(u64::MAX);
+    if number < u64::from(range.min) {
+        return Err(RetentionRule::TooSmall { range });
+    }
+    u32::try_from(number)
+        .ok()
+        .filter(|number| *number <= range.max)
+        .ok_or(RetentionRule::TooLarge { range })
 }
 
 #[cfg(test)]
@@ -88,29 +171,54 @@ mod tests {
 
     #[test]
     fn text_round_trips() {
-        for text in ["forever", "30d", "500 items"] {
+        for text in ["forever", "30d", "1 item", "500 items"] {
             assert_eq!(text.parse::<Retention>().expect("parses").to_string(), text);
         }
         assert_eq!(" 7D ".parse(), Ok(Retention::Days(7)));
         assert_eq!("1 ITEMS".parse(), Ok(Retention::Items(1)));
+        assert_eq!("5 item".parse(), Ok(Retention::Items(5)));
+        assert_eq!(Retention::Items(1).to_string(), "1 item");
     }
 
     #[test]
-    fn text_outside_the_forms_or_range_is_refused() {
-        for text in [
-            "",
-            "0d",
-            "36501d",
-            "0 items",
-            "1000001 items",
-            "d",
-            "5",
-            "5 item",
-            "-3d",
-            "5days",
-        ] {
-            assert!(text.parse::<Retention>().is_err(), "{text:?}");
+    fn text_outside_the_forms_is_refused_by_the_rule_it_broke() {
+        for text in ["", "5", "5days", " items", "500 downloads", "forever and ever"] {
+            assert_eq!(
+                text.parse::<Retention>(),
+                Err(RetentionRule::NotARetention),
+                "{text:?}"
+            );
         }
+        for text in ["d", "-3d", "1.5d", "x items", "1 000 items"] {
+            assert_eq!(
+                text.parse::<Retention>(),
+                Err(RetentionRule::NotACount),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn counts_outside_the_range_say_which_way_with_the_range() {
+        let days = RetentionUnit::Days.range();
+        let items = RetentionUnit::Items.range();
+        let refused = [
+            ("0d", RetentionRule::TooSmall { range: days }),
+            ("36501d", RetentionRule::TooLarge { range: days }),
+            (
+                "99999999999999999999999d",
+                RetentionRule::TooLarge { range: days },
+            ),
+            ("0 items", RetentionRule::TooSmall { range: items }),
+            ("1000001 items", RetentionRule::TooLarge { range: items }),
+        ];
+        for (text, rule) in refused {
+            assert_eq!(text.parse::<Retention>(), Err(rule), "{text:?}");
+        }
+        assert_eq!(
+            RetentionRule::TooLarge { range: days }.to_string(),
+            "is too large: keep from 1 to 36500 days"
+        );
     }
 
     #[test]

@@ -7,6 +7,7 @@ use crate::job::JobErrorKind;
 use crate::limit_rules::{LimitField, LimitRule};
 use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
 use crate::request_rules::RequestField;
+use crate::retention::RetentionRule;
 use crate::search::QueryLimit;
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -117,9 +118,10 @@ pub struct ErrorData {
     /// `categories.user[2].name`; never the value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    /// `invalid_input`: the rule the refused speed limit broke.
+    /// `invalid_input`: the rule the refused speed limit or
+    /// `history.retention` broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rule: Option<LimitRule>,
+    pub rule: Option<RefusedRule>,
     /// `invalid_params`: the limit a refused `job.list` query went past.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query_limit: Option<QueryLimit>,
@@ -146,6 +148,9 @@ pub enum ErrorField {
     /// The setting `limits.presets`.
     #[serde(rename = "limits.presets")]
     LimitsPresets,
+    /// The setting `history.retention`.
+    #[serde(rename = "history.retention")]
+    HistoryRetention,
     /// `job.add`'s `options.headers`.
     #[serde(rename = "headers")]
     Headers,
@@ -207,6 +212,26 @@ impl From<RequestField> for ErrorField {
             RequestField::Credentials => Self::Credentials,
             RequestField::Answers => Self::Answers,
         }
+    }
+}
+
+/// The rule a refused value broke (`data.rule`), told apart by its `name`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum RefusedRule {
+    Limit(LimitRule),
+    Retention(RetentionRule),
+}
+
+impl From<LimitRule> for RefusedRule {
+    fn from(rule: LimitRule) -> Self {
+        Self::Limit(rule)
+    }
+}
+
+impl From<RetentionRule> for RefusedRule {
+    fn from(rule: RetentionRule) -> Self {
+        Self::Retention(rule)
     }
 }
 
