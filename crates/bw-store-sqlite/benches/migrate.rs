@@ -53,10 +53,18 @@ fn measure(runtime: &Runtime, jobs: u64) {
 
     let size = jobs / 1_000;
     let added = compacted_size(&path).saturating_sub(before);
-    bench::report(&format!("store/migrate_v16_{size}k"), took.as_secs_f64() * 1_000.0, "ms");
+    bench::report(
+        &format!("store/migrate_v16_{size}k"),
+        took.as_secs_f64() * 1_000.0,
+        "ms",
+    );
     let bytes = |count: u64| f64::from(u32::try_from(count).expect("under 4 GB"));
     let per_100k = bytes(added * 100_000 / jobs);
-    bench::report(&format!("store/v16_bytes_per_100k_jobs_{size}k"), per_100k, "bytes");
+    bench::report(
+        &format!("store/v16_bytes_per_100k_jobs_{size}k"),
+        per_100k,
+        "bytes",
+    );
     bench::report(&format!("store/v15_bytes_{size}k"), bytes(before), "bytes");
 }
 

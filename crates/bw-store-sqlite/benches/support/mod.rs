@@ -67,7 +67,12 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         download_limit: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
-        category: if n.is_multiple_of(1_000) { RARE_CATEGORY } else { bw_core::category::OTHER }.to_owned(),
+        category: if n.is_multiple_of(1_000) {
+            RARE_CATEGORY
+        } else {
+            bw_core::category::OTHER
+        }
+        .to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,
     }

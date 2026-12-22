@@ -3,7 +3,9 @@
 //! lookup reads one `job.list` page of 101 jobs.
 
 use bw_core::job::JobState;
-use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, StatePort, TimeRange};
+use bw_core::ports::{
+    Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, StatePort, TimeRange,
+};
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
@@ -167,9 +169,18 @@ fn common_filter_lookups() -> Vec<(String, JobQuery)> {
         sorted(two_states, SortBy::Added, Direction::Descending),
     )];
     for (name, by, direction) in sorts() {
-        lookups.push((format!("complete_sort_{name}"), sorted(complete.clone(), by, direction)));
-        lookups.push((format!("main_queue_sort_{name}"), sorted(main.clone(), by, direction)));
-        lookups.push((format!("other_category_sort_{name}"), sorted(other.clone(), by, direction)));
+        lookups.push((
+            format!("complete_sort_{name}"),
+            sorted(complete.clone(), by, direction),
+        ));
+        lookups.push((
+            format!("main_queue_sort_{name}"),
+            sorted(main.clone(), by, direction),
+        ));
+        lookups.push((
+            format!("other_category_sort_{name}"),
+            sorted(other.clone(), by, direction),
+        ));
     }
     lookups
 }

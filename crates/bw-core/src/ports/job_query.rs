@@ -117,7 +117,9 @@ impl JobQuery {
     /// Whether the cursor, if any, is of this query's order: its sort and
     /// its direction.
     pub fn has_cursor_of_order(&self) -> bool {
-        self.after.as_ref().is_none_or(|cursor| cursor.order() == self.order)
+        self.after
+            .as_ref()
+            .is_none_or(|cursor| cursor.order() == self.order)
     }
 
     /// Whether `job` comes after the cursor; every job does without one.
