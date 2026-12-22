@@ -887,7 +887,7 @@ and at most two actions.
 | Failed                  | No failed downloads                        | —                                             |
 | A queue                 | No downloads in this queue                 | **Add download** to this queue                |
 | A category              | No downloads in this category              | —                                             |
-| Search / filter         | No results for "…"                         | **Clear search**                              |
+| Search / filter         | No results for "…"; "No results with these filters" | **Clear search**, **Clear filters**  |
 
 The **Add download** button shows its shortcut, `⌘N` or `Ctrl+N`. The paste
 hint reads "Or paste a URL anywhere with ⌘V." (`Ctrl+V` off macOS). "No jobs
@@ -1000,8 +1000,9 @@ the code and data.
   untrusted certificate), an add or a failed job the credential store
   refused (`credentials_unavailable`, `credentials_unreadable`), a refused
   request option (from `data.field` and `data.path`: which option, and for
-  headers which row and whether its name or its value), and the edit sheet's
-  taken name and unwritable folder. The engine never sends a request option's
+  headers which row and whether its name or its value), the edit sheet's
+  taken name and unwritable folder, and the job list's refused search (from
+  `data.queryLimit`). The engine never sends a request option's
   value, nor the rule it broke, so the sentence says where, and what the
   option may hold. A kind the window has no words for shows the engine's
   message.
@@ -1024,9 +1025,153 @@ the code and data.
 | Element | Placement | Behavior |
 | --- | --- | --- |
 | View title | Left | Sidebar item name and job count in secondary text: "All · 1,284" |
-| Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears |
-| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2") |
+| Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears the text, then leaves for the list; `↓` and `Enter` leave for the list |
+| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2"). The category filter comes with categories (F-3.3) and is not shown before |
 | **Add** button (`+`) | Far right | Opens the add dialog |
+
+**Search** (the field and what it shows):
+
+- The field's placeholder is "Search". While empty it shows its shortcut
+  (`⌘F` or `Ctrl+F`) at its right end; once it holds text that is a **×**
+  button, "Clear search field", which empties the field and keeps the focus
+  in it. `⌘/Ctrl+F` focuses the field and selects its text, from anywhere in
+  the window and not while a sheet or dialog is open; a popover, the Filter
+  popover and the status bar's, is not one, so the shortcut works with one
+  open (and so does `⌘/Ctrl+K`). The key is found by its place on the
+  keyboard, so a layout of another script has it too.
+- `Esc` in a field that holds text clears it and keeps the focus. `Esc` in an
+  empty field, `↓`, and `Enter` go on to the list, selecting its first row
+  when nothing is selected, so the list's keys (selection and keyboard,
+  context menu, detail pane) work on the results as on the whole list. While
+  an input method composes, those keys are its own and the field leaves them
+  alone. When the first rows of the search have not come yet, the field
+  waits for them and then goes on; the wait ends if the text changes or the
+  focus leaves the field.
+- The text is trimmed and sent as the `job.list` `query`, which the engine
+  alone interprets (F-3.4); a text that is empty after trimming, or holds
+  only characters that draw nothing (a zero-width space), is no query and
+  shows the whole list at once.
+- The list shows only the jobs of the sidebar view that the query found, in
+  the list's order, and the rows only ever belong to the field's text: from
+  the keystroke that changes it until the first page of its answer comes
+  (also when the window has just reconnected), the list is empty and says
+  "Searching…". Selection, select-all, **Delete**, the context menu, and the
+  bulk actions therefore act on matches alone. The field's text stays across
+  views and across the engine's restarts.
+- Reading: the query is read once the typing has paused for 150 ms, and at
+  the latest 1 s after the first keystroke or event of a run, so steady
+  events cannot starve it. The answer is read a page at a time and each page
+  shows as it arrives: the first rows show after one read of a page once the
+  pause is over (the UI's latency target), and until the last page is in the
+  count says "still reading", the field's icon pulses, and the grid is marked
+  busy. A query that is superseded, or a read the engine's going away cuts
+  off, stops at its next page boundary. The field's text, when it changes,
+  starts a new answer and drops what the old one read.
+- Events keep the answer current without reading all of it (ARCHITECTURE
+  §9.2). A removed job leaves the matches with no read. A job's state change
+  reads nothing: the query matches name, URL, and host only. An update (or a
+  state change that carries one) that changes a job's name or input reads
+  the second the job was added in, to see whether it matches now. An added
+  job reads the jobs added since it, which join the matches. Lost events
+  (`events.resync`), the engine's return, and more than eight renamed jobs
+  at once read the whole answer again; while that is read the rows already
+  shown stay until the last page replaces them. Progress reads nothing.
+  Rows shown stay current from events as always.
+- A read that fails shows "Bitwire couldn't search your downloads: {reason}"
+  in a banner. If the query had results they stay, and the banner says "The
+  list shows the results from before."; if not, the list says "Nothing is
+  listed because the search did not finish. It is tried again on its own.",
+  never "No results". It is tried again after 1 s, then 2 s, doubling up to
+  30 s, and events during that wait do not shorten it. While the engine is
+  away nothing is read and the list keeps its last rows, dimmed; the search
+  is read in full when it returns.
+- The count beside the view's name reads "12 of 1,284": the matches in the
+  view, against all of its jobs; a selected job kept on screen after it
+  stopped matching is not counted. While the answer is not in, the count is
+  the view's jobs alone.
+- A polite live region says "{n} results", "1 result", or "No results" once
+  the answer is read; a refusal keeps its alert.
+- A new query starts with nothing selected. Clearing the search keeps the
+  selection. Rows cannot be dragged or moved by key while the list is
+  searched.
+- A query the engine refuses for its length (16 words or 1 KiB, F-3.4) shows
+  where the list was, with **Clear search**, "That search has too many
+  words. A search uses at most 16 words." or "That search is too long. A
+  search holds at most 1,024 bytes of text.", built from `data.queryLimit`.
+  The field is marked invalid until the text changes, and the query is not
+  sent again for an event or the engine's return, only when its text
+  changes. The count then reads the view's jobs alone.
+- A search that finds nothing shows "No results for "{query}"" with
+  **Clear search**, which empties the field and puts the focus in it
+  (Empty states).
+
+**Filter** (the button and its popover):
+
+- The button reads "Filter", and "Filter · {n}" with `n` filters in force:
+  state, queue, date added, and size count one each, however many of their
+  values are set; a filter whose text is wrong (below) does not count, and
+  the button takes the accent tint while any is in force. Its popover is the
+  app's popover, opening below the button from its right edge, by click,
+  `Enter`, or `Space`: focus moves into it, `Tab` goes through its fields,
+  and `Esc` closes it and returns focus to the button. Filters apply as they
+  are set, with no Apply button and no wait: the list changes with the edit.
+- Fields, in order. **State**: a checkbox for each state the sidebar lists,
+  where Downloading stands for every state of a running job; none ticked is
+  no filter. **Queue**: a select of "Any queue" and each queue, shown only
+  while queues are listed; a queue that goes away leaves the filter. **Date
+  added**: **From** and **To**, date fields, whole days in the person's time
+  zone, both included; one alone is open on the other side. **Size**: **At
+  least** and **At most**, each an amount (digits with a point or a comma
+  for the decimals, ".5" and "5." too, and spaces around it), with one unit, KB, MB, or GB, in
+  the base of the Size column; both included, and a job of unknown size is
+  outside any size bound (ARCHITECTURE §9.2). Category is not shown until there are
+  categories.
+- Text that is wrong shows a message under its field and applies nothing of
+  that field until it is right: "Enter dates as year, month, and day.",
+  "Enter a year with four digits, from 1000 to 9999." (a month that is not
+  1 to 12, and a day the month does not have, are the first of these),
+  "The first date is after the last.", "Enter a number, such as 5 or 1.5.",
+  or "The smallest size is larger than the largest.". The message is a live
+  region, so it is announced as it appears, and the input that is wrong is
+  marked invalid and described by it; of a range that runs backwards both
+  inputs are wrong. The engine is never sent a value it would refuse.
+- **Clear** empties every field and is disabled while they are empty; it puts
+  the focus in the first field, as it cannot keep it. The
+  fields stay across views and across the engine's restarts, as the search
+  text does, and are not kept when the app closes.
+- The State group is not shown in a sidebar view that is itself one state
+  (Downloading, Queued, Waiting, Paused, Completed, or Failed): its jobs are
+  of that state alone, so a state filter could only keep them all or none. A
+  state filter set before the view was chosen stays in force, is counted on
+  the button, and goes with **Clear**.
+- The list shows the jobs of the sidebar view that the query and the filters
+  all let through, so a filter narrows a view and never widens it: a queue
+  filter inside another queue's view lists nothing. The client applies the
+  filters itself, to each job it knows, and never asks the engine for them
+  (ARCHITECTURE §9.2): a filter edit reads nothing and the list changes with
+  it, with no "Searching…" and no "still reading" until a query reads. With a
+  query the engine is asked for the query alone, and a job is listed when the
+  view, the query's matches, and the filters all hold. The count reads "12 of
+  1,284" as for a search.
+- The filters copy the engine's `job.list` conditions. A job passes the
+  state filter when its state is one the ticked groups stand for, and the
+  queue filter when its queue is the one chosen. Its time added is in the
+  first day from the start of **From**, up to but not including the day
+  after **To** (the engine's `addedSince` is inclusive, `addedBefore`
+  exclusive). A job whose total
+  size is not known is outside a size bound, whichever bound is set and
+  whatever its value, 0 included (ARCHITECTURE §9.2). The days are read in
+  the time zone of the moment the list is checked, which is each event and
+  each edit, so a change of zone while the app is open shows at the next one.
+- Events keep the list current from what they carry, with no read: a job
+  whose state, queue, or total size changes, from an update or from
+  progress, enters or leaves the list at once. Reads belong to the query
+  alone, as in **Search**. A date filter never changes for an event: a job's
+  time added does not change.
+- Nothing listed with filters on says "No results with these filters", or
+  "No results for "{query}" with these filters" beside a query, with **Clear
+  filters** and, beside a query, **Clear search**. **Clear filters** empties
+  the fields and puts the focus in the search field.
 
 **Columns:**
 
@@ -2021,6 +2166,16 @@ An empty query lists the 5 most recent commands, then **Commands**. No
 match shows one row, "Search downloads for '{query}'", which closes the
 palette and fills the job list's search field.
 
+The row's text is the trimmed query, and a query of only characters that
+draw nothing is empty, as in the search field. The palette's own count says
+"No matches" while the row is all that is offered. Choosing it, by `Enter` or a click,
+closes the palette, gives focus back as for any item, then replaces whatever
+the field held with that text and puts the focus in the field, so the next
+key edits the search. It keeps the sidebar view and the filters as they are,
+and while the engine is away it fills the field all the same: the search is
+read when the engine returns. The row is never offered beside another match,
+and `Enter` while an input method composes is the method's own.
+
 Details the table leaves open. Rows are titled **Recent** for the recent
 commands, and the typed link's row sits first without a heading. A **Go to**
 row reads "Go to {view}", and "Go to Settings: {section}" opens the settings
@@ -2029,7 +2184,7 @@ waiting, **Resume all** while any is paused, and neither while the engine is
 away. The current theme and density are not offered again. `⌘/Ctrl+K` while the
 palette is open closes it, and while a sheet or dialog is open it does nothing.
 Choosing a row closes the palette, then runs it. A failed command shows a
-toast. While the search fallback is unbuilt, no match shows "No matches".
+toast.
 
 #### Add dialog
 

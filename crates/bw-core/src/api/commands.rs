@@ -80,7 +80,7 @@ pub struct ConnectionView {
 
 /// `job.update`: absent fields stay as they are. Request options and the
 /// connection limit apply from the job's next attempt; a running one keeps
-/// what it started with.
+/// what it started with. The download limit applies at once.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateParams {
@@ -111,6 +111,15 @@ pub struct UpdateParams {
     )]
     #[schemars(extend("x-clearable" = true))]
     pub max_connections: Option<Option<u16>>,
+    /// 1,000 to 100,000,000,000 bytes per second, or `null` to remove the
+    /// job's own limit. Applies to a running download at once.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub download_limit: Option<Option<u64>>,
     /// Replaces the job's extra headers; an empty list removes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<Vec<RequestHeader>>,
@@ -149,10 +158,11 @@ pub struct UpdateParams {
 }
 
 impl UpdateParams {
-    /// The request options and connection limit the update changes.
+    /// The request options and limits the update changes.
     pub fn options(&self) -> OptionsChange {
         OptionsChange {
             max_connections: self.max_connections,
+            download_limit: self.download_limit,
             headers: self.headers.clone(),
             cookies: self.cookies.clone(),
             user_agent: self.user_agent.clone(),

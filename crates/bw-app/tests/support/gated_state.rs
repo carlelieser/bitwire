@@ -1,0 +1,153 @@
+//! A state store over [`MemoryState`] that can hold one read of a job
+//! after it read the record, so a test can land a change between a read
+//! and what the reader does with it, and can refuse the batches a test
+//! picks.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::log::JobLog;
+use bw_core::ports::{
+    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
+};
+use bw_testkit::fakes::MemoryState;
+use tokio::sync::watch;
+
+use super::within;
+
+type Refusal = Box<dyn Fn(&StateWrite) -> bool + Send + Sync>;
+
+pub struct GatedState {
+    pub inner: Arc<MemoryState>,
+    is_holding: AtomicBool,
+    /// Reads held now.
+    held: watch::Sender<usize>,
+    is_released: watch::Sender<bool>,
+    refused: Mutex<Option<Refusal>>,
+}
+
+impl GatedState {
+    pub fn new(inner: Arc<MemoryState>) -> Self {
+        Self {
+            inner,
+            is_holding: AtomicBool::new(false),
+            held: watch::Sender::new(0),
+            is_released: watch::Sender::new(false),
+            refused: Mutex::new(None),
+        }
+    }
+
+    /// The next read of a job reads the record, then waits for
+    /// [`Self::release`] before it hands it over.
+    pub fn hold_next_job_read(&self) {
+        self.is_released.send_replace(false);
+        self.is_holding.store(true, Ordering::SeqCst);
+    }
+
+    /// Once a read waits at the hold, within paused time's patience.
+    pub async fn read_held(&self) {
+        let mut held = self.held.subscribe();
+        let reached = within(held.wait_for(|count| *count > 0)).await;
+        assert!(reached.is_some(), "no read of a job was ever held");
+    }
+
+    pub fn release(&self) {
+        self.is_released.send_replace(true);
+    }
+
+    /// Refuses, as a failing disk, every batch with a write `is_refused`
+    /// picks.
+    pub fn refuse_batches_with(&self, is_refused: impl Fn(&StateWrite) -> bool + Send + Sync + 'static) {
+        self.refused
+            .lock()
+            .expect("refusal")
+            .replace(Box::new(is_refused));
+    }
+
+    async fn wait_if_held(&self) {
+        if !self.is_holding.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        self.held.send_modify(|count| *count += 1);
+        let mut released = self.is_released.subscribe();
+        released
+            .wait_for(|is_released| *is_released)
+            .await
+            .expect("the store outlives its reads");
+        self.held.send_modify(|count| *count -= 1);
+    }
+
+    fn is_refused(&self, writes: &[StateWrite]) -> bool {
+        let refused = self.refused.lock().expect("refusal");
+        refused
+            .as_ref()
+            .is_some_and(|is_refused| writes.iter().any(is_refused))
+    }
+}
+
+#[async_trait]
+impl StatePort for GatedState {
+    async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
+        if self.is_refused(&writes) {
+            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+        }
+        self.inner.commit(writes).await
+    }
+
+    async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
+        self.inner.queues().await
+    }
+
+    async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
+        let read = self.inner.job(id).await;
+        self.wait_if_held().await;
+        read
+    }
+
+    async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
+        self.inner.jobs(queue).await
+    }
+
+    async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {
+        self.inner.resources(job).await
+    }
+
+    async fn segment_map(&self, resource: ResourceId) -> Result<Option<Vec<u8>>, StateError> {
+        self.inner.segment_map(resource).await
+    }
+
+    async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
+        self.inner.setting(key).await
+    }
+
+    async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
+        self.inner.request_context(job).await
+    }
+
+    async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
+        self.inner.host_profile(host).await
+    }
+
+    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
+        self.inner.find_jobs(query).await
+    }
+
+    async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {
+        self.inner.job_log(job, after).await
+    }
+
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
+        self.inner.job_with_log(job, after).await
+    }
+
+    async fn purge(&self) -> Result<(), StateError> {
+        self.inner.purge().await
+    }
+}

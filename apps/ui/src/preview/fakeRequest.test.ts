@@ -83,4 +83,24 @@ describe("request options in the fake engine", () => {
       data: { kind: "invalid_input", field: "referrer", path: "options.referrer" },
     });
   });
+
+  it("keeps each job's own download limit as the engine does: shared, per entry, updated, cleared, refused", async () => {
+    const fake = engine();
+    const inputs = [SITE, { input: SAME_SITE, options: { downloadLimit: 2_000_000 } }, { input: OTHER_SITE, options: { downloadLimit: null } }];
+
+    const added = await fake.jobAdd({ inputs, options: { downloadLimit: 500_000 } });
+
+    expect(added.jobs.map((job) => job.downloadLimit)).toEqual([500_000, 2_000_000, undefined]);
+    const id = added.jobs[0]?.id ?? "";
+    expect((await fake.jobUpdate({ id, downloadLimit: 1_000 })).downloadLimit).toBe(1_000);
+    expect((await fake.jobUpdate({ id, downloadLimit: null })).downloadLimit).toBeUndefined();
+    const outOfRange = { name: "outOfRange", min: 1_000, max: 100_000_000_000 };
+    await expect(fake.jobUpdate({ id, downloadLimit: 999 })).rejects.toMatchObject({
+      message: "a speed limit must be from 1KB to 100GB per second",
+      data: { kind: "invalid_input", field: "downloadLimit", path: "downloadLimit", rule: outOfRange },
+    });
+    await expect(fake.jobAdd({ inputs: [SITE, { input: SAME_SITE, options: { downloadLimit: 0 } }], onDuplicate: "add" })).rejects.toMatchObject({
+      data: { kind: "invalid_input", field: "downloadLimit", path: "inputs[1].options.downloadLimit", rule: outOfRange },
+    });
+  });
 });

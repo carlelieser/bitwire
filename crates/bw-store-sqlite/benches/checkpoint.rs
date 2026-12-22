@@ -40,6 +40,7 @@ fn job(completed_bytes: u64) -> JobRecord {
         checksums: Vec::new(),
         mismatch_restarts: 0,
         max_connections: None,
+        download_limit: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
     }

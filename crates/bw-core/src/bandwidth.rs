@@ -38,7 +38,7 @@ pub fn idle_credit(rate: NonZeroU64) -> u64 {
     piece(rate).max(rate.get() / IDLE_PER_SECOND)
 }
 
-/// One level of the limiter: the engine, or a queue.
+/// One level of the limiter: the engine, a queue, or a job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bucket {
     /// Bytes per second; `None` is unlimited.

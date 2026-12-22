@@ -77,8 +77,10 @@ async fn a_queue_limit_under_the_engines_holds_and_the_rest_goes_to_other_jobs()
     let slow = fixture.add(A, Some(queue)).await;
     let rest = fixture.add(B, None).await;
 
-    assert_rate(480_000, fixture.completed(slow, A).await - start, 16_000);
-    assert_rate(1_440_000, fixture.completed(rest, B).await - start, 48_000);
+    // Each is timed when it completes, whichever completes first.
+    let (slow_done, rest_done) = tokio::join!(fixture.completed(slow, A), fixture.completed(rest, B));
+    assert_rate(480_000, slow_done - start, 16_000);
+    assert_rate(1_440_000, rest_done - start, 48_000);
 }
 
 #[tokio::test(start_paused = true)]
@@ -111,8 +113,10 @@ async fn jobs_share_a_limit_evenly_however_many_connections_each_runs() {
     let many = fixture.add(A, None).await;
     let one = fixture.add(B, None).await;
 
-    assert_rate(960_000, fixture.completed(many, A).await - start, 32_000);
-    assert_rate(960_000, fixture.completed(one, B).await - start, 32_000);
+    // Each is timed when it completes, whichever completes first.
+    let (many_done, one_done) = tokio::join!(fixture.completed(many, A), fixture.completed(one, B));
+    assert_rate(960_000, many_done - start, 32_000);
+    assert_rate(960_000, one_done - start, 32_000);
     assert_eq!(
         fixture.protocol.opens(A).len(),
         4,

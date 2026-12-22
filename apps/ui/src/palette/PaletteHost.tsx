@@ -1,5 +1,6 @@
 import { createSignal, onCleanup } from "solid-js";
 
+import { isDialogShowing } from "../components/dialogShowing";
 import { buildSources, type PaletteContext } from "./commands";
 import type { Item } from "./model";
 import { Palette } from "./Palette";
@@ -17,9 +18,6 @@ export function createPaletteShortcut(isMac: boolean, toggle: () => void) {
   document.addEventListener("keydown", onKey);
   onCleanup(() => document.removeEventListener("keydown", onKey));
 }
-
-/** A sheet or dialog already holds the window; the palette waits for it to close. */
-const isDialogShowing = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 
 /** The palette and its shortcut; choosing an item closes it, then runs the item. */
 export function PaletteHost(props: { context: () => PaletteContext }) {
