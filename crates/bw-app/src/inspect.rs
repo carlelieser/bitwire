@@ -2,7 +2,7 @@
 
 use bw_core::ids::{JobId, ResourceId, SourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobCursor, JobPage, JobQuery, JobRecord, Probe, ProtocolError};
+use bw_core::ports::{JobCounts, JobCursor, JobPage, JobQuery, JobRecord, Probe, ProtocolError};
 use bw_core::request::{RequestContext, SourceRef};
 use bw_core::request_rules;
 
@@ -28,6 +28,12 @@ impl Engine {
     /// sorted at.
     pub async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, AppError> {
         Ok(self.core.shared.jobs.state.list_job_ids(query).await?)
+    }
+
+    /// How many jobs there are in all, in each state, queue, and category,
+    /// read together (FEATURES §5 "Sidebar").
+    pub async fn job_counts(&self) -> Result<JobCounts, AppError> {
+        Ok(self.core.shared.jobs.state.job_counts().await?)
     }
 
     /// Whether some adapter can download `input`.

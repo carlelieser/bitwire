@@ -89,7 +89,10 @@ pub(crate) async fn move_one(shared: &Shared, id: JobId) -> Result<JobRecord, Ap
     // The link with its login stays in the store's files until they are
     // overwritten, as a forgotten job's does.
     shared.jobs.state.purge().await?;
-    shared.jobs.events.publish(DomainEvent::JobUpdated { job: id });
+    shared.jobs.events.publish(DomainEvent::JobUpdated {
+        job: id,
+        has_moved: false,
+    });
     shared.jobs.get(id).await
 }
 
