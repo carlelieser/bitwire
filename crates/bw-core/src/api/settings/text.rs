@@ -44,6 +44,9 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("limits.presets", SettingKind::List),
 ];
 
+/// The one key `settings.get` leaves out: when there is no download limit.
+pub const ABSENT_WHEN_UNLIMITED: &str = "limits.download";
+
 /// How `key` is written, or none when it is not a setting.
 pub fn kind_of(key: &str) -> Option<SettingKind> {
     SETTING_KINDS

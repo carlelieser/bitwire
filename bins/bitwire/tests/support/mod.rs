@@ -117,6 +117,21 @@ impl Running {
         run_with(&args, LocalEngine::new).await
     }
 
+    /// `settings.get`'s answer as the engine sends it.
+    pub async fn settings_get(&self) -> serde_json::Value {
+        let data = self.data_dir();
+        let mut client = bw_rpc_client::Client::connect(&bw_rpc_client::location::endpoint(&data))
+            .await
+            .expect("connect");
+        let token = bw_rpc_client::read_token(&data).expect("token");
+        let me = bw_core::api::ClientInfo {
+            name: "test".into(),
+            version: "0".into(),
+        };
+        client.hello(&token, me).await.expect("hello");
+        client.call("settings.get", serde_json::Value::Null).await.expect("settings.get")
+    }
+
     pub async fn stop(self) {
         self.engine.shutdown().await;
     }

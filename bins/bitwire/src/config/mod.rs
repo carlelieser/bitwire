@@ -59,7 +59,7 @@ fn known(key: &str) -> Result<(), Failure> {
 }
 
 async fn show(client: &mut Session, is_effective: bool) -> Result<Reply, Failure> {
-    let settings = Settings::new(client.settings_get().await?);
+    let settings = Settings::new(client.settings_get().await?)?;
     Ok(Reply {
         text: render::show_text(&settings, is_effective),
         json: render::show_json(&settings, is_effective),
@@ -67,7 +67,7 @@ async fn show(client: &mut Session, is_effective: bool) -> Result<Reply, Failure
 }
 
 async fn get(client: &mut Session, key: &str) -> Result<Reply, Failure> {
-    let settings = Settings::new(client.settings_get().await?);
+    let settings = Settings::new(client.settings_get().await?)?;
     Ok(entry(&settings, key))
 }
 
@@ -88,7 +88,7 @@ async fn set(client: &mut Session, (key, text): (&str, &str)) -> Result<Reply, F
             .map_err(|error| Failure::new(exit::FAILURE, error.to_string()))?,
         Err(error) => return Err(refusal::of_change(error, (key, text), client).await),
     };
-    Ok(entry(&Settings::new(view), key))
+    Ok(entry(&Settings::new(view)?, key))
 }
 
 async fn reset(client: &mut Session, keys: &[String]) -> Result<Reply, Failure> {
@@ -98,7 +98,7 @@ async fn reset(client: &mut Session, keys: &[String]) -> Result<Reply, Failure> 
         Ok(view) => view,
         Err(error) => return Err(refusal::of_reset(error, client).await),
     };
-    let settings = Settings::new(view);
+    let settings = Settings::new(view)?;
     let text = match keys {
         [] => "Reset every setting except the category lists.".to_owned(),
         keys => render::lines(&settings, keys, false),

@@ -2,8 +2,24 @@
 
 mod support;
 
+use bw_core::api::settings::{ABSENT_WHEN_UNLIMITED, SETTING_KINDS};
 use serde_json::{Value, json};
 use support::{Running, Setup, pairs};
+
+#[tokio::test]
+async fn the_engine_answers_every_key_of_the_kinds_table_and_no_other() {
+    let server = Running::start(Setup::default()).await;
+
+    let view = server.settings_get().await;
+
+    let mut answered: Vec<&str> = view.as_object().expect("an object").keys().map(String::as_str).collect();
+    answered.retain(|key| !["sources", "policy"].contains(key));
+    answered.sort_unstable();
+    let mut kinds: Vec<&str> = SETTING_KINDS.iter().map(|(key, _)| *key).collect();
+    kinds.retain(|key| *key != ABSENT_WHEN_UNLIMITED);
+    kinds.sort_unstable();
+    assert_eq!(answered, kinds, "only the download limit may be left out");
+}
 
 #[tokio::test]
 async fn show_prints_every_setting_with_its_value() {
@@ -19,7 +35,7 @@ async fn show_prints_every_setting_with_its_value() {
     assert_eq!(shown["limits.download"], "unlimited");
     assert_eq!(shown["limits.presets"], "1MB,5MB,10MB");
     assert_eq!(shown["categories.user"], "[]");
-    assert_eq!(shown.len(), 24);
+    assert_eq!(shown.len(), SETTING_KINDS.len());
     assert!(!ran.out.contains("(default)"), "origins are for --effective");
 }
 
