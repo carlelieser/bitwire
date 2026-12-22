@@ -993,10 +993,19 @@
             "type": "object"
           },
           {
-            "description": "One connection failed while others ran; its range is retried.",
+            "description": "A connection failed while others ran, and its range is retried;\n`count` failures of this `error` in a row, the first at `firstAt`\n(Unix seconds), the last at the entry's time, with its `message`.",
             "properties": {
+              "count": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "firstAt": {
+                "format": "int64",
+                "type": "integer"
               },
               "kind": {
                 "const": "connection_failed",
@@ -1009,7 +1018,9 @@
             "required": [
               "kind",
               "error",
-              "message"
+              "message",
+              "count",
+              "firstAt"
             ],
             "type": "object"
           },

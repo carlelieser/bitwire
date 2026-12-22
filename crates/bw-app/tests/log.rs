@@ -107,12 +107,9 @@ async fn a_connection_failure_is_stored_with_the_checkpoint_and_kept_across_a_re
     let id = fixture.engine.add(add()).await.expect("add").id;
     let reopened = || fixture.protocol.opens().contains(&(MIDWAY..2 * BLOCK));
     fixture.until("the failed range reopened", reopened).await;
-    let failed = LogEvent::ConnectionFailed {
-        error: JobErrorKind::Network,
-        message: "reset".to_owned(),
-    };
+    let is_failed = |event: &LogEvent| matches!(event, LogEvent::ConnectionFailed { error: JobErrorKind::Network, message, count: 1, .. } if message == "reset");
     assert!(
-        !events(&fixture, id).await.contains(&failed),
+        !events(&fixture, id).await.iter().any(is_failed),
         "stored before a checkpoint"
     );
 
@@ -126,7 +123,7 @@ async fn a_connection_failure_is_stored_with_the_checkpoint_and_kept_across_a_re
     restarted.wait_for_state(id, State::Complete).await;
 
     let logged = events(&restarted, id).await;
-    assert!(logged.contains(&failed), "{logged:?}");
+    assert!(logged.iter().any(is_failed), "{logged:?}");
     assert_eq!(logged.last(), Some(&LogEvent::Completed));
 }
 

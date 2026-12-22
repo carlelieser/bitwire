@@ -443,7 +443,9 @@ export type LogEntryView = {
   kind: "downloading";
   totalBytes?: number;
 } | {
+  count: number;
   error: JobErrorKind;
+  firstAt: number;
   kind: "connection_failed";
   message: string;
 } | {

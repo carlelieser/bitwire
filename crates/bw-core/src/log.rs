@@ -43,10 +43,15 @@ pub enum LogEvent {
         total_bytes: Option<u64>,
         has_ranges: bool,
     },
-    /// One connection failed while others ran; its range is retried.
+    /// A connection failed while others ran, and its range is retried;
+    /// `count` failures of this `error` in a row, the first at `firstAt`
+    /// (Unix seconds), the last at the entry's time, with its `message`.
+    #[serde(rename_all = "camelCase")]
     ConnectionFailed {
         error: JobErrorKind,
         message: String,
+        count: u32,
+        first_at: i64,
     },
     /// The attempt failed and the next starts at `retryAt` (Unix seconds).
     #[serde(rename_all = "camelCase")]
@@ -111,6 +116,55 @@ impl LogEvent {
 pub struct LogEntry {
     pub at: Timestamp,
     pub event: LogEvent,
+}
+
+impl LogEntry {
+    /// One connection's failure at `at`.
+    pub fn connection_failed(at: Timestamp, error: JobErrorKind, message: String) -> Self {
+        let event = LogEvent::ConnectionFailed {
+            error,
+            message,
+            count: 1,
+            first_at: at.0,
+        };
+        Self { at, event }
+    }
+
+    /// Whether an entry before this one may take it in ([`LogEntry::merged`]).
+    pub fn can_merge(&self) -> bool {
+        matches!(self.event, LogEvent::ConnectionFailed { .. })
+    }
+
+    /// This entry with `next` taken in, when `next` repeats it: connection
+    /// failures of one kind in a row become one entry, so a flaky link
+    /// cannot crowd the log.
+    pub fn merged(&self, next: &Self) -> Option<Self> {
+        let LogEvent::ConnectionFailed {
+            error,
+            count,
+            first_at,
+            ..
+        } = &self.event
+        else {
+            return None;
+        };
+        let LogEvent::ConnectionFailed {
+            error: next_error,
+            message,
+            count: more,
+            ..
+        } = &next.event
+        else {
+            return None;
+        };
+        let event = LogEvent::ConnectionFailed {
+            error: *next_error,
+            message: message.clone(),
+            count: count.saturating_add(*more),
+            first_at: *first_at,
+        };
+        (error == next_error).then_some(Self { at: next.at, event })
+    }
 }
 
 /// An entry as stored: `seq` orders every job's entries and only grows.

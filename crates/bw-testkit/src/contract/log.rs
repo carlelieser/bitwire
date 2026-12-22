@@ -15,6 +15,7 @@ pub async fn run(state: &dyn StatePort) {
     a_job_keeps_only_its_newest_entries(state).await;
     the_store_keeps_only_its_newest_rows(state).await;
     a_log_the_bounds_emptied_says_so(state).await;
+    repeated_connection_failures_become_one_entry(state).await;
     entries_leave_with_their_job_and_come_back_with_their_seq(state).await;
     entries_need_their_job(state).await;
 }
@@ -160,6 +161,60 @@ async fn a_log_the_bounds_emptied_says_so(state: &dyn StatePort) {
     assert!(log.has_earlier, "an emptied log did not say entries were removed");
     jobs.push(id);
     commit(state, jobs.into_iter().map(StateWrite::DeleteJob).collect()).await;
+}
+
+fn connection_failed(job: JobId, at: i64, error: JobErrorKind) -> StateWrite {
+    let message = format!("failed at {at}");
+    let entry = LogEntry::connection_failed(Timestamp(at), error, message);
+    StateWrite::AppendLog { job, entry }
+}
+
+/// Connection failures of one kind in a row become one entry, with their
+/// count and first time, that a follower sees as new.
+async fn repeated_connection_failures_become_one_entry(state: &dyn StatePort) {
+    let id = logged(state, 48, 0).await;
+    commit(state, vec![connection_failed(id, 10, JobErrorKind::Network)]).await;
+    let seen = state.job_log(id, None).await.expect("log").entries[1].seq;
+    let repeats = (11..1_010).map(|at| connection_failed(id, at, JobErrorKind::Network));
+    commit(state, repeats.collect()).await;
+    let others = vec![
+        connection_failed(id, 2_000, JobErrorKind::HttpStatus),
+        append(id, 2_001, LogEvent::Started),
+        connection_failed(id, 2_002, JobErrorKind::HttpStatus),
+    ];
+    commit(state, others).await;
+
+    let log = state.job_log(id, None).await.expect("log");
+    let events: Vec<_> = log.entries.iter().map(|logged| &logged.entry).collect();
+    let merged = LogEntry {
+        at: Timestamp(1_009),
+        event: LogEvent::ConnectionFailed {
+            error: JobErrorKind::Network,
+            message: "failed at 1009".to_owned(),
+            count: 1_000,
+            first_at: 10,
+        },
+    };
+    let busy = |at: i64| {
+        LogEntry::connection_failed(Timestamp(at), JobErrorKind::HttpStatus, format!("failed at {at}"))
+    };
+    assert_eq!(
+        events,
+        [
+            &entry(0, LogEvent::Added),
+            &merged,
+            &busy(2_000),
+            &entry(2_001, LogEvent::Started),
+            &busy(2_002)
+        ],
+        "repeated failures were not merged, or others were"
+    );
+    let newer = state.job_log(id, Some(seen)).await.expect("log");
+    assert_eq!(
+        newer.entries[0].entry, merged,
+        "a follower missed the merged entry"
+    );
+    commit(state, vec![StateWrite::DeleteJob(id)]).await;
 }
 
 async fn entries_leave_with_their_job_and_come_back_with_their_seq(state: &dyn StatePort) {

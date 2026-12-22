@@ -16,10 +16,17 @@ pub(super) struct MemoryLog {
 }
 
 impl MemoryLog {
-    /// Appends, then drops the oldest rows past the bounds.
+    /// Appends, or merges into the job's newest entry when `entry` repeats
+    /// it, then drops the oldest rows past the bounds.
     pub fn append(&mut self, job: JobId, entry: LogEntry) {
+        let newest = self.entries.iter().rposition(|(owner, _)| *owner == job);
+        let merged = newest.and_then(|at| self.entries[at].1.entry.merged(&entry));
+        if let (Some(at), Some(_)) = (newest, &merged) {
+            self.entries.remove(at);
+        }
         self.last_seq += 1;
         let seq = self.last_seq;
+        let entry = merged.unwrap_or(entry);
         self.entries.push((job, LoggedEntry { seq, entry }));
         self.trim(job);
     }

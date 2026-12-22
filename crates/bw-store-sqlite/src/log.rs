@@ -16,13 +16,42 @@ const OLDEST_OF_JOB: &str =
     "DELETE FROM events WHERE seq IN (SELECT seq FROM events WHERE job_id = ?1 ORDER BY seq LIMIT ?2)";
 const OLDEST: &str = "DELETE FROM events WHERE seq IN (SELECT seq FROM events ORDER BY seq LIMIT ?1)";
 
+/// Appends `entry`, or merges it into the job's newest entry when it
+/// repeats it ([`LogEntry::merged`]); the merged entry takes a new `seq`.
 pub fn append(transaction: &Transaction<'_>, job: JobId, entry: &LogEntry) -> rusqlite::Result<()> {
+    let merged = if entry.can_merge() {
+        merged_into_newest(transaction, job, entry)?
+    } else {
+        None
+    };
+    let entry = merged.as_ref().unwrap_or(entry);
     let (kind, data) = encoded(&entry.event)?;
     transaction.execute(
         "INSERT INTO events (at, kind, job_id, data) VALUES (?1, ?2, ?3, ?4)",
         params![entry.at.0, kind, job.to_string(), data],
     )?;
     trim(transaction, job)
+}
+
+/// `entry` taken into the job's newest entry, which goes, when it repeats it.
+fn merged_into_newest(
+    transaction: &Transaction<'_>,
+    job: JobId,
+    entry: &LogEntry,
+) -> rusqlite::Result<Option<LogEntry>> {
+    let newest = transaction
+        .query_row(
+            "SELECT seq, at, data FROM events WHERE job_id = ?1 ORDER BY seq DESC LIMIT 1",
+            [job.to_string()],
+            logged,
+        )
+        .optional()?;
+    let Some(merged) = newest.as_ref().and_then(|newest| newest.entry.merged(entry)) else {
+        return Ok(None);
+    };
+    let seq = newest.map_or(0, |newest| to_sql_int(newest.seq));
+    transaction.execute("DELETE FROM events WHERE seq = ?1", [seq])?;
+    Ok(Some(merged))
 }
 
 pub fn put(transaction: &Transaction<'_>, job: JobId, entries: &[LoggedEntry]) -> rusqlite::Result<()> {
