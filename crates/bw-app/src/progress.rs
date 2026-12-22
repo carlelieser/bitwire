@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use bw_core::ids::{JobId, ResourceId};
+use bw_core::log::LogEntry;
 use bw_core::path::PartHandle;
 use bw_core::ports::StorageError;
 use bw_core::segment::SegmentMap;
@@ -89,6 +90,8 @@ struct Tracked {
     links: Vec<ConnectionInfo>,
     /// The connection count the transfer aims for; `None` until it reports one.
     target: Option<usize>,
+    /// Log entries for the next checkpoint to store.
+    notes: Vec<LogEntry>,
 }
 
 /// What one checkpoint stores for a job.
@@ -109,6 +112,7 @@ impl Progress {
             failure: None,
             links: Vec::new(),
             target: None,
+            notes: Vec::new(),
         };
         Self {
             job,
@@ -165,6 +169,13 @@ impl Progress {
         self.lock().target
     }
 
+    /// Keeps `entry` for the job's log until the next checkpoint.
+    pub fn note(&self, entry: LogEntry) {
+        let mut tracked = self.lock();
+        tracked.notes.push(entry);
+        tracked.is_dirty = true;
+    }
+
     pub fn failure(&self) -> Option<StorageError> {
         self.lock().failure.clone()
     }
@@ -189,7 +200,21 @@ impl Progress {
         })
     }
 
-    /// A checkpoint failed: keep the changes for the next one, and stop the transfer.
+    /// The entries noted since they were last taken, oldest first.
+    pub fn take_notes(&self) -> Vec<LogEntry> {
+        std::mem::take(&mut self.lock().notes)
+    }
+
+    /// Gives back `notes` a failed batch took, ahead of any noted since.
+    pub fn restore_notes(&self, notes: Vec<LogEntry>) {
+        let mut tracked = self.lock();
+        tracked.is_dirty = true;
+        let newer = std::mem::replace(&mut tracked.notes, notes);
+        tracked.notes.extend(newer);
+    }
+
+    /// A checkpoint failed: keep the changes for the next one, and stop
+    /// the transfer.
     pub fn fail(&self, error: StorageError) {
         let mut tracked = self.lock();
         tracked.is_dirty = true;

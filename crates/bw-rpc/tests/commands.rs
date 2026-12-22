@@ -179,7 +179,7 @@ async fn bad_commands_are_refused_with_their_kind() {
         ),
         (
             "job.get",
-            json!({ "id": running, "include": ["log"] }),
+            json!({ "id": running, "include": ["everything"] }),
             ErrorKind::InvalidParams,
         ),
     ];

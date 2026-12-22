@@ -8,10 +8,16 @@ use std::sync::Arc;
 
 use bw_app::{AppError, Layers, NewQueue, QueueChange};
 use bw_core::api::settings::SettingsPatch;
+use bw_core::ids::QueueId;
+use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule};
 use bw_core::ports::StatePort;
 use bw_testkit::fakes::MemoryState;
 use serde_json::{Value, json};
 use support::{Fixture, GatedProtocol, Setup};
+
+fn refusal(field: LimitField, rule: LimitRule) -> Result<(), AppError> {
+    Err(AppError::Limit(LimitRefusal { field, rule }))
+}
 
 fn read(fixture: &Fixture, key: &str) -> Value {
     serde_json::to_value(fixture.engine.settings()).expect("serialize")[key].clone()
@@ -72,17 +78,30 @@ async fn unlimited_or_null_lifts_the_engine_limit() {
 async fn limits_outside_one_kb_to_100_gb_per_second_are_refused() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
 
+    let out_of_range = LimitRule::OutOfRange {
+        min: 1_000,
+        max: 100_000_000_000,
+    };
     for limit in [999, 100_000_000_001] {
         let refused = fixture.engine.set_download_limit(Some(limit)).await;
-        assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{limit}");
+        let expected = refusal(LimitField::Download, out_of_range);
+        assert_eq!(refused.map(|_| ()), expected, "{limit}");
     }
-    for text in ["999B", "0", "5 apples", "1TB"] {
+    let texts = [
+        ("999B", out_of_range),
+        ("0", out_of_range),
+        ("101GB", out_of_range),
+        ("1TB", LimitRule::NotARate),
+        ("5 apples", LimitRule::NotARate),
+    ];
+    for (text, rule) in texts {
         let patch = SettingsPatch {
             download_limit: Some(Some(text.to_owned())),
             ..SettingsPatch::default()
         };
         let refused = fixture.engine.patch_settings(&patch).await;
-        assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{text}");
+        let expected = refusal(LimitField::LimitsDownload, rule);
+        assert_eq!(refused.map(|_| ()), expected, "{text}");
     }
     assert_eq!(read(&fixture, "limits.download"), Value::Null);
 }
@@ -101,7 +120,11 @@ async fn presets_read_back_slowest_first_each_once_and_number_at_most_eight() {
 
     let nine = presets(&["1MB"; 9]);
     let refused = fixture.engine.patch_settings(&nine).await;
-    assert!(matches!(refused, Err(AppError::InvalidInput(_))));
+    let too_many = refusal(LimitField::LimitsPresets, LimitRule::TooManyPresets { max: 8 });
+    assert_eq!(refused.map(|_| ()), too_many);
+    let refused = fixture.engine.patch_settings(&presets(&["fast"])).await;
+    let not_a_rate = refusal(LimitField::LimitsPresets, LimitRule::NotARate);
+    assert_eq!(refused.map(|_| ()), not_a_rate);
     fixture.engine.patch_settings(&presets(&[])).await.expect("patch");
     assert_eq!(read(&fixture, "limits.presets"), json!([]));
 }
@@ -142,7 +165,14 @@ async fn a_queue_keeps_its_limit_until_it_is_removed() {
         ..QueueChange::default()
     };
     let refused = fixture.engine.update_queue(queue.id, too_slow).await;
-    assert!(matches!(refused, Err(AppError::InvalidInput(_))));
+    let out_of_range = LimitRule::OutOfRange {
+        min: 1_000,
+        max: 100_000_000_000,
+    };
+    assert_eq!(
+        refused.map(|_| ()),
+        refusal(LimitField::DownloadLimit, out_of_range)
+    );
     let renamed = QueueChange {
         name: Some("Late".to_owned()),
         ..QueueChange::default()
@@ -154,8 +184,14 @@ async fn a_queue_keeps_its_limit_until_it_is_removed() {
         .expect("update");
 
     drop(fixture);
+    lifts_after_a_restart(state, queue.id).await;
+}
+
+/// The queue still has its limit on an engine started again, and loses it
+/// once it is lifted.
+async fn lifts_after_a_restart(state: Arc<MemoryState>, queue: QueueId) {
     let restarted = Fixture::start_on(state, GatedProtocol::open()).await;
-    let kept = restarted.engine.queue(queue.id).await.expect("queue");
+    let kept = restarted.engine.queue(queue).await.expect("queue");
     assert_eq!(kept.download_limit, Some(2_000_000));
     let lifted = QueueChange {
         download_limit: Some(None),
@@ -163,7 +199,7 @@ async fn a_queue_keeps_its_limit_until_it_is_removed() {
     };
     let lifted = restarted
         .engine
-        .update_queue(queue.id, lifted)
+        .update_queue(queue, lifted)
         .await
         .expect("update");
     assert_eq!(lifted.download_limit, None);

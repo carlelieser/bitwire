@@ -111,7 +111,7 @@ pub struct SettingsView {
     #[serde(rename = "limits.download", default, skip_serializing_if = "Option::is_none")]
     pub download_limit: Option<String>,
     /// The limits per second the tray and status bar offer, slowest first.
-    #[serde(rename = "limits.presets")]
+    #[serde(rename = "limits.presets", default)]
     pub limit_presets: Vec<String>,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,

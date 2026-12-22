@@ -70,7 +70,7 @@ impl Shared {
     pub fn target(&self, job: &JobRecord, file_name: &str) -> Result<TargetPath, AppError> {
         let settings = self.settings.get();
         let folder = job.directory.as_ref().unwrap_or(&settings.default_dir);
-        TargetPath::new(folder.join(file_name)).map_err(|error| AppError::InvalidInput(error.to_string()))
+        TargetPath::new(folder.join(file_name)).map_err(AppError::from)
     }
 }
 
@@ -152,21 +152,23 @@ impl Engine {
     /// Puts `keys`, or every setting, back to its default.
     pub async fn reset_settings(&self, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
+        let before = self.download_limit();
         let next = shared.settings.reset(&shared.jobs, keys).await?;
         shared.caps.sync(&shared.settings);
-        limits::sync(shared);
+        limits::sync(shared, before);
         Ok(next)
     }
 
     /// Applies `patch` to the settings, or changes nothing if any value is invalid.
     pub async fn patch_settings(&self, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
+        let before = self.download_limit();
         let next = shared
             .settings
             .patch(&shared.jobs, shared.storage.as_ref(), patch)
             .await?;
         shared.caps.sync(&shared.settings);
-        limits::sync(shared);
+        limits::sync(shared, before);
         Ok(next)
     }
 

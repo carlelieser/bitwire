@@ -1,7 +1,7 @@
 //! Turning port errors into the reasons an attempt halts.
 
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ProtocolError, Retry, StorageError, StorageErrorKind};
+use bw_core::ports::{AdapterFailure, ProtocolError, Retry, StorageError, StorageErrorKind, StorageFault};
 
 use crate::AppError;
 use crate::actor::Halt;
@@ -25,11 +25,14 @@ pub(crate) fn storage_halt(error: StorageError) -> Halt {
     if error.kind == StorageErrorKind::NoSpace {
         return Halt::DiskFull;
     }
-    Halt::from(AdapterFailure::new(
-        JobErrorKind::Storage,
-        Retry::Fatal,
-        error.to_string(),
-    ))
+    Halt::from(storage_failure(&error))
+}
+
+/// A failure on disk: the reason alone as its message, with what went
+/// wrong and the file's name, never its folder.
+fn storage_failure(error: &StorageError) -> AdapterFailure {
+    let failure = AdapterFailure::new(JobErrorKind::Storage, Retry::Fatal, error.message.clone());
+    failure.with_storage(StorageFault::from(error))
 }
 
 pub(crate) fn state_failure(error: bw_core::ports::StateError) -> Halt {
@@ -39,18 +42,19 @@ pub(crate) fn state_failure(error: bw_core::ports::StateError) -> Halt {
 pub(crate) fn app_failure(error: AppError) -> Halt {
     match error {
         AppError::UnknownJob(_) | AppError::NotAllowed { .. } => Halt::Gone,
-        other => Halt::from(AdapterFailure::new(
-            JobErrorKind::Storage,
-            Retry::Fatal,
-            other.to_string(),
-        )),
+        other => Halt::from(app_storage_failure(other)),
     }
 }
 
 pub(crate) fn invalid_target(error: AppError) -> Halt {
-    Halt::from(AdapterFailure::new(
-        JobErrorKind::Storage,
-        Retry::Fatal,
-        error.to_string(),
-    ))
+    Halt::from(app_storage_failure(error))
+}
+
+/// An engine error that stops the job's disk work; a storage error keeps
+/// its kind and file name.
+fn app_storage_failure(error: AppError) -> AdapterFailure {
+    match error {
+        AppError::Storage(error) => storage_failure(&error),
+        other => AdapterFailure::new(JobErrorKind::Storage, Retry::Fatal, other.to_string()),
+    }
 }

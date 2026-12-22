@@ -52,6 +52,8 @@ async fn every_setting_names_the_layer_that_holds_its_value() {
     let fixture = start().await;
     let patch = SettingsPatch {
         connections_per_host: Some(20),
+        // So every optional key is in the view.
+        download_limit: Some(Some("5MB".to_owned())),
         ..SettingsPatch::default()
     };
 
@@ -67,7 +69,12 @@ async fn every_setting_names_the_layer_that_holds_its_value() {
         source(&view, "storage.preallocate"),
         from(SettingLayer::Default, None)
     );
-    assert_eq!(view.sources.len(), 20, "one entry per setting");
+    let Value::Object(shown) = serde_json::to_value(&view).expect("serializes") else {
+        unreachable!("an object");
+    };
+    let keys: Vec<&String> = shown.keys().filter(|key| *key != "sources").collect();
+    let sourced: Vec<&String> = view.sources.keys().collect();
+    assert_eq!(sourced, keys, "one entry per setting");
 }
 
 #[tokio::test(start_paused = true)]

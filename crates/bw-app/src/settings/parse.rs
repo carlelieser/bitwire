@@ -4,13 +4,41 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use bw_core::bandwidth::RATES;
 use bw_core::insecure_hosts::InsecureHosts;
+use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule, MAX_PRESETS, checked_rate};
 use bw_core::units::{parse_duration, parse_size};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::values::Reason;
+/// The reason a value is refused, without the key.
+pub(crate) type Reason = String;
+
+/// Why a value is refused: a reason, or a speed limit's broken rule.
+pub(crate) enum Refusal {
+    Reason(Reason),
+    Limit(LimitRefusal),
+}
+
+impl From<Reason> for Refusal {
+    fn from(reason: Reason) -> Self {
+        Self::Reason(reason)
+    }
+}
+
+impl From<&str> for Refusal {
+    fn from(reason: &str) -> Self {
+        Self::Reason(reason.to_owned())
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Reason(reason) => formatter.write_str(reason),
+            Self::Limit(refusal) => write!(formatter, "{refusal}"),
+        }
+    }
+}
 
 pub(super) fn count<T>(value: &Value, range: &RangeInclusive<T>) -> Result<T, Reason>
 where
@@ -31,38 +59,42 @@ pub(super) fn size(value: &Value, range: &RangeInclusive<u64>) -> Result<u64, Re
 }
 
 /// A limit per second such as `"5MB"`; `null` or `"unlimited"` is none.
-pub(super) fn rate(value: &Value) -> Result<Option<u64>, Reason> {
+pub(super) fn rate(value: &Value) -> Result<Option<u64>, Refusal> {
     if value.is_null() || value.as_str() == Some(UNLIMITED) {
         return Ok(None);
     }
-    limit(value).map(Some)
+    limit(value, LimitField::LimitsDownload).map(Some)
 }
 
 const UNLIMITED: &str = "unlimited";
-const MAX_PRESETS: usize = 8;
 
 /// Limits per second, slowest first, each once.
-pub(super) fn rates(value: &Value) -> Result<Vec<u64>, Reason> {
-    let items = value
-        .as_array()
-        .ok_or("must be a list of limits such as \"5MB\"")?;
+pub(super) fn rates(value: &Value) -> Result<Vec<u64>, Refusal> {
+    let field = LimitField::LimitsPresets;
+    let refused = |rule| Refusal::Limit(LimitRefusal { field, rule });
+    let items = value.as_array().ok_or_else(|| refused(LimitRule::NotARate))?;
     if items.len() > MAX_PRESETS {
-        return Err(format!("must have at most {MAX_PRESETS} limits"));
+        return Err(refused(LimitRule::too_many_presets()));
     }
-    let mut kept = items.iter().map(limit).collect::<Result<Vec<_>, _>>()?;
+    let mut kept = items
+        .iter()
+        .map(|item| limit(item, field))
+        .collect::<Result<Vec<_>, _>>()?;
     kept.sort_unstable();
     kept.dedup();
     Ok(kept)
 }
 
-fn limit(value: &Value) -> Result<u64, Reason> {
-    let not_a_limit = "is not a limit per second such as \"5MB\" or \"500KB\"";
-    let text = value.as_str().ok_or(not_a_limit)?;
-    let bytes = parse_size(text).ok_or(not_a_limit)?;
-    if RATES.contains(&bytes) {
-        return Ok(bytes);
-    }
-    Err("must be from 1KB to 100GB per second".to_owned())
+fn limit(value: &Value, field: LimitField) -> Result<u64, Refusal> {
+    let not_a_rate = || {
+        Refusal::Limit(LimitRefusal {
+            field,
+            rule: LimitRule::NotARate,
+        })
+    };
+    let text = value.as_str().ok_or_else(not_a_rate)?;
+    let bytes = parse_size(text).ok_or_else(not_a_rate)?;
+    checked_rate(bytes, field).map_err(Refusal::Limit)
 }
 
 pub(super) fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Result<Duration, Reason> {

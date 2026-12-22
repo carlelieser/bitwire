@@ -49,18 +49,67 @@ async fn a_lowered_limit_holds_from_the_change_on() {
     assert_rate(LENGTH - held, done - released, 32_000);
 }
 
-/// Eight downloads waiting their turn under the lowest limit.
-async fn eight_at_the_lowest_limit() -> (Limited, Vec<(JobId, String)>) {
+#[tokio::test(start_paused = true)]
+async fn a_limit_set_while_a_download_runs_unlimited_holds_from_then_on() {
+    const BLOCK: u64 = 64 * 1024;
+    const LENGTH: u64 = 16 * BLOCK;
+    const LIMIT: u64 = 64_000;
+    let fixture = Limited::start(Flowing::default().serving(A, LENGTH), settings(1)).await;
+    fixture.protocol.hold_after(BLOCK);
+    let id = fixture.add(A, None).await;
+
+    fixture.stopped().await;
+    fixture
+        .engine
+        .set_download_limit(Some(LIMIT))
+        .await
+        .expect("limit");
+    let released = Instant::now();
+    fixture.protocol.release();
+    let done = fixture.completed(id, A).await;
+
+    assert_rate(LENGTH - BLOCK, done - released, LIMIT);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_limit_lowered_under_eight_downloads_owes_nothing_reserved_before() {
+    // One stream has passed a chunk at 10 MB/s and reserved a 64 KiB block
+    // ahead; at 1 KB/s that block alone would hold every job for a minute.
+    const LENGTH: u64 = 32_000;
+    let (fixture, jobs) = eight_under(10_000_000, LENGTH, Some(CHUNK)).await;
+    fixture.streams_stopped(8).await;
+
+    fixture
+        .engine
+        .set_download_limit(Some(1_000))
+        .await
+        .expect("limit");
+    let lowered = Instant::now();
+    fixture.protocol.release();
+    let mut last = lowered;
+    for (id, url) in &jobs {
+        last = last.max(fixture.completed(*id, url).await);
+    }
+
+    assert_rate(8 * LENGTH - CHUNK, last - lowered, 1_000);
+}
+
+/// Eight downloads of `length` bytes each under `limit`, the server
+/// holding back what is past `held`.
+async fn eight_under(limit: u64, length: u64, held: Option<u64>) -> (Limited, Vec<(JobId, String)>) {
     let urls: Vec<String> = (0..8)
         .map(|index| format!("https://example.com/{index}.bin"))
         .collect();
     let protocol = urls
         .iter()
-        .fold(Flowing::default(), |protocol, url| protocol.serving(url, 96_000));
+        .fold(Flowing::default(), |protocol, url| protocol.serving(url, length));
     let fixture = Limited::start(protocol, settings(1)).await;
+    if let Some(held) = held {
+        fixture.protocol.hold_after(held);
+    }
     fixture
         .engine
-        .set_download_limit(Some(1_000))
+        .set_download_limit(Some(limit))
         .await
         .expect("limit");
     let all_at_once = NewQueue {
@@ -80,7 +129,7 @@ async fn eight_at_the_lowest_limit() -> (Limited, Vec<(JobId, String)>) {
 #[tokio::test(start_paused = true)]
 async fn a_raised_or_removed_limit_frees_waiting_downloads_at_once() {
     for raised in [Some(10_000_000), None] {
-        let (fixture, jobs) = eight_at_the_lowest_limit().await;
+        let (fixture, jobs) = eight_under(1_000, 96_000, None).await;
 
         // Every job has passed its first chunk and waits on the limiter.
         let changed = fixture.delivered(8 * CHUNK + 1).await;
@@ -142,6 +191,36 @@ async fn a_job_moved_out_of_a_limited_queue_leaves_its_limit() {
 
     let done = fixture.completed(id, A).await;
     assert!(done - moved <= TAKES_EFFECT, "took {:?}", done - moved);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_moved_while_it_probes_starts_under_its_new_queue() {
+    let fixture = Limited::start(Flowing::default().serving(A, 960_000), settings(2)).await;
+    let new = NewQueue {
+        name: "Night".to_owned(),
+        max_active: 1,
+        directory: None,
+        download_limit: Some(1_000),
+    };
+    let queue = fixture.engine.create_queue(new).await.expect("create").id;
+    fixture.protocol.hold_probes();
+    let start = Instant::now();
+    let id = fixture.add(A, Some(queue)).await;
+
+    fixture.protocol.probe_held().await;
+    let default = fixture.engine.default_queue();
+    fixture
+        .engine
+        .move_jobs(&[id], default, Placement::Bottom)
+        .await
+        .expect("move");
+    fixture.protocol.release_probes();
+
+    assert_eq!(
+        fixture.completed(id, A).await,
+        start,
+        "nothing waited for the old queue's limit"
+    );
 }
 
 #[tokio::test(start_paused = true)]

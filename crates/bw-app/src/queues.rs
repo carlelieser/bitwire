@@ -5,11 +5,11 @@ use std::path::PathBuf;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
+use bw_core::limit_rules::{LimitField, checked_rate};
 use bw_core::ports::{DomainEvent, JobRecord, QueueRecord, StateWrite};
 
 use crate::actor::Stop;
 use crate::jobs::Placement;
-use crate::limits::checked_limit;
 use crate::{AppError, Engine, fresh};
 
 const MAX_ACTIVE: std::ops::RangeInclusive<u16> = 1..=32;
@@ -209,7 +209,8 @@ impl Engine {
             queue.directory = directory.map(folder).transpose()?;
         }
         if let Some(limit) = change.download_limit {
-            queue.download_limit = limit.map(checked_limit).transpose()?;
+            let checked = limit.map(|limit| checked_rate(limit, LimitField::DownloadLimit));
+            queue.download_limit = checked.transpose()?;
         }
         self.commit_queue(queue).await
     }

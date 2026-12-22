@@ -45,6 +45,24 @@ async fn a_download_holds_the_engine_limit_over_thirty_seconds() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_download_holds_a_limit_of_1_gb_per_second_on_a_millisecond_timer() {
+    const LIMIT: u64 = 1_000_000_000;
+    let length = 64 * 1024 * 1024;
+    let fixture = Limited::start(Flowing::default().serving(A, length), settings(4)).await;
+    fixture
+        .engine
+        .set_download_limit(Some(LIMIT))
+        .await
+        .expect("limit");
+
+    let start = Instant::now();
+    let id = fixture.add(A, None).await;
+    let done = fixture.completed(id, A).await;
+
+    assert_rate(length, done - start, LIMIT);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_queue_limit_under_the_engines_holds_and_the_rest_goes_to_other_jobs() {
     let protocol = Flowing::default().serving(A, 480_000).serving(B, 1_440_000);
     let fixture = Limited::start(protocol, settings(2)).await;

@@ -66,6 +66,7 @@ impl Engine {
                 });
             }
         }
+        let log = shared.jobs.state.job_log(job.id, None).await?.entries;
         let is_complete = job.state == State::Complete;
         let target = if is_complete {
             shared.target(&job, &job.name)?
@@ -81,6 +82,7 @@ impl Engine {
             job,
             resources,
             maps,
+            log,
             target,
             trashed,
         })

@@ -12,6 +12,7 @@ pub mod checksums;
 pub mod clock;
 pub mod events;
 pub mod hosts;
+pub mod log;
 pub mod protocol;
 pub mod queues;
 pub mod records;

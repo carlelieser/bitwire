@@ -3,7 +3,7 @@
 import type { QueueCreateParams, QueueMoveParams, QueueUpdateParams, QueueView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import type { FakeJobs } from "./fakeJobs";
-import { checkQueueLimit } from "./fakeLimits";
+import { checkedRate } from "./fakeLimits";
 import { placed } from "./order";
 import { refused } from "./refusals";
 
@@ -32,15 +32,13 @@ export class FakeQueues {
   }
 
   create(params: QueueCreateParams): QueueView {
-    checkQueueLimit(params.downloadLimit);
-    const queue: QueueView = { id: `q-new-${this.nextId++}`, name: params.name, isDefault: false, isPaused: false, maxActive: params.maxActive, ...(params.directory === undefined ? {} : { directory: params.directory }), ...(params.downloadLimit === undefined ? {} : { downloadLimit: params.downloadLimit }) };
+    const queue: QueueView = { id: `q-new-${this.nextId++}`, name: params.name, isDefault: false, isPaused: false, maxActive: params.maxActive, ...(params.directory === undefined ? {} : { directory: params.directory }), ...(params.downloadLimit === undefined ? {} : { downloadLimit: checkedRate(params.downloadLimit, "downloadLimit") }) };
     this.queues.push(queue);
     return this.announce(queue);
   }
 
   update(params: QueueUpdateParams): QueueView {
     const { id, directory, downloadLimit, ...changes } = params;
-    checkQueueLimit(downloadLimit);
     const current = this.require(id);
     const next: QueueView = { ...current, ...changes };
     if (directory === null) {
@@ -51,7 +49,7 @@ export class FakeQueues {
     if (downloadLimit === null) {
       delete next.downloadLimit;
     } else if (downloadLimit !== undefined) {
-      next.downloadLimit = downloadLimit;
+      next.downloadLimit = checkedRate(downloadLimit, "downloadLimit");
     }
     return this.replace(next);
   }

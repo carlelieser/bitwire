@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath, numbered};
@@ -10,6 +9,7 @@ use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, Sto
 use bytes::Bytes;
 
 mod meeting;
+mod setup;
 mod trash_bin;
 
 use meeting::Meeting;
@@ -45,65 +45,6 @@ struct Part {
 }
 
 impl MemoryStorage {
-    /// Makes `path` an existing folder that can be written to.
-    #[must_use]
-    pub fn with_folder(self, path: impl Into<PathBuf>) -> Self {
-        self.lock().folders.insert(path.into(), true);
-        self
-    }
-
-    /// Makes `path` an existing folder that cannot be written to.
-    #[must_use]
-    pub fn with_read_only_folder(self, path: impl Into<PathBuf>) -> Self {
-        self.lock().folders.insert(path.into(), false);
-        self
-    }
-
-    /// Makes `path` an existing, writable folder on `volume` with `available_bytes` left.
-    #[must_use]
-    pub fn with_free_space(self, path: impl Into<PathBuf>, volume: &str, available_bytes: u64) -> Self {
-        let path = path.into();
-        let space = FreeSpace {
-            volume: volume.to_owned(),
-            available_bytes,
-        };
-        let mut state = self.lock();
-        state.folders.insert(path.clone(), true);
-        state.spaces.insert(path, space);
-        drop(state);
-        self
-    }
-
-    /// Makes every later write fail with `NoSpace`.
-    pub fn fill_disk(&self) {
-        self.lock().is_full = true;
-    }
-
-    /// Lets writes succeed again.
-    pub fn free_disk(&self) {
-        self.lock().is_full = false;
-    }
-
-    /// Makes the first `exists` call on `path` wait up to `wait` for a
-    /// second one, so a test can hold two checks of one name in flight.
-    #[must_use]
-    pub fn with_exists_rendezvous(self, path: impl Into<PathBuf>, wait: Duration) -> Self {
-        self.meeting.set(path.into(), wait);
-        self
-    }
-
-    /// How many `exists` calls on the rendezvous path have started.
-    pub fn rendezvous_arrivals(&self) -> usize {
-        self.meeting.arrivals()
-    }
-
-    /// Makes the Trash one that gives nothing back, as on macOS.
-    #[must_use]
-    pub fn with_final_trash(self) -> Self {
-        self.lock().trash.is_final = true;
-        self
-    }
-
     /// The contents of a finalized file.
     pub fn file(&self, path: &Path) -> Option<Vec<u8>> {
         self.lock().files.get(path).cloned()
@@ -166,6 +107,11 @@ impl StoragePort for MemoryStorage {
         _preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError> {
         let mut state = self.lock();
+        let folder = target.as_path().parent().unwrap_or(target.as_path());
+        if state.folders.get(folder) == Some(&false) {
+            let path = Some(target.as_path());
+            return Err(error(StorageErrorKind::PermissionDenied, "prepare", path));
+        }
         state.next_part += 1;
         let id = state.next_part;
         let data = state.closed.remove(target.as_path()).unwrap_or_default();
