@@ -1,9 +1,11 @@
-//! The plans SQLite picks for a page and a count: each filter and order
-//! reads its index, and a page in an index's order needs no sort.
+//! The plans SQLite picks for the statement a page really runs, and for a
+//! count: each filter and order reads its index, a page in an index's
+//! order needs no sort, and filters that keep many jobs walk the order's
+//! index rather than sort every job they keep.
 
 use bw_core::ids::QueueId;
 use bw_core::job::JobState;
-use bw_core::ports::{Direction, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, TimeRange};
+use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, SortKey, TimeRange};
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use rusqlite::Connection;
@@ -12,42 +14,67 @@ use rusqlite::types::Value;
 use super::{FEW_MATCHES, Plan, filtered, page, page_conditions};
 use crate::SqliteStore;
 
-/// One more job named `common` than `FEW_MATCHES`, and one named `rare`.
+const COMMON_QUEUE: QueueId = QueueId::from_parts(1, 1);
+const RARE_QUEUE: QueueId = QueueId::from_parts(1, 2);
+
+/// Twice `FEW_MATCHES` jobs and one more: all `complete` in the common
+/// queue and named `common`, but for ten `paused` and ten `failed` ones,
+/// ten in the rare queue, and one named `rare`.
 fn filled(connection: &Connection) {
     connection
         .execute_batch(&format!(
-            "INSERT INTO queues (id, name, max_active) VALUES ('q', 'Main', 3);
-             WITH RECURSIVE n(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM n WHERE x <= {FEW_MATCHES})
-             INSERT INTO jobs (id, queue_id, name, input, state, created_at, name_key)
-             SELECT printf('%026d', x), 'q', iif(x = 0, 'rare', 'common'), 'https://example.com/', 'queued', x, ''
+            "INSERT INTO queues (id, name, max_active) VALUES ('{COMMON_QUEUE}', 'Common', 3), ('{RARE_QUEUE}', 'Rare', 3);
+             WITH RECURSIVE n(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM n WHERE x < 2 * {FEW_MATCHES})
+             INSERT INTO jobs (id, queue_id, name, input, state, created_at, total_bytes)
+             SELECT printf('%026d', x), iif(x < 10, '{RARE_QUEUE}', '{COMMON_QUEUE}'),
+                 iif(x = 0, 'rare', 'common'), 'https://example.com/',
+                 CASE WHEN x < 10 THEN 'paused:user' WHEN x < 20 THEN 'failed:network' ELSE 'complete' END, x, x
              FROM n;"
         ))
         .expect("fill");
 }
 
-fn details(connection: &Connection, sql: &str, values: Vec<Value>) -> Vec<String> {
+/// Each line of the plan, with whether it reads for the page itself (the
+/// `page` subquery) rather than for its checksums.
+fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Vec<(String, bool)> {
     let mut statement = connection
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
         .expect("explain");
     let rows = statement
-        .query_map(rusqlite::params_from_iter(values), |row| row.get::<_, String>(3))
+        .query_map(rusqlite::params_from_iter(values), |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(3)?))
+        })
         .expect("plan");
-    rows.map(|row| row.expect("plan row")).collect()
+    let mut in_page: Vec<i64> = Vec::new();
+    let mut lines = Vec::new();
+    for row in rows {
+        let (id, parent, detail) = row.expect("plan row");
+        let is_page = detail.contains(" page") || in_page.contains(&parent);
+        if is_page {
+            in_page.push(id);
+        }
+        lines.push((detail, is_page));
+    }
+    lines
 }
 
-fn page_plan(connection: &Connection, filter: JobMatch, order: JobOrder) -> Vec<String> {
-    let query = JobQuery {
-        filter,
-        order,
-        after: None,
-        limit: 101,
-    };
-    let conditions = page_conditions(connection, &query)
+/// The plan of the statement a page of `query` runs.
+fn page_plan(connection: &Connection, query: &JobQuery) -> Vec<(String, bool)> {
+    let conditions = page_conditions(connection, query)
         .expect("conditions")
         .expect("a filter that can match");
     let mut values = conditions.values.clone();
     values.push(Value::Integer(101));
-    details(connection, &page::select(&conditions, order), values)
+    plan(connection, &page::sql(&conditions, query.order), values)
+}
+
+fn first_page(filter: JobMatch, order: JobOrder) -> JobQuery {
+    JobQuery {
+        filter,
+        order,
+        after: None,
+        limit: 101,
+    }
 }
 
 fn by(by: SortBy, direction: Direction) -> JobOrder {
@@ -61,19 +88,28 @@ fn text(text: &str) -> JobMatch {
     }
 }
 
-fn states(states: Vec<JobState>) -> JobMatch {
+fn states(states: &[JobState]) -> JobMatch {
     JobMatch {
-        states,
+        states: states.to_vec(),
         ..JobMatch::default()
     }
 }
 
-fn assert_reads(plan: &[String], index: &str, is_sorted_by_index: bool) {
-    assert!(
-        plan.iter().any(|line| line.contains(index)),
-        "{index} in {plan:?}"
-    );
-    let sorts = plan.iter().any(|line| line.contains("TEMP B-TREE"));
+fn queue(queue: QueueId) -> JobMatch {
+    JobMatch {
+        queue: Some(queue),
+        ..JobMatch::default()
+    }
+}
+
+/// The page itself reads `index` and no index whose name starts with it,
+/// and sorts only when `index` does not hold the order.
+fn assert_reads(plan: &[(String, bool)], index: &str, is_sorted_by_index: bool) {
+    let page: Vec<&str> = plan.iter().filter(|line| line.1).map(|line| line.0.as_str()).collect();
+    assert!(page.iter().any(|line| line.contains(index)), "{index} in {plan:?}");
+    let other = format!("{index}_");
+    assert!(page.iter().all(|line| !line.contains(&other)), "{index} itself in {plan:?}");
+    let sorts = page.iter().any(|line| line.contains("TEMP B-TREE"));
     assert_eq!(sorts, !is_sorted_by_index, "a sort in {plan:?}");
 }
 
@@ -81,71 +117,81 @@ fn assert_reads(plan: &[String], index: &str, is_sorted_by_index: bool) {
 /// alone orders it.
 type Case = (JobMatch, JobOrder, &'static str, bool);
 
-const BY_ID: JobOrder = JobOrder {
-    by: SortBy::Id,
-    direction: Direction::Ascending,
-};
+const ORDERS: [(SortBy, &str); 5] = [
+    (SortBy::Added, "jobs_by_added"),
+    (SortBy::Name, "jobs_by_name"),
+    (SortBy::Size, "jobs_by_size"),
+    (SortBy::State, "jobs_by_state_rank"),
+    (SortBy::Checksum, "jobs_by_checksum"),
+];
 
-fn filter_cases() -> Vec<Case> {
+/// Filters that keep few jobs read their index; ones held in order by
+/// their index read it in order.
+fn rare_filter_cases() -> Vec<Case> {
     let newest = by(SortBy::Added, Direction::Descending);
-    let paused = states(vec![JobState::Paused]);
-    let two_states = states(vec![JobState::Paused, JobState::Failed]);
-    let queue = JobMatch {
-        queue: Some(QueueId::from_parts(1, 1)),
-        ..JobMatch::default()
-    };
-    let since = TimeRange {
-        since: Some(Timestamp(5)),
-        before: None,
-    };
+    let id = JobOrder::default();
+    let paused = states(&[JobState::Paused]);
+    let two_states = states(&[JobState::Paused, JobState::Failed]);
     let added = JobMatch {
-        added: since,
+        added: TimeRange {
+            since: Some(Timestamp(5)),
+            before: None,
+        },
         ..JobMatch::default()
-    };
-    let size = SizeRange {
-        min: Some(10),
-        max: Some(20),
     };
     let sized = JobMatch {
-        size,
+        size: SizeRange {
+            min: Some(10),
+            max: Some(20),
+        },
         ..JobMatch::default()
     };
+    let by_name = by(SortBy::Name, Direction::Ascending);
     vec![
-        (paused.clone(), BY_ID, "jobs_by_state", true),
+        (paused.clone(), id, "jobs_by_state", true),
         (paused, newest, "jobs_by_state_added", true),
-        (two_states, BY_ID, "jobs_by_state", false),
-        (queue, BY_ID, "jobs_by_queue", true),
+        (two_states.clone(), id, "jobs_by_state", false),
+        (two_states, by_name, "jobs_by_state", false),
+        (queue(RARE_QUEUE), by_name, "jobs_by_queue", false),
         (added, newest, "jobs_by_added", true),
-        (sized, BY_ID, "jobs_by_size", false),
+        (sized, id, "jobs_by_size", false),
     ]
 }
 
+/// A common state, a common queue, and many states, in each order: each
+/// walks the order's index, or one of theirs that holds the order.
+fn common_filter_cases() -> Vec<Case> {
+    let complete = states(&[JobState::Complete]);
+    let many_states = states(&[JobState::Complete, JobState::Paused]);
+    let newest = by(SortBy::Added, Direction::Descending);
+    let mut cases = vec![
+        (complete.clone(), JobOrder::default(), "jobs_by_state", true),
+        (complete.clone(), newest, "jobs_by_state_added", true),
+        (queue(COMMON_QUEUE), JobOrder::default(), "jobs_by_queue", true),
+        (many_states.clone(), newest, "jobs_by_added", true),
+        (many_states, JobOrder::default(), "sqlite_autoindex_jobs_1", true),
+    ];
+    for (sort, index) in ORDERS {
+        for direction in [Direction::Ascending, Direction::Descending] {
+            let order = by(sort, direction);
+            if sort != SortBy::Added {
+                cases.push((complete.clone(), order, index, true));
+            }
+            cases.push((queue(COMMON_QUEUE), order, index, true));
+        }
+    }
+    cases
+}
+
 fn order_cases() -> Vec<Case> {
-    let all = JobMatch::default;
     let by_name = by(SortBy::Name, Direction::Ascending);
-    vec![
-        (
-            all(),
-            by(SortBy::Added, Direction::Descending),
-            "jobs_by_added",
-            true,
-        ),
-        (all(), by_name, "jobs_by_name", true),
-        (
-            all(),
-            by(SortBy::Size, Direction::Descending),
-            "jobs_by_size",
-            true,
-        ),
-        (
-            all(),
-            by(SortBy::State, Direction::Ascending),
-            "jobs_by_state",
-            true,
-        ),
-        (text("common"), by_name, "jobs_by_name", true),
-        (text("rare"), by_name, "INTEGER PRIMARY KEY", false),
-    ]
+    let mut cases: Vec<Case> = ORDERS
+        .iter()
+        .map(|&(sort, index)| (JobMatch::default(), by(sort, Direction::Descending), index, true))
+        .collect();
+    cases.push((text("common"), by_name, "jobs_by_name", true));
+    cases.push((text("rare"), by_name, "INTEGER PRIMARY KEY", false));
+    cases
 }
 
 #[test]
@@ -153,11 +199,34 @@ fn each_filter_and_order_reads_its_index() {
     let store = SqliteStore::in_memory().expect("open");
     let connection = store.connection.lock().expect("connection");
     filled(&connection);
-    for (filter, order, index, is_sorted_by_index) in filter_cases().into_iter().chain(order_cases()) {
-        let plan = page_plan(&connection, filter.clone(), order);
+    let cases = rare_filter_cases()
+        .into_iter()
+        .chain(common_filter_cases())
+        .chain(order_cases());
+    for (filter, order, index, is_sorted_by_index) in cases {
+        let plan = page_plan(&connection, &first_page(filter, order));
         assert_reads(&plan, index, is_sorted_by_index);
-        let is_exact = plan.iter().all(|line| !line.contains(&format!("{index}_")));
-        assert!(is_exact, "{index} itself for {filter:?} in {plan:?}");
+    }
+}
+
+#[test]
+fn a_page_after_a_cursor_searches_its_index_either_way() {
+    let store = SqliteStore::in_memory().expect("open");
+    let connection = store.connection.lock().expect("connection");
+    filled(&connection);
+    for direction in [Direction::Ascending, Direction::Descending] {
+        let query = JobQuery {
+            after: Some(JobCursor {
+                id: "00000000000000000000001000".parse().expect("id"),
+                key: SortKey::Name("common".to_owned()),
+                direction,
+            }),
+            ..first_page(states(&[JobState::Complete]), by(SortBy::Name, direction))
+        };
+
+        let plan = page_plan(&connection, &query);
+
+        assert_reads(&plan, "SEARCH jobs USING INDEX jobs_by_name", true);
     }
 }
 
@@ -165,17 +234,14 @@ fn each_filter_and_order_reads_its_index() {
 fn a_count_of_a_state_searches_its_index() {
     let store = SqliteStore::in_memory().expect("open");
     let connection = store.connection.lock().expect("connection");
-    let filter = states(vec![JobState::Queued]);
+    let filter = states(&[JobState::Queued]);
     let conditions = filtered(&connection, &filter, Plan::Lookup)
         .expect("conditions")
         .expect("a filter that can match");
 
     let sql = format!("SELECT count(*) FROM jobs{}", conditions.sql());
-    let plan = details(&connection, &sql, conditions.values.clone());
+    let plan = plan(&connection, &sql, conditions.values.clone());
 
-    assert!(
-        plan.iter()
-            .any(|line| line.contains("SEARCH jobs USING INDEX jobs_by_state (state_name=?)")),
-        "{plan:?}"
-    );
+    let wanted = "SEARCH jobs USING INDEX jobs_by_state (state_name=?)";
+    assert!(plan.iter().any(|line| line.0.contains(wanted)), "{plan:?}");
 }

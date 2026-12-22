@@ -1,15 +1,19 @@
 //! The SQLite store and the memory fake page through the same jobs in the
 //! same order, and count the same total, for generated jobs, filters, and
 //! orders: ids out of step with the time added, ties in every field,
-//! every state with its details, and unknown sizes.
+//! every state with its details and steps, unknown sizes, checksums in
+//! every status, and jobs renamed, given checksums, and deleted after
+//! they were added.
 
 mod support;
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
+use bw_core::checksum::{Checksum, ChecksumOrigin, ChecksumScope, Digest};
+use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
 use bw_core::ports::{
-    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, StatePort, TimeRange,
+    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, StatePort, StateWrite,
+    TimeRange,
 };
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
@@ -23,24 +27,86 @@ const QUERIES: usize = 200;
 const NAMES: [&str; 6] = ["Alpha", "alpha", "ÀLPHA", "beta", "Zeta", "été"];
 const SIZES: [Option<u64>; 5] = [None, Some(0), Some(10), Some(10), Some(1 << 40)];
 const WORDS: [&str; 4] = ["alpha", "be", "example", "zzz"];
-const JOB_STATES: [JobState; 5] = [
+const JOB_STATES: [JobState; 10] = [
     JobState::Queued,
+    JobState::Starting,
+    JobState::Resolving,
     JobState::Active,
+    JobState::Waiting,
+    JobState::Verifying,
+    JobState::PostProcessing,
     JobState::Complete,
     JobState::Failed,
     JobState::Paused,
 ];
 
 fn state(draw: &mut Draw) -> State {
-    let failed = State::Failed(Failure {
-        kind: JobErrorKind::Network,
-        failed_step: None,
-    });
-    let paused = State::Paused {
-        reason: PauseReason::User,
-        resume_step: None,
+    let failed = |failed_step| {
+        State::Failed(Failure {
+            kind: JobErrorKind::Network,
+            failed_step,
+        })
     };
-    *draw.pick(&[State::Queued, State::Active, State::Complete, failed, paused])
+    let paused = |resume_step| State::Paused {
+        reason: PauseReason::User,
+        resume_step,
+    };
+    let states = [
+        State::Queued,
+        State::Starting,
+        State::Resolving,
+        State::Active,
+        State::Waiting,
+        State::Verifying,
+        State::PostProcessing { step: StepIndex(1) },
+        State::Complete,
+        failed(None),
+        failed(Some(StepIndex(2))),
+        paused(None),
+        paused(Some(StepIndex(2))),
+    ];
+    *draw.pick(&states)
+}
+
+/// None, or one or two checksums: unverified, verified, mismatched, or a
+/// piece of the file.
+fn checksums(draw: &mut Draw) -> Vec<Checksum> {
+    (0..draw.below(3)).map(|_| checksum(draw)).collect()
+}
+
+fn checksum(draw: &mut Draw) -> Checksum {
+    let mut checksum = Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256");
+    match draw.below(4) {
+        0 => {}
+        1 => checksum.actual = Some(checksum.expected.clone()),
+        2 => checksum.actual = Some(Digest::from_bytes(vec![0; 32])),
+        _ => checksum.scope = ChecksumScope::Range(0..10),
+    }
+    checksum.verified_at = checksum.actual.as_ref().map(|_| Timestamp(9));
+    checksum
+}
+
+/// Renames, new checksums, and deletes of some of `jobs`, as a history
+/// changes after jobs are added.
+fn changes(draw: &mut Draw, jobs: &[JobRecord]) -> Vec<StateWrite> {
+    let mut writes = Vec::new();
+    for job in jobs {
+        let write = match draw.below(8) {
+            0 => StateWrite::DeleteJob(job.id),
+            1 => {
+                let mut renamed = job.clone();
+                renamed.name = format!("{}.iso", draw.pick(&NAMES));
+                StateWrite::put_job(renamed)
+            }
+            2 => StateWrite::PutChecksums {
+                job: job.id,
+                checksums: checksums(draw),
+            },
+            _ => continue,
+        };
+        writes.push(write);
+    }
+    writes
 }
 
 fn generated(n: u64, draw: &mut Draw) -> JobRecord {
@@ -48,10 +114,15 @@ fn generated(n: u64, draw: &mut Draw) -> JobRecord {
     let id = JobId::from_parts(millis, u128::from(n));
     let name = format!("{}.iso", draw.pick(&NAMES));
     let input = Locator::parse(&format!("https://example.com/{n}")).expect("URL");
-    let mut job = support::job(id, *draw.pick(&QUEUES), name, input);
+    let mut job = JobRecord {
+        name,
+        input,
+        ..support::job(id, *draw.pick(&QUEUES))
+    };
     job.state = state(draw);
     job.total_bytes = *draw.pick(&SIZES);
     job.created_at = Timestamp(i64::try_from(draw.below(20)).expect("small"));
+    job.ignores_content_digest = draw.below(2) == 0;
     job
 }
 
@@ -88,6 +159,7 @@ fn order(draw: &mut Draw) -> JobOrder {
         SortBy::Name,
         SortBy::Size,
         SortBy::State,
+        SortBy::Checksum,
     ];
     JobOrder {
         by: *draw.pick(&bys),
@@ -103,7 +175,7 @@ async fn pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
         let Some(last) = page.last() else {
             return pages;
         };
-        query.after = Some(JobCursor::after(last, query.order.by));
+        query.after = Some(JobCursor::after(last, query.order));
         pages.push(page.iter().map(|job| job.id).collect());
     }
 }
@@ -116,6 +188,16 @@ async fn sqlite_and_the_memory_fake_page_through_the_same_jobs_in_every_order() 
     let memory = MemoryState::default();
     support::filled(&sqlite, &QUEUES, &jobs).await;
     support::filled(&memory, &QUEUES, &jobs).await;
+    let mut writes: Vec<StateWrite> = jobs
+        .iter()
+        .map(|job| StateWrite::PutChecksums {
+            job: job.id,
+            checksums: checksums(&mut draw),
+        })
+        .collect();
+    writes.extend(changes(&mut draw, &jobs));
+    sqlite.commit(writes.clone()).await.expect("commit");
+    memory.commit(writes).await.expect("commit");
 
     let mut found_any = 0;
     for _ in 0..QUERIES {

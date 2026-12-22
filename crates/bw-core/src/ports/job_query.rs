@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 
 use super::JobRecord;
+use crate::checksum::{Checksum, ChecksumScope};
 use crate::ids::{JobId, QueueId};
 use crate::job::JobState;
 use crate::search::{SearchText, sort_name};
@@ -40,8 +41,11 @@ pub enum SortBy {
     Name,
     /// The total size; an unknown size comes before every known one.
     Size,
-    /// The state's wire name, so `active` comes first.
+    /// The state's [rank](JobState::rank) in a job's life.
     State,
+    /// What the job's checksums found: a mismatch, then unverified, then
+    /// verified, then none ([`checksum_rank`]).
+    Checksum,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,11 +55,13 @@ pub enum Direction {
     Descending,
 }
 
-/// Where a page starts: after job `id`, which sorted at `key`.
+/// Where a page starts: after job `id`, which sorted at `key` in
+/// `direction`; a cursor serves only the order it came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JobCursor {
     pub id: JobId,
     pub key: SortKey,
+    pub direction: Direction,
 }
 
 /// What a job sorts at by one [`SortBy`].
@@ -66,6 +72,8 @@ pub enum SortKey {
     Name(String),
     Size(Option<u64>),
     State(JobState),
+    /// A [`checksum_rank`].
+    Checksum(u8),
 }
 
 impl SortKey {
@@ -76,6 +84,7 @@ impl SortKey {
             SortBy::Name => Self::Name(sort_name(&job.name)),
             SortBy::Size => Self::Size(job.total_bytes),
             SortBy::State => Self::State(JobState::from(job.state)),
+            SortBy::Checksum => Self::Checksum(checksum_rank(job)),
         }
     }
 
@@ -86,6 +95,7 @@ impl SortKey {
             Self::Name(_) => SortBy::Name,
             Self::Size(_) => SortBy::Size,
             Self::State(_) => SortBy::State,
+            Self::Checksum(_) => SortBy::Checksum,
         }
     }
 
@@ -96,18 +106,18 @@ impl SortKey {
             (Self::Added(left), Self::Added(right)) => Some(left.cmp(right)),
             (Self::Name(left), Self::Name(right)) => Some(left.cmp(right)),
             (Self::Size(left), Self::Size(right)) => Some(left.cmp(right)),
-            (Self::State(left), Self::State(right)) => Some(left.name().cmp(right.name())),
+            (Self::State(left), Self::State(right)) => Some(left.rank().cmp(&right.rank())),
+            (Self::Checksum(left), Self::Checksum(right)) => Some(left.cmp(right)),
             _ => None,
         }
     }
 }
 
 impl JobQuery {
-    /// Whether the cursor, if any, is of this query's order.
+    /// Whether the cursor, if any, is of this query's order: its sort and
+    /// its direction.
     pub fn has_cursor_of_order(&self) -> bool {
-        self.after
-            .as_ref()
-            .is_none_or(|cursor| cursor.key.by() == self.order.by)
+        self.after.as_ref().is_none_or(|cursor| cursor.order() == self.order)
     }
 
     /// Whether `job` comes after the cursor; every job does without one.
@@ -115,26 +125,58 @@ impl JobQuery {
         let Some(cursor) = &self.after else {
             return true;
         };
-        let key = SortKey::of(self.order.by, job);
-        self.order.place(&key, job.id, cursor) == Some(Ordering::Greater)
+        let at = JobCursor::after(job, self.order);
+        self.order.place(&at, cursor) == Some(Ordering::Greater)
     }
 }
 
 impl JobCursor {
-    /// The cursor of a page that ends with `job`.
-    pub fn after(job: &JobRecord, by: SortBy) -> Self {
+    /// The cursor of a page in `order` that ends with `job`.
+    pub fn after(job: &JobRecord, order: JobOrder) -> Self {
         Self {
             id: job.id,
-            key: SortKey::of(by, job),
+            key: SortKey::of(order.by, job),
+            direction: order.direction,
+        }
+    }
+
+    /// The order this cursor serves.
+    pub fn order(&self) -> JobOrder {
+        JobOrder {
+            by: self.key.by(),
+            direction: self.direction,
         }
     }
 }
 
+/// What a job's checksums found, as the job list sorts them: 0 when one
+/// differs from the file, 1 while one is not verified, 2 when all are, and
+/// 3 without one. A piece checksum of a job that stopped checking
+/// `Content-Digest` is left out, as the job list leaves it out. It cannot
+/// know which algorithms a verifier computes, so one no verifier computes
+/// counts as unverified.
+pub fn checksum_rank(job: &JobRecord) -> u8 {
+    let is_enforced = |checksum: &&Checksum| {
+        let is_piece = matches!(checksum.scope, ChecksumScope::Range(_));
+        !(is_piece && job.ignores_content_digest)
+    };
+    let enforced: Vec<&Checksum> = job.checksums.iter().filter(is_enforced).collect();
+    if enforced.is_empty() {
+        3
+    } else if enforced.iter().any(|checksum| checksum.is_mismatch()) {
+        0
+    } else if enforced.iter().all(|checksum| checksum.is_verified()) {
+        2
+    } else {
+        1
+    }
+}
+
 impl JobOrder {
-    /// Where the job at `key` and `id` goes against `cursor`, in this
-    /// order; `None` when the cursor's key is of another [`SortBy`].
-    pub fn place(self, key: &SortKey, id: JobId, cursor: &JobCursor) -> Option<Ordering> {
-        let ascending = key.compare(&cursor.key)?.then(id.cmp(&cursor.id));
+    /// Where the job at `at` goes against `cursor`, in this order; `None`
+    /// when the cursor's key is of another [`SortBy`].
+    pub fn place(self, at: &JobCursor, cursor: &JobCursor) -> Option<Ordering> {
+        let ascending = at.key.compare(&cursor.key)?.then(at.id.cmp(&cursor.id));
         Some(match self.direction {
             Direction::Ascending => ascending,
             Direction::Descending => ascending.reverse(),
@@ -143,8 +185,8 @@ impl JobOrder {
 
     /// The order of two jobs.
     pub fn compare(self, left: &JobRecord, right: &JobRecord) -> Ordering {
-        let cursor = JobCursor::after(right, self.by);
-        self.place(&SortKey::of(self.by, left), left.id, &cursor)
+        let cursor = JobCursor::after(right, self);
+        self.place(&JobCursor::after(left, self), &cursor)
             .expect("keys of one SortBy")
     }
 }

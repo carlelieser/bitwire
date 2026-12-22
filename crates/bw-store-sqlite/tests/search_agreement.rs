@@ -87,7 +87,11 @@ fn generated(n: u64, draw: &mut Draw) -> JobRecord {
     let parts = 1 + draw.below(4);
     let name = text(draw, parts);
     let input = input(draw);
-    support::job(JobId::from_parts(n + 1, u128::from(n)), QUEUE, name, input)
+    JobRecord {
+        name,
+        input,
+        ..support::job(JobId::from_parts(n + 1, u128::from(n)), QUEUE)
+    }
 }
 
 /// A fragment, or the start of one, as typed in another case or form.

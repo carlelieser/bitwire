@@ -7,14 +7,16 @@ use rusqlite::types::Value;
 
 use crate::codec::to_sql_int;
 
-/// The column jobs sort by; an unknown size is -1 in `size_key`.
+/// The column jobs sort by; an unknown size is -1 in `size_key`, and a
+/// state its rank in `state_rank`.
 pub fn column(by: SortBy) -> &'static str {
     match by {
         SortBy::Id => "id",
         SortBy::Added => "created_at",
         SortBy::Name => "name_key",
         SortBy::Size => "size_key",
-        SortBy::State => "state_name",
+        SortBy::State => "state_rank",
+        SortBy::Checksum => "checksum_key",
     }
 }
 
@@ -53,6 +55,7 @@ fn value(key: &SortKey) -> Option<Value> {
         SortKey::Added(at) => Some(Value::Integer(at.0)),
         SortKey::Name(name) => Some(Value::Text(name.clone())),
         SortKey::Size(size) => Some(Value::Integer(size.map_or(-1, to_sql_int))),
-        SortKey::State(state) => Some(Value::Text(state.name().to_owned())),
+        SortKey::State(state) => Some(Value::Integer(i64::from(state.rank()))),
+        SortKey::Checksum(rank) => Some(Value::Integer(i64::from(*rank))),
     }
 }

@@ -51,7 +51,7 @@ pub fn select(conditions: &Conditions, order: JobOrder) -> String {
 }
 
 /// The page's jobs, then each row of their checksums, in the page's order.
-fn sql(conditions: &Conditions, order: JobOrder) -> String {
+pub fn sql(conditions: &Conditions, order: JobOrder) -> String {
     let direction = keyword(order.direction);
     format!(
         "WITH page AS ({select})

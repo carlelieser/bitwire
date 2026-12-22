@@ -7,7 +7,7 @@ use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::QueueId;
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
 use bw_core::ports::{
-    JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, StatePort, StateWrite, TimeRange,
+    JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, StatePort, StateWrite, TimeRange,
 };
 use bw_core::search::SearchText;
 
@@ -113,7 +113,7 @@ async fn pages_by_id_with_checksums(state: &dyn StatePort, jobs: &[JobRecord]) {
         limit: 2,
     };
     let first = state.find_jobs(&query).await.expect("first page");
-    query.after = Some(JobCursor::after(&jobs[1], SortBy::Id));
+    query.after = Some(JobCursor::after(&jobs[1], JobOrder::default()));
     let second = state.find_jobs(&query).await.expect("second page");
 
     assert_eq!(first, picked(jobs, &[0, 1]), "by id, whatever the position");

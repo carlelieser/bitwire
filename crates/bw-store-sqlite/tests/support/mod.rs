@@ -24,13 +24,14 @@ impl Draw {
     }
 }
 
-/// A queued job of unknown size in `queue`, added at 1.
-pub fn job(id: JobId, queue: QueueId, name: String, input: Locator) -> JobRecord {
+/// A queued job of unknown size in `queue`, added at 1, named `a.iso`;
+/// callers set its name and input.
+pub fn job(id: JobId, queue: QueueId) -> JobRecord {
     JobRecord {
         id,
         queue,
-        name,
-        input,
+        name: "a.iso".to_owned(),
+        input: Locator::parse("https://example.com/a.iso").expect("URL"),
         state: State::Queued,
         directory: None,
         total_bytes: None,

@@ -9,17 +9,18 @@ mod page;
 #[cfg(test)]
 mod plan_tests;
 
-use bw_core::ports::{JobMatch, JobQuery, JobRecord};
+use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, SortBy};
 use bw_core::search::SearchText;
 use rusqlite::types::Value;
 use rusqlite::{Connection, params, params_from_iter};
 
+use self::order::column;
 use crate::codec::{from_sql_int, to_sql_int};
 
-/// A text search with more matches than this reads the page from the
-/// order's index, testing each job against the set of matches; one with
-/// fewer reads its matches and sorts them, which is cheaper than walking
-/// the index past jobs that do not match.
+/// A text search, or filters, keeping more jobs than this read the page
+/// from the order's index, testing each job; ones keeping fewer read their
+/// jobs and sort them, which is cheaper than walking the index past jobs
+/// that do not match.
 const FEW_MATCHES: i64 = 2_000;
 
 #[derive(Default)]
@@ -78,7 +79,7 @@ pub fn count(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64
 
 /// What a page of `query` keeps; `None` when no job can match.
 fn page_conditions(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Option<Conditions>> {
-    let Some(mut conditions) = filtered(connection, &query.filter, Plan::ByMatches)? else {
+    let Some(mut conditions) = filtered(connection, &query.filter, Plan::Page(query.order))? else {
         return Ok(None);
     };
     if let Some(cursor) = &query.after {
@@ -89,55 +90,100 @@ fn page_conditions(connection: &Connection, query: &JobQuery) -> rusqlite::Resul
     Ok(Some(conditions))
 }
 
-/// How a text search finds its jobs.
+/// What a read of matches is for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Plan {
-    /// Each match looked up by rowid.
+    /// A count: each filter reads its index, and a search looks up its
+    /// matches by rowid.
     Lookup,
-    /// Looked up when there are few matches, else tested on each job the
-    /// order's index reads.
-    ByMatches,
+    /// A page in this order. Filters or a search that keep few jobs read
+    /// them and sort them; ones that keep many are tested on each job the
+    /// order's index reads, so the page stops after a page of them.
+    Page(JobOrder),
 }
 
 /// Every condition of `filter`; `None` when its text has no words.
 fn filtered(connection: &Connection, filter: &JobMatch, plan: Plan) -> rusqlite::Result<Option<Conditions>> {
-    let mut conditions = conditions(filter);
-    let Some(text) = &filter.text else {
+    let terms = match &filter.text {
+        Some(text) => match fts_terms(text) {
+            Some(terms) => Some(terms),
+            None => return Ok(None),
+        },
+        None => None,
+    };
+    let Plan::Page(order) = plan else {
+        let mut conditions = conditions(filter, None);
+        conditions.add_optional("rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)", terms);
         return Ok(Some(conditions));
     };
-    let Some(terms) = fts_terms(text) else {
-        return Ok(None);
+    let is_index_read = match &terms {
+        Some(terms) => has_many_matches(connection, terms)?,
+        None => true,
     };
-    let is_index_read = plan == Plan::ByMatches && has_many_matches(connection, &terms)?;
+    let walked = is_index_read && is_order_walked(connection, filter, order)?;
+    let mut conditions = conditions(filter, walked.then_some(column(order.by)));
     let clause = if is_index_read {
         "+rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)"
     } else {
         "rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)"
     };
-    conditions.add(clause, terms);
+    conditions.add_optional(clause, terms);
     Ok(Some(conditions))
 }
 
-/// The filters other than the text.
-fn conditions(filter: &JobMatch) -> Conditions {
+/// Whether a page in `order` should walk the order's index, testing the
+/// filters on each job, rather than read the filters' index and sort what
+/// they keep: when they keep many jobs and no index of theirs holds them
+/// in the order.
+fn is_order_walked(connection: &Connection, filter: &JobMatch, order: JobOrder) -> rusqlite::Result<bool> {
+    let plain = conditions(filter, None);
+    if plain.clauses.is_empty() || is_held_in_order(filter, order) {
+        return Ok(false);
+    }
+    let probe = format!("SELECT count(*) FROM (SELECT 1 FROM jobs{} LIMIT ?)", plain.sql());
+    let mut statement = connection.prepare_cached(&probe)?;
+    let values = plain.values.iter().cloned().chain([Value::Integer(FEW_MATCHES + 1)]);
+    let count: i64 = statement.query_row(params_from_iter(values), |row| row.get(0))?;
+    Ok(count > FEW_MATCHES)
+}
+
+/// Whether an index of the filters reads their jobs in `order`: one state
+/// by id or time added, or a queue by id.
+fn is_held_in_order(filter: &JobMatch, order: JobOrder) -> bool {
+    let is_one_state = filter.states.len() == 1 && matches!(order.by, SortBy::Id | SortBy::Added);
+    let is_one_queue = filter.queue.is_some() && order.by == SortBy::Id;
+    is_one_state || is_one_queue
+}
+
+/// The filters other than the text. With `walked`, the column a walked
+/// page reads in order, every other filter column is written `+column`,
+/// so SQLite reads none of their indexes.
+fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
+    let column = |name: &str| match walked {
+        Some(order) if order != name => format!("+{name}"),
+        _ => name.to_owned(),
+    };
     let mut conditions = Conditions::default();
     if !filter.states.is_empty() {
-        add_states(&mut conditions, filter);
+        add_states(&mut conditions, filter, &column("state_name"));
     }
-    conditions.add_optional("queue_id = ?", filter.queue.map(|queue| queue.to_string()));
-    conditions.add_optional("created_at >= ?", filter.added.since.map(|at| at.0));
-    conditions.add_optional("created_at < ?", filter.added.before.map(|at| at.0));
-    conditions.add_optional("size_key >= ?", filter.size.min.map(to_sql_int));
+    let queue = filter.queue.map(|queue| queue.to_string());
+    conditions.add_optional(&format!("{} = ?", column("queue_id")), queue);
+    let added = column("created_at");
+    conditions.add_optional(&format!("{added} >= ?"), filter.added.since.map(|at| at.0));
+    conditions.add_optional(&format!("{added} < ?"), filter.added.before.map(|at| at.0));
+    let size = column("size_key");
+    conditions.add_optional(&format!("{size} >= ?"), filter.size.min.map(to_sql_int));
     let max = filter.size.max.map(to_sql_int);
-    conditions.add_optional("size_key BETWEEN 0 AND ?", max);
+    conditions.add_optional(&format!("{size} BETWEEN 0 AND ?"), max);
     conditions
 }
 
 /// One parameter a state, so a single state is an equality the state
 /// index reads in id order.
-fn add_states(conditions: &mut Conditions, filter: &JobMatch) {
+fn add_states(conditions: &mut Conditions, filter: &JobMatch, column: &str) {
     let marks = vec!["?"; filter.states.len()].join(", ");
-    conditions.clauses.push(format!("state_name IN ({marks})"));
+    conditions.clauses.push(format!("{column} IN ({marks})"));
     let names = filter
         .states
         .iter()

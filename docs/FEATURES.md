@@ -1182,13 +1182,26 @@ the code and data.
   {the download | n downloads}: {reason}".
 - Sorting by Speed, ETA, or Progress orders rows once, when the header is
   clicked; live values do not move rows. Clicking the header again re-sorts.
-- The engine sorts by Added, Name, Size, and State; the window orders
-  Progress, Speed, ETA, Connections, and Checksum itself, as only it holds
-  their live values. Name ignores case and accents, folded as search words
-  are (F-3.4), then compares by code point; State compares the state's name
-  (`active` first). An unknown size comes before every known one. Rows that
-  tie go by id, and descending is the exact reverse of ascending, ties
-  included.
+- The engine sorts by Added, Name, Size, State, and Checksum, the values
+  it stores. Progress, Speed, ETA, and Connections change live and only the
+  window holds them, so it orders those itself, and that order covers only
+  the rows it has loaded. Name ignores case and accents, folded as search
+  words are (F-3.4), then compares by code point. State goes by where the
+  state comes in a job's life: Queued, Starting, Resolving, Active,
+  Waiting, Paused, Verifying, Post-processing, Failed, Complete. Checksum
+  puts a mismatch first, then unverified, then verified, then jobs without
+  a checksum; a piece checksum of a job that stopped checking
+  `Content-Digest` is left out, as the column leaves it out, and a checksum
+  in an algorithm no verifier computes counts as unverified, as the store
+  cannot know the verifiers. An unknown size comes before every known one.
+  Rows that tie go by id, and descending is the exact reverse of
+  ascending, ties included.
+- A list read a page at a time goes on from the last row's sort key, not
+  its position: a job whose key changes between two pages (renamed, or a
+  new state or size) shows where its new key falls on a later page, or not
+  at all if that place was already read, and can show twice when its key
+  moves past the cursor; the window keys rows by id, so it shows a job
+  once.
 - A row whose job leaves the current view (finishes while viewing
   Downloading) is removed, unless selected; a selected row stays, dimmed,
   until deselected.

@@ -72,7 +72,7 @@ fn sorted(filter: JobMatch, by: SortBy, direction: Direction) -> JobQuery {
 fn deep(query: JobQuery, jobs: u64) -> JobQuery {
     let n = jobs - jobs / 10;
     JobQuery {
-        after: Some(JobCursor::after(&job(n, jobs), query.order.by)),
+        after: Some(JobCursor::after(&job(n, jobs), query.order)),
         ..query
     }
 }
@@ -83,6 +83,7 @@ fn sorts() -> Vec<(&'static str, SortBy, Direction)> {
         ("name", SortBy::Name, Direction::Ascending),
         ("size_largest", SortBy::Size, Direction::Descending),
         ("state", SortBy::State, Direction::Ascending),
+        ("checksum", SortBy::Checksum, Direction::Ascending),
     ]
 }
 
@@ -137,6 +138,33 @@ fn sorted_lookups(jobs: u64) -> Vec<(String, JobQuery)> {
             sorted(paused.clone(), by, direction),
         ));
     }
+    lookups.extend(common_filter_lookups());
+    lookups
+}
+
+/// Filters that keep most jobs, in each sort: complete (three in four),
+/// the main queue (all but one in a thousand), and two states.
+fn common_filter_lookups() -> Vec<(String, JobQuery)> {
+    let complete = JobMatch {
+        states: vec![JobState::Complete],
+        ..JobMatch::default()
+    };
+    let main = JobMatch {
+        queue: Some(MAIN),
+        ..JobMatch::default()
+    };
+    let two_states = JobMatch {
+        states: vec![JobState::Complete, JobState::Queued],
+        ..JobMatch::default()
+    };
+    let mut lookups = vec![(
+        "two_states_sort_added_newest".to_owned(),
+        sorted(two_states, SortBy::Added, Direction::Descending),
+    )];
+    for (name, by, direction) in sorts() {
+        lookups.push((format!("complete_sort_{name}"), sorted(complete.clone(), by, direction)));
+        lookups.push((format!("main_queue_sort_{name}"), sorted(main.clone(), by, direction)));
+    }
     lookups
 }
 
@@ -180,5 +208,5 @@ fn main() {
         .build()
         .expect("runtime");
     measure(&runtime, 100_000, 10);
-    measure(&runtime, 1_000_000, 2);
+    measure(&runtime, 1_000_000, 5);
 }

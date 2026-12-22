@@ -37,6 +37,25 @@ impl JobState {
             Self::Paused => "paused",
         }
     }
+
+    /// Where the state comes in a job's life, as the job list sorts states
+    /// (FEATURES §5 "Sorting and order"): waiting to start, starting,
+    /// downloading, held, finishing, then ended. The store keeps the same
+    /// ranks in `state_rank` (schema v15).
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::Queued => 0,
+            Self::Starting => 1,
+            Self::Resolving => 2,
+            Self::Active => 3,
+            Self::Waiting => 4,
+            Self::Paused => 5,
+            Self::Verifying => 6,
+            Self::PostProcessing => 7,
+            Self::Failed => 8,
+            Self::Complete => 9,
+        }
+    }
 }
 
 impl From<State> for JobState {
