@@ -1018,7 +1018,7 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, time added, size, name, checksum), so a page is read from its cursor on; filters that keep more than 2,000 jobs are tested on each job the order's index reads, and ones that keep fewer read their own index and sort what they keep |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of `job.list` has an index ending in `id` (state, state then time added, state rank, queue, time added, size, name, checksum), so a page is read from its cursor on; filters that keep more than 2,000 jobs are tested on each job the order's index reads, and ones that keep fewer read their own index and sort what they keep |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
@@ -1321,9 +1321,19 @@ Conventions:
   `invalid_params` with `data.field` `query` and `data.queryLimit`
   `{ name: "tooLong", maxBytes }` or `{ name: "tooManyWords", max }`. The
   store answers the page itself, from `jobs_fts` and the job
-  rows, so a search reads one page however long the history is. The cursor
-  stays the last job's id: a job whose state changes between pages may move
-  into or out of a filtered view. A client cannot apply a `query` itself,
+  rows: a page reads about a page of jobs, and a search also reads its
+  matches from the index (the cost and the supported size are in F-3.4). `sort` is
+  `{ by, direction }`, `by` one of `added`, `name`, `size`, `state` and
+  `direction` `ascending` or `descending` (FEATURES §5 "Sorting and
+  order"); without it jobs go by id, oldest first. The cursor is opaque: in
+  the default order it stays the last job's id; sorted, it holds the sort,
+  the last job's id, and the key it sorted at, so a page starts after that
+  key even when the job changed or went. A cursor from a list in another
+  order, or none `job.list` sent, is `invalid_params` with `data.field`
+  `cursor`. A job whose state or sort key changes between pages may move
+  into or out of a view. The page asked for without a cursor carries
+  `total`, how many jobs the query and filters match in all; later pages
+  leave it out, so each costs a page. A client cannot apply a `query` itself,
   as only the engine's search words decide what it matches, so a client
   that shows a list with a query reads `job.list` again, debounced, when
   `job.*` events arrive. Filters it may apply itself, to the jobs it holds
