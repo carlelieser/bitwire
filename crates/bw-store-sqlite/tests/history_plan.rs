@@ -18,6 +18,11 @@ fn long_history(path: &std::path::Path) -> Connection {
             Ok(String::new())
         })
         .expect("search words");
+    connection
+        .create_scalar_function("bw_sort_name", 1, FunctionFlags::SQLITE_DETERMINISTIC, |_| {
+            Ok(String::new())
+        })
+        .expect("sort name");
     let transaction = connection.transaction().expect("transaction");
     transaction
         .execute(

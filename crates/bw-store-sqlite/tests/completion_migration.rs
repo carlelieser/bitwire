@@ -32,13 +32,18 @@ fn id(n: u64) -> JobId {
 
 fn before_completion_order(path: &std::path::Path) {
     let mut connection = Connection::open(path).expect("raw open");
-    // The search triggers call the store's function; the words do not
-    // matter here.
+    // The search and sort triggers call the store's functions; the words
+    // and sort names do not matter here.
     connection
         .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
             Ok(String::new())
         })
         .expect("search words");
+    connection
+        .create_scalar_function("bw_sort_name", 1, FunctionFlags::SQLITE_UTF8, |_| {
+            Ok(String::new())
+        })
+        .expect("sort name");
     embedded::migrations::runner()
         .set_target(Target::Version(BEFORE_ORDER))
         .run(&mut connection)
