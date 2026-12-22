@@ -1,11 +1,11 @@
 //! A page that walks an index in its order, testing on each job conditions
 //! that index does not hold, walks it in rounds: the first reads at most
 //! `WALK_BUDGET` jobs of it, and each next one four times as many as the
-//! last. Between rounds the page counts its matches, up to the budget of
-//! the round it ended; once they are no more than that, it reads them
-//! through the filters' own index and sorts them instead. So a page costs
-//! a few times the cheaper of walking to its last job and reading its
-//! matches, and at least `WALK_BUDGET` jobs only when it reads them all.
+//! last. Before each next round the page counts its matches past its
+//! cursor, up to that round's length; when they are no more, it reads them
+//! through the filters' own index and sorts them instead of walking it.
+//! So a page costs a few times the cheaper of walking to its last job and
+//! reading its matches, and `WALK_BUDGET` jobs more at most.
 
 use bw_core::ports::JobQuery;
 use rusqlite::types::Value;
@@ -63,12 +63,12 @@ where
             if found.len() >= self.query.limit {
                 return Ok(found);
             }
+            budget = budget.saturating_mul(GROWTH);
             if self.has_at_most(budget)? {
                 return self.sorted();
             }
             round = conditions.clone();
             round.push(beyond(self.query.order, edge));
-            budget = budget.saturating_mul(GROWTH);
         }
     }
 

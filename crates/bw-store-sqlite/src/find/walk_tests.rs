@@ -137,27 +137,55 @@ fn two_common_filters_that_meet_late_cost_the_budget_and_one_index() {
     assert!(visits <= budget() + complete, "{visits} visits");
 }
 
-/// The common queue by size, largest first: its 15,010 jobs start past
-/// the first round's budget, so the page counts more matches than that,
-/// walks a second, longer round, and fills in it rather than sort them all.
-/// The second round's range starts at the first one's last job, which
-/// SQLite reads again and drops.
+/// The jobs added before the 16,010th, by size, largest first: they start
+/// just past the first round's budget and are more than the next round
+/// could read, so the page walks that round and fills in it rather than
+/// sort them all. The round's range starts at the first one's last job,
+/// which SQLite reads again and drops.
 #[test]
-fn many_matches_past_the_budget_are_walked_to_in_a_longer_round() {
+fn more_matches_than_the_next_round_are_walked_to_in_it() {
     let store = SqliteStore::in_memory().expect("open");
     let connection = store.connection.lock().expect("connection");
     spread(&connection);
-    let common = JobMatch {
-        queue: Some(COMMON_QUEUE),
+    let older = JOBS - budget();
+    let before = JobMatch {
+        added: TimeRange {
+            since: None,
+            before: Some(Timestamp(i64::try_from(older).expect("small"))),
+        },
         ..JobMatch::default()
     };
 
     let (page, visits) = visited(
         &connection,
-        &first_page(common, by(SortBy::Size, Direction::Descending)),
+        &first_page(before, by(SortBy::Size, Direction::Descending)),
     );
 
-    let past_rare = JOBS - RARE_FROM;
-    assert_eq!(page, (RARE_FROM - 101..RARE_FROM).rev().collect::<Vec<_>>());
-    assert_eq!(visits, past_rare + 101 + 1);
+    assert_eq!(page, (older - 101..older).rev().collect::<Vec<_>>());
+    assert_eq!(visits, budget() + 1 + 101);
+}
+
+/// The 5,000 jobs added last, by id: more than the first round's budget,
+/// but no more than the next round would walk, so the page reads them
+/// through the time-added index rather than walk on.
+#[test]
+fn matches_the_next_round_could_hold_are_sorted_rather_than_walked() {
+    let store = SqliteStore::in_memory().expect("open");
+    let connection = store.connection.lock().expect("connection");
+    spread(&connection);
+    let newest = JobMatch {
+        added: TimeRange {
+            since: Some(Timestamp(i64::try_from(RARE_FROM).expect("small"))),
+            before: None,
+        },
+        ..JobMatch::default()
+    };
+
+    let (page, visits) = visited(
+        &connection,
+        &first_page(newest, by(SortBy::Id, Direction::Ascending)),
+    );
+
+    assert_eq!(page, (RARE_FROM..RARE_FROM + 101).collect::<Vec<_>>());
+    assert_eq!(visits, budget() + JOBS - RARE_FROM);
 }
