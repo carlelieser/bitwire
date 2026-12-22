@@ -16,7 +16,6 @@ use crate::engine::Core;
 use crate::{AppError, Engine};
 
 mod pass;
-mod trust;
 
 /// How the pass paces itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,7 +60,7 @@ impl Engine {
     pub async fn count_expired(&self, retention: &str) -> Result<CountExpiredResult, AppError> {
         let policy: Retention = retention.parse().map_err(AppError::Retention)?;
         let jobs = &self.core.shared.jobs;
-        let mut trust = trust::current(self).await?;
+        let mut trust = jobs.belief().await?;
         let selection = policy.select(trust.observe(jobs.reading()));
         let count = match selection.now {
             Some(cut) => jobs.state.count_history(cut).await?,

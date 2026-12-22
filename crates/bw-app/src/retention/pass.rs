@@ -11,7 +11,7 @@ use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::Verdict;
 
-use super::{policy_in_effect, trust};
+use super::policy_in_effect;
 use crate::{AppError, Engine};
 
 /// The jobs the pass could not remove at their last try, so a job that
@@ -46,7 +46,7 @@ pub(super) async fn sweep(engine: &Engine, failing: &mut Failing) -> Next {
 /// leaves, which is not a pass: says whether a reading is still watched.
 pub(super) async fn mark(engine: &Engine) -> Result<bool, AppError> {
     let now = engine.core.shared.jobs.reading();
-    let (verdict, _) = trust::observe(engine, now).await?;
+    let (verdict, _) = engine.core.shared.jobs.observe_time(now).await?;
     Ok(matches!(verdict, Verdict::Pending(_)))
 }
 
@@ -57,7 +57,7 @@ pub(super) async fn mark(engine: &Engine) -> Result<bool, AppError> {
 async fn pass(engine: &Engine, failing: &mut Failing) -> Result<Option<Duration>, AppError> {
     let jobs = &engine.core.shared.jobs;
     let now = jobs.reading();
-    let (verdict, trust) = trust::observe(engine, now).await?;
+    let (verdict, trust) = jobs.observe_time(now).await?;
     if let Some(ageing) = trust.ageing_start(now) {
         start_ageing(engine, ageing).await?;
     }

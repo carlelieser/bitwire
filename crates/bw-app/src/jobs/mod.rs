@@ -22,6 +22,7 @@ mod arrange;
 mod completion;
 mod held;
 mod running;
+mod trust;
 
 pub(crate) use arrange::Edit;
 pub use arrange::Placement;
@@ -46,9 +47,9 @@ pub(crate) struct Jobs {
     pub clock: Arc<dyn ClockPort>,
     /// The download limiter, which paces the jobs' transfers.
     pub bandwidth: Arc<Bandwidth>,
-    /// What the wall clock is believed to read; the retention pass loads
-    /// it from the store and keeps it. `None` until loaded.
-    pub trust: std::sync::Mutex<Option<TrustedTime>>,
+    /// What the wall clock is believed to read, loaded from the store at
+    /// its first use and kept. `None` until loaded.
+    belief: std::sync::Mutex<Option<TrustedTime>>,
     /// Lines for the engine's log, sent as they happen.
     pub warnings: broadcast::Sender<String>,
     lock: Mutex<()>,
@@ -62,7 +63,7 @@ impl Jobs {
             state,
             events,
             clock,
-            trust: std::sync::Mutex::default(),
+            belief: std::sync::Mutex::default(),
             warnings: broadcast::Sender::new(WARNINGS_KEPT),
             lock: Mutex::new(()),
             running: Running::default(),
