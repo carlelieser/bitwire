@@ -5,10 +5,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    FoundJobs, HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
-    SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    FoundJobs, HostProfile, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
+    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use tokio::sync::watch;
@@ -279,6 +280,23 @@ impl StatePort for MemoryState {
 
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
         self.read(|data| job_match::count(&data.jobs, filter))
+    }
+
+    async fn job_counts(&self) -> Result<JobCounts, StateError> {
+        self.read(|data| JobCounts::of(&data.jobs))
+    }
+
+    async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {
+        self.read(|data| {
+            let mut jobs: Vec<JobRecord> = data
+                .jobs
+                .iter()
+                .filter(|job| inputs.contains(&job.input))
+                .cloned()
+                .collect();
+            jobs.sort_by_key(|job| (job.position, job.id));
+            jobs
+        })
     }
 }
 
