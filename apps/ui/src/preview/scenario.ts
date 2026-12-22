@@ -10,7 +10,14 @@ import { requestJobs } from "./requestJobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import type { UndoPlan } from "./fakeUndo";
-import { sampleSettings, withDownloadLimit, withInsecureHosts, withLimits, withSidecarDiscovery } from "./settings";
+import {
+  sampleSettings,
+  withDownloadLimit,
+  withInsecureHosts,
+  withLimits,
+  withPolicy,
+  withSidecarDiscovery,
+} from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
@@ -110,6 +117,11 @@ export const SCENARIOS = {
     description: "A variable lists the hosts that skip certificate checks, so the window cannot change them.",
     settings: withInsecureHosts(["10.0.0.2", "nas.local"], { layer: "environment", origin: "BITWIRE_TLS_INSECURE_HOSTS" }),
   },
+  "policy-locked": {
+    ...EVERYTHING,
+    description: "The managed policy locks the connections per download, update checks, the update channel, the download folder, the insecure hosts, and the speed limits; the window cannot change them.",
+    settings: withPolicy,
+  },
   "limits-stored": {
     ...EVERYTHING,
     description: "A download limit of 2.5 MB/s and the most presets the engine keeps, 8, so adding one is refused.",
@@ -136,11 +148,25 @@ export const SCENARIOS = {
     description: "The engine refuses an invalid config.toml.",
     connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
   },
+  "start-failed-policy": {
+    ...EVERYTHING,
+    description: "The organization's managed policy cannot be applied, so the engine does not start: the cause points to an administrator and only Restart engine is offered.",
+    connection: {
+      kind: "refused",
+      cause: "Your organization's policy for Bitwire can't be applied: /etc/bitwire/policy.toml: connections.per_job must be 1 to 32. Contact your administrator.",
+      reason: "invalidPolicy",
+    },
+  },
   "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },
   "limit-fixed": {
     ...EVERYTHING,
     description: "A variable fixes the download limit at 2 MB/s, so the engine refuses every change.",
     settings: withDownloadLimit("2MB", { layer: "environment", origin: "BITWIRE_LIMITS_DOWNLOAD" }),
+  },
+  "limit-policy": {
+    ...EVERYTHING,
+    description: "The managed policy fixes the download limit at 2 MB/s, so the engine refuses every change from the status bar, the tray's Custom… window, the palette, and Settings, and each says the organization's policy sets it.",
+    settings: withDownloadLimit("2MB", { layer: "policy", origin: "/etc/bitwire/policy.toml" }),
   },
   "clipboard-on": { ...EVERYTHING, description: "The clipboard monitor is on; copy with bitwirePreview.desktop.copy(text), leave the window with setAttended(false), see bitwirePreview.desktop.shown.", settings: watching },
   "clipboard-unreadable": { ...EVERYTHING, description: "The monitor is on and the shell can't ask the system about the clipboard.", settings: watching, desktop: { clipboardAccess: "unreadable", permission: "granted" } },

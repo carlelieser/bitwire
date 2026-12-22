@@ -13,6 +13,7 @@ use super::Folders;
 /// What the engine says before it ends; more is not kept.
 const KEPT: u64 = 8 * 1024;
 const REFUSAL: &str = "invalid settings: ";
+const POLICY_REFUSAL: &str = "managed policy: ";
 /// What the window says when the engine is older than the data (FEATURES §5 "Engine connection").
 pub const NEWER_DATA: &str = "This version is older than your data. Update Bitwire.";
 
@@ -26,6 +27,9 @@ pub enum Reason {
     InvalidSettings,
     /// The database was written by a newer Bitwire; only an update helps.
     NewerData,
+    /// The organization's managed policy cannot be applied; an administrator
+    /// fixes it.
+    InvalidPolicy,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -78,6 +82,10 @@ impl Spawned {
                 reason: Reason::NewerData,
             };
         }
+        if status.code() == Some(i32::from(exit::INVALID_POLICY)) {
+            let said = self.said.and_then(|said| said.join().ok()?.ok());
+            return policy_failure(said.as_deref(), status);
+        }
         let refused = status.code() == Some(i32::from(exit::INVALID_SETTINGS));
         if !refused {
             return format!("The engine stopped while starting ({status}).").into();
@@ -87,6 +95,27 @@ impl Spawned {
             _ => format!("The engine refused your settings and ended ({status}).").into(),
         }
     }
+}
+
+/// What the window says when the managed policy cannot be applied; the
+/// engine's reason follows when it said one.
+fn policy_failure(said: Option<&str>, status: ExitStatus) -> Failure {
+    let reason = said.and_then(|text| text.lines().find_map(policy_reason));
+    let applied = match reason {
+        Some(reason) => format!("can't be applied: {}", reason.trim_end_matches('.')),
+        None => format!("can't be applied (the engine ended with {status})"),
+    };
+    Failure {
+        cause: format!("Your organization's policy for Bitwire {applied}. Contact your administrator."),
+        reason: Reason::InvalidPolicy,
+    }
+}
+
+/// `bitwired: managed policy: <reason>`, as the engine put it.
+fn policy_reason(line: &str) -> Option<&str> {
+    line.trim()
+        .strip_prefix("bitwired: ")?
+        .strip_prefix(POLICY_REFUSAL)
 }
 
 /// Keeps reading after `KEPT`, so a chatty engine never blocks on a full pipe.
@@ -99,12 +128,7 @@ fn keep(mut stderr: ChildStderr) -> io::Result<String> {
 
 /// `bitwired: invalid settings: <source>: <key> <reason>`, as the engine put it.
 fn refusal(said: &str, folders: &Folders) -> Failure {
-    let line = said
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or_default();
-    let message = line.strip_prefix("bitwired: ").unwrap_or(line);
+    let message = first_line(said);
     let detail = message.strip_prefix(REFUSAL).unwrap_or(message);
     let file = folders.config_file().display().to_string();
     let reason = if message.contains(&file) {
@@ -116,4 +140,14 @@ fn refusal(said: &str, folders: &Folders) -> Failure {
         cause: format!("Your settings are invalid: {detail}"),
         reason,
     }
+}
+
+/// The first line the engine said, without its `bitwired: ` prefix.
+fn first_line(said: &str) -> &str {
+    let line = said
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+    line.strip_prefix("bitwired: ").unwrap_or(line)
 }

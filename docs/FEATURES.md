@@ -863,6 +863,7 @@ The Start failed screen adds one action for the cause the engine reports:
 | Invalid configuration | **Start with default settings**: renames `config.toml` to `config.toml.broken-{date}` and starts; then a toast "Started with default settings. Your previous settings were saved as {file}." with **Reveal** |
 | Migration failed or database corrupt | **Restore backup** (`bitwired --restore-backup`); shown only when a `bitwire.db.pre-<schema>` backup exists |
 | Database newer than this engine | Message "This version is older than your data. Update Bitwire." with **Check for updates**; no restart offered |
+| Managed policy cannot be applied (exit status 79) | Message "Your organization's policy for Bitwire can't be applied: {reason}. Contact your administrator.", the reason naming the policy file or registry key and the value; **Restart engine** reads the policy again once an administrator has fixed it |
 | Data folder not writable | **Reveal data folder** |
 | Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
 
@@ -1334,8 +1335,8 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    and closes the window, **Cancel** or Esc closes it. What is not a number is
    refused under the field before anything is sent, and a value the engine
    refuses is worded as under "Refused speed limits" below, from the
-   refusal's field and rule; a refusal that names no rule, such as a limit a
-   variable fixes, shows the engine's message there, as sent.
+   refusal's field and rule, or from the layer that fixes the limit; a
+   refusal that names neither shows the engine's message there, as sent.
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
    ago", each with a submenu **Open**, **Reveal**; then **Show all**
    (Completed view).
@@ -1514,6 +1515,13 @@ them), and **Restore defaults** resets both.
 bounds written as a rate, and shows each under the control that holds the
 value, whichever control changed. A refusal whose rule the window does not know
 shows the engine's message.
+
+A refusal that carries `data.locked` (`{key, layer}`) is worded from the layer
+alone, never from the engine's message, by the Settings window, the status bar
+popover, the Custom… window, the palette, the queue sheet, and the tray: layer
+`environment` is "Set by the {variable} variable.", `flag` is "Set by the --set
+flag the engine started with.", and `policy` is "Set by your organization's
+policy." The same sentences stand under a locked row in Settings.
 
 | Rule | `field` `download`, `downloadLimit`, `limits.download` | `field` `limits.presets` |
 | --- | --- | --- |
@@ -1702,10 +1710,13 @@ checks off is always named. Matching rules are in
 the OS keychain; the file vault is for headless installs.
 
 `settings.get` says which layer each value comes from: default, `config.toml`
-(with its path), stored, a `BITWIRE_*` variable (with its name), or `--set`.
-A value that a variable or `--set` sets cannot be changed in the window: its
-control is disabled, and under it an info line reads "Set by the {name}
-variable." or "Set by the --set flag the engine started with." Values from
+(with its path), stored, a `BITWIRE_*` variable (with its name), `--set`, or
+the managed policy ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)).
+A value that a variable, `--set`, or the policy sets cannot be changed in the
+window: its control is disabled, and under it an info line reads "Set by the
+{name} variable.", "Set by the --set flag the engine started with.", or "Set
+by your organization's policy." A locked setting has no other badge, and
+**Restore defaults** and **Reset all settings** leave it as it is. Values from
 `config.toml` or the defaults can be changed, which stores the change over
 them.
 

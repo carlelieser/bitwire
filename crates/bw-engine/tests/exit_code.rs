@@ -33,3 +33,11 @@ fn other_refusals_keep_their_codes() {
         exit::INVALID_SETTINGS
     );
 }
+
+#[test]
+fn a_policy_that_cannot_be_applied_ends_with_its_own_code() {
+    let error = StartError::Policy("/etc/bitwire/policy.toml: not TOML".to_owned());
+
+    assert_eq!(error.exit_code(), exit::INVALID_POLICY);
+    assert_ne!(exit::INVALID_POLICY, exit::INVALID_SETTINGS);
+}

@@ -2,7 +2,7 @@
 // engine sends (ARCHITECTURE §9.3).
 
 import { EngineError } from "../engine/errors";
-import type { ErrorData, ErrorKind } from "../engine/rpc.gen";
+import type { ErrorData, ErrorKind, SettingLayer } from "../engine/rpc.gen";
 
 const CODES: Record<ErrorKind, number> = {
   parse_error: -32700,
@@ -31,4 +31,9 @@ export function refused(data: ErrorData, message: string): EngineError {
 /** A setting the engine will not take, as `invalid(key, reason)` words it: the key, then why. */
 export function settingRefused(key: string, reason: string): EngineError {
   return refused({ kind: "invalid_input" }, `${key} ${reason}`);
+}
+
+/** A key a variable, a flag, or the policy fixes, so a change is refused. */
+export function settingLocked(key: string, layer: SettingLayer, origin: string): EngineError {
+  return refused({ kind: "invalid_input", locked: { key, layer } }, `${key} is set by ${origin}, which takes precedence`);
 }

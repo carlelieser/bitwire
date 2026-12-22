@@ -1,6 +1,7 @@
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
+import { toasts } from "../components";
 import { EngineError } from "../engine/errors";
 import { person, settle } from "../testing/user";
 import type { SpeedLimit } from "./speedLimit";
@@ -81,6 +82,18 @@ describe("status bar speed limit popover", () => {
 
     expect(asked).toEqual([7_500_000]);
     expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("words a popover choice the policy refuses from its layer, in a toast, and stays open", async () => {
+    const locked = new EngineError({ code: 1104, message: "engine text", data: { kind: "invalid_input", locked: { key: "limits.download", layer: "policy" } } });
+    const { user, trigger } = setup(() => Promise.reject(locked));
+    await open(user, trigger);
+
+    await user.click(screen.getByRole("radio", { name: "10 MB/s" }));
+    settle();
+
+    expect(toasts.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: Set by your organization's policy."]);
+    expect(screen.getAllByRole("radio")).toHaveLength(4);
   });
 
   it("shows a refusal of the custom value under its field, worded from the rule, and stays open", async () => {

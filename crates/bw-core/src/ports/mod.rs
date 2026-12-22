@@ -10,6 +10,7 @@ mod credentials;
 mod events;
 mod failure;
 mod net_env;
+mod policy;
 mod protocol;
 mod resolver;
 mod state;
@@ -21,6 +22,7 @@ pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, FailureDetail, InputForm, Retry};
 pub use net_env::NetEnvPort;
+pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{
