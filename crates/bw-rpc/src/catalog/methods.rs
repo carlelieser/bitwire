@@ -66,7 +66,11 @@ pub const METHODS: [Method; 32] = [
     Method {
         params: Some(inline::<ListParams>),
         result: reference::<ListResult>,
-        ..method("job.list", "Jobs oldest first, a page at a time.", Scope::Read)
+        ..method(
+            "job.list",
+            "Jobs oldest first or in a sort, a page at a time.",
+            Scope::Read,
+        )
     },
     Method {
         is_capture: true,

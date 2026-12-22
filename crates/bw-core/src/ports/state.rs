@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 
-use super::{FoundJobs, JobConflict, JobMatch, JobQuery};
+use super::{FoundJobs, JobConflict, JobCursor, JobMatch, JobPage, JobQuery, StateError};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
@@ -51,6 +51,15 @@ pub trait StatePort: Send + Sync {
     /// A page of the jobs `query` matches, with their checksums, in its
     /// order, and the cursor of the page after it.
     async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError>;
+
+    /// The page [`find_jobs`](Self::find_jobs) reads and, when
+    /// [`JobQuery::has_total`], the total [`count_jobs`](Self::count_jobs)
+    /// gives, in one read.
+    async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError>;
+
+    /// As [`list_jobs`](Self::list_jobs), each job as its id and the key it
+    /// sorted at, without reading the jobs.
+    async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError>;
 
     /// How many jobs `filter` matches in all.
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError>;
@@ -274,43 +283,3 @@ pub struct ResourceRecord {
     /// What a resumed range must still match (ARCHITECTURE §7.3).
     pub validator: Option<Validator>,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StateErrorKind {
-    /// A write refers to a queue, job, or resource that does not exist, or
-    /// deletes a queue that jobs are still in.
-    MissingParent,
-    /// The database was written by a newer engine.
-    NewerSchema,
-    /// The database's applied migrations, or this engine's, skip a
-    /// version, so migrating would leave a change out without saying so.
-    SchemaGap,
-    /// A stored value no longer decodes; the store is damaged.
-    Corrupt,
-    /// A read no store can answer: a page after a cursor of another order.
-    InvalidQuery,
-    Io,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StateError {
-    pub kind: StateErrorKind,
-    pub message: String,
-}
-
-impl StateError {
-    pub fn new(kind: StateErrorKind, message: impl Into<String>) -> Self {
-        Self {
-            kind,
-            message: message.into(),
-        }
-    }
-}
-
-impl fmt::Display for StateError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "state store error ({:?}): {}", self.kind, self.message)
-    }
-}
-
-impl std::error::Error for StateError {}

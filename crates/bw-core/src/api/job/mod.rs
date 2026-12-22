@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 pub use self::checksum::{ChecksumOriginView, ChecksumStatus, ChecksumView};
 pub use self::log::{JobLogView, LogEntryView};
 pub use self::params::{
-    DEFAULT_PAGE, JobsResult, ListParams, ListResult, MAX_PAGE, MoveParams, ProbeParams, ProbeResult,
-    PublishedChecksum,
+    DEFAULT_PAGE, JobsResult, ListFields, ListParams, ListResult, ListSort, MAX_IDS, MAX_PAGE, MoveParams,
+    ProbeParams, ProbeResult, PublishedChecksum, SortDirection, SortField,
 };
 use super::commands::{ConnectionView, SegmentsView};
 use super::request::RequestView;

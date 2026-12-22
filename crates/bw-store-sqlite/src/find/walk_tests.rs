@@ -3,31 +3,27 @@
 //! two common filters overlap: each job any statement of the page visits
 //! calls `bw_visit`, a clause put before every other.
 
-use std::cell::Cell;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use bw_core::job::JobState;
 use bw_core::ports::{Direction, JobCursor, JobMatch, JobQuery, SortBy, SortKey, TimeRange};
 use bw_core::time::Timestamp;
 use rusqlite::Connection;
-use rusqlite::functions::FunctionFlags;
 
 use super::fixture::{COMMON_QUEUE, RARE_QUEUE, by, category, first_page, text};
 use super::page;
+use super::visits::Visits;
 use super::walk::{WALK_BUDGET, find_with};
 use crate::SqliteStore;
 
-const JOBS: usize = 20_010;
+pub const JOBS: usize = 20_010;
 /// Where the jobs of the rare queue start; every one after is in it.
-const RARE_FROM: usize = 15_010;
+pub const RARE_FROM: usize = 15_010;
 /// How many jobs the rare queue holds.
 const RARE_JOBS: usize = JOBS - RARE_FROM;
 
 /// `JOBS` jobs, each added at its number and that many bytes long, named
 /// alike: the even ones `complete` and the rest `queued`, every tenth in
 /// the category `tenth`, and those from `RARE_FROM` on in the rare queue.
-fn spread(connection: &Connection) {
+pub fn spread(connection: &Connection) {
     connection
         .execute_batch(&format!(
             "INSERT INTO queues (id, name, max_active) VALUES ('{COMMON_QUEUE}', 'Common', 3), ('{RARE_QUEUE}', 'Rare', 3);
@@ -41,54 +37,33 @@ fn spread(connection: &Connection) {
         .expect("fill");
 }
 
-thread_local! {
-    static COUNTING: Cell<bool> = const { Cell::new(false) };
-}
-
-/// `clauses`, with `bw_visit()` before them while this thread counts, so
-/// every job a statement reads calls it.
-pub fn counted(mut clauses: Vec<&str>) -> Vec<&str> {
-    if COUNTING.with(Cell::get) {
-        clauses.insert(0, "bw_visit()");
-    }
-    clauses
-}
-
 /// The page of `query`, with how many jobs all the statements it ran
 /// visited: each round's boundary, its rows, the count and the sorted read.
 fn visited(connection: &Connection, query: &JobQuery) -> (Vec<usize>, usize) {
-    let visits = Arc::new(AtomicUsize::new(0));
-    let counter = Arc::clone(&visits);
-    connection
-        .create_scalar_function("bw_visit", 0, FunctionFlags::SQLITE_UTF8, move |_| {
-            counter.fetch_add(1, Ordering::Relaxed);
-            Ok(1)
-        })
-        .expect("register");
-    COUNTING.with(|counting| counting.set(true));
+    let visits = Visits::start(connection);
     let page = find_with(connection, query, page::read);
-    COUNTING.with(|counting| counting.set(false));
+    let visited = visits.count();
     let numbers = page
         .expect("find")
         .iter()
         .map(|sorted| sorted.job.id.to_string().parse().expect("a number"))
         .collect();
-    (numbers, visits.load(Ordering::Relaxed))
+    (numbers, visited)
 }
 
-fn budget() -> usize {
+pub fn budget() -> usize {
     usize::try_from(WALK_BUDGET).expect("small")
 }
 
 /// What a page's first round reads: the boundary of its budget, then its
 /// rows.
-fn first_round() -> usize {
+pub fn first_round() -> usize {
     2 * budget()
 }
 
 /// What the routing probe reads of the filters' index to find
 /// `FEW_MATCHES` and one more of the jobs they keep.
-const PROBE: usize = 2_001;
+pub const PROBE: usize = 2_001;
 
 /// The last 2,500 jobs added, by id: the walk reads its budget, finds
 /// none, and reads the 2,500 through the time-added index.
