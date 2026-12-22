@@ -78,7 +78,7 @@ const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
  * work the scheduler holds for now runs, and what that starts runs too. A
  * call held at the shut gate stays held, and time does not move.
  */
-export async function drained(list: GatedList, scheduler: ManualScheduler): Promise<void> {
+export async function drained(list: { readonly activity: number }, scheduler: ManualScheduler): Promise<void> {
   for (let before = -1; before !== list.activity + scheduler.ran; ) {
     before = list.activity + scheduler.ran;
     await turn();

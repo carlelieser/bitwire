@@ -10,6 +10,7 @@ import { ReadPhase, type WindowPhase } from "./listPhase";
 import { RowFetch } from "./listFetch";
 import { type IdsPage, PAGE, readFirst, readIds, type ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
+import { type Meter, NO_METER } from "./listOrder";
 import { liveOrder } from "./liveOrder";
 import type { Row } from "./tableOrder";
 
@@ -28,13 +29,15 @@ export interface WindowDeps {
   onChange: () => void;
   /** A read from the top found the row the view was on, at this index. */
   onAnchor: (index: number) => void;
+  /** Counts the work done on the order; none is counted by default. */
+  meter?: Meter;
 }
 
 const NOTHING: ListQuery = { params: null, live: null };
 
 export class ListWindow {
   private readonly deps: WindowDeps;
-  private readonly held = new WindowRows();
+  private readonly held: WindowRows;
   private query: ListQuery = NOTHING;
   /** Counts the reads from the top; an answer to any but the latest is dropped. */
   private generation = 0;
@@ -52,6 +55,7 @@ export class ListWindow {
 
   constructor(deps: WindowDeps) {
     this.deps = deps;
+    this.held = new WindowRows(deps.meter ?? NO_METER);
     this.reads = new ReadPhase(deps.scheduler);
     this.fetcher = new RowFetch(deps.api, this.held);
   }
@@ -155,7 +159,7 @@ export class ListWindow {
   /** Reads again from the top and finds the row the view was on; as after lost events or the engine's return. */
   reload(): void {
     const id = this.held.ids()[this.range.first];
-    this.restart(id === undefined ? null : { id, until: Math.max(this.held.ids().length, this.range.last + 1) }, true);
+    this.restart(id === undefined ? null : { id, until: Math.max(this.held.length, this.range.last + 1) }, true);
   }
 
   stop(): void {
@@ -214,7 +218,7 @@ export class ListWindow {
       return false;
     }
     const wanted = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor?.until ?? -1);
-    return this.cursor === undefined || this.held.ids().length <= wanted;
+    return this.cursor === undefined || this.held.length <= wanted;
   }
 
   private async readNext(params: ListParams, generation: number): Promise<void> {
@@ -257,8 +261,8 @@ export class ListWindow {
     if (this.anchor === null) {
       return;
     }
-    const index = this.held.ids().indexOf(this.anchor.id);
-    const isOver = this.cursor === null || this.held.ids().length > this.anchor.until;
+    const index = this.held.indexOf(this.anchor.id);
+    const isOver = this.cursor === null || this.held.length > this.anchor.until;
     if (index >= 0 || isOver) {
       this.anchor = null;
       this.deps.onAnchor(Math.max(0, index));
