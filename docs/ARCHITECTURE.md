@@ -431,7 +431,9 @@ follows the platform (ignored on Apple file systems, compared bytewise
 elsewhere).
 
 `finalize` never replaces a file, under any policy: a taken name fails
-with `AlreadyExists` except under `Rename`, which numbers around it.
+with `AlreadyExists` except under `Rename`, which numbers around it. A
+refused finalize keeps the part, which `prepare` on the same target
+reopens with its bytes, as after `close`.
 `trash` takes a link itself, never what it points to, and refuses a
 folder with `IsFolder` (`is_folder` on the wire).
 
