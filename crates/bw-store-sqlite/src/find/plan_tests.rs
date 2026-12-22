@@ -3,39 +3,18 @@
 //! order needs no sort, and filters that keep many jobs walk the order's
 //! index rather than sort every job they keep.
 
-use bw_core::ids::QueueId;
 use bw_core::job::JobState;
 use bw_core::ports::{
     Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, SortKey, TimeRange,
 };
-use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
-use super::{FEW_MATCHES, Plan, filtered, page, page_conditions};
+use super::fixture::{COMMON_QUEUE, RARE_QUEUE, by, category, filled, first_page, queue, states, text};
+use super::walk::{WALK_BUDGET, Walk};
+use super::{filtered, page, page_conditions};
 use crate::SqliteStore;
-
-const COMMON_QUEUE: QueueId = QueueId::from_parts(1, 1);
-const RARE_QUEUE: QueueId = QueueId::from_parts(1, 2);
-
-/// Twice `FEW_MATCHES` jobs and one more: all `complete` in the common
-/// queue and category and named `common`, but for ten `paused` and ten
-/// `failed` ones, ten in the rare queue and category, and one named `rare`.
-pub(super) fn filled(connection: &Connection) {
-    connection
-        .execute_batch(&format!(
-            "INSERT INTO queues (id, name, max_active) VALUES ('{COMMON_QUEUE}', 'Common', 3), ('{RARE_QUEUE}', 'Rare', 3);
-             WITH RECURSIVE n(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM n WHERE x < 2 * {FEW_MATCHES})
-             INSERT INTO jobs (id, queue_id, name, input, state, created_at, total_bytes, category)
-             SELECT printf('%026d', x), iif(x < 10, '{RARE_QUEUE}', '{COMMON_QUEUE}'),
-                 iif(x = 0, 'rare', 'common'), 'https://example.com/',
-                 CASE WHEN x < 10 THEN 'paused:user' WHEN x < 20 THEN 'failed:network' ELSE 'complete' END, x, x,
-                 iif(x < 10, 'rare', 'other')
-             FROM n;"
-        ))
-        .expect("fill");
-}
 
 /// Each line of the plan, with whether it reads for the page itself (the
 /// `page` subquery) rather than for its checksums.
@@ -65,55 +44,24 @@ pub(super) fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Ve
     lines
 }
 
-/// The plan of the statement a page of `query` runs.
+/// The plan of the statement a page of `query` runs first: a walked one
+/// kept to its first round.
 fn page_plan(connection: &Connection, query: &JobQuery) -> Vec<(String, bool)> {
-    let conditions = page_conditions(connection, query)
+    let page = page_conditions(connection, query)
         .expect("conditions")
         .expect("a filter that can match");
-    let mut values = conditions.values.clone();
+    let walk = Walk {
+        connection,
+        query,
+        read: page::read,
+    };
+    let conditions = match page.is_walked {
+        true => walk.bounded(&page.conditions, WALK_BUDGET).expect("bounded").0,
+        false => page.conditions,
+    };
+    let mut values = conditions.values();
     values.push(Value::Integer(101));
     plan(connection, &page::sql(&conditions, query.order), values)
-}
-
-fn first_page(filter: JobMatch, order: JobOrder) -> JobQuery {
-    JobQuery {
-        filter,
-        order,
-        after: None,
-        limit: 101,
-    }
-}
-
-pub(super) fn by(by: SortBy, direction: Direction) -> JobOrder {
-    JobOrder { by, direction }
-}
-
-fn text(text: &str) -> JobMatch {
-    JobMatch {
-        text: Some(SearchText::parse(text).expect("query within limits")),
-        ..JobMatch::default()
-    }
-}
-
-fn states(states: &[JobState]) -> JobMatch {
-    JobMatch {
-        states: states.to_vec(),
-        ..JobMatch::default()
-    }
-}
-
-fn category(category: &str) -> JobMatch {
-    JobMatch {
-        category: Some(category.to_owned()),
-        ..JobMatch::default()
-    }
-}
-
-fn queue(queue: QueueId) -> JobMatch {
-    JobMatch {
-        queue: Some(queue),
-        ..JobMatch::default()
-    }
 }
 
 /// The page itself reads `index` and no index whose name starts with it,
@@ -174,8 +122,8 @@ fn rare_filter_cases() -> Vec<Case> {
     vec![
         (paused.clone(), id, "jobs_by_state", true),
         (paused, newest, "jobs_by_state_added", true),
-        (two_states.clone(), id, "jobs_by_state", false),
-        (two_states, by_name, "jobs_by_state", false),
+        (two_states.clone(), id, "jobs_by_state_added", false),
+        (two_states, by_name, "jobs_by_state_added", false),
         (queue(RARE_QUEUE), by_name, "jobs_by_queue", false),
         (category("rare"), by_name, "jobs_by_category", false),
         (category("rare"), id, "jobs_by_category", true),
@@ -264,12 +212,10 @@ fn a_count_of_a_state_searches_its_index() {
     let store = SqliteStore::in_memory().expect("open");
     let connection = store.connection.lock().expect("connection");
     let filter = states(&[JobState::Queued]);
-    let conditions = filtered(&connection, &filter, Plan::Lookup)
-        .expect("conditions")
-        .expect("a filter that can match");
+    let conditions = filtered(&filter).expect("a filter that can match");
 
     let sql = format!("SELECT count(*) FROM jobs{}", conditions.sql());
-    let plan = plan(&connection, &sql, conditions.values.clone());
+    let plan = plan(&connection, &sql, conditions.values());
 
     let is_searched = |line: &str| {
         line.starts_with("SEARCH jobs USING INDEX jobs_by_state") && line.ends_with("(state_name=?)")

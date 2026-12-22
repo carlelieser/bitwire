@@ -61,7 +61,9 @@ fn spawn(core: &Arc<Core>, id: JobId) {
     let task = tokio::spawn(async move {
         actor::run(&task_core.shared, id, stops).await;
         task_core.take_running(id);
+        task_core.activity.send_replace(());
         task_core.kick();
     });
     running.insert(id, Running { stop, task });
+    core.activity.send_replace(());
 }

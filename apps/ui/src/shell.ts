@@ -5,6 +5,7 @@ import { emit } from "@tauri-apps/api/event";
 
 import { subscribe } from "./engine/tauri";
 import { followShownJobs } from "./notify/shownJobs";
+import { onWindowShown } from "./notify/windowShown";
 import type { AddedJob, ClipboardAccess, CopiedLink, NotificationPermission } from "./notify/types";
 import type { ClientSettings } from "./settings/client";
 import type { LeftOver } from "./settings/leftOver";
@@ -24,6 +25,8 @@ export interface Shell {
   onNotificationRefused(listener: (cause: string) => void): () => void;
   /** Tells of jobs the add window added while the main window is hidden, and of `notice`, the window's sentence about the add. */
   notifyAdded(jobs: AddedJob[], notice?: string): void;
+  /** Sentences the system would not show as notifications, which say that something was not added: now, and each time the window is shown again. */
+  onNotices(listener: (notices: string[]) => void): () => void;
   notificationPermission(): Promise<NotificationPermission>;
   /** Opens the system's notification settings; rejects with the reason when it can't. */
   openNotificationSettings(): Promise<void>;
@@ -84,6 +87,17 @@ export const tauriShell: Shell = {
   onClipboardFailed: (listener) => subscribe("clipboard-failed", listener),
   onNotificationRefused: (listener) => subscribe("notification-refused", listener),
   notifyAdded: (jobs, notice) => void invoke("notify_added", { jobs, notice }),
+  onNotices: (listener) =>
+    followShownJobs(
+      {
+        listen: (heard) => {
+          const stops = [subscribe("notices-waiting", heard), onWindowShown(heard)];
+          return () => stops.forEach((stop) => stop());
+        },
+        take: () => invoke<string[]>("take_unshown_notices"),
+      },
+      listener,
+    ),
   onShowJobs: (listener) => followShownJobs({ listen: (heard) => subscribe("show-jobs", heard), take: () => invoke<string[]>("take_shown_jobs") }, listener),
   notificationPermission: () => invoke("notification_permission"),
   openNotificationSettings: () => invoke("open_notification_settings"),

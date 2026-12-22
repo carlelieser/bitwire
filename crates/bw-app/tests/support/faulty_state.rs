@@ -10,9 +10,10 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
-    HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
+    FoundJobs, HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
     SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
+use bw_core::response::ProbeResponse;
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;
 
@@ -25,6 +26,7 @@ pub struct FaultyState {
     is_refusing: AtomicBool,
     has_refused: AtomicBool,
     log_reads: Semaphore,
+    is_response_corrupt: bool,
 }
 
 impl FaultyState {
@@ -36,6 +38,7 @@ impl FaultyState {
             is_refusing: AtomicBool::new(true),
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(OPEN),
+            is_response_corrupt: false,
         }
     }
 
@@ -47,6 +50,7 @@ impl FaultyState {
             is_refusing: AtomicBool::new(false),
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(0),
+            is_response_corrupt: false,
         }
     }
 
@@ -59,6 +63,16 @@ impl FaultyState {
             is_refusing: AtomicBool::new(false),
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(OPEN),
+            is_response_corrupt: false,
+        }
+    }
+
+    /// Fails every read of a last response as a stored one that no longer
+    /// decodes does.
+    pub fn corrupting_last_responses(inner: Arc<MemoryState>) -> Self {
+        Self {
+            is_response_corrupt: true,
+            ..Self::refusing_setting(inner, "")
         }
     }
 
@@ -123,11 +137,21 @@ impl StatePort for FaultyState {
         self.inner.setting(key).await
     }
 
+    async fn last_response(&self, job: JobId) -> Result<Option<ProbeResponse>, StateError> {
+        if self.is_response_corrupt {
+            return Err(StateError::new(
+                StateErrorKind::Corrupt,
+                "stored last response does not decode",
+            ));
+        }
+        self.inner.last_response(job).await
+    }
+
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         self.inner.host_profile(host).await
     }
 
-    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
+    async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError> {
         self.inner.find_jobs(query).await
     }
 

@@ -1,7 +1,7 @@
 //! [`JobMatch`] in memory, by the same search words as every store.
 
 use bw_core::job::JobState;
-use bw_core::ports::{JobMatch, JobQuery, JobRecord};
+use bw_core::ports::{JobCursor, JobMatch, JobOrder, JobPage, JobQuery, JobRecord};
 use bw_core::search::job_words;
 
 pub fn matches(job: &JobRecord, filter: &JobMatch) -> bool {
@@ -31,6 +31,38 @@ pub fn page(jobs: &[JobRecord], query: &JobQuery) -> Vec<JobRecord> {
         .collect();
     found.sort_by(|left, right| query.order.compare(left, right));
     found.into_iter().take(query.limit).cloned().collect()
+}
+
+/// The page of `jobs` a list of `query` shows: at most its limit, the
+/// cursor after the last when more follow, and its total when it has one.
+pub fn listed(jobs: &[JobRecord], query: &JobQuery) -> JobPage<JobRecord> {
+    let one_more = JobQuery {
+        limit: query.limit.saturating_add(1),
+        ..query.clone()
+    };
+    let mut items = page(jobs, &one_more);
+    let has_more = items.len() > query.limit;
+    items.truncate(query.limit);
+    let next = items
+        .last()
+        .filter(|_| has_more)
+        .map(|job| JobCursor::after(job, query.order));
+    let total = query.has_total().then(|| count(jobs, &query.filter));
+    JobPage { items, next, total }
+}
+
+/// `page` with each job as its cursor in `order`.
+pub fn as_ids(page: JobPage<JobRecord>, order: JobOrder) -> JobPage<JobCursor> {
+    let items = page
+        .items
+        .iter()
+        .map(|job| JobCursor::after(job, order))
+        .collect();
+    JobPage {
+        items,
+        next: page.next,
+        total: page.total,
+    }
 }
 
 /// How many of `jobs` `filter` matches.

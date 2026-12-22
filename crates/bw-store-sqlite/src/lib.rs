@@ -9,6 +9,7 @@ mod jobs;
 mod log;
 mod migrate;
 mod queries;
+mod responses;
 mod search_index;
 
 use std::path::{Path, PathBuf};
@@ -18,9 +19,10 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
+    FoundJobs, HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
     SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
+use bw_core::response::ProbeResponse;
 use rusqlite::Connection;
 
 pub use migrate::{current_schema, latest_schema};
@@ -125,26 +127,30 @@ impl StatePort for SqliteStore {
             .await
     }
 
+    async fn last_response(&self, job: JobId) -> Result<Option<ProbeResponse>, StateError> {
+        self.run(move |connection| responses::get(connection, job)).await
+    }
+
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         let host = host.to_owned();
         self.run(move |connection| queries::host_profile(connection, &host))
             .await
     }
 
-    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
+    async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError> {
         let query = of_its_order(query)?;
         self.run(move |connection| find::find(connection, &query)).await
     }
 
     async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError> {
         let query = of_its_order(query)?;
-        self.run(move |connection| find::listed(connection, &query, find::find))
+        self.run(move |connection| find::list_jobs(connection, &query))
             .await
     }
 
     async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
         let query = of_its_order(query)?;
-        self.run(move |connection| find::listed(connection, &query, find::find_ids))
+        self.run(move |connection| find::list_job_ids(connection, &query))
             .await
     }
 

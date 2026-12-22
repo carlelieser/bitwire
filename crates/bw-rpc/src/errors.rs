@@ -21,6 +21,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         | AppError::Category(_)
         | AppError::Locked { .. }
         | AppError::Limit(_)
+        | AppError::Setting(_)
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
@@ -60,6 +61,10 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Limit(refusal) => {
             data.field = Some(refusal.field.into());
             data.rule = Some(refusal.rule);
+        }
+        AppError::Setting(refusal) => {
+            data.path = Some(refusal.key.clone());
+            data.allowed = Some(refusal.allowed.clone());
         }
         _ => {}
     }

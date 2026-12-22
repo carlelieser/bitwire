@@ -5,9 +5,7 @@
 use bw_core::checksum::{Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State, StepIndex};
-use bw_core::ports::{
-    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SortBy, StatePort, StateWrite,
-};
+use bw_core::ports::{Direction, JobMatch, JobOrder, JobQuery, JobRecord, SortBy, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use serde_json::Value;
 
@@ -136,7 +134,8 @@ fn names(ids: impl Iterator<Item = JobId>, jobs: &[JobRecord]) -> Vec<String> {
     .collect()
 }
 
-/// Every page of `query` as names; only the first carries the total.
+/// Every page of `query` as names, each after the cursor the last one
+/// carries while more follow; only the first carries the total.
 async fn pages(state: &dyn StatePort, mut query: JobQuery, jobs: &[JobRecord]) -> Vec<Vec<String>> {
     let mut pages = Vec::new();
     loop {
@@ -144,24 +143,25 @@ async fn pages(state: &dyn StatePort, mut query: JobQuery, jobs: &[JobRecord]) -
         let page = state.list_jobs(&query).await.expect("list jobs");
         let total = u64::try_from(jobs.len()).expect("small");
         assert_eq!(page.total, query.after.is_none().then_some(total));
-        let Some(last) = page.items.last() else {
+        pages.push(names(page.items.iter().map(|job| job.id), jobs));
+        let Some(next) = page.next else {
             return pages;
         };
-        query.after = Some(JobCursor::after(last, query.order));
-        pages.push(names(page.items.iter().map(|job| job.id), jobs));
+        query.after = Some(next);
     }
 }
 
-/// Every page of `query` as ids, each after the last one's cursor.
+/// Every page of `query` as ids, each after the cursor the last one
+/// carries while more follow.
 async fn id_pages(state: &dyn StatePort, mut query: JobQuery, jobs: &[JobRecord]) -> Vec<Vec<String>> {
     let mut pages = Vec::new();
     loop {
         assert!(pages.len() <= jobs.len(), "pages never end");
-        let page = state.list_job_ids(&query).await.expect("list job ids").items;
-        let Some(last) = page.last() else {
+        let page = state.list_job_ids(&query).await.expect("list job ids");
+        pages.push(names(page.items.iter().map(|cursor| cursor.id), jobs));
+        let Some(next) = page.next else {
             return pages;
         };
-        query.after = Some(last.clone());
-        pages.push(names(page.iter().map(|cursor| cursor.id), jobs));
+        query.after = Some(next);
     }
 }

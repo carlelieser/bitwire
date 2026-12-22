@@ -21,6 +21,7 @@ mod fresh;
 mod halt;
 mod history;
 mod hosts;
+mod idle;
 mod inspect;
 mod jobs;
 mod lifecycle;
@@ -75,7 +76,7 @@ pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
 pub use request::{RequestChange, check_connections};
-pub use settings::{ConfigFile, Layers};
+pub use settings::{ConfigFile, Layers, refusal_of};
 pub use undo::{Removed, Restored};
 
 /// The adapters the engine runs on, chosen by the composition root.
@@ -161,6 +162,9 @@ pub struct Settings {
     /// `limits.presets`: the limits the tray and status bar offer, in bytes
     /// per second, slowest first.
     pub limit_presets: Vec<u64>,
+    /// `engine.idle_exit`: how long the engine runs with no client and no
+    /// work before it exits; `None` is never.
+    pub idle_exit: Option<Duration>,
     pub tuning: Tuning,
 }
 
@@ -243,6 +247,7 @@ impl Settings {
             insecure_hosts: InsecureHosts::default(),
             download_limit: None,
             limit_presets: DEFAULT_LIMIT_PRESETS.to_vec(),
+            idle_exit: Some(Duration::from_secs(600)),
             tuning: Tuning::default(),
         }
     }

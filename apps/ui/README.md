@@ -75,6 +75,10 @@ Scenarios (`src/preview/scenario.ts`):
 | `search-busy` | The `search` scenario with an engine that is never quiet: four downloads change between running and paused ten times a second. A search reads nothing for those state changes, which `bitwirePreview.engine.queryReads` shows |
 | `search-filter` | The Filter popover over the busy variant: four downloads flip between running and paused ten times a second, so a state filter lists and drops them at each flip and reads nothing (`bitwirePreview.engine.queryReads`), and three running downloads have no known size, which a size filter leaves out. Queued reports are in the Work queue |
 | `search-reconnects` | The `search` scenario with the engine going away after 10 s and answering the first reconnect |
+| `file-conflicts` | Name clashes: four failed downloads, one for each way a name stops a job (`report.pdf` skipped, `budget.xlsx` stopped by Fail, `appeared-while-fetching.zip` whose file has gone since, `folder-in-the-way.zip` held by a folder); the finished `report.pdf` and `budget.xlsx` still hold their names, so **Retry** fails them again until one is renamed; `photo.png`, whose file another download replaced (no Reveal, no Open). `annual-report.pdf`, running with Overwrite (its Detail pane says it replaces a file). The setting is Skip, so an add dialog row named `report.pdf` is left out with a toast, and with **Overwrite** it replaces it |
+| `conflict-setting-stored` | Settings → Downloads with **When a file already exists** on Overwrite, set in the window |
+| `conflict-setting-variable` | The same setting fixed to Skip by a variable, so the window cannot change it; `policy-locked` fixes it to Fail |
+| `conflict-setting-overwrite-variable` | The same setting fixed to Overwrite by a variable: the note shows, and no question is asked |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
@@ -92,6 +96,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `limit-fixed` | A variable fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette say the variable sets it |
 | `limit-policy` | The managed policy fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette say "Set by your organization's policy." |
 | `limits-stored`, `limits-file`, `limits-variable` | Settings > Limits with a stored limit and 8 presets (a ninth is refused), a limit and presets from `config.toml`, and ones a variable fixes; the queues Work and Overnight carry speed limits in every scenario |
+| `idle-exit-file` | Settings > Advanced with `config.toml` stopping the engine after 2 hours idle, a time **Stop engine when idle** does not offer, shown first in its list; `policy-locked` locks it at Never |
 | `clipboard-on` | The clipboard monitor on, with its extension list |
 | `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |
 | `notifications-denied`, `notifications-unknown`, `notifications-unreported`, `notifications-screen-only`, `notifications-unreadable` | The Notifications section where the system has turned notifications off, has not been asked, does not say (Linux), answers them only on the screen (Windows, run as administrator), or can't be asked |

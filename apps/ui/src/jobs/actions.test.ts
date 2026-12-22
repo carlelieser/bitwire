@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobState, JobView } from "../engine/rpc.gen";
-import { finishedIds, isAvailable, menuGroups, openOnEnter, type QueueChoice, queueTargets } from "./actions";
+import { finishedIds, isAvailable, menuGroups, openableIds, openOnEnter, type QueueChoice, queueTargets } from "./actions";
 import type { Row } from "./table";
 
 function row(id: string, state: JobState, queue = "q1"): Row {
@@ -11,6 +11,28 @@ function row(id: string, state: JobState, queue = "q1"): Row {
 describe("finishedIds", () => {
   it("keeps only finished jobs", () => {
     expect(finishedIds([row("a", "complete"), row("b", "active"), row("c", "failed"), row("d", "complete")])).toEqual(["a", "d"]);
+  });
+});
+
+function replaced(id: string): Row {
+  const finished = row(id, "complete");
+  return { ...finished, job: { ...finished.job, fileReplaced: true } };
+}
+
+describe("a finished job whose file another download replaced", () => {
+  it("is finished, but not openable", () => {
+    expect(finishedIds([replaced("a"), row("b", "complete")])).toEqual(["a", "b"]);
+    expect(openableIds([replaced("a"), row("b", "complete")])).toEqual(["b"]);
+  });
+
+  it("is not opened by Enter, which goes to the details instead", () => {
+    expect(openOnEnter([replaced("a")])).toEqual([]);
+    expect(openOnEnter([replaced("a"), row("b", "complete")])).toEqual([]);
+  });
+
+  it("lists Copy URL, Edit and Remove, and leaves out Open and Reveal", () => {
+    expect(menuGroups([replaced("a")]).map((group) => group.map((entry) => entry.action))).toEqual([["copy"], ["edit"], ["remove"]]);
+    expect(menuGroups([replaced("a"), row("b", "complete")])[0]?.map((entry) => [entry.action, entry.ids])).toEqual([["open", ["b"]], ["reveal", ["b"]], ["copy", ["a", "b"]]]);
   });
 });
 

@@ -1,6 +1,7 @@
 //! Local IPC listeners: a Unix domain socket (`0600`, peer UID checked) or
 //! a Windows named pipe that refuses remote clients.
 
+use std::future::Future;
 use std::io;
 
 use bw_core::paths::Endpoint;
@@ -10,6 +11,12 @@ use tokio::io::{AsyncRead, AsyncWrite};
 pub trait Connection: AsyncRead + AsyncWrite + Unpin + Send {}
 
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Connection for T {}
+
+/// Where a server's connections come from.
+pub trait Accept: Send {
+    /// The next connected client.
+    fn accept(&mut self) -> impl Future<Output = io::Result<Box<dyn Connection>>> + Send;
+}
 
 pub struct Listener {
     inner: platform::Inner,
@@ -23,8 +30,10 @@ impl Listener {
             inner: platform::bind(endpoint)?,
         })
     }
+}
 
-    pub async fn accept(&mut self) -> io::Result<Box<dyn Connection>> {
+impl Accept for Listener {
+    async fn accept(&mut self) -> io::Result<Box<dyn Connection>> {
         platform::accept(&mut self.inner).await
     }
 }

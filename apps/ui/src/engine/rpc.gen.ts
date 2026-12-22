@@ -122,6 +122,26 @@ export interface AddResult {
 }
 
 /**
+ * The values a setting takes: its choices, or its kind with its range.
+ */
+export type AllowedValues = {
+  name: "oneOf";
+  values: string[];
+} | {
+  max: number;
+  min: number;
+  name: "wholeNumber";
+} | {
+  max: number;
+  min: number;
+  name: "size";
+} | {
+  max: number;
+  min: number;
+  name: "duration";
+};
+
+/**
  * How a server asked for a sign-in, for a client to ask the person.
  */
 export interface AuthChallenge {
@@ -379,6 +399,11 @@ export interface ErrorCause {
  */
 export interface ErrorData {
   /**
+   * `invalid_input` of a setting other than a speed limit or a
+   * category: what the setting `data.path` names allows.
+   */
+  allowed?: AllowedValues;
+  /**
    * A probe that reached the source and failed.
    */
   error?: ErrorCause;
@@ -399,10 +424,10 @@ export interface ErrorData {
    */
   locked?: SettingLocked;
   /**
-   * `invalid_input` with a request option's or a category's `field`, or
-   * a job's `downloadLimit`: where in the params the refused value is,
-   * such as `inputs[1].options.headers[0].value` or
-   * `categories.user[2].name`; never the value.
+   * `invalid_input` with a request option's or a category's `field`, a
+   * job's `downloadLimit`, or `data.allowed`: where in the params the
+   * refused value is, such as `inputs[1].options.headers[0].value`,
+   * `categories.user[2].name`, or a setting's key; never the value.
    */
   path?: string;
   /**
@@ -930,6 +955,24 @@ export interface PolicyView {
  */
 export type Preallocate = "auto" | "full" | "none";
 
+/**
+ * What a probe's response said: its status and the headers it sent, in order.
+ */
+export interface ProbeResponse {
+  /**
+   * The origin (`https://cdn.example.net`) of the site that answered, when
+   * redirects ended on another site than the link's. Never a path, a
+   * query, or a login, which can carry a secret.
+   */
+  answeredBy?: string;
+  headers: ResponseHeader[];
+  /**
+   * How many headers past the cap, or with a name too long, are not listed.
+   */
+  omittedHeaders?: number;
+  status: number;
+}
+
 export interface ProbeResult {
   /**
    * Whether the download can resume and run segmented.
@@ -1057,6 +1100,11 @@ export interface RequestHeader {
 }
 
 /**
+ * The HTTP method a job's requests use. A download only reads, so it is `GET`.
+ */
+export type RequestMethod = "GET";
+
+/**
  * Cookies, headers, user agent, referrer, and credentials for a request.
  * They are stored encrypted; cookies, headers, and credentials go only to
  * the input's own origin (scheme, host, and port).
@@ -1104,6 +1152,16 @@ export interface RequestView {
    */
   headerNames?: string[];
   /**
+   * The last probe's status and headers, with the value of every header
+   * that may be secret withheld; absent until the job is probed.
+   */
+  lastResponse?: ProbeResponse;
+  /**
+   * The method the job's requests use; absent for an input that is not
+   * fetched over HTTP.
+   */
+  method?: RequestMethod;
+  /**
    * The referrer's origin alone, such as `https://example.com`: its path
    * and query can name a private page, so they stay sealed like the
    * cookies. The origin is what every other site is sent anyway.
@@ -1113,6 +1171,26 @@ export interface RequestView {
    * Absent when Bitwire sends its own.
    */
   userAgent?: string;
+}
+
+/**
+ * One response header: its name, and its value unless it may be secret.
+ */
+export interface ResponseHeader {
+  /**
+   * How many lines carried this name, when more than one; `value` is the
+   * first line's.
+   */
+  count?: number;
+  /**
+   * The value was longer than the cap and `value` is its start.
+   */
+  isValueCut?: boolean;
+  name: string;
+  /**
+   * Absent when the header may hold a secret, or its value is not text.
+   */
+  value?: string;
 }
 
 export interface RestoreResult {
@@ -1237,6 +1315,11 @@ export interface SettingsView {
   "connections.per_job": number;
   "connections.read_timeout": string;
   "connections.stall_after": string;
+  /**
+   * How long the engine runs with no client and no work before it
+   * exits, such as `"10m"`, or `"never"`.
+   */
+  "engine.idle_exit": string;
   /**
    * The engine's download limit per second, such as `"5MB"`; absent is
    * unlimited.
@@ -1732,6 +1815,10 @@ export interface SettingsPatchParams {
   "connections.per_job"?: number;
   "connections.read_timeout"?: string;
   "connections.stall_after"?: string;
+  /**
+   * 1 minute to 24 hours, such as `"10m"`, or `"never"`.
+   */
+  "engine.idle_exit"?: string;
   /**
    * 1KB to 100GB per second, or `null` for unlimited.
    */

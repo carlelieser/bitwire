@@ -7,7 +7,6 @@ import { createDesktopAlerts } from "../alerts/desktopAlerts";
 import { DropHint } from "../add/DropHint";
 import { createAddFlow } from "../add/flow";
 import { CategoriesProvider } from "../categories/context";
-import { notAppliedNotice } from "../add/notApplied";
 import { toasts } from "../components";
 import type { JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
@@ -57,10 +56,9 @@ export function JobsView(props: JobsViewProps) {
   const findJob = (input: string) => table.withInput(input)?.job;
   const { session: adder, route, isDropOver } = createAddFlow({ api, shell: props.shell, findJob, isMac, isSkipping: props.skipAddDialog });
   const reveal = createReveal(props.sidebar, table);
-  const added = (jobs: JobView[], notApplied: string[]) => {
+  const added = (jobs: JobView[], notice: string | undefined) => {
     adder.close();
     reveal.showJobs(jobs);
-    const notice = notAppliedNotice(notApplied);
     if (notice !== undefined) {
       toasts.show({ message: notice });
     }

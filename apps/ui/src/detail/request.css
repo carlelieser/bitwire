@@ -26,6 +26,20 @@
   font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
 }
 
+/* The name column has a bound, and a long header name wraps within it, so it cannot squeeze the value. */
+.detail-list.request-response {
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+}
+
+.request-response dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.request-response dd {
+  min-width: 0;
+}
+
 .request-tab-actions {
   display: flex;
   gap: var(--space-2);

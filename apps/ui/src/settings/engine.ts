@@ -6,6 +6,7 @@ import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-
 import { reasonOf } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
 import { limitRefusal } from "../limits/refusal";
+import { allowedRefusal } from "./allowed";
 import { resetRefusal } from "./categories/restore";
 import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
@@ -45,7 +46,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
       setResets((count) => count + 1);
       return undefined;
     }
-    return resetRefusal(error, view()) ?? limitRefusal(error) ?? reasonOf(error);
+    return resetRefusal(error, view()) ?? limitRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
   };
   const attempt = async (call: Promise<SettingsView>): Promise<unknown> => {
     try {
@@ -57,7 +58,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
   };
   const change = async (call: Promise<SettingsView>): Outcome => {
     const error = await attempt(call);
-    return error === undefined ? undefined : (limitRefusal(error) ?? reasonOf(error));
+    return error === undefined ? undefined : (limitRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error));
   };
   const isReady = () => isConnected() && view() !== undefined;
   return {

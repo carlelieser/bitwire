@@ -9,6 +9,7 @@ mod notices;
 mod token;
 mod wiring;
 
+use std::ffi::OsString;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -16,15 +17,16 @@ use std::sync::Arc;
 
 pub use bw_adapter_os::{NoPolicy, OsPolicy, TomlPolicy};
 use bw_core::exit;
+use bw_core::location::{self, Location, Surroundings};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::{PolicyPort, StateError, StateErrorKind};
 use bw_rpc::{Listener, ServerConfig};
 use bw_store_sqlite::SqliteStore;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
 /// Where an engine keeps its files and listens.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct EngineConfig {
     pub data_dir: PathBuf,
     pub endpoint: Endpoint,
@@ -34,26 +36,51 @@ pub struct EngineConfig {
     pub config_dir: PathBuf,
     /// `--set <key>=<value>`, the settings layer under the managed policy.
     pub settings_flags: Vec<(String, String)>,
+    /// The `BITWIRE_*` variables the settings layer reads: the process's own
+    /// unless replaced. No other variable is kept.
+    pub environment: Vec<(String, OsString)>,
     /// Where the managed policy is read from (ARCHITECTURE §12.4): the
     /// machine's own unless replaced.
     pub policy: Arc<dyn PolicyPort>,
 }
 
+/// Names the variables without their values.
+impl std::fmt::Debug for EngineConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let variables: Vec<&str> = self.environment.iter().map(|(name, _)| name.as_str()).collect();
+        formatter
+            .debug_struct("EngineConfig")
+            .field("data_dir", &self.data_dir)
+            .field("endpoint", &self.endpoint)
+            .field("download_dir", &self.download_dir)
+            .field("config_dir", &self.config_dir)
+            .field("settings_flags", &self.settings_flags)
+            .field("environment", &variables)
+            .finish_non_exhaustive()
+    }
+}
+
 impl EngineConfig {
-    /// An engine using `data_dir`, listening where clients look for it,
-    /// with its `config.toml` there too, under the machine's managed policy.
-    pub fn for_data_dir(data_dir: PathBuf) -> Self {
-        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
-        let endpoint = paths::endpoint(&data_dir, runtime_dir.as_deref());
-        let download_dir = dirs::download_dir().unwrap_or_else(|| data_dir.join("Downloads"));
+    /// An engine at `location` (`bw_core::location`), under the machine's
+    /// managed policy, with the platform's downloads folder as default.
+    pub fn at(location: Location) -> Self {
+        let download_dir = dirs::download_dir().unwrap_or_else(|| location.data.join("Downloads"));
         Self {
-            config_dir: data_dir.clone(),
-            data_dir,
-            endpoint,
+            data_dir: location.data,
+            config_dir: location.config,
+            endpoint: location.endpoint,
             download_dir,
             settings_flags: Vec::new(),
+            environment: layers::settings_variables(std::env::vars_os()),
             policy: Arc::new(OsPolicy::system()),
         }
+    }
+
+    /// An engine with everything in `data_dir`, its endpoint included, as
+    /// tests and embedders run one; it records where it listens.
+    pub fn for_data_dir(data_dir: PathBuf) -> Self {
+        let location = location::locate(&Surroundings::default(), Some(&data_dir));
+        Self::at(location.expect("a data folder is a location"))
     }
 
     /// The same engine reading its managed policy from `policy`.
@@ -61,13 +88,6 @@ impl EngineConfig {
     pub fn with_policy(mut self, policy: Arc<dyn PolicyPort>) -> Self {
         self.policy = policy;
         self
-    }
-
-    /// The platform's per-user locations (ARCHITECTURE §8.2).
-    pub fn default_location() -> Option<Self> {
-        let mut config = Self::for_data_dir(paths::data_dir(&dirs::data_local_dir()?));
-        config.config_dir = paths::config_dir(&dirs::config_dir()?);
-        Some(config)
     }
 }
 
@@ -159,6 +179,8 @@ impl Engine {
         let token = token::rotate(data_dir).map_err(io_error("write", &paths::token(data_dir)))?;
         let listener = Listener::bind(&config.endpoint)
             .map_err(io_error("listen on", &endpoint_path(&config.endpoint)))?;
+        let record = paths::endpoint_record(data_dir);
+        token::record_endpoint(&record, &config.endpoint).map_err(io_error("write", &record))?;
         let shutdown = watch::Sender::new(false);
         let server_config = Arc::new(ServerConfig {
             token,
@@ -184,12 +206,22 @@ impl Engine {
         policy.as_ref().map(notices::policy_notices).unwrap_or_default()
     }
 
+    /// The engine's warnings from now on, one line each, for the process
+    /// that runs it to log.
+    pub fn warnings(&self) -> broadcast::Receiver<String> {
+        self.app.warnings()
+    }
+
     pub fn endpoint(&self) -> &Endpoint {
         &self.endpoint
     }
 
-    /// Returns once a client has asked the engine to stop
-    /// (`engine.shutdown`).
+    /// Returns once the engine is asked to stop: by a client
+    /// (`engine.shutdown`), or by itself once idle for `engine.idle_exit`
+    /// (ARCHITECTURE §2). Either way the server stops listening, and the
+    /// caller must then call [`Engine::shutdown`]: until then `engine.lock`
+    /// stays held with no endpoint, so no other engine can start on the
+    /// folder.
     pub async fn stop_requested(&self) {
         let mut requested = self.shutdown.subscribe();
         // The sender lives in `self`, so the wait ends only when set.

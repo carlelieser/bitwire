@@ -9,6 +9,7 @@ import { canRestore, type Stores } from "./actions";
 import { ClearCompleted, DataFolder, ResetAll, RestartEngine } from "./ActionFields";
 import { AppearanceChoice, SwitchSetting } from "./ClientFields";
 import { ClipboardSetting } from "./ClipboardFields";
+import { ConflictSetting } from "./ConflictSetting";
 import { NotificationSwitch, PermissionNotice, SystemSettingsLink } from "./NotificationFields";
 import { DurationSetting } from "./DurationSetting";
 import { ChoiceSetting, EngineSwitchSetting, FolderSetting, NumberSetting } from "./EngineFields";
@@ -19,7 +20,7 @@ import { RestoreDefaults } from "./RestoreDefaults";
 import { CategoriesRows } from "./categories/CategoriesSection";
 import { CHANNELS, CheckNow } from "./UpdateFields";
 import type { Section } from "./catalog";
-import { PREALLOCATE, REMOTE_CHANGE, segmentSizes } from "./values";
+import { idleExits, PREALLOCATE, REMOTE_CHANGE, segmentSizes } from "./values";
 
 export interface SectionsProps extends Stores {
   api: EngineApi;
@@ -63,6 +64,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("system", (label) => <SystemSettingsLink shell={props.shell} label={label} />)}
         </Match>
         <Match when={props.section.id === "downloads"}>
+          {row("conflict", (label) => <ConflictSetting engine={props.engine} label={label} />)}
           {row("publishedChecksums", (label) => <EngineSwitchSetting engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
           {row("clear", (label) => <ClearCompleted {...props} label={label} />)}
         </Match>
@@ -87,6 +89,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}
           {row("onRemoteChange", (label) => <ChoiceSetting engine={props.engine} setting="resume.on_remote_change" label={label} options={() => REMOTE_CHANGE} />)}
           {row("insecureHosts", (label) => <InsecureHostsSetting engine={props.engine} label={label} />)}
+          {row("idleExit", (label) => <ChoiceSetting engine={props.engine} setting="engine.idle_exit" label={label} options={idleExits} />)}
           {row("restart", (label) => <RestartEngine connection={props.connection} label={label} />)}
           {row("dataFolder", (label) => <DataFolder shell={props.shell} dataDir={props.dataDir} label={label} />)}
           {row("resetAll", (label) => <ResetAll {...props} label={label} />)}

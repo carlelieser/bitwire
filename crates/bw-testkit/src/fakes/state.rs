@@ -7,9 +7,10 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
+    FoundJobs, HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
     SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
+use bw_core::response::ProbeResponse;
 use tokio::sync::watch;
 
 use super::log::MemoryLog;
@@ -34,6 +35,7 @@ struct Data {
     settings: HashMap<String, String>,
     hosts: HashMap<String, HostProfile>,
     contexts: HashMap<JobId, SealedContext>,
+    responses: HashMap<JobId, ProbeResponse>,
     log: MemoryLog,
 }
 
@@ -60,11 +62,10 @@ impl Data {
             }
             StateWrite::PutJob(job) => self.put_job(*job)?,
             StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
-            StateWrite::PutRequestContext { job, sealed } => {
-                self.has_job(job)?;
-                self.contexts.insert(job, sealed);
-            }
+            StateWrite::PutRequestContext { job, sealed } => self.put_context(job, sealed)?,
             StateWrite::DeleteRequestContext(job) => drop(self.contexts.remove(&job)),
+            StateWrite::PutLastResponse { job, response } => self.put_response(job, response)?,
+            StateWrite::DeleteLastResponse(job) => drop(self.responses.remove(&job)),
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::AppendLog { job, entry } => {
                 self.has_job(job).map(|()| self.log.append(job, entry))?
@@ -89,6 +90,18 @@ impl Data {
                 self.hosts.insert(host, profile);
             }
         }
+        Ok(())
+    }
+
+    fn put_context(&mut self, job: JobId, sealed: SealedContext) -> Result<(), StateError> {
+        self.has_job(job)?;
+        self.contexts.insert(job, sealed);
+        Ok(())
+    }
+
+    fn put_response(&mut self, job: JobId, response: ProbeResponse) -> Result<(), StateError> {
+        self.has_job(job)?;
+        self.responses.insert(job, response);
         Ok(())
     }
 
@@ -126,6 +139,7 @@ impl Data {
     fn delete_job(&mut self, id: JobId) {
         self.jobs.retain(|job| job.id != id);
         self.contexts.remove(&id);
+        self.responses.remove(&id);
         self.log.remove(id);
         let (gone, kept) = std::mem::take(&mut self.resources)
             .into_iter()
@@ -215,6 +229,10 @@ impl StatePort for MemoryState {
         self.read(|data| data.contexts.get(&job).cloned())
     }
 
+    async fn last_response(&self, job: JobId) -> Result<Option<ProbeResponse>, StateError> {
+        self.read(|data| data.responses.get(&job).cloned())
+    }
+
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         self.read(|data| data.hosts.get(host).copied())
     }
@@ -238,47 +256,38 @@ impl StatePort for MemoryState {
         Ok(())
     }
 
-    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
-        if !query.has_cursor_of_order() {
-            return Err(StateError::new(
-                StateErrorKind::InvalidQuery,
-                "the cursor is of another order",
-            ));
-        }
+    async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError> {
+        of_its_order(query)?;
         self.job_list_reads.fetch_add(1, Ordering::SeqCst);
-        self.read(|data| job_match::page(&data.jobs, query))
+        self.read(|data| {
+            let jobs = job_match::page(&data.jobs, query);
+            let next = jobs.last().map(|job| JobCursor::after(job, query.order));
+            FoundJobs { jobs, next }
+        })
     }
 
     async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError> {
-        if !query.has_cursor_of_order() {
-            return Err(StateError::new(
-                StateErrorKind::InvalidQuery,
-                "the cursor is of another order",
-            ));
-        }
+        of_its_order(query)?;
         self.job_list_reads.fetch_add(1, Ordering::SeqCst);
-        self.read(|data| JobPage {
-            items: job_match::page(&data.jobs, query),
-            total: query
-                .has_total()
-                .then(|| job_match::count(&data.jobs, &query.filter)),
-        })
+        self.read(|data| job_match::listed(&data.jobs, query))
     }
 
     async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
         let page = self.list_jobs(query).await?;
-        let items = page
-            .items
-            .iter()
-            .map(|job| JobCursor::after(job, query.order))
-            .collect();
-        Ok(JobPage {
-            items,
-            total: page.total,
-        })
+        Ok(job_match::as_ids(page, query.order))
     }
 
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
         self.read(|data| job_match::count(&data.jobs, filter))
+    }
+}
+
+fn of_its_order(query: &JobQuery) -> Result<(), StateError> {
+    match query.has_cursor_of_order() {
+        true => Ok(()),
+        false => Err(StateError::new(
+            StateErrorKind::InvalidQuery,
+            "the cursor is of another order",
+        )),
     }
 }

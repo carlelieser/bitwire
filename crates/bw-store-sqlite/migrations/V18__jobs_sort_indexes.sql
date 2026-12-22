@@ -1,4 +1,4 @@
--- Schema v16: indexes for the job list's filters and sorts (FEATURES §5
+-- Schema v18: indexes for the job list's filters and sorts (FEATURES §5
 -- "Sorting and order", F-3.4), each ending in id, so a page is read from
 -- its cursor on. The state without its details, its rank in a job's life
 -- (JobState::rank), and the size with unknown below every known one are

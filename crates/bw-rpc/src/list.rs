@@ -34,7 +34,7 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
         filter,
         order,
         after,
-        limit: limit + 1,
+        limit,
     };
     let page = if is_ids_only {
         ids_page(engine, &query).await?
@@ -44,51 +44,33 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
     reply(&page)
 }
 
-/// The page of `query`, one past its limit, as jobs.
+/// The page of `query` as jobs.
 async fn jobs_page(engine: &Engine, query: &JobQuery) -> Result<ListResult, RpcError> {
     let page = engine.list_jobs(query).await.map_err(app_error)?;
-    let cursors: Vec<JobCursor> = page
-        .items
-        .iter()
-        .map(|job| JobCursor::after(job, query.order))
-        .collect();
-    let (shown, next_cursor) = page_of(&cursors, query);
     Ok(ListResult {
-        jobs: page.items[..shown]
-            .iter()
-            .map(|job| job_view(engine, job))
-            .collect(),
+        jobs: page.items.iter().map(|job| job_view(engine, job)).collect(),
         ids: None,
-        next_cursor,
+        next_cursor: next_cursor(page.next.as_ref(), query),
         total: page.total,
     })
 }
 
-/// The page of `query`, one past its limit, as job ids.
+/// The page of `query` as job ids.
 async fn ids_page(engine: &Engine, query: &JobQuery) -> Result<ListResult, RpcError> {
     let page = engine.list_job_ids(query).await.map_err(app_error)?;
-    let (shown, next_cursor) = page_of(&page.items, query);
-    let ids = page.items[..shown]
-        .iter()
-        .map(|cursor| cursor.id.to_string())
-        .collect();
+    let ids = page.items.iter().map(|cursor| cursor.id.to_string()).collect();
     Ok(ListResult {
         jobs: Vec::new(),
         ids: Some(ids),
-        next_cursor,
+        next_cursor: next_cursor(page.next.as_ref(), query),
         total: page.total,
     })
 }
 
-/// How many of `read`, which is one past the limit when more follow, the
-/// page shows, and the cursor after its last when more follow.
-fn page_of(read: &[JobCursor], query: &JobQuery) -> (usize, Option<String>) {
-    let shown = read.len().min(query.limit - 1);
-    let has_more = read.len() > shown;
-    let next = has_more
-        .then(|| read[..shown].last().map(|last| cursor::encode(last, query.order)))
-        .flatten();
-    (shown, next)
+/// The wire cursor of the store's `next`, which holds the key the store
+/// sorted the page's last job at.
+fn next_cursor(next: Option<&JobCursor>, query: &JobQuery) -> Option<String> {
+    next.map(|next| cursor::encode(next, query.order))
 }
 
 fn job_order(sort: ListSort) -> JobOrder {

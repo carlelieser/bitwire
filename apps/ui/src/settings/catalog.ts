@@ -45,7 +45,7 @@ export const SECTIONS: readonly Section[] = [
       system: "Open system notification settings",
     },
   },
-  { id: "downloads", label: "Downloads", settings: { publishedChecksums: "Look for published checksums", clear: "Clear completed" } },
+  { id: "downloads", label: "Downloads", settings: { conflict: "When a file already exists", publishedChecksums: "Look for published checksums", clear: "Clear completed" } },
   { id: "categories", label: "Categories", settings: { builtin: "Built-in categories", user: "Your categories" } },
   {
     id: "connections",
@@ -69,6 +69,7 @@ export const SECTIONS: readonly Section[] = [
       preallocate: "Reserve disk space up front",
       onRemoteChange: "If the server's file changes",
       insecureHosts: "Skip certificate checks for",
+      idleExit: "Stop engine when idle",
       restart: "Restart engine",
       dataFolder: "Data folder",
       resetAll: "Reset all settings",

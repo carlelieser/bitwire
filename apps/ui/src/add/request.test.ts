@@ -5,7 +5,8 @@ import { EngineError } from "../engine/errors";
 import { EngineApi } from "../engine/rpc.gen";
 import { type Call, fakeApi, type Intercept } from "../request/fakeApi";
 import { createAddForm } from "./form";
-import { checking, submit } from "./model";
+import { checking } from "./model";
+import { submit } from "./submit";
 
 const LINK = "https://files.example/a.iso";
 const WALLED = "https://files.example/needs-cookie.iso";

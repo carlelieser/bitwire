@@ -7,7 +7,7 @@
 mod support;
 
 use serde_json::{Value, json};
-use support::{Peer, URL};
+use support::{Peer, URL, options_only};
 
 const BODY: &[u8] = b"twelve bytes";
 const SAME_SITE: &str = "https://example.com/other.bin";
@@ -29,7 +29,7 @@ async fn request_view(peer: &mut Peer, id: &Value) -> Value {
     let fetched = peer
         .ok("job.get", json!({ "id": id, "include": ["request"] }))
         .await;
-    json!({ "request": fetched["request"], "maxConnections": fetched["maxConnections"] })
+    json!({ "request": options_only(fetched["request"].clone()), "maxConnections": fetched["maxConnections"] })
 }
 
 fn shared() -> Value {

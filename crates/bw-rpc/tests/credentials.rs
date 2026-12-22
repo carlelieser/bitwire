@@ -7,7 +7,7 @@
 mod support;
 
 use serde_json::{Value, json};
-use support::{Peer, URL};
+use support::{Peer, URL, options_only};
 
 const BODY: &[u8] = b"twelve bytes";
 const SECRETS: [&str; 3] = ["ann-us3r", "pa55-s3cret", "t0ken-s3cret"];
@@ -43,7 +43,7 @@ async fn request_view(peer: &mut Peer, id: &Value) -> Value {
         .ok("job.get", json!({ "id": id, "include": ["request", "log"] }))
         .await;
     assert_hidden("job.get", &fetched);
-    fetched["request"].clone()
+    options_only(fetched["request"].clone())
 }
 
 fn refused(error: Option<bw_core::api::RpcError>, path: &str) {

@@ -20,11 +20,39 @@ export const PREALLOCATE: { value: SettingsView["storage.preallocate"]; label: s
   { value: "none", label: "Never" },
 ];
 
+type Policy = SettingsView["storage.conflict"];
+
+export const CONFLICT: { value: Policy; label: string }[] = [
+  { value: "rename", label: "Rename" },
+  { value: "overwrite", label: "Overwrite" },
+  { value: "skip", label: "Skip" },
+  { value: "fail", label: "Fail" },
+];
+
+/** The policies, with one an engine of another version stored kept first, so the list shows what the setting holds. */
+export function conflictChoices(current: string): typeof CONFLICT {
+  const isKnown = CONFLICT.some((choice) => choice.value === current);
+  return isKnown ? CONFLICT : [{ value: current as Policy, label: current }, ...CONFLICT];
+}
+
 export const REMOTE_CHANGE: { value: SettingsView["resume.on_remote_change"]; label: string }[] = [
   { value: "restart", label: "Restart" },
   { value: "fail", label: "Fail" },
   { value: "trust", label: "Keep going" },
 ];
+
+const IDLE_EXITS = [
+  { value: "5m", label: "5 min" },
+  { value: "10m", label: "10 min" },
+  { value: "30m", label: "30 min" },
+  { value: "never", label: "Never" },
+];
+
+/** The offered idle times, with one set elsewhere, such as by a script, kept first. */
+export function idleExits(current: string): { value: string; label: string }[] {
+  const isOffered = IDLE_EXITS.some((choice) => choice.value === current);
+  return isOffered ? IDLE_EXITS : [{ value: current, label: current }, ...IDLE_EXITS];
+}
 
 const SEGMENT_SIZES = ["256KiB", "512KiB", "1MiB", "4MiB", "16MiB"];
 

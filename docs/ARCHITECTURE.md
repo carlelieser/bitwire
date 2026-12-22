@@ -61,7 +61,54 @@ The engine runs as a per-user background process and holds an exclusive lock
   engine exits after `engine.idle_exit` (default 10 min) with no connected
   client and no active, scheduled, or seeding job.
 - **Headless installs:** a systemd user unit, a system unit with a dedicated
-  account, or the Docker image; `engine.idle_exit` is `never`.
+  account, or the Docker image; `engine.idle_exit` is `never`, which the
+  unit or image sets (`--set engine.idle_exit=never` or
+  `BITWIRE_ENGINE_IDLE_EXIT=never`).
+
+**Idle exit.** The engine is idle while no client is connected and it has
+no work. Work is a job that holds a queue slot (`Starting` through
+`PostProcessing`, `Waiting` for a retry or for the network included), a
+job that would get one (`Queued` in a queue that is not paused, the gap
+between one job ending and the next starting included), and a job's run
+that has yet to let go of its part. A paused or finished job, a job queued
+in a paused queue, and an open undo window wait for a client, so they are
+not work. Seeding and scheduler windows (F-3.5) are work once built.
+
+- Once idle for `engine.idle_exit` on the engine's clock, the engine stops
+  as `engine.shutdown` stops it: it accepts no more connections,
+  checkpoints and closes every job, releases `engine.lock`, and exits
+  with 0. The server closes its endpoint, then sets the stop flag
+  `engine.shutdown` sets; the process running the engine (`bitwired`, or
+  any embedder of `bw-engine`) watches that flag and must then shut the
+  engine down, or `engine.lock` stays held with no endpoint.
+- A failed read of the engine's state while it decides tells nothing: the
+  engine looks again after 1 second, doubling while reads keep failing
+  to at most 1 minute, and logs the first failure of each streak as a
+  warning.
+- A client connecting, or a job's run starting or ending, during the wait
+  starts it over from the full period.
+- A connection counts as a client from the moment it is accepted, before
+  `api.hello`, until it closes; a call in progress, such as `job.add`,
+  keeps its connection open, so its work is stored before its client
+  stops counting. So any process of the same user that holds a connection
+  open keeps the engine running, whether or not it ever says hello.
+- The server decides between accepts and reads the client count last, so
+  no connection is accepted once it has decided. A client still connecting
+  then is refused: the endpoint is gone, or the connection the engine had
+  not accepted is closed. An app that finds no endpoint, or whose
+  connection closes or breaks before `api.hello` is answered, starts a new
+  engine, which exits with 3 while the old one still holds `engine.lock`,
+  and starts it again until it holds the lock. A hello the engine answers
+  with a refusal (a wrong token, no common API version) is an error, not
+  a reason to start another. The desktop's event connection, opened while
+  its call connection holds the engine, reads a connection closed before
+  the answer as an unreachable engine.
+- Periodic maintenance, such as pruning history, is not work: it never
+  keeps the engine running. A pass that is due runs at engine start, so
+  an engine that idles out before a pass falls due misses none. A pass in
+  progress when the engine stops is either one store transaction, so a
+  stop leaves it done or not begun, or is awaited by the stop before the
+  engine exits. Every periodic pass follows this rule.
 
 ## 3. Layers
 
@@ -150,6 +197,44 @@ Job *───1 Profile
 | `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, body, metalink, sidecar, plugin; `job.get` shows body as header), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
+
+**Last response.** The probe of each attempt stores the status and headers of
+its response in its own table, `job_responses`, as JSON in the shape `job.get`
+sends (`lastResponse`), replacing the previous one; only `job.get` with
+`include: request` reads it, so job lists, searches, and checkpoints never
+load it, and a stored value that no longer decodes reads as absent and is
+reported on stderr; it is the response to the
+probe's own `Range: bytes=0-0` request, after redirects. A probe that
+fails with an answer (`401`, `403`, `404`, `429`, `5xx`, a refused sign-in)
+stores that answer, redacted the same way, carried on the adapter's failure;
+a probe that gets none (a refused connection, a timeout, a certificate
+failure, too many redirects) clears the stored response. The stored response
+is never older than the last attempt, so the tab shows the answer that failed
+the job, not an earlier one. Response headers can carry secrets (`Set-Cookie`, the
+parameters of `WWW-Authenticate`, a `Location` with a token, an echoed
+`Authorization`), so the value of a header is kept only when its name is on a
+fixed list of headers not known to carry one (`Accept-Ranges`, `Age`, `Cache-Control`,
+`Content-Disposition`, `Content-Encoding`, `Content-Language`,
+`Content-Length`, `Content-Range`, `Content-Type`, `Date`, `ETag`, `Expires`,
+`Last-Modified`, `Retry-After`, `Server`, `Vary`; the file name of
+`Content-Disposition` is already stored as the job's name, so showing it adds
+nothing); every other header keeps its
+name alone and a value that is not text is dropped. The redaction runs in the
+adapter before the probe is returned, so no raw header reaches the engine, a
+log, or the database, and the table, holding no secret, is a plain one. At
+most 64 header names are kept, a name over 128 bytes is not, and a value over 256
+bytes is cut on a character and flagged `isValueCut`. A name sent on several
+lines is one entry, with its first value and `count` of its lines, and the
+headers whose values are kept come before the rest, so a flood of one name
+cannot push the headers that matter past the cap; the lines left out are
+counted in `omittedHeaders`. When redirects ended on another site than the
+link's, `answeredBy` names that site by its origin alone, never its path,
+query, or login. The row goes with the job when it is removed or
+forgotten, and a removed job brought back by `job.restore` has it back;
+`job.refreshSource` and the move of a login out of a stored link clear it, as
+the response belongs to the old link. A job probed before the table existed
+has none, and `job.get` omits `lastResponse` instead of failing, until its
+next probe.
 
 **Request context.** Cookies, headers, referrer, user agent, and credentials
 (a user name and password, or a bearer token, with whether they may go over
@@ -1104,6 +1189,12 @@ implementations where available.
   runner applies only versions above the newest applied, so the engine
   refuses a database whose applied versions skip one, and a build whose
   own do, rather than leave a migration out.
+- The job list's sort indexes add about 40 MB per 100,000 jobs, so the
+  database roughly doubles. The migration that builds them takes about
+  0.9 s at 100,000 jobs and 9 s at 1,000,000, in one transaction at
+  startup after the backup copy. A list page holds the store's single
+  connection for its whole read, about 26 ms at worst at 100,000 jobs, so
+  an engine commit waits that long.
 - The engine refuses to start on a newer schema than it knows. A downgraded
   engine that finds a matching backup offers to restore it
   (`bitwired --restore-backup`); part files then resume from the older map.
@@ -1115,13 +1206,14 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of `job.list` has an index ending in `id` (state, state then time added, state rank, queue, time added, size, name, checksum), so a page is read from its cursor on; filters that keep more than 2,000 jobs are tested on each job the order's index reads, and ones that keep fewer read their own index and sort what they keep |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, time added, size, name, checksum), so a page is read from its cursor on; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key and sorts them, so it reads about as many rows as it names |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again. A `job.list` with `ids` reads the named rows by id and tests each query word against `bw_search_words` of the row, the words the index holds, as FTS5 merges a prefix term's whole doclist even for one rowid |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
+| `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |
 | `plugin_kv`     | Per-plugin key-value store                            |
@@ -1205,7 +1297,20 @@ job, though none is written yet.
 | Windows  | `%APPDATA%\Bitwire` (config), `%LOCALAPPDATA%\Bitwire` (data) | Known Folder `Downloads` | `\\.\pipe\bitwire-<hash of data_dir>` |
 | Linux, FreeBSD | `$XDG_CONFIG_HOME/bitwire`, `$XDG_DATA_HOME/bitwire` | XDG `DOWNLOAD` dir | `$XDG_RUNTIME_DIR/bitwire/rpc-<hash of data_dir>.sock`, else `<data_dir>/rpc.sock` |
 
-In portable mode (F-7.2) every path above is `<binary dir>/data`.
+In portable mode (F-7.2, Windows and Linux) every folder above is
+`<binary dir>/data`; the endpoint follows that folder by the rule above.
+
+`bitwired`, the desktop app, and the CLI find the folders the same way
+(`bw_core::location`), first match wins: a `--data-dir` flag (`bitwired`
+and the CLI; an explicit override that puts data and config in that
+folder), a `portable.flag` beside the program, `BITWIRE_DATA_DIR` (data and
+config both in it), then the platform's per-user folders above. A running
+engine records the endpoint it listens on in `<data_dir>/rpc.endpoint`
+(`socket <path>` or `pipe <name>`, owner-only), and a client connects there
+before trying the endpoint it would compute, so a client whose environment
+is not the engine's (an ssh session without `XDG_RUNTIME_DIR`, say) still
+finds the engine. A record left by an engine that has stopped is refused by
+the system on connect, as a missing socket is, and the next engine replaces it.
 
 `config.toml` lives in the config folder. `bitwired --config-dir <path>` sets
 it; with `--data-dir` alone it is `<data_dir>/config.toml`, so tests and
@@ -1462,13 +1567,14 @@ Conventions:
   `invalid_params` with `data.field` `query` and `data.queryLimit`
   `{ name: "tooLong", maxBytes }` or `{ name: "tooManyWords", max }`. The
   store answers the page itself, from `jobs_fts` and the job
-  rows: a page reads about a page of jobs, and a search also reads its
-  matches from the index (the cost and the supported size are in F-3.4). `sort` is
+  rows: a search reads every match from `jobs_fts`, then the page's jobs,
+  so it costs as its matches do, not as the history does (FEATURES
+  F-3.4). `sort` is
   `{ by, direction }`, `by` one of `added`, `name`, `size`, `state`,
   `checksum` and `direction` `ascending` or `descending` (FEATURES §5 "Sorting and
   order"); without it jobs go by id, oldest first. The cursor is opaque: in
   the default order it stays the last job's id; sorted, it holds the sort
-  and its direction, the last job's id, and the key it sorted at, so a page starts after that
+  and its direction, the last job's id, and the key the store sorted it at, as stored, so a page starts after that
   key even when the job changed or went. A malformed cursor, or one from a
   list in another sort or direction, is `invalid_params` with `data.field`
   `cursor`, in the default order too; a well-formed one only sets where
@@ -1497,8 +1603,13 @@ Conventions:
   and to the events, with a query or without one, and then asks the engine
   for the query alone.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
-  `request` adds `request { userAgent?, referrerOrigin?, headerNames,
-  cookies? { count, names }, credentials? { scheme, allowUnencrypted } }`:
+  `request` adds `request { method?, lastResponse?, userAgent?,
+  referrerOrigin?, headerNames, cookies? { count, names }, credentials?
+  { scheme, allowUnencrypted } }`: `method` is `GET` for a job fetched over
+  HTTP and absent for any other input; `lastResponse { status, headers,
+  omittedHeaders?, answeredBy? }` is what the job's last probe was answered with
+  ([§5](#5-domain-model), Last response), absent until it is probed, and
+  each header is `{ name, value?, isValueCut?, count? }`;
   the stored options with no header or cookie value, and of the referrer
   only its origin, which every other site is sent anyway; its path and
   query stay sealed. Of credentials only their scheme shows, never the
@@ -1557,7 +1668,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
@@ -1670,6 +1781,11 @@ deltas rather than full snapshots:
 
 - Built on `bw-rpc-client` + `clap`. Every RPC method maps to a subcommand.
 - `--json` for machine output; human output is the default.
+- `bitwire config` reads and changes settings through `settings.get`,
+  `settings.patch`, and `settings.reset`. The CLI turns a value's text into
+  JSON by the key's kind, the same rule as a variable or `--set` (`bw-core`
+  `SettingKind`), and the engine checks it; a refusal is worded from its
+  typed data (`data.rule`, `data.allowed`, `data.path`, `data.locked`), never from its text.
 - `bitwire get <url>` runs a one-shot foreground download with progress, using the
   running engine or an ephemeral in-process engine (`--standalone`, embedding
   `bw-engine` with a temporary data directory) for CI.
@@ -1686,6 +1802,10 @@ deltas rather than full snapshots:
   request. Without host permissions capture still works, without cookies.
 - Sends captures over a persistent native-messaging port to `bitwire-nmhost`,
   which forwards them to the engine over local RPC with the `capture` scope.
+  The host keeps its engine connection open while the port is open and
+  closes it when the port closes. A connection counts as a client from
+  accept ([§2](#2-system-context)), so the engine does not idle out for
+  as long as the browser keeps the port open.
   Host replies stay under the 1 MB native-messaging limit. The first message
   negotiates a relay protocol version, so a store-updated extension keeps
   working with an older install.
@@ -1825,7 +1945,7 @@ is the empty list.
 | `proxy.bypass`                 | `[]`          | Hosts that skip the proxy                            |
 | `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
-| `engine.idle_exit`             | `"10m"`       | `never` on headless installs                         |
+| `engine.idle_exit`             | `"10m"`       | How long the engine runs idle before it exits ([§2](#2-system-context)): 1 minute to 24 hours, or `"never"`; `never` on headless installs |
 | `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |
 | `update.check`, `update.channel` | `true`, `"stable"` | Update checks                                 |
 | `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |

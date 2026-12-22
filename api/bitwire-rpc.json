@@ -206,6 +206,106 @@
         ],
         "type": "object"
       },
+      "AllowedValues": {
+        "description": "The values a setting takes: its choices, or its kind with its range.",
+        "oneOf": [
+          {
+            "description": "One of `values`.",
+            "properties": {
+              "name": {
+                "const": "oneOf",
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "values"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A whole number from `min` to `max`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "wholeNumber",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A size from `min` to `max` bytes, written such as `\"1MiB\"`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "size",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A duration from `min` to `max` milliseconds, written such as `\"5m\"`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "duration",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "AuthChallenge": {
         "description": "How a server asked for a sign-in, for a client to ask the person.",
         "properties": {
@@ -735,6 +835,17 @@
       "ErrorData": {
         "description": "What an RPC error's `data` carries (ARCHITECTURE §9.3), so a client can\ntell refusals apart without reading the message.",
         "properties": {
+          "allowed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllowedValues"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input` of a setting other than a speed limit or a\ncategory: what the setting `data.path` names allows."
+          },
           "error": {
             "anyOf": [
               {
@@ -780,7 +891,7 @@
             "description": "`invalid_input`: the setting a layer above the stored ones fixes."
           },
           "path": {
-            "description": "`invalid_input` with a request option's or a category's `field`, or\na job's `downloadLimit`: where in the params the refused value is,\nsuch as `inputs[1].options.headers[0].value` or\n`categories.user[2].name`; never the value.",
+            "description": "`invalid_input` with a request option's or a category's `field`, a\njob's `downloadLimit`, or `data.allowed`: where in the params the\nrefused value is, such as `inputs[1].options.headers[0].value`,\n`categories.user[2].name`, or a setting's key; never the value.",
             "type": [
               "string",
               "null"
@@ -2347,6 +2458,41 @@
           }
         ]
       },
+      "ProbeResponse": {
+        "description": "What a probe's response said: its status and the headers it sent, in order.",
+        "properties": {
+          "answeredBy": {
+            "description": "The origin (`https://cdn.example.net`) of the site that answered, when\nredirects ended on another site than the link's. Never a path, a\nquery, or a login, which can carry a secret.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "headers": {
+            "items": {
+              "$ref": "#/components/schemas/ResponseHeader"
+            },
+            "type": "array"
+          },
+          "omittedHeaders": {
+            "description": "How many headers past the cap, or with a name too long, are not listed.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "headers"
+        ],
+        "type": "object"
+      },
       "ProbeResult": {
         "properties": {
           "hasRanges": {
@@ -2625,6 +2771,13 @@
         ],
         "type": "object"
       },
+      "RequestMethod": {
+        "description": "The HTTP method a job's requests use. A download only reads, so it is `GET`.",
+        "enum": [
+          "GET"
+        ],
+        "type": "string"
+      },
       "RequestParams": {
         "description": "Cookies, headers, user agent, referrer, and credentials for a request.\nThey are stored encrypted; cookies, headers, and credentials go only to\nthe input's own origin (scheme, host, and port).",
         "properties": {
@@ -2710,6 +2863,28 @@
             },
             "type": "array"
           },
+          "lastResponse": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProbeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last probe's status and headers, with the value of every header\nthat may be secret withheld; absent until the job is probed."
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestMethod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The method the job's requests use; absent for an input that is not\nfetched over HTTP."
+          },
           "referrerOrigin": {
             "description": "The referrer's origin alone, such as `https://example.com`: its path\nand query can name a private page, so they stay sealed like the\ncookies. The origin is what every other site is sent anyway.",
             "type": [
@@ -2725,6 +2900,38 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "ResponseHeader": {
+        "description": "One response header: its name, and its value unless it may be secret.",
+        "properties": {
+          "count": {
+            "description": "How many lines carried this name, when more than one; `value` is the\nfirst line's.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isValueCut": {
+            "description": "The value was longer than the cap and `value` is its start.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "description": "Absent when the header may hold a secret, or its value is not text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
         "type": "object"
       },
       "RestoreResult": {
@@ -2989,6 +3196,10 @@
           "connections.stall_after": {
             "type": "string"
           },
+          "engine.idle_exit": {
+            "description": "How long the engine runs with no client and no work before it\nexits, such as `\"10m\"`, or `\"never\"`.",
+            "type": "string"
+          },
           "limits.download": {
             "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
             "type": [
@@ -3092,6 +3303,7 @@
           "update.check",
           "update.channel",
           "tls.insecure_hosts",
+          "engine.idle_exit",
           "sources"
         ],
         "type": "object"
@@ -4575,6 +4787,17 @@
           "name": "connections.stall_after",
           "required": false,
           "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "engine.idle_exit",
+          "required": false,
+          "schema": {
+            "description": "1 minute to 24 hours, such as `\"10m\"`, or `\"never\"`.",
             "type": [
               "string",
               "null"

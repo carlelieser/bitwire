@@ -22,11 +22,24 @@ pub struct JobQuery {
     pub limit: usize,
 }
 
-/// A page of a [`JobQuery`] and, when [`JobQuery::has_total`], how many
-/// jobs its filter matches in all, read together so the two agree.
+/// A page of a [`JobQuery`]: its jobs in order, and where the page after
+/// it starts, at the key the store sorted the last job at, so a page
+/// follows on whatever the store's keys hold; `None` for an empty page.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FoundJobs {
+    pub jobs: Vec<JobRecord>,
+    pub next: Option<JobCursor>,
+}
+
+/// A page of a [`JobQuery`] as a list shows it: at most `limit` items in
+/// order; where the page after it starts, at the key the store sorted its
+/// last item at, only when more jobs follow; and, when
+/// [`JobQuery::has_total`], how many jobs its filter matches in all, read
+/// together so they agree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JobPage<T> {
     pub items: Vec<T>,
+    pub next: Option<JobCursor>,
     pub total: Option<u64>,
 }
 

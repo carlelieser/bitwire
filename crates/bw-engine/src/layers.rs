@@ -16,7 +16,7 @@ const PREFIX: &str = "BITWIRE_";
 pub fn read(config: &EngineConfig) -> Result<Layers, StartError> {
     Ok(Layers {
         file: read_file(&paths::config_file(&config.config_dir))?,
-        environment: environment(),
+        environment: settings_variables(config.environment.iter().cloned()),
         flags: config.settings_flags.clone(),
         policy: read_policy(config)?,
     })
@@ -54,11 +54,13 @@ fn read_file(path: &Path) -> Result<Option<ConfigFile>, StartError> {
     }))
 }
 
-fn environment() -> Vec<(String, OsString)> {
-    std::env::vars_os()
-        .filter_map(|(name, value)| {
-            let name = name.into_string().ok()?;
-            name.starts_with(PREFIX).then_some((name, value))
-        })
+/// The variables the settings layer reads: those named `BITWIRE_*`.
+pub fn settings_variables<N: Into<OsString>>(
+    variables: impl IntoIterator<Item = (N, OsString)>,
+) -> Vec<(String, OsString)> {
+    variables
+        .into_iter()
+        .filter_map(|(name, value)| Some((name.into().into_string().ok()?, value)))
+        .filter(|(name, _)| name.starts_with(PREFIX))
         .collect()
 }

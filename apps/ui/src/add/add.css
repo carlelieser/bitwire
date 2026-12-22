@@ -151,6 +151,10 @@
   outline: 2px solid var(--focus-ring);
 }
 
+.add-overwrite {
+  margin-top: var(--space-2);
+}
+
 .add-detail {
   display: flex;
   flex-direction: column;

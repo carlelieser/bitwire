@@ -4,7 +4,7 @@ import type { AddEntry, AddResult, ChecksumView, ConflictPolicy, JobAddParams, J
 import type { EventBus } from "./events";
 import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
-import { hasFile } from "./fakeConflicts";
+import { hasFile, isStillBlocked } from "./fakeConflicts";
 import { listPage } from "./fakeList";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
@@ -166,7 +166,10 @@ export class FakeJobs {
   retry(selection: Selection, isRestart: boolean): JobView[] {
     return this.select(selection)
       .filter((entry) => entry.state === "failed")
-      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums), segments: undefined } : { checksums: withoutFailedPieces(entry.checksums) }));
+      .map((entry) => {
+        const changes = isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums), segments: undefined } : { checksums: withoutFailedPieces(entry.checksums) };
+        return isStillBlocked(this.all(), entry) ? entry : this.start(entry.id, changes);
+      });
   }
 
   remove(ids: readonly string[]): string[] {

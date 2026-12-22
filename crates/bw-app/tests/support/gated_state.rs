@@ -1,18 +1,19 @@
-//! A state store over [`MemoryState`] that can hold one read of a job
-//! after it read the record, so a test can land a change between a read
-//! and what the reader does with it, and can refuse the batches a test
-//! picks.
+//! A state store over [`MemoryState`] that can hold one read of a job, or
+//! of the queues, after it read the records, so a test can land a change
+//! between a read and what the reader does with it, can refuse the
+//! batches a test picks, and can fail reads of the queues.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
+    FoundJobs, HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
     SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
+use bw_core::response::ProbeResponse;
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::watch;
 
@@ -23,10 +24,13 @@ type Refusal = Box<dyn Fn(&StateWrite) -> bool + Send + Sync>;
 pub struct GatedState {
     pub inner: Arc<MemoryState>,
     is_holding: AtomicBool,
+    is_holding_queues: AtomicBool,
     /// Reads held now.
     held: watch::Sender<usize>,
     is_released: watch::Sender<bool>,
     refused: Mutex<Option<Refusal>>,
+    /// Reads of the queues still to fail.
+    failing_queues_reads: AtomicUsize,
 }
 
 impl GatedState {
@@ -34,9 +38,11 @@ impl GatedState {
         Self {
             inner,
             is_holding: AtomicBool::new(false),
+            is_holding_queues: AtomicBool::new(false),
             held: watch::Sender::new(0),
             is_released: watch::Sender::new(false),
             refused: Mutex::new(None),
+            failing_queues_reads: AtomicUsize::new(0),
         }
     }
 
@@ -47,11 +53,18 @@ impl GatedState {
         self.is_holding.store(true, Ordering::SeqCst);
     }
 
+    /// The next read of the queues reads them, then waits for
+    /// [`Self::release`] before it hands them over.
+    pub fn hold_next_queues_read(&self) {
+        self.is_released.send_replace(false);
+        self.is_holding_queues.store(true, Ordering::SeqCst);
+    }
+
     /// Once a read waits at the hold, within paused time's patience.
     pub async fn read_held(&self) {
         let mut held = self.held.subscribe();
         let reached = within(held.wait_for(|count| *count > 0)).await;
-        assert!(reached.is_some(), "no read of a job was ever held");
+        assert!(reached.is_some(), "no read was ever held");
     }
 
     pub fn release(&self) {
@@ -67,8 +80,21 @@ impl GatedState {
             .replace(Box::new(is_refused));
     }
 
-    async fn wait_if_held(&self) {
-        if !self.is_holding.swap(false, Ordering::SeqCst) {
+    /// The next `count` reads of the queues fail, as a failing disk.
+    pub fn fail_next_queues_reads(&self, count: usize) {
+        self.failing_queues_reads.store(count, Ordering::SeqCst);
+    }
+
+    fn is_failing_queues_read(&self) -> bool {
+        let take_one = |left: usize| left.checked_sub(1);
+        let failing = &self.failing_queues_reads;
+        failing
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, take_one)
+            .is_ok()
+    }
+
+    async fn wait_if_held(&self, is_holding: &AtomicBool) {
+        if !is_holding.swap(false, Ordering::SeqCst) {
             return;
         }
         self.held.send_modify(|count| *count += 1);
@@ -98,12 +124,17 @@ impl StatePort for GatedState {
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
-        self.inner.queues().await
+        if self.is_failing_queues_read() {
+            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+        }
+        let read = self.inner.queues().await;
+        self.wait_if_held(&self.is_holding_queues).await;
+        read
     }
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
         let read = self.inner.job(id).await;
-        self.wait_if_held().await;
+        self.wait_if_held(&self.is_holding).await;
         read
     }
 
@@ -127,11 +158,15 @@ impl StatePort for GatedState {
         self.inner.request_context(job).await
     }
 
+    async fn last_response(&self, job: JobId) -> Result<Option<ProbeResponse>, StateError> {
+        self.inner.last_response(job).await
+    }
+
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         self.inner.host_profile(host).await
     }
 
-    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
+    async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError> {
         self.inner.find_jobs(query).await
     }
 

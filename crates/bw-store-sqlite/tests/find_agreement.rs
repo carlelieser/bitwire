@@ -7,13 +7,12 @@
 
 mod support;
 
-use bw_core::checksum::{Checksum, ChecksumOrigin, ChecksumScope, Digest};
+use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
 use bw_core::ports::{
-    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, StatePort, StateWrite,
-    TimeRange,
+    Direction, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, StatePort, StateWrite, TimeRange,
 };
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
@@ -69,19 +68,23 @@ fn state(draw: &mut Draw) -> State {
     *draw.pick(&states)
 }
 
-/// None, or one or two checksums: unverified, verified, mismatched, or a
-/// piece of the file.
+/// None, or one or two checksums: unverified, verified, mismatched, a
+/// piece of the file, or of an algorithm no verifier computes.
 fn checksums(draw: &mut Draw) -> Vec<Checksum> {
     (0..draw.below(3)).map(|_| checksum(draw)).collect()
 }
 
 fn checksum(draw: &mut Draw) -> Checksum {
+    let unsupported = Algorithm::Other("crc32c".to_owned());
     let mut checksum = Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256");
-    match draw.below(4) {
+    match draw.below(5) {
         0 => {}
         1 => checksum.actual = Some(checksum.expected.clone()),
         2 => checksum.actual = Some(Digest::from_bytes(vec![0; 32])),
-        _ => checksum.scope = ChecksumScope::Range(0..10),
+        3 => checksum.scope = ChecksumScope::Range(0..10),
+        _ => {
+            checksum = Checksum::whole_file(unsupported, "0a1b2c3d", ChecksumOrigin::User).expect("named");
+        }
     }
     checksum.verified_at = checksum.actual.as_ref().map(|_| Timestamp(9));
     checksum
@@ -198,24 +201,32 @@ async fn pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
             "pages never end"
         );
         let page = state.find_jobs(&query).await.expect("find jobs");
-        let Some(last) = page.last() else {
+        let Some(next) = page.next else {
             return pages;
         };
-        query.after = Some(JobCursor::after(last, query.order));
-        pages.push(page.iter().map(|job| job.id).collect());
+        query.after = Some(next);
+        pages.push(page.jobs.iter().map(|job| job.id).collect());
     }
 }
 
-/// Every page of `query` as ids, each ending where the next starts.
+/// Every page of `query` that holds jobs, as ids, each after the cursor
+/// the last one carries while more follow.
 async fn id_pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
     let mut pages = Vec::new();
     loop {
-        let page = state.list_job_ids(&query).await.expect("find job ids").items;
-        let Some(last) = page.last() else {
+        assert!(
+            pages.len() <= usize::try_from(JOBS).expect("small"),
+            "pages never end"
+        );
+        let page = state.list_job_ids(&query).await.expect("list job ids");
+        let ids: Vec<JobId> = page.items.iter().map(|cursor| cursor.id).collect();
+        if !ids.is_empty() {
+            pages.push(ids);
+        }
+        let Some(next) = page.next else {
             return pages;
         };
-        query.after = Some(last.clone());
-        pages.push(page.iter().map(|cursor| cursor.id).collect());
+        query.after = Some(next);
     }
 }
 

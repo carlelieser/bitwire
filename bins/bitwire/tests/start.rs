@@ -1,0 +1,91 @@
+//! Starting the engine when none listens, with the launcher injected, on
+//! engines that are ready when tried. What decides each order is said
+//! where it matters.
+
+mod support;
+
+use std::io;
+
+use support::launcher::{InProcess, Scripted, get, start_now};
+
+#[tokio::test]
+async fn an_engine_the_launcher_starts_is_connected() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let launcher = InProcess::default();
+
+    let ran = get(&dir.path().join("data"), start_now(launcher.clone(), 3)).await;
+
+    assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (0, "8\n", ""));
+    assert_eq!(launcher.started(), 1);
+    launcher.stop().await;
+}
+
+#[tokio::test]
+async fn a_launcher_that_fails_exits_3_with_the_reason() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fails = Scripted::Fails(io::ErrorKind::NotFound, "bitwired: not found");
+
+    let ran = get(&dir.path().join("data"), start_now(fails, 3)).await;
+
+    assert_eq!((ran.code, ran.out.as_str()), (3, ""));
+    assert_eq!(
+        ran.err,
+        "error: Bitwire can't start the engine: bitwired: not found\n\
+         hint: install bitwired beside bitwire or on the PATH.\n"
+    );
+}
+
+// Both launches begin before either starts an engine (the barrier), and
+// the one whose engine the other holds returns once that one listens, so
+// whichever wins the data folder's lock, both runs see a listening engine.
+#[tokio::test]
+async fn two_runs_that_both_start_the_engine_both_connect() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = dir.path().join("data");
+    let launcher = InProcess::together(2);
+
+    let (first, second) = tokio::join!(
+        get(&data, start_now(launcher.clone(), 3)),
+        get(&data, start_now(launcher.clone(), 3))
+    );
+
+    assert_eq!((first.code, first.err.as_str()), (0, ""));
+    assert_eq!((second.code, second.err.as_str()), (0, ""));
+    assert_eq!(launcher.started(), 1);
+    let refusals = launcher.refusals();
+    assert_eq!(refusals.len(), 1);
+    assert_eq!(refusals[0].code, Some(3), "the second engine found the first one");
+    launcher.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_token_this_user_may_not_read_is_not_an_absent_engine() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+
+    use support::fake::{serve, welcome};
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = dir.path().join("data");
+    serve(&data, "t", Arc::new(|request, _| Some(welcome(request))));
+    let token = bw_core::paths::token(&data);
+    std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+    assert!(
+        std::fs::read(&token).is_err(),
+        "a user that may read every file runs this test"
+    );
+
+    let ran = get(&data, start_now(Scripted::Nothing, 3)).await;
+
+    assert_eq!(ran.code, 3);
+    let (error, hint) = ran.err.split_once('\n').expect("two lines");
+    assert!(
+        error.starts_with(&format!(
+            "error: Bitwire can't read the engine's access token {}: ",
+            token.display()
+        )),
+        "{error}"
+    );
+    assert_eq!(hint, "hint: run bitwire as the user the engine runs as.\n");
+}

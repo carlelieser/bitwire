@@ -139,33 +139,40 @@ async fn listed(state: &dyn StatePort, order: JobOrder, limit: usize) -> Vec<Job
     loop {
         assert!(ids.len() <= JOBS, "pages never end: {ids:?}");
         let page = state.find_jobs(&query).await.expect("find jobs");
-        let Some(last) = page.last() else {
+        let Some(next) = page.next else {
             return ids;
         };
-        query.after = Some(JobCursor::after(last, order));
-        ids.extend(page.iter().map(|job| job.id));
+        query.after = Some(next);
+        ids.extend(page.jobs.iter().map(|job| job.id));
     }
 }
 
-/// Every job id in the queue, `limit` at a time, each page after the last.
+/// Every job id in the queue, `limit` at a time, each page after the
+/// cursor of the last, which a page carries only while more follow.
 async fn listed_ids(state: &dyn StatePort, order: JobOrder, limit: usize) -> Vec<JobId> {
     let mut query = in_queue(order, limit);
     let mut ids = Vec::new();
-    loop {
-        assert!(ids.len() <= JOBS, "pages never end: {ids:?}");
-        let page = state.list_job_ids(&query).await.expect("find job ids").items;
-        let Some(last) = page.last() else {
-            return ids;
-        };
-        query.after = Some(last.clone());
-        ids.extend(page.iter().map(|cursor| cursor.id));
+    for _ in 0..JOBS.div_ceil(limit) {
+        let page = state.list_job_ids(&query).await.expect("list job ids");
+        assert!(page.items.len() <= limit, "{} past {limit}", page.items.len());
+        ids.extend(page.items.iter().map(|cursor| cursor.id));
+        query.after = page.next;
+        assert_eq!(query.after.is_some(), ids.len() < JOBS, "{order:?} after {ids:?}");
+        if query.after.is_some() {
+            assert_eq!(query.after.as_ref(), page.items.last(), "{order:?}");
+        }
     }
+    ids
 }
 
 async fn ids_carry_the_cursor_of_their_job(state: &dyn StatePort, order: JobOrder) {
     let query = in_queue(order, 100);
     let found = state.find_jobs(&query).await.expect("find jobs");
-    let expected: Vec<JobCursor> = found.iter().map(|job| JobCursor::after(job, order)).collect();
+    let expected: Vec<JobCursor> = found
+        .jobs
+        .iter()
+        .map(|job| JobCursor::after(job, order))
+        .collect();
 
     let cursors = state.list_job_ids(&query).await.expect("find job ids").items;
     assert_eq!(cursors, expected, "{order:?}");
@@ -220,7 +227,11 @@ async fn found_jobs_keep_their_checksums(state: &dyn StatePort, jobs: &[JobRecor
         by: SortBy::Name,
         direction: Direction::Descending,
     };
-    let found = state.find_jobs(&in_queue(order, 100)).await.expect("find jobs");
+    let found = state
+        .find_jobs(&in_queue(order, 100))
+        .await
+        .expect("find jobs")
+        .jobs;
 
     for job in jobs {
         let read = found.iter().find(|read| read.id == job.id).expect("every job");
@@ -280,6 +291,7 @@ async fn only_the_first_page_carries_its_total(state: &dyn StatePort) {
     let total = Some(u64::try_from(JOBS).expect("small"));
     assert_eq!((jobs.items.len(), jobs.total), (2, total));
     assert_eq!((ids.items.len(), ids.total), (2, total));
+    assert_eq!(jobs.next, ids.next, "a page of jobs and of ids end alike");
     assert_eq!(state.list_jobs(&next).await.expect("list jobs").total, None);
     assert_eq!(state.list_job_ids(&next).await.expect("list job ids").total, None);
 }

@@ -12,9 +12,11 @@ use crate::ports::Preallocate;
 
 mod categories;
 mod patch;
+mod text;
 
 pub use categories::CategorySetting;
 pub use patch::SettingsPatch;
+pub use text::{ABSENT_WHEN_UNLIMITED, KindRefusal, SETTING_KINDS, SettingKind, kind_of};
 
 /// Which releases the desktop app offers (`update.channel`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -185,6 +187,10 @@ pub struct SettingsView {
     /// The limits per second the tray and status bar offer, slowest first.
     #[serde(rename = "limits.presets", default)]
     pub limit_presets: Vec<String>,
+    /// How long the engine runs with no client and no work before it
+    /// exits, such as `"10m"`, or `"never"`.
+    #[serde(rename = "engine.idle_exit")]
+    pub idle_exit: String,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,
     /// The managed policy, when the machine has one.
