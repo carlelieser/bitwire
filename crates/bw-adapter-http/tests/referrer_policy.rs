@@ -21,6 +21,7 @@ const START: &str = "/start";
 const PATH: &str = "/files/alphabet.txt";
 
 fn whole(url: Url, page: &Url) -> RangeRequest {
+    let origin = Some(url.origin());
     RangeRequest {
         source: SourceRef {
             id: SourceId::from_parts(1, 1),
@@ -32,6 +33,7 @@ fn whole(url: Url, page: &Url) -> RangeRequest {
             cookies: Some(Secret::new("session=abc")),
             headers: vec![("Authorization".to_owned(), Secret::new("Bearer token"))],
             referrer: Some(referrer(page.as_str()).expect("a referrer")),
+            origin,
             ..RequestContext::default()
         },
         options: RequestOptions::default(),
