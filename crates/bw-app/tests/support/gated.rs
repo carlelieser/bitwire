@@ -154,6 +154,7 @@ impl GatedProtocol {
         suggestions.insert(url.to_owned(), (name.to_owned(), media_type.to_owned()));
     }
 
+    /// Closes the gate again for streams that start later.
     pub fn hold(&self) {
         self.gate.send_replace(false);
     }
@@ -247,8 +248,10 @@ impl ProtocolPort for GatedProtocol {
         options: RequestOptions,
     ) -> Result<Probe, ProtocolError> {
         self.requests.send_modify(|requests| requests.push(options));
-        let suggestions = self.suggestions.lock().expect("lock").clone();
-        let suggested = suggestions.get(&source.locator.to_string()).cloned();
+        let suggested = {
+            let suggestions = self.suggestions.lock().expect("lock");
+            suggestions.get(&source.locator.to_string()).cloned()
+        };
         let (name, media_type) = suggested.unwrap_or_else(|| ("file.bin".to_owned(), OCTETS.to_owned()));
         Ok(Probe {
             size: self.has_size.then(|| body().len() as u64),
