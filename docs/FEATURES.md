@@ -1240,7 +1240,7 @@ hiding a level announces nothing. An entry whose kind this version does not
 know reads "An event this version doesn't know", counts in **Copy log**, and
 is not announced.
 
-**Request:** read-only link, user agent, referrer, connection limit, custom
+**Request:** read-only method, link, user agent, referrer, connection limit, custom
 headers, and cookies, worded as the job editor words them: "Bitwire's own"
 without a user agent, "None" without a referrer, header, or cookie, "Default"
 without the job's own connection limit, the referrer as its site alone with
@@ -1253,7 +1253,8 @@ rows as a line each, label then text, and confirms "Copied request". **Edit…**
 opens the job editor; it is offered for a download that is not finished while
 the engine answers, also when the options cannot be read. A **Last response**
 disclosure, collapsed by default, lists the probe's status and response
-headers.
+headers. The API reports no method yet, so the tab has no method row until
+`RequestView` carries one; it never shows an assumed method.
 
 The tab reads the options with `job.get` (`include: ["request"]`) once for the
 selected job, and again whenever the engine reports the job added, updated

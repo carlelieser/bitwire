@@ -41,6 +41,11 @@ describe("requestRows", () => {
     expect(rowsOf({}).map((row) => row.isMonospace)).toEqual([true, false, false, false, false, false]);
   });
 
+  it("shows no method, which the API does not report", () => {
+    expect(rowsOf(SAVED).map((row) => row.label)).not.toContain("Method");
+    expect(rowsOf(SAVED).some((row) => /^(GET|POST|HEAD)$/.test(row.text))).toBe(false);
+  });
+
   it("words one header or cookie in the singular", () => {
     const [, , , headers, cookies] = rowsOf({ headerNames: ["X-Token"], cookies: { count: 1, names: ["session"] } });
 
