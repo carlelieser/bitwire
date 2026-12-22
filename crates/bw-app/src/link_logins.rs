@@ -84,7 +84,8 @@ pub(crate) async fn move_one(shared: &Shared, id: JobId) -> Result<JobRecord, Ap
         job.input = bare;
         job.context_revision = revision;
     };
-    shared.jobs.update(id, change, vec![write]).await?;
+    let writes = vec![write, StateWrite::DeleteLastResponse(id)];
+    shared.jobs.update(id, change, writes).await?;
     // The link with its login stays in the store's files until they are
     // overwritten, as a forgotten job's does.
     shared.jobs.state.purge().await?;

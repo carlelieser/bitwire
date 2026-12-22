@@ -13,6 +13,7 @@ use bw_core::ports::{
     HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
     StatePort, StateWrite,
 };
+use bw_core::response::ProbeResponse;
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::watch;
 
@@ -155,6 +156,10 @@ impl StatePort for GatedState {
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.inner.request_context(job).await
+    }
+
+    async fn last_response(&self, job: JobId) -> Result<Option<ProbeResponse>, StateError> {
+        self.inner.last_response(job).await
     }
 
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {

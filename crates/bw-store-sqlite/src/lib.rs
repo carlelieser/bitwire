@@ -9,6 +9,7 @@ mod jobs;
 mod log;
 mod migrate;
 mod queries;
+mod responses;
 mod search_index;
 
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ use bw_core::ports::{
     HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
     StatePort, StateWrite,
 };
+use bw_core::response::ProbeResponse;
 use rusqlite::Connection;
 
 pub use migrate::{current_schema, latest_schema};
@@ -123,6 +125,10 @@ impl StatePort for SqliteStore {
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.run(move |connection| queries::request_context(connection, job))
             .await
+    }
+
+    async fn last_response(&self, job: JobId) -> Result<Option<ProbeResponse>, StateError> {
+        self.run(move |connection| responses::get(connection, job)).await
     }
 
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {

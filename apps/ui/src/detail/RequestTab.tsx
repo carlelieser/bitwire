@@ -10,6 +10,7 @@ import type { Row } from "../jobs/table";
 import { copier } from "./copy";
 import { createVisibility } from "./live";
 import { LOADING, requestRows, requestText } from "./requestModel";
+import { LastResponse } from "./LastResponse";
 import { createRequest } from "./requestLive";
 import "./request.css";
 
@@ -63,6 +64,9 @@ export function RequestTab(props: RequestTabProps) {
             )}
           </For>
         </dl>
+      </Show>
+      <Show when={live.failure() === undefined ? live.request()?.lastResponse : undefined}>
+        {(response) => <LastResponse response={response()} />}
       </Show>
       <Show when={rows().length > 0 || canEdit()}>
         <div class="request-tab-actions">

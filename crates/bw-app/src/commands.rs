@@ -67,7 +67,11 @@ impl Engine {
                 job.input = input;
                 job.context_revision = revision.unwrap_or(job.context_revision);
             },
-            extra: moved.into_iter().map(|(_, write)| write).collect(),
+            extra: moved
+                .into_iter()
+                .map(|(_, write)| write)
+                .chain([StateWrite::DeleteLastResponse(id)])
+                .collect(),
             notes: Vec::new(),
         };
         let job = self.core.shared.jobs.apply_change(id, change).await?;

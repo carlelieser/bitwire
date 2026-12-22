@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::StorageFault;
 use crate::job::JobErrorKind;
+use crate::response::ProbeResponse;
 
 /// How the core retries after an adapter error. Retry policy lives in the
 /// core, so adapters only classify (ARCHITECTURE §6.2).
@@ -141,6 +142,9 @@ pub struct AdapterFailure {
     /// How the server asked for a sign-in, for a failure of kind
     /// `auth_required`; boxed, as few failures have one.
     pub challenge: Option<Box<AuthChallenge>>,
+    /// What the server answered, redacted, for a failure that has an answer
+    /// to show; boxed, as most failures have none.
+    pub response: Option<Box<ProbeResponse>>,
 }
 
 impl AdapterFailure {
@@ -153,6 +157,7 @@ impl AdapterFailure {
             detail: None,
             storage: None,
             challenge: None,
+            response: None,
         }
     }
 
@@ -176,6 +181,14 @@ impl AdapterFailure {
     pub fn with_challenge(self, challenge: AuthChallenge) -> Self {
         Self {
             challenge: Some(Box::new(challenge)),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_response(self, response: ProbeResponse) -> Self {
+        Self {
+            response: Some(Box::new(response)),
             ..self
         }
     }

@@ -1,6 +1,6 @@
 //! `StatePort`: records read back exactly, batches are atomic, deleting a
-//! job takes its resources and request context along, and jobs are found
-//! by search and filters.
+//! job takes its resources, request context, and last response along, and
+//! jobs are found by search and filters.
 
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
@@ -14,6 +14,7 @@ pub async fn run(state: &dyn StatePort) {
     super::records::run(state).await;
     super::checksums::run(state).await;
     super::contexts::run(state).await;
+    super::responses::run(state).await;
     super::log::run(state).await;
     resources_read_back_exactly(state).await;
     failed_batches_change_nothing(state).await;
