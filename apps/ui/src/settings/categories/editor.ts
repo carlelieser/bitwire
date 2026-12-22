@@ -6,10 +6,12 @@ import { type Accessor, createMemo, createSignal } from "solid-js";
 
 import { categoriesOf, type CategoryItem } from "../../categories/list";
 import { reasonOf } from "../../engine/errors";
-import type { CategorySetting, EngineApi } from "../../engine/rpc.gen";
+import type { EngineApi } from "../../engine/rpc.gen";
 import type { EngineSettingsStore } from "../engine";
 import { type CategoryDraft, settingOf, withEntry, withoutEntry } from "./model";
-import { aboutOther, LIST_KEYS, type ListKey, type Lists, type Problem, problemOf } from "./problems";
+import { newCategoryId } from "./rules";
+import { aboutOther, LIST_KEYS, type ListKey, type Lists, type Problem } from "./problems";
+import { type Change, createSender } from "./sending";
 
 const PAGE = 1000;
 
@@ -25,6 +27,13 @@ export async function countInCategory(api: EngineApi, id: string): Promise<numbe
   return count;
 }
 
+/** What a sheet saves: a category of a list, which is new or already there. */
+export interface SaveTarget {
+  list: ListKey;
+  id: string;
+  isNew: boolean;
+}
+
 export interface CategoryEditor {
   items: Accessor<readonly CategoryItem[]>;
   /** Where downloads of a category without a folder go. */
@@ -32,8 +41,8 @@ export interface CategoryEditor {
   problems: Accessor<readonly Problem[]>;
   /** Whether the list can be changed now; a variable, a flag, or the policy may fix it. */
   isEditable: (list: ListKey) => boolean;
-  /** Replaces the category of `id`, or adds one by that id; `true` when the engine took it. */
-  save: (id: string, draft: CategoryDraft) => Promise<boolean>;
+  /** Replaces the category of `target`, or adds it; `true` when the engine took it. A category removed elsewhere since the sheet opened is not added back, and says so. */
+  save: (target: SaveTarget, draft: CategoryDraft) => Promise<boolean>;
   /** Why `item` was not removed, naming it; `undefined` when it was. */
   remove: (item: CategoryItem) => Promise<string | undefined>;
   /** Why the built-in list was not restored; `undefined` when it was. */
@@ -46,6 +55,20 @@ export interface CategoryEditor {
   fail: (list: ListKey, id: string, error: unknown) => void;
 }
 
+const REMOVED_ELSEWHERE = "This category was removed elsewhere.";
+
+/** The change that saves `draft` as `target`, from the list in effect then. */
+function savingChange(target: SaveTarget, draft: CategoryDraft, takenIds: () => ReadonlySet<string>): Change {
+  return (current) => {
+    const isListed = current.some((entry) => entry.id === target.id);
+    if (!target.isNew && !isListed) {
+      return { problem: { list: target.list, id: target.id, text: REMOVED_ELSEWHERE } };
+    }
+    const id = target.isNew && isListed ? newCategoryId(draft.name.trim(), takenIds()) : target.id;
+    return { next: withEntry(current, settingOf(id, draft)) };
+  };
+}
+
 export function createCategoryEditor(engine: EngineSettingsStore): CategoryEditor {
   const [problems, setProblems] = createSignal<readonly Problem[]>([]);
   const live = createMemo(() => {
@@ -56,29 +79,23 @@ export function createCategoryEditor(engine: EngineSettingsStore): CategoryEdito
     builtin: engine.view()?.["categories.builtin"] ?? [],
     user: engine.view()?.["categories.user"] ?? [],
   });
-  const send = async (list: ListKey, next: CategorySetting[]): Promise<Problem | undefined> => {
-    const error = await engine.tryPatch({ [LIST_KEYS[list]]: next });
-    const problem = error === undefined ? undefined : problemOf(error, { ...lists(), [list]: next }, list);
-    setProblems(problem === undefined ? [] : [problem]);
-    return problem;
-  };
-  const save = async (id: string, draft: CategoryDraft) => {
-    const list: ListKey = lists().builtin.some((entry) => entry.id === id) ? "builtin" : "user";
-    return (await send(list, withEntry(lists()[list], settingOf(id, draft)))) === undefined;
-  };
+  const { send, inTurn } = createSender(engine, lists, setProblems);
+  const takenIds = () => new Set(live()?.items.map((item) => item.id));
+  const save = async (target: SaveTarget, draft: CategoryDraft) => (await send(target.list, savingChange(target, draft, takenIds))) === undefined;
   const remove = async (item: CategoryItem) => {
-    const problem = await send("user", withoutEntry(lists().user, item.id));
+    const problem = await send("user", (current) => ({ next: withoutEntry(current, item.id) }));
     return problem === undefined ? undefined : `${item.name} was not removed. ${aboutOther(problem)}`;
   };
   const dropProblemsOf = (id: string | undefined) => {
     const isListed = (other: string) => live()?.items.some((item) => item.id === other) === true;
     setProblems(problems().filter((problem) => problem.id !== undefined && problem.id !== id && isListed(problem.id)));
   };
-  const restoreBuiltin = async () => {
-    const refusal = await engine.reset(["categories.builtin"]);
-    setProblems([]);
-    return refusal;
-  };
+  const restoreBuiltin = () =>
+    inTurn("builtin", async () => {
+      const refusal = await engine.reset(["categories.builtin"]);
+      setProblems([]);
+      return refusal;
+    });
   return {
     items: () => live()?.items ?? [],
     downloadFolder: () => live()?.downloadFolder ?? "",

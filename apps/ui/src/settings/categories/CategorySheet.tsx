@@ -7,6 +7,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 import type { CategoryItem } from "../../categories/list";
 import { Button, FieldMessage, InlineAlert, Sheet, TagList } from "../../components";
 import { isComposingKey } from "../../components/composition";
+import type { SaveTarget } from "./editor";
 import { type CategoryDraft, draftOf, draftProblems } from "./model";
 import { aboutOther, isAboutCategory, type Leaf, type Problem } from "./problems";
 import { applyTags, newCategoryId, sharedExtensions } from "./rules";
@@ -19,7 +20,7 @@ export interface CategorySheetProps {
   /** Where a category without a folder of its own goes. */
   downloadFolder: string;
   problems: readonly Problem[];
-  save: (id: string, draft: CategoryDraft) => Promise<boolean>;
+  save: (target: SaveTarget, draft: CategoryDraft) => Promise<boolean>;
   /** The person changed a field, so what the engine refused no longer stands. */
   onEdit: () => void;
   chooseFolder: (current: string) => Promise<string | null>;
@@ -34,6 +35,7 @@ function createSheetState(props: CategorySheetProps) {
   const others = () => props.items.filter((item) => item.id !== props.item?.id);
   const local = createMemo(() => draftProblems(draft(), others()));
   const id = () => props.item?.id ?? newCategoryId(draft().name.trim(), new Set(props.items.map((item) => item.id)));
+  const target = (): SaveTarget => ({ list: props.item?.isBuiltin === true ? "builtin" : "user", id: id(), isNew: props.item === undefined });
   const engineProblem = (leaf: Leaf) => props.problems.find((problem) => problem.leaf === leaf && problem.id === id())?.text;
   const wholeProblem = () => props.problems.find((problem) => problem.leaf === undefined && (problem.id === undefined || problem.id === id()))?.text;
   const otherProblem = () => {
@@ -58,7 +60,7 @@ function createSheetState(props: CategorySheetProps) {
     }
     setSaving(true);
     try {
-      if (await props.save(id(), draft())) {
+      if (await props.save(target(), draft())) {
         props.onClose();
       }
     } finally {

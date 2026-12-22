@@ -1895,6 +1895,14 @@ as an alert, "{name} was not removed." and the same sentence about the category
 the engine named. One the window has no sentence for shows the engine's message. A list a variable, a flag, or the policy fixes is worded from
 its layer, as for every setting, and its controls are disabled.
 
+**Edits that overlap.** Each list is sent whole, so the window sends one change
+of a list at a time: a second change (a removal while a save waits for its
+reply, say) waits for the reply and is made from the list as that reply left
+it, not from the list the person saw when asking. A category's sheet that was
+opened before another window removed the category refuses **Save** with "This
+category was removed elsewhere." in the sheet, and does not add it back. A new
+category whose id was taken in the meantime gets the next free one.
+
 Restoring the built-in categories gives them Bitwire's names back, and the
 engine refuses that while a category of the person's has one of those names
 (it reads the lists together), at that category's entry. The window checks
