@@ -7,6 +7,7 @@ import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
 import { FakeLogs } from "./fakeLog";
+import { SlowRequestReads } from "./fakeRequest";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
 import { FakeUndo } from "./fakeUndo";
@@ -24,6 +25,7 @@ export class FakeEngine implements EngineMethods {
   readonly bus = new EventBus();
   private readonly jobs: FakeJobs;
   private readonly logs: FakeLogs;
+  private readonly slowRequests: SlowRequestReads;
   private readonly queues: FakeQueues;
   private readonly settings: FakeSettings;
   private readonly simulation: Simulation;
@@ -36,6 +38,7 @@ export class FakeEngine implements EngineMethods {
     const queueList = scenario.queues();
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");
     this.jobs.seedRequests(sample.requests ?? new Map());
+    this.slowRequests = new SlowRequestReads(sample.slowRequests);
     this.logs = new FakeLogs(sample, (id) => this.jobs.all().find((entry) => entry.id === id));
     this.queues = new FakeQueues(queueList, this.bus, this.jobs);
     this.settings = new FakeSettings(scenario.settings(), this.bus);
@@ -70,6 +73,9 @@ export class FakeEngine implements EngineMethods {
   };
 
   jobGet: EngineApi["jobGet"] = async (params) => {
+    if (params.include?.includes("request")) {
+      await this.slowRequests.ready(params.id);
+    }
     const job = this.jobs.get(params);
     if (!params.include?.includes("log")) {
       return job;
