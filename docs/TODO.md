@@ -56,7 +56,6 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as upload speed limits and file conflicts | Their features | With each feature |
 
@@ -120,6 +119,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 ## Not verified yet
 
+- [ ] The managed policy on Windows: the registry reader (`HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`) compiles for Windows and its value conversion is tested on every system, but it never read a real registry key
+- [ ] The managed policy on macOS: the property list reader is tested on files in a temporary folder, but no configuration profile wrote `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist` and no run read one
 - [ ] The add dialog's free-space warning in the running desktop app: it was rendered in the browser preview only (the free space there is the fake engine's)
 - [ ] The OS keychain behind request contexts (`Keychain` in `bw-adapter-os`) on Windows and Linux: it is tested over keyring's in-memory store and the engine over an in-memory keychain; no key was stored in or read from a real Credential Manager or Secret Service (on macOS a throwaway entry was stored, read back, and deleted in the login Keychain with no prompt)
 - [ ] Volume labels on Windows and Linux: the label readers are tested on text and an unlabeled runner volume, and no labeled volume was mounted on either system

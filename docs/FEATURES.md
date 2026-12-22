@@ -1668,10 +1668,13 @@ checks off is always named. Matching rules are in
 the OS keychain; the file vault is for headless installs.
 
 `settings.get` says which layer each value comes from: default, `config.toml`
-(with its path), stored, a `BITWIRE_*` variable (with its name), or `--set`.
-A value that a variable or `--set` sets cannot be changed in the window: its
-control is disabled, and under it an info line reads "Set by the {name}
-variable." or "Set by the --set flag the engine started with." Values from
+(with its path), stored, a `BITWIRE_*` variable (with its name), `--set`, or
+the managed policy ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)).
+A value that a variable, `--set`, or the policy sets cannot be changed in the
+window: its control is disabled, and under it an info line reads "Set by the
+{name} variable.", "Set by the --set flag the engine started with.", or "Set
+by your organization's policy." A locked setting has no other badge, and
+**Restore defaults** and **Reset all settings** leave it as it is. Values from
 `config.toml` or the defaults can be changed, which stores the change over
 them.
 
