@@ -218,3 +218,17 @@ async fn items_keep_the_downloads_of_a_dead_battery_as_the_newest() {
         assert!(history.is_listed(id).await, "completed last");
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn only_a_job_that_completes_takes_a_place_in_the_order() {
+    let history = History::start(Retention::Forever, 100).await;
+
+    let first = history.download().await;
+    let second = history.download().await;
+
+    assert_eq!(
+        second.completion,
+        first.completion.map(|place| place + 1),
+        "the steps before completing take none"
+    );
+}
