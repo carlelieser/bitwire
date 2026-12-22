@@ -54,6 +54,18 @@ fn every_word_narrowed(jobs: u64) -> JobMatch {
     }
 }
 
+/// The newest 2,500 jobs, which lie at the far end of the id order.
+fn newest_2500(jobs: u64) -> JobMatch {
+    let since = FIRST_ADDED + i64::try_from(jobs - 2_500).expect("small") * 60;
+    JobMatch {
+        added: TimeRange {
+            since: Some(Timestamp(since)),
+            before: None,
+        },
+        ..JobMatch::default()
+    }
+}
+
 fn first_page(filter: JobMatch) -> JobQuery {
     JobQuery {
         filter,
@@ -114,6 +126,7 @@ fn lookups(jobs: u64) -> Vec<(&'static str, JobQuery)> {
         ("filters", first_page(filtered(jobs))),
         ("rare_queue", first_page(rare)),
         ("rare_state_at_end", first_page(paused)),
+        ("newest_2500_by_id", first_page(newest_2500(jobs))),
         ("word_and_state", first_page(word_and_state)),
         ("deep_cursor", deep(first_page(JobMatch::default()), jobs)),
         ("every_word_deep_cursor", deep(first_page(text("example")), jobs)),

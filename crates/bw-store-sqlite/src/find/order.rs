@@ -1,6 +1,7 @@
 //! A [`JobOrder`] in SQL: each sort's column, then id, both in its
 //! direction, and where a page after a cursor starts. Every column is in
-//! an index that ends in id (schema v17).
+//! an index that ends in id (schema v17); a page read by sorting writes
+//! each as `+column`, so SQLite cannot walk that index instead.
 
 use bw_core::ports::{Direction, JobCursor, JobOrder, SortBy, SortKey};
 use rusqlite::types::Value;
@@ -20,6 +21,28 @@ pub fn column(by: SortBy) -> &'static str {
     }
 }
 
+/// Whether a page is read in its order from the order's index, or read
+/// from the filters' own indexes and sorted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reading {
+    #[default]
+    Indexed,
+    Sorted,
+}
+
+impl Reading {
+    fn column(self, by: SortBy) -> String {
+        self.written(column(by))
+    }
+
+    fn written(self, column: &str) -> String {
+        match self {
+            Self::Indexed => column.to_owned(),
+            Self::Sorted => format!("+{column}"),
+        }
+    }
+}
+
 pub fn keyword(direction: Direction) -> &'static str {
     match direction {
         Direction::Ascending => "ASC",
@@ -27,25 +50,43 @@ pub fn keyword(direction: Direction) -> &'static str {
     }
 }
 
-pub fn order_by(order: JobOrder) -> String {
+pub fn order_by(order: JobOrder, reading: Reading) -> String {
     let direction = keyword(order.direction);
+    let id = reading.written("id");
     if order.by == SortBy::Id {
-        return format!("ORDER BY id {direction}");
+        return format!("ORDER BY {id} {direction}");
     }
-    format!("ORDER BY {} {direction}, id {direction}", column(order.by))
+    format!(
+        "ORDER BY {} {direction}, {id} {direction}",
+        reading.column(order.by)
+    )
 }
 
 /// Only jobs past `cursor`, whose key is of `order.by`.
-pub fn after(order: JobOrder, cursor: &JobCursor) -> (String, Vec<Value>) {
+pub fn after(order: JobOrder, cursor: &JobCursor, reading: Reading) -> (String, Vec<Value>) {
     let past = match order.direction {
         Direction::Ascending => ">",
         Direction::Descending => "<",
     };
     let id = Value::from(cursor.id.to_string());
+    let written_id = reading.written("id");
     let Some(key) = value(&cursor.key) else {
-        return (format!("id {past} ?"), vec![id]);
+        return (format!("{written_id} {past} ?"), vec![id]);
     };
-    let clause = format!("({}, id) {past} (?, ?)", column(order.by));
+    let clause = format!("({}, {written_id}) {past} (?, ?)", reading.column(order.by));
+    (clause, vec![key, id])
+}
+
+/// Only jobs up to and with the one at `key` and `id` in `order`.
+pub fn through(order: JobOrder, key: Value, id: Value) -> (String, Vec<Value>) {
+    let within = match order.direction {
+        Direction::Ascending => "<=",
+        Direction::Descending => ">=",
+    };
+    if order.by == SortBy::Id {
+        return (format!("id {within} ?"), vec![id]);
+    }
+    let clause = format!("({}, id) {within} (?, ?)", column(order.by));
     (clause, vec![key, id])
 }
 

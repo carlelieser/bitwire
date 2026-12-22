@@ -13,6 +13,9 @@ mod plan_tests;
 #[cfg(test)]
 mod result_tests;
 mod route;
+mod walk;
+#[cfg(test)]
+mod walk_tests;
 
 use bw_core::job::JobState;
 use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord};
@@ -20,20 +23,22 @@ use bw_core::search::SearchText;
 use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
 
-use self::order::column;
-use self::route::{has_many_matches, is_order_walked};
+use self::order::{Reading, column};
+use self::route::{Read, filter_read, has_many_matches};
 use crate::codec::{from_sql_int, to_sql_int};
 
 /// A text search, or filters, keeping more jobs than this read the page
-/// from the order's index, testing each job; ones keeping fewer read their
+/// from the order's index, testing each job, as far as `walk` lets them;
+/// ones keeping fewer read their
 /// jobs and sort them, which is cheaper than walking the index past jobs
 /// that do not match.
 const FEW_MATCHES: i64 = 2_000;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Conditions {
     clauses: Vec<String>,
     values: Vec<Value>,
+    reading: Reading,
 }
 
 impl Conditions {
@@ -48,6 +53,11 @@ impl Conditions {
         }
     }
 
+    fn push(&mut self, (clause, values): (String, Vec<Value>)) {
+        self.clauses.push(clause);
+        self.values.extend(values);
+    }
+
     fn sql(&self) -> String {
         if self.clauses.is_empty() {
             return String::new();
@@ -57,16 +67,13 @@ impl Conditions {
 }
 
 pub fn find(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Vec<JobRecord>> {
-    match page_conditions(connection, query)? {
-        Some(conditions) => page::read(connection, &conditions, query),
-        None => Ok(Vec::new()),
-    }
+    walk::find_with(connection, query, page::read)
 }
 
 /// How many jobs `filter` matches in all. The index holds one row a job,
 /// so a search without other filters is counted from it alone.
 pub fn count(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64> {
-    let Some(conditions) = filtered(connection, filter, Plan::Lookup)? else {
+    let Some(conditions) = filtered(filter) else {
         return Ok(0);
     };
     let text_only = JobMatch {
@@ -84,61 +91,107 @@ pub fn count(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64
     Ok(from_sql_int(total))
 }
 
+/// What a page keeps, and whether it reads an index in the page's order
+/// testing, on each job, conditions that index does not hold.
+struct PageRead {
+    conditions: Conditions,
+    is_walked: bool,
+}
+
 /// What a page of `query` keeps; `None` when no job can match.
-fn page_conditions(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Option<Conditions>> {
-    let Some(mut conditions) = filtered(connection, &query.filter, Plan::Page(query.order))? else {
+fn page_conditions(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Option<PageRead>> {
+    let Some(mut page) = page_filtered(connection, &query.filter, query.order)? else {
         return Ok(None);
     };
     if let Some(cursor) = &query.after {
-        let (clause, values) = order::after(query.order, cursor);
-        conditions.clauses.push(clause);
-        conditions.values.extend(values);
+        let reading = page.conditions.reading;
+        page.conditions.push(order::after(query.order, cursor, reading));
     }
-    Ok(Some(conditions))
+    Ok(Some(page))
 }
 
-/// What a read of matches is for.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Plan {
-    /// A count: each filter reads its index, and a search looks up its
-    /// matches by rowid.
-    Lookup,
-    /// A page in this order. Filters or a search that keep few jobs read
-    /// them and sort them; ones that keep many are tested on each job the
-    /// order's index reads, so the page stops after a page of them.
-    Page(JobOrder),
+/// What a page of `query` keeps, read as a count reads it, then sorted.
+fn sorted_conditions(query: &JobQuery) -> Option<Conditions> {
+    let mut conditions = sorted(&query.filter)?;
+    if let Some(cursor) = &query.after {
+        conditions.push(order::after(query.order, cursor, Reading::Sorted));
+    }
+    Some(conditions)
 }
 
-/// Every condition of `filter`; `None` when its text has no words.
-fn filtered(connection: &Connection, filter: &JobMatch, plan: Plan) -> rusqlite::Result<Option<Conditions>> {
-    let terms = match &filter.text {
-        Some(text) => match fts_terms(text) {
-            Some(terms) => Some(terms),
-            None => return Ok(None),
-        },
-        None => None,
-    };
-    let Plan::Page(order) = plan else {
-        let mut conditions = conditions(filter, None);
-        conditions.add_optional(
-            "rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)",
-            terms,
-        );
-        return Ok(Some(conditions));
+/// The conditions of `filter` as a count reads them, for a page that
+/// sorts what they keep.
+fn sorted(filter: &JobMatch) -> Option<Conditions> {
+    let conditions = filtered(filter)?;
+    Some(Conditions {
+        reading: Reading::Sorted,
+        ..conditions
+    })
+}
+
+/// Every condition of `filter` as a count reads them: each filter through
+/// its index, and a search's matches by rowid; `None` when its text has
+/// no words.
+fn filtered(filter: &JobMatch) -> Option<Conditions> {
+    let terms = search_terms(filter)?;
+    let mut conditions = conditions(filter, None);
+    conditions.add_optional(
+        "rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)",
+        terms,
+    );
+    Some(conditions)
+}
+
+/// The terms of `filter`'s text: `Some(None)` without text, `None` for
+/// text without words.
+fn search_terms(filter: &JobMatch) -> Option<Option<String>> {
+    match &filter.text {
+        Some(text) => fts_terms(text).map(Some),
+        None => Some(None),
+    }
+}
+
+/// Every condition of `filter` as a page in `order` reads them. A search
+/// or filters that keep few jobs read them and sort them; ones that keep
+/// many are tested on each job the order's index reads, so the page stops
+/// after a page of them.
+fn page_filtered(
+    connection: &Connection,
+    filter: &JobMatch,
+    order: JobOrder,
+) -> rusqlite::Result<Option<PageRead>> {
+    let Some(terms) = search_terms(filter) else {
+        return Ok(None);
     };
     let is_index_read = match &terms {
         Some(terms) => has_many_matches(connection, terms)?,
         None => true,
     };
-    let walked = is_index_read && is_order_walked(connection, filter, order)?;
-    let mut conditions = conditions(filter, walked.then_some(column(order.by)));
-    let clause = if is_index_read {
-        "+rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)"
-    } else {
-        "rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)"
+    if !is_index_read {
+        return Ok(sorted(filter).map(|conditions| PageRead {
+            conditions,
+            is_walked: false,
+        }));
+    }
+    let read = filter_read(connection, filter, order)?;
+    let mut conditions = conditions(filter, (read == Read::Walked).then_some(column(order.by)));
+    if read == Read::Sorted {
+        conditions.reading = Reading::Sorted;
+    }
+    let is_tested = terms.is_some() || conditions.clauses.len() > 1;
+    let is_walked = match read {
+        Read::Walked => true,
+        Read::InOrder => is_tested,
+        Read::Sorted => false,
     };
-    conditions.add_optional(clause, terms);
-    Ok(Some(conditions))
+    conditions.add_optional(
+        "+rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)",
+        terms,
+    );
+    Ok(Some(PageRead {
+        conditions,
+        is_walked,
+    }))
 }
 
 /// The filters other than the text. With `walked`, the column a walked

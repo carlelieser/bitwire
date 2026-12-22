@@ -46,7 +46,7 @@ pub fn select(conditions: &Conditions, order: JobOrder) -> String {
         columns = jobs::JOB_COLUMNS,
         key = column(order.by),
         filters = conditions.sql(),
-        order = order_by(order),
+        order = order_by(order, conditions.reading),
     )
 }
 

@@ -12,7 +12,8 @@ use rusqlite::Connection;
 use rusqlite::types::Value;
 
 use super::fixture::{COMMON_QUEUE, RARE_QUEUE, by, category, filled, first_page, queue, states, text};
-use super::{Plan, filtered, page, page_conditions};
+use super::walk::first_read;
+use super::{filtered, page};
 use crate::SqliteStore;
 
 /// Each line of the plan, with whether it reads for the page itself (the
@@ -45,9 +46,10 @@ fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Vec<(String, 
 
 /// The plan of the statement a page of `query` runs.
 fn page_plan(connection: &Connection, query: &JobQuery) -> Vec<(String, bool)> {
-    let conditions = page_conditions(connection, query)
+    let conditions = first_read(connection, query)
         .expect("conditions")
-        .expect("a filter that can match");
+        .expect("a filter that can match")
+        .conditions;
     let mut values = conditions.values.clone();
     values.push(Value::Integer(101));
     plan(connection, &page::sql(&conditions, query.order), values)
@@ -111,8 +113,8 @@ fn rare_filter_cases() -> Vec<Case> {
     vec![
         (paused.clone(), id, "jobs_by_state", true),
         (paused, newest, "jobs_by_state_added", true),
-        (two_states.clone(), id, "jobs_by_state", false),
-        (two_states, by_name, "jobs_by_state", false),
+        (two_states.clone(), id, "jobs_by_state_added", false),
+        (two_states, by_name, "jobs_by_state_added", false),
         (queue(RARE_QUEUE), by_name, "jobs_by_queue", false),
         (category("rare"), by_name, "jobs_by_category", false),
         (category("rare"), id, "jobs_by_category", true),
@@ -201,9 +203,7 @@ fn a_count_of_a_state_searches_its_index() {
     let store = SqliteStore::in_memory().expect("open");
     let connection = store.connection.lock().expect("connection");
     let filter = states(&[JobState::Queued]);
-    let conditions = filtered(&connection, &filter, Plan::Lookup)
-        .expect("conditions")
-        .expect("a filter that can match");
+    let conditions = filtered(&filter).expect("a filter that can match");
 
     let sql = format!("SELECT count(*) FROM jobs{}", conditions.sql());
     let plan = plan(&connection, &sql, conditions.values.clone());

@@ -7,18 +7,26 @@ use rusqlite::{Connection, params, params_from_iter};
 
 use super::{FEW_MATCHES, conditions};
 
-/// Whether a page in `order` should walk the order's index, testing the
-/// filters on each job, rather than read the filters' index and sort what
-/// they keep: when they keep many jobs and no index of theirs holds them
-/// in the order.
-pub fn is_order_walked(
-    connection: &Connection,
-    filter: &JobMatch,
-    order: JobOrder,
-) -> rusqlite::Result<bool> {
+/// How a page reads the jobs its filters keep.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Read {
+    /// No filter, or an index of one holds its jobs in the page's order.
+    InOrder,
+    /// The order's index, testing the filters on each job.
+    Walked,
+    /// The filters' own index, sorting what they keep.
+    Sorted,
+}
+
+/// A page in `order` walks the order's index, testing the filters on each
+/// job, rather than read the filters' index and sort what they keep, when
+/// they keep many jobs and no index of theirs holds them in the order.
+/// The count stops at `FEW_MATCHES` and one more, so it reads no more of
+/// the filters' index than sorting their matches would.
+pub fn filter_read(connection: &Connection, filter: &JobMatch, order: JobOrder) -> rusqlite::Result<Read> {
     let plain = conditions(filter, None);
     if plain.clauses.is_empty() || is_held_in_order(filter, order) {
-        return Ok(false);
+        return Ok(Read::InOrder);
     }
     let probe = format!("SELECT count(*) FROM (SELECT 1 FROM jobs{} LIMIT ?)", plain.sql());
     let mut statement = connection.prepare_cached(&probe)?;
@@ -28,7 +36,11 @@ pub fn is_order_walked(
         .cloned()
         .chain([Value::Integer(FEW_MATCHES + 1)]);
     let count: i64 = statement.query_row(params_from_iter(values), |row| row.get(0))?;
-    Ok(count > FEW_MATCHES)
+    Ok(if count > FEW_MATCHES {
+        Read::Walked
+    } else {
+        Read::Sorted
+    })
 }
 
 /// Whether an index of the filters reads their jobs in `order`: one state
