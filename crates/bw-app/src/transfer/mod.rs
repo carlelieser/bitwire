@@ -78,11 +78,7 @@ impl Attempt<'_> {
     /// The job's protocol with its streams paced under the queue the job
     /// is in now: it may have moved while it probed. Joined first, so a
     /// move after the look is applied by the move itself.
-    async fn paced(
-        &self,
-        job: &JobRecord,
-        protocol: Arc<dyn ProtocolPort>,
-    ) -> Result<Arc<dyn ProtocolPort>, Halt> {
+    async fn paced(&self, job: &JobRecord, protocol: Arc<dyn ProtocolPort>) -> Result<Arc<Paced>, Halt> {
         let paced = Paced::new(&self.shared.bandwidth, job, protocol);
         let now = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         self.shared.bandwidth.moved(self.id, now.queue);
@@ -166,16 +162,17 @@ impl Attempt<'_> {
     /// releases the part.
     async fn transfer(
         &mut self,
-        protocol: Arc<dyn ProtocolPort>,
+        paced: Arc<Paced>,
         source: SourceRef,
         prepared: &Prepared,
     ) -> Result<(), Halt> {
         let host = hosts::key(&source.locator).filter(|_| prepared.can_split);
-        let limits = self.limits(prepared, &source).await;
+        let pace = paced.pace();
+        let limits = self.limits(prepared, &source, pace.clone()).await;
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);
         let fetch = Fetch {
-            protocol,
+            protocol: paced,
             storage: Arc::clone(&self.shared.storage),
             progress: Arc::clone(&prepared.progress),
             source,
@@ -189,7 +186,7 @@ impl Attempt<'_> {
         connections.start(initial(&missing, limits.start, limits.min_segment), now);
         let (outcome, settled) = self.run_connections(connections).await;
         // A count learned under a limit says nothing about the host.
-        if let Some(host) = host.filter(|_| !self.shared.bandwidth.has_waited(self.id)) {
+        if let Some(host) = host.filter(|_| pace.waits() == 0) {
             hosts::remember(self.shared, &host, settled).await;
         }
         match outcome {

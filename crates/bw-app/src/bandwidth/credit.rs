@@ -61,6 +61,13 @@ impl Credit {
         None
     }
 
+    /// Counts `bytes` already taken from every bucket as paid again.
+    pub fn refund(&mut self, bytes: u64) {
+        for held in &mut self.held {
+            held.paid += bytes;
+        }
+    }
+
     /// Takes out what is held in the buckets `is_kept` refuses, to give
     /// back: their level, version, and the bytes paid or reserved.
     pub fn take_out(&mut self, is_kept: impl Fn(Level) -> bool) -> Vec<Unused> {

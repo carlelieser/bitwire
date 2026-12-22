@@ -9,40 +9,28 @@ use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{ByteStream, JobRecord, Probe, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bytes::Bytes;
-use tokio::sync::Mutex;
 
 use super::Bandwidth;
-use super::credit::Credit;
-
-/// What a job's streams share: the limiter, and the line its connections
-/// wait in, one piece at a time, with what the job has paid for.
-struct Turns {
-    bandwidth: Arc<Bandwidth>,
-    job: JobId,
-    line: Mutex<Credit>,
-}
-
-impl Drop for Turns {
-    fn drop(&mut self) {
-        self.bandwidth.leave(self.job, self.line.get_mut());
-    }
-}
-
-impl Turns {
-    /// Waits until `available` bytes, or as many of them as one piece
-    /// holds, may pass; returns how many may.
-    async fn take(&self, available: u64) -> u64 {
-        if !self.bandwidth.has_limit(self.job) {
-            return available;
-        }
-        let mut credit = self.line.lock().await;
-        self.bandwidth.pass(self.job, available, &mut credit).await
-    }
-}
+use super::turns::{Quantum, Reader, Turns};
 
 pub(crate) struct Paced {
     inner: Arc<dyn ProtocolPort>,
     turns: Arc<Turns>,
+    pace: Pace,
+}
+
+/// What the limiter tells a job's connections about its pace.
+#[derive(Clone)]
+pub(crate) struct Pace {
+    bandwidth: Arc<Bandwidth>,
+    job: JobId,
+}
+
+impl Pace {
+    /// How many times a piece of the job waited for the limiter.
+    pub fn waits(&self) -> u64 {
+        self.bandwidth.waits(self.job)
+    }
 }
 
 impl Paced {
@@ -50,15 +38,19 @@ impl Paced {
     /// the job moves; ends once this and every stream it opened drop.
     pub fn new(bandwidth: &Arc<Bandwidth>, job: &JobRecord, inner: Arc<dyn ProtocolPort>) -> Self {
         bandwidth.join(job.id, job.queue);
-        let turns = Turns {
+        let pace = Pace {
             bandwidth: Arc::clone(bandwidth),
             job: job.id,
-            line: Mutex::new(Credit::default()),
         };
         Self {
             inner,
-            turns: Arc::new(turns),
+            turns: Arc::new(Turns::new(bandwidth, job.id)),
+            pace,
         }
+    }
+
+    pub fn pace(&self) -> Pace {
+        self.pace.clone()
     }
 }
 
@@ -82,11 +74,17 @@ impl ProtocolPort for Paced {
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
+        let left = request.range.end.saturating_sub(request.range.start);
         let inner = self.inner.open(request).await?;
+        let reader = Reader {
+            quantum: Quantum::default(),
+            left,
+        };
         Ok(Box::new(PacedStream {
             inner,
             held: Bytes::new(),
             turns: Arc::clone(&self.turns),
+            reader,
         }))
     }
 }
@@ -96,6 +94,13 @@ struct PacedStream {
     /// The rest of a chunk read but not yet passed on.
     held: Bytes,
     turns: Arc<Turns>,
+    reader: Reader,
+}
+
+impl Drop for PacedStream {
+    fn drop(&mut self) {
+        self.turns.keep(self.reader.quantum);
+    }
 }
 
 #[async_trait]
@@ -107,7 +112,7 @@ impl ByteStream for PacedStream {
             };
             self.held = chunk;
         }
-        let passed = self.turns.take(self.held.len() as u64).await;
+        let passed = self.turns.take(self.held.len() as u64, &mut self.reader).await;
         let passed = usize::try_from(passed).expect("at most the held bytes");
         Ok(Some(self.held.split_to(passed)))
     }

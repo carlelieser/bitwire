@@ -40,6 +40,11 @@ pub struct Flowing {
     are_probes_held: watch::Sender<bool>,
     /// Probes waiting to be released.
     probing: watch::Sender<u64>,
+    /// The most each stream sends at a time, by the order streams open in,
+    /// over again; [`CHUNK`] when empty.
+    chunks: Vec<usize>,
+    /// Streams opened so far.
+    opened: watch::Sender<usize>,
 }
 
 impl Flowing {
@@ -59,6 +64,12 @@ impl Flowing {
             has_ranges,
         };
         self.bodies.insert(url.to_owned(), body);
+        self
+    }
+
+    /// The `n`th stream opened sends at most `chunks[n % len]` at a time.
+    pub fn sending_chunks_of(mut self, chunks: &[usize]) -> Self {
+        self.chunks = chunks.to_vec();
         self
     }
 
@@ -145,8 +156,12 @@ impl ProtocolPort for Flowing {
         let range = request.range.start..end;
         let rest = bytes.slice(range.start as usize..range.end as usize);
         self.opens.lock().expect("opens").push((url, range));
+        let index = *self.opened.borrow();
+        self.opened.send_replace(index + 1);
+        let chunk = self.chunks.get(index % self.chunks.len().max(1)).copied();
         Ok(Box::new(Stream {
             rest,
+            chunk: chunk.unwrap_or(CHUNK),
             delivered: Arc::clone(&self.delivered),
             gate: self.gate.subscribe(),
             stopped: Arc::clone(&self.stopped),
@@ -156,6 +171,7 @@ impl ProtocolPort for Flowing {
 
 struct Stream {
     rest: Bytes,
+    chunk: usize,
     delivered: Arc<watch::Sender<u64>>,
     gate: watch::Receiver<Option<u64>>,
     stopped: Arc<watch::Sender<u64>>,
@@ -186,7 +202,7 @@ impl ByteStream for Stream {
             return Ok(None);
         }
         let allowed = usize::try_from(self.allowed().await).unwrap_or(usize::MAX);
-        let chunk = self.rest.split_to(CHUNK.min(self.rest.len()).min(allowed));
+        let chunk = self.rest.split_to(self.chunk.min(self.rest.len()).min(allowed));
         self.delivered
             .send_modify(|delivered| *delivered += chunk.len() as u64);
         Ok(Some(chunk))

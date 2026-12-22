@@ -23,8 +23,8 @@ pub(super) struct Member {
     /// Transfers of the job not yet dropped; an ending one may outlive
     /// the start of the next.
     pub transfers: usize,
-    /// A piece of it waited for a bucket.
-    pub has_waited: bool,
+    /// How many times a piece of it waited for a bucket.
+    pub waits: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

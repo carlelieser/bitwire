@@ -8,6 +8,7 @@
 mod credit;
 mod paced;
 mod tree;
+mod turns;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,8 +21,9 @@ use bw_core::ports::ClockPort;
 use tokio::sync::watch;
 
 use self::credit::Credit;
-pub(crate) use self::paced::Paced;
+pub(crate) use self::paced::{Pace, Paced};
 use self::tree::{Member, Tree, set};
+use self::turns::Quantum;
 
 pub(crate) struct Bandwidth {
     clock: Arc<dyn ClockPort>,
@@ -77,9 +79,15 @@ impl Bandwidth {
         });
     }
 
-    /// Whether a piece of the job's running transfer waited for a bucket.
-    pub fn has_waited(&self, job: JobId) -> bool {
-        self.lock().jobs.get(&job).is_some_and(|member| member.has_waited)
+    /// How many times a piece of the job's running transfer waited for a
+    /// bucket.
+    fn waits(&self, job: JobId) -> u64 {
+        self.lock().jobs.get(&job).map_or(0, |member| member.waits)
+    }
+
+    /// Counts the rate changes; what was paid under another count is void.
+    fn version(&self) -> u64 {
+        *self.changed.borrow()
     }
 
     fn join(&self, job: JobId, queue: QueueId) {
@@ -87,14 +95,18 @@ impl Bandwidth {
         let member = tree.jobs.entry(job).or_insert(Member {
             queue,
             transfers: 0,
-            has_waited: false,
+            waits: 0,
         });
         member.transfers += 1;
     }
 
-    /// Ends one transfer of `job`, giving back what it held.
-    fn leave(&self, job: JobId, credit: &mut Credit) {
+    /// Ends one transfer of `job`, giving back what it held, `spare` too
+    /// if no rate changed since it was paid.
+    fn leave(&self, job: JobId, credit: &mut Credit, spare: Quantum) {
         let mut tree = self.lock();
+        if spare.version == self.version() {
+            credit.refund(spare.bytes);
+        }
         tree.give_back(credit.take_out(|_| false));
         let Some(member) = tree.jobs.get_mut(&job) else {
             return;
@@ -113,15 +125,15 @@ impl Bandwidth {
         self.lock().piece(job).is_some()
     }
 
-    /// Waits until as much of `available` bytes of `job` as one piece of
-    /// the tightest bucket holds are paid for in every bucket above it, and
-    /// returns how many. The piece is taken again after every wait, so a
-    /// rate changed meanwhile sets it.
-    async fn pass(&self, job: JobId, available: u64, credit: &mut Credit) -> u64 {
+    /// Waits until one piece of `job`, of the tightest bucket above it, or
+    /// `wanted` bytes if fewer, is paid for in every bucket above it, and
+    /// returns it. The piece is sized again after every wait, so a rate
+    /// changed meanwhile sets it; `None` once no bucket above has a rate.
+    async fn pass(&self, job: JobId, wanted: u64, credit: &mut Credit) -> Option<Quantum> {
         let mut changes = self.changed.subscribe();
         loop {
-            let ready = match self.settle(job, available, credit) {
-                Ok(bytes) => return bytes,
+            let ready = match self.settle(job, wanted, credit) {
+                Ok(paid) => return paid,
                 Err(ready) => ready,
             };
             self.mark_waited(job);
@@ -134,24 +146,28 @@ impl Bandwidth {
         }
     }
 
-    /// The bytes that pass now, or when the bucket still short of them
-    /// will have earned enough.
-    fn settle(&self, job: JobId, available: u64, credit: &mut Credit) -> Result<u64, Instant> {
+    /// The piece paid for now, or when the bucket still short of it will
+    /// have earned enough.
+    fn settle(&self, job: JobId, wanted: u64, credit: &mut Credit) -> Result<Option<Quantum>, Instant> {
         let now = self.clock.now();
         let mut tree = self.lock();
+        let version = self.version();
         let moved_from = credit.take_out(|level| tree.levels(job).any(|above| above == level));
         tree.give_back(moved_from);
         let Some(piece) = tree.piece(job) else {
-            return Ok(available);
+            return Ok(None);
         };
-        let bytes = available.min(piece);
+        let bytes = piece.min(wanted);
         let mut buckets = tree.limited(job);
-        credit.settle(&mut buckets, bytes, now).map_or(Ok(bytes), Err)
+        match credit.settle(&mut buckets, bytes, now) {
+            Some(ready) => Err(ready),
+            None => Ok(Some(Quantum { version, bytes })),
+        }
     }
 
     fn mark_waited(&self, job: JobId) {
         if let Some(member) = self.lock().jobs.get_mut(&job) {
-            member.has_waited = true;
+            member.waits += 1;
         }
     }
 

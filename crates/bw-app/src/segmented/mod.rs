@@ -30,6 +30,7 @@ use self::replace::Handover;
 use self::retrying::Retrying;
 use crate::Tuning;
 use crate::actor::Halt;
+use crate::bandwidth::Pace;
 use crate::caps::{Acquiring, HostCaps, Permit};
 use crate::progress::Progress;
 use crate::retry::Backoff;
@@ -62,6 +63,8 @@ pub(crate) struct Limits {
     pub backoff: Backoff,
     pub clock: Arc<dyn ClockPort>,
     pub net_env: Arc<dyn NetEnvPort>,
+    /// How the limiter holds the job back.
+    pub pace: Pace,
 }
 
 /// What the coordinator wakes for.
@@ -118,6 +121,11 @@ pub(crate) struct Connections {
     caps: HostCaps,
     /// At most one wait at a time, so jobs take turns under a full cap.
     acquiring: Option<Acquiring>,
+    pace: Pace,
+    /// The limiter's waits for the job as of the last sample, and whether
+    /// it waited in the sample before.
+    waits: u64,
+    is_paced: bool,
 }
 
 impl Connections {
@@ -140,6 +148,9 @@ impl Connections {
             sampled_at: now,
             caps: limits.caps.clone(),
             acquiring: None,
+            pace: limits.pace.clone(),
+            waits: limits.pace.waits(),
+            is_paced: false,
         }
     }
 

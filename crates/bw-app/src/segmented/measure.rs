@@ -9,6 +9,8 @@ use crate::live::{ConnectionInfo, ConnectionStatus};
 
 impl Connections {
     /// Measures every connection, replaces slow ones, and adapts the count.
+    /// While the limiter holds the job back, the speeds are the limit's:
+    /// no connection is judged slow and the count holds.
     pub fn sample(&mut self, now: Instant) {
         let elapsed = now.saturating_duration_since(self.sampled_at).as_millis().max(1);
         self.sampled_at = now;
@@ -18,6 +20,18 @@ impl Connections {
             link.bytes_per_second = u64::try_from(gained * 1_000 / elapsed).unwrap_or(u64::MAX);
             link.sampled = read;
         }
+        let waits = self.pace.waits();
+        self.is_paced = waits != self.waits;
+        self.waits = waits;
+        if !self.is_paced {
+            self.judge(now);
+        }
+        self.fill(now);
+        self.publish();
+    }
+
+    /// Replaces slow connections and adapts the count to the speeds.
+    fn judge(&mut self, now: Instant) {
         self.replace_slow(now);
         let total = self.active().map(|(_, link)| link.bytes_per_second).sum();
         if self.adapt.observe(total, now, &self.tuning) == Change::Drop
@@ -25,8 +39,6 @@ impl Connections {
         {
             self.retire(id);
         }
-        self.fill(now);
-        self.publish();
     }
 
     /// Shows the running connections, and those waiting to retry, in the

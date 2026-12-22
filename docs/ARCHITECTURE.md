@@ -561,7 +561,10 @@ or a few bytes.
   not show as stalled. An idle bucket keeps credit for one piece or 20 ms
   of its rate, whichever is larger, so a wait that ends late loses nothing
   and the full range up to 100 GB/s holds.
-- **Fairness.** A job's connections take turns, one piece each. Each
+- **Fairness.** A job's connections take turns, one piece each, and a
+  connection passes the piece it paid for over as many chunks as it takes,
+  so they share the job's rate by bytes whatever their chunk sizes; what a
+  stream that ended had paid for and not passed goes to the others. Each
   bucket is paid in blocks of its own piece size, the same for every job
   under it, so jobs share it by bytes whatever their connection count; the
   next block is reserved ahead, so waiting at one level overlaps the pace
@@ -575,6 +578,9 @@ or a few bytes.
   piece. What a job paid or reserved and will not pass goes back to the
   bucket when its attempt ends, a read waiting for it is dropped with it,
   or the job leaves the bucket's queue, so the next reservation gets it.
+- **Connections.** While a piece of the job waits for the limiter its
+  speeds are the limit's, so no connection is replaced as slow, the
+  endgame races none, and the adaptive count holds.
 - **No limit.** Unlimited levels short-circuit; with no limit anywhere a
   chunk passes without taking a lock.
 - **Learning.** An attempt that waited for the limiter does not store its
