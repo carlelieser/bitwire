@@ -1,7 +1,7 @@
 //! A `job.update` that clears or replaces request options deletes the
 //! job's old sealed row through the store's deleting commit, so the row
 //! leaves the data folder's files, the WAL included, while the engine
-//! still runs.
+//! still runs; clearing a job's credentials does too.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -11,7 +11,7 @@ use bw_adapter_http::HttpProtocol;
 use bw_app::{AddJob, Engine, JobChange, Layers, NewJob, Ports, RequestChange, Settings};
 use bw_core::locator::Locator;
 use bw_core::ports::{SealedContext, StatePort};
-use bw_core::request::{RequestContext, Secret};
+use bw_core::request::{Credentials, Login, RequestContext, Secret};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryCredentials, RecordingSink};
@@ -141,4 +141,28 @@ async fn replacing_headers_erases_the_old_row_from_the_open_store() {
 
     assert!(stored.is_some(), "the new headers are stored");
     assert!(!has_trace, "the replaced row is still on disk");
+}
+
+#[tokio::test]
+async fn clearing_the_credentials_erases_their_row_from_the_open_store() {
+    let login = Login::Password {
+        user_name: Secret::new("ann"),
+        password: Secret::new("s3cret"),
+    };
+    let context = RequestContext {
+        credentials: Some(Credentials {
+            login,
+            can_send_unencrypted: false,
+        }),
+        ..RequestContext::default()
+    };
+    let clear = RequestChange {
+        credentials: Some(None),
+        ..RequestChange::default()
+    };
+
+    let (stored, has_trace) = changed(context, clear).await;
+
+    assert_eq!(stored, None);
+    assert!(!has_trace, "the cleared credentials are still on disk");
 }

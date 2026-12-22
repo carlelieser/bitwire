@@ -79,6 +79,16 @@ describe("state text", () => {
     expect(failed("credentials_unreadable")).toBe("Failed · saved cookies unreadable");
     expect(failed("unresolved_host")).toBe("Failed · can't write the file");
   });
+
+  it("words each sign-in failure by its detail, never the engine's message", () => {
+    const signIn = (detail: "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed") =>
+      stateText({ state: "failed", error: { kind: "auth_required", message: "127.0.0.1 asked for a sign-in", detail } }).label;
+
+    expect(signIn("sign_in_needed")).toBe("Failed · sign-in needed");
+    expect(signIn("sign_in_not_sent")).toBe("Failed · sign-in not sent");
+    expect(signIn("sign_in_rejected")).toBe("Failed · sign-in refused");
+    expect(signIn("proxy_sign_in_needed")).toBe("Failed · proxy sign-in needed");
+  });
 });
 
 describe("waiting state text", () => {
