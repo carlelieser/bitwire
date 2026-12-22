@@ -177,7 +177,7 @@ describe("actions", () => {
     const subject = stores();
 
     await restore(subject.stores, "advanced");
-    expect(subject.resets).toEqual([["storage.preallocate", "resume.on_remote_change", "tls.insecure_hosts"]]);
+    expect(subject.resets).toEqual([["storage.preallocate", "resume.on_remote_change", "tls.insecure_hosts", "engine.idle_exit"]]);
     expect(subject.client.settings().theme).toBe("dark");
     await restore(subject.stores, "appearance");
     expect(subject.resets).toHaveLength(1);

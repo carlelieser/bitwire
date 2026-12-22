@@ -22,6 +22,7 @@ import {
   withCategoryFolders,
   withConflict,
   withInsecureHosts,
+  withIdleExit,
   withLimits,
   withPolicy,
   withSidecarDiscovery,
@@ -167,7 +168,7 @@ export const SCENARIOS = {
   },
   "policy-locked": {
     ...EVERYTHING,
-    description: "The managed policy locks the connections per download, the file-conflict policy (Fail), update checks, the update channel, the download folder, the insecure hosts, and the speed limits; the window cannot change them.",
+    description: "The managed policy locks the connections per download, the file-conflict policy (Fail), update checks, the update channel, the download folder, the insecure hosts, the speed limits, and stopping the engine when idle (Never); the window cannot change them.",
     settings: withPolicy,
   },
   "file-conflicts": {
@@ -190,6 +191,11 @@ export const SCENARIOS = {
     ...EVERYTHING,
     description: "Settings → Downloads: **When a file already exists** is Overwrite, set by a variable, so the window cannot change it and shows the note without asking.",
     settings: withConflict("overwrite", { layer: "environment", origin: "BITWIRE_STORAGE_CONFLICT" }),
+  },
+  "idle-exit-file": {
+    ...EVERYTHING,
+    description: "config.toml stops the engine after 2 hours idle, a time Settings → Advanced does not offer, so it shows first in the list.",
+    settings: withIdleExit("2h", { layer: "file", origin: "/Users/preview/.config/bitwire/config.toml" }),
   },
   "limits-stored": {
     ...EVERYTHING,

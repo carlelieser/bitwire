@@ -33,7 +33,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinSet;
 
-pub use listener::Listener;
+pub use listener::{Accept, Connection, Listener};
 pub use openrpc::document as openrpc_document;
 
 /// A new receiver of the engine's domain events.
@@ -56,8 +56,10 @@ pub struct ServerConfig {
     pub engine_version: String,
     pub engine: Engine,
     pub events: Subscribe,
-    /// Set by `engine.shutdown`; `serve` stops on it, and the process
-    /// that started the server watches it.
+    /// Set by `engine.shutdown`, and by `serve` once the engine has been
+    /// idle for `engine.idle_exit`; `serve` stops on it. The process that
+    /// started the server watches it and must then stop the engine, which
+    /// releases `engine.lock`.
     pub shutdown: watch::Sender<bool>,
 }
 
@@ -152,13 +154,24 @@ fn reply(result: &impl Serialize) -> Outcome {
 }
 
 /// Accepts connections until `config.shutdown` is set, serving each on its
-/// own task. Returns once they have sent what they owe, so the client that
+/// own task, and sets it once the engine has been idle for
+/// `engine.idle_exit`. Each connection counts as a client from the moment
+/// it is accepted until its task ends, and the idle wait is polled only
+/// here, between accepts, so no connection is accepted once it is decided;
+/// the listener is dropped before the stop is asked, so a client still
+/// connecting then is refused, and whoever sees the stop finds no endpoint.
+/// Returns once the connections have sent what they owe, so the client that
 /// asked for the stop hears back before the process ends.
-pub async fn serve(mut listener: Listener, config: Arc<ServerConfig>) {
+pub async fn serve(mut listener: impl Accept, config: Arc<ServerConfig>) {
     let mut shutdown = config.shutdown.subscribe();
     let mut connections = JoinSet::new();
-    while !*shutdown.borrow_and_update() {
+    let clients = watch::Sender::new(0);
+    let idle = config.engine.until_idle(clients.subscribe());
+    tokio::pin!(idle);
+    let mut is_idle = false;
+    while !is_idle && !*shutdown.borrow_and_update() {
         tokio::select! {
+            biased;
             accepted = listener.accept() => {
                 let Ok(stream) = accepted else { continue };
                 let config = Arc::clone(&config);
@@ -169,8 +182,12 @@ pub async fn serve(mut listener: Listener, config: Arc<ServerConfig>) {
             }
             Some(_) = connections.join_next() => {}
             _ = shutdown.changed() => {}
+            () = &mut idle => is_idle = true,
         }
+        clients.send_replace(connections.len());
     }
+    drop(listener);
+    config.shutdown.send_replace(true);
     let drained = async { while connections.join_next().await.is_some() {} };
     // A client that never reads its answer must not keep the engine running.
     let _ = tokio::time::timeout(DRAIN_TIMEOUT, drained).await;

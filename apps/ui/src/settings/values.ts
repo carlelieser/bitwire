@@ -41,6 +41,19 @@ export const REMOTE_CHANGE: { value: SettingsView["resume.on_remote_change"]; la
   { value: "trust", label: "Keep going" },
 ];
 
+const IDLE_EXITS = [
+  { value: "5m", label: "5 min" },
+  { value: "10m", label: "10 min" },
+  { value: "30m", label: "30 min" },
+  { value: "never", label: "Never" },
+];
+
+/** The offered idle times, with one set elsewhere, such as by a script, kept first. */
+export function idleExits(current: string): { value: string; label: string }[] {
+  const isOffered = IDLE_EXITS.some((choice) => choice.value === current);
+  return isOffered ? IDLE_EXITS : [{ value: current, label: current }, ...IDLE_EXITS];
+}
+
 const SEGMENT_SIZES = ["256KiB", "512KiB", "1MiB", "4MiB", "16MiB"];
 
 /** The offered sizes, with one set elsewhere, such as by a script, kept in its place. */

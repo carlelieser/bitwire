@@ -2218,6 +2218,9 @@ warning, "This code is shown only once."; **Done**.
 | Experimental features | A switch per flag with its description | Off | `experimental.*` |
 | Reset all settings | Button, confirmation dialog | — | — |
 
+*Stop engine when idle* lists a time set elsewhere, such as `"2h"` in
+`config.toml`, first, as it is written.
+
 *Skip certificate checks for* lists one host per row with **Remove**, or
 "No hosts." when empty, then a text field (placeholder "Host name or IP
 address") and **Add…**. Add checks the text first, with the reason as a field message:
