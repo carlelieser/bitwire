@@ -45,6 +45,8 @@ export class ListWindow {
   /** The index the order must be read through, for a key that goes to the end. */
   private through = -1;
   private anchor: { id: string; until: number } | null = null;
+  /** How many times a live sort ordered the rows held, which moves them as a read from the top does. */
+  private liveSorts = 0;
   /** Runs once the read under way brings its first page. */
   private onRead: (() => void) | null = null;
 
@@ -103,9 +105,9 @@ export class ListWindow {
     this.onRead = run;
   }
 
-  /** Counts the reads from the top, so work begun for one is not applied to the next. */
+  /** Counts the reads from the top and the live sorts that ordered the rows held, so work begun under one is not applied to the next. */
   get epoch(): number {
-    return this.reader.generation;
+    return this.reader.generation + this.liveSorts;
   }
 
   /** The rows in view, as `show` last gave them. */
@@ -237,6 +239,7 @@ export class ListWindow {
   private applyLive(): void {
     const live = this.query.live;
     if (live !== null) {
+      this.liveSorts += 1;
       this.held.reorder(liveOrder(this.held.ids(), (id) => this.held.row(id), live));
     }
     this.deps.onChange();

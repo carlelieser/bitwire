@@ -98,4 +98,25 @@ describe("the list window's checks against what lands meanwhile", () => {
     expect(window.ids()).toEqual(["j1", "j2", "j3", "j8", "j4", "j5", "j6", "j7", "j9", "j10"]);
     await expectEngineOrder(list, window, drain);
   });
+
+  it("drops a check's places when a live sort orders the rows while it waits", async () => {
+    const list = new GatedList(jobs(30).map((each, at) => ({ ...each, totalBytes: 100, completedBytes: at })));
+    const { window, scheduler, drain } = await watched(list);
+    list.isShut = true;
+    await list.engine.jobUpdate({ id: "j2", name: "n00010x.iso" });
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+
+    const byName = [...window.ids()];
+    const stored = listQuery(null, { view: ALL, filters: {}, query: "", sort: BY_NAME });
+    window.setQuery(listQuery(stored, { view: ALL, filters: {}, query: "", sort: { key: "progress", direction: "descending" } }));
+    const shown = [...window.ids()];
+    list.isShut = false;
+    list.answer();
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+
+    expect(shown).not.toEqual(byName);
+    expect(window.ids()).toEqual(shown);
+  });
 });
