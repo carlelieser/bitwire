@@ -68,9 +68,14 @@ export function hasBadChecksum(entry: Entry): boolean {
   return readChecksum(entry.checksum ?? "").kind === "malformed";
 }
 
+/** Whether the row is to be added with an option typed that is not a valid value. */
+export function hasOptionProblem(entry: Entry): boolean {
+  return toAdd([entry]).length > 0 && draftProblem(entry.request) !== undefined;
+}
+
 /** Whether the row is to be added with a checksum or an option the engine refuses, which keeps Download disabled. */
 export function blocksAdding(entry: Entry): boolean {
-  const isRefused = entry.status.kind === "refused" || draftProblem(entry.request) !== undefined;
+  const isRefused = entry.status.kind === "refused" || hasOptionProblem(entry);
   return toAdd([entry]).length > 0 && (hasBadChecksum(entry) || isRefused);
 }
 

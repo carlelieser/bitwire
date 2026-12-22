@@ -2247,6 +2247,12 @@ referrer.
   Advanced" below, stays checked, and its **Download** is disabled until the
   field is edited. A refusal of options shared by the whole call (the dialog
   sends none: each row carries its own) shows in the alert at the top.
+  A value typed that is not valid (connections outside 1–32, a speed that is
+  not one) is told the same way, as "Options not valid" with "See Advanced"
+  in the row of a checked row, so a closed section never leaves **Download**
+  disabled without a visible reason; going to such a row opens the section
+  as it does for a refusal. A disabled button cannot be pressed, so the row
+  is where the reason is read.
 - A row that is already a download and set to **Skip** is not sent, so what
   was typed in its Advanced section is not used; the row says "Its options
   won't be applied while it is skipped." If a link became a job after the
@@ -2313,6 +2319,7 @@ by the name `/Volumes` lists.
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
+| An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
 | Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |

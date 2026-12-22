@@ -63,3 +63,36 @@ describe("the Advanced section after the engine refuses an option", () => {
     expect(advanced().getAttribute("aria-expanded")).toBe("false");
   });
 });
+
+describe("an option typed that is not a valid value", () => {
+  const FIRST = "https://files.example/first.iso";
+  const SECOND = "https://files.example/second.iso";
+
+  async function openTwo() {
+    const { api } = await fakeApi("request-options");
+    render(() => (
+      <AddDialog api={api} isStandalone={false} initial={`${FIRST}\n${SECOND}`} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+    ));
+    await settleReads();
+    return person();
+  }
+
+  it("is named in the row and opens the section when the person goes to the row, while Download stays disabled", async () => {
+    const user = await openTwo();
+    const rows = () => screen.getAllByRole("listitem");
+    await user.click(rows()[1] as HTMLElement);
+    await user.click(advanced());
+    const connections = screen.getByLabelText("Connections") as HTMLInputElement;
+    await user.type(connections, "99");
+    await user.click(advanced());
+    expect(advanced().getAttribute("aria-expanded")).toBe("false");
+    expect(rows()[1]?.textContent).toContain("See Advanced");
+    expect(rows()[0]?.textContent).not.toContain("See Advanced");
+    expect((screen.getByRole("button", { name: "Download" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(rows()[0] as HTMLElement);
+    await user.click(rows()[1] as HTMLElement);
+    expect(advanced().getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Enter a whole number from 1 to 32.")).toBeTruthy();
+  });
+});

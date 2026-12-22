@@ -108,6 +108,11 @@ export function downloadLimitProblem(draft: RequestDraft): string | undefined {
   return "problem" in checked ? checked.problem : undefined;
 }
 
+/** The options whose typed value keeps a draft from being sent, named as the engine names them. */
+export function problemFields(draft: RequestDraft): string[] {
+  return [...(connectionsProblem(draft) === undefined ? [] : ["maxConnections"]), ...(downloadLimitProblem(draft) === undefined ? [] : ["downloadLimit"])];
+}
+
 /** What keeps a draft from being sent: a connection count or a speed that is not one. */
 export function draftProblem(draft: RequestDraft): string | undefined {
   return connectionsProblem(draft) ?? downloadLimitProblem(draft);
