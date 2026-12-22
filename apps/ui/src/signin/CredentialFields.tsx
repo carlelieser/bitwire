@@ -2,6 +2,8 @@ import { createUniqueId, type JSX, Show } from "solid-js";
 
 import { FieldMessage } from "../components";
 import { isComposingKey } from "../components/composition";
+import { SecretInput } from "../request/SecretInput";
+import "../request/request.css";
 import type { CredentialKind } from "./ask";
 import type { CredentialDraft } from "./credentialDraft";
 import type { CredentialRefusal } from "./credentialRefusal";
@@ -19,36 +21,51 @@ export interface CredentialFieldsProps {
 interface FieldProps {
   id: string;
   label: string;
-  type: "text" | "password";
-  autocomplete: string;
   value: string;
   message: string | undefined;
-  isFirst?: boolean;
   onInput: (text: string) => void;
-  onSubmit: () => void;
 }
 
-/** One credential field: a secret is masked and never offered to the browser's password store. */
-function Field(props: FieldProps): JSX.Element {
-  const messageId = () => `${props.id}-message`;
+const messageIdOf = (id: string) => `${id}-message`;
+
+/** The user name: plain text, never offered to the browser's form store. */
+function UserNameField(props: FieldProps): JSX.Element {
   return (
     <div class="bw-field">
       <label for={props.id}>{props.label}</label>
       <input
         id={props.id}
         class="bw-input"
-        type={props.type}
-        autocomplete={props.autocomplete}
+        autocomplete="off"
         spellcheck={false}
         autocapitalize="off"
-        autofocus={props.isFirst === true}
+        autofocus
         value={props.value}
         aria-invalid={props.message !== undefined}
-        aria-describedby={props.message === undefined ? undefined : messageId()}
+        aria-describedby={props.message === undefined ? undefined : messageIdOf(props.id)}
         onInput={(event) => props.onInput(event.currentTarget.value)}
-        onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && props.onSubmit()}
       />
-      <Show when={props.message}>{(text) => <FieldMessage id={messageId()} severity="danger" text={text()} />}</Show>
+      <Show when={props.message}>{(text) => <FieldMessage id={messageIdOf(props.id)} severity="danger" text={text()} />}</Show>
+    </div>
+  );
+}
+
+/** A password or token: masked until shown with its own button (DESIGN §4.6), and not offered for saving. */
+function SecretField(props: FieldProps & { isFirst?: boolean }): JSX.Element {
+  return (
+    <div class="bw-field">
+      <label for={props.id}>{props.label}</label>
+      <SecretInput
+        id={props.id}
+        label={props.label}
+        autocomplete="new-password"
+        isAutofocus={props.isFirst === true}
+        value={props.value}
+        isInvalid={props.message !== undefined}
+        describedBy={props.message === undefined ? undefined : messageIdOf(props.id)}
+        onInput={props.onInput}
+      />
+      <Show when={props.message}>{(text) => <FieldMessage id={messageIdOf(props.id)} severity="danger" text={text()} />}</Show>
     </div>
   );
 }
@@ -57,44 +74,21 @@ function Field(props: FieldProps): JSX.Element {
 export function CredentialFields(props: CredentialFieldsProps): JSX.Element {
   const id = createUniqueId();
   const messageFor = (place: "userName" | "password" | "token") => (props.refusal?.place === place ? props.refusal.text : undefined);
+  const submitOnEnter = (event: KeyboardEvent) => {
+    const isInField = event.target instanceof HTMLInputElement;
+    if (event.key === "Enter" && isInField && !isComposingKey(event)) {
+      props.onSubmit();
+    }
+  };
   return (
-    <Show
-      when={props.kind === "password"}
-      fallback={
-        <Field
-          isFirst
-          id={`${id}-token`}
-          label="Token"
-          type="password"
-          autocomplete="off"
-          value={props.draft.token}
-          message={messageFor("token")}
-          onInput={(token) => props.onEdit({ token })}
-          onSubmit={props.onSubmit}
-        />
-      }
-    >
-      <Field
-        isFirst
-        id={`${id}-user-name`}
-        label="User name"
-        type="text"
-        autocomplete="off"
-        value={props.draft.userName}
-        message={messageFor("userName")}
-        onInput={(userName) => props.onEdit({ userName })}
-        onSubmit={props.onSubmit}
-      />
-      <Field
-        id={`${id}-password`}
-        label="Password"
-        type="password"
-        autocomplete="new-password"
-        value={props.draft.password}
-        message={messageFor("password")}
-        onInput={(password) => props.onEdit({ password })}
-        onSubmit={props.onSubmit}
-      />
-    </Show>
+    <div class="signin-fields" onKeyDown={submitOnEnter}>
+      <Show
+        when={props.kind === "password"}
+        fallback={<SecretField isFirst id={`${id}-token`} label="Token" value={props.draft.token} message={messageFor("token")} onInput={(token) => props.onEdit({ token })} />}
+      >
+        <UserNameField id={`${id}-user-name`} label="User name" value={props.draft.userName} message={messageFor("userName")} onInput={(userName) => props.onEdit({ userName })} />
+        <SecretField id={`${id}-password`} label="Password" value={props.draft.password} message={messageFor("password")} onInput={(password) => props.onEdit({ password })} />
+      </Show>
+    </div>
   );
 }

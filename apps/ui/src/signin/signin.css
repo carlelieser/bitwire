@@ -30,3 +30,9 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.signin-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

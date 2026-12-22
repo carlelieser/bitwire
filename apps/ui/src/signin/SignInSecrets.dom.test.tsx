@@ -17,12 +17,33 @@ describe("what the sheet does with a secret", () => {
     expect((screen.getByLabelText("User name") as HTMLInputElement).autocomplete).toBe("off");
   });
 
-  it("masks a token", async () => {
+  it("masks a token likewise", async () => {
     await open(signInError("sign_in_needed", asked(["bearer"])));
 
     const token = screen.getByLabelText("Token") as HTMLInputElement;
     expect(token.type).toBe("password");
-    expect(token.autocomplete).toBe("off");
+    expect(token.autocomplete).toBe("new-password");
+  });
+
+  it("shows and hides the password with its own button, as every secret field does", async () => {
+    await open(PASSWORD_ERROR);
+    const password = screen.getByLabelText("Password") as HTMLInputElement;
+
+    await person().click(screen.getByRole("button", { name: "Show password" }));
+    expect(password.type).toBe("text");
+    const hide = screen.getByRole("button", { name: "Hide password" });
+    expect(hide.getAttribute("aria-pressed")).toBe("true");
+
+    await person().click(hide);
+    expect(password.type).toBe("password");
+  });
+
+  it("shows and hides a token with its own button", async () => {
+    await open(signInError("sign_in_needed", asked(["bearer"])));
+
+    await person().click(screen.getByRole("button", { name: "Show token" }));
+
+    expect((screen.getByLabelText("Token") as HTMLInputElement).type).toBe("text");
   });
 
   it("leaves a typed secret out of every attribute, and out of the page once the sheet closes", async () => {
