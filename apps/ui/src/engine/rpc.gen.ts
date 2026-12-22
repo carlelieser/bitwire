@@ -64,6 +64,11 @@ export interface AddOptions {
 export interface AddResult {
   jobs: JobView[];
   /**
+   * An input left out as a duplicate carried request options, which no
+   * job took: the existing job keeps its own. Absent when false.
+   */
+  requestOptionsNotApplied?: boolean;
+  /**
    * The existing jobs `onDuplicate: "skip"` left in place.
    */
   skipped?: JobView[];

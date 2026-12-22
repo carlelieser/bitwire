@@ -64,6 +64,9 @@ pub struct Added {
     pub jobs: Vec<JobRecord>,
     /// Existing jobs `OnDuplicate::Skip` left in place of an input.
     pub skipped: Vec<JobRecord>,
+    /// An input left out as a duplicate carried request options, which no
+    /// job took: the existing job keeps its own.
+    pub has_unapplied_context: bool,
 }
 
 impl Engine {
@@ -84,6 +87,7 @@ impl Engine {
         let _adding = self.core.adding.lock().await;
         let mut records = Vec::with_capacity(adds.len());
         let mut extras = Extras::default();
+        let mut contexts = HashMap::new();
         for add in adds {
             let new: NewJob = add.into();
             request_rules::check(&new.context).map_err(AppError::RequestOption)?;
@@ -91,13 +95,7 @@ impl Engine {
             let (record, chosen_name) = self.record(new).await?;
             extras.named.extend(chosen_name);
             if context != RequestContext::default() {
-                let sealed = self
-                    .core
-                    .shared
-                    .contexts
-                    .seal(record.id, FIRST_REVISION, &context)
-                    .await?;
-                extras.sealed.insert(record.id, sealed);
+                contexts.insert(record.id, context);
             }
             records.push(record);
         }
@@ -106,13 +104,35 @@ impl Engine {
         } else {
             self.settle_duplicates(&mut records, on_duplicate).await?
         };
+        let has_unapplied_context = contexts.len() > self.seal_kept(&records, &contexts, &mut extras).await?;
         let _naming = self.core.shared.naming.lock().await;
         self.number_taken(&mut records).await?;
         self.store_new(&mut records, &extras).await?;
         Ok(Added {
             jobs: records,
             skipped,
+            has_unapplied_context,
         })
+    }
+
+    /// Seals the contexts of the jobs that are added, once duplicates are
+    /// settled, so no key is made for an add that adds nothing. Returns how
+    /// many it sealed.
+    async fn seal_kept(
+        &self,
+        records: &[JobRecord],
+        contexts: &HashMap<JobId, RequestContext>,
+        extras: &mut Extras,
+    ) -> Result<usize, AppError> {
+        let sealer = &self.core.shared.contexts;
+        for record in records {
+            let Some(context) = contexts.get(&record.id) else {
+                continue;
+            };
+            let sealed = sealer.seal(record.id, FIRST_REVISION, context).await?;
+            extras.sealed.insert(record.id, sealed);
+        }
+        Ok(extras.sealed.len())
     }
 
     /// The job `add` asks for, without its position, and its id when the

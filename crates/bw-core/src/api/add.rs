@@ -78,6 +78,14 @@ pub struct AddResult {
     /// The existing jobs `onDuplicate: "skip"` left in place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<JobView>,
+    /// An input left out as a duplicate carried request options, which no
+    /// job took: the existing job keeps its own. Absent when false.
+    #[serde(
+        rename = "requestOptionsNotApplied",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub request_options_not_applied: bool,
 }
 
 /// Options shared by every input of one `job.add`. The request options are

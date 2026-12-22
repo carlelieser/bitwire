@@ -824,7 +824,11 @@ Conventions:
   headers are given, so a sealed row and every request stay small.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
   message never quotes a value. The options are stored sealed
-  ([§5](#5-domain-model)), and no result or event reports them.
+  ([§5](#5-domain-model)), and no result or event reports them. An input
+  that `onDuplicate: "skip"` leaves out, or that repeats one of the same
+  call, takes no options: the existing job keeps its own, the result says
+  `requestOptionsNotApplied: true`, and nothing is sealed for it, so an add
+  that adds nothing makes no key.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in

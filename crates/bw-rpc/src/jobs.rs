@@ -115,6 +115,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     reply(&AddResult {
         jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
         skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
+        request_options_not_applied: added.has_unapplied_context,
     })
 }
 

@@ -142,3 +142,30 @@ async fn malformed_options_are_refused_by_where_they_are_without_quoting_them() 
         "the params are not valid"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_skipped_duplicate_says_its_options_were_not_applied_and_makes_no_key() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, BODY);
+    let first = peer.ok("job.add", json!({ "inputs": [URL] })).await;
+
+    let refused = peer
+        .call("job.add", json!({ "inputs": [URL], "options": options() }))
+        .await;
+    let skipped = peer
+        .ok(
+            "job.add",
+            json!({ "inputs": [URL], "options": options(), "onDuplicate": "skip" }),
+        )
+        .await;
+
+    assert_eq!(refused.error.expect("a duplicate").data["kind"], "duplicate");
+    assert_eq!(skipped["jobs"], json!([]));
+    assert_eq!(skipped["skipped"][0]["id"], first["jobs"][0]["id"]);
+    assert_eq!(peer.credentials.names(), Vec::<String>::new(), "no key was made");
+    assert_eq!(skipped["requestOptionsNotApplied"], true);
+    let plain = peer
+        .ok("job.add", json!({ "inputs": [URL], "onDuplicate": "skip" }))
+        .await;
+    assert_eq!(plain.get("requestOptionsNotApplied"), None);
+}
