@@ -4,8 +4,8 @@ use bw_core::api::settings::{IgnoredReason, IgnoredSetting, PolicyView, SettingL
 use bw_core::ports::ManagedPolicy;
 use serde_json::Value;
 
+use super::keys::{Key, Kind, key};
 use super::layers::{Entry, Origin, from_text};
-use super::values::{Key, Kind, key};
 use crate::AppError;
 
 /// What the policy sets, and what it names that this build has no setting

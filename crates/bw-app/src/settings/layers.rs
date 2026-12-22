@@ -11,9 +11,10 @@ use bw_core::ports::ManagedPolicy;
 use serde_json::{Map, Value};
 
 use super::conflicts::find;
+use super::keys::{KEYS, Key, Kind, key};
 use super::parse::Reason;
 use super::policy::PolicyLayer;
-use super::values::{KEYS, Key, Kind, invalid, key, refused_value};
+use super::values::{invalid, refused_value};
 use crate::{AppError, Settings};
 
 /// `config.toml` as read: its values by dotted key, such as
