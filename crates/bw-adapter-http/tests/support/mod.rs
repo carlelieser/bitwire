@@ -109,7 +109,7 @@ impl Signed {
 
     /// `context` bound to the link first asked, as the engine binds a job's
     /// to its link.
-    fn bound(&self, context: &RequestContext) -> RequestContext {
+    pub fn bound(&self, context: &RequestContext) -> RequestContext {
         context.clone().bound_to(&self.source.locator)
     }
 

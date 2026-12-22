@@ -6,7 +6,7 @@
 
 mod support;
 
-use bw_core::ports::FailureDetail;
+use bw_core::ports::{FailureDetail, ProtocolPort};
 use bw_core::request::RequestContext;
 use bw_testkit::server::{FaultServer, Redirect, Scheme, SignIn};
 
@@ -103,4 +103,21 @@ async fn an_http_link_moved_to_https_on_another_port_carries_no_credentials() {
         "the link's own origin is signed in to"
     );
     assert_eq!(authorizations(&secure), [None]);
+}
+
+#[tokio::test]
+async fn credentials_bound_to_another_origin_are_not_sent_to_the_link() {
+    let signed = support::plain().await;
+    signed.server.protect(PATH, ann());
+    let elsewhere = bw_core::locator::Locator::parse("https://elsewhere.example.com/").expect("URL");
+    let bound_elsewhere = password("ann", "right").bound_to(&elsewhere);
+
+    let probed = signed
+        .http
+        .probe(&signed.source, &bound_elsewhere, bw_core::request::RequestOptions::default())
+        .await;
+
+    let failure = support::failure(probed.expect_err("not signed in"));
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNotSent));
+    assert!(signed.authorizations().iter().all(Option::is_none));
 }

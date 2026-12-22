@@ -189,7 +189,7 @@ async fn an_answer_called_stale_is_given_once_more() {
         };
         signed.server.protect(PATH, sign_in);
 
-        let context = password("ann", "right");
+        let context = signed.bound(&password("ann", "right"));
         let probed = signed
             .http
             .probe(&signed.source, &context, RequestOptions::default())
