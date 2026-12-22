@@ -5,6 +5,7 @@ use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::counts::CountsResult;
+use bw_core::api::duplicates::{CheckDuplicatesParams, CheckDuplicatesResult};
 use bw_core::api::engine::{EngineLimits, EngineStatus, SetLimitsParams};
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
@@ -17,7 +18,7 @@ use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreRes
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 
-pub const METHODS: [Method; 33] = [
+pub const METHODS: [Method; 34] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -78,6 +79,15 @@ pub const METHODS: [Method; 33] = [
         ..method(
             "job.counts",
             "How many jobs there are in all, in each state, queue, and category, as the sidebar counts them.",
+            Scope::Read,
+        )
+    },
+    Method {
+        params: Some(inline::<CheckDuplicatesParams>),
+        result: reference::<CheckDuplicatesResult>,
+        ..method(
+            "job.checkDuplicates",
+            "Which inputs job.add would treat as duplicates of a job or of an earlier row.",
             Scope::Read,
         )
     },

@@ -195,6 +195,16 @@ export interface CategorySetting {
 }
 
 /**
+ * `job.checkDuplicates`'s result.
+ */
+export interface CheckDuplicatesResult {
+  /**
+   * One answer for each of `inputs`, in order.
+   */
+  duplicates: DuplicateRow[];
+}
+
+/**
  * Where a checksum came from.
  */
 export type ChecksumOriginView = "metalink" | "plugin" | "user" | "header" | "sidecar";
@@ -364,6 +374,21 @@ export interface DiskFullView {
 }
 
 /**
+ * What `job.add` with `onDuplicate` `skip`, `replace`, or `error` makes of
+ * one row. With `add` every row is added.
+ */
+export type DuplicateRow = {
+  kind: "fresh";
+} | {
+  job: string;
+  kind: "existing";
+  state: JobState;
+} | {
+  kind: "repeat";
+  of: number;
+};
+
+/**
  * Where `job.move` puts jobs among the others.
  */
 export type Edge = "top" | "bottom";
@@ -449,8 +474,8 @@ export interface ErrorData {
    */
   locked?: SettingLocked;
   /**
-   * `invalid_params`: the most rows one `job.previewNames` takes, when
-   * `inputs` held more.
+   * `invalid_params`: the most rows one `job.previewNames` or
+   * `job.checkDuplicates` takes, when `inputs` held more.
    */
   maxRows?: number;
   /**
@@ -1604,6 +1629,17 @@ export interface JobListParams {
 }
 
 /**
+ * `job.checkDuplicates` params.
+ */
+export interface JobCheckDuplicatesParams {
+  /**
+   * The rows of one add, in order, each a URL, magnet link, or absolute
+   * file path as `job.add` takes it. At most [`MAX_DUPLICATE_ROWS`].
+   */
+  inputs: string[];
+}
+
+/**
  * `job.probe` params.
  */
 export interface JobProbeParams {
@@ -2075,6 +2111,13 @@ export class EngineApi {
    */
   jobCounts(): Promise<CountsResult> {
     return this.caller.call("job.counts") as Promise<CountsResult>;
+  }
+
+  /**
+   * Which inputs job.add would treat as duplicates of a job or of an earlier row.
+   */
+  jobCheckDuplicates(params: JobCheckDuplicatesParams): Promise<CheckDuplicatesResult> {
+    return this.caller.call("job.checkDuplicates", params) as Promise<CheckDuplicatesResult>;
   }
 
   /**

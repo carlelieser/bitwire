@@ -8,6 +8,7 @@ mod catalog;
 mod commands;
 mod counts;
 mod cursor;
+mod duplicates;
 mod errors;
 mod feed;
 mod frame;

@@ -70,10 +70,15 @@ async fn a_preview_of_names_needs_admin_as_it_tells_which_files_exist() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn counting_is_a_read_method_a_capture_connection_cannot_call() {
+async fn counts_and_duplicate_checks_are_read_methods_a_capture_connection_cannot_call() {
     let counts = Request::new(Id::Number(1), "job.counts", json!({}));
+    let check = Request::new(
+        Id::Number(2),
+        "job.checkDuplicates",
+        json!({ "inputs": ["https://example.com/a.bin"] }),
+    );
 
-    for request in [counts] {
+    for request in [counts, check] {
         let message = serde_json::to_vec(&request).expect("request");
         for scope in [Scope::Read, Scope::Control, Scope::Admin] {
             let response = session(scope).await.0.handle(&message).await.expect("a reply");

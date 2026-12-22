@@ -388,6 +388,22 @@
         ],
         "type": "object"
       },
+      "CheckDuplicatesResult": {
+        "description": "`job.checkDuplicates`'s result.",
+        "properties": {
+          "duplicates": {
+            "description": "One answer for each of `inputs`, in order.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "duplicates"
+        ],
+        "type": "object"
+      },
       "ChecksumOriginView": {
         "description": "Where a checksum came from.",
         "oneOf": [
@@ -767,6 +783,64 @@
         ],
         "type": "object"
       },
+      "DuplicateRow": {
+        "description": "What `job.add` with `onDuplicate` `skip`, `replace`, or `error` makes of\none row. With `add` every row is added.",
+        "oneOf": [
+          {
+            "description": "No job has the input, and no row before it does.",
+            "properties": {
+              "kind": {
+                "const": "fresh",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A job has the input, compared without the login either holds: the\nfirst of them by place in the list.",
+            "properties": {
+              "job": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "existing",
+                "type": "string"
+              },
+              "state": {
+                "$ref": "#/components/schemas/JobState"
+              }
+            },
+            "required": [
+              "kind",
+              "job",
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The row at `of`, before this one, has the same input, and the add\nkeeps that row alone.",
+            "properties": {
+              "kind": {
+                "const": "repeat",
+                "type": "string"
+              },
+              "of": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "of"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Edge": {
         "description": "Where `job.move` puts jobs among the others.",
         "enum": [
@@ -930,7 +1004,7 @@
             "description": "`invalid_input`: the setting a layer above the stored ones fixes."
           },
           "maxRows": {
-            "description": "`invalid_params`: the most rows one `job.previewNames` takes, when\n`inputs` held more.",
+            "description": "`invalid_params`: the most rows one `job.previewNames` or\n`job.checkDuplicates` takes, when `inputs` held more.",
             "format": "uint64",
             "minimum": 0,
             "type": [
@@ -4043,6 +4117,31 @@
         }
       },
       "summary": "How many jobs there are in all, in each state, queue, and category, as the sidebar counts them.",
+      "x-scope": "read"
+    },
+    {
+      "name": "job.checkDuplicates",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "inputs",
+          "required": true,
+          "schema": {
+            "description": "The rows of one add, in order, each a URL, magnet link, or absolute\nfile path as `job.add` takes it. At most [`MAX_DUPLICATE_ROWS`].",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CheckDuplicatesResult"
+        }
+      },
+      "summary": "Which inputs job.add would treat as duplicates of a job or of an earlier row.",
       "x-scope": "read"
     },
     {

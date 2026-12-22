@@ -1,0 +1,11 @@
+[
+  {"about": "a link no job has", "jobs": [], "rows": ["https://example.com/files/a.bin"], "expected": [{"kind": "fresh"}]},
+  {"about": "a link a job has", "jobs": ["https://example.com/files/a.bin"], "rows": ["https://example.com/files/a.bin", "https://example.com/files/b.bin"], "expected": [{"kind": "existing", "job": 0}, {"kind": "fresh"}]},
+  {"about": "a link written with a login", "jobs": ["https://example.com/files/a.bin"], "rows": ["https://user:secret@example.com/files/a.bin"], "expected": [{"kind": "existing", "job": 0}]},
+  {"about": "a link written with the host in capitals and the default port", "jobs": ["https://example.com/files/a.bin"], "rows": ["https://EXAMPLE.com:443/files/a.bin"], "expected": [{"kind": "existing", "job": 0}]},
+  {"about": "a link with another query", "jobs": ["https://example.com/files/a.bin"], "rows": ["https://example.com/files/a.bin?v=2"], "expected": [{"kind": "fresh"}]},
+  {"about": "a link twice", "jobs": [], "rows": ["https://example.com/files/b.bin", "https://example.com/files/b.bin"], "expected": [{"kind": "fresh"}, {"kind": "repeat", "of": 0}]},
+  {"about": "a link twice, once with a login", "jobs": [], "rows": ["https://example.com/files/b.bin", "https://user:secret@example.com/files/b.bin"], "expected": [{"kind": "fresh"}, {"kind": "repeat", "of": 0}]},
+  {"about": "a link a job has, twice", "jobs": ["https://example.com/files/a.bin"], "rows": ["https://example.com/files/b.bin", "https://example.com/files/a.bin", "https://example.com/files/a.bin"], "expected": [{"kind": "fresh"}, {"kind": "existing", "job": 0}, {"kind": "repeat", "of": 1}]},
+  {"about": "a link two jobs have names the first", "jobs": ["https://example.com/files/a.bin", "https://example.com/files/a.bin"], "rows": ["https://example.com/files/a.bin"], "expected": [{"kind": "existing", "job": 0}]}
+]
