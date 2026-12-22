@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EngineApi } from "../engine/rpc.gen";
 import type { EngineConnection } from "../engine/session";
+import type { SettingsView } from "../engine/rpc.gen";
 import { FakeEngine } from "../preview/engine";
-import { type ScenarioName, SCENARIOS } from "../preview/scenario";
+import { withConflict } from "../preview/settings";
+import { type Scenario, type ScenarioName, SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
 import type { Shell } from "../shell";
 import { person } from "../testing/user";
@@ -18,8 +20,8 @@ const NOW = 1_800_000_000;
 const LABEL = "When a file already exists";
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
-async function open(scenario: ScenarioName) {
-  const engine = new FakeEngine(SCENARIOS[scenario], NOW);
+async function open(scenario: ScenarioName | Scenario) {
+  const engine = new FakeEngine(typeof scenario === "string" ? SCENARIOS[scenario] : scenario, NOW);
   const transport = new FakeTransport(engine, { kind: "up" });
   await transport.connect();
   const api = new EngineApi(transport);
@@ -178,7 +180,7 @@ describe("the file-conflict setting", () => {
     expect((await engine.settingsGet())["storage.conflict"]).toBe("rename");
   });
 
-  it("asks nothing for the other policies, and nothing when Overwrite is set elsewhere or restored", async () => {
+  it("asks nothing when Restore defaults brings back Rename", async () => {
     const { user } = await open("conflict-setting-stored");
 
     await user.click(screen.getByRole("button", { name: "Restore defaults" }));
@@ -197,5 +199,20 @@ describe("the file-conflict setting, fixed", () => {
     expect((trigger() as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(`${NOTE} Set by the BITWIRE_STORAGE_CONFLICT variable.`)).toBeTruthy();
     expect(asked()).toBeNull();
+  });
+});
+
+describe("the file-conflict setting, holding a policy this window does not know", () => {
+  const stored = { ...SCENARIOS.all, settings: withConflict("merge" as SettingsView["storage.conflict"], { layer: "stored" }) };
+
+  it("lists the stored value in its place among the choices, picked as it stands", async () => {
+    const { user } = await open(stored);
+    expect(trigger().textContent).toContain("merge");
+
+    await user.click(trigger());
+    const options = within(screen.getByRole("listbox")).getAllByRole("option");
+
+    expect(options.map((option) => option.textContent)).toEqual(["merge", "Rename", "Overwrite", "Skip", "Fail"]);
+    expect(options[0]?.getAttribute("aria-selected")).toBe("true");
   });
 });

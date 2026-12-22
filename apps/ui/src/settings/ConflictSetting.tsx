@@ -7,7 +7,7 @@ import { ConfirmDialog, Select } from "../components";
 import type { SettingsView } from "../engine/rpc.gen";
 import type { EngineSettingsStore } from "./engine";
 import { Row } from "./Row";
-import { CONFLICT } from "./values";
+import { conflictChoices } from "./values";
 
 type Policy = SettingsView["storage.conflict"];
 
@@ -26,7 +26,7 @@ export function ConflictSetting(props: { engine: EngineSettingsStore; label: str
   return (
     <Row label={props.label} messageId={`${KEY}-message`} problem={problem()} note={current() === "overwrite" ? OVERWRITE_NOTE : undefined} fixedBy={props.engine.fixedBy(KEY)}>
       <Show when={current()} fallback="—">
-        {(value) => <Select<Policy> label={props.label} value={value()} options={CONFLICT} disabled={!props.engine.isEditable(KEY)} onChange={choose} />}
+        {(value) => <Select<Policy> label={props.label} value={value()} options={conflictChoices(value())} disabled={!props.engine.isEditable(KEY)} onChange={choose} />}
       </Show>
       <Show when={isAsking()}>
         <ConfirmDialog

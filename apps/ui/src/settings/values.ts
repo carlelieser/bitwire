@@ -20,12 +20,20 @@ export const PREALLOCATE: { value: SettingsView["storage.preallocate"]; label: s
   { value: "none", label: "Never" },
 ];
 
-export const CONFLICT: { value: SettingsView["storage.conflict"]; label: string }[] = [
+type Policy = SettingsView["storage.conflict"];
+
+export const CONFLICT: { value: Policy; label: string }[] = [
   { value: "rename", label: "Rename" },
   { value: "overwrite", label: "Overwrite" },
   { value: "skip", label: "Skip" },
   { value: "fail", label: "Fail" },
 ];
+
+/** The policies, with one an engine of another version stored kept first, so the list shows what the setting holds. */
+export function conflictChoices(current: string): typeof CONFLICT {
+  const isKnown = CONFLICT.some((choice) => choice.value === current);
+  return isKnown ? CONFLICT : [{ value: current as Policy, label: current }, ...CONFLICT];
+}
 
 export const REMOTE_CHANGE: { value: SettingsView["resume.on_remote_change"]; label: string }[] = [
   { value: "restart", label: "Restart" },
