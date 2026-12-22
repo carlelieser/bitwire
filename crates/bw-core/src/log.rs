@@ -91,6 +91,9 @@ pub enum LogEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         storage: Option<StorageFault>,
     },
+    /// The engine stopped without stopping the job, as in a crash; the
+    /// job was queued again as the engine started.
+    Interrupted,
     /// `job.retry` queued the failed job again.
     Retried,
     /// `job.refreshSource` gave the failed job a new link.
@@ -105,7 +108,8 @@ impl LogEvent {
             | Self::Retrying { .. }
             | Self::Offline
             | Self::HostBusy { .. }
-            | Self::ChecksumMismatch { .. } => LogLevel::Warning,
+            | Self::ChecksumMismatch { .. }
+            | Self::Interrupted => LogLevel::Warning,
             Self::Paused { reason } => match reason {
                 PauseReason::User | PauseReason::All | PauseReason::Queue => LogLevel::Info,
                 _ => LogLevel::Warning,

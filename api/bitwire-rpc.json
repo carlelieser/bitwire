@@ -1205,6 +1205,19 @@
             "type": "object"
           },
           {
+            "description": "The engine stopped without stopping the job, as in a crash; the\njob was queued again as the engine started.",
+            "properties": {
+              "kind": {
+                "const": "interrupted",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
             "description": "`job.retry` queued the failed job again.",
             "properties": {
               "kind": {
