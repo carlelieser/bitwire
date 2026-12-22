@@ -95,6 +95,7 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
             .transpose()?,
         request,
         max_connections: params.max_connections,
+        conflict: params.conflict,
     };
     let job = engine
         .update_job(job_id(&params.id)?, change)

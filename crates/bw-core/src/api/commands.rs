@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::request::{OptionsChange, RequestHeader};
 use super::select::Selection;
+use crate::path::ConflictPolicy;
 use crate::request::Secret;
 
 /// `job.get`.
@@ -138,6 +139,10 @@ pub struct UpdateParams {
     )]
     #[schemars(extend("x-clearable" = true))]
     pub referrer: Option<Option<Secret>>,
+    /// What the job does when a file already has its name; `overwrite`
+    /// needs the job's name to be known, or `name` in the same update.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<ConflictPolicy>,
 }
 
 impl UpdateParams {
@@ -149,6 +154,7 @@ impl UpdateParams {
             cookies: self.cookies.clone(),
             user_agent: self.user_agent.clone(),
             referrer: self.referrer.clone(),
+            conflict: self.conflict,
         }
     }
 }

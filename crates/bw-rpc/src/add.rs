@@ -8,6 +8,7 @@ use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult};
 use bw_core::api::request::OptionsChange;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::Checksum;
+use bw_core::path::ConflictPolicy;
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use serde_json::Value;
@@ -87,9 +88,11 @@ fn wire_index(index: usize) -> u32 {
 
 /// What every job of one `job.add` takes from its shared options, unless
 /// its entry gives its own.
+#[derive(Clone)]
 struct Shared {
     context: RequestContext,
     max_connections: Option<u16>,
+    conflict: Option<ConflictPolicy>,
 }
 
 impl Shared {
@@ -100,6 +103,7 @@ impl Shared {
         Ok(Self {
             context,
             max_connections: options.max_connections,
+            conflict: options.conflict,
         })
     }
 }
@@ -123,42 +127,41 @@ impl EntryError {
 /// `job`, with the name, checksum, and options `input` gives it, and the
 /// shared options it does not replace.
 fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, EntryError> {
-    let (context, max_connections) = match input.own_options() {
+    let own = match input.own_options() {
         Some(options) => own_options(options, shared).map_err(EntryError::Option)?,
-        None => (shared.context.clone(), shared.max_connections),
+        None => shared.clone(),
     };
-    let (name, checksums, conflict) = match input {
-        AddInput::Input(_) => (None, Vec::new(), None),
+    let (name, checksums) = match input {
+        AddInput::Input(_) => (None, Vec::new()),
         AddInput::Entry(entry) => (
             entry.name.clone(),
             entry_checksums(entry).map_err(EntryError::Other)?,
-            entry.conflict,
         ),
     };
     Ok(NewJob {
         job,
         name,
         checksums,
-        conflict,
-        context,
-        max_connections,
+        conflict: own.conflict,
+        context: own.context,
+        max_connections: own.max_connections,
     })
 }
 
 /// The shared options with an entry's own in place of those of the same
 /// name, each checked as the shared ones are.
-fn own_options(
-    options: &OptionsChange,
-    shared: &Shared,
-) -> Result<(RequestContext, Option<u16>), RequestRefusal> {
+fn own_options(options: &OptionsChange, shared: &Shared) -> Result<Shared, RequestRefusal> {
     let change = request_change(options)?;
     change.check()?;
     check_connections(options.max_connections.flatten())?;
     let mut context = shared.context.clone();
     change.apply(&mut context);
     request_rules::check(&context)?;
-    let max_connections = options.max_connections.unwrap_or(shared.max_connections);
-    Ok((context, max_connections))
+    Ok(Shared {
+        context,
+        max_connections: options.max_connections.unwrap_or(shared.max_connections),
+        conflict: options.conflict.or(shared.conflict),
+    })
 }
 
 /// Whether `input` takes the shared `field` rather than its own.
@@ -172,5 +175,6 @@ fn takes_shared(input: &AddInput, field: RequestField) -> bool {
         RequestField::UserAgent => own.user_agent.is_none(),
         RequestField::Referrer => own.referrer.is_none(),
         RequestField::MaxConnections => own.max_connections.is_none(),
+        RequestField::Conflict => own.conflict.is_none(),
     }
 }

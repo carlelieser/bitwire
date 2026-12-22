@@ -23,6 +23,7 @@ pub enum RequestField {
     UserAgent,
     Referrer,
     MaxConnections,
+    Conflict,
 }
 
 impl RequestField {
@@ -34,6 +35,7 @@ impl RequestField {
             Self::UserAgent => "userAgent",
             Self::Referrer => "referrer",
             Self::MaxConnections => "maxConnections",
+            Self::Conflict => "conflict",
         }
     }
 }

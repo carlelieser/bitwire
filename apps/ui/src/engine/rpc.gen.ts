@@ -13,11 +13,6 @@ export interface AddEntry {
    * SHA-1, 64 SHA-256, 128 SHA-512. BLAKE3 needs its prefix.
    */
   checksum?: string;
-  /**
-   * What the job does when a file already has its name, instead of
-   * `storage.conflict`; the add dialog's **Overwrite** is `overwrite`.
-   */
-  conflict?: ConflictPolicy;
   input: string;
   /**
    * The file's name, instead of the one the server suggests.
@@ -47,6 +42,11 @@ export type AddInput = string | AddEntry;
  * and headers go only to each input's own origin (scheme, host, and port).
  */
 export interface AddOptions {
+  /**
+   * What each job does when a file already has its name, in place of
+   * `storage.conflict`; `overwrite` needs the entry's own `name`.
+   */
+  conflict?: ConflictPolicy;
   /**
    * The `Cookie` header's value, such as `session=abc; theme=dark`.
    */
@@ -299,7 +299,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -637,13 +637,18 @@ export type LogLevel = "info" | "warning" | "error";
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
 /**
- * Request options and connection limit, each given one in place of the
- * one of the same name: in a `job.add` entry, the shared one for that job
- * alone. `null`, and for `headers` an empty list, leaves the job none of
- * it; a field left out keeps the shared one. Cookies, headers, and the
- * referrer go only to the entry's own origin.
+ * Request options, connection limit, and conflict policy, each given one
+ * in place of the one of the same name: in a `job.add` entry, the shared
+ * one for that job alone. `null`, and for `headers` an empty list, leaves
+ * the job none of it; a field left out keeps the shared one. Cookies,
+ * headers, and the referrer go only to the entry's own origin.
  */
 export interface OptionsChange {
+  /**
+   * What the job does when a file already has its name, in place of the
+   * shared policy; `overwrite` needs the job's name to be known.
+   */
+  conflict?: ConflictPolicy;
   /**
    * Replaces the shared `Cookie` value, or `null` to send none.
    */
@@ -1144,6 +1149,11 @@ export interface JobUpdateParams {
    * Replaces the one given before; checksums from the server stay.
    */
   checksum?: string | null;
+  /**
+   * What the job does when a file already has its name; `overwrite`
+   * needs the job's name to be known, or `name` in the same update.
+   */
+  conflict?: ConflictPolicy;
   /**
    * Replaces the `Cookie` value, or `null` to remove it.
    */

@@ -1151,9 +1151,9 @@ Conventions:
   `queue.changed`.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
-  `{ input, name?, checksum?, conflict?, options? }` for the options only
-  its own job takes; `conflict` (`rename`, `overwrite`, `skip`, `fail`) is
-  used instead of `storage.conflict` ([§7.5](#75-disk-io)). A
+  `{ input, name?, checksum?, options? }` for the options only its own job
+  takes. The shared `options.conflict` (`rename`, `overwrite`, `skip`,
+  `fail`) is used instead of `storage.conflict` ([§7.5](#75-disk-io)). A
   checksum is `algorithm:hex`, or bare hex named by its length (32 digits
   MD5, 40 SHA-1, 64 SHA-256, 128 SHA-512); anything else is `invalid_input`
   and adds no jobs. `job.update` takes the same `checksum`, or `null` to
@@ -1201,7 +1201,7 @@ Conventions:
   `connections.per_job`) replaces `connections.per_job` for the job; the
   per-host and total caps still bound it ([§7.2](#72-segmentation)).
 - An entry's `options` take `headers`, `cookies`, `userAgent`, `referrer`,
-  and `maxConnections`. Each one given replaces the shared option of the
+  `maxConnections`, and `conflict`. Each one given replaces the shared option of the
   same name for that entry's job alone, field by field: `headers` replaces
   the whole list and `[]` sends none; `null` for any other leaves the job
   none of it (`connections.per_job` for `maxConnections`); a field left out
@@ -1221,7 +1221,9 @@ Conventions:
   `job.update`. A header's `name` or `value` is named by the header's index.
 - `job.update` takes `headers` (replaces the list; `[]` removes them),
   `cookies`, `userAgent`, and `referrer` (each replaced, or removed with
-  `null`), and `maxConnections` (`null` returns to `connections.per_job`),
+  `null`), `maxConnections` (`null` returns to `connections.per_job`), and
+  `conflict` (replaces the job's policy; it applies from the job's next
+  check of its name, before fetching or at finalize, even mid-download),
   checked as in `job.add` before anything changes. The secrets stay bound
   to the job's own input's origin. The changed context is sealed under its
   next revision ([§5](#5-domain-model)), or the row is deleted when nothing

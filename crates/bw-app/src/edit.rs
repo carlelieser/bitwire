@@ -1,6 +1,6 @@
 //! `job.update` (FEATURES, Job editor): renaming a job, moving it to
 //! another folder or queue, and changing its checksum, request options,
-//! and connection limit. An active job is paused while its partial file
+//! connection limit, and conflict policy. An active job is paused while its partial file
 //! moves, then resumed.
 
 use std::path::{Path, PathBuf};
@@ -9,7 +9,7 @@ use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::filename::sanitize;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
-use bw_core::path::TargetPath;
+use bw_core::path::{ConflictPolicy, TargetPath};
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite, StorageErrorKind, StoragePort};
 use bw_core::scheduler::holds_slot;
 
@@ -35,6 +35,15 @@ pub struct JobChange {
     pub request: RequestChange,
     /// The job's own connection limit; `Some(None)` uses `connections.per_job`.
     pub max_connections: Option<Option<u16>>,
+    /// What the job does when a file already has its name.
+    pub conflict: Option<ConflictPolicy>,
+}
+
+/// The stored options `job.update` changes besides the job's place.
+struct Options {
+    request: RequestChange,
+    max_connections: Option<Option<u16>>,
+    conflict: Option<ConflictPolicy>,
 }
 
 /// Where the job's file is now and where it goes.
@@ -69,8 +78,12 @@ impl Engine {
         let name = change.name.as_deref().map(valid_name).transpose()?;
         change.request.check().map_err(AppError::RequestOption)?;
         check_connections(change.max_connections.flatten()).map_err(AppError::RequestOption)?;
-        self.set_options(id, change.request, change.max_connections)
-            .await?;
+        let options = Options {
+            request: change.request,
+            max_connections: change.max_connections,
+            conflict: change.conflict,
+        };
+        self.set_options(id, options).await?;
         if name.is_some() || change.directory.is_some() {
             self.relocate(&job, name, change.directory).await?;
         }
@@ -83,16 +96,18 @@ impl Engine {
         self.job(id).await
     }
 
-    /// Stores changed request options and connection limit together, with
-    /// the context's next revision. A running attempt keeps what it started
-    /// with; the next one uses them.
-    async fn set_options(
-        &self,
-        id: JobId,
-        request: RequestChange,
-        max_connections: Option<Option<u16>>,
-    ) -> Result<(), AppError> {
-        if request.is_empty() && max_connections.is_none() {
+    /// Stores changed request options, connection limit, and conflict
+    /// policy together, with the context's next revision. A running attempt
+    /// keeps the request options and limit it started with; the next one
+    /// uses them. The policy applies from its next check of the name.
+    async fn set_options(&self, id: JobId, options: Options) -> Result<(), AppError> {
+        let Options {
+            request,
+            max_connections,
+            conflict,
+        } = options;
+        let is_unchanged = max_connections.is_none() && conflict.is_none();
+        if request.is_empty() && is_unchanged {
             return Ok(());
         }
         let _editing = self.core.shared.contexts.editing.lock().await;
@@ -107,6 +122,9 @@ impl Engine {
         let change = |job: &mut JobRecord| {
             if let Some(count) = max_connections {
                 job.max_connections = count;
+            }
+            if let Some(policy) = conflict {
+                job.conflict = Some(policy);
             }
             if let Some(next) = revision {
                 job.context_revision = next;

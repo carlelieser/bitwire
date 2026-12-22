@@ -12,17 +12,6 @@
               "null"
             ]
           },
-          "conflict": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConflictPolicy"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the job does when a file already has its name, instead of\n`storage.conflict`; the add dialog's **Overwrite** is `overwrite`."
-          },
           "input": {
             "type": "string"
           },
@@ -71,6 +60,17 @@
       "AddOptions": {
         "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted; no result reports a header or cookie value. Cookies\nand headers go only to each input's own origin (scheme, host, and port).",
         "properties": {
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What each job does when a file already has its name, in place of\n`storage.conflict`; `overwrite` needs the entry's own `name`."
+          },
           "cookies": {
             "anyOf": [
               {
@@ -644,6 +644,11 @@
           {
             "const": "maxConnections",
             "description": "`job.add`'s and `job.update`'s `maxConnections`.",
+            "type": "string"
+          },
+          {
+            "const": "conflict",
+            "description": "`job.add`'s and `job.update`'s `conflict`.",
             "type": "string"
           }
         ]
@@ -1711,8 +1716,19 @@
       },
       "OptionsChange": {
         "additionalProperties": false,
-        "description": "Request options and connection limit, each given one in place of the\none of the same name: in a `job.add` entry, the shared one for that job\nalone. `null`, and for `headers` an empty list, leaves the job none of\nit; a field left out keeps the shared one. Cookies, headers, and the\nreferrer go only to the entry's own origin.",
+        "description": "Request options, connection limit, and conflict policy, each given one\nin place of the one of the same name: in a `job.add` entry, the shared\none for that job alone. `null`, and for `headers` an empty list, leaves\nthe job none of it; a field left out keeps the shared one. Cookies,\nheaders, and the referrer go only to the entry's own origin.",
         "properties": {
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the job does when a file already has its name, in place of the\nshared policy; `overwrite` needs the job's name to be known."
+          },
           "cookies": {
             "anyOf": [
               {
@@ -2947,6 +2963,21 @@
               "null"
             ],
             "x-clearable": true
+          }
+        },
+        {
+          "name": "conflict",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the job does when a file already has its name; `overwrite`\nneeds the job's name to be known, or `name` in the same update."
           }
         },
         {

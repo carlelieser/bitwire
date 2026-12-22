@@ -99,10 +99,6 @@ pub struct AddEntry {
     /// `checksum` is; kept with the sidecar file as its origin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_checksum: Option<String>,
-    /// What the job does when a file already has its name, instead of
-    /// `storage.conflict`; the add dialog's **Overwrite** is `overwrite`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conflict: Option<ConflictPolicy>,
 }
 
 /// What `job.add` does with an input an existing job already has. An input
@@ -151,6 +147,10 @@ pub struct AddOptions {
     /// Queue id; defaults to the default queue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<String>,
+    /// What each job does when a file already has its name, in place of
+    /// `storage.conflict`; `overwrite` needs the entry's own `name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<ConflictPolicy>,
     /// Concurrent range requests for each job, 1 to 32, in place of
     /// `connections.per_job`; the per-host and total caps still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
