@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import sharedCases from "../../../../api/duplicate-cases.json";
-import type { DuplicateRow } from "../engine/rpc.gen";
+import type { DuplicateRow, JobView } from "../engine/rpc.gen";
 import { FakeEngine } from "./engine";
 import { SCENARIOS } from "./scenario";
 
@@ -10,15 +10,24 @@ const NOW = 1_800_000_000;
 interface SharedCase {
   about: string;
   jobs: string[];
+  /** Jobs stored with a login in their link, as those added before the login moved out of it are. */
+  storedWithLogin?: string[];
   rows: string[];
   /** Which rows the dialog has checked; all when absent. Only these are asked about, so `expected` has an entry for each. */
   checked?: boolean[];
   expected: ({ kind: "fresh" } | { kind: "existing"; job: number } | { kind: "repeat"; of: number })[];
 }
 
+/** A fake engine that holds jobs stored with these links, login included, which no add makes now. */
+function holding(links: readonly string[]): FakeEngine {
+  const [template] = SCENARIOS.all.jobs(NOW).jobs;
+  const stored = links.map((input, place): JobView => ({ ...(template as JobView), id: `stored-${place}`, input }));
+  return new FakeEngine({ ...SCENARIOS.empty, jobs: () => ({ jobs: stored, retrying: [], held: [] }) }, NOW);
+}
+
 describe("the fake engine's duplicate check", () => {
   it.each(sharedCases as SharedCase[])("answers as the engine does: $about", async (shared) => {
-    const fake = new FakeEngine(SCENARIOS.empty, NOW);
+    const fake = holding(shared.storedWithLogin ?? []);
     const seeded = await fake.jobAdd({ inputs: shared.jobs, onDuplicate: "add" });
 
     const sent = shared.rows.filter((_, place) => shared.checked?.[place] ?? true);

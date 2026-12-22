@@ -10,17 +10,23 @@ use bw_app::{AddJob, AppError, Duplicate};
 use bw_core::api::add::OnDuplicate;
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
+use bw_core::ports::{StatePort, StateWrite};
 use serde::Deserialize;
 use support::{BLOCK, Fixture, GatedProtocol};
 
 const CASES: &str = include_str!("../../../api/duplicate-cases.json");
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Case {
     about: String,
     /// The inputs of the jobs there are, in the order they were added.
     jobs: Vec<String>,
+    /// The inputs of jobs stored with a login in their link, as those added
+    /// before the login moved out of it are; the engine compares them as
+    /// stored.
+    #[serde(default)]
+    stored_with_login: Vec<String>,
     rows: Vec<String>,
     /// Which rows are checked, as the add dialog has them; all of them when
     /// absent. Only the checked rows are asked about and added, so
@@ -65,6 +71,19 @@ async fn started(case: &Case) -> (Fixture, Vec<JobId>) {
         .await
         .expect("seed");
     let ids = added.jobs.iter().map(|job| job.id).collect();
+    for (place, input) in case.stored_with_login.iter().enumerate() {
+        let mut job = fixture
+            .engine
+            .add(download(&format!("https://example.com/files/stored-{place}.bin")))
+            .await
+            .expect("seed");
+        job.input = Locator::parse(input).expect("URL");
+        fixture
+            .state
+            .commit(vec![StateWrite::put_job(job)])
+            .await
+            .expect("store with a login");
+    }
     (fixture, ids)
 }
 
@@ -171,7 +190,7 @@ async fn the_preview_is_what_replace_removes() {
 
         let left = fixture.engine.jobs().await.expect("jobs");
         let is_kept = |expected: &Expected| !matches!(expected, Expected::Repeat { .. });
-        let old = ids.len() - replaced(&case);
+        let old = ids.len() + case.stored_with_login.len() - replaced(&case);
         assert_eq!(
             left.len(),
             old + count(&case, is_kept),

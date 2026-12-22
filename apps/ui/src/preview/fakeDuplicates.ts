@@ -1,7 +1,8 @@
 // The fake engine's `job.checkDuplicates`: the rule `job.add` applies to a
-// link before it skips, replaces, or refuses a duplicate. Links compare as
-// the engine stores them, without the login either holds and written as a
-// URL is (api/duplicate-cases.json); only the first row of a link is kept.
+// link before it skips, replaces, or refuses a duplicate. A row's link
+// compares without its login, written as a URL is, with the link a job
+// stores as that is, login or none (api/duplicate-cases.json); only the first
+// row of a link is kept.
 
 import type { CheckDuplicatesResult, DuplicateRow, JobCheckDuplicatesParams, JobView } from "../engine/rpc.gen";
 import { linkWithoutLogin } from "../request/signIn";
@@ -10,8 +11,7 @@ import { refused } from "./refusals";
 /** As the add reads rows: 1 to 500 of them. */
 const MAX_ROWS = 500;
 
-function stored(input: string): string {
-  const link = linkWithoutLogin(input);
+function written(link: string): string {
   return URL.parse(link)?.href ?? link;
 }
 
@@ -24,14 +24,14 @@ export function checkDuplicates(jobs: readonly JobView[], params: JobCheckDuplic
   }
   const existing = new Map<string, JobView>();
   for (const job of jobs) {
-    const link = stored(job.input);
+    const link = written(job.input);
     if (!existing.has(link)) {
       existing.set(link, job);
     }
   }
   const first = new Map<string, number>();
   const duplicates = params.inputs.map((input, index): DuplicateRow => {
-    const link = stored(input);
+    const link = written(linkWithoutLogin(input));
     const earlier = first.get(link);
     first.set(link, earlier ?? index);
     const job = existing.get(link);
