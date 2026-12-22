@@ -12,7 +12,6 @@ publish.workspace = true
 async-trait = "0.1"
 bw-core.workspace = true
 bw-rpc-client.workspace = true
-dirs = "7"
 getrandom = "0.4"
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }

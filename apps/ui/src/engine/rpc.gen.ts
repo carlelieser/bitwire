@@ -122,6 +122,26 @@ export interface AddResult {
 }
 
 /**
+ * The values a setting takes: its choices, or its kind with its range.
+ */
+export type AllowedValues = {
+  name: "oneOf";
+  values: string[];
+} | {
+  max: number;
+  min: number;
+  name: "wholeNumber";
+} | {
+  max: number;
+  min: number;
+  name: "size";
+} | {
+  max: number;
+  min: number;
+  name: "duration";
+};
+
+/**
  * How a server asked for a sign-in, for a client to ask the person.
  */
 export interface AuthChallenge {
@@ -379,6 +399,11 @@ export interface ErrorCause {
  */
 export interface ErrorData {
   /**
+   * `invalid_input` of a setting other than a speed limit or a
+   * category: what the setting `data.path` names allows.
+   */
+  allowed?: AllowedValues;
+  /**
    * A probe that reached the source and failed.
    */
   error?: ErrorCause;
@@ -399,10 +424,10 @@ export interface ErrorData {
    */
   locked?: SettingLocked;
   /**
-   * `invalid_input` with a request option's or a category's `field`, or
-   * a job's `downloadLimit`: where in the params the refused value is,
-   * such as `inputs[1].options.headers[0].value` or
-   * `categories.user[2].name`; never the value.
+   * `invalid_input` with a request option's or a category's `field`, a
+   * job's `downloadLimit`, or `data.allowed`: where in the params the
+   * refused value is, such as `inputs[1].options.headers[0].value`,
+   * `categories.user[2].name`, or a setting's key; never the value.
    */
   path?: string;
   /**

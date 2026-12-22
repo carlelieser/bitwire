@@ -1,11 +1,13 @@
-//! The session token: 32 random bytes, hex encoded, owner-only, replaced on
-//! every engine start so a leaked token dies with the engine.
+//! What a running engine leaves for its clients in the data folder: the
+//! session token, 32 random bytes, hex encoded, owner-only, replaced on
+//! every engine start so a leaked token dies with the engine; and the
+//! endpoint it listens on.
 
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
 
-use bw_core::paths;
+use bw_core::paths::{self, Endpoint};
 
 const TOKEN_BYTES: usize = 32;
 
@@ -17,6 +19,20 @@ pub fn rotate(data_dir: &Path) -> io::Result<String> {
     file.write_all(token.as_bytes())?;
     file.sync_all()?;
     Ok(token)
+}
+
+/// Writes where the engine listens to `record`; an endpoint a record cannot
+/// hold is no record, so clients look where they would without one.
+pub fn record_endpoint(record: &Path, endpoint: &Endpoint) -> io::Result<()> {
+    let Some(text) = endpoint.record() else {
+        return match std::fs::remove_file(record) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    };
+    let mut file = open_private(record)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
 }
 
 /// Opens `path` for writing, truncated, readable by the owner only. On

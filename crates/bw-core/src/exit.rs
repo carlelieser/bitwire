@@ -12,3 +12,41 @@ pub const INVALID_SETTINGS: u8 = 78;
 /// (ARCHITECTURE §12.4). Not a `sysexits.h` code; it follows `EX_CONFIG`, as
 /// the person to act is an administrator, not the user.
 pub const INVALID_POLICY: u8 = 79;
+
+/// A refused start, told by its exit status alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    AlreadyRunning,
+    NewerDatabase,
+    InvalidSettings,
+    InvalidPolicy,
+}
+
+impl Refusal {
+    /// The refusal `bitwired` ends with `status` for; none for any other status.
+    pub fn of_status(status: i32) -> Option<Self> {
+        let code = u8::try_from(status).ok()?;
+        match code {
+            ALREADY_RUNNING => Some(Self::AlreadyRunning),
+            NEWER_DATABASE => Some(Self::NewerDatabase),
+            INVALID_SETTINGS => Some(Self::InvalidSettings),
+            INVALID_POLICY => Some(Self::InvalidPolicy),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_refusal_is_told_by_its_status() {
+        assert_eq!(Refusal::of_status(3), Some(Refusal::AlreadyRunning));
+        assert_eq!(Refusal::of_status(65), Some(Refusal::NewerDatabase));
+        assert_eq!(Refusal::of_status(78), Some(Refusal::InvalidSettings));
+        assert_eq!(Refusal::of_status(79), Some(Refusal::InvalidPolicy));
+        assert_eq!(Refusal::of_status(1), None);
+        assert_eq!(Refusal::of_status(-1), None);
+    }
+}

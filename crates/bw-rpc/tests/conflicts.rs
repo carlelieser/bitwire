@@ -129,11 +129,6 @@ async fn an_unknown_policy_is_invalid_params_wherever_it_is_given() {
             json!({ "inputs": [URL], "options": { "conflict": "explode" } }),
             "`options.conflict` is not valid",
         ),
-        (
-            "settings.patch",
-            json!({ "storage.conflict": "explode" }),
-            "`storage.conflict` is not valid",
-        ),
     ];
 
     for (method, params, message) in calls {
@@ -143,6 +138,23 @@ async fn an_unknown_policy_is_invalid_params_wherever_it_is_given() {
         assert_eq!(error.message, message);
     }
     assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
+}
+
+/// A setting is refused by its own rule, as every choice setting is, so
+/// the refusal names the policies it may be.
+#[tokio::test(start_paused = true)]
+async fn an_unknown_default_policy_is_refused_with_the_policies_allowed() {
+    let mut peer = Peer::ready().await;
+
+    let patch = json!({ "storage.conflict": "explode" });
+    let error = peer.call("settings.patch", patch).await.error.expect("refused");
+
+    assert_eq!(error.code, 1104);
+    let allowed = json!({ "name": "oneOf", "values": ["rename", "overwrite", "skip", "fail"] });
+    assert_eq!(
+        error.data,
+        json!({ "kind": "invalid_input", "path": "storage.conflict", "allowed": allowed })
+    );
 }
 
 #[tokio::test(start_paused = true)]

@@ -2,18 +2,21 @@
 //!
 //! `bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...`
 //! starts the engine, prints where it listens, and runs until interrupted
-//! or terminated. `config.toml` is read from `--config-dir`, else from the
-//! data folder when `--data-dir` is given, else from the platform's config
-//! folder. Each `--set` sets one setting over `config.toml`, the
+//! or terminated. Its folders are `--data-dir`, else as ARCHITECTURE §8.2
+//! has them (portable mode, `BITWIRE_DATA_DIR`, the platform's). `config.toml`
+//! is read from `--config-dir`, else from the data folder when it holds
+//! both, else from the platform's config folder. Each `--set` sets one setting over `config.toml`, the
 //! stored settings, and `BITWIRE_*` variables. A refused start exits with
 //! `bw_core::exit` codes: 3 when another engine runs, 78 when a settings
 //! layer is invalid, 1 otherwise; 2 is a usage error.
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig};
+use bw_rpc_client::location;
 use tokio::sync::broadcast::{self, error::RecvError};
 
 const USAGE: &str = "usage: bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
@@ -62,11 +65,9 @@ fn add_setting(settings: &mut Vec<(String, String)>, flag: &str) -> Result<(), S
 
 fn config_from_args() -> Result<EngineConfig, String> {
     let args = parse_args()?;
-    let mut config = match args.data_dir {
-        Some(dir) => EngineConfig::for_data_dir(dir),
-        None => EngineConfig::default_location()
-            .ok_or("no per-user data folder on this system; pass --data-dir")?,
-    };
+    let location = location::this_user(args.data_dir.as_deref())
+        .ok_or("no per-user data folder on this system; pass --data-dir")?;
+    let mut config = EngineConfig::at(location);
     if let Some(dir) = args.download_dir {
         config.download_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
     }
@@ -83,11 +84,11 @@ fn warn_of_old_config(config: &EngineConfig) {
     let old = paths::config_file(&config.data_dir);
     if config.config_dir != config.data_dir && old.is_file() {
         let current = paths::config_file(&config.config_dir);
-        eprintln!(
-            "bitwired: notice: {} is not read; settings come from {}",
+        say(format_args!(
+            "notice: {} is not read; settings come from {}",
             old.display(),
             current.display()
-        );
+        ));
     }
 }
 
@@ -96,7 +97,7 @@ async fn main() -> ExitCode {
     let config = match config_from_args() {
         Ok(config) => config,
         Err(message) => {
-            eprintln!("bitwired: {message}");
+            say(format_args!("{message}"));
             return ExitCode::from(2);
         }
     };
@@ -104,18 +105,18 @@ async fn main() -> ExitCode {
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => {
-            eprintln!("bitwired: {error}");
+            say(format_args!("{error}"));
             return ExitCode::from(error.exit_code());
         }
     };
     for notice in engine.policy_notices() {
-        eprintln!("bitwired: warning: {notice}");
+        say(format_args!("warning: {notice}"));
     }
     let endpoint = match engine.endpoint() {
         Endpoint::Socket(path) => path.display().to_string(),
         Endpoint::Pipe(name) => name.clone(),
     };
-    eprintln!("bitwired: listening on {endpoint}");
+    say(format_args!("listening on {endpoint}"));
     tokio::spawn(log_warnings(engine.warnings()));
     tokio::select! {
         () = wait_for_stop_signal() => {}
@@ -125,11 +126,18 @@ async fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// One line on stderr. Nobody may be reading it any more, as when the
+/// `bitwire` that started this engine has ended, so a failed write is
+/// dropped instead of ending the engine.
+fn say(line: std::fmt::Arguments<'_>) {
+    let _ = writeln!(std::io::stderr().lock(), "bitwired: {line}");
+}
+
 async fn log_warnings(mut warnings: broadcast::Receiver<String>) {
     loop {
         match warnings.recv().await {
-            Ok(warning) => eprintln!("bitwired: warning: {warning}"),
-            Err(RecvError::Lagged(missed)) => eprintln!("bitwired: warning: {missed} more warnings"),
+            Ok(warning) => say(format_args!("warning: {warning}")),
+            Err(RecvError::Lagged(missed)) => say(format_args!("warning: {missed} more warnings")),
             Err(RecvError::Closed) => return,
         }
     }
