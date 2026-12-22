@@ -80,7 +80,8 @@ describe("a list longer than the rows it holds", () => {
     const { engine } = await manyJobs();
     const removed: string[][] = [];
     const remove = engine.jobRemove;
-    engine.jobRemove = async (params) => (removed.push([...(params?.ids ?? [])]), remove(params));
+    /** Records what the removal names, and carries it out for one job only: what is sent is under test, not the fake's removing. */
+    engine.jobRemove = async (params) => (removed.push([...(params?.ids ?? [])]), remove({ ...params, ids: params?.ids?.slice(0, 1) ?? [] }));
     grid().focus();
 
     await person().keyboard("{Control>}a{/Control}");
