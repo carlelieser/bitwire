@@ -142,8 +142,11 @@ impl Engine {
             self.move_back(planned).await?;
         }
         for changed in stored? {
-            let job = changed.id;
-            shared.jobs.events.publish(DomainEvent::JobUpdated { job });
+            let (job, has_moved) = (changed.job.id, changed.has_moved);
+            shared
+                .jobs
+                .events
+                .publish(DomainEvent::JobUpdated { job, has_moved });
         }
         if queue.is_some() {
             self.core.kick();

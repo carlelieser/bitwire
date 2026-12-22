@@ -10,6 +10,7 @@ mod conflict;
 mod credentials;
 mod events;
 mod failure;
+mod job_counts;
 mod job_query;
 mod net_env;
 mod policy;
@@ -25,6 +26,7 @@ pub use conflict::JobConflict;
 pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, AuthChallenge, AuthScheme, FailureDetail, InputForm, Retry};
+pub use job_counts::JobCounts;
 pub use job_query::{
     Direction, FoundJobs, JobCursor, JobMatch, JobOrder, JobPage, JobQuery, SizeRange, SortBy, SortKey,
     TimeRange, checksum_rank,
