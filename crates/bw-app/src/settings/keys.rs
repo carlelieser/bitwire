@@ -246,3 +246,25 @@ pub(crate) const KEYS: &[Key] = &[
 pub(crate) fn key(name: &str) -> Option<&'static Key> {
     KEYS.iter().find(|key| key.name == name)
 }
+
+/// Whether `name` holds what the person made, not a preference: a reset of
+/// every key leaves it, and only a reset that names it clears it.
+pub(crate) fn is_persons_data(name: &str) -> bool {
+    matches!(name, "categories.builtin" | "categories.user")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_two_category_lists_are_the_persons_data() {
+        let kept: Vec<&str> = KEYS
+            .iter()
+            .map(|key| key.name)
+            .filter(|name| is_persons_data(name))
+            .collect();
+
+        assert_eq!(kept, ["categories.builtin", "categories.user"]);
+    }
+}
