@@ -6,87 +6,46 @@ use std::time::Duration;
 
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::{HistoryCut, JobRecord, StateWrite};
+use bw_core::ports::{HistoryCut, JobRecord};
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
-use bw_core::trusted_time::{TrustedTime, Verdict};
+use bw_core::trusted_time::Verdict;
 
-use super::{SEEN_SETTING, policy_in_effect};
+use super::{policy_in_effect, trust};
 use crate::jobs::Jobs;
 use crate::{AppError, Engine};
 
 /// Runs one pass, and says how long until the next.
-pub(super) async fn sweep(engine: &Engine, is_loaded: &mut bool) -> Duration {
+pub(super) async fn sweep(engine: &Engine) -> Duration {
     let every = engine.core.shared.settings.get().retention_pace.every;
     // A failed pass is tried again at the next one.
-    match pass(engine, is_loaded).await {
-        Ok(Some(held)) => every.min(held),
+    match pass(engine).await {
+        Ok(Some(watched)) => every.min(watched),
         Ok(None) | Err(_) => every,
     }
 }
 
-/// Ages the history by the trusted time, if there is one; otherwise says
-/// how long the wall clock is still held.
-async fn pass(engine: &Engine, is_loaded: &mut bool) -> Result<Option<Duration>, AppError> {
+/// Starts the age of the jobs that completed while no time was trusted,
+/// once one is, then removes those the policy has run out for; says how
+/// long a reading ahead is still watched. The store hands over only the
+/// jobs past the policy, and only their id, order, and age.
+async fn pass(engine: &Engine) -> Result<Option<Duration>, AppError> {
     let jobs = &engine.core.shared.jobs;
-    if !*is_loaded {
-        let seen = stored_seen(engine).await?;
-        *jobs.trust.lock().expect("trust lock") = TrustedTime::starting_from(seen, jobs.clock.since_boot());
-        *is_loaded = true;
-    }
     let now = jobs.reading();
-    let (verdict, seen, ageing) = {
-        let mut trust = jobs.trust.lock().expect("trust lock");
-        (trust.observe(now), trust.seen(now.at), trust.ageing_start(now))
-    };
-    if let Some(seen) = seen {
-        let value = seen.0.to_string();
-        let key = SEEN_SETTING.to_owned();
-        jobs.commit(vec![StateWrite::PutSetting { key, value }]).await?;
-    }
-    match verdict {
-        Verdict::Trusted(at) => remove_expired(engine, at, ageing).await.map(|()| None),
-        Verdict::Held { until } => Ok(Some(until.saturating_sub(now.at))),
-    }
-}
-
-/// The time last trusted, as stored. Text that is not a time is reported
-/// in the engine's log and read as none, so the wall clock is watched
-/// before it is believed.
-async fn stored_seen(engine: &Engine) -> Result<Option<Timestamp>, AppError> {
-    let state = &engine.core.shared.jobs.state;
-    let Some(stored) = state.setting(SEEN_SETTING).await? else {
-        return Ok(None);
-    };
-    if let Ok(seconds) = stored.parse() {
-        return Ok(Some(Timestamp(seconds)));
-    }
-    engine.warn(format!(
-        "history.seen holds {stored:?}, which is not a time; history ages again after an hour of watching the clock"
-    ));
-    Ok(None)
-}
-
-/// Starts the age of the jobs that completed while no time was trusted at
-/// `ageing`, then removes those the policy has run out for at `now`. The
-/// store hands over only those, and only their id, order, and age.
-async fn remove_expired(engine: &Engine, now: Timestamp, ageing: Option<Timestamp>) -> Result<(), AppError> {
-    let jobs = &engine.core.shared.jobs;
-    if let Some(ageing) = ageing {
+    let (verdict, trust) = trust::observe(engine, now).await?;
+    if let Some(ageing) = trust.ageing_start(now) {
         start_ageing(jobs, ageing).await?;
     }
     let policy = policy_in_effect(engine);
-    let Some(cut) = policy.cut(now) else {
-        return Ok(());
-    };
-    let expired: Vec<JobId> = jobs
-        .state
-        .history(cut)
-        .await?
-        .iter()
-        .map(|entry| entry.job)
-        .collect();
-    remove_in_batches(engine, policy, &expired).await
+    if let Some(cut) = policy.expired(verdict) {
+        let expired = jobs.state.history(cut).await?;
+        let expired: Vec<JobId> = expired.iter().map(|entry| entry.job).collect();
+        remove_in_batches(engine, policy, &expired).await?;
+    }
+    Ok(match verdict {
+        Verdict::Trusted(_) => None,
+        Verdict::Pending(watch) => Some(watch.remaining),
+    })
 }
 
 /// Gives each complete job without an ageing start `at`, unless it left

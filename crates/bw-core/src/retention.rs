@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ports::HistoryCut;
 use crate::time::Timestamp;
+use crate::trusted_time::Verdict;
 
 /// The most days a policy keeps history for: a hundred years.
 pub const MAX_DAYS: u32 = 36_500;
@@ -42,6 +43,18 @@ impl Retention {
                 Some(HistoryCut::AgedBefore(Timestamp(now.0.saturating_sub(span))))
             }
             Self::Items(items) => Some(HistoryCut::BeyondNewest(items)),
+        }
+    }
+}
+
+impl Retention {
+    /// Which complete jobs a pass removes under `verdict`. Items go by the
+    /// completion order alone, so no reading of the clock holds them; days
+    /// go by the time `verdict` lets the history age by, if any.
+    pub fn expired(self, verdict: Verdict) -> Option<HistoryCut> {
+        match self {
+            Self::Items(items) => Some(HistoryCut::BeyondNewest(items)),
+            Self::Forever | Self::Days(_) => self.cut(verdict.age_by()?),
         }
     }
 }

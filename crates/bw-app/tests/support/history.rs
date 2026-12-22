@@ -12,7 +12,7 @@ use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{ClockPort, JobRecord, StatePort, StateWrite};
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::{ManualClock, MemoryState, Sleeper};
@@ -30,6 +30,10 @@ pub const SEEN: &str = "history.seen";
 pub struct History {
     pub fixture: Fixture,
     pub clock: Arc<ManualClock>,
+    /// The real time the machine started at, the clock's start.
+    started: i64,
+    policy: Retention,
+    batch: usize,
     next: AtomicU64,
     /// The engine's log from its start.
     log: Mutex<broadcast::Receiver<String>>,
@@ -40,6 +44,8 @@ pub struct Begin {
     pub setup: Setup,
     pub policy: Retention,
     pub batch: usize,
+    /// The real time the machine starts at.
+    pub started: i64,
     /// How many seconds the wall clock reads off from the start.
     pub skew: i64,
     /// What `history.seen` holds as the engine starts; `None` leaves the
@@ -56,6 +62,7 @@ impl Begin {
             setup: Setup::default(),
             policy,
             batch: 100,
+            started: START,
             skew: 0,
             seen: Some(START.to_string()),
             port: None,
@@ -97,7 +104,7 @@ impl History {
     }
 
     pub async fn begin(begin: Begin) -> Self {
-        let clock = Arc::new(ManualClock::new(Timestamp(START)));
+        let clock = Arc::new(ManualClock::new(Timestamp(begin.started)));
         clock.set_wall_skew(begin.skew);
         if let Some(value) = begin.seen {
             let seen = StateWrite::PutSetting {
@@ -122,11 +129,50 @@ impl History {
         let history = Self {
             fixture,
             clock,
+            started: begin.started,
+            policy: begin.policy,
+            batch: begin.batch,
             next: AtomicU64::new(10),
             log,
         };
         history.finished_pass(Duration::ZERO).await;
         history
+    }
+
+    /// Stops the engine, and starts another on the same store once the
+    /// machine was off for `off`, its wall clock `skew` seconds off as it
+    /// starts. Ids the next seeds take go on from this history's.
+    pub async fn restart(self, off: Duration, skew: i64) -> Self {
+        self.fixture.engine.stop().await;
+        let setup = Setup {
+            state: Arc::clone(&self.fixture.state),
+            storage: Arc::clone(&self.fixture.storage),
+            ..Setup::default()
+        };
+        let restarted = Self::begin(Begin {
+            setup,
+            batch: self.batch,
+            started: self.now() + i64::try_from(off.as_secs()).expect("seconds"),
+            skew,
+            seen: None,
+            ..Begin::new(self.policy)
+        })
+        .await;
+        restarted
+            .next
+            .store(self.next.load(Ordering::SeqCst), Ordering::SeqCst);
+        restarted
+    }
+
+    /// The real time now, whatever the wall clock reads.
+    pub fn now(&self) -> i64 {
+        let since = i64::try_from(self.clock.since_boot().as_secs()).expect("seconds");
+        self.started + since
+    }
+
+    /// What the store holds under the engine mark `key`.
+    pub async fn mark(&self, key: &str) -> Option<String> {
+        self.fixture.state.setting(key).await.expect("read")
     }
 
     /// Waits for the pass that began `at` after the clock's start to end:

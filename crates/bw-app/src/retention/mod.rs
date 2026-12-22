@@ -15,10 +15,7 @@ use crate::engine::Core;
 use crate::{AppError, Engine};
 
 mod pass;
-
-/// Where the engine keeps the time it trusted, so a restart does not
-/// believe a wall clock that was set forward while it was off.
-const SEEN_SETTING: &str = "history.seen";
+mod trust;
 
 /// How the pass paces itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,7 +51,7 @@ impl Engine {
         let policy: Retention = retention.parse().map_err(AppError::Retention)?;
         let jobs = &self.core.shared.jobs;
         let reading = jobs.reading();
-        let trusted = jobs.trust.lock().expect("trust lock").seen(reading.at);
+        let trusted = trust::current(self).await?.stored(reading.at).seen;
         let Some(cut) = policy.cut(trusted.unwrap_or(reading.wall)) else {
             return Ok(0);
         };
@@ -82,7 +79,6 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
         Arc::clone(&strong.retention),
     );
     drop(strong);
-    let mut is_loaded = false;
     loop {
         let Some(core) = core.upgrade() else {
             return;
@@ -92,7 +88,7 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
         if engine.core.is_stopping.load(Ordering::SeqCst) {
             return;
         }
-        let next = pass::sweep(&engine, &mut is_loaded).await;
+        let next = pass::sweep(&engine).await;
         drop(pass);
         drop(engine);
         tokio::select! {

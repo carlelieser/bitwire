@@ -45,6 +45,6 @@ impl Jobs {
     /// retention pass trusts a time and sets it.
     pub(crate) fn ageing_start(&self) -> Option<Timestamp> {
         let trust = self.trust.lock().expect("trust lock");
-        trust.ageing_start(self.reading())
+        trust.as_ref()?.ageing_start(self.reading())
     }
 }

@@ -666,8 +666,8 @@ User-editable.
   never touched. Days count from when the job started to age: the trusted
   time (below) as it completed, never later, and the trusted time itself
   when the wall clock read far earlier; a job that completes while no time
-  is trusted, or while the wall clock is held, starts to age at the first
-  pass that trusts one. A job is out when it started to age more than N days
+  is trusted, or while a reading ahead is watched, starts to age at the
+  first pass that trusts one. A job is out when it started to age more than N days
   ago. Items keep the N most recently completed by the order jobs completed
   in, which only moves forward whatever the clock reads. The completion time
   shown stays the wall clock's. A job that completed before this order was
@@ -702,18 +702,34 @@ User-editable.
   A wall clock behind that is followed down at once, since ageing by an
   earlier time removes less, and is believed again as soon as it is back
   in step; one that keeps step with itself behind it for an hour was put
-  right, and becomes the trusted time. A wall clock ahead of it by more than 2 minutes, whether it
-  jumped while the engine ran or reads ahead of the stored `history.seen`
-  at start (a long shutdown looks the same), removes nothing on that
-  reading: the engine watches it for an hour of elapsed time, and if it is
-  still in step with that reading, believes it and applies the policy at
-  once and in full. A first start with no `history.seen` is held the same
-  way, as is one whose `history.seen` cannot be read, which the engine
-  log reports; it is never read as the wall clock. `history.seen` keeps
-  the trusted time after each pass. So, while the engine runs, the policy
-  holds within an hour while the clock keeps step and within about two
-  hours after a jump or a long shutdown, and a clock that is wrong only briefly as the machine
-  starts, before it syncs, removes nothing.
+  right, and becomes the trusted time. A wall clock ahead of it by more
+  than 2 minutes is watched before it is believed: one that jumped while
+  the engine ran, and the one every start finds after a shutdown longer
+  than that, since the time the engine was off is not known. The engine
+  keeps the watched reading in `history.pending` (the reading first
+  watched, the wall time it is next expected at, and the running time
+  watched so far), so the next start goes on watching it. While the engine
+  runs, each pass adds the running time since the last while the wall
+  clock stays within 2 minutes of the reading plus the time that passed;
+  across a shutdown only "not behind it" can be checked, so at a start the
+  wall clock must not read more than 2 minutes behind the time the reading
+  is next expected at. A wall clock that reads behind the reading beyond
+  that drops it, as one that starts before it syncs or on a firmware date
+  does, and the next reading ahead is watched from nothing. Once a reading
+  has kept step for an hour of running time in all, over as many runs as
+  that takes, it is believed and the policy applies in full. While a
+  reading is watched, days age by the lower bound, the time last believed
+  plus the running time since, which is never later than the real time,
+  so the history ages by less, never more; items go by the completion
+  order and are never held. A first start with no `history.seen` watches
+  its first reading the same way and stores it, as does one whose
+  `history.seen` or `history.pending` cannot be read, which the engine log
+  reports; neither is read as the wall clock. `history.seen` keeps the
+  trusted time after each pass. The running time from a run's last pass to
+  its end is not counted, so a person who runs the app 20 minutes a day,
+  with passes every 15, has a new day's reading believed in the fourth
+  session after it began, and the history ages by the lower bound in
+  between.
 - "Clear completed" action.
 - The 100 ms bound holds up to 100,000 jobs, the history size search
   supports. A filter that keeps 2,000 jobs or fewer reads its own index
@@ -744,7 +760,7 @@ User-editable.
   that word reads only those jobs and tests the word on each, about
   0.6 ms over 100k jobs and over 1M, and a list of ids carries no total
   (store benchmark, release build, macOS, one run on 2026-12-22).
-- **Accept:** search over 100k history rows returns in < 100 ms; while the engine runs, rows past the retention policy are gone within one hour while the wall clock keeps step with the trusted time, and within about two hours after it jumps forward or the engine starts for the first time or after a long shutdown.
+- **Accept:** search over 100k history rows returns in < 100 ms; while the engine runs, rows past the retention policy are gone within one hour while the wall clock keeps step with the trusted time; after a forward jump, a first start, or a start after a shutdown, rows past the policy by the lower bound are gone at the next pass and the rest once the reading has kept step for an hour of running time in all, across restarts (20 minutes a day under `7d`: from the fourth session on, and again every fourth session after); `<N> items` goes by the completion order at every pass, the first after a restart included; a wall clock wrong at a start and set right in that run, or reset to a firmware date at every start, is never believed and removes nothing by its reading.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
 

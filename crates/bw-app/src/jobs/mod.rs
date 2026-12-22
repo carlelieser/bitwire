@@ -43,8 +43,9 @@ pub(crate) struct Jobs {
     pub clock: Arc<dyn ClockPort>,
     /// The download limiter, which paces the jobs' transfers.
     pub bandwidth: Arc<Bandwidth>,
-    /// What the wall clock is believed to read; the retention pass keeps it.
-    pub trust: std::sync::Mutex<TrustedTime>,
+    /// What the wall clock is believed to read; the retention pass loads
+    /// it from the store and keeps it. `None` until loaded.
+    pub trust: std::sync::Mutex<Option<TrustedTime>>,
     lock: Mutex<()>,
     running: Running,
 }
