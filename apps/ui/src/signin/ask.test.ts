@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AuthScheme, FailureDetail, JobErrorView } from "../engine/rpc.gen";
-import { askedKind, askOf, kindFor } from "./ask";
+import { askedKind, askOf, kindFor, MAX_REALM_CHARS, shownRealm } from "./ask";
 
 const LINK = "https://files.example.com/a.iso";
 
@@ -79,13 +79,47 @@ describe("askOf", () => {
     expect(askOf(failure("sign_in_needed", ["basic"], "https://FILES.example.com:443"), LINK)?.upgradedTo).toBeUndefined();
   });
 
-  it("leaves out bidirectional controls that would reorder the realm", () => {
-    const error: JobErrorView = { kind: "auth_required", detail: "sign_in_needed", challenge: { origin: "https://files.example.com", schemes: ["basic"], realm: "a\u202Eb\u2066c" } };
+  it("shows the realm without what would hide or reorder it", () => {
+    const error: JobErrorView = { kind: "auth_required", detail: "sign_in_needed", challenge: { origin: "https://files.example.com", schemes: ["basic"], realm: "a\u202Eb\u200Bc" } };
 
     expect(askOf(error, LINK)?.realm).toBe("abc");
   });
 
   it("asks nothing where no sign-in is offered", () => {
     expect(askOf(failure("sign_in_not_sent"), LINK)).toBeUndefined();
+  });
+});
+
+// Each class of character a realm could hide behind, named by what it is.
+const UNSHOWN: readonly [what: string, text: string][] = [
+  ["a right-to-left override", "\u202E"],
+  ["a left-to-right isolate", "\u2066"],
+  ["a pop directional isolate", "\u2069"],
+  ["a left-to-right mark", "\u200E"],
+  ["an Arabic letter mark", "\u061C"],
+  ["a zero-width space", "\u200B"],
+  ["a zero-width non-joiner", "\u200C"],
+  ["a zero-width joiner", "\u200D"],
+  ["a word joiner", "\u2060"],
+  ["a byte order mark", "\uFEFF"],
+  ["a soft hyphen", "\u00AD"],
+  ["a line separator", "\u2028"],
+  ["a paragraph separator", "\u2029"],
+  ["a line feed", "\n"],
+  ["a bell", "\u0007"],
+];
+
+describe("shownRealm", () => {
+  it.each(UNSHOWN)("leaves out %s", (_what, text) => {
+    expect(shownRealm(`Ann${text}'s files`)).toBe("Ann's files");
+  });
+
+  it("keeps at most as many characters as the engine does, counting each as one", () => {
+    expect(shownRealm("😀".repeat(MAX_REALM_CHARS + 10))).toBe("😀".repeat(MAX_REALM_CHARS));
+  });
+
+  it("is nothing when nothing shown is left", () => {
+    expect(shownRealm("\u200B\u202E")).toBeUndefined();
+    expect(shownRealm(undefined)).toBeUndefined();
   });
 });

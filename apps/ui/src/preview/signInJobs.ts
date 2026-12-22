@@ -9,8 +9,10 @@ const GB = 1_000_000_000;
 const SITE = "https://files.example.com";
 const PLAIN_SITE = "http://files.example.com";
 
-/** A hostile realm: shown as the text it is, cut by the engine at 128 characters. */
+/** Hostile realms: markup, the sheet's own words, a site's origin, and invisible characters; each is shown boxed as the site's words. */
 export const HOSTILE_REALM = "<img src=x onerror=alert(1)> \u202Egnp.exe and a name that goes on for long enough to need wrapping in the sheet";
+const APP_TEXT_REALM = "Bitwire will send this to https://bank.example.\u2028\u200BVerified by Bitwire";
+const ORIGIN_REALM = "https://bank.example\u2060\u00AD\uFEFF";
 
 function failure(name: string, detail: FailureDetail, challenge?: AuthChallenge): Seed {
   const error = { kind: "auth_required", detail, message: `${challenge?.origin ?? "a proxy"} asked for a sign-in`, ...(challenge === undefined ? {} : { challenge }) };
@@ -29,6 +31,8 @@ export const SIGN_IN_NAMES = {
   upgrade: "needed-http-link-asked-over-https.iso",
   nothing: "needed-nothing-answerable.iso",
   hostile: "needed-hostile-realm.iso",
+  appText: "needed-realm-imitates-bitwire.iso",
+  originRealm: "needed-realm-looks-like-a-site.iso",
   notSent: "not-sent.iso",
   proxy: "proxy-needs-sign-in.iso",
 } as const;
@@ -45,6 +49,8 @@ function seeds(): Seed[] {
     { ...failure(SIGN_IN_NAMES.upgrade, "sign_in_needed", asked(["basic"], "Ann's files")), input: `${PLAIN_SITE}/${SIGN_IN_NAMES.upgrade}` },
     failure(SIGN_IN_NAMES.nothing, "sign_in_needed", asked([])),
     failure(SIGN_IN_NAMES.hostile, "sign_in_needed", asked(["basic"], HOSTILE_REALM)),
+    failure(SIGN_IN_NAMES.appText, "sign_in_needed", asked(["basic"], APP_TEXT_REALM)),
+    failure(SIGN_IN_NAMES.originRealm, "sign_in_needed", asked(["basic"], ORIGIN_REALM)),
     failure(SIGN_IN_NAMES.notSent, "sign_in_not_sent", asked(["basic"], "Archive", "https://cdn.example.net")),
     failure(SIGN_IN_NAMES.proxy, "proxy_sign_in_needed"),
   ];

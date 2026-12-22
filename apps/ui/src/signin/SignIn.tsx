@@ -27,10 +27,24 @@ function Receiver(props: { ask: Ask }): JSX.Element {
           </p>
         )}
       </Show>
-      <Show when={props.ask.realm}>
-        {(realm) => <p class="signin-line">The site calls this “{realm()}”.</p>}
-      </Show>
+      <Realm ask={props.ask} />
     </>
+  );
+}
+
+/** The server's own words, on a muted line of their own, labelled as the site's and boxed apart from the sheet's text. */
+function Realm(props: { ask: Ask }): JSX.Element {
+  return (
+    <Show when={props.ask.realm}>
+      {(realm) => (
+        <p class="signin-realm">
+          <span>The site calls this:</span>
+          <code class="signin-realm-text">
+            <bdi>{realm()}</bdi>
+          </code>
+        </p>
+      )}
+    </Show>
   );
 }
 

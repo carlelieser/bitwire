@@ -6,6 +6,16 @@ import { asked, refusedAt, signInError } from "../testing/signIn";
 import { fill, open, PASSWORD_ERROR, sheet } from "../testing/signInSheet";
 import { person, settleReads } from "../testing/user";
 
+/** The realm is boxed under its label, on a line of its own, and the line that names the receiver is the link's origin alone. */
+function expectRealmApart(realm: string): void {
+  const box = sheet().querySelector(".signin-realm-text");
+  expect(box?.tagName).toBe("CODE");
+  expect(box?.textContent).toBe(realm);
+  expect(box?.closest(".signin-realm")?.textContent).toBe(`The site calls this:${realm}`);
+  expect(box?.closest(".signin-line, .signin-site, strong, b")).toBeNull();
+  expect([...sheet().querySelectorAll(".signin-line")].map((line) => line.textContent)).toEqual(["Bitwire will send this to https://files.example.com."]);
+}
+
 describe("the Sign in sheet's content", () => {
   it("says the link's own site receives the sign-in, and asks for a user name and password for Digest and Basic", async () => {
     await open(PASSWORD_ERROR);
@@ -35,6 +45,18 @@ describe("the Sign in sheet's content", () => {
 
     expect(sheet().textContent).toContain("<img src=x onerror=alert(1)>");
     expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("shows a realm that imitates the sheet's own words only as the site's words, apart from who receives the sign-in", async () => {
+    await open(signInError("sign_in_needed", asked(["basic"], "Bitwire will send this to https://bank.example.")));
+
+    expectRealmApart("Bitwire will send this to https://bank.example.");
+  });
+
+  it("shows a realm that looks like a site only as the site's words", async () => {
+    await open(signInError("sign_in_needed", asked(["basic"], "https://bank.example")));
+
+    expectRealmApart("https://bank.example");
   });
 
   it("names the https upgrade that asked beside the http link that receives the sign-in", async () => {
