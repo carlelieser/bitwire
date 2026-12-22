@@ -15,9 +15,10 @@ use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StatePort, StateWrite};
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
-use bw_testkit::fakes::{ManualClock, Sleeper};
+use bw_testkit::fakes::{ManualClock, MemoryState, Sleeper};
 use tokio::sync::broadcast;
 
+use super::gated_state::GatedState;
 use super::{Fixture, GatedProtocol, Setup, URL, active_job, settings, within};
 
 pub const START: i64 = 1_700_000_000;
@@ -77,6 +78,22 @@ impl History {
             ..Begin::new(policy)
         })
         .await
+    }
+
+    /// A history whose engine stores through a [`GatedState`].
+    pub async fn gated(policy: Retention) -> (Self, Arc<GatedState>) {
+        let state = Arc::new(MemoryState::default());
+        let gated = Arc::new(GatedState::new(state.clone()));
+        let history = Self::begin(Begin {
+            setup: Setup {
+                state,
+                ..Setup::default()
+            },
+            port: Some(gated.clone()),
+            ..Begin::new(policy)
+        })
+        .await;
+        (history, gated)
     }
 
     pub async fn begin(begin: Begin) -> Self {

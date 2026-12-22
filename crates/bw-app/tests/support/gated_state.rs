@@ -25,6 +25,7 @@ pub struct GatedState {
     pub inner: Arc<MemoryState>,
     is_holding: AtomicBool,
     is_holding_queues: AtomicBool,
+    is_holding_history: AtomicBool,
     /// Reads held now.
     held: watch::Sender<usize>,
     is_released: watch::Sender<bool>,
@@ -39,6 +40,7 @@ impl GatedState {
             inner,
             is_holding: AtomicBool::new(false),
             is_holding_queues: AtomicBool::new(false),
+            is_holding_history: AtomicBool::new(false),
             held: watch::Sender::new(0),
             is_released: watch::Sender::new(false),
             refused: Mutex::new(None),
@@ -58,6 +60,13 @@ impl GatedState {
     pub fn hold_next_queues_read(&self) {
         self.is_released.send_replace(false);
         self.is_holding_queues.store(true, Ordering::SeqCst);
+    }
+
+    /// The next read of the history reads it, then waits for
+    /// [`Self::release`] before it hands it over.
+    pub fn hold_next_history_read(&self) {
+        self.is_released.send_replace(false);
+        self.is_holding_history.store(true, Ordering::SeqCst);
     }
 
     /// Once a read waits at the hold, within paused time's patience.
@@ -159,7 +168,9 @@ impl StatePort for GatedState {
     }
 
     async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
-        self.inner.history(cut).await
+        let read = self.inner.history(cut).await;
+        self.wait_if_held(&self.is_holding_history).await;
+        read
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {

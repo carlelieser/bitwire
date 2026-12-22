@@ -5,29 +5,15 @@
 
 mod support;
 
-use std::sync::Arc;
-
 use bw_app::{AppError, Data};
 use bw_core::ports::DomainEvent;
 use bw_core::retention::Retention;
-use bw_testkit::fakes::MemoryState;
-use support::gated_state::GatedState;
-use support::history::{Begin, History, PAUSE};
-use support::{Setup, idle};
+use support::history::{History, PAUSE};
+use support::idle;
 
 #[tokio::test(start_paused = true)]
 async fn a_removal_the_pass_got_to_first_finds_the_job_gone() {
-    let state = Arc::new(MemoryState::default());
-    let gated = Arc::new(GatedState::new(state.clone()));
-    let history = History::begin(Begin {
-        setup: Setup {
-            state,
-            ..Setup::default()
-        },
-        port: Some(gated.clone()),
-        ..Begin::new(Retention::Forever)
-    })
-    .await;
+    let (history, gated) = History::gated(Retention::Forever).await;
     let old = history.complete(40).await;
 
     // The pass reads the job under the jobs lock, and waits there.

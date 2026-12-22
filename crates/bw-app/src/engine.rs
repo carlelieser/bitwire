@@ -87,8 +87,11 @@ pub(crate) struct Core {
     pub(crate) is_stopping: AtomicBool,
     /// One add at a time, so two cannot both miss the other's duplicate.
     pub(crate) adding: tokio::sync::Mutex<()>,
-    /// Wakes the retention pass when `history.retention` is set.
+    /// Wakes the retention pass when `history.retention` is set, and as
+    /// the engine stops.
     pub(crate) retention: Arc<tokio::sync::Notify>,
+    /// Held through each retention pass, so a stop waits for it to end.
+    pub(crate) retention_pass: tokio::sync::Mutex<()>,
     /// Sent as each job's run starts and once it has ended.
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
@@ -149,6 +152,7 @@ impl Engine {
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
             retention: Arc::default(),
+            retention_pass: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
             warnings: broadcast::Sender::new(WARNINGS_KEPT),
         });

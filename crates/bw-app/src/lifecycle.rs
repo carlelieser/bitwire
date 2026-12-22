@@ -55,9 +55,11 @@ impl Engine {
 
     /// Starts no more jobs, and waits while every running job checkpoints
     /// and closes its file. Their state is left as it is, so the next start
-    /// queues them again; each logs that the engine quit.
+    /// queues them again; each logs that the engine quit. A retention pass
+    /// under way ends once the job it is removing is gone, and is awaited.
     pub async fn stop(&self) {
         self.core.is_stopping.store(true, Ordering::SeqCst);
+        self.core.retention.notify_one();
         let running: Vec<_> = self
             .core
             .lock_running()
@@ -71,6 +73,7 @@ impl Engine {
             // Each transfer's outcome is moot once the engine stops.
             drop(job.task.await);
         }
+        drop(self.core.retention_pass.lock().await);
         // A job that is not logged as stopped reads as interrupted at the
         // next start, which is what a crash leaves.
         drop(log_stopped(&self.core.shared.jobs).await);

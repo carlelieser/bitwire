@@ -670,7 +670,12 @@ User-editable.
   sealed request context, search words, and log go, and the file on disk is
   never touched. Such a removal cannot be undone. Jobs go 100 at a time with
   a second between batches, so a long history does not hold the engine; a
-  change of the setting ends the pass under way and starts another.
+  change of the setting ends the pass under way before its next job and
+  starts another. The pass
+  is not work for idle exit (ARCHITECTURE §2): it never keeps the engine
+  running, and a stop, idle exit's included, waits for the job it is
+  removing and ends the pass there; the jobs left go at the next start's
+  pass.
   A person's removal and the pass never both remove a job: whichever
   reaches it first removes it, and the other finds it gone, so a person's
   removal of a job the pass removed fails as an unknown job and offers no
@@ -694,11 +699,11 @@ User-editable.
   once and in full. A first start with no `history.seen` is held the same
   way, as is one whose `history.seen` cannot be read, which the engine
   log reports; it is never read as the wall clock. `history.seen` keeps
-  the trusted time after each pass. So the policy holds within an hour
-  while the clock keeps step and within about two hours after a jump or a
-  long shutdown, and a clock that is wrong only briefly as the machine
+  the trusted time after each pass. So, while the engine runs, the policy
+  holds within an hour while the clock keeps step and within about two
+  hours after a jump or a long shutdown, and a clock that is wrong only briefly as the machine
   starts, before it syncs, removes nothing.
-- **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour while the wall clock keeps step with the trusted time, and within about two hours after it jumps forward or the engine starts for the first time or after a long shutdown.
+- **Accept:** search over 100k history rows returns in < 100 ms; while the engine runs, rows past the retention policy are gone within one hour while the wall clock keeps step with the trusted time, and within about two hours after it jumps forward or the engine starts for the first time or after a long shutdown.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
 

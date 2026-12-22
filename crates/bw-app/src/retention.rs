@@ -59,7 +59,8 @@ impl Engine {
 }
 
 /// Runs the pass at start, every `Pace::every`, and whenever the policy is
-/// set; while the wall clock is held, also as the hold ends.
+/// set; while the wall clock is held, also as the hold ends. Ends as the
+/// engine stops, which waits for a pass under way (ARCHITECTURE §2).
 pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
     let Some(strong) = core.upgrade() else {
         return;
@@ -75,7 +76,12 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
             return;
         };
         let engine = Engine { core, default_queue };
+        let pass = engine.core.retention_pass.lock().await;
+        if engine.core.is_stopping.load(Ordering::SeqCst) {
+            return;
+        }
         let next = sweep(&engine, &mut is_loaded).await;
+        drop(pass);
         drop(engine);
         tokio::select! {
             () = clock.sleep(next) => {}
@@ -179,23 +185,30 @@ fn policy_in_effect(engine: &Engine) -> Retention {
     engine.core.shared.settings.get().history_retention
 }
 
-/// Removes `expired` a batch at a time, stopping when the policy changes
-/// or the engine stops: the pass the change wakes starts over.
+/// Removes `expired` a batch at a time, ending before the next job once
+/// the policy changes or the engine stops: the pass the change wakes starts
+/// over, and the next start's pass takes the rest.
 async fn remove_in_batches(engine: &Engine, policy: Retention, expired: &[JobId]) -> Result<(), AppError> {
-    let shared = &engine.core.shared;
-    let pace = shared.settings.get().retention_pace;
-    let mut batches = expired.chunks(pace.batch.max(1)).peekable();
-    while let Some(batch) = batches.next() {
+    let pace = engine.core.shared.settings.get().retention_pace;
+    for (index, id) in expired.iter().enumerate() {
+        if index > 0 && index % pace.batch.max(1) == 0 {
+            pause(engine, pace.pause).await;
+        }
         let is_stopping = engine.core.is_stopping.load(Ordering::SeqCst);
         if is_stopping || policy_in_effect(engine) != policy {
             return Ok(());
         }
-        for id in batch {
-            engine.expire(*id).await?;
-        }
-        if batches.peek().is_some() {
-            shared.jobs.clock.sleep(pace.pause).await;
-        }
+        engine.expire(*id).await?;
     }
     Ok(())
+}
+
+/// Waits `length` between batches, or less once the pass is woken, by a
+/// change of policy or a stop, which the loop is then woken for too.
+async fn pause(engine: &Engine, length: Duration) {
+    let wake = &engine.core.retention;
+    tokio::select! {
+        () = engine.core.shared.jobs.clock.sleep(length) => {}
+        () = wake.notified() => wake.notify_one(),
+    }
 }
