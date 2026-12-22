@@ -212,7 +212,6 @@ async fn an_engine_that_holds_the_folder_but_never_listens_is_named() {
 
 #[cfg(unix)]
 mod a_real_process {
-    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
 
     use bitwire::{Launch, Launched, Process};
@@ -223,8 +222,7 @@ mod a_real_process {
     /// A stand-in for `bitwired`: a script with `body`.
     pub fn script(dir: &Path, body: &str) -> PathBuf {
         let path = dir.join("bitwired");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write script");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        bw_testkit::executable::write_executable(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     }
 

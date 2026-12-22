@@ -3,12 +3,12 @@
 //! engine binary.
 #![cfg(unix)]
 
-use std::path::Path;
 use std::sync::Arc;
 
 use bitwire_desktop::link::{self, Folders};
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
+use bw_testkit::executable::write_executable;
 
 /// Stands in for an engine that finds the data folder taken once.
 #[tokio::test]
@@ -28,19 +28,6 @@ async fn an_engine_that_found_the_folder_taken_is_tried_again() {
         .expect_err("the second try stops with another status");
 
     assert!(error.cause.contains("exit status: 7"), "{error}");
-}
-
-/// Writes an executable from a child process. A file this process writes
-/// can be held open for writing by a child another test forks at that
-/// moment, and running it then fails with ETXTBSY.
-fn write_executable(path: &Path, text: &str) {
-    let status = std::process::Command::new("sh")
-        .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
-        .arg(path)
-        .arg(text)
-        .status()
-        .expect("spawn sh");
-    assert!(status.success(), "writing {} failed: {status}", path.display());
 }
 
 /// Starts a stand-in engine that runs until killed, having rewritten the

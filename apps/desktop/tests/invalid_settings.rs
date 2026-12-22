@@ -4,7 +4,6 @@
 //! library and ends as `bitwired` does when that refuses.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
 use bitwire_desktop::link::{self, Failure, Folders, Reason};
@@ -53,13 +52,7 @@ fn launcher(dir: &Path, environment: &str) -> PathBuf {
         "#!/bin/sh\n{environment}\nBITWIRE_TEST_DATA_DIR=\"$2\" BITWIRE_TEST_CONFIG_DIR=\"$4\" exec '{}' --exact engine --ignored --test-threads=1 --nocapture\n",
         std::env::current_exe().expect("this test binary").display()
     );
-    let status = Command::new("sh")
-        .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
-        .arg(&script)
-        .arg(text)
-        .status()
-        .expect("spawn sh");
-    assert!(status.success(), "{status}");
+    bw_testkit::executable::write_executable(&script, &text);
     script
 }
 
@@ -153,12 +146,10 @@ async fn another_exit_is_not_an_invalid_configuration() {
 
 #[tokio::test]
 async fn a_database_from_a_newer_version_asks_for_an_update_and_no_restart() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().expect("temp dir");
     let script = dir.path().join("engine.sh");
-    std::fs::write(&script, format!("#!/bin/sh\nexit {}\n", exit::NEWER_DATABASE)).expect("write script");
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("make it run");
+    let text = format!("#!/bin/sh\nexit {}\n", exit::NEWER_DATABASE);
+    bw_testkit::executable::write_executable(&script, &text);
 
     let failure = refused(&Folders::in_data(dir.path().join("data")), &script).await;
 

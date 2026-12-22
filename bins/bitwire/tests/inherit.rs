@@ -6,10 +6,10 @@
 #![cfg(unix)]
 
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
 
 use bitwire::Process;
 use bw_core::location::Location;
+use bw_testkit::executable::write_executable;
 use rustix::fs::{OFlags, fcntl_setfl};
 use rustix::io::{FdFlags, fcntl_setfd};
 
@@ -17,8 +17,7 @@ use rustix::io::{FdFlags, fcntl_setfd};
 fn a_pipe_this_run_holds_ends_when_it_lets_go_while_the_engine_runs() {
     let dir = tempfile::tempdir().expect("temp dir");
     let program = dir.path().join("bitwired");
-    std::fs::write(&program, "#!/bin/sh\nexec sleep 600\n").expect("write script");
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    write_executable(&program, "#!/bin/sh\nexec sleep 600\n");
     let location = Location {
         data: dir.path().join("data"),
         config: dir.path().join("config"),
