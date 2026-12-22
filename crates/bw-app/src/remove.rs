@@ -3,7 +3,9 @@
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::path::TargetPath;
-use bw_core::ports::{DomainEvent, JobRecord, Preallocate, StateWrite, StorageErrorKind, Trashed};
+use bw_core::ports::{
+    DomainEvent, JobRecord, Preallocate, ResourceRecord, StateWrite, StorageErrorKind, Trashed,
+};
 
 use crate::actor::Stop;
 use crate::undo::Removed;
@@ -57,18 +59,7 @@ impl Engine {
     async fn removed(&self, job: JobRecord, data: Data) -> Result<Removed, AppError> {
         let shared = &self.core.shared;
         let resources = shared.jobs.state.resources(job.id).await?;
-        let mut stored = Vec::new();
-        for resource in &resources {
-            if let Some(map) = shared.jobs.state.segment_map(resource.id).await? {
-                stored.push(StateWrite::PutSegmentMap {
-                    resource: resource.id,
-                    map,
-                });
-            }
-        }
-        if let Some(sealed) = shared.jobs.state.request_context(job.id).await? {
-            stored.push(StateWrite::PutRequestContext { job: job.id, sealed });
-        }
+        let stored = self.stored_writes(job.id, &resources).await?;
         let log = shared.jobs.state.job_log(job.id, None).await?.entries;
         let is_complete = job.state == State::Complete;
         let target = if is_complete {
@@ -89,6 +80,32 @@ impl Engine {
             target,
             trashed,
         })
+    }
+
+    /// The writes that put back what the job keeps beside its row: segment
+    /// maps, request context, and last response.
+    async fn stored_writes(
+        &self,
+        job: JobId,
+        resources: &[ResourceRecord],
+    ) -> Result<Vec<StateWrite>, AppError> {
+        let state = &self.core.shared.jobs.state;
+        let mut stored = Vec::new();
+        for resource in resources {
+            if let Some(map) = state.segment_map(resource.id).await? {
+                stored.push(StateWrite::PutSegmentMap {
+                    resource: resource.id,
+                    map,
+                });
+            }
+        }
+        if let Some(sealed) = state.request_context(job).await? {
+            stored.push(StateWrite::PutRequestContext { job, sealed });
+        }
+        if let Some(response) = state.last_response(job).await? {
+            stored.push(StateWrite::PutLastResponse { job, response });
+        }
+        Ok(stored)
     }
 
     /// A file someone already moved or deleted needs nothing more.

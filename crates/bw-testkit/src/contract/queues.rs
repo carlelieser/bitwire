@@ -40,7 +40,6 @@ fn job(queue: QueueId) -> JobRecord {
         error_message: None,
         error_detail: None,
         error_challenge: None,
-        last_response: None,
         context_revision: 0,
         disk_full: None,
         mime: None,

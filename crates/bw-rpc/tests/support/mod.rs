@@ -1,5 +1,5 @@
 //! A server connection over an in-memory pipe, backed by an engine on fakes.
-#![allow(dead_code, reason = "each test file uses a different part")]
+#![allow(dead_code, unused_imports, reason = "each test file uses a different part")]
 
 use std::collections::VecDeque;
 use std::path::PathBuf;

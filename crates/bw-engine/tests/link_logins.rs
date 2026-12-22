@@ -25,10 +25,10 @@ use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryCredentials, RecordingSin
 use bw_testkit::server::{FaultServer, Resource, Scheme, SignIn};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, params};
+use url::Url;
 
 /// The schema that added the stored sign-in challenge.
 const CHALLENGE_SCHEMA: u32 = 16;
-use url::Url;
 
 const PATH: &str = "/files/private.bin";
 const USER: &str = "ann-us3r";
@@ -49,9 +49,7 @@ fn stored_before(path: &Path, link: &Url, state: &str) {
         })
         .expect("search words");
     connection
-        .execute_batch(
-            "ALTER TABLE jobs DROP COLUMN error_challenge; ALTER TABLE jobs DROP COLUMN last_response;",
-        )
+        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge; DROP TABLE job_responses;")
         .expect("the schema before");
     let history = "DELETE FROM refinery_schema_history WHERE version >= ?1";
     connection.execute(history, [CHALLENGE_SCHEMA]).expect("history");

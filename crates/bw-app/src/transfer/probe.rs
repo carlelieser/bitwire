@@ -2,8 +2,10 @@
 //! what the probe found.
 
 use bw_core::checksum::{ChecksumOrigin, with_added, with_found};
+use bw_core::ids::JobId;
 use bw_core::job::Event;
-use bw_core::ports::{JobRecord, Probe, ProtocolError};
+use bw_core::ports::{JobRecord, Probe, ProtocolError, StateWrite};
+use bw_core::response::ProbeResponse;
 
 use super::Attempt;
 use super::remote::Remote;
@@ -36,7 +38,6 @@ impl Attempt<'_> {
                     category::assign(job, &settings.get().categories, media_type.as_deref());
                 }
                 job.has_ranges = Some(probe.has_ranges);
-                job.last_response.clone_from(&probe.response);
                 job.checksums = if job.mismatch_restarts > 0 {
                     with_added(&job.checksums, &probe.digests)
                 } else if is_resumed {
@@ -46,7 +47,11 @@ impl Attempt<'_> {
                     with_found(&found, &[], ChecksumOrigin::Body)
                 };
             },
-            extra: Vec::new(),
+            extra: probe
+                .response
+                .iter()
+                .map(|response| put_response(self.id, response))
+                .collect(),
             notes: redirected.into_iter().collect(),
         };
         let jobs = &self.shared.jobs;
@@ -70,5 +75,12 @@ impl Attempt<'_> {
             quiet.hold_back(failure, clock.now(), &backoff);
         }
         probe.map_err(protocol_failure)
+    }
+}
+
+fn put_response(job: JobId, response: &ProbeResponse) -> StateWrite {
+    StateWrite::PutLastResponse {
+        job,
+        response: response.clone(),
     }
 }

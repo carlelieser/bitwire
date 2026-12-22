@@ -4,11 +4,11 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{FailureDetail, StatePort};
 use bw_store_sqlite::SqliteStore;
+use rusqlite::functions::FunctionFlags;
+use rusqlite::{Connection, params};
 
 /// The schema that added the stored sign-in challenge.
 const CHALLENGE_SCHEMA: u32 = 16;
-use rusqlite::functions::FunctionFlags;
-use rusqlite::{Connection, params};
 
 /// A database at the schema before the latest, holding one job that failed
 /// with `detail`.
@@ -23,9 +23,7 @@ fn before_challenges(path: &std::path::Path, job: JobId, detail: &str) {
         })
         .expect("search words");
     connection
-        .execute_batch(
-            "ALTER TABLE jobs DROP COLUMN error_challenge; ALTER TABLE jobs DROP COLUMN last_response;",
-        )
+        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge; DROP TABLE job_responses;")
         .expect("the column the latest schema added");
     connection
         .execute(

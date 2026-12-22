@@ -8,9 +8,10 @@ use std::fmt;
 
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, StateWrite};
+use bw_core::ports::{JobRecord, StateErrorKind, StateWrite};
 use bw_core::request::{Credentials, Referrer, RequestContext, Secret};
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
+use bw_core::response::ProbeResponse;
 
 use crate::contexts::Opened;
 use crate::settings::PER_JOB;
@@ -106,6 +107,19 @@ impl Engine {
         };
         self.core.shared.erase_unbound(&job, opened.erase).await?;
         Ok(opened.context)
+    }
+
+    /// The status and headers of the job's last probe. A stored value that
+    /// no longer decodes reads as absent, and the engine says so on stderr.
+    pub async fn last_response(&self, id: JobId) -> Result<Option<ProbeResponse>, AppError> {
+        self.job(id).await?;
+        match self.core.shared.jobs.state.last_response(id).await {
+            Err(error) if error.kind == StateErrorKind::Corrupt => {
+                eprintln!("bitwire: the last response of job {id} is unreadable and is ignored: {error}");
+                Ok(None)
+            }
+            read => read.map_err(AppError::from),
+        }
     }
 
     /// The job's context, opened only under the revision stored with it,

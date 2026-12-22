@@ -152,8 +152,11 @@ Job *───1 Profile
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
 
 **Last response.** The probe of each attempt stores the status and headers of
-its response in `jobs.last_response`, as JSON in the shape `job.get` sends
-(`lastResponse`), replacing the previous one; it is the response to the
+its response in its own table, `job_responses`, as JSON in the shape `job.get`
+sends (`lastResponse`), replacing the previous one; only `job.get` with
+`include: request` reads it, so job lists, searches, and checkpoints never
+load it, and a stored value that no longer decodes reads as absent and is
+reported on stderr; it is the response to the
 probe's own `Range: bytes=0-0` request, after redirects, and a probe that
 fails stores nothing. Response headers can carry secrets (`Set-Cookie`, the
 parameters of `WWW-Authenticate`, a `Location` with a token, an echoed
@@ -164,13 +167,15 @@ fixed list that cannot hold one (`Accept-Ranges`, `Age`, `Cache-Control`,
 `Last-Modified`, `Retry-After`, `Server`, `Vary`); every other header keeps its
 name alone and a value that is not text is dropped. The redaction runs in the
 adapter before the probe is returned, so no raw header reaches the engine, a
-log, or the database, and the column, holding no secret, is a plain one. At
+log, or the database, and the table, holding no secret, is a plain one. At
 most 64 headers are kept, a name over 128 bytes is not, and a value over 256
 bytes is cut on a character and flagged `isValueCut`; the headers left out are
-counted in `omittedHeaders`. The column goes with the job's row when the job is
-removed or forgotten, and a removed job brought back by `job.restore` has it
-back. A job probed before the column existed has none, and `job.get` omits
-`lastResponse` instead of failing, until its next probe.
+counted in `omittedHeaders`. The row goes with the job when it is removed or
+forgotten, and a removed job brought back by `job.restore` has it back;
+`job.refreshSource` and the move of a login out of a stored link clear it, as
+the response belongs to the old link. A job probed before the table existed
+has none, and `job.get` omits `lastResponse` instead of failing, until its
+next probe.
 
 **Request context.** Cookies, headers, referrer, user agent, and credentials
 (a user name and password, or a bearer token, with whether they may go over
@@ -1057,13 +1062,14 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, the last probe's redacted response (§5), whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
+| `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |
 | `plugin_kv`     | Per-plugin key-value store                            |

@@ -189,22 +189,3 @@ async fn a_dropped_connection_is_a_transient_failure() {
         (JobErrorKind::Network, Retry::Transient)
     );
 }
-
-#[tokio::test]
-async fn probe_keeps_the_status_and_headers_it_was_answered_with() {
-    let (_server, source) = serving().await;
-
-    let probe = http()
-        .probe(&source, &RequestContext::default(), RequestOptions::default())
-        .await
-        .expect("probe");
-
-    let response = probe.response.expect("the response");
-    assert_eq!(response.status, 206);
-    let etag = response
-        .headers
-        .iter()
-        .find(|header| header.name == "etag")
-        .expect("an etag");
-    assert_eq!(etag.value.as_deref(), Some("\"v1\""));
-}

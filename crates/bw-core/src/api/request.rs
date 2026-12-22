@@ -5,7 +5,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::locator::Locator;
-use crate::ports::JobRecord;
 use crate::request::{Credentials, Login, RequestContext, Secret};
 use crate::response::ProbeResponse;
 
@@ -234,12 +233,13 @@ pub struct CookiesView {
 }
 
 impl RequestView {
-    /// What `job` sends with `context`, and the response it last got.
-    pub fn of(job: &JobRecord, context: &RequestContext) -> Self {
-        let is_http = matches!(&job.input, Locator::Url(url) if matches!(url.scheme(), "http" | "https"));
+    /// What a job with link `input` sends with `context`, and the response
+    /// it last got.
+    pub fn of(input: &Locator, context: &RequestContext, last_response: Option<ProbeResponse>) -> Self {
+        let is_http = matches!(input, Locator::Url(url) if matches!(url.scheme(), "http" | "https"));
         Self {
             method: is_http.then_some(RequestMethod::Get),
-            last_response: job.last_response.clone(),
+            last_response,
             ..Self::from(context)
         }
     }

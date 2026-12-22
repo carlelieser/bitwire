@@ -4,7 +4,6 @@ use bw_core::category::Categories;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord};
-use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
@@ -14,8 +13,8 @@ use crate::codec::{
     encode_options, encode_state, from_sql_int, parsed, to_sql_int,
 };
 
-const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, last_response)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
      ON CONFLICT (id) DO UPDATE SET
          queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
          state = excluded.state, total_bytes = excluded.total_bytes,
@@ -30,7 +29,7 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
          error_detail = excluded.error_detail, context_revision = excluded.context_revision,
          category = excluded.category, is_category_chosen = excluded.is_category_chosen,
          is_folder_by_category = excluded.is_folder_by_category,
-         error_challenge = excluded.error_challenge, last_response = excluded.last_response";
+         error_challenge = excluded.error_challenge";
 
 pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
@@ -64,12 +63,11 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             job.is_category_chosen,
             job.is_folder_by_category,
             job.error_challenge.as_ref().map(encode_challenge),
-            job.last_response.as_ref().map(encode_response),
         ],
     )
 }
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, last_response";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge";
 
 pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -81,7 +79,6 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         error_message: row.get(11)?,
         error_detail: error_detail(row)?,
         error_challenge: error_challenge(row)?,
-        last_response: last_response(row)?,
         disk_full: disk_full(row)?,
         directory: parsed(row, 9, "job options", decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
@@ -130,16 +127,6 @@ fn encode_challenge(challenge: &AuthChallenge) -> String {
 fn error_challenge(row: &Row<'_>) -> rusqlite::Result<Option<AuthChallenge>> {
     let text: Option<String> = row.get(27)?;
     text.map(|text| serde_json::from_str(&text).map_err(|_| corrupt(27, "sign-in challenge", &text)))
-        .transpose()
-}
-
-fn encode_response(response: &ProbeResponse) -> String {
-    serde_json::to_string(response).expect("a response serializes")
-}
-
-fn last_response(row: &Row<'_>) -> rusqlite::Result<Option<ProbeResponse>> {
-    let text: Option<String> = row.get(28)?;
-    text.map(|text| serde_json::from_str(&text).map_err(|_| corrupt(28, "last response", &text)))
         .transpose()
 }
 

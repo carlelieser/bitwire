@@ -43,6 +43,7 @@ impl ProtocolPort for GatedProtocol {
             validator: Some(self.validator.lock().expect("lock").clone()),
             suggested_name: Some(name),
             mime: media_type.parse().ok(),
+            response: self.response.lock().expect("lock").clone(),
             ..Probe::default()
         })
     }

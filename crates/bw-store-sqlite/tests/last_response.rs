@@ -1,18 +1,19 @@
-//! A job's last probe response is stored with it, redacted, and a database
-//! from before it opens with jobs that have none.
+//! A job's last probe response is stored apart from its row: job reads
+//! never load it, a value that no longer decodes fails only its own read,
+//! and a database from before it opens with jobs that have none.
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{JobMatch, JobQuery, JobRecord, QueueRecord, StateErrorKind, StatePort, StateWrite};
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
+use rusqlite::functions::FunctionFlags;
+use rusqlite::{Connection, params};
 
 /// The schema that added the stored last response.
 const RESPONSE_SCHEMA: u32 = 17;
-use rusqlite::functions::FunctionFlags;
-use rusqlite::{Connection, params};
 
 fn queue() -> QueueRecord {
     QueueRecord {
@@ -26,7 +27,7 @@ fn queue() -> QueueRecord {
     }
 }
 
-fn job(last_response: Option<ProbeResponse>) -> JobRecord {
+fn job() -> JobRecord {
     JobRecord {
         id: JobId::from_parts(1, 1),
         queue: queue().id,
@@ -41,7 +42,6 @@ fn job(last_response: Option<ProbeResponse>) -> JobRecord {
         error_message: None,
         error_detail: None,
         error_challenge: None,
-        last_response,
         context_revision: 0,
         disk_full: None,
         mime: None,
@@ -62,29 +62,42 @@ fn job(last_response: Option<ProbeResponse>) -> JobRecord {
     }
 }
 
+fn raw(path: &std::path::Path) -> Connection {
+    let connection = Connection::open(path).expect("raw open");
+    connection
+        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
+            Ok(String::new())
+        })
+        .expect("search words");
+    connection
+}
+
 #[tokio::test]
-async fn a_stored_response_reads_back_and_goes_with_its_job() {
+async fn a_corrupt_response_fails_only_its_own_read() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let store = SqliteStore::open(&dir.path().join("bitwire.db")).expect("open");
-    let response = ProbeResponse::capture(
-        206,
-        [("content-type", &b"text/plain"[..]), ("set-cookie", b"a=b")],
-    );
+    let path = dir.path().join("bitwire.db");
+    let store = SqliteStore::open(&path).expect("open");
+    let id = job().id;
+    let response = ProbeResponse::capture(200, [("content-type", &b"text/plain"[..])]);
     let writes = vec![
         StateWrite::PutQueue(queue()),
-        StateWrite::put_job(job(Some(response.clone()))),
+        StateWrite::put_job(job()),
+        StateWrite::PutLastResponse { job: id, response },
     ];
     store.commit(writes).await.expect("commit");
-    let id = JobId::from_parts(1, 1);
+    raw(&path)
+        .execute(
+            "UPDATE job_responses SET response = 'not json' WHERE job_id = ?1",
+            [id.to_string()],
+        )
+        .expect("damage");
 
-    let read = store.job(id).await.expect("read").expect("kept");
-    assert_eq!(read.last_response, Some(response));
-
-    store
-        .commit(vec![StateWrite::DeleteJob(id)])
-        .await
-        .expect("delete");
-    assert!(store.job(id).await.expect("read").is_none());
+    assert_eq!(store.jobs(None).await.expect("list").len(), 1, "the list reads");
+    assert!(store.job(id).await.expect("read").is_some(), "the job reads");
+    let found = store.find_jobs(&everything()).await.expect("find");
+    assert_eq!(found.len(), 1, "a search reads");
+    let error = store.last_response(id).await.expect_err("damaged");
+    assert_eq!(error.kind, StateErrorKind::Corrupt);
 }
 
 #[tokio::test]
@@ -92,15 +105,10 @@ async fn a_job_stored_before_responses_were_kept_reads_without_one() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
     drop(SqliteStore::open(&path).expect("open"));
-    let connection = Connection::open(&path).expect("raw open");
+    let connection = raw(&path);
     connection
-        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
-            Ok(String::new())
-        })
-        .expect("search words");
-    connection
-        .execute_batch("ALTER TABLE jobs DROP COLUMN last_response;")
-        .expect("the column the latest schema added");
+        .execute_batch("DROP TABLE job_responses;")
+        .expect("the table the latest schema added");
     connection
         .execute(
             "DELETE FROM refinery_schema_history WHERE version >= ?1",
@@ -125,10 +133,14 @@ async fn a_job_stored_before_responses_were_kept_reads_without_one() {
 
     let store = SqliteStore::open(&path).expect("migrate");
 
-    let read = store
-        .job(JobId::from_parts(1, 1))
-        .await
-        .expect("read")
-        .expect("kept");
-    assert_eq!(read.last_response, None);
+    let read = store.last_response(JobId::from_parts(1, 1)).await;
+    assert_eq!(read.expect("read"), None);
+}
+
+fn everything() -> JobQuery {
+    JobQuery {
+        filter: JobMatch::default(),
+        after: None,
+        limit: 100,
+    }
 }
