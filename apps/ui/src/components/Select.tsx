@@ -56,7 +56,7 @@ export function Select<Value extends string>(props: SelectProps<Value>) {
       </Primitive.Trigger>
       <Primitive.Portal>
         <Primitive.Content class="bw-menu">
-          <Primitive.Listbox class="bw-select-list" />
+          <Primitive.Listbox class="bw-select-list" on:keydown={ignoreComposing} />
         </Primitive.Content>
       </Primitive.Portal>
     </Primitive>

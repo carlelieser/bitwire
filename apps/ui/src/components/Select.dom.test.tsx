@@ -1,6 +1,7 @@
-import { render, screen } from "@solidjs/testing-library";
+import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
+import { person, settleReads } from "../testing/user";
 import { Select } from "./Select";
 
 const options = [
@@ -25,5 +26,34 @@ describe("the select's trigger", () => {
 
     expect(trigger.hasAttribute("aria-describedby")).toBe(false);
     expect(trigger.hasAttribute("aria-invalid")).toBe(false);
+  });
+});
+
+describe("the open list", () => {
+  async function open() {
+    const user = person();
+    render(() => <Select label="Letter" value="a" options={options} onChange={() => undefined} />);
+    screen.getByRole("button", { name: /^Letter/ }).focus();
+    await user.keyboard("{Enter}");
+    await settleReads();
+    return () => document.activeElement?.textContent;
+  }
+
+  it("jumps to the choice a letter begins, as a control for this test", async () => {
+    const focused = await open();
+    expect(focused()).toBe("Alpha");
+
+    fireEvent.keyDown(document.activeElement as Element, { key: "b" });
+
+    expect(focused()).toBe("Beta");
+  });
+
+  it("does not jump for a key an input method is composing with", async () => {
+    const focused = await open();
+
+    fireEvent.keyDown(document.activeElement as Element, { key: "b", isComposing: true });
+    fireEvent.keyDown(document.activeElement as Element, { key: "b", keyCode: 229 });
+
+    expect(focused()).toBe("Alpha");
   });
 });
