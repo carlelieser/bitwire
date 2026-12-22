@@ -23,14 +23,14 @@ impl Attempt<'_> {
     pub(super) async fn store_probe(&self, probe: &Probe, plan: &Plan) -> Result<JobRecord, Halt> {
         let is_resumed = plan.coverage.completed_bytes() > 0;
         let redirected = probe.redirected_to.as_ref().and_then(log::redirected);
-        let settings = self.shared.settings.get();
+        let settings = &self.shared.settings;
         let change = Change {
             event: Event::ProbeSucceeded,
             command: "probe",
             edit: |job: &mut JobRecord| {
                 job.mime = probe.mime.as_ref().map(ToString::to_string);
                 let media_type = job.mime.clone();
-                category::assign(job, &settings.categories, media_type.as_deref());
+                category::assign(job, &settings.get().categories, media_type.as_deref());
                 job.has_ranges = Some(probe.has_ranges);
                 job.checksums = if job.mismatch_restarts > 0 {
                     with_added(&job.checksums, &probe.digests)

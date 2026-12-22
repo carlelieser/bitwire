@@ -200,13 +200,22 @@ impl Engine {
     }
 
     /// Stores the jobs with their sealed contexts; a chosen name is stored
-    /// as the job's resource, so the server's suggestion does not replace it.
+    /// as the job's resource, so the server's suggestion does not replace
+    /// it. Each category is checked again under the jobs lock, as one may
+    /// have been removed since the add read the settings.
     async fn store_new(&self, records: &mut [JobRecord], extras: &Extras) -> Result<(), AppError> {
-        let jobs = &self.core.shared.jobs;
+        let shared = &self.core.shared;
+        let jobs = &shared.jobs;
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
             record.position = position;
         }
-        jobs.commit(new_writes(records, extras, &*jobs.clock)).await?;
+        let held = jobs.hold().await;
+        let settings = shared.settings.get();
+        for record in records.iter_mut() {
+            category::keep_known(record, &settings);
+        }
+        held.commit(new_writes(records, extras, &*jobs.clock)).await?;
+        drop(held);
         for record in records.iter() {
             jobs.events.publish(DomainEvent::JobAdded {
                 job: record.id,

@@ -231,12 +231,12 @@ impl Engine {
             })
         });
         let extra: Vec<StateWrite> = named.into_iter().map(StateWrite::PutResource).collect();
-        let settings = shared.settings.get();
+        let settings = &shared.settings;
         let edit = |job: &mut JobRecord| {
             if let Some(name) = &name {
                 job.name.clone_from(name);
                 let media_type = job.mime.clone();
-                category::assign(job, &settings.categories, media_type.as_deref());
+                category::assign(job, &settings.get().categories, media_type.as_deref());
             }
             if let Some(directory) = &directory {
                 job.directory = Some(directory.clone());

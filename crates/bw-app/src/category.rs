@@ -43,17 +43,20 @@ impl Engine {
     /// Sets the job's category by hand, or with `None` hands it back to
     /// its name and media type. A folder sorting chose follows it.
     pub(crate) async fn set_category(&self, id: JobId, chosen: Option<String>) -> Result<(), AppError> {
-        let settings = self.core.shared.settings.get();
+        let live = &self.core.shared.settings;
         if let Some(category) = &chosen {
-            check(&settings.categories, category)?;
+            check(&live.get().categories, category)?;
         }
+        // Read again under the jobs lock: the category may be gone by now.
         let change = |job: &mut JobRecord| {
+            let settings = live.get();
             job.is_category_chosen = chosen.is_some();
             if let Some(category) = &chosen {
                 job.category.clone_from(category);
             }
             let media_type = job.mime.clone();
             assign(job, &settings.categories, media_type.as_deref());
+            keep_known(job, &settings);
             place(job, &settings);
         };
         let jobs = &self.core.shared.jobs;

@@ -5,15 +5,16 @@
 mod support;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bw_app::{AddJob, Data, Layers};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::ports::ManagedPolicy;
-use bw_testkit::fakes::MemoryState;
+use bw_testkit::fakes::{MemoryState, MemoryStorage};
 use serde_json::json;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, idle};
+use support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle};
 
 const UBUNTU: &str = "https://example.com/ubuntu.iso";
 
@@ -137,4 +138,30 @@ async fn a_job_undo_puts_back_after_its_category_went_takes_one_from_the_rules()
 
     assert_eq!(restored.jobs[0].category, "disk_images");
     assert_eq!(engine.job(id).await.expect("job").category, "disk_images");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_category_removed_while_a_job_is_added_is_not_stored_on_it() {
+    let storage = MemoryStorage::default()
+        .with_folder(folder())
+        .with_exists_rendezvous(folder().join("ubuntu.iso"), Duration::from_millis(500));
+    let setup = Setup {
+        storage: Arc::new(storage),
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await;
+    let engine = &fixture.engine;
+    engine.patch_settings(&user(vec![isos()])).await.expect("patch");
+
+    // `join!` polls the add first: it reads the settings, then waits at
+    // the held name check, which ends only once paused time moves, after
+    // the patch, which waits on no time, has finished.
+    let none = user(Vec::new());
+    let (added, patched) = tokio::join!(engine.add(ubuntu()), engine.patch_settings(&none));
+
+    patched.expect("patch");
+    let added = added.expect("add");
+    assert_eq!(fixture.storage.rendezvous_arrivals(), 1);
+    assert_eq!(added.category, "disk_images");
+    assert_eq!(engine.job(added.id).await.expect("job").category, "disk_images");
 }
