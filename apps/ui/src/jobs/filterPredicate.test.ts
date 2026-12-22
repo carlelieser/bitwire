@@ -4,7 +4,7 @@ import type { JobView } from "../engine/rpc.gen";
 import { isListed } from "../preview/fakeSearch";
 import { type FilterParams, jobPredicate } from "./filters";
 
-const job = (id: string, changes: Partial<JobView>): JobView => ({ id, queue: "q1", name: id, input: `https://example.com/${id}`, state: "active", completedBytes: 0, createdAt: 100, category: "other", isCategoryChosen: false, ...changes });
+const job = (id: string, changes: Partial<JobView>): JobView => ({ id, queue: "q1", name: id, input: `https://example.com/${id}`, state: "active", completedBytes: 0, createdAt: 100, category: "other", isCategoryChosen: false, conflict: "rename", ...changes });
 
 const JOBS: readonly JobView[] = [
   job("failed-small", { state: "failed", totalBytes: 10, category: "audio" }),

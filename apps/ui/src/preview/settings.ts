@@ -27,6 +27,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "retry.cap": "5m",
   "retry.max_after": "1h",
   "retry.max_attempts": 10,
+  "storage.conflict": "rename",
   "storage.default_dir": "/Users/preview/Downloads",
   "storage.preallocate": "auto",
   "storage.sort_by_category": false,

@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{CategorySetting, RemoteChange, UpdateChannel};
+use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
 
 /// `settings.patch`: the keys to change. Every value is checked before
@@ -71,6 +72,8 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub preallocate: Option<Preallocate>,
+    #[serde(rename = "storage.conflict", default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<ConflictPolicy>,
     #[serde(
         rename = "storage.default_dir",
         default,

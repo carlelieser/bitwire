@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 
-use super::{JobCursor, JobMatch, JobPage, JobQuery};
+use super::{JobConflict, JobCursor, JobMatch, JobPage, JobQuery};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
@@ -252,6 +252,11 @@ pub struct JobRecord {
     /// The folder is its category's and follows the category until the
     /// file is first named.
     pub is_folder_by_category: bool,
+    /// Another job's download replaced this finished job's file: removing
+    /// it with its data, Open, and Reveal leave the file alone.
+    pub is_file_replaced: bool,
+    /// What the job does when a file has its name, fixed when it was added.
+    pub conflict: JobConflict,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -9,9 +9,11 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::{session, tray::jobs};
 
-/// The file of a finished job, if it is still there.
+/// The file of a finished job, if it is still there and still the job's:
+/// another job's download may have replaced it.
 pub fn existing(job: &JobView) -> Result<PathBuf, String> {
-    let file = jobs::file_of(job).filter(|file| job.state == JobState::Complete && file.exists());
+    let is_owned = job.state == JobState::Complete && !job.file_replaced;
+    let file = jobs::file_of(job).filter(|file| is_owned && file.exists());
     file.ok_or_else(|| format!("\"{}\" was moved or deleted.", job.name))
 }
 

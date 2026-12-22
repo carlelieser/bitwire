@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
-use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
+use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 use bw_core::ports::{FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
 use bw_testkit::fakes::MemoryStorage;
 use bytes::Bytes;
@@ -128,6 +128,10 @@ impl StoragePort for HeldReads {
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.inner.exists(file).await
+    }
+
+    async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError> {
+        self.inner.name_folding(folder).await
     }
 
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {

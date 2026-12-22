@@ -11,12 +11,9 @@ use crate::noreplace::Mover;
 
 impl Mover {
     /// Moves `part` to `target`, or under `Rename` to the first free
-    /// numbered name beside it. Returns where the file ended up.
+    /// numbered name beside it; never over a file, under any policy.
+    /// Returns where the file ended up.
     pub(crate) fn place(self, part: &Path, target: &Path, policy: ConflictPolicy) -> io::Result<PathBuf> {
-        if policy == ConflictPolicy::Overwrite {
-            std::fs::rename(part, target)?;
-            return Ok(target.to_owned());
-        }
         match self.move_to(part, target) {
             Err(error) if is_taken(&error) && policy == ConflictPolicy::Rename => {
                 self.rename_numbered(part, target)
@@ -46,6 +43,7 @@ impl Mover {
         };
         match claim::holder(candidate, part)? {
             Holder::This => std::fs::rename(part, candidate),
+            Holder::Linked => std::fs::remove_file(part),
             Holder::Nobody => {
                 remove_if_present(candidate)?;
                 self.move_if_free(part, candidate)
@@ -103,7 +101,11 @@ mod tests {
             let part = file(dir.path(), "a.bwpart", "part");
             let target = file(dir.path(), "a.iso", "theirs");
 
-            for policy in [ConflictPolicy::Fail, ConflictPolicy::Skip] {
+            for policy in [
+                ConflictPolicy::Fail,
+                ConflictPolicy::Skip,
+                ConflictPolicy::Overwrite,
+            ] {
                 let error = mover
                     .place(&part, &target, policy)
                     .expect_err("place onto a taken name");

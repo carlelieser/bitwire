@@ -35,6 +35,14 @@ fn state(n: u64, jobs: u64) -> State {
     STATES[usize::try_from(n % 4).expect("small")]
 }
 
+fn category(n: u64) -> &'static str {
+    if n.is_multiple_of(1_000) {
+        RARE_CATEGORY
+    } else {
+        bw_core::category::OTHER
+    }
+}
+
 pub fn job(n: u64, jobs: u64) -> JobRecord {
     let word = WORDS[usize::try_from(n % 10).expect("small")];
     let host = HOSTS[usize::try_from(n % 7).expect("small")];
@@ -67,14 +75,11 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         download_limit: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
-        category: if n.is_multiple_of(1_000) {
-            RARE_CATEGORY
-        } else {
-            bw_core::category::OTHER
-        }
-        .to_owned(),
+        category: category(n).to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,
+        is_file_replaced: false,
+        conflict: Default::default(),
     }
 }
 

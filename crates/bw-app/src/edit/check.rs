@@ -4,9 +4,10 @@ use std::path::Path;
 
 use bw_core::filename::sanitize;
 use bw_core::limit_rules::{LimitField, check_limit};
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{JobRecord, StorageErrorKind, StoragePort};
 use bw_core::request::RequestContext;
-use bw_core::request_rules;
+use bw_core::request_rules::{self, RequestField, RequestRefusal};
 
 use super::JobChange;
 use crate::engine::absolute;
@@ -31,6 +32,9 @@ impl Engine {
             }
         }
         let name = change.name.as_deref().map(valid_name).transpose()?;
+        if change.conflict == Some(ConflictPolicy::Overwrite) && name.is_none() {
+            self.refuse_unnamed(job).await?;
+        }
         change.request.check().map_err(AppError::RequestOption)?;
         if let Some(Some(credentials)) = &change.request.credentials {
             let given = RequestContext {
@@ -42,6 +46,18 @@ impl Engine {
         check_connections(change.max_connections.flatten()).map_err(AppError::RequestOption)?;
         check_limit(change.download_limit.flatten(), LimitField::DownloadLimit)?;
         Ok(name)
+    }
+
+    /// Refuses `overwrite` for a job whose name the server may still
+    /// change: the job editor shows the name a file is replaced under.
+    async fn refuse_unnamed(&self, job: &JobRecord) -> Result<(), AppError> {
+        let resources = self.core.shared.jobs.state.resources(job.id).await?;
+        if resources.is_empty() {
+            let reason = "overwrite needs the file's name, so the file it replaces is known";
+            let refusal = RequestRefusal::new(RequestField::Conflict, reason);
+            return Err(AppError::RequestOption(refusal));
+        }
+        Ok(())
     }
 }
 
