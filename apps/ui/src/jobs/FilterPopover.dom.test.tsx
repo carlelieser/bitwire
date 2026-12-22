@@ -12,11 +12,13 @@ const rowStates = () => within(screen.queryByRole("grid", { name: "Downloads" })
 const rowNames = () => rowStates().map((row) => row.querySelector(".file-name")?.textContent ?? "");
 const title = () => document.querySelector(".job-list-title .count")?.textContent ?? "";
 
-/** The pause after the last change passes, and the engine's answer arrives. */
+/** What a filter edit shows needs no read. */
+const applied = settleReads;
+
+/** The pause after the last keystroke of a query passes, and the engine's answer arrives. */
 async function answered() {
   await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
   await settleReads();
-  await vi.advanceTimersByTimeAsync(250);
 }
 
 async function openPopover() {
@@ -45,20 +47,21 @@ describe("the Filter popover", () => {
     expect(document.activeElement).toBe(button());
   });
 
-  it("lists only the jobs in the states ticked, counts them on the button, and clears them", async () => {
-    await mountMainWindow();
+  it("lists only the jobs in the states ticked at once, reading nothing, counts them on the button, and clears them", async () => {
+    const { engine } = await mountMainWindow();
     const user = await openPopover();
     expect(button().textContent).toBe("Filter");
 
     await user.click(screen.getByRole("checkbox", { name: "Failed" }));
-    await answered();
+    await applied();
 
     expect(button().textContent).toBe("Filter · 1");
+    expect(engine.queryReads).toHaveLength(0);
     expect(rowStates().length).toBeGreaterThan(0);
     expect(rowStates().every((row) => /Failed/.test(row.textContent ?? ""))).toBe(true);
     expect(title()).toMatch(/^· \d+ of \d+$/);
     await user.click(screen.getByRole("button", { name: "Clear" }));
-    await answered();
+    await applied();
 
     expect(button().textContent).toBe("Filter");
     expect(title()).toMatch(/^· \d+$/);
@@ -73,13 +76,13 @@ describe("the Filter popover", () => {
     await openPopover();
 
     fireEvent.input(screen.getByLabelText("At least"), { target: { value: "0" } });
-    await answered();
+    await applied();
 
     expect(rowNames()).not.toContain("live-capture.ts");
     expect(rowNames()).toContain("live-report-alpha.zip");
     fireEvent.input(screen.getByLabelText("At most"), { target: { value: "5" } });
     fireEvent.change(screen.getByLabelText("Size unit"));
-    await answered();
+    await applied();
     expect(rowNames()).toEqual([]);
     expect(screen.getByText('No results for "live" with these filters')).toBeTruthy();
   });
@@ -90,7 +93,7 @@ describe("the Filter popover", () => {
     const before = rowNames().length;
 
     fireEvent.input(screen.getByLabelText("At least"), { target: { value: "five" } });
-    await answered();
+    await applied();
 
     expect(screen.getByText("Enter a number, such as 5 or 1.5.")).toBeTruthy();
     expect(screen.getByLabelText("At least").getAttribute("aria-invalid")).toBe("true");
@@ -105,11 +108,11 @@ describe("the Filter popover", () => {
     await mountMainWindow();
     const user = await openPopover();
     await user.click(screen.getByRole("checkbox", { name: "Failed" }));
-    await answered();
+    await applied();
     await user.keyboard("{Escape}");
 
     await user.click(screen.getAllByRole("button", { name: /^Paused/ })[0] as HTMLElement);
-    await answered();
+    await applied();
 
     expect(button().textContent).toBe("Filter · 1");
     expect(rowNames()).toEqual([]);
@@ -120,26 +123,29 @@ describe("the Filter popover", () => {
     await mountMainWindow();
     const user = await openPopover();
     fireEvent.input(screen.getByLabelText("At least"), { target: { value: "900000" } });
-    await answered();
+    await applied();
     await user.keyboard("{Escape}");
     expect(screen.getByText("No results with these filters")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
-    await answered();
+    await applied();
 
     expect(rowNames().length).toBeGreaterThan(0);
     expect(button().textContent).toBe("Filter");
     expect(document.activeElement).toBe(field());
   });
 
-  it("combines with the query, and says so when both find nothing", async () => {
-    await mountMainWindow();
+  it("combines with the query without a read for the filter, and says so when both find nothing", async () => {
+    const { engine } = await mountMainWindow();
     const user = person();
     await user.type(field(), "queued");
     await answered();
+    const reads = engine.queryReads.length;
     await user.click(button());
     await user.click(screen.getByRole("checkbox", { name: "Failed" }));
-    await answered();
+    await applied();
+
+    expect(engine.queryReads).toHaveLength(reads);
 
     expect(screen.getByText('No results for "queued" with these filters')).toBeTruthy();
     expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();

@@ -91,11 +91,11 @@ export class FakeEngine implements EngineMethods {
   repairLogs(): void {
     this.logs.repair();
   }
-  /** The `job.list` calls that carried a query or a filter, newest last, to see in a preview how often a search reads; read as `bitwirePreview.engine.queryReads`. */
+  /** The `job.list` calls that carried a query, newest last, to see in a preview how often a search reads; read as `bitwirePreview.engine.queryReads`. */
   readonly queryReads: JobListParams[] = [];
 
   jobList: EngineApi["jobList"] = async (params = {}) => {
-    if (Object.keys(params).some((key) => key !== "limit" && key !== "cursor")) {
+    if (params.query !== undefined) {
       this.queryReads.push(params);
     }
     await this.slowSearch.ready(params.query);

@@ -3,15 +3,7 @@
 import { vi } from "vitest";
 
 import type { EngineApi, JobListParams, JobView, ListResult } from "../engine/rpc.gen";
-import type { Touch } from "../jobs/jobTouch";
-import { JobSearch, SEARCH_DEBOUNCE_MS } from "../jobs/search";
-import type { SearchEvent } from "../jobs/searchEvents";
-import type { SearchState } from "../jobs/searchState";
-
-/** An event that says a job changed in the ways given; its name by default. */
-export function changed(id: string, createdAt: number, what: Partial<Touch> = { isName: true }): SearchEvent {
-  return { kind: "changed", touch: { id, createdAt, isName: false, isState: false, isQueue: false, isSize: false, ...what } };
-}
+import { JobSearch, SEARCH_DEBOUNCE_MS, type SearchState } from "../jobs/search";
 
 export const found = (...ids: string[]): ListResult => ({ jobs: ids.map((id) => ({ id }) as JobView) });
 

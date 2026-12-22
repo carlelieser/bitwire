@@ -1,21 +1,73 @@
 // The job list's search (FEATURES F-3.4, §5 "Job list"): which jobs the
-// engine says match the query and the filters. Typing waits for a pause, the answer is read
+// engine says match the query. Typing waits for a pause, the answer is read
 // a page at a time, and an event that can change who matches reads only what
 // it touched (ARCHITECTURE §9.2). An answer for a query that is no longer the
 // query is never shown.
 
 import { createBackoff } from "../detail/retry";
-import type { EngineApi } from "../engine/rpc.gen";
-import { type FilterParams, hasFilterParams, sameFilterParams } from "./filters";
+import { engineData } from "../engine/errors";
+import type { EngineApi, QueryLimit } from "../engine/rpc.gen";
 import { SearchAnswer } from "./searchAnswer";
-import { isLookedAt, PendingWork, type ReadPlan, type SearchEvent } from "./searchEvents";
-import { NO_SEARCH, queryLimitOf, queryOf, type SearchScope, type SearchState } from "./searchState";
+import { PendingWork, type ReadPlan, type SearchEvent } from "./searchEvents";
 
 /** The pause after the last keystroke or event before the engine is asked (FEATURES §5 "Job list"). */
 export const SEARCH_DEBOUNCE_MS = 150;
 
 /** The longest a read waits for that pause to hold, so a steady stream of events cannot starve it. */
 export const SEARCH_MAX_WAIT_MS = 1_000;
+
+export interface SearchResult {
+  /** The query these ids answer. */
+  query: string;
+  ids: ReadonlySet<string>;
+}
+
+export interface SearchState {
+  /** What the field holds, trimmed; empty when there is no search. */
+  query: string;
+  /** The answer to `query`, whole or as far as it is read; `null` while there is no query, and until the first page comes. An answer to an earlier query is never held. */
+  result: SearchResult | null;
+  /** A read is waiting for its pause or on its way: the query changed, or an event asked for the answer again. */
+  isReading: boolean;
+  /** The limit the engine refused the query for; `result` then holds no jobs. */
+  refusal: QueryLimit | null;
+  /** The last read failed for a reason that is no limit; the earlier answer stays. */
+  failure: { error: unknown } | null;
+}
+
+export const NO_SEARCH: SearchState = { query: "", result: null, isReading: false, refusal: null, failure: null };
+
+/** Only spaces and characters that draw nothing, such as a zero-width space. */
+const INVISIBLE_ONLY = /^[\p{White_Space}\p{Default_Ignorable_Code_Point}]*$/u;
+
+/** The query a field's text is: trimmed, and none at all when it holds nothing a person can see. */
+export function queryOf(text: string): string {
+  return INVISIBLE_ONLY.test(text) ? "" : text.trim();
+}
+
+/** Where a search stands, as the list shows it. */
+export type SearchPhase = "idle" | "pending" | "results" | "refused" | "failed";
+
+export function phaseOf(state: SearchState): SearchPhase {
+  if (state.query === "") {
+    return "idle";
+  }
+  if (state.refusal !== null) {
+    return "refused";
+  }
+  if (state.result !== null) {
+    return "results";
+  }
+  return state.failure === null ? "pending" : "failed";
+}
+
+/** The limit in a refusal of the query, from the error's data alone. */
+export function queryLimitOf(error: unknown): QueryLimit | undefined {
+  const data = engineData(error);
+  const limit = data?.queryLimit;
+  const isKnown = limit?.name === "tooLong" || limit?.name === "tooManyWords";
+  return data?.field === "query" && isKnown ? limit : undefined;
+}
 
 type Outcome = "done" | "stale" | { error: unknown };
 
@@ -25,7 +77,6 @@ export class JobSearch {
   private readonly answer: SearchAnswer;
   private state = NO_SEARCH;
   private query = "";
-  private filters: FilterParams = {};
   /** Counts the queries; an answer for any but the latest is dropped. */
   private version = 0;
   private reading: number | null = null;
@@ -42,49 +93,24 @@ export class JobSearch {
     this.answer = new SearchAnswer(api, () => this.show());
   }
 
-  /** What the field holds; an empty query with no filters shows the whole list at once. */
+  /** What the field holds; an empty query shows the whole list at once. */
   setText(text: string): void {
     const query = queryOf(text);
-    if (query !== this.query) {
-      this.query = query;
-      this.restart();
+    if (query === this.query) {
+      return;
     }
-  }
-
-  /** The filters in force; none, with no query, shows the whole list at once. */
-  setFilters(filters: FilterParams): void {
-    if (!sameFilterParams(filters, this.filters)) {
-      this.filters = filters;
-      this.restart();
-    }
-  }
-
-  private isSearching(): boolean {
-    return this.query !== "" || hasFilterParams(this.filters);
-  }
-
-  private scope(): SearchScope {
-    return { query: this.query, filters: this.filters };
-  }
-
-  /** What every state says of the search it is for. */
-  private scoped(): Pick<SearchState, "query" | "isFiltered"> {
-    return { query: this.query, isFiltered: hasFilterParams(this.filters) };
-  }
-
-  /** The query or the filters changed: what was read for the old ones is dropped. */
-  private restart(): void {
+    this.query = query;
     this.version += 1;
     this.nextRetry = createBackoff();
     this.answer.clear();
     this.work.take();
     this.stopWaiting();
-    if (!this.isSearching()) {
+    if (query === "") {
       this.set(NO_SEARCH);
       return;
     }
     this.work.readAll();
-    this.set({ ...this.scoped(), result: null, isReading: true, refusal: null, failure: null });
+    this.set({ query, result: null, isReading: true, refusal: null, failure: null });
     this.schedule();
   }
 
@@ -122,9 +148,6 @@ export class JobSearch {
     if (event.kind === "removed") {
       this.drop(event.id);
     }
-    if (event.kind === "changed" && !isLookedAt(event.touch, this.scope())) {
-      return;
-    }
     this.work.add(event);
     this.reread();
   }
@@ -143,9 +166,9 @@ export class JobSearch {
     this.retry = undefined;
   }
 
-  /** There is a query or a filter, and the engine has not refused it: a refused query is read again only when its text changes. */
+  /** There is a query, and the engine has not refused it: a refused query is read again only when its text changes. */
   private isReadable(): boolean {
-    return this.isSearching() && this.state.refusal === null;
+    return this.query !== "" && this.state.refusal === null;
   }
 
   private drop(id: string): void {
@@ -194,13 +217,12 @@ export class JobSearch {
     const ids = this.answer.visible();
     if (ids !== null) {
       const isReading = this.answer.isArriving || !this.work.isEmpty();
-      this.set({ ...this.scoped(), result: { query: this.query, ids }, isReading, refusal: null, failure: null });
+      this.set({ query: this.query, result: { query: this.query, ids }, isReading, refusal: null, failure: null });
     }
   }
 
   private async read(): Promise<void> {
-    const { version } = this;
-    const scope = this.scope();
+    const { version, query } = this;
     if (!this.isConnected || this.reading === version || this.work.isEmpty()) {
       return;
     }
@@ -210,7 +232,7 @@ export class JobSearch {
       this.set({ ...this.state, isReading: true });
     }
     this.answer.beginRead();
-    const outcome = await this.perform(plan, scope, version);
+    const outcome = await this.perform(plan, query, version);
     if (outcome === "stale" || version !== this.version) {
       return;
     }
@@ -230,7 +252,7 @@ export class JobSearch {
     const refusal = queryLimitOf(outcome.error);
     if (refusal !== undefined) {
       this.answer.refuse();
-      this.set({ ...this.scoped(), result: { query: this.query, ids: new Set() }, isReading: false, refusal, failure: null });
+      this.set({ query: this.query, result: { query: this.query, ids: new Set() }, isReading: false, refusal, failure: null });
     } else if (this.isConnected) {
       this.answer.abandon();
       this.work.readAll();
@@ -248,10 +270,10 @@ export class JobSearch {
     }, this.nextRetry());
   }
 
-  private async perform(plan: ReadPlan, scope: SearchScope, version: number): Promise<Outcome> {
+  private async perform(plan: ReadPlan, query: string, version: number): Promise<Outcome> {
     const isCurrent = () => version === this.version;
     try {
-      await (plan.kind === "all" ? this.answer.readAll(scope, isCurrent) : this.answer.readChanges(plan, scope, isCurrent));
+      await (plan.kind === "all" ? this.answer.readAll(query, isCurrent) : this.answer.readChanges(plan, query, isCurrent));
     } catch (error: unknown) {
       return { error };
     }

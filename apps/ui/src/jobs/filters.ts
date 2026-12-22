@@ -1,7 +1,7 @@
 // The job list's filters (FEATURES F-3.4, §5 "Job list"): what the Filter
 // popover holds, as typed, and the `job.list` params it stands for.
 
-import type { JobListParams, JobState } from "../engine/rpc.gen";
+import type { JobListParams, JobState, JobView } from "../engine/rpc.gen";
 import { type SizeBase, type ViewState, viewState } from "./format";
 
 /** The params a filter narrows `job.list` by; a key is present only when its filter is on. */
@@ -115,12 +115,24 @@ export function isUnfiltered(filters: JobFilters): boolean {
   return JSON.stringify(filters) === JSON.stringify({ ...NO_FILTERS, unit: filters.unit });
 }
 
-/** Whether any param is in force. */
-export function hasFilterParams(params: FilterParams): boolean {
-  return Object.keys(params).length > 0;
+/** Whether the total size is inside the bounds; a job of unknown size is outside any bound, 0 included. */
+function isSizeAllowed(totalBytes: number | undefined, params: FilterParams): boolean {
+  if (params.minSize === undefined && params.maxSize === undefined) {
+    return true;
+  }
+  return totalBytes !== undefined && totalBytes >= (params.minSize ?? 0) && totalBytes <= (params.maxSize ?? Number.POSITIVE_INFINITY);
 }
 
-/** Whether two sets of params ask the engine the same. */
-export function sameFilterParams(left: FilterParams, right: FilterParams): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+/** `addedSince` is included, `addedBefore` is not. */
+function isAddedAllowed(createdAt: number, params: FilterParams): boolean {
+  return createdAt >= (params.addedSince ?? Number.NEGATIVE_INFINITY) && createdAt < (params.addedBefore ?? Number.POSITIVE_INFINITY);
+}
+
+/** What the engine's `job.list` keeps for these params, decided from the job alone (ARCHITECTURE §9.2). */
+export function jobPredicate(params: FilterParams): (job: JobView) => boolean {
+  return (job) => {
+    const isInState = params.states === undefined || params.states.includes(job.state);
+    const isInQueue = params.queue === undefined || params.queue === job.queue;
+    return isInState && isInQueue && isAddedAllowed(job.createdAt, params) && isSizeAllowed(job.totalBytes, params);
+  };
 }

@@ -95,6 +95,6 @@ describe("JobSync", () => {
     engine.listener({ method: "job.progress", params: { seq: 2, jobs: [{ id: "j9", completedBytes: 1, bytesPerSecond: 0, connections: 0 }] } });
     engine.listener({ method: "events.resync", params: { seq: 3 } });
 
-    expect(heard).toEqual([["rows", "job.updated"], ["resync", "events.resync"]]);
+    expect(heard).toEqual([["identity", "job.updated"], ["resync", "events.resync"]]);
   });
 });

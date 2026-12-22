@@ -1,60 +1,50 @@
-// What an engine event asks of a search (ARCHITECTURE §9.2). Only a job that
-// is added or removed, or whose words, state, queue, or total size changed,
-// can change who matches, and only when the query or a filter looks at that.
+// What an engine event asks of a search that shows a query (ARCHITECTURE
+// §9.2): the query matches a job's name, URL, and host, so only a job that is
+// added or removed, or whose name or input changed, can change who matches.
 
 import type { JobView } from "../engine/rpc.gen";
 import type { EngineNotification } from "../engine/transport";
-import type { SearchScope } from "./searchState";
-import type { Touch } from "./jobTouch";
+import type { Change } from "./table";
 
-/** Past this many changed jobs the whole answer is read again, which is less than one read for each. */
-const MAX_CHANGED_READS = 8;
+/** Past this many renamed jobs the whole answer is read again, which is less than one read for each. */
+const MAX_RENAMED_READS = 8;
 
 export type SearchEvent =
   | { kind: "added"; createdAt: number }
-  | { kind: "changed"; touch: Touch }
+  | { kind: "renamed"; id: string; createdAt: number }
   | { kind: "removed"; id: string }
   | { kind: "resync" };
 
-/** The events a notification is to a search, given what the table made of it. */
-export function searchEventsOf(notification: EngineNotification, touches: readonly Touch[]): SearchEvent[] {
+/** The event a notification is to a search, given what the table made of it; `undefined` when it cannot change who matches. */
+export function searchEventOf(notification: EngineNotification, change: Change): SearchEvent | undefined {
   const params = notification.params as { id?: string; job?: JobView };
   switch (notification.method) {
     case "job.added":
-      return params.job === undefined ? [] : [{ kind: "added", createdAt: params.job.createdAt }];
+      return params.job === undefined ? undefined : { kind: "added", createdAt: params.job.createdAt };
     case "job.updated":
     case "job.state":
-    case "job.progress":
-      return touches.map((touch): SearchEvent => ({ kind: "changed", touch }));
+      return change === "identity" && params.job !== undefined ? { kind: "renamed", id: params.job.id, createdAt: params.job.createdAt } : undefined;
     case "job.removed":
-      return params.id === undefined ? [] : [{ kind: "removed", id: params.id }];
+      return params.id === undefined ? undefined : { kind: "removed", id: params.id };
     case "events.resync":
-      return [{ kind: "resync" }];
+      return { kind: "resync" };
     default:
-      return [];
+      return undefined;
   }
-}
-
-/** Whether what a job changed is something the query or a filter looks at. */
-export function isLookedAt(touch: Touch, scope: SearchScope): boolean {
-  const { filters } = scope;
-  const isSized = filters.minSize !== undefined || filters.maxSize !== undefined;
-  const looks = [touch.isName && scope.query !== "", touch.isState && filters.states !== undefined, touch.isQueue && filters.queue !== undefined, touch.isSize && isSized];
-  return looks.some(Boolean);
 }
 
 export type ReadPlan =
   | { kind: "all" }
-  | { kind: "changes"; addedSince: number | undefined; changed: ReadonlyMap<string, number> };
+  | { kind: "changes"; addedSince: number | undefined; renamed: ReadonlyMap<string, number> };
 
 /** What the next read has to learn: all of the answer, or only what the events since the last read touched. */
 export class PendingWork {
   private isAll = false;
   private addedSince: number | undefined;
-  private changed = new Map<string, number>();
+  private renamed = new Map<string, number>();
 
   isEmpty(): boolean {
-    return !this.isAll && this.addedSince === undefined && this.changed.size === 0;
+    return !this.isAll && this.addedSince === undefined && this.renamed.size === 0;
   }
 
   readAll(): void {
@@ -66,12 +56,12 @@ export class PendingWork {
       case "added":
         this.addedSince = Math.min(this.addedSince ?? event.createdAt, event.createdAt);
         break;
-      case "changed":
-        this.changed.set(event.touch.id, event.touch.createdAt);
-        this.isAll ||= this.changed.size > MAX_CHANGED_READS;
+      case "renamed":
+        this.renamed.set(event.id, event.createdAt);
+        this.isAll ||= this.renamed.size > MAX_RENAMED_READS;
         break;
       case "removed":
-        this.changed.delete(event.id);
+        this.renamed.delete(event.id);
         break;
       case "resync":
         this.readAll();
@@ -80,10 +70,10 @@ export class PendingWork {
 
   /** The plan for the next read, and the work is done: new events start the next. */
   take(): ReadPlan {
-    const plan: ReadPlan = this.isAll ? { kind: "all" } : { kind: "changes", addedSince: this.addedSince, changed: this.changed };
+    const plan: ReadPlan = this.isAll ? { kind: "all" } : { kind: "changes", addedSince: this.addedSince, renamed: this.renamed };
     this.isAll = false;
     this.addedSince = undefined;
-    this.changed = new Map();
+    this.renamed = new Map();
     return plan;
   }
 }

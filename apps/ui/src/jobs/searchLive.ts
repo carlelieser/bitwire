@@ -4,11 +4,10 @@
 import { createComputed, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
 import type { JobsData } from "./data";
-import { type JobFilters, NO_FILTERS, resolveFilters } from "./filters";
+import { type JobFilters, jobPredicate, NO_FILTERS, resolveFilters } from "./filters";
 import { sizeBase } from "./format";
-import { JobSearch } from "./search";
-import { NO_SEARCH, phaseOf, type SearchState } from "./searchState";
-import { searchEventsOf } from "./searchEvents";
+import { JobSearch, NO_SEARCH, phaseOf, type SearchState } from "./search";
+import { searchEventOf } from "./searchEvents";
 import { refusalText, searchFailureText } from "./searchText";
 
 /** What the field and the Filter popover hold. The window keeps them, so they outlive the job list the engine's return builds again. */
@@ -42,18 +41,27 @@ export function createJobSearch(data: JobsData, environment: SearchEnvironment) 
   const resolved = createMemo(() => resolveFilters(filters(), sizeBase(navigator.platform)));
   const [state, setState] = createSignal<SearchState>(NO_SEARCH);
   const feed = new JobSearch(data.api, setState);
-  const stopListening = data.onApplied((notification, touches) => {
-    searchEventsOf(notification, touches).forEach((event) => feed.receive(event));
+  const stopListening = data.onApplied((notification, change) => {
+    const event = searchEventOf(notification, change);
+    if (event !== undefined) {
+      feed.receive(event);
+    }
   });
   onCleanup(() => (stopListening(), feed.stop()));
   feed.setText(text());
-  createComputed(() => feed.setFilters(resolved().params));
   createEffect(() => dropGoneQueue(filters, setFilters, data.queueNames()));
   createEffect(on(environment.isDimmed, (isDimmed) => feed.setConnected(!isDimmed), { defer: true }));
   const query = createMemo(() => state().query);
-  const isActive = createMemo(() => state().query !== "" || state().isFiltered);
-  const phase = createMemo(() => phaseOf(state()));
-  const matches = createMemo(() => (isActive() ? (state().result?.ids ?? NO_MATCHES) : null));
+  const isFiltered = createMemo(() => resolved().count > 0);
+  const isActive = createMemo(() => query() !== "" || isFiltered());
+  const phase = createMemo(() => (query() === "" ? (isFiltered() ? "results" : "idle") : phaseOf(state())));
+  const matches = createMemo(() => (query() === "" ? null : (state().result?.ids ?? NO_MATCHES)));
+  createComputed(
+    on(resolved, ({ params, count }) => {
+      data.table.setFilter(count === 0 ? null : jobPredicate(params));
+      data.refresh.now();
+    }),
+  );
   createComputed(
     on(matches, (ids) => {
       data.table.setMatches(ids);
@@ -72,7 +80,7 @@ export function createJobSearch(data: JobsData, environment: SearchEnvironment) 
     query,
     isActive,
     /** Filters are on. */
-    isFiltered: () => state().isFiltered,
+    isFiltered,
     filters,
     setFilters,
     resolved,

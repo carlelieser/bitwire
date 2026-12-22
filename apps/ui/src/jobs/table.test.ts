@@ -32,30 +32,16 @@ describe("JobTable", () => {
     expect(table.row("j1")?.job.state).toBe("active");
   });
 
-  it("lists what an event changed that a search can notice: name or input, state, queue, and total size, from updates, state events and progress alike", () => {
+  it("reports a job whose name or input is not what it had as an identity change, from updates and state events alike", () => {
     const table = new JobTable();
-    table.load([job("j1", { state: "active", queue: "q1" }), job("j2", { state: "active" })]);
-    const flags = () => table.touches.map(({ id, isName, isState, isQueue, isSize }) => ({ id, isName, isState, isQueue, isSize }));
-    const only = (id: string, flag: "isName" | "isState" | "isQueue" | "isSize") => [{ id, isName: false, isState: false, isQueue: false, isSize: false, [flag]: true }];
+    table.load([job("j1"), job("j2")]);
+    const state = (id: string, changes: Partial<JobView>) => ({ method: "job.state", params: { seq: 2, id, previous: "queued", job: job(id, { state: "active", ...changes }) } });
 
-    table.apply({ method: "job.updated", params: { seq: 1, job: job("j1", { state: "active", queue: "q1", name: "renamed.iso" }) } });
-    expect(flags()).toEqual(only("j1", "isName"));
-    table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "active", job: job("j1", { state: "paused", queue: "q1", name: "renamed.iso" }) } });
-    expect(flags()).toEqual(only("j1", "isState"));
-    table.apply({ method: "job.updated", params: { seq: 3, job: job("j1", { state: "paused", queue: "q2", name: "renamed.iso" }) } });
-    expect(flags()).toEqual(only("j1", "isQueue"));
-    table.apply({ method: "job.progress", params: { seq: 4, jobs: [{ id: "j2", completedBytes: 1, totalBytes: 9, bytesPerSecond: 1, connections: 1 }] } });
-    expect(flags()).toEqual(only("j2", "isSize"));
-  });
-
-  it("lists nothing for progress that leaves the size as it was, a change of the bytes done, or an event for a job it lacks", () => {
-    const table = new JobTable();
-    table.load([job("j1", { state: "active", totalBytes: 9 })]);
-
-    table.apply({ method: "job.progress", params: { seq: 1, jobs: [{ id: "j1", completedBytes: 5, totalBytes: 9, bytesPerSecond: 1, connections: 1 }, { id: "j9", completedBytes: 1, totalBytes: 3, bytesPerSecond: 1, connections: 1 }] } });
-    expect(table.touches).toEqual([]);
-    table.apply({ method: "job.updated", params: { seq: 2, job: job("j1", { state: "active", totalBytes: 9, completedBytes: 7 }) } });
-    expect(table.touches).toEqual([]);
+    expect(table.apply({ method: "job.updated", params: { seq: 1, job: job("j1", { name: "renamed.iso" }) } })).toBe("identity");
+    expect(table.apply({ method: "job.updated", params: { seq: 2, job: job("j1", { name: "renamed.iso", input: "https://example.com/other" }) } })).toBe("identity");
+    expect(table.apply({ method: "job.updated", params: { seq: 3, job: job("j1", { name: "renamed.iso", input: "https://example.com/other", completedBytes: 5 }) } })).toBe("rows");
+    expect(table.apply(state("j2", { name: "found-out.iso" }))).toBe("identity");
+    expect(table.apply(state("j2", { name: "found-out.iso", state: "paused" }))).toBe("rows");
   });
 
   it("takes bytes and speed from progress and drops speed when a job stops", () => {
@@ -214,5 +200,58 @@ describe("list commands", () => {
       ["job.retry", { ids: ["j1"] }],
       ["job.retry", { ids: ["j1"], isRestart: true }],
     ]);
+  });
+});
+
+describe("JobTable filter", () => {
+  const isFailed = (entry: JobView) => entry.state === "failed";
+  const isSized = (entry: JobView) => entry.totalBytes !== undefined;
+  const state = (id: string, to: JobView["state"]) => ({ method: "job.state", params: { seq: 2, id, previous: "queued", job: job(id, { state: to }) } });
+
+  it("shows only the jobs that pass, and all again when it ends", () => {
+    const table = new JobTable();
+    table.load([job("j1", { state: "failed" }), job("j2"), job("j3", { state: "failed" })]);
+
+    expect(table.setFilter(isFailed)).toBe(true);
+    expect([table.ids(), table.members]).toEqual([["j3", "j1"], 2]);
+    expect(table.setFilter(null)).toBe(true);
+    expect(table.ids()).toEqual(["j3", "j2", "j1"]);
+  });
+
+  it("lets a job in or out as its state changes, with no help from a read", () => {
+    const table = new JobTable();
+    table.load([job("j1"), job("j2", { state: "failed" })]);
+    table.setFilter(isFailed);
+
+    expect(table.apply(state("j1", "failed"))).toBe("membership");
+    expect(table.ids()).toEqual(["j2", "j1"]);
+    expect(table.apply(state("j2", "paused"))).toBe("membership");
+    expect(table.ids()).toEqual(["j1"]);
+  });
+
+  it("lets a job in when its total size becomes known, and out when progress changes it", () => {
+    const table = new JobTable();
+    table.load([job("j1", { state: "active" })]);
+    table.setFilter(isSized);
+
+    expect(table.ids()).toEqual([]);
+    expect(table.apply(progress("j1", 1, 1))).toBe("membership");
+    expect(table.ids()).toEqual(["j1"]);
+    expect(table.apply(progress("j1", 2, 1))).toBe("rows");
+    table.setFilter((entry) => entry.totalBytes === 100);
+    expect(table.apply({ method: "job.progress", params: { seq: 3, jobs: [{ id: "j1", completedBytes: 3, totalBytes: 200, bytesPerSecond: 1, connections: 1 }] } })).toBe("membership");
+    expect(table.ids()).toEqual([]);
+  });
+
+  it("lists only what the filter, the view, and the search's matches all let through", () => {
+    const table = new JobTable();
+    table.load([job("j1", { state: "failed" }), job("j2", { state: "failed" }), job("j3")]);
+    table.setFilter(isFailed);
+    table.setMatches(new Set(["j1", "j3"]));
+
+    expect(table.ids()).toEqual(["j1"]);
+    expect(table.isMember("j3")).toBe(false);
+    table.setView({ kind: "state", state: "paused" });
+    expect(table.ids()).toEqual([]);
   });
 });

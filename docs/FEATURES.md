@@ -1021,10 +1021,9 @@ the code and data.
   starts a new answer and drops what the old one read.
 - Events keep the answer current without reading all of it (ARCHITECTURE
   §9.2). A removed job leaves the matches with no read. A job's state change
-  reads nothing: the query matches name, URL, and host only (with a state
-  filter on, see **Filter**). An update (or a state change that carries one)
-  that changes a job's name or input reads the second the job was added in,
-  to see whether it matches now. An added
+  reads nothing: the query matches name, URL, and host only. An update (or a
+  state change that carries one) that changes a job's name or input reads
+  the second the job was added in, to see whether it matches now. An added
   job reads the jobs added since it, which join the matches. Lost events
   (`events.resync`), the engine's return, and more than eight renamed jobs
   at once read the whole answer again; while that is read the rows already
@@ -1067,8 +1066,7 @@ the code and data.
   app's popover, opening below the button from its right edge, by click,
   `Enter`, or `Space`: focus moves into it, `Tab` goes through its fields,
   and `Esc` closes it and returns focus to the button. Filters apply as they
-  are set, with no Apply button, and read as typing does (150 ms after the
-  last change).
+  are set, with no Apply button and no wait: the list changes with the edit.
 - Fields, in order. **State**: a checkbox for each state the sidebar lists,
   where Downloading stands for every state of a running job; none ticked is
   no filter. **Queue**: a select of "Any queue" and each queue, shown only
@@ -1089,19 +1087,26 @@ the code and data.
   text does, and are not kept when the app closes.
 - The list shows the jobs of the sidebar view that the query and the filters
   all let through, so a filter narrows a view and never widens it: a queue
-  filter inside another queue's view lists nothing. The count reads "12 of
-  1,284" as for a search, and the list is empty and says "Searching…" until
-  the first page comes, exactly as for a query. With filters and no query the
-  engine is asked with no `query`.
-- Events keep the answer current as a query's do. With a state filter on, a
-  job's state change reads the second the job was added in, to see whether
-  the job is in the answer now; with a queue filter, a job's move to
-  another queue does; with a size filter, a job's total size becoming known
-  or changing does, from an update or from progress. Progress that leaves the
-  size as it was reads nothing, and a date filter never reads for an event: a
-  job's time added does not change. More than eight such jobs at once read
-  the whole answer again, as for renamed jobs. Added and removed jobs are as
-  for a query.
+  filter inside another queue's view lists nothing. The client applies the
+  filters itself, to each job it knows, and never asks the engine for them
+  (ARCHITECTURE §9.2): a filter edit reads nothing and the list changes with
+  it, with no "Searching…" and no "still reading" until a query reads. With a
+  query the engine is asked for the query alone, and a job is listed when the
+  view, the query's matches, and the filters all hold. The count reads "12 of
+  1,284" as for a search.
+- The filters copy the engine's `job.list` conditions. A job passes the
+  state filter when its state is one the ticked groups stand for, and the
+  queue filter when its queue is the one chosen. Its time added is in the
+  first day from the start of **From**, up to but not including the day
+  after **To** (the engine's `addedSince` is inclusive, `addedBefore`
+  exclusive). A job whose total
+  size is not known is outside a size bound, whichever bound is set and
+  whatever its value, 0 included (ARCHITECTURE §9.2).
+- Events keep the list current from what they carry, with no read: a job
+  whose state, queue, or total size changes, from an update or from
+  progress, enters or leaves the list at once. Reads belong to the query
+  alone, as in **Search**. A date filter never changes for an event: a job's
+  time added does not change.
 - Nothing listed with filters on says "No results with these filters", or
   "No results for "{query}" with these filters" beside a query, with **Clear
   filters** and, beside a query, **Clear search**. **Clear filters** empties

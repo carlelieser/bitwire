@@ -5,7 +5,7 @@ import type { JobView } from "../engine/rpc.gen";
 import { refused } from "../preview/refusals";
 import { RETRY_FIRST_MS } from "../detail/retry";
 import { found, harness } from "../testing/searchModel";
-import { queryLimitOf, queryOf } from "./searchState";
+import { queryLimitOf, queryOf } from "./search";
 
 describe("JobSearch", () => {
   beforeEach(() => void vi.useFakeTimers());

@@ -4,7 +4,6 @@
 import type { EngineApi } from "../engine/rpc.gen";
 import type { ReadPlan } from "./searchEvents";
 import { type AddedWindow, readPages } from "./searchRead";
-import type { SearchScope } from "./searchState";
 
 export class SearchAnswer {
   private readonly api: EngineApi;
@@ -72,28 +71,28 @@ export class SearchAnswer {
   }
 
   /** Reads all of the answer; each page shows as it comes, and the last makes the answer exact. */
-  async readAll(scope: SearchScope, isCurrent: () => boolean): Promise<void> {
+  async readAll(query: string, isCurrent: () => boolean): Promise<void> {
     const found = new Set<string>();
     this.arriving = found;
-    await this.pages(scope, {}, isCurrent);
+    await this.pages(query, {}, isCurrent);
     if (isCurrent()) {
       this.settle(found);
     }
   }
 
-  /** Reads the jobs added since a time, which join the answer, and each changed job, from the second it was added in. */
-  async readChanges(plan: Extract<ReadPlan, { kind: "changes" }>, scope: SearchScope, isCurrent: () => boolean): Promise<void> {
+  /** Reads the jobs added since a time, which join the answer, and each renamed job, from the second it was added in. */
+  async readChanges(plan: Extract<ReadPlan, { kind: "changes" }>, query: string, isCurrent: () => boolean): Promise<void> {
     const ids = this.ids;
     if (ids === null) {
-      return this.readAll(scope, isCurrent);
+      return this.readAll(query, isCurrent);
     }
     const added = new Set<string>();
     this.arriving = added;
     if (plan.addedSince !== undefined) {
-      await this.pages(scope, { addedSince: plan.addedSince }, isCurrent);
+      await this.pages(query, { addedSince: plan.addedSince }, isCurrent);
     }
-    for (const [id, createdAt] of plan.changed) {
-      const found = await this.window(scope, { addedSince: createdAt, addedBefore: createdAt + 1 }, isCurrent);
+    for (const [id, createdAt] of plan.renamed) {
+      const found = await this.window(query, { addedSince: createdAt, addedBefore: createdAt + 1 }, isCurrent);
       this.setMember(id, found.has(id));
     }
     if (isCurrent()) {
@@ -117,17 +116,17 @@ export class SearchAnswer {
     this.arriving = null;
   }
 
-  private async window(scope: SearchScope, window: AddedWindow, isCurrent: () => boolean): Promise<Set<string>> {
+  private async window(query: string, window: AddedWindow, isCurrent: () => boolean): Promise<Set<string>> {
     const found = new Set<string>();
-    await readPages({ api: this.api, scope, window }, (page) => {
+    await readPages({ api: this.api, query, window }, (page) => {
       page.forEach((id) => found.add(id));
       return isCurrent();
     });
     return found;
   }
 
-  private async pages(scope: SearchScope, window: AddedWindow, isCurrent: () => boolean): Promise<void> {
-    await readPages({ api: this.api, scope, window }, (page) => {
+  private async pages(query: string, window: AddedWindow, isCurrent: () => boolean): Promise<void> {
+    await readPages({ api: this.api, query, window }, (page) => {
       if (!isCurrent()) {
         return false;
       }
