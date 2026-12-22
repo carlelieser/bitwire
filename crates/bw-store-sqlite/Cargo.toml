@@ -32,5 +32,9 @@ harness = false
 name = "find"
 harness = false
 
+[[bench]]
+name = "migrate"
+harness = false
+
 [lints]
 workspace = true

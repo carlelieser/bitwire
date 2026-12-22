@@ -741,6 +741,7 @@ dependencies = [
  "dirs",
  "getrandom 0.4.4",
  "hex",
+ "refinery",
  "rusqlite",
  "serde_json",
  "sha2",

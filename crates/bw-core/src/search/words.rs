@@ -20,6 +20,13 @@ pub fn search_words(text: &str) -> Vec<String> {
     distinct(words)
 }
 
+/// A job's name as it sorts (FEATURES §5 "Sorting and order"): folded as
+/// its search words are, so neither case nor accents move it, and
+/// compared by code point.
+pub fn sort_name(name: &str) -> String {
+    folded(name)
+}
+
 /// `text` in NFKD, each character in lower case and folded, accents
 /// dropped, then composed again.
 fn folded(text: &str) -> String {
