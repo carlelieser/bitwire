@@ -2591,9 +2591,9 @@ referrer.
   no sign-in is typed, the engine sends its login unencrypted whatever the box
   says, so the field says so in a warning instead: "This link holds a user name
   and password and uses http, so Bitwire will send them unencrypted, and anyone
-  on the network could read them. Use an https link, or type a sign-in here:
-  then Allow sending it unencrypted decides."; the warning above and the box show once a
-  sign-in is typed. The add dialog's sign-in is a group named "Sign-in"; the
+  on the network could read them. Use an https link, or type a sign-in here,
+  and the Allow sending it unencrypted box then decides."; the warning above
+  and the box show once a sign-in is typed. The add dialog's sign-in is a group named "Sign-in"; the
   http warning and the note about a link's login are the description of its
   fields, and the warning of the box too. In the editor a saved
   sign-in reads as described under "Job editor".
