@@ -23,6 +23,7 @@ const ALLOWED: Record<string, AllowedValues> = {
   "retry.max_after": { name: "duration", min: SECOND, max: 24 * HOUR },
   "resume.on_remote_change": { name: "oneOf", values: ["restart", "fail", "trust"] },
   "storage.preallocate": { name: "oneOf", values: ["auto", "full", "none"] },
+  "storage.conflict": { name: "oneOf", values: ["rename", "overwrite", "skip", "fail"] },
   "update.channel": { name: "oneOf", values: ["stable", "beta"] },
 };
 

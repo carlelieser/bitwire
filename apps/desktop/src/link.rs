@@ -215,11 +215,15 @@ fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
 }
 
 /// Waits for the engine to listen where it records it does.
-async fn start(folders: &Folders, engine: &Path) -> Result<(Client, Option<Child>), Failure> {
+async fn start(
+    folders: &Folders,
+    endpoint: &Endpoint,
+    engine: &Path,
+) -> Result<(Client, Option<Child>), Failure> {
     let mut process = spawn(folders, engine)?;
     let deadline = Instant::now() + START_TIMEOUT;
     while Instant::now() < deadline {
-        if let Ok(client) = Client::connect(&endpoint(&folders.data)).await {
+        if let Ok(client) = Client::connect(endpoint).await {
             return Ok((client, still_running(process.child)));
         }
         match process.child.try_wait() {

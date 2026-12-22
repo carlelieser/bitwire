@@ -30,6 +30,7 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("retry.max_after", SettingKind::Text),
     ("resume.on_remote_change", SettingKind::Text),
     ("storage.preallocate", SettingKind::Text),
+    ("storage.conflict", SettingKind::Text),
     ("storage.default_dir", SettingKind::Text),
     ("storage.sort_by_category", SettingKind::Switch),
     ("categories.builtin", SettingKind::Json),
