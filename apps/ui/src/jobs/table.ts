@@ -30,8 +30,12 @@ export interface Sort {
 /** Live values order rows once, when the sort is chosen; later changes move nothing. */
 const LIVE_KEYS: ReadonlySet<SortKey> = new Set(["progress", "speed", "eta", "connections"]);
 
-/** What an event did to the table. */
-export type Change = "none" | "rows" | "membership" | "resync";
+/**
+ * What an event did to the table. `identity` is a job whose name or input
+ * is not what the table had, which can change who a search matches; it may
+ * have moved the list as well.
+ */
+export type Change = "none" | "rows" | "membership" | "identity" | "resync";
 
 type Compare = (left: Row, right: Row) => number;
 
@@ -73,6 +77,10 @@ function comparer(sort: Sort): Compare {
 /** The row field for the bytes hashed, absent when unknown. */
 function verified(bytes: number | undefined): Pick<Row, "verifiedBytes"> {
   return bytes === undefined ? {} : { verifiedBytes: bytes };
+}
+
+function isIdentityChanged(before: JobView, after: JobView): boolean {
+  return before.name !== after.name || before.input !== after.input;
 }
 
 /** A row's revision after an event for its job; a job the table did not have starts at 0. */
@@ -194,6 +202,11 @@ export class JobTable {
 
   /** A changed job moves the list only when it joined or left the view, or a queue's order changed. */
   private settle(before: JobView, after: JobView): Change {
+    const change = this.arrange(before, after);
+    return isIdentityChanged(before, after) ? "identity" : change;
+  }
+
+  private arrange(before: JobView, after: JobView): Change {
     const isOrderChange = this.currentView.kind === "queue" && this.currentSort === null && before.position !== after.position;
     if (isOrderChange) {
       this.reorder();
