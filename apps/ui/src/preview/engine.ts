@@ -5,6 +5,7 @@
 import type { EngineApi, EngineStatus, FreeSpaceResult, JobsResult, QueueView, SettingsView } from "../engine/rpc.gen";
 import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
+import { checkedRate, rateText } from "./fakeLimits";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
 import { FakeUndo } from "./fakeUndo";
@@ -16,12 +17,6 @@ export type EngineMethods = { [Name in keyof EngineApi]: EngineApi[Name] };
 
 const VERSION = "0.1.0-preview";
 
-/** A limit as the engine writes it, in the largest decimal unit that holds it exactly. */
-function rateText(bytesPerSecond: number): string {
-  const units: readonly (readonly [number, string])[] = [[1_000_000_000, "GB"], [1_000_000, "MB"], [1_000, "KB"]];
-  const unit = units.find(([size]) => bytesPerSecond % size === 0);
-  return unit === undefined ? `${bytesPerSecond}B` : `${bytesPerSecond / unit[0]}${unit[1]}`;
-}
 const VOLUME = "Macintosh HD";
 
 export class FakeEngine implements EngineMethods {
@@ -61,7 +56,7 @@ export class FakeEngine implements EngineMethods {
   engineResumeAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.resume({}, this.queues.isPaused.bind(this.queues)) });
   engineShutdown = async (): Promise<null> => null;
   engineSetLimits: EngineApi["engineSetLimits"] = async (params = {}) => {
-    const download = params.download ?? undefined;
+    const download = params.download === undefined || params.download === null ? undefined : checkedRate(params.download, "download");
     this.settings.patch({ "limits.download": download === undefined ? null : rateText(download) });
     return download === undefined ? {} : { download };
   };

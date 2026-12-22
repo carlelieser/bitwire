@@ -383,6 +383,17 @@
             ],
             "description": "A probe that reached the source and failed."
           },
+          "field": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitField"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: the speed limit that was refused."
+          },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
             "type": [
@@ -393,6 +404,17 @@
           "kind": {
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitRule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: the rule the refused speed limit broke."
           },
           "storage": {
             "anyOf": [
@@ -879,6 +901,90 @@
           "jobs"
         ],
         "type": "object"
+      },
+      "LimitField": {
+        "description": "The value a refused limit was given as.",
+        "oneOf": [
+          {
+            "enum": [
+              "limits.download",
+              "limits.presets"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "download",
+            "description": "`engine.setLimits`'s `download`.",
+            "type": "string"
+          },
+          {
+            "const": "downloadLimit",
+            "description": "A queue's `downloadLimit` in `queue.create` or `queue.update`.",
+            "type": "string"
+          }
+        ]
+      },
+      "LimitRule": {
+        "description": "The rule a refused limit broke.",
+        "oneOf": [
+          {
+            "description": "Outside `min` to `max` bytes per second.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "outOfRange",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "More presets than `max`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooManyPresets",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not a size per second such as `\"5MB\"`.",
+            "properties": {
+              "name": {
+                "const": "notARate",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "ListResult": {
         "properties": {

@@ -194,6 +194,10 @@ export interface ErrorData {
    */
   error?: ErrorCause;
   /**
+   * `invalid_input`: the speed limit that was refused.
+   */
+  field?: LimitField;
+  /**
    * `duplicate`: the job that already has the input.
    */
   jobId?: string;
@@ -201,6 +205,10 @@ export interface ErrorData {
    * Repeats the code's name.
    */
   kind: ErrorKind;
+  /**
+   * `invalid_input`: the rule the refused speed limit broke.
+   */
+  rule?: LimitRule;
   /**
    * `storage`: what went wrong on disk.
    */
@@ -406,6 +414,25 @@ export interface JobView {
 export interface JobsResult {
   jobs: JobView[];
 }
+
+/**
+ * The value a refused limit was given as.
+ */
+export type LimitField = "limits.download" | "limits.presets" | "download" | "downloadLimit";
+
+/**
+ * The rule a refused limit broke.
+ */
+export type LimitRule = {
+  max: number;
+  min: number;
+  name: "outOfRange";
+} | {
+  max: number;
+  name: "tooManyPresets";
+} | {
+  name: "notARate";
+};
 
 export interface ListResult {
   jobs: JobView[];

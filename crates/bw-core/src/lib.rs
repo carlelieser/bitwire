@@ -8,6 +8,7 @@ pub mod filename;
 pub mod ids;
 pub mod insecure_hosts;
 pub mod job;
+pub mod limit_rules;
 pub mod locator;
 pub mod path;
 pub mod paths;

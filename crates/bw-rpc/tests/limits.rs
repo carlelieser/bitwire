@@ -1,7 +1,7 @@
 mod support;
 
 use bw_core::api::ErrorKind;
-use serde_json::json;
+use serde_json::{Value, json};
 use support::Peer;
 
 fn error_kind(response: &bw_core::api::Response) -> Option<ErrorKind> {
@@ -29,15 +29,50 @@ async fn the_engine_limit_is_set_and_read_back_as_its_setting() {
     assert!(settings.get("limits.download").is_none(), "absent is unlimited");
 }
 
+/// The error's `data`, and its message, which names no key.
+fn refusal(response: &bw_core::api::Response) -> (Value, String) {
+    let error = response.error.as_ref().expect("refused");
+    let data = error.data.clone();
+    assert!(!error.message.contains("limits."), "{}", error.message);
+    (data, error.message.clone())
+}
+
+fn out_of_range(field: &str) -> Value {
+    json!({
+        "kind": "invalid_input",
+        "field": field,
+        "rule": { "name": "outOfRange", "min": 1_000, "max": 100_000_000_000_u64 },
+    })
+}
+
 #[tokio::test(start_paused = true)]
-async fn a_limit_out_of_range_is_invalid_input_and_changes_nothing() {
+async fn a_refused_limit_names_its_field_and_rule_and_changes_nothing() {
     let mut peer = Peer::ready().await;
 
     let refused = peer.call("engine.setLimits", json!({ "download": 10 })).await;
     assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
+    let (data, message) = refusal(&refused);
+    assert_eq!(data, out_of_range("download"));
+    assert_eq!(message, "a speed limit must be from 1KB to 100GB per second");
     let patch = json!({ "limits.download": "10B" });
     let refused = peer.call("settings.patch", patch).await;
-    assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
+    assert_eq!(refusal(&refused).0, out_of_range("limits.download"));
+    let patch = json!({ "limits.download": "fast" });
+    let refused = peer.call("settings.patch", patch).await;
+    let not_a_rate = json!({
+        "kind": "invalid_input",
+        "field": "limits.download",
+        "rule": { "name": "notARate" },
+    });
+    assert_eq!(refusal(&refused).0, not_a_rate);
+    let patch = json!({ "limits.presets": vec!["1MB"; 9] });
+    let refused = peer.call("settings.patch", patch).await;
+    let too_many = json!({
+        "kind": "invalid_input",
+        "field": "limits.presets",
+        "rule": { "name": "tooManyPresets", "max": 8 },
+    });
+    assert_eq!(refusal(&refused).0, too_many);
 
     let settings = peer.ok("settings.get", json!(null)).await;
     assert!(settings.get("limits.download").is_none());
@@ -56,6 +91,10 @@ async fn a_queue_carries_its_limit_until_it_is_removed() {
         .call("queue.update", json!({ "id": id, "downloadLimit": 999 }))
         .await;
     assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
+    assert_eq!(refusal(&refused).0, out_of_range("downloadLimit"));
+    let params = json!({ "name": "Day", "maxActive": 1, "downloadLimit": 999 });
+    let refused = peer.call("queue.create", params).await;
+    assert_eq!(refusal(&refused).0, out_of_range("downloadLimit"));
     let lifted = peer
         .ok("queue.update", json!({ "id": id, "downloadLimit": null }))
         .await;
