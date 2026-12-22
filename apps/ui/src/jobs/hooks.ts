@@ -50,6 +50,15 @@ export interface Handlers {
 const MOVES: ReadonlySet<JobAction> = new Set(["moveTop", "moveBottom", "moveToQueue"]);
 
 /** Sends each action where it is done: the engine, the shell for files, or `handlers` for the questions and the clipboard. */
+/** Actions that lose a job's data or the job: they act only on jobs the list has drawn, never on a selected job a new filter hid before the list marked it. */
+const DESTRUCTIVE: ReadonlySet<JobAction> = new Set(["cancel", "remove", "restart"]);
+
+export function onlyShown(window: { rows: { isRead: (id: string) => boolean } }, run: ActionRun): ActionRun {
+  return (action, ids, queue) => run(action, DESTRUCTIVE.has(action) ? ids.filter((id) => window.rows.isRead(id)) : ids, queue);
+}
+
+type ActionRun = (action: JobAction, ids: string[], queue?: string) => void;
+
 export function actionRunner(api: EngineApi, shell: Shell, handlers: Handlers) {
   const command = commandRunner(api);
   const file = fileRunner(shell);
@@ -86,20 +95,27 @@ export function whileConnected(isDimmed: () => boolean, run: (action: JobAction,
 }
 
 /** The removal question: the jobs it is about while it is open, and what confirming does. */
-export function createRemoval(api: EngineApi, table: JobTable) {
+/** Where a job's row is found, and whether the list shows it marked as no longer matching. */
+export interface JobRows {
+  row: (id: string) => Row | undefined;
+  isOutside: (id: string) => boolean;
+}
+
+export function createRemoval(api: EngineApi, jobs: JobRows) {
   const [plan, setPlan] = createSignal<RemovalPlan | null>(null);
   const remove = removalRunner(api);
   return {
     plan,
-    ask: (ids: string[]) => setPlan(planRemoval(ids.flatMap((id) => table.row(id) ?? []))),
+    ask: (ids: string[]) => setPlan(planRemoval(ids.flatMap((id) => jobs.row(id) ?? []), jobs.isOutside)),
     close: () => setPlan(null),
     confirm: (asked: RemovalPlan, checked: ReadonlySet<string>) => void remove(asked, checked),
   };
 }
 
 /** The questions and the clipboard copy the actions lead to, and what hands each its jobs. */
-export function createDialogs(api: EngineApi, table: JobTable, revision: Accessor<number>) {
-  const removal = createRemoval(api, table);
+export function createDialogs(api: EngineApi, table: JobTable, list: { revision: Accessor<number>; jobs: JobRows }) {
+  const { revision } = list;
+  const removal = createRemoval(api, list.jobs);
   const redownload = createRedownload(api, table);
   const edit = createEdit(table, revision);
   const copy = copier();

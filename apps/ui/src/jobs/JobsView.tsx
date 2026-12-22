@@ -18,7 +18,7 @@ import { PaletteHost } from "../palette/PaletteHost";
 import type { ClientSettingsStore } from "../settings/client";
 import { createJobsData } from "./data";
 import { sizeBase } from "./format";
-import { actionRunner, createDialogs, whileConnected } from "./hooks";
+import { actionRunner, createDialogs, onlyShown, whileConnected } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
 import { ListTop } from "./ListTop";
 import { JobSheets } from "./JobSheets";
@@ -67,13 +67,14 @@ export function JobsView(props: JobsViewProps) {
   onCleanup(props.shell.onShowJob(reveal.showId));
   onCleanup(props.shell.onShowJobs(reveal.showIds));
   createDesktopAlerts({ shell: props.shell, add: (text) => void route(text) });
-  const dialogs = createDialogs(api, table, data.refresh.revision);
-  const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers));
+  const listed = { row: (id: string) => search.window.row(id) ?? table.row(id), isOutside: (id: string) => search.window.rows.isOutside(id) };
+  const dialogs = createDialogs(api, table, { revision: data.refresh.revision, jobs: listed });
+  const onAction = onlyShown(search.window, whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers)));
   const reorder: RowMoves = {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: search.sort(), isDimmed: props.isDimmed(), isSearching: search.isActive() })),
     move: (params) => void sendMove(api, params),
   };
-  const chosen = createSelected((id) => search.window.row(id) ?? table.row(id), data.refresh, props.listInput);
+  const chosen = createSelected(listed.row, data.refresh, props.listInput);
   const focus = createSearchFocus(search, chosen);
   const searchDownloads = (text: string) => (search.change(text), focus.focusField());
   const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), searchDownloads, restartEngine: props.onRestartEngine };

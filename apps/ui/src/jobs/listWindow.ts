@@ -13,6 +13,7 @@ import { PAGE, type ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
 import { type Meter, NO_METER } from "./listOrder";
 import { liveOrder } from "./liveOrder";
+import { placePinned } from "./listPinned";
 import type { Row } from "./tableOrder";
 
 /** Ids read past the last row in view, so scrolling seldom waits. */
@@ -45,12 +46,14 @@ export class ListWindow {
   /** The index the order must be read through, for a key that goes to the end. */
   private through = -1;
   private anchor: { id: string; until: number } | null = null;
+  /** The read from the top whose first page checks the selected jobs it does not have. */
+  private pinCheck: number | null = null;
 
   constructor(deps: WindowDeps) {
     this.deps = deps;
     this.held = new WindowRows(deps.meter ?? NO_METER);
     const more = () => (deps.onChange(), this.pump());
-    const onPage = () => (this.findAnchor(), more());
+    const onPage = () => (this.findAnchor(), this.checkPinned(), more());
     this.reader = new ListReader({ api: deps.api, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
   }
 
@@ -190,6 +193,7 @@ export class ListWindow {
   /** `keep`: the rows shown stay until the first page comes, as a new sort or filter of the same search reads. */
   private restart(anchor: ListWindow["anchor"], keep: boolean, from?: Checkpoint): void {
     this.reader.restart(this.query.params, keep, from);
+    this.pinCheck = this.reader.generation;
     this.through = -1;
     this.anchor = anchor;
     this.deps.onChange();
@@ -211,6 +215,21 @@ export class ListWindow {
       this.anchor = null;
       this.deps.onAnchor(Math.max(0, index));
     }
+  }
+
+  /** After the first page of a new query: selected jobs it does not match stay on screen, marked. */
+  private checkPinned(): void {
+    const generation = this.reader.generation;
+    const params = this.query.params;
+    if (this.pinCheck !== generation || params === null) {
+      return;
+    }
+    this.pinCheck = null;
+    const isCurrent = () => generation === this.reader.generation;
+    placePinned(this.deps.api, this.held, { params, isCurrent }).then(
+      (isMarked) => isMarked && this.changed(),
+      (error: unknown) => isCurrent() && this.noteCheck(error),
+    );
   }
 
   /** A live sort orders the rows held, once; ids whose rows are not held keep their places after them. */

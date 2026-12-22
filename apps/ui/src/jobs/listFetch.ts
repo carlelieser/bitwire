@@ -41,8 +41,11 @@ export class RowFetch {
    */
   async read(params: ListParams, ids: readonly string[], isCurrent: () => boolean): Promise<{ error: unknown } | null> {
     ids.forEach((id) => this.fetching.add(id));
+    const outside = ids.filter((id) => this.held.isOutside(id));
+    const listed = ids.filter((id) => !this.held.isOutside(id));
     try {
-      const jobs = await readRows(this.api, params, ids);
+      /** A job marked outside the list no longer matches its query, so its row is read by id alone. */
+      const jobs = [...(await readRows(this.api, params, listed)), ...(await readRows(this.api, { sort: params.sort }, outside))];
       if (isCurrent()) {
         this.take(ids, jobs);
       }

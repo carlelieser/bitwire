@@ -80,6 +80,17 @@ export class WindowRows {
     return this.pinned.has(id);
   }
 
+  pinnedIds(): string[] {
+    return [...this.pinned];
+  }
+
+  /** Selected jobs the list no longer matches, not in the order read: they go first, marked, and are not counted. */
+  keepOutside(ids: readonly string[]): void {
+    const kept = ids.filter((id) => this.pinned.has(id) && !this.order.has(id));
+    kept.forEach((id) => this.outside.add(id));
+    this.order.replace([...kept, ...this.order.ids()]);
+  }
+
   /** Nothing read; the rows of selected jobs stay, as they are wanted whatever the list. */
   clear(count: number | undefined): void {
     this.order.clear();
@@ -111,7 +122,7 @@ export class WindowRows {
   /** The order up to `index`, to be read again from there on; the rows stay until read again. */
   cut(index: number): void {
     this.order.replace(this.order.ids().slice(0, index));
-    this.outside.clear();
+    [...this.outside].filter((id) => !this.order.has(id)).forEach((id) => this.outside.delete(id));
   }
 
   /** The first page read again: its ids lead the order, the rest keep theirs, and its count is the list's. */
