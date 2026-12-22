@@ -64,7 +64,10 @@ async fn secrets_given_once_are_refused_for_inputs_on_more_than_one_origin() {
             assert_eq!(error.code, 1104, "{other} {options}");
             assert_eq!(error.data, refusal(field), "{other} {options}");
             let message = &error.message;
-            assert!(!message.contains("s3cret") && !message.contains("example"), "{message}");
+            assert!(
+                !message.contains("s3cret") && !message.contains("example"),
+                "{message}"
+            );
         }
     }
     assert_nothing_added(&mut peer).await;
@@ -81,7 +84,10 @@ async fn secrets_are_kept_for_inputs_on_one_origin_and_the_rest_for_any() {
         .ok("job.add", json!({ "inputs": same_origin, "options": secret }))
         .await;
     let spread = peer
-        .ok("job.add", json!({ "inputs": [SAME_SITE, OTHER_SITE], "options": public }))
+        .ok(
+            "job.add",
+            json!({ "inputs": [SAME_SITE, OTHER_SITE], "options": public }),
+        )
         .await;
 
     assert_eq!(kept["jobs"].as_array().map(Vec::len), Some(2));
@@ -99,7 +105,11 @@ async fn an_entry_that_replaces_a_shared_secret_does_not_take_it() {
         .await
         .error
         .expect("refused");
-    assert_eq!(error.data, refusal("headers"), "the other site still takes the headers");
+    assert_eq!(
+        error.data,
+        refusal("headers"),
+        "the other site still takes the headers"
+    );
     assert_nothing_added(&mut peer).await;
 
     for own in [json!(null), json!("evil=own")] {

@@ -84,6 +84,9 @@ async fn clearing_every_option_erases_the_sealed_row_from_the_open_store() {
     engine.update_job(id, change).await.expect("clear");
 
     assert_eq!(store.request_context(id).await.expect("read"), None);
-    assert!(!holds(data.path(), ciphertext), "the cleared row is still on disk");
+    assert!(
+        !holds(data.path(), ciphertext),
+        "the cleared row is still on disk"
+    );
     engine.stop().await;
 }

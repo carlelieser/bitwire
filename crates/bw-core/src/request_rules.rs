@@ -237,7 +237,8 @@ fn check_header(index: usize, name: &str, value: &str) -> Result<(), RequestRefu
     if CONDITIONAL.contains(&lowercase.as_str()) {
         return refuse(format!("{header} would keep the file from being sent"));
     }
-    check_printable(RequestField::Headers, &header, value).map_err(|refusal| refusal.at_header(index, "value"))
+    check_printable(RequestField::Headers, &header, value)
+        .map_err(|refusal| refusal.at_header(index, "value"))
 }
 
 fn check_filled(field: RequestField, what: &str, value: &str) -> Result<(), RequestRefusal> {

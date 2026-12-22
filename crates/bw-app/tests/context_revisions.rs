@@ -170,7 +170,12 @@ async fn a_change_after_a_lost_key_seals_under_a_new_one_and_never_its_name() {
         .await
         .expect("add")
         .id;
-    let other = fixture.engine.add(with_cookies(OTHER, "t=0")).await.expect("add").id;
+    let other = fixture
+        .engine
+        .add(with_cookies(OTHER, "t=0"))
+        .await
+        .expect("add")
+        .id;
     update(&fixture, id, cookies(None)).await.expect("clear");
     let lost = fixture.credentials.names();
     fixture.credentials.clear();
