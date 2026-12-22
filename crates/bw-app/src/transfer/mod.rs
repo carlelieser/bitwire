@@ -26,7 +26,7 @@ use crate::log;
 use crate::plan::Plan;
 use crate::progress::Progress;
 use crate::retry::Backoff;
-use crate::segmented::{Connections, Fetch, Quiet};
+use crate::segmented::Connections;
 
 /// A plan with its part file open and its progress tracked.
 struct Prepared {
@@ -176,32 +176,14 @@ impl Attempt<'_> {
         source: SourceRef,
         prepared: &Prepared,
     ) -> Result<(), Halt> {
-        let range_checks = match self.range_checks(prepared).await {
-            Ok(range_checks) => range_checks,
-            Err(halt) => return Err(self.release(prepared, halt).await),
-        };
         let host = hosts::key(&source.locator).filter(|_| prepared.can_split);
-        let pace = paced.pace();
-        let limits = self.limits(prepared, &source, pace.clone()).await;
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);
-        let fetch = Fetch {
-            protocol: paced,
-            storage: Arc::clone(&self.shared.storage),
-            progress: Arc::clone(&prepared.progress),
-            source,
-            validator: prepared.resource.validator.clone(),
-            size: prepared.resource.size,
-            options: self.shared.settings.get().request_options(),
-            clock: Arc::clone(&self.shared.jobs.clock),
-            verifiers: self.shared.verifiers.clone(),
-            range_checks: Arc::clone(&range_checks),
-            can_split: prepared.can_split,
-            piece: limits.tuning.checked_piece,
-            jobs: Arc::clone(&self.shared.jobs),
-            job: self.id,
-            quiet: Quiet::new(limits.caps.clone(), limits.backoff),
+        let (fetch, limits) = match self.fetching(paced, source, prepared).await {
+            Ok(ready) => ready,
+            Err(halt) => return Err(self.release(prepared, halt).await),
         };
+        let (range_checks, pace) = (Arc::clone(&fetch.range_checks), limits.pace.clone());
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);
         let count = connections.allowed();
