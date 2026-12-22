@@ -176,7 +176,7 @@ describe("JobSearch", () => {
   it("does not take a refusal of anything else as a limit", () => {
     const queryLimit = { name: "tooLong", maxBytes: 1_024 } as const;
     expect(queryLimitOf(refused({ kind: "invalid_params", field: "query", queryLimit }, "x"))).toEqual(queryLimit);
-    expect(queryLimitOf(refused({ kind: "invalid_params", field: "states", queryLimit }, "x"))).toBeUndefined();
+    expect(queryLimitOf(refused({ kind: "invalid_params", field: "maxConnections", queryLimit }, "x"))).toBeUndefined();
     expect(queryLimitOf(refused({ kind: "invalid_params", field: "query" }, "x"))).toBeUndefined();
     expect(queryLimitOf(new Error("x"))).toBeUndefined();
   });
