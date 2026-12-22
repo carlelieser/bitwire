@@ -10,6 +10,7 @@ use bw_core::ports::{
     HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
     StatePort, StateWrite,
 };
+use bw_core::response::ProbeResponse;
 use tokio::sync::watch;
 
 use super::log::MemoryLog;
@@ -34,6 +35,7 @@ struct Data {
     settings: HashMap<String, String>,
     hosts: HashMap<String, HostProfile>,
     contexts: HashMap<JobId, SealedContext>,
+    responses: HashMap<JobId, ProbeResponse>,
     log: MemoryLog,
 }
 
@@ -60,11 +62,10 @@ impl Data {
             }
             StateWrite::PutJob(job) => self.put_job(*job)?,
             StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
-            StateWrite::PutRequestContext { job, sealed } => {
-                self.has_job(job)?;
-                self.contexts.insert(job, sealed);
-            }
+            StateWrite::PutRequestContext { job, sealed } => self.put_context(job, sealed)?,
             StateWrite::DeleteRequestContext(job) => drop(self.contexts.remove(&job)),
+            StateWrite::PutLastResponse { job, response } => self.put_response(job, response)?,
+            StateWrite::DeleteLastResponse(job) => drop(self.responses.remove(&job)),
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::AppendLog { job, entry } => {
                 self.has_job(job).map(|()| self.log.append(job, entry))?
@@ -89,6 +90,18 @@ impl Data {
                 self.hosts.insert(host, profile);
             }
         }
+        Ok(())
+    }
+
+    fn put_context(&mut self, job: JobId, sealed: SealedContext) -> Result<(), StateError> {
+        self.has_job(job)?;
+        self.contexts.insert(job, sealed);
+        Ok(())
+    }
+
+    fn put_response(&mut self, job: JobId, response: ProbeResponse) -> Result<(), StateError> {
+        self.has_job(job)?;
+        self.responses.insert(job, response);
         Ok(())
     }
 
@@ -126,6 +139,7 @@ impl Data {
     fn delete_job(&mut self, id: JobId) {
         self.jobs.retain(|job| job.id != id);
         self.contexts.remove(&id);
+        self.responses.remove(&id);
         self.log.remove(id);
         let (gone, kept) = std::mem::take(&mut self.resources)
             .into_iter()
@@ -213,6 +227,10 @@ impl StatePort for MemoryState {
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.read(|data| data.contexts.get(&job).cloned())
+    }
+
+    async fn last_response(&self, job: JobId) -> Result<Option<ProbeResponse>, StateError> {
+        self.read(|data| data.responses.get(&job).cloned())
     }
 
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {

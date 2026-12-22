@@ -32,6 +32,9 @@ impl ProtocolPort for GatedProtocol {
         options: RequestOptions,
     ) -> Result<Probe, ProtocolError> {
         self.requests.send_modify(|requests| requests.push(options));
+        if let Some(failure) = self.probe_failures.lock().expect("lock").pop_front() {
+            return Err(failure.into());
+        }
         let suggested = {
             let suggestions = self.suggestions.lock().expect("lock");
             suggestions.get(&source.locator.to_string()).cloned()
@@ -43,6 +46,7 @@ impl ProtocolPort for GatedProtocol {
             validator: Some(self.validator.lock().expect("lock").clone()),
             suggested_name: Some(name),
             mime: media_type.parse().ok(),
+            response: self.response.lock().expect("lock").clone(),
             ..Probe::default()
         })
     }

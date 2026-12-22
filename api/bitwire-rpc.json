@@ -2499,6 +2499,41 @@
         },
         "type": "object"
       },
+      "ProbeResponse": {
+        "description": "What a probe's response said: its status and the headers it sent, in order.",
+        "properties": {
+          "answeredBy": {
+            "description": "The origin (`https://cdn.example.net`) of the site that answered, when\nredirects ended on another site than the link's. Never a path, a\nquery, or a login, which can carry a secret.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "headers": {
+            "items": {
+              "$ref": "#/components/schemas/ResponseHeader"
+            },
+            "type": "array"
+          },
+          "omittedHeaders": {
+            "description": "How many headers past the cap, or with a name too long, are not listed.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "headers"
+        ],
+        "type": "object"
+      },
       "ProbeResult": {
         "properties": {
           "hasRanges": {
@@ -2777,6 +2812,13 @@
         ],
         "type": "object"
       },
+      "RequestMethod": {
+        "description": "The HTTP method a job's requests use. A download only reads, so it is `GET`.",
+        "enum": [
+          "GET"
+        ],
+        "type": "string"
+      },
       "RequestParams": {
         "description": "Cookies, headers, user agent, referrer, and credentials for a request.\nThey are stored encrypted; cookies, headers, and credentials go only to\nthe input's own origin (scheme, host, and port).",
         "properties": {
@@ -2862,6 +2904,28 @@
             },
             "type": "array"
           },
+          "lastResponse": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProbeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last probe's status and headers, with the value of every header\nthat may be secret withheld; absent until the job is probed."
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestMethod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The method the job's requests use; absent for an input that is not\nfetched over HTTP."
+          },
           "referrerOrigin": {
             "description": "The referrer's origin alone, such as `https://example.com`: its path\nand query can name a private page, so they stay sealed like the\ncookies. The origin is what every other site is sent anyway.",
             "type": [
@@ -2877,6 +2941,38 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "ResponseHeader": {
+        "description": "One response header: its name, and its value unless it may be secret.",
+        "properties": {
+          "count": {
+            "description": "How many lines carried this name, when more than one; `value` is the\nfirst line's.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isValueCut": {
+            "description": "The value was longer than the cap and `value` is its start.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "description": "Absent when the header may hold a secret, or its value is not text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
         "type": "object"
       },
       "RestoreResult": {

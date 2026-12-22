@@ -126,15 +126,21 @@ impl ProtocolPort for HttpProtocol {
         };
         let fetched = fetch(&self.client, &plan, &self.patience(&options)).await?;
         let (status, headers) = (fetched.response.status(), fetched.response.headers());
+        let response = probe::response(status, headers).answered_from(plan.url, &fetched.url);
         if let Some(empty) = probe::read_empty(status, headers) {
-            return Ok(empty);
+            return Ok(Probe {
+                response: Some(response),
+                ..empty
+            });
         }
         if !status.is_success() {
-            return Err(failure::from_status(&fetched.url, status, headers).into());
+            let failed = failure::from_status(&fetched.url, status, headers);
+            return Err(failed.with_response(response).into());
         }
         let redirected_to = (fetched.url != *plan.url).then(|| Locator::Url(fetched.url.clone()));
         Ok(Probe {
             redirected_to,
+            response: Some(response),
             ..probe::read(&fetched.url, status, headers)
         })
     }

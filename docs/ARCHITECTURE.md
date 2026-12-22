@@ -198,6 +198,44 @@ Job *───1 Profile
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
 
+**Last response.** The probe of each attempt stores the status and headers of
+its response in its own table, `job_responses`, as JSON in the shape `job.get`
+sends (`lastResponse`), replacing the previous one; only `job.get` with
+`include: request` reads it, so job lists, searches, and checkpoints never
+load it, and a stored value that no longer decodes reads as absent and is
+reported on stderr; it is the response to the
+probe's own `Range: bytes=0-0` request, after redirects. A probe that
+fails with an answer (`401`, `403`, `404`, `429`, `5xx`, a refused sign-in)
+stores that answer, redacted the same way, carried on the adapter's failure;
+a probe that gets none (a refused connection, a timeout, a certificate
+failure, too many redirects) clears the stored response. The stored response
+is never older than the last attempt, so the tab shows the answer that failed
+the job, not an earlier one. Response headers can carry secrets (`Set-Cookie`, the
+parameters of `WWW-Authenticate`, a `Location` with a token, an echoed
+`Authorization`), so the value of a header is kept only when its name is on a
+fixed list of headers not known to carry one (`Accept-Ranges`, `Age`, `Cache-Control`,
+`Content-Disposition`, `Content-Encoding`, `Content-Language`,
+`Content-Length`, `Content-Range`, `Content-Type`, `Date`, `ETag`, `Expires`,
+`Last-Modified`, `Retry-After`, `Server`, `Vary`; the file name of
+`Content-Disposition` is already stored as the job's name, so showing it adds
+nothing); every other header keeps its
+name alone and a value that is not text is dropped. The redaction runs in the
+adapter before the probe is returned, so no raw header reaches the engine, a
+log, or the database, and the table, holding no secret, is a plain one. At
+most 64 header names are kept, a name over 128 bytes is not, and a value over 256
+bytes is cut on a character and flagged `isValueCut`. A name sent on several
+lines is one entry, with its first value and `count` of its lines, and the
+headers whose values are kept come before the rest, so a flood of one name
+cannot push the headers that matter past the cap; the lines left out are
+counted in `omittedHeaders`. When redirects ended on another site than the
+link's, `answeredBy` names that site by its origin alone, never its path,
+query, or login. The row goes with the job when it is removed or
+forgotten, and a removed job brought back by `job.restore` has it back;
+`job.refreshSource` and the move of a login out of a stored link clear it, as
+the response belongs to the old link. A job probed before the table existed
+has none, and `job.get` omits `lastResponse` instead of failing, until its
+next probe.
+
 **Request context.** Cookies, headers, referrer, user agent, and credentials
 (a user name and password, or a bearer token, with whether they may go over
 `http`) are stored in `request_ctx`, encrypted per row with
@@ -1169,6 +1207,7 @@ implementations where available.
 | `segment_maps`  | Roaring bitmap per resource                           |
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
+| `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |
 | `plugin_kv`     | Per-plugin key-value store                            |
@@ -1546,8 +1585,13 @@ Conventions:
   and to the events, with a query or without one, and then asks the engine
   for the query alone.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
-  `request` adds `request { userAgent?, referrerOrigin?, headerNames,
-  cookies? { count, names }, credentials? { scheme, allowUnencrypted } }`:
+  `request` adds `request { method?, lastResponse?, userAgent?,
+  referrerOrigin?, headerNames, cookies? { count, names }, credentials?
+  { scheme, allowUnencrypted } }`: `method` is `GET` for a job fetched over
+  HTTP and absent for any other input; `lastResponse { status, headers,
+  omittedHeaders?, answeredBy? }` is what the job's last probe was answered with
+  ([§5](#5-domain-model), Last response), absent until it is probed, and
+  each header is `{ name, value?, isValueCut?, count? }`;
   the stored options with no header or cookie value, and of the referrer
   only its origin, which every other site is sent anyway; its path and
   query stay sealed. Of credentials only their scheme shows, never the

@@ -20,12 +20,15 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::ports::{FailureDetail, StatePort};
 use bw_core::time::Timestamp;
-use bw_store_sqlite::{SqliteStore, latest_schema};
+use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryCredentials, RecordingSink};
 use bw_testkit::server::{FaultServer, Resource, Scheme, SignIn};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, params};
 use url::Url;
+
+/// The schema that added the stored sign-in challenge.
+const CHALLENGE_SCHEMA: u32 = 16;
 
 const PATH: &str = "/files/private.bin";
 const USER: &str = "ann-us3r";
@@ -46,10 +49,10 @@ fn stored_before(path: &Path, link: &Url, state: &str) {
         })
         .expect("search words");
     connection
-        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge;")
+        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge; DROP TABLE job_responses;")
         .expect("the schema before");
-    let history = "DELETE FROM refinery_schema_history WHERE version = ?1";
-    connection.execute(history, [latest_schema()]).expect("history");
+    let history = "DELETE FROM refinery_schema_history WHERE version >= ?1";
+    connection.execute(history, [CHALLENGE_SCHEMA]).expect("history");
     let queue = QueueId::from_parts(1, 1).to_string();
     let queues = "INSERT INTO queues (id, name, max_active) VALUES (?1, 'Main', 3)";
     connection.execute(queues, [&queue]).expect("queue");

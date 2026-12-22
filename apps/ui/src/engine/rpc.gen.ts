@@ -974,6 +974,24 @@ export interface PreviewOptions {
   queue?: string;
 }
 
+/**
+ * What a probe's response said: its status and the headers it sent, in order.
+ */
+export interface ProbeResponse {
+  /**
+   * The origin (`https://cdn.example.net`) of the site that answered, when
+   * redirects ended on another site than the link's. Never a path, a
+   * query, or a login, which can carry a secret.
+   */
+  answeredBy?: string;
+  headers: ResponseHeader[];
+  /**
+   * How many headers past the cap, or with a name too long, are not listed.
+   */
+  omittedHeaders?: number;
+  status: number;
+}
+
 export interface ProbeResult {
   /**
    * Whether the download can resume and run segmented.
@@ -1101,6 +1119,11 @@ export interface RequestHeader {
 }
 
 /**
+ * The HTTP method a job's requests use. A download only reads, so it is `GET`.
+ */
+export type RequestMethod = "GET";
+
+/**
  * Cookies, headers, user agent, referrer, and credentials for a request.
  * They are stored encrypted; cookies, headers, and credentials go only to
  * the input's own origin (scheme, host, and port).
@@ -1148,6 +1171,16 @@ export interface RequestView {
    */
   headerNames?: string[];
   /**
+   * The last probe's status and headers, with the value of every header
+   * that may be secret withheld; absent until the job is probed.
+   */
+  lastResponse?: ProbeResponse;
+  /**
+   * The method the job's requests use; absent for an input that is not
+   * fetched over HTTP.
+   */
+  method?: RequestMethod;
+  /**
    * The referrer's origin alone, such as `https://example.com`: its path
    * and query can name a private page, so they stay sealed like the
    * cookies. The origin is what every other site is sent anyway.
@@ -1157,6 +1190,26 @@ export interface RequestView {
    * Absent when Bitwire sends its own.
    */
   userAgent?: string;
+}
+
+/**
+ * One response header: its name, and its value unless it may be secret.
+ */
+export interface ResponseHeader {
+  /**
+   * How many lines carried this name, when more than one; `value` is the
+   * first line's.
+   */
+  count?: number;
+  /**
+   * The value was longer than the cap and `value` is its start.
+   */
+  isValueCut?: boolean;
+  name: string;
+  /**
+   * Absent when the header may hold a secret, or its value is not text.
+   */
+  value?: string;
 }
 
 export interface RestoreResult {
