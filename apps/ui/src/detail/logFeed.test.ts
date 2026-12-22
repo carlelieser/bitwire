@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineApi, type JobLogView } from "../engine/rpc.gen";
-import { watchLog } from "./logFeed";
+import { RETRY_FIRST_MS, RETRY_LAST_MS, watchLog } from "./logFeed";
 
 function engine() {
   const waiting: { resolve: (job: unknown) => void; reject: (error: unknown) => void }[] = [];
@@ -145,6 +145,51 @@ describe("watchLog", () => {
     expect(heard.onFailure).toHaveBeenCalledTimes(2);
     expect(heard.onFailure.mock.calls[1]?.[0]).toEqual(new Error("job.get for j1 returned no log"));
     expect(fake.calls).toHaveLength(3);
+    stop();
+  });
+
+  it("retries a failed read of a job nothing is polling, waiting longer each time up to a bound", async () => {
+    const fake = engine();
+    const stop = watchLog(fake.api, { id: "j1", everyMs: null }, listener());
+
+    for (const [attempt, delay] of [RETRY_FIRST_MS, 2_000, 4_000, 8_000, 16_000, RETRY_LAST_MS, RETRY_LAST_MS].entries()) {
+      fake.waiting[attempt]?.reject("gone");
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(fake.calls).toHaveLength(attempt + 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fake.calls).toHaveLength(attempt + 2);
+    }
+    stop();
+  });
+
+  it("stops retrying after a good read", async () => {
+    const fake = engine();
+    const stop = watchLog(fake.api, { id: "j1", everyMs: null }, listener());
+    fake.waiting[0]?.reject("gone");
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS);
+    fake.waiting[1]?.resolve({ log: log(1, 1) });
+    await vi.advanceTimersByTimeAsync(RETRY_LAST_MS * 2);
+
+    expect(fake.calls).toHaveLength(2);
+    stop();
+  });
+
+  it("does not report a listener's own exception as an engine failure, and keeps polling", async () => {
+    const fake = engine();
+    const heard = listener();
+    heard.onLog.mockImplementation(() => {
+      throw new Error("render failed");
+    });
+    const unhandled: unknown[] = [];
+    const hear = (reason: unknown) => void unhandled.push(reason);
+    process.once("unhandledRejection", hear);
+    const stop = watchLog(fake.api, { id: "j1", everyMs: 250 }, heard);
+    fake.waiting[0]?.resolve({ log: log(1, 1) });
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(heard.onFailure).not.toHaveBeenCalled();
+    expect(fake.calls).toHaveLength(2);
+    expect(unhandled).toEqual([new Error("render failed")]);
     stop();
   });
 });
