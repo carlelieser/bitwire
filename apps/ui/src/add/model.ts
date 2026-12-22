@@ -32,7 +32,7 @@ export type Status =
   | { kind: "ready"; probe: ProbeResult }
   /** The engine refused an Advanced option; the refusal is on the entry, under its field. */
   | { kind: "refused"; /** What the probe found before the refusal, kept so clearing it needs no new probe. */ probe?: ProbeResult }
-  | { kind: "failed"; reason: string };
+  | { kind: "failed"; reason: string; /** The server asked for a sign-in. */ needsSignIn?: boolean };
 
 /** What to do with an input that is already a job. */
 export type DuplicateChoice = Exclude<OnDuplicate, "error">;
@@ -49,6 +49,8 @@ export interface Entry {
   category?: string;
   /** Set when the engine refused the row's category, which holds until the category is chosen again. */
   categoryRefusal?: string;
+  /** Set when the last probe that answered was sent with the row's sign-in, which stays in later probes until it is edited. */
+  isSignInProbed?: boolean;
   /** Set when a failed probe unchecked the row, so a probe that then succeeds checks it again. */
   isHeldBack?: boolean;
   /** What **Use published checksum** put in the Checksum field; once edited, the field is the person's own. */
@@ -68,6 +70,11 @@ export function checking(input: string, existing?: JobView): Entry {
 /** The checked rows that add something; a skipped duplicate adds nothing. */
 export function toAdd(entries: readonly Entry[]): Entry[] {
   return entries.filter((entry) => entry.isChecked && entry.duplicate?.choice !== "skip");
+}
+
+/** Whether the row's last probe was told to sign in. */
+export function isAwaitingSignIn(entry: Entry): boolean {
+  return entry.status.kind === "failed" && entry.status.needsSignIn === true;
 }
 
 /** Whether the row carries a checksum the engine refuses. */

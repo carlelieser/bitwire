@@ -11,6 +11,8 @@ export interface RequestFieldsProps {
   /** The link the options go with: only its scheme is read, to tell whether a sign-in would cross the network unencrypted. */
   input?: string | undefined;
   onChange: (change: Partial<RequestDraft>) => void;
+  /** Focus left the sign-in fields. */
+  onSignInDone?: () => void;
   /** Lets a stale refusal go when its field is edited. */
   onEdit: (field: OptionField) => void;
   /** What the job's own limit or connections became elsewhere since the person typed over them, in words. */

@@ -6,7 +6,7 @@
 import type { CredentialsParams, CredentialsView, JobUpdateParams, JobView, OptionsChange, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
 import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
 import { wholeNumber } from "../settings/values";
-import { blankSignIn, type SignInDraft, signInParams } from "./signIn";
+import { blankSignIn, isSignInComplete, type SignInDraft, signInParams } from "./signIn";
 
 export const CONNECTIONS = { min: 1, max: 32 } as const;
 
@@ -134,7 +134,7 @@ export function typedHeaders(draft: RequestDraft): readonly HeaderRow[] {
   return typed(draft.headers) ?? [];
 }
 
-/** What `job.probe` carries for the typed headers, cookies, user agent, and referrer; a sign-in is not probed, so no half-typed password is tried on a server. */
+/** What every `job.probe` carries: the typed headers, cookies, user agent, and referrer. A sign-in is not here, so no half-typed password is tried on a server; `probeParams` adds it when asked. */
 export function requestParams(draft: RequestDraft): RequestParams | undefined {
   const headers = filledRows(typed(draft.headers) ?? []);
   const cookies = (typed(draft.cookies) ?? "").trim();
@@ -149,6 +149,12 @@ export function requestParams(draft: RequestDraft): RequestParams | undefined {
   return Object.keys(params).length === 0 ? undefined : params;
 }
 
+/** What `job.probe` carries: the typed options, and `credentials` when the person asked the probe to sign in. */
+export function probeParams(draft: RequestDraft, credentials: CredentialsParams | undefined): RequestParams | undefined {
+  const params: RequestParams = { ...requestParams(draft), ...(credentials === undefined ? {} : { credentials }) };
+  return Object.keys(params).length === 0 ? undefined : params;
+}
+
 /** The connection limit typed, when there is one and it is valid. */
 function addedConnections(draft: RequestDraft): number | undefined {
   const checked = connectionsOf(draft.connections);
@@ -159,6 +165,11 @@ function addedConnections(draft: RequestDraft): number | undefined {
 function addedDownloadLimit(draft: RequestDraft): number | undefined {
   const checked = checkRate(draft.downloadLimit);
   return "value" in checked ? (checked.value ?? undefined) : undefined;
+}
+
+/** Whether a whole sign-in is typed: one a probe may carry without trying half of it on a server. */
+export function hasWholeSignIn(draft: RequestDraft): boolean {
+  return draft.signIn.kind === "set" && isSignInComplete(draft.signIn.value);
 }
 
 /** The sign-in typed, when there is one. */

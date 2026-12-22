@@ -2568,8 +2568,13 @@ referrer.
   (F-2.6, ARCHITECTURE §9.2) decide what it accepts. The password and token
   carry `autocomplete="new-password"` and the user name `off`, so the web view
   does not offer to save them. The sign-in goes with a row's `job.add` entry
-  and not with `job.probe`: a probe that ran at every pause in typing would
-  try half-typed passwords on the server. For an `http` link the field warns
+  and not with the probe that follows a pause in typing, which would try
+  half-typed passwords on the server. It goes with `job.probe` only on the
+  person's own action: the row's **Sign in** (**Retry** on a failure that is
+  not a sign-in) and focus leaving the sign-in fields of a row whose probe
+  failed with `auth_required`, once a user name and password, or a token, are
+  typed. Later probes of that row (a header edited) carry it too until it is
+  edited. For an `http` link the field warns
   "This link uses http, so anyone on the network could read the sign-in. It is
   sent only if you allow it." and offers **Allow sending it unencrypted**
   (`allowUnencrypted`), off by default; without it the engine refuses the
@@ -2692,7 +2697,7 @@ by the name `/Volumes` lists.
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
-| Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
+| Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |

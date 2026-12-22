@@ -65,7 +65,7 @@ function Fields(props: FieldsProps) {
   const id = createUniqueId();
   const messageId = `${id}-message`;
   return (
-    <div class="request-signin">
+    <div class="request-signin" onFocusOut={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && props.onSignInDone?.()}>
       <span class="request-label">Sign-in</span>
       <SegmentedControl label="Sign in with" value={props.value.scheme} options={KINDS} onChange={(scheme) => props.edit({ scheme })} />
       <Show

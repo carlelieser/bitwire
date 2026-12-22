@@ -32,6 +32,11 @@ export function signInParams(draft: SignInDraft): CredentialsParams | undefined 
   return draft.userName === "" && draft.password === "" ? undefined : { scheme: "password", userName: draft.userName, password: draft.password, ...allow };
 }
 
+/** Whether what is typed could be a whole sign-in: a user name and a password, or a token. */
+export function isSignInComplete(draft: SignInDraft): boolean {
+  return draft.scheme === "bearer" ? draft.token !== "" : draft.userName !== "" && draft.password !== "";
+}
+
 export const SAVED_WORD = "Saved";
 
 /** What a saved sign-in that may cross an unencrypted link says of it. */
