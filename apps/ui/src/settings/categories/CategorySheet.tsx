@@ -33,7 +33,7 @@ function createSheetState(props: CategorySheetProps) {
   const [tagProblem, setTagProblem] = createSignal<string>();
   const [isSaving, setSaving] = createSignal(false);
   const others = () => props.items.filter((item) => item.id !== props.item?.id);
-  const local = createMemo(() => draftProblems(draft(), others()));
+  const local = createMemo(() => draftProblems(draft(), others(), navigator.platform));
   const id = () => props.item?.id ?? newCategoryId(draft().name.trim(), new Set(props.items.map((item) => item.id)));
   const target = (): SaveTarget => ({ list: props.item?.isBuiltin === true ? "builtin" : "user", id: id(), isNew: props.item === undefined });
   const engineProblem = (leaf: Leaf) => props.problems.find((problem) => problem.leaf === leaf && problem.id === id())?.text;

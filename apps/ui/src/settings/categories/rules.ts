@@ -71,9 +71,17 @@ export function nameProblem(name: string, others: readonly Pick<CategoryItem, "n
   return others.some((other) => folderKey(other.name) === key) ? "Another category has this name." : undefined;
 }
 
-/** Why `folder`, as typed, is no folder to use; a blank one is none, which is allowed. */
-export function folderProblem(folder: string): string | undefined {
-  return folder.trim() === "" || isAbsoluteFolder(folder) ? undefined : "Enter a full path, starting from the drive or root folder.";
+const POSIX_ROOT = /^\//;
+
+/** Whether `folder` is a full path where the engine runs, which is where this window does: a drive or `\\` on Windows, the root everywhere else. */
+export function isFullPath(folder: string, platform: string): boolean {
+  const text = folder.trim();
+  return /^win/i.test(platform) ? isAbsoluteFolder(text) && !POSIX_ROOT.test(text) : POSIX_ROOT.test(text);
+}
+
+/** Why `folder`, as typed, is no folder to use on `platform`; a blank one is none, which is allowed. */
+export function folderProblem(folder: string, platform: string): string | undefined {
+  return folder.trim() === "" || isFullPath(folder, platform) ? undefined : "Enter a full path.";
 }
 
 /** The id for a new category of the person's: its name's letters and digits, made unique among `taken`. */

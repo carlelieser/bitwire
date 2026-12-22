@@ -25,9 +25,9 @@ export interface DraftProblems {
 }
 
 /** What is wrong with the draft among the categories it must differ from. */
-export function draftProblems(draft: CategoryDraft, others: readonly CategoryItem[]): DraftProblems {
+export function draftProblems(draft: CategoryDraft, others: readonly CategoryItem[], platform: string): DraftProblems {
   const name = nameProblem(draft.name, others);
-  const folder = folderProblem(draft.folder);
+  const folder = folderProblem(draft.folder, platform);
   return { ...(name === undefined ? {} : { name }), ...(folder === undefined ? {} : { folder }) };
 }
 

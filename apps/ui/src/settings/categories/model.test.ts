@@ -25,8 +25,8 @@ describe("a draft", () => {
   it("has a problem for each field the engine would refuse", () => {
     const others: CategoryItem[] = [{ id: "video", name: "Video", extensions: [], isBuiltin: true }];
 
-    expect(draftProblems({ name: "video", extensions: [], folder: "relative" }, others)).toEqual({ name: "Another category has this name.", folder: "Enter a full path, starting from the drive or root folder." });
-    expect(draftProblems({ name: "Clips", extensions: [], folder: "" }, others)).toEqual({});
+    expect(draftProblems({ name: "video", extensions: [], folder: "relative" }, others, "MacIntel")).toEqual({ name: "Another category has this name.", folder: "Enter a full path." });
+    expect(draftProblems({ name: "Clips", extensions: [], folder: "" }, others, "MacIntel")).toEqual({});
   });
 });
 

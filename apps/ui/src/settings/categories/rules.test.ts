@@ -62,14 +62,24 @@ describe("a name", () => {
 
 describe("a folder", () => {
   it("may be blank or a full path", () => {
-    expect(folderProblem("")).toBeUndefined();
-    expect(folderProblem("  ")).toBeUndefined();
-    expect(folderProblem("/Volumes/Media")).toBeUndefined();
-    expect(folderProblem("C:\\Media")).toBeUndefined();
+    expect(folderProblem("", "MacIntel")).toBeUndefined();
+    expect(folderProblem("  ", "Win32")).toBeUndefined();
+    expect(folderProblem("/Volumes/Media", "MacIntel")).toBeUndefined();
+    expect(folderProblem("/mnt/media", "Linux x86_64")).toBeUndefined();
+    expect(folderProblem("C:\\Media", "Win32")).toBeUndefined();
+    expect(folderProblem("D:/Media", "Win32")).toBeUndefined();
+    expect(folderProblem("\\\\nas\\media", "Win32")).toBeUndefined();
   });
 
-  it("is refused when it is not a full path", () => {
-    expect(folderProblem("Media/Anime")).toBe("Enter a full path, starting from the drive or root folder.");
+  it("is refused when it is not a full path, in words that do not say it is missing", () => {
+    expect(folderProblem("Media/Anime", "MacIntel")).toBe("Enter a full path.");
+    expect(folderProblem("Media\\Anime", "Win32")).toBe("Enter a full path.");
+  });
+
+  it("follows the platform: a drive path is no full path off Windows, and a root path is none on Windows", () => {
+    expect(folderProblem("C:\\Media", "MacIntel")).toBe("Enter a full path.");
+    expect(folderProblem("C:\\Media", "Linux x86_64")).toBe("Enter a full path.");
+    expect(folderProblem("/Volumes/Media", "Win32")).toBe("Enter a full path.");
   });
 });
 

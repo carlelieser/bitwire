@@ -1865,7 +1865,11 @@ or a full path, with **Choose…**). **Save** (**Add** for a new category) is of
 while a name or folder is wrong. The window checks what the engine checks, and
 says it under the field before sending: a name that is not 1 to 64 characters,
 cannot be a folder's name, or that another category has (in NFC, ignoring case,
-across both lists), and a folder that is not a full path. An extension another
+across both lists), and a folder that is not a full path, which it says as
+"Enter a full path." and not as a folder that does not exist: a full path is
+one the engine reads as such, so a drive (`C:\Media`) or `\\` on Windows and
+one from the root (`/Volumes/Media`) everywhere else, by the platform the
+window runs on, which is where the engine runs. An extension another
 category lists is allowed, as the engine allows it; the field says which
 categories list it. A new category's id is its name's lowercase letters and
 digits joined by `-`, made unique with `-2`, `-3`, and so on (`category` where
