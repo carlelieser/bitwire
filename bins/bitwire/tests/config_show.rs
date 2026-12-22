@@ -1,0 +1,114 @@
+//! `bitwire config show` and `get`.
+
+mod support;
+
+use bw_app::Layers;
+use serde_json::{Value, json};
+use support::{CONFIG_FILE, POLICY, Server, every_layer, pairs};
+
+#[tokio::test]
+async fn show_prints_every_setting_with_its_value() {
+    let server = Server::start(Layers::default()).await;
+
+    let ran = server.bitwire(&["config", "show"]).await;
+
+    assert_eq!((ran.code, ran.err.as_str()), (0, ""));
+    let shown = pairs(&ran.out);
+    assert_eq!(shown["connections.per_job"], "8");
+    assert_eq!(shown["storage.preallocate"], "auto");
+    assert_eq!(shown["clipboard.enabled"], "false");
+    assert_eq!(shown["limits.download"], "unlimited");
+    assert_eq!(shown["limits.presets"], "1MB,5MB,10MB");
+    assert_eq!(shown["categories.user"], "[]");
+    assert_eq!(shown.len(), 24);
+    assert!(!ran.out.contains("(default)"), "origins are for --effective");
+}
+
+#[tokio::test]
+async fn effective_names_the_layer_of_each_value() {
+    let server = Server::start(every_layer()).await;
+    server.bitwire(&["config", "set", "retry.base", "2s"]).await;
+
+    let ran = server.bitwire(&["config", "show", "--effective"]).await;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    let line = |key: &str| {
+        ran.out
+            .lines()
+            .find(|line| line.starts_with(key))
+            .unwrap_or_else(|| panic!("no line for {key}"))
+            .split_once("  (")
+            .map(|(_, source)| source.trim_end_matches(')').to_owned())
+            .expect("a source")
+    };
+    assert_eq!(line("connections.min_segment"), "default");
+    assert_eq!(line("retry.cap"), format!("file: {CONFIG_FILE}"));
+    assert_eq!(line("retry.base"), "stored");
+    assert_eq!(
+        line("connections.global"),
+        "environment: BITWIRE_CONNECTIONS_GLOBAL"
+    );
+    assert_eq!(line("connections.per_host"), "flag: --set");
+    assert_eq!(line("connections.per_job"), format!("policy: {POLICY}"));
+    assert!(
+        ran.out.contains(&format!("Managed policy: {POLICY}")),
+        "{}",
+        ran.out
+    );
+    assert!(
+        ran.out
+            .contains("Left out: remote.enabled from policy, this version has no such setting"),
+        "{}",
+        ran.out
+    );
+}
+
+#[tokio::test]
+async fn json_has_the_settings_and_with_effective_their_sources() {
+    let server = Server::start(every_layer()).await;
+
+    let plain: Value = serde_json::from_str(&server.bitwire(&["config", "show", "--json"]).await.out)
+        .expect("one JSON document");
+    let effective: Value = serde_json::from_str(
+        &server
+            .bitwire(&["config", "show", "--effective", "--json"])
+            .await
+            .out,
+    )
+    .expect("one JSON document");
+
+    assert_eq!(
+        plain.as_object().expect("an object").keys().collect::<Vec<_>>(),
+        ["settings"]
+    );
+    assert_eq!(plain["settings"]["connections.per_job"], 6);
+    assert_eq!(plain["settings"]["limits.download"], Value::Null);
+    assert_eq!(plain["settings"]["limits.presets"], json!(["1MB", "5MB", "10MB"]));
+    assert_eq!(effective["settings"], plain["settings"]);
+    assert_eq!(
+        effective["sources"]["connections.per_job"],
+        json!({ "layer": "policy", "origin": POLICY })
+    );
+    assert_eq!(effective["sources"]["retry.base"], json!({ "layer": "default" }));
+    assert_eq!(effective["policy"]["origin"], POLICY);
+    assert_eq!(effective["policy"]["ignoredKeys"][0]["key"], "remote.enabled");
+}
+
+#[tokio::test]
+async fn get_prints_the_value_alone() {
+    let server = Server::start(every_layer()).await;
+
+    let number = server.bitwire(&["config", "get", "connections.per_job"]).await;
+    let list = server.bitwire(&["config", "get", "limits.presets"]).await;
+    let tables = server.bitwire(&["config", "get", "categories.user"]).await;
+    let json = server.bitwire(&["config", "get", "retry.cap", "--json"]).await;
+
+    assert_eq!(number.out, "6\n");
+    assert_eq!(list.out, "1MB,5MB,10MB\n");
+    assert_eq!(tables.out, "[]\n");
+    let document: Value = serde_json::from_str(&json.out).expect("one JSON document");
+    assert_eq!(
+        document,
+        json!({ "key": "retry.cap", "value": "10m", "source": { "layer": "file", "origin": CONFIG_FILE } })
+    );
+}

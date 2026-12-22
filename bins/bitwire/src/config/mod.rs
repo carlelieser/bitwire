@@ -1,0 +1,111 @@
+//! `bitwire config`: the engine's settings by their dotted keys
+//! (FEATURES F-5.2, ARCHITECTURE §12.4).
+
+mod refusal;
+mod render;
+mod view;
+
+use bw_core::api::settings::{SettingsResetParams, SettingsView, kind_of};
+use bw_rpc_client::Client;
+use serde_json::{Value, json};
+
+use crate::cli::ConfigCommand;
+use crate::connect::Connect;
+use crate::exit;
+use crate::failure::Failure;
+use view::Settings;
+
+/// What a command prints, as text and as its `--json` document.
+struct Reply {
+    text: String,
+    json: Value,
+}
+
+pub async fn run(
+    command: &ConfigCommand,
+    is_json: bool,
+    connector: &impl Connect,
+) -> Result<String, Failure> {
+    for key in keys_of(command) {
+        known(key)?;
+    }
+    let mut client = connector.connect().await?;
+    let reply = match command {
+        ConfigCommand::Show { effective } => show(&mut client, *effective).await?,
+        ConfigCommand::Get { key } => get(&mut client, key).await?,
+        ConfigCommand::Set { key, value } => set(&mut client, (key, value)).await?,
+        ConfigCommand::Reset { keys } => reset(&mut client, keys).await?,
+    };
+    Ok(if is_json {
+        reply.json.to_string()
+    } else {
+        reply.text
+    })
+}
+
+fn keys_of(command: &ConfigCommand) -> &[String] {
+    match command {
+        ConfigCommand::Show { .. } => &[],
+        ConfigCommand::Get { key } | ConfigCommand::Set { key, .. } => std::slice::from_ref(key),
+        ConfigCommand::Reset { keys } => keys,
+    }
+}
+
+fn known(key: &str) -> Result<(), Failure> {
+    match kind_of(key) {
+        Some(_) => Ok(()),
+        None => Err(Failure::new(exit::USAGE, format!("unknown setting '{key}'"))
+            .hint("run 'bitwire config show' to list the settings.")),
+    }
+}
+
+async fn show(client: &mut Client, is_effective: bool) -> Result<Reply, Failure> {
+    let settings = Settings::new(client.settings_get().await?);
+    Ok(Reply {
+        text: render::show_text(&settings, is_effective),
+        json: render::show_json(&settings, is_effective),
+    })
+}
+
+async fn get(client: &mut Client, key: &str) -> Result<Reply, Failure> {
+    let settings = Settings::new(client.settings_get().await?);
+    Ok(entry(&settings, key))
+}
+
+fn entry(settings: &Settings, key: &str) -> Reply {
+    Reply {
+        text: render::text_of(key, settings.value(key)),
+        json: render::entry_json(settings, key),
+    }
+}
+
+async fn set(client: &mut Client, (key, text): (&str, &str)) -> Result<Reply, Failure> {
+    let kind = kind_of(key).expect("the key was checked");
+    let value = kind
+        .value_of(text)
+        .map_err(|reason| refusal::invalid(key, text, &reason))?;
+    let view = match client.call("settings.patch", json!({ key: value })).await {
+        Ok(result) => serde_json::from_value::<SettingsView>(result)
+            .map_err(|error| Failure::new(exit::FAILURE, error.to_string()))?,
+        Err(error) => return Err(refusal::of_change(error, (key, text), client).await),
+    };
+    Ok(entry(&Settings::new(view), key))
+}
+
+async fn reset(client: &mut Client, keys: &[String]) -> Result<Reply, Failure> {
+    let named = (!keys.is_empty()).then(|| keys.to_vec());
+    let params = SettingsResetParams { keys: named };
+    let view = match client.settings_reset(&params).await {
+        Ok(view) => view,
+        Err(error) => return Err(refusal::of_reset(error, client).await),
+    };
+    let settings = Settings::new(view);
+    let text = match keys {
+        [] => "Reset every setting except the category lists.".to_owned(),
+        keys => render::lines(&settings, keys, false),
+    };
+    Ok(Reply {
+        text,
+        json: render::show_json(&settings, true),
+    })
+}

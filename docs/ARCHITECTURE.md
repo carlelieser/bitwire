@@ -1500,6 +1500,11 @@ deltas rather than full snapshots:
 
 - Built on `bw-rpc-client` + `clap`. Every RPC method maps to a subcommand.
 - `--json` for machine output; human output is the default.
+- `bitwire config` reads and changes settings through `settings.get`,
+  `settings.patch`, and `settings.reset`. The CLI turns a value's text into
+  JSON by the key's kind, the same rule as a variable or `--set` (`bw-core`
+  `SettingKind`), and the engine checks it; a refusal is worded from its
+  typed data (`data.rule`, `data.path`, `data.locked`), never from its text.
 - `bitwire get <url>` runs a one-shot foreground download with progress, using the
   running engine or an ephemeral in-process engine (`--standalone`, embedding
   `bw-engine` with a temporary data directory) for CI.
