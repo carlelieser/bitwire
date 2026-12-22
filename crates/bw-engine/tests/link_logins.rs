@@ -49,7 +49,9 @@ fn stored_before(path: &Path, link: &Url, state: &str) {
         })
         .expect("search words");
     connection
-        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge; ALTER TABLE jobs DROP COLUMN last_response;")
+        .execute_batch(
+            "ALTER TABLE jobs DROP COLUMN error_challenge; ALTER TABLE jobs DROP COLUMN last_response;",
+        )
         .expect("the schema before");
     let history = "DELETE FROM refinery_schema_history WHERE version >= ?1";
     connection.execute(history, [CHALLENGE_SCHEMA]).expect("history");

@@ -42,7 +42,10 @@ fn headers_past_the_cap_are_counted_not_listed() {
 
     let response = capture(&headers);
 
-    assert_eq!((response.headers.len(), response.omitted_headers), (MAX_HEADERS, 3));
+    assert_eq!(
+        (response.headers.len(), response.omitted_headers),
+        (MAX_HEADERS, 3)
+    );
 }
 
 #[test]

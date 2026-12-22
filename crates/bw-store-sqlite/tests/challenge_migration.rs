@@ -23,7 +23,9 @@ fn before_challenges(path: &std::path::Path, job: JobId, detail: &str) {
         })
         .expect("search words");
     connection
-        .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge; ALTER TABLE jobs DROP COLUMN last_response;")
+        .execute_batch(
+            "ALTER TABLE jobs DROP COLUMN error_challenge; ALTER TABLE jobs DROP COLUMN last_response;",
+        )
         .expect("the column the latest schema added");
     connection
         .execute(

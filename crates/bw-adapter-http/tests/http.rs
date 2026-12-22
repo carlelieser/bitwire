@@ -201,6 +201,10 @@ async fn probe_keeps_the_status_and_headers_it_was_answered_with() {
 
     let response = probe.response.expect("the response");
     assert_eq!(response.status, 206);
-    let etag = response.headers.iter().find(|header| header.name == "etag").expect("an etag");
+    let etag = response
+        .headers
+        .iter()
+        .find(|header| header.name == "etag")
+        .expect("an etag");
     assert_eq!(etag.value.as_deref(), Some("\"v1\""));
 }

@@ -37,7 +37,9 @@ pub(crate) fn read(url: &Url, status: StatusCode, headers: &HeaderMap) -> Probe 
 
 /// The response's status and headers as a job keeps them.
 pub(crate) fn response(status: StatusCode, headers: &HeaderMap) -> ProbeResponse {
-    let pairs = headers.iter().map(|(name, value)| (name.as_str(), value.as_bytes()));
+    let pairs = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_bytes()));
     ProbeResponse::capture(status.as_u16(), pairs)
 }
 

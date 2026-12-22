@@ -66,15 +66,24 @@ fn job(last_response: Option<ProbeResponse>) -> JobRecord {
 async fn a_stored_response_reads_back_and_goes_with_its_job() {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = SqliteStore::open(&dir.path().join("bitwire.db")).expect("open");
-    let response = ProbeResponse::capture(206, [("content-type", &b"text/plain"[..]), ("set-cookie", b"a=b")]);
-    let writes = vec![StateWrite::PutQueue(queue()), StateWrite::put_job(job(Some(response.clone())))];
+    let response = ProbeResponse::capture(
+        206,
+        [("content-type", &b"text/plain"[..]), ("set-cookie", b"a=b")],
+    );
+    let writes = vec![
+        StateWrite::PutQueue(queue()),
+        StateWrite::put_job(job(Some(response.clone()))),
+    ];
     store.commit(writes).await.expect("commit");
     let id = JobId::from_parts(1, 1);
 
     let read = store.job(id).await.expect("read").expect("kept");
     assert_eq!(read.last_response, Some(response));
 
-    store.commit(vec![StateWrite::DeleteJob(id)]).await.expect("delete");
+    store
+        .commit(vec![StateWrite::DeleteJob(id)])
+        .await
+        .expect("delete");
     assert!(store.job(id).await.expect("read").is_none());
 }
 
@@ -85,17 +94,25 @@ async fn a_job_stored_before_responses_were_kept_reads_without_one() {
     drop(SqliteStore::open(&path).expect("open"));
     let connection = Connection::open(&path).expect("raw open");
     connection
-        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| Ok(String::new()))
+        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
+            Ok(String::new())
+        })
         .expect("search words");
     connection
         .execute_batch("ALTER TABLE jobs DROP COLUMN last_response;")
         .expect("the column the latest schema added");
     connection
-        .execute("DELETE FROM refinery_schema_history WHERE version >= ?1", [RESPONSE_SCHEMA])
+        .execute(
+            "DELETE FROM refinery_schema_history WHERE version >= ?1",
+            [RESPONSE_SCHEMA],
+        )
         .expect("history");
     let queue = queue().id.to_string();
     connection
-        .execute("INSERT INTO queues (id, name, max_active) VALUES (?1, 'Main', 3)", [&queue])
+        .execute(
+            "INSERT INTO queues (id, name, max_active) VALUES (?1, 'Main', 3)",
+            [&queue],
+        )
         .expect("queue");
     connection
         .execute(
@@ -108,6 +125,10 @@ async fn a_job_stored_before_responses_were_kept_reads_without_one() {
 
     let store = SqliteStore::open(&path).expect("migrate");
 
-    let read = store.job(JobId::from_parts(1, 1)).await.expect("read").expect("kept");
+    let read = store
+        .job(JobId::from_parts(1, 1))
+        .await
+        .expect("read")
+        .expect("kept");
     assert_eq!(read.last_response, None);
 }
