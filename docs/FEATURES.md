@@ -882,13 +882,13 @@ Order and contents, top to bottom:
 
    | Detail | Behavior |
    | --- | --- |
-   | Items | Every category, empty or not, each with its count: the eight built-in ones in the order of F-3.3's table (Documents, Archives, Audio, Video, Images, Programs, Disk images, Other), then the person's in their order in `categories.user`. The group needs no engine read for its items, so the built-in ones show before the settings have loaded |
-   | Names | A built-in category shows Bitwire's wording above, whatever name its setting holds; the person's show their own names |
+   | Items | Every category, empty or not, each with its count: the built-in ones in the order `categories.builtin` holds them (F-3.3's table until the person changes it: Documents, Archives, Audio, Video, Images, Programs, Disk images, Other), then the person's in their order in `categories.user`. Until the settings have been read the built-in ones show as the table words them |
+   | Names | The name each category's setting holds, a built-in one's too: the folder is named after it (F-3.3). One list, read from the settings, gives the sidebar, the Filter popover's Category control, the palette's **Go to** rows, and the list's title their names, so a rename shows in all four at once. Rows are told apart by id, so a person's category may take the name a built-in one had |
    | Icons | One icon for each built-in category (DESIGN "Iconography"), and a folder for each of the person's |
    | Counts | The client counts the jobs it holds by their `category`, as it counts states and queues; a job whose category was removed counts in none until the engine hands it the category the rules give |
    | Selection | A category's view is `category:{id}` and holds the jobs of that category; the query and the filters narrow it as they narrow a state or queue view. The group has no menu, no **+**, and no drag, as the person's categories are managed in Settings; it does not collapse, as no group does |
    | Keys | As the other groups: `↑`/`↓`, `Home` and `End` move focus through every item, and the arrow after the last queue goes to the first category; `Enter` or `Space` chooses |
-   | Live | The person's categories are read from `settings.get` and follow `settings.changed`, so an added, renamed, reordered, or removed category shows at once. A selected category that is removed falls back to All, as a removed queue's view does; a built-in category cannot be removed |
+   | Live | The categories are read from `settings.get` (`categories.builtin` and `categories.user`), follow `settings.changed`, and are read again on `events.resync`, so an added, renamed, reordered, or removed category shows at once. A read that began before a change never replaces it, and a change no newer than the last one seen is ignored. A selected category that is removed falls back to All, as a removed queue's view does; a built-in category cannot be removed |
 5. **Tags** — from v1.
 
 Each item shows a live count. The selection at launch is the last view

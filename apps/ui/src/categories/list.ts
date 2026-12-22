@@ -1,30 +1,37 @@
-// The categories the sidebar and the Filter popover list (FEATURES §5
-// "Sidebar"): the eight built-in ones, then the person's.
+// The categories every part of the window lists (FEATURES §5 "Sidebar"): ids,
+// names, extensions and order, as the settings hold them.
 
-import type { CategorySetting } from "../engine/rpc.gen";
+import builtinTable from "../../../../api/builtin-categories.json";
+import type { CategorySetting, SettingsView } from "../engine/rpc.gen";
 
 export interface CategoryItem {
   id: string;
   name: string;
-  /** One of the eight built-in categories, whose name is Bitwire's wording. */
+  /** Without the dot, as the setting lists them. */
+  extensions: readonly string[];
+  /** One of the eight built-in categories, which can be renamed but not removed. */
   isBuiltin: boolean;
 }
 
-/** The built-in categories in the order the sidebar lists them (F-3.3). */
-export const BUILTIN_CATEGORIES: readonly CategoryItem[] = [
-  { id: "documents", name: "Documents", isBuiltin: true },
-  { id: "archives", name: "Archives", isBuiltin: true },
-  { id: "audio", name: "Audio", isBuiltin: true },
-  { id: "video", name: "Video", isBuiltin: true },
-  { id: "images", name: "Images", isBuiltin: true },
-  { id: "programs", name: "Programs", isBuiltin: true },
-  { id: "disk_images", name: "Disk images", isBuiltin: true },
-  { id: "other", name: "Other", isBuiltin: true },
-];
+export interface LiveCategories {
+  /** The built-in categories in the order the setting holds them, then the person's in theirs. */
+  items: readonly CategoryItem[];
+  /** `false` until the settings have been read: the items are then the built-in ones with Bitwire's wording. */
+  isLoaded: boolean;
+}
 
-/** Every built-in category, then the person's own in their order, each with the name it has. */
-export function categoryItems(user: readonly CategorySetting[]): CategoryItem[] {
-  return [...BUILTIN_CATEGORIES, ...user.map(({ id, name }) => ({ id, name, isBuiltin: false }))];
+/** The built-in categories as F-3.3's table words them; what shows before the settings are read. */
+export const DEFAULT_BUILTIN: readonly CategorySetting[] = builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions }));
+
+function itemOf(isBuiltin: boolean): (setting: CategorySetting) => CategoryItem {
+  return ({ id, name, extensions }) => ({ id, name, extensions: extensions ?? [], isBuiltin });
+}
+
+export const FALLBACK_CATEGORIES: LiveCategories = { items: DEFAULT_BUILTIN.map(itemOf(true)), isLoaded: false };
+
+/** The categories the settings hold. */
+export function categoriesOf(settings: Pick<SettingsView, "categories.builtin" | "categories.user">): LiveCategories {
+  return { items: [...settings["categories.builtin"].map(itemOf(true)), ...settings["categories.user"].map(itemOf(false))], isLoaded: true };
 }
 
 export function categoryNames(items: readonly CategoryItem[]): ReadonlyMap<string, string> {
