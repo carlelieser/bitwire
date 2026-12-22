@@ -95,7 +95,7 @@ function FolderField(props: { form: EditForm; sheet: EditSheetProps }) {
   const { form, sheet } = props;
   const text = () => message(form, "folder") ?? form.pickFailure();
   const question = () => (form.draft().folder === undefined || form.problems().folder !== undefined ? undefined : { directory: form.value("folder").trim() });
-  const space = createFreeSpace(sheet.api, question, () => String(remainingBytes(sheet.jobs)));
+  const space = createFreeSpace(sheet.api, question);
   const warning = () => {
     const state = space();
     return question() === undefined || state.kind !== "known" ? undefined : spaceWarning(state.space, { bytes: remainingBytes(sheet.jobs), count: sheet.jobs.length }, sheet.sizeBase);
