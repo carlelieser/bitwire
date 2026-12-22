@@ -2609,6 +2609,15 @@
       "ResponseHeader": {
         "description": "One response header: its name, and its value unless it may be secret.",
         "properties": {
+          "count": {
+            "description": "How many lines carried this name, when more than one; `value` is the\nfirst line's.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "isValueCut": {
             "description": "The value was longer than the cap and `value` is its start.",
             "type": "boolean"

@@ -1073,6 +1073,11 @@ export interface RequestView {
  */
 export interface ResponseHeader {
   /**
+   * How many lines carried this name, when more than one; `value` is the
+   * first line's.
+   */
+  count?: number;
+  /**
    * The value was longer than the cap and `value` is its start.
    */
   isValueCut?: boolean;

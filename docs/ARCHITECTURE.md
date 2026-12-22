@@ -173,8 +173,11 @@ fixed list that cannot hold one (`Accept-Ranges`, `Age`, `Cache-Control`,
 name alone and a value that is not text is dropped. The redaction runs in the
 adapter before the probe is returned, so no raw header reaches the engine, a
 log, or the database, and the table, holding no secret, is a plain one. At
-most 64 headers are kept, a name over 128 bytes is not, and a value over 256
-bytes is cut on a character and flagged `isValueCut`; the headers left out are
+most 64 header names are kept, a name over 128 bytes is not, and a value over 256
+bytes is cut on a character and flagged `isValueCut`. A name sent on several
+lines is one entry, with its first value and `count` of its lines, and the
+headers whose values are kept come before the rest, so a flood of one name
+cannot push the headers that matter past the cap; the lines left out are
 counted in `omittedHeaders`. The row goes with the job when it is removed or
 forgotten, and a removed job brought back by `job.restore` has it back;
 `job.refreshSource` and the move of a login out of a stored link clear it, as
@@ -1413,7 +1416,7 @@ Conventions:
   HTTP and absent for any other input; `lastResponse { status, headers,
   omittedHeaders? }` is what the job's last probe was answered with
   ([§5](#5-domain-model), Last response), absent until it is probed, and
-  each header is `{ name, value?, isValueCut? }`;
+  each header is `{ name, value?, isValueCut?, count? }`;
   the stored options with no header or cookie value, and of the referrer
   only its origin, which every other site is sent anyway; its path and
   query stay sealed. Of credentials only their scheme shows, never the

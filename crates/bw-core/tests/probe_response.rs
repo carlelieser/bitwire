@@ -76,3 +76,37 @@ fn a_value_that_is_not_text_is_withheld() {
 
     assert_eq!(response.headers[0].value, None);
 }
+
+#[test]
+fn a_flood_of_one_name_cannot_push_the_headers_that_matter_past_the_cap() {
+    let mut headers: Vec<(&str, &[u8])> = vec![("set-cookie", b"session=s3cret"); 70];
+    headers.push(("content-range", b"bytes 0-0/10"));
+
+    let response = capture(&headers);
+
+    let names: Vec<&str> = response
+        .headers
+        .iter()
+        .map(|header| header.name.as_str())
+        .collect();
+    assert_eq!(names, ["content-range", "set-cookie"]);
+    assert_eq!(response.headers[0].value.as_deref(), Some("bytes 0-0/10"));
+    assert_eq!(response.headers[1].count, Some(70));
+    assert_eq!(response.headers[0].count, None);
+    assert_eq!(response.omitted_headers, 0);
+}
+
+#[test]
+fn listed_headers_come_before_the_rest_when_the_cap_cuts() {
+    let names: Vec<String> = (0..MAX_HEADERS).map(|index| format!("x-{index}")).collect();
+    let mut headers: Vec<(&str, &[u8])> = names.iter().map(|name| (name.as_str(), &b"1"[..])).collect();
+    headers.push(("etag", b"\"v1\""));
+
+    let response = capture(&headers);
+
+    assert_eq!(response.headers[0].name, "etag");
+    assert_eq!(
+        (response.headers.len(), response.omitted_headers),
+        (MAX_HEADERS, 1)
+    );
+}

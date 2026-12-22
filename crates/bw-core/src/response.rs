@@ -5,7 +5,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Most headers kept; the rest are counted in `omittedHeaders`.
+/// Most distinct header names kept; the lines of the rest are counted in
+/// `omittedHeaders`.
 pub const MAX_HEADERS: usize = 64;
 /// Longest header name kept, in bytes; a header with a longer one is omitted.
 pub const MAX_NAME_BYTES: usize = 128;
@@ -56,6 +57,10 @@ pub struct ResponseHeader {
     /// The value was longer than the cap and `value` is its start.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_value_cut: bool,
+    /// How many lines carried this name, when more than one; `value` is the
+    /// first line's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u32>,
 }
 
 fn is_zero(count: &u32) -> bool {
@@ -64,37 +69,67 @@ fn is_zero(count: &u32) -> bool {
 
 impl ProbeResponse {
     /// Keeps `status` and `headers`, withholding the values that may be
-    /// secret and capping what is kept.
+    /// secret and capping what is kept. A name sent several times is one
+    /// entry, with its first value and how many lines carried it, and the
+    /// headers whose values are kept come before the others, so a flood of
+    /// one cannot push the headers that matter past the cap.
     pub fn capture<'a>(status: u16, headers: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Self {
-        let mut kept = Vec::new();
+        let mut groups: Vec<Group<'a>> = Vec::new();
         let mut omitted: usize = 0;
         for (name, value) in headers {
-            if kept.len() == MAX_HEADERS || name.len() > MAX_NAME_BYTES {
+            if name.len() > MAX_NAME_BYTES {
                 omitted += 1;
+            } else if let Some(group) = groups
+                .iter_mut()
+                .find(|group| group.name.eq_ignore_ascii_case(name))
+            {
+                group.lines += 1;
             } else {
-                kept.push(header(name, value));
+                groups.push(Group {
+                    name,
+                    value,
+                    lines: 1,
+                });
             }
         }
+        groups.sort_by_key(|group| !is_open(group.name));
+        let dropped = groups.split_off(groups.len().min(MAX_HEADERS));
+        omitted += dropped.iter().map(|group| group.lines).sum::<usize>();
         Self {
             status,
-            headers: kept,
+            headers: groups.iter().map(Group::header).collect(),
             omitted_headers: u32::try_from(omitted).unwrap_or(u32::MAX),
         }
     }
 }
 
-fn header(name: &str, value: &[u8]) -> ResponseHeader {
-    let is_open = OPEN_HEADERS.iter().any(|open| open.eq_ignore_ascii_case(name));
-    let text = std::str::from_utf8(value).ok().filter(|_| is_open);
-    let (value, is_value_cut) = match text {
-        Some(text) => cut(text),
-        None => (None, false),
-    };
-    ResponseHeader {
-        name: name.to_owned(),
-        value,
-        is_value_cut,
+/// The lines of one header name.
+struct Group<'a> {
+    name: &'a str,
+    value: &'a [u8],
+    lines: usize,
+}
+
+impl Group<'_> {
+    fn header(&self) -> ResponseHeader {
+        let text = std::str::from_utf8(self.value)
+            .ok()
+            .filter(|_| is_open(self.name));
+        let (value, is_value_cut) = match text {
+            Some(text) => cut(text),
+            None => (None, false),
+        };
+        ResponseHeader {
+            name: self.name.to_owned(),
+            value,
+            is_value_cut,
+            count: (self.lines > 1).then(|| u32::try_from(self.lines).unwrap_or(u32::MAX)),
+        }
     }
+}
+
+fn is_open(name: &str) -> bool {
+    OPEN_HEADERS.iter().any(|open| open.eq_ignore_ascii_case(name))
 }
 
 fn cut(text: &str) -> (Option<String>, bool) {
