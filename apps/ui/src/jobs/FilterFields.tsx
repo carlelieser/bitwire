@@ -1,9 +1,10 @@
-// The fields of the Filter popover (FEATURES §5 "Job list"): state, queue, date added, and size.
+// The fields of the Filter popover (FEATURES §5 "Job list"): state, queue, category, date added, and size.
 
 import { type JSX, Show } from "solid-js";
 
 import { Checkbox, FieldMessage, Select, type SelectOption } from "../components";
 import { type FilterProblem, type FilterProblems, type JobFilters, type RangeEnd, SIZE_UNITS, type SizeUnit } from "./filters";
+import type { CategoryItem } from "../categories/list";
 import { STATE_ORDER } from "../sidebar/views";
 import { VIEW_LABELS, type ViewState } from "./format";
 
@@ -39,6 +40,20 @@ export function QueueField(props: FieldsProps & { queues: ReadonlyMap<string, st
     <div class="bw-field">
       <label for="filter-queue">Queue</label>
       <Select id="filter-queue" label="Queue" value={props.filters.queue === "" ? ANY_QUEUE : props.filters.queue} options={options()} onChange={choose} />
+    </div>
+  );
+}
+
+/** The select's choice for no category filter. */
+const ANY_CATEGORY = "any";
+
+export function CategoryField(props: FieldsProps & { categories: readonly CategoryItem[] }) {
+  const options = () => [{ value: ANY_CATEGORY, label: "Any category" }, ...props.categories.map(({ id, name }) => ({ value: id, label: name }))];
+  const choose = (value: string) => props.onChange({ ...props.filters, category: value === ANY_CATEGORY ? "" : value });
+  return (
+    <div class="bw-field">
+      <label for="filter-category">Category</label>
+      <Select id="filter-category" label="Category" value={props.filters.category === "" ? ANY_CATEGORY : props.filters.category} options={options()} onChange={choose} />
     </div>
   );
 }

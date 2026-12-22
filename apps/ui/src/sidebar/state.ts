@@ -1,8 +1,9 @@
 // What the sidebar and the job list share: the selected view, kept across
-// launches, the queues, and the live counts.
+// launches, the queues, the categories, and the live counts.
 
 import { type Accessor, createMemo, createSignal } from "solid-js";
 
+import { FALLBACK_CATEGORIES, type LiveCategories } from "../categories/list";
 import type { QueueView } from "../engine/rpc.gen";
 import type { Counts } from "./counts";
 import { ALL, parseViewKey, resolveView, type View, viewKey } from "./views";
@@ -19,9 +20,11 @@ export function loadView(storage: ViewStorage): View {
 export function createSidebarState(storage: ViewStorage) {
   const [chosen, setChosen] = createSignal<View>(loadView(storage));
   const [queues, setQueues] = createSignal<readonly QueueView[] | null>(null);
+  const [categoryList, setCategories] = createSignal<LiveCategories>(FALLBACK_CATEGORIES);
+  const categories = () => categoryList().items;
   const [counts, setCounts] = createSignal<Counts | null>(null);
   const view: Accessor<View> = createMemo(
-    () => resolveView(chosen(), queues()?.map((queue) => queue.id) ?? null),
+    () => resolveView(chosen(), { queues: queues()?.map((queue) => queue.id) ?? null, categories: categoryList().isLoaded ? categories().map((category) => category.id) : null }),
     ALL,
     { equals: (left, right) => viewKey(left) === viewKey(right) },
   );
@@ -32,8 +35,11 @@ export function createSidebarState(storage: ViewStorage) {
   return {
     view,
     queues,
+    /** The categories as the settings hold them; the built-in ones with Bitwire's wording until the settings have loaded. */
+    categories,
     counts,
     setQueues,
+    setCategories,
     setCounts,
     select,
     /** Opens the view a stored key names; a key that names none changes nothing. */

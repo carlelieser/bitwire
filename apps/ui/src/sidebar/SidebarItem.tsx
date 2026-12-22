@@ -1,10 +1,22 @@
-import { List, ListOrdered } from "lucide-solid";
-import { type JSX, Show } from "solid-js";
+import { AppWindow, Archive, Disc3, File as FileIcon, FileText, Film, Folder, Image as ImageIcon, List, ListOrdered, Music } from "lucide-solid";
+import { type Component, type JSX, Show } from "solid-js";
 
 import { StateIcon } from "../jobs/icons";
 import { type View, viewKey } from "./views";
 
 const countFormat = new Intl.NumberFormat();
+
+/** One icon for each built-in category; the person's own share a folder. */
+const CATEGORY_ICONS: Readonly<Record<string, Component<{ size: number; "stroke-width": number; "aria-hidden": boolean }>>> = {
+  documents: FileText,
+  archives: Archive,
+  audio: Music,
+  video: Film,
+  images: ImageIcon,
+  programs: AppWindow,
+  disk_images: Disc3,
+  other: FileIcon,
+};
 
 function ViewIcon(props: { view: View }): JSX.Element {
   switch (props.view.kind) {
@@ -14,6 +26,10 @@ function ViewIcon(props: { view: View }): JSX.Element {
       return <StateIcon state={props.view.state} />;
     case "queue":
       return <ListOrdered size={16} stroke-width={1.75} aria-hidden={true} />;
+    case "category": {
+      const Icon = CATEGORY_ICONS[props.view.id] ?? Folder;
+      return <Icon size={16} stroke-width={1.75} aria-hidden={true} />;
+    }
   }
 }
 
@@ -61,7 +77,7 @@ export function SidebarItem(props: SidebarItemProps) {
         onContextMenu={(event) => props.queue?.onContextMenu(event)}
       >
         <ViewIcon view={props.view} />
-        <span class="sidebar-label">{props.label}</span>
+        <span class="sidebar-label" title={props.label}>{props.label}</span>
         <Show when={props.count !== undefined}>
           <span class="sidebar-count numeric">{countFormat.format(props.count ?? 0)}</span>
         </Show>

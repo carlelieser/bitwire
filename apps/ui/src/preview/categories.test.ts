@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import builtinTable from "../../../../api/builtin-categories.json";
 import { categoryOf } from "./categories";
+import { AUDIOBOOKS, FONTS, SOUNDS } from "./categoryJobs";
 import { FakeEngine } from "./engine";
 import { SCENARIOS } from "./scenario";
 
@@ -78,5 +79,29 @@ describe("the fake engine's categories", () => {
       await expect(call).rejects.toMatchObject({ data: { kind: "invalid_input", field: "category", path } });
     }
     expect((await engine.jobList({})).jobs).toHaveLength(1);
+  });
+});
+
+describe("the categories scenario", () => {
+  it("has downloads in every built-in category, the built-in Audio renamed, and in the person's two, one of which takes its old name", async () => {
+    const engine = new FakeEngine(SCENARIOS.categories, NOW);
+
+    const settings = await engine.settingsGet();
+    const listed = (await engine.jobList({})).jobs;
+
+    expect(settings["categories.user"]).toEqual([FONTS, AUDIOBOOKS]);
+    expect(settings["categories.builtin"].find((category) => category.id === "audio")?.name).toBe(SOUNDS);
+    for (const id of [...builtinTable.map((category) => category.id), FONTS.id, AUDIOBOOKS.id]) {
+      expect(listed.some((job) => job.category === id), id).toBe(true);
+    }
+  });
+
+  it("sorts the sample downloads of the other scenarios by their names", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+
+    const jobs = (await engine.jobList({})).jobs;
+
+    expect(jobs.find((job) => job.name === "complete-example.pdf")?.category).toBe("documents");
+    expect(jobs.find((job) => job.name === "failed-tls.bin")?.category).toBe("other");
   });
 });
