@@ -5,10 +5,12 @@
 
 use std::collections::HashSet;
 
+mod digest;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use md5::Md5;
-use sha2::{Digest as _, Sha256};
+
+use self::digest::{Answer, digest_params};
 
 /// A way the server asks to be signed in to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,7 +137,14 @@ impl Guard {
             "SHA-256" => self.offers(Scheme::DigestSha256),
             _ => false,
         };
-        let expected = self.digest_response(&algorithm, &count, param("cnonce").unwrap_or_default(), uri);
+        let answer = Answer {
+            algorithm: &algorithm,
+            nonce: &nonce,
+            count: &count,
+            cnonce: param("cnonce").unwrap_or_default(),
+            uri,
+        };
+        let expected = digest::response(&self.sign_in, &answer);
         let is_right = param("username") == Some(self.sign_in.user_name.as_str())
             && param("uri") == Some(uri)
             && param("response") == Some(expected.as_str());
@@ -161,25 +170,6 @@ impl Guard {
         self.counts.clear();
     }
 
-    fn digest_response(&self, algorithm: &str, count: &str, cnonce: &str, uri: &str) -> String {
-        let hash = |text: String| match algorithm {
-            "SHA-256" => hex(&Sha256::digest(text.as_bytes())),
-            _ => hex(&Md5::digest(text.as_bytes())),
-        };
-        let SignIn {
-            user_name,
-            realm,
-            password,
-            ..
-        } = &self.sign_in;
-        let first = hash(format!("{user_name}:{realm}:{password}"));
-        let second = hash(format!("GET:{uri}"));
-        hash(format!(
-            "{first}:{}:{count}:{cnonce}:auth:{second}",
-            self.nonce_text()
-        ))
-    }
-
     fn nonce_text(&self) -> String {
         format!("nonce-{}", self.nonce)
     }
@@ -201,24 +191,4 @@ impl Guard {
         });
         Verdict::Challenge(lines.collect())
     }
-}
-
-/// The parameters of a Digest answer, names and values as sent, quotes removed.
-fn digest_params(text: &str) -> Vec<(String, String)> {
-    let mut params = Vec::new();
-    let mut rest = text;
-    while let Some((name, after)) = rest.split_once('=') {
-        let name = name.trim_start_matches([',', ' ']).trim().to_owned();
-        let (value, next) = match after.strip_prefix('"') {
-            Some(quoted) => quoted.split_once('"').unwrap_or((quoted, "")),
-            None => after.split_once(',').unwrap_or((after, "")),
-        };
-        params.push((name, value.to_owned()));
-        rest = next;
-    }
-    params
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
