@@ -45,7 +45,11 @@ async fn start(case: &Case) -> Fixture {
     };
     let fixture = Fixture::start_with(setup, GatedProtocol::held()).await;
     for name in &case.held {
-        fixture.engine.add(named(name)).await.expect("a job holds the name");
+        fixture
+            .engine
+            .add(named(name))
+            .await
+            .expect("a job holds the name");
     }
     fixture
 }
