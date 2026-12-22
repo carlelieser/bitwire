@@ -20,6 +20,7 @@ use bw_core::request::RequestContext;
 use chacha20poly1305::aead::{Aead, Generate, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use tokio::sync::OnceCell;
+use zeroize::Zeroizing;
 
 use self::format::Header;
 use self::key::Keys;
@@ -55,7 +56,7 @@ impl Contexts {
             .get_or_try_init(|| self.keys.for_sealing())
             .await
             .map_err(AppError::Credentials)?;
-        let plain = serde_json::to_vec(&Plain::from(context)).expect("a context serializes");
+        let plain = plain::to_json(context);
         let nonce = XNonce::generate();
         let header = Header::current(revision);
         let aad = header.aad(job);
@@ -105,6 +106,7 @@ impl Contexts {
         };
         let plain = cipher
             .decrypt(&nonce, payload)
+            .map(Zeroizing::new)
             .map_err(|_| unreadable("the key does not open it"))?;
         let plain: Plain = serde_json::from_slice(&plain).map_err(|_| unreadable("it is damaged"))?;
         plain

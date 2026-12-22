@@ -8,6 +8,7 @@ use bw_core::ports::{AdapterFailure, CredentialPort, StateError, StatePort, Stat
 use bw_core::request::{CredentialRef, Secret};
 use chacha20poly1305::XChaCha20Poly1305;
 use chacha20poly1305::aead::{Generate, Key, KeyInit};
+use zeroize::{Zeroize, Zeroizing};
 
 use super::{unavailable, unreadable};
 
@@ -78,13 +79,15 @@ impl Keys {
     }
 
     async fn make(&self, reference: &CredentialRef) -> Result<XChaCha20Poly1305, AdapterFailure> {
-        let key = Key::<XChaCha20Poly1305>::generate();
-        let encoded = Secret::new(hex::encode(key));
+        let mut key = Key::<XChaCha20Poly1305>::generate();
+        let encoded = Secret::new(hex::encode(&key));
+        let cipher = XChaCha20Poly1305::new(&key);
+        key.as_mut_slice().zeroize();
         self.credentials
             .store(reference, &encoded)
             .await
             .map_err(|error| unavailable(&error))?;
-        Ok(XChaCha20Poly1305::new(&key))
+        Ok(cipher)
     }
 }
 
@@ -94,7 +97,7 @@ fn reference(id: &str) -> CredentialRef {
 
 fn parse(stored: &Secret) -> Result<XChaCha20Poly1305, AdapterFailure> {
     let malformed = || unreadable("the stored key is not 32 bytes of hex");
-    let bytes = hex::decode(stored.expose()).map_err(|_| malformed())?;
+    let bytes = Zeroizing::new(hex::decode(stored.expose()).map_err(|_| malformed())?);
     XChaCha20Poly1305::new_from_slice(&bytes).map_err(|_| malformed())
 }
 

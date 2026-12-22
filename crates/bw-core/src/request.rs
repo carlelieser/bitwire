@@ -7,6 +7,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
+use zeroize::Zeroize;
 
 use crate::ids::{ResourceId, SourceId};
 use crate::insecure_hosts::InsecureHosts;
@@ -28,6 +29,13 @@ impl Secret {
 
     pub fn expose(&self) -> &str {
         &self.0
+    }
+}
+
+/// The value is overwritten when the secret is dropped.
+impl Drop for Secret {
+    fn drop(&mut self) {
+        self.0.zeroize();
     }
 }
 

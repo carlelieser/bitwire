@@ -1,8 +1,10 @@
 //! A request context as it is encrypted.
 
 use bw_core::request::{CredentialRef, RequestContext, Secret};
+use bw_core::request_rules;
 use serde::{Deserialize, Serialize};
 use url::Url;
+use zeroize::Zeroizing;
 
 /// Every field has a default, so a row sealed before a field was added
 /// still opens.
@@ -28,6 +30,17 @@ impl From<&RequestContext> for Plain {
             answers: context.answers.clone(),
         }
     }
+}
+
+/// Room for the largest context `request_rules` lets through, escaped, so
+/// the buffer is not grown, which would leave copies behind.
+const CAPACITY: usize = 2 * request_rules::MAX_TOTAL_BYTES + 1024;
+
+/// `context` as the JSON that is sealed, overwritten when dropped.
+pub(super) fn to_json(context: &RequestContext) -> Zeroizing<Vec<u8>> {
+    let mut json = Zeroizing::new(Vec::with_capacity(CAPACITY));
+    serde_json::to_writer(&mut *json, &Plain::from(context)).expect("a context serializes");
+    json
 }
 
 impl Plain {
