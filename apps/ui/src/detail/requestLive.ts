@@ -5,7 +5,7 @@ import { type Accessor, batch, createEffect, createMemo, createSignal, on, onCle
 
 import type { EngineApi, RequestView } from "../engine/rpc.gen";
 import type { Row } from "../jobs/table";
-import { watchRequest } from "./requestFeed";
+import { createRequestWatch } from "./requestReads";
 
 /** What decides whether the options can be read now. */
 export interface RequestEnvironment {
@@ -73,9 +73,15 @@ export function createRequest(api: EngineApi, row: Accessor<Row>, environment: R
   let read: Reason | undefined;
   let shownId: string | undefined;
   let askedAttempt = 0;
+  /** A retry the person asked for was still waiting when the last read was stopped: the read that replaces it is for that retry too. */
+  let isAskStillOpen = false;
+  const watch = createRequestWatch(api);
   createEffect(
     on([reason, environment.isConnected, environment.isVisible], ([current, isConnected, isVisible]) => {
-      if (shownId !== current.id) {
+      const isSameJob = shownId === current.id;
+      const isAsked = isAskStillOpen && isSameJob;
+      isAskStillOpen = false;
+      if (!isSameJob) {
         shownId = current.id;
         outcome.reset();
       }
@@ -86,13 +92,16 @@ export function createRequest(api: EngineApi, row: Accessor<Row>, environment: R
       if (!isConnected || !isVisible || isCurrent) {
         return;
       }
-      if (current.attempt !== askedAttempt) {
+      if (current.attempt !== askedAttempt || isAsked) {
         askedAttempt = current.attempt;
         outcome.asked();
       }
       read = current;
-      onCleanup(watchRequest(api, current.id, { onRequest: outcome.onRequest, onFailure: outcome.onFailure }));
-      onCleanup(outcome.stopped);
+      onCleanup(watch(current.id, { onRequest: outcome.onRequest, onFailure: outcome.onFailure }));
+      onCleanup(() => {
+        isAskStillOpen = outcome.isRetrying();
+        outcome.stopped();
+      });
     }),
   );
   return {

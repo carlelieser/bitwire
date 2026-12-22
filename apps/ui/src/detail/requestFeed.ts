@@ -16,7 +16,7 @@ export interface RequestListener {
 
 type Outcome = { request: RequestView } | { error: unknown };
 
-async function attempt(api: EngineApi, id: string): Promise<Outcome> {
+async function attempt(api: Pick<EngineApi, "jobGet">, id: string): Promise<Outcome> {
   try {
     const job = await api.jobGet({ id, include: ["request"] });
     return { request: job.request ?? {} };
@@ -34,7 +34,7 @@ function mayRetry(detail: string | undefined, lockedFailures: number): boolean {
 }
 
 /** Returns a stop function; nothing is reported after it is called. */
-export function watchRequest(api: EngineApi, id: string, listener: RequestListener): () => void {
+export function watchRequest(api: Pick<EngineApi, "jobGet">, id: string, listener: RequestListener): () => void {
   let isStopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let nextRetry = createBackoff();
