@@ -17,8 +17,8 @@ use bw_core::log::{LogEvent, LogLevel};
 use bw_core::ports::{AdapterFailure, ClockPort, Retry, StatePort};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
-use support::failing_log::FailingLog;
-use support::{BLOCK, Break, Fixture, GatedProtocol, PausedClock, Setup, URL, settings};
+use support::faulty_state::FaultyState;
+use support::{BLOCK, Break, Fixture, GatedProtocol, PausedClock, Setup, URL, idle, settings};
 
 const NOW: i64 = 5_000;
 /// Halfway through the second block.
@@ -134,7 +134,7 @@ async fn a_connection_failure_is_stored_with_the_checkpoint_and_kept_across_a_re
 #[tokio::test(start_paused = true)]
 async fn a_connection_failure_outlives_a_checkpoint_that_failed_to_store_it() {
     let memory = Arc::new(MemoryState::default());
-    let failing = Arc::new(FailingLog::new(memory.clone()));
+    let failing = Arc::new(FaultyState::refusing_a_failure_log(memory.clone()));
     let setup = Setup {
         settings: Settings {
             checkpoint_interval: Duration::from_secs(1),
@@ -146,7 +146,7 @@ async fn a_connection_failure_outlives_a_checkpoint_that_failed_to_store_it() {
     let (fixture, _) = Fixture::start_breaking_on(setup, held, reset(), failing.clone()).await;
     let id = fixture.engine.add(add()).await.expect("add").id;
     fixture
-        .until("a checkpoint failed", || failing.has_failed())
+        .until("a checkpoint failed", || failing.has_refused())
         .await;
     fixture.protocol.release();
     fixture
@@ -156,6 +156,37 @@ async fn a_connection_failure_outlives_a_checkpoint_that_failed_to_store_it() {
     let logged = events(&fixture, id).await;
     let is_failed = |event: &LogEvent| matches!(event, LogEvent::ConnectionFailed { .. });
     assert!(logged.iter().any(is_failed), "{logged:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_and_its_log_are_read_as_one_change_left_them() {
+    let memory = Arc::new(MemoryState::default());
+    let held = Arc::new(FaultyState::holding_log_reads(memory.clone()));
+    let setup = Setup {
+        state: memory,
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_over(setup, GatedProtocol::held(), held.clone()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture.wait_for_state(id, State::Active).await;
+    fixture.engine.pause(id).await.expect("pause");
+    let engine = fixture.engine.clone();
+    let read = tokio::spawn(async move { engine.job_and_log(id, None).await });
+    idle().await;
+    let engine = fixture.engine.clone();
+    let resumed = tokio::spawn(async move { engine.resume(id).await });
+    idle().await;
+
+    held.open_log_reads();
+
+    let (job, log) = read.await.expect("read").expect("job and log");
+    resumed.await.expect("resume").expect("resumed");
+    let last = log.entries.last().expect("entries").entry.event.clone();
+    assert!(matches!(job.state, State::Paused { .. }), "{:?}", job.state);
+    assert!(
+        matches!(last, LogEvent::Paused { .. }),
+        "the log ran ahead of the job: {last:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]

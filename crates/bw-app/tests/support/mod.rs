@@ -7,7 +7,7 @@
 
 mod breaking;
 mod counting;
-pub mod failing_log;
+pub mod faulty_state;
 mod gated;
 pub mod held;
 pub mod held_reads;
@@ -24,6 +24,7 @@ use std::time::Duration;
 use bw_app::{AppError, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::State;
+use bw_core::log::LogEvent;
 use bw_core::ports::{ClockPort, JobRecord, StatePort};
 use bw_testkit::fakes::{FakeNetEnv, FnvVerifier, MemoryState, MemoryStorage, RecordingSink};
 use bytes::Bytes;
@@ -134,6 +135,23 @@ impl Fixture {
     }
 
     pub async fn try_start_with(setup: Setup, protocol: GatedProtocol) -> Result<Self, AppError> {
+        let state = setup.state.clone();
+        Self::try_start_over(setup, protocol, state).await
+    }
+
+    /// Like [`Fixture::start_with`], storing through `port`, which should
+    /// keep its records in the setup's state.
+    pub async fn start_over(setup: Setup, protocol: GatedProtocol, port: Arc<dyn StatePort>) -> Self {
+        Self::try_start_over(setup, protocol, port)
+            .await
+            .expect("engine starts")
+    }
+
+    async fn try_start_over(
+        setup: Setup,
+        protocol: GatedProtocol,
+        port: Arc<dyn StatePort>,
+    ) -> Result<Self, AppError> {
         let Setup {
             state,
             storage,
@@ -146,7 +164,7 @@ impl Fixture {
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
         let ports = Ports {
-            state: state.clone(),
+            state: port,
             storage: storage.clone(),
             protocols: vec![protocol.clone()],
             clock,
@@ -229,6 +247,12 @@ impl Fixture {
             }
         };
         self.watch().until("the job get there", look).await
+    }
+
+    /// What the job's log holds, oldest first.
+    pub async fn logged(&self, id: JobId) -> Vec<LogEvent> {
+        let log = self.engine.log(id, None).await.expect("log");
+        log.entries.into_iter().map(|logged| logged.entry.event).collect()
     }
 
     pub async fn wait_for_state(&self, id: JobId, state: State) -> JobRecord {

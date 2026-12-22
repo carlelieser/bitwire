@@ -8,7 +8,7 @@ use std::sync::Arc;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, State, transition};
-use bw_core::log::LogEvent;
+use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
@@ -54,6 +54,15 @@ impl Jobs {
 
     pub async fn get(&self, id: JobId) -> Result<JobRecord, AppError> {
         self.state.job(id).await?.ok_or(AppError::UnknownJob(id))
+    }
+
+    /// The job and its log as one change left them, never between a
+    /// change and its entry.
+    pub async fn with_log(&self, id: JobId, after: Option<u64>) -> Result<(JobRecord, JobLog), AppError> {
+        let _guard = self.lock.lock().await;
+        let job = self.get(id).await?;
+        let log = self.state.job_log(id, after).await?;
+        Ok((job, log))
     }
 
     /// Moves the job through `event`, stores it, and publishes the change.

@@ -5,16 +5,18 @@ use std::path::PathBuf;
 
 use bw_app::ConnectionStatus as Live;
 use bw_app::{Engine, JobChange};
+use bw_core::api::RpcError;
 use bw_core::api::commands::{
     ConnectionStatus, ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView,
     UpdateParams,
 };
 use bw_core::api::job::{JobLogView, JobsResult};
 use bw_core::api::remove::RemoveResult;
+use bw_core::ids::JobId;
 use bw_core::ports::JobRecord;
 use serde_json::Value;
 
-use crate::jobs::{app_error, job_id, job_view, locator, user_checksum};
+use crate::jobs::{app_error, invalid_params, job_id, job_view, locator, user_checksum};
 use crate::queues::queue_id;
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
@@ -22,17 +24,23 @@ use crate::{Outcome, parse, reply};
 pub async fn get(engine: &Engine, params: Value) -> Outcome {
     let params: GetParams = parse(params)?;
     let id = job_id(&params.id)?;
-    let mut view = job_view(engine, &engine.job(id).await.map_err(app_error)?);
+    let has_log = params.include.contains(&Include::Log);
+    if params.log_after.is_some() && !has_log {
+        return Err(invalid_params("logAfter needs include: [\"log\"]"));
+    }
+    let (job, log) = if has_log {
+        let (job, log) = engine
+            .job_and_log(id, params.log_after)
+            .await
+            .map_err(app_error)?;
+        (job, Some(log))
+    } else {
+        (engine.job(id).await.map_err(app_error)?, None)
+    };
+    let mut view = job_view(engine, &job);
+    view.log = log.as_ref().map(JobLogView::from);
     if params.include.contains(&Include::Segments) {
-        let segments = engine.segments(id).await.map_err(app_error)?;
-        view.segments = Some(SegmentsView {
-            size: segments.size,
-            complete: segments
-                .complete
-                .iter()
-                .map(|range| [range.start, range.end])
-                .collect(),
-        });
+        view.segments = Some(segments(engine, id).await?);
     }
     if params.include.contains(&Include::Connections) {
         let open = engine.connections(id).await.map_err(app_error)?;
@@ -48,11 +56,16 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
         view.target_connections = open.target.map(wire_count);
         view.host_connection_limit = open.host_limit.map(wire_count);
     }
-    if params.include.contains(&Include::Log) {
-        let log = engine.log(id, params.log_after).await.map_err(app_error)?;
-        view.log = Some(JobLogView::from(&log));
-    }
     reply(&view)
+}
+
+async fn segments(engine: &Engine, id: JobId) -> Result<SegmentsView, RpcError> {
+    let segments = engine.segments(id).await.map_err(app_error)?;
+    let complete = segments.complete.iter().map(|range| [range.start, range.end]);
+    Ok(SegmentsView {
+        size: segments.size,
+        complete: complete.collect(),
+    })
 }
 
 pub async fn update(engine: &Engine, params: Value) -> Outcome {

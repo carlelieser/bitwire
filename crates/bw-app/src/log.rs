@@ -80,8 +80,11 @@ fn verified(job: &JobRecord) -> Option<LogEvent> {
 impl Engine {
     /// The job's log, oldest first; with `after`, only newer entries.
     pub async fn log(&self, id: JobId, after: Option<u64>) -> Result<JobLog, AppError> {
-        let state = &self.core.shared.jobs.state;
-        self.job(id).await?;
-        Ok(state.job_log(id, after).await?)
+        Ok(self.job_and_log(id, after).await?.1)
+    }
+
+    /// The job with its log, read together so they agree.
+    pub async fn job_and_log(&self, id: JobId, after: Option<u64>) -> Result<(JobRecord, JobLog), AppError> {
+        self.core.shared.jobs.with_log(id, after).await
     }
 }

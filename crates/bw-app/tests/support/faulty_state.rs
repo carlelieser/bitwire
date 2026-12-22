@@ -1,5 +1,6 @@
-//! A state store that refuses the first batch storing a connection's
-//! failure, as a checkpoint whose commit fails once.
+//! A state store over [`MemoryState`] that refuses the first batch
+//! storing a connection's failure, as a checkpoint whose commit fails
+//! once, or holds log reads until the test lets them through.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,22 +12,45 @@ use bw_core::ports::{
     HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_testkit::fakes::MemoryState;
+use tokio::sync::Semaphore;
 
-pub struct FailingLog {
-    pub inner: Arc<MemoryState>,
-    has_failed: AtomicBool,
+/// As many log reads as any test makes.
+const OPEN: usize = 1 << 20;
+
+pub struct FaultyState {
+    inner: Arc<MemoryState>,
+    is_refusing: AtomicBool,
+    has_refused: AtomicBool,
+    log_reads: Semaphore,
 }
 
-impl FailingLog {
-    pub fn new(inner: Arc<MemoryState>) -> Self {
+impl FaultyState {
+    /// Refuses the first batch that logs a connection's failure.
+    pub fn refusing_a_failure_log(inner: Arc<MemoryState>) -> Self {
         Self {
             inner,
-            has_failed: AtomicBool::new(false),
+            is_refusing: AtomicBool::new(true),
+            has_refused: AtomicBool::new(false),
+            log_reads: Semaphore::new(OPEN),
         }
     }
 
-    pub fn has_failed(&self) -> bool {
-        self.has_failed.load(Ordering::SeqCst)
+    /// Holds every log read until [`FaultyState::open_log_reads`].
+    pub fn holding_log_reads(inner: Arc<MemoryState>) -> Self {
+        Self {
+            inner,
+            is_refusing: AtomicBool::new(false),
+            has_refused: AtomicBool::new(false),
+            log_reads: Semaphore::new(0),
+        }
+    }
+
+    pub fn has_refused(&self) -> bool {
+        self.has_refused.load(Ordering::SeqCst)
+    }
+
+    pub fn open_log_reads(&self) {
+        self.log_reads.add_permits(OPEN);
     }
 }
 
@@ -38,11 +62,13 @@ fn logs_a_connection_failure(write: &StateWrite) -> bool {
 }
 
 #[async_trait]
-impl StatePort for FailingLog {
+impl StatePort for FaultyState {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
-        let is_refused = writes.iter().any(logs_a_connection_failure) && !self.has_failed();
+        let is_refused =
+            writes.iter().any(logs_a_connection_failure) && self.is_refusing.load(Ordering::SeqCst);
         if is_refused {
-            self.has_failed.store(true, Ordering::SeqCst);
+            self.is_refusing.store(false, Ordering::SeqCst);
+            self.has_refused.store(true, Ordering::SeqCst);
             return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
         }
         self.inner.commit(writes).await
@@ -81,6 +107,8 @@ impl StatePort for FailingLog {
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {
+        let permit = self.log_reads.acquire().await.expect("never closed");
+        drop(permit);
         self.inner.job_log(job, after).await
     }
 

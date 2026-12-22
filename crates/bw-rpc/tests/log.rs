@@ -3,6 +3,7 @@
 
 mod support;
 
+use bw_core::api::ErrorKind;
 use bw_core::ports::VerifyPort;
 use bw_testkit::fakes::{FNV1A_64, FnvVerifier, MemoryStorage};
 use serde_json::{Value, json};
@@ -162,4 +163,7 @@ async fn pausing_and_resuming_are_logged_and_paged_after_a_seq() {
     );
     let plain = peer.ok("job.get", json!({ "id": id })).await;
     assert!(plain.get("log").is_none(), "the log came without being asked for");
+    let unasked = peer.call("job.get", json!({ "id": id, "logAfter": seen })).await;
+    let kind = unasked.error.as_ref().and_then(|error| error.kind());
+    assert_eq!(kind, Some(ErrorKind::InvalidParams), "logAfter without the log");
 }
