@@ -286,6 +286,31 @@ export interface CookiesView {
 }
 
 /**
+ * `job.counts`'s result: the numbers the sidebar shows, whatever the list
+ * is searching or filtering, read together so they agree.
+ */
+export interface CountsResult {
+  /**
+   * Every job, history included.
+   */
+  all: number;
+  /**
+   * The jobs in each category that has one, by category id; a job whose
+   * category was removed counts under its old id.
+   */
+  categories: GroupCount[];
+  /**
+   * The jobs in each queue that has one, by queue id.
+   */
+  queues: GroupCount[];
+  /**
+   * The jobs in each state that has one, in a job's life order. A job
+   * is in exactly one.
+   */
+  states: StateCount[];
+}
+
+/**
  * How to sign in, sent only once the server asks and only to the input's
  * own origin. To an `http` input only with `allowUnencrypted`, as anyone
  * on the way could read them.
@@ -478,6 +503,11 @@ export interface FreeSpaceResult {
    * The volume's label, else its mount point or drive.
    */
   volume: string;
+}
+
+export interface GroupCount {
+  count: number;
+  id: string;
 }
 
 /**
@@ -1452,6 +1482,11 @@ export type SortDirection = "ascending" | "descending";
  */
 export type SortField = "added" | "name" | "size" | "state" | "checksum" | "position";
 
+export interface StateCount {
+  count: number;
+  state: JobState;
+}
+
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
  */
@@ -2033,6 +2068,13 @@ export class EngineApi {
    */
   jobList(params: JobListParams = {}): Promise<ListResult> {
     return this.caller.call("job.list", params) as Promise<ListResult>;
+  }
+
+  /**
+   * How many jobs there are in all, in each state, queue, and category, as the sidebar counts them.
+   */
+  jobCounts(): Promise<CountsResult> {
+    return this.caller.call("job.counts") as Promise<CountsResult>;
   }
 
   /**

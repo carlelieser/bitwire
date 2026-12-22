@@ -4,6 +4,7 @@ use super::{Method, inline, method, reference};
 use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
+use bw_core::api::counts::CountsResult;
 use bw_core::api::engine::{EngineLimits, EngineStatus, SetLimitsParams};
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
@@ -16,7 +17,7 @@ use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreRes
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 
-pub const METHODS: [Method; 32] = [
+pub const METHODS: [Method; 33] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -69,6 +70,14 @@ pub const METHODS: [Method; 32] = [
         ..method(
             "job.list",
             "Jobs oldest first or in a sort, a page at a time.",
+            Scope::Read,
+        )
+    },
+    Method {
+        result: reference::<CountsResult>,
+        ..method(
+            "job.counts",
+            "How many jobs there are in all, in each state, queue, and category, as the sidebar counts them.",
             Scope::Read,
         )
     },

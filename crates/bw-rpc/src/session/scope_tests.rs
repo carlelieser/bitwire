@@ -68,3 +68,29 @@ async fn a_preview_of_names_needs_admin_as_it_tells_which_files_exist() {
     let refusal = admitted.error.map(|error| error.code);
     assert_ne!(refusal, Some(1002), "admin was refused the method");
 }
+
+#[tokio::test(start_paused = true)]
+async fn counting_is_a_read_method_a_capture_connection_cannot_call() {
+    let counts = Request::new(Id::Number(1), "job.counts", json!({}));
+
+    for request in [counts] {
+        let message = serde_json::to_vec(&request).expect("request");
+        for scope in [Scope::Read, Scope::Control, Scope::Admin] {
+            let response = session(scope).await.0.handle(&message).await.expect("a reply");
+            let refusal = response.error.map(|error| error.code);
+            assert_ne!(refusal, Some(1002), "{} under {scope:?}", request.method);
+        }
+        let response = session(Scope::Capture)
+            .await
+            .0
+            .handle(&message)
+            .await
+            .expect("a reply");
+        assert_eq!(
+            response.error.map(|error| error.code),
+            Some(1002),
+            "{}",
+            request.method
+        );
+    }
+}
