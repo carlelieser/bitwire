@@ -889,6 +889,12 @@ Conventions:
   A header value, `cookies`, `userAgent`, and `referrer` each hold at most
   8 KiB, all of them with the header names at most 64 KiB, and at most 64
   headers are given, so a sealed row and every request stay small.
+  Call-level secret options (`cookies`, `headers`) are allowed only when
+  every entry they would apply to shares one origin (scheme, host, and
+  port; an input that is not a URL is an origin of its own), so no site
+  gets another's sign-in; `userAgent` and `referrer` are not secrets and
+  apply to any inputs. Mixed origins are `invalid_input` with
+  `data.field` `cookies`, else `headers`.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
   message never quotes a value. The options are stored sealed
   ([§5](#5-domain-model)), and no result or event reports them. An input

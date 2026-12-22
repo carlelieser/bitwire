@@ -9,8 +9,9 @@ use std::fmt;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use url::Url;
+use url::{Origin, Url};
 
+use crate::locator::Locator;
 use crate::request::{Referrer, RequestContext};
 
 /// The request option a refusal is about.
@@ -107,6 +108,38 @@ pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
         check_filled(RequestField::UserAgent, "the user agent", user_agent)?;
     }
     context.referrer.as_deref().map_or(Ok(()), check_referrer)
+}
+
+/// Refuses cookies and headers given once for inputs on more than one
+/// origin (scheme, host, and port), so no site gets another's secrets. An
+/// input that is not a URL is an origin of its own.
+pub fn check_one_origin(context: &RequestContext, inputs: &[Locator]) -> Result<(), RequestRefusal> {
+    let field = if context.cookies.is_some() {
+        RequestField::Cookies
+    } else if !context.headers.is_empty() {
+        RequestField::Headers
+    } else {
+        return Ok(());
+    };
+    let mut origins = inputs.iter().map(origin);
+    let first = origins.next().flatten();
+    if origins.all(|other| other.is_some() && other == first) {
+        return Ok(());
+    }
+    let what = if field == RequestField::Cookies {
+        "cookies"
+    } else {
+        "headers"
+    };
+    let reason = format!("{what} can go to one site only, and these inputs are on more than one");
+    Err(RequestRefusal::new(field, reason))
+}
+
+fn origin(input: &Locator) -> Option<Origin> {
+    match input {
+        Locator::Url(url) => Some(url.origin()).filter(Origin::is_tuple),
+        Locator::Magnet(_) | Locator::File(_) => None,
+    }
 }
 
 /// Reads `text` as a referrer, without the fragment, which browsers never send.

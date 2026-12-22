@@ -169,3 +169,56 @@ async fn a_skipped_duplicate_says_its_options_were_not_applied_and_makes_no_key(
         .await;
     assert_eq!(plain.get("requestOptionsNotApplied"), None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn secrets_given_once_are_refused_for_inputs_on_more_than_one_origin() {
+    let mut peer = Peer::ready().await;
+    let other_origins = [
+        "https://elsewhere.example/file.bin",
+        "http://example.com/file.bin",
+        "https://example.com:8443/file.bin",
+        "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a",
+    ];
+    let secrets = [
+        (json!({ "cookies": COOKIE }), "cookies"),
+        (
+            json!({ "headers": [{ "name": "Authorization", "value": TOKEN }] }),
+            "headers",
+        ),
+    ];
+
+    for other in other_origins {
+        for (options, field) in &secrets {
+            let params = json!({ "inputs": [URL, other], "options": options });
+            let error = peer.call("job.add", params).await.error.expect("refused");
+
+            assert_eq!(error.code, 1104, "{other} {options}");
+            assert_eq!(error.data, json!({ "kind": "invalid_input", "field": field }));
+            assert_hidden("the refusal", &json!(error.message));
+            assert!(!error.message.contains("example"), "{}", error.message);
+        }
+    }
+    assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
+    assert_eq!(peer.credentials.names(), Vec::<String>::new(), "no key was made");
+}
+
+#[tokio::test(start_paused = true)]
+async fn secrets_are_kept_for_inputs_on_one_origin_and_the_rest_for_any() {
+    let mut peer = Peer::ready().await;
+    let same_origin = ["https://example.com/a.bin", "https://EXAMPLE.com:443/b.bin"];
+    let spread = ["https://example.com/c.bin", "http://example.com:8080/d.bin"];
+    let public = json!({ "userAgent": "Mozilla/5.0", "referrer": "https://example.com/page" });
+    for url in same_origin.iter().chain(&spread) {
+        peer.serve(url, BODY);
+    }
+
+    let kept = peer
+        .ok("job.add", json!({ "inputs": same_origin, "options": options() }))
+        .await;
+    let spread = peer
+        .ok("job.add", json!({ "inputs": spread, "options": public }))
+        .await;
+
+    assert_eq!(kept["jobs"].as_array().map(Vec::len), Some(2));
+    assert_eq!(spread["jobs"].as_array().map(Vec::len), Some(2));
+}

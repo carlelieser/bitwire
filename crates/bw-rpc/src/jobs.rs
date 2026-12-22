@@ -87,27 +87,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
     }
-    let context = request_context(&params.options)?;
-    let directory = params.options.directory.map(PathBuf::from);
-    if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
-        return Err(RpcError::new(
-            ErrorKind::InvalidInput,
-            "directory must be an absolute path",
-        ));
-    }
-    let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
-    let adds = params
-        .inputs
-        .iter()
-        .map(|input| {
-            let job = AddJob {
-                input: locator(input.input())?,
-                directory: directory.clone(),
-                queue,
-            };
-            new_job(job, input, &context)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let adds = new_jobs(&params)?;
     let added = engine
         .add_all(adds, params.on_duplicate)
         .await
@@ -117,6 +97,34 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
         request_options_not_applied: added.has_unapplied_context,
     })
+}
+
+/// The jobs `job.add` asks for, each with the call's options.
+fn new_jobs(params: &AddParams) -> Result<Vec<NewJob>, RpcError> {
+    let context = request_context(&params.options)?;
+    let directory = params.options.directory.as_ref().map(PathBuf::from);
+    if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
+        return Err(RpcError::new(
+            ErrorKind::InvalidInput,
+            "directory must be an absolute path",
+        ));
+    }
+    let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
+    let locators = params
+        .inputs
+        .iter()
+        .map(|input| locator(input.input()))
+        .collect::<Result<Vec<_>, _>>()?;
+    request_rules::check_one_origin(&context, &locators).map_err(refused)?;
+    let jobs = params.inputs.iter().zip(locators).map(|(input, input_locator)| {
+        let job = AddJob {
+            input: input_locator,
+            directory: directory.clone(),
+            queue,
+        };
+        new_job(job, input, &context)
+    });
+    jobs.collect()
 }
 
 pub async fn pause(engine: &Engine, params: Value) -> Outcome {
