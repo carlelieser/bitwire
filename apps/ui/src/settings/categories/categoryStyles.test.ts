@@ -14,6 +14,10 @@ describe("a category with a long name in the list", () => {
     expect(rule(".category-detail")).toMatch(/overflow-wrap: anywhere;/);
   });
 
+  it("keeps Remove as wide as it is while it says Counting…, so the buttons do not move", () => {
+    expect(rule('.category-item .bw-button[aria-label^="Remove "]')).toMatch(/min-width: 6rem;/);
+  });
+
   it("wraps the name inside the sheet's hints too, such as the folder one that repeats it", () => {
     expect(rule(".category-form .bw-field-message")).toMatch(/overflow-wrap: anywhere;/);
   });
