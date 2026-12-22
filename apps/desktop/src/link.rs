@@ -3,14 +3,14 @@
 //! "couldn't start" screen.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command};
 use std::time::Duration;
 
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
 use bw_core::paths::Endpoint;
-use bw_rpc_client::{Client, ClientError, location, read_token, start as restart};
+use bw_rpc_client::{Client, ClientError, location, read_token, start as starting};
 use serde::Serialize;
 
 mod clock;
@@ -193,15 +193,7 @@ async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInf
 }
 
 fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
-    let mut command = Command::new(engine);
-    command
-        .arg("--data-dir")
-        .arg(&folders.data)
-        .arg("--config-dir")
-        .arg(&folders.config)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
+    let mut command = starting::command(engine, &folders.data, &folders.config);
     hide_console(&mut command);
     command
         .spawn()
@@ -219,7 +211,7 @@ async fn start<S: Spawn + ?Sized>(installed: &Installed<'_, S>) -> Result<(Clien
             return Ok((client, still_running(process.child)));
         }
         match process.child.try_wait() {
-            Ok(Some(status)) if restart::is_started_again(status.code()) => {
+            Ok(Some(status)) if starting::is_started_again(status.code()) => {
                 tokio::time::sleep(pace.restart).await;
                 process = engine.spawn(folders)?;
             }

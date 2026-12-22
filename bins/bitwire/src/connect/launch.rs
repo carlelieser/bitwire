@@ -2,10 +2,11 @@
 
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStderr, Command, Stdio};
+use std::process::{Child, ChildStderr, Command};
 use std::thread::JoinHandle;
 
 use bw_core::location::Location;
+use bw_rpc_client::start;
 
 /// What the engine says before it ends; more is read and dropped.
 const KEPT: u64 = 8 * 1024;
@@ -53,15 +54,7 @@ impl Process {
     /// Starts the engine on `location`'s folders, detached from this
     /// terminal, with what it says on stderr kept.
     pub fn spawn(&self, location: &Location) -> io::Result<Engine> {
-        let mut command = Command::new(&self.program);
-        command
-            .arg("--data-dir")
-            .arg(&location.data)
-            .arg("--config-dir")
-            .arg(&location.config)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped());
+        let mut command = start::command(&self.program, &location.data, &location.config);
         detach(&mut command);
         let mut child = command.spawn()?;
         let said = child

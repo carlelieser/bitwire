@@ -3,6 +3,8 @@
 //! starting or by one on its way out, and only a new start tells which, so
 //! the client starts it again after a pause until it holds the lock.
 
+use std::path::Path;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use bw_core::exit::Refusal;
@@ -14,6 +16,22 @@ pub const RESTART_PAUSE: Duration = Duration::from_millis(500);
 /// again: another engine held its data folder.
 pub fn is_started_again(code: Option<i32>) -> bool {
     code.and_then(Refusal::of_status) == Some(Refusal::AlreadyRunning)
+}
+
+/// The command that starts `program` as the engine of the `data` and
+/// `config` folders: nothing on its stdin and stdout, and its stderr piped
+/// for the client to read why it did not start.
+pub fn command(program: &Path, data: &Path, config: &Path) -> Command {
+    let mut command = Command::new(program);
+    command
+        .arg("--data-dir")
+        .arg(data)
+        .arg("--config-dir")
+        .arg(config)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    command
 }
 
 #[cfg(test)]
