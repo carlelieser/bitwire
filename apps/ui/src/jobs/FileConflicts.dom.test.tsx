@@ -54,4 +54,25 @@ describe("name clashes in the job list", () => {
 
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(expect.arrayContaining(["Open", "Reveal"]));
   });
+
+  it("offers no Trash when removing a file another download replaced, and a count when only some were", async () => {
+    await mountMainWindow(SCENARIOS["file-conflicts"]);
+    const user = person();
+    await user.click(rows(/photo\.png/)[0] as HTMLElement);
+
+    await user.keyboard("{Delete}");
+    await settleReads();
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /Trash/ })).toBeNull();
+    await user.keyboard("{Escape}");
+    await settleReads();
+
+    await user.click(rows(/budget\.xlsx.*Completed/)[0] as HTMLElement);
+    await user.keyboard("{Control>}");
+    await user.click(rows(/photo\.png/)[0] as HTMLElement);
+    await user.keyboard("{/Control}{Delete}");
+    await settleReads();
+
+    expect(screen.getByRole("checkbox", { name: "Move 1 of 2 files to the Trash" })).toBeTruthy();
+  });
 });

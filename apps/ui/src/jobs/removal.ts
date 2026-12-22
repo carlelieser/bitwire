@@ -26,7 +26,33 @@ export const DATA_CHECK = "data";
 export const TRASH_CHECK = "trash";
 
 const CANCEL_CHECK: ConfirmCheck = { id: DATA_CHECK, label: "Delete downloaded data", isOn: true };
-const TRASH: ConfirmCheck = { id: TRASH_CHECK, label: "Move the file to the Trash", isOn: false };
+
+/** Whether the job's file is its own to trash: another download replaced the file of a replaced job, and the engine leaves it alone. */
+export function isTrashable(row: Row): boolean {
+  return row.job.fileReplaced !== true;
+}
+
+/** The Trash check for `finished` jobs, none when no file of theirs can go; with some replaced, it says how many it applies to. */
+function trashChecks(finished: readonly Row[]): ConfirmCheck[] {
+  const files = finished.filter(isTrashable).length;
+  if (files === 0) {
+    return [];
+  }
+  const label = files === finished.length ? "Move the file to the Trash" : `Move ${files} of ${finished.length} files to the Trash`;
+  return [{ id: TRASH_CHECK, label, isOn: false }];
+}
+
+/** What the dialog says of finished jobs whose files another download replaced, which stay as they are. */
+function replacedNote(finished: readonly Row[]): string {
+  const replaced = finished.length - finished.filter(isTrashable).length;
+  if (replaced === 0) {
+    return "";
+  }
+  if (replaced === finished.length) {
+    return finished.length === 1 ? " Another download replaced this file, so it is left alone." : " Other downloads replaced these files, so they are left alone.";
+  }
+  return ` ${replaced} of them were replaced by other downloads and are left alone.`;
+}
 
 export function planRemoval(rows: readonly Row[]): RemovalPlan {
   return {
@@ -55,10 +81,10 @@ export function removalDialog(plan: RemovalPlan, base: SizeBase): RemovalDialog 
   if (unfinished.length === 0) {
     return {
       title: `Remove ${downloads(finished)} from the list?`,
-      body: "The file stays on disk unless you choose otherwise.",
+      body: `The file stays on disk unless you choose otherwise.${replacedNote(finished)}`,
       keep: "Keep",
       confirm: "Remove",
-      checks: [TRASH],
+      checks: trashChecks(finished),
     };
   }
   return {
@@ -66,7 +92,7 @@ export function removalDialog(plan: RemovalPlan, base: SizeBase): RemovalDialog 
     body: `${unfinished.length} are still downloading and will be cancelled.`,
     keep: "Keep",
     confirm: "Remove",
-    checks: [CANCEL_CHECK, TRASH],
+    checks: [CANCEL_CHECK, ...trashChecks(finished)],
   };
 }
 
@@ -85,13 +111,15 @@ export function removalRequests(plan: RemovalPlan, checked: ReadonlySet<string>)
   return [request(plan.unfinished, false), request(plan.finished, true)].filter((one) => (one.params.ids ?? []).length > 0);
 }
 
-/** What shows after finished jobs left the list; cancelling shows nothing. */
-export function removalToast(count: number, isTrashed: boolean): string | undefined {
+/** What shows after finished jobs left the list, `trashed` of whose files went to the Trash; cancelling shows nothing. */
+export function removalToast(count: number, trashed: number): string | undefined {
   if (count === 0) {
     return undefined;
   }
-  if (isTrashed) {
-    return count === 1 ? "Moved 1 file to the Trash." : `Moved ${count} files to the Trash.`;
+  const removed = count === 1 ? "Removed 1 download." : `Removed ${count} downloads.`;
+  const moved = trashed === 1 ? "Moved 1 file to the Trash." : `Moved ${trashed} files to the Trash.`;
+  if (trashed === 0) {
+    return removed;
   }
-  return count === 1 ? "Removed 1 download." : `Removed ${count} downloads.`;
+  return trashed === count ? moved : `${removed} ${moved}`;
 }

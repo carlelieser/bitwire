@@ -2421,12 +2421,22 @@ is deleted.
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
 | Change "When a file already exists" to Overwrite | "Overwrite existing files?" | "Overwrite moves an existing file with the same name to the Trash when a download completes. This applies to every download you add, including suggested names, quick add, and clipboard adds." | — | **Cancel** (the value stays as it was) / **Use Overwrite** |
 
+A finished download whose file another download replaced (`fileReplaced`) has
+no file of its own to trash: the engine leaves the new file alone. When every
+finished download removed is such a one, the dialog has no "Move the file to
+the Trash" check and its body adds "Another download replaced this file, so it
+is left alone." ("Other downloads replaced these files, so they are left
+alone."); when only some are, the check reads "Move {n} of {m} files to the
+Trash" and the body adds "{k} of them were replaced by other downloads and are
+left alone."
+
 After confirming:
 
 | Action | Toast | Action |
 | --- | --- | --- |
 | Remove, file kept | "Removed {n} downloads." | **Undo** |
 | Remove, file to Trash | "Moved {n} files to the Trash." | **Undo** (restores rows and files) |
+| Remove, some files to Trash (others replaced) | "Removed {n} downloads. Moved {k} files to the Trash." | **Undo** |
 | Clear completed | "Cleared {n} downloads." | **Undo** |
 | Cancel | None; partial data is deleted | — |
 
