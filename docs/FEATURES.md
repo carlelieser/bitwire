@@ -1288,7 +1288,8 @@ on those jobs only. Inapplicable actions are hidden, not disabled.
   in the queue to its end. Top and bottom keep each job in its queue and its
   order among the selection.
 - **Edit…** (`⌘/Ctrl+E`) applies to unfinished jobs (the Job editor lists
-  them) and opens the sheet for those.
+  them) and opens the sheet for those; with no unfinished job selected, it
+  applies to one finished job and opens the sheet for its category alone.
 - Every action except Open, Reveal, and Copy URL is left out while the engine
   is disconnected.
 
@@ -2005,12 +2006,12 @@ this device. Nothing is moved or deleted.
 | Property | Value |
 | --- | --- |
 | Opened by | **Edit…** in the context menu, the detail pane's **⋯** and Request tab, `⌘/Ctrl+E` |
-| Available for | `Queued`, Downloading, `Waiting`, `Paused`, `Failed`; not `Complete` |
+| Available for | `Queued`, Downloading, `Waiting`, `Paused`, `Failed`; a lone `Complete` job, for its category alone |
 | Form | Modal sheet on the main window, 520 pt wide |
 | Commit | **Save** and **Cancel**; `Enter` saves, `Esc` cancels |
 
 Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
-Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
+Category (select, below); Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
 "Use default ({n})", where {n} is `connections.per_job`); Checksum (as in the
 add dialog); **Advanced**, collapsed: headers (key/value list), cookies,
 username and password (the password field reads "Saved" when stored and is
@@ -2023,6 +2024,22 @@ clearing the field removes it. Checksums from the server or a sidecar file are
 not editable. With several jobs selected only Folder and Queue appear; a field
 whose values differ shows "Mixed" as placeholder; fields left untouched are
 not applied.
+
+**Category.** The select of the add dialog: **Automatic**, written
+"Automatic ({category})", then every category. For a job the rules sorted it
+shows Automatic with the job's category and says "Chosen from the name and
+type of the file."; for one set by hand (`isCategoryChosen`) it shows that
+category and says "Chosen by hand. Choose Automatic to go back to the rules."
+**Save** sends the category chosen, or `null` for Automatic, so the name and
+the media type decide again; for a job set by hand, Automatic shows the
+category the rules would give its name and media type now. A lone finished job
+(**Edit…** is listed for one finished job, not for several) opens a sheet with
+this field alone, whose **Save** sends only the category (F-3.3). A refusal
+(`data.field` `category`) shows "This category no longer exists. Choose
+another, or Automatic." under the field, with **Save** disabled until it is
+changed. A field not typed in follows the job while the sheet is open (a
+category set elsewhere, a rename); one typed in keeps what was typed. A key an
+input method is composing with does nothing in the select.
 
 **Request options.** The engine never reports a header or cookie value, so the
 sheet cannot show one. It reads the job's saved options when it opens
@@ -2222,18 +2239,20 @@ show a toast in, it opens the dialog.
 3. Name field.
 4. Folder field with **Choose…** button.
 5. Queue select.
-6. Checksum field.
-7. **Advanced** disclosure, collapsed by default.
-8. Footer: **Cancel**, and the split button **Download** with a menu holding
+6. Category select.
+7. Checksum field.
+8. **Advanced** disclosure, collapsed by default.
+9. Footer: **Cancel**, and the split button **Download** with a menu holding
    **Add paused** and, from v0.2, **Start at…**.
 
 **Layout, several URLs:** the URL field becomes a list, one row per entry
 with columns checkbox, name, size, type, status. Folder, queue, and start
 option apply to every checked row and sit below the list. Selecting a row
-opens a detail panel under the list with that row's name, checksum,
+opens a detail panel under the list with that row's name, category, checksum,
 overwrite option, and Advanced section. The checksum field is per row only.
 With one row the panel needs no selecting and its fields follow *Layout, one
-URL*: Name right below the list, above Folder, and Checksum below Queue. With
+URL*: Name right below the list, above Folder, and Category and Checksum below
+Queue. With
 several, clicking or focusing a row selects it. A
 row to be added whose checksum is not recognized says "Checksum not
 recognized" under its name, so the disabled **Download** has a visible cause
@@ -2245,6 +2264,54 @@ even when another row is selected.
 2. The selected queue's default folder (F-3.1).
 3. The category's folder (F-3.3), when category sorting is on.
 4. The download folder from the welcome flow or Settings → General.
+
+**Category** (per row; with several URLs in the row's detail panel, between Name
+and Checksum). A select whose first choice is **Automatic**, written
+"Automatic ({category})" with the category the rules give the row now; then
+the categories of `categories.builtin` in their order (Documents … Other by
+default), then those of `categories.user`, each under the name the settings
+give it, which a person can change for a built-in one too (the table in F-3.3
+names them only before the first read). The settings (`categories.builtin`,
+`categories.user`, `storage.sort_by_category`, `storage.default_dir`) are read
+when the dialog opens and kept current from `settings.changed` and
+`events.resync`, so a rename or a new category shows at once.
+
+- **What Automatic shows.** The window gives the row's current name (the one
+  typed, else the probe's, else the link's) the engine's rules (F-3.3): the
+  name's extension first (the extensions in the settings, which a person
+  can edit for a built-in category too), the person's categories before the
+  built-in ones, then, once the probe has answered, the media type it reports, else Other.
+  `job.probe` reports a media type and no category, so the window applies the
+  same table (`api/builtin-categories.json`) and the settings' extension lists
+  itself; its tests run the engine's cases. The job's own probe sorts it again
+  when it runs, so the real category can differ from the preview only where
+  that probe reports another media type. While the settings are unread, or
+  could not be read, the field offers only **Automatic**, disabled, and says
+  "Bitwire couldn't read the categories: {reason}" under itself.
+- **Sent as.** A category chosen is the entry's own `category` in `job.add`
+  (set by hand: neither the name, the probe, nor a rename changes it later);
+  **Automatic** sends none. The dialog sends no shared `options.category`: the
+  rules give each row its own.
+- **With the Folder field.** While `storage.sort_by_category` is on, no folder
+  is typed, and the queue has none of its own, the folder a row will go to is
+  its category's (its own folder, else a folder of its name in
+  `storage.default_dir`), and the Folder field shows it: as the empty field's
+  placeholder, with "From the {category} category" below. Checked rows whose
+  categories differ say "From each file's category" and "Each file's category
+  folder". It follows each change of category or name at once. A folder the
+  person typed or picked is never replaced, and says nothing below it. The free
+  space is asked of that folder when every checked row goes to the same one.
+  With no category sorting the placeholder is the queue's folder, else the
+  download folder.
+- **Refused.** The engine refuses a category it does not know (`invalid_input`,
+  `data.field` `category`), as after another window removed it. With `data.path`
+  `inputs[N].category` the message "This category no longer exists. Choose
+  another, or Automatic." shows under that row's Category field; the row reads
+  "Category refused" with "See Category" below, stays checked, and its
+  **Download** is disabled until a category is chosen again. A refusal that
+  names no row (`options.category`) is the alert at the top.
+- **Keys.** A key an input method is composing with does nothing in the
+  select, like `Enter` in the other fields (`isComposingKey`).
 
 **Advanced** (per job), in this order: connections, speed limit, custom
 headers (key/value list), cookies, username and password (stored via
@@ -2374,7 +2441,8 @@ by the name `/Volumes` lists.
 | Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
 | Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
-| Folder source | Field message, info | Under the folder field | "From the {category} category", "From queue {queue}", or "Default folder" | — | — |
+| Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |
+| The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
 | Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)." | — | Disabled |
