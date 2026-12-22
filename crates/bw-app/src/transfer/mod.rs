@@ -68,7 +68,7 @@ impl Attempt<'_> {
             Ok(prefix) => prefix,
             Err(halt) => return Err(self.release(&prepared, halt).await),
         };
-        if let Err(halt) = self.transfer(remote, paced, &prepared).await {
+        if let Err(halt) = self.transfer(remote, Arc::clone(&paced), &prepared).await {
             prefix.abort();
             return Err(halt);
         }
