@@ -49,13 +49,15 @@ function EntryOverwrite(props: EntryFieldProps) {
   };
   return (
     <>
-      <Checkbox
-        label="Overwrite"
-        isChecked={isOverwritten(props.entry)}
-        disabled={!canOverwrite(props.entry)}
-        describedBy={message() === undefined ? undefined : OVERWRITE_MESSAGE}
-        onChange={(isOn) => props.form.setOverwrite(props.entry.input, isOn)}
-      />
+      <div class="add-overwrite">
+        <Checkbox
+          label="Overwrite"
+          isChecked={isOverwritten(props.entry)}
+          disabled={!canOverwrite(props.entry)}
+          describedBy={message() === undefined ? undefined : OVERWRITE_MESSAGE}
+          onChange={(isOn) => props.form.setOverwrite(props.entry.input, isOn)}
+        />
+      </div>
       <Show when={message()}>{(text) => <FieldMessage id={OVERWRITE_MESSAGE} severity="info" text={text()} />}</Show>
     </>
   );
