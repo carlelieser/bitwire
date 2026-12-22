@@ -1,6 +1,6 @@
 // The fake engine's downloads: what each job method does to them.
 
-import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
+import type { AddEntry, AddResult, ChecksumView, ConflictPolicy, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, NotAdded, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
@@ -102,7 +102,8 @@ export class FakeJobs {
     return this.all().filter((entry) => isChosen(entry) && isInQueue(entry) && isInState(entry));
   }
 
-  add(params: JobAddParams): AddResult {
+  /** `job.add`; a job without its own policy takes `conflict`, the setting as it is now. A finished download stands for a file of its name: `skip` with that name adds nothing and lists the input in `notAdded`. */
+  add(params: JobAddParams, conflict: ConflictPolicy = "rename"): AddResult {
     const entries = params.inputs.map((given): AddEntry => (typeof given === "string" ? { input: given } : given));
     const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
     const added: JobView[] = [];
@@ -115,6 +116,7 @@ export class FakeJobs {
     }
     const plans = planAdd(params.inputs, params.options);
     const notApplied: number[] = [];
+    const notAdded: NotAdded[] = [];
     if (entries.some((entry) => entry.input.includes("keychain-locked"))) {
       const error = { kind: "storage", detail: "credentials_unavailable" } as const;
       throw refused({ kind: "storage", error }, "the credential store could not be reached: User interaction is not allowed.");
@@ -125,8 +127,10 @@ export class FakeJobs {
     }
     for (const [index, entry] of entries.entries()) {
       const existing = this.all().find((job) => job.input === entry.input);
-      const plan = plans[index] ?? {};
-      if (existing === undefined || policy === "add") {
+      const plan = { conflict, ...plans[index] };
+      if (plan.conflict === "skip" && this.hasFile(entry.name, params.options?.directory)) {
+        notAdded.push({ index, reason: "file_exists" });
+      } else if (existing === undefined || policy === "add") {
         added.push(this.create(entry, queue, checksums.get(entry.input) ?? [], plan));
       } else if (policy === "skip") {
         skipped.push(existing);
@@ -138,7 +142,7 @@ export class FakeJobs {
         throw refused({ kind: "duplicate", jobId: existing.id }, `job ${existing.id} already downloads this`);
       }
     }
-    return { jobs: added, ...(skipped.length === 0 ? {} : { skipped }), ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }) };
+    return { jobs: added, ...(skipped.length === 0 ? {} : { skipped }), ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }), ...(notAdded.length === 0 ? {} : { notAdded }) };
   }
 
   pause(selection: Selection): JobView[] {
@@ -265,6 +269,11 @@ export class FakeJobs {
     }
   }
 
+  /** Whether a finished download, standing for a file, has `name` in `directory`. */
+  private hasFile(name: string | undefined, directory: string | undefined): boolean {
+    return this.all().some((entry) => entry.state === "complete" && entry.name === name && entry.directory === directory);
+  }
+
   private create(given: AddEntry, queue: string, checksums: ChecksumView[], plan: Planned): JobView {
     const { input } = given;
     const probe = probeOf(input);
@@ -272,7 +281,8 @@ export class FakeJobs {
     const name = given.name ?? probe.suggestedName ?? input;
     const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksums.length === 0 ? {} : { checksums }) };
     const limit = plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections };
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limit };
+    const conflict = plan.conflict ?? "rename";
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, conflict, ...known, ...limit };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);

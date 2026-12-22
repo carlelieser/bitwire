@@ -2,13 +2,14 @@
 // `job.update` check them, each entry's own in place of the shared ones,
 // and kept only as `job.get` shows them, so no value is ever held.
 
-import type { AddInput, AddOptions, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
+import type { AddInput, AddOptions, ConflictPolicy, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
 import { Refusal, type Values, check, checkConnections, referrerOf } from "./requestRules";
 
-/** What one job of a `job.add` takes: its request view and connection limit. */
+/** What one job of a `job.add` takes: its request view, connection limit, and conflict policy. */
 export interface Planned {
   request?: RequestView;
   maxConnections?: number;
+  conflict?: ConflictPolicy;
 }
 
 /** Runs `step`, placing a refusal's path under `prefix`. */
@@ -104,9 +105,21 @@ function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
   }
 }
 
-function planned(values: Values, maxConnections: number | undefined): Planned {
+function planned(values: Values, maxConnections: number | undefined, conflict: ConflictPolicy | undefined): Planned {
   const request = viewOf(values);
-  return { ...(request === undefined ? {} : { request }), ...(maxConnections === undefined ? {} : { maxConnections }) };
+  return { ...(request === undefined ? {} : { request }), ...(maxConnections === undefined ? {} : { maxConnections }), ...(conflict === undefined ? {} : { conflict }) };
+}
+
+const nameOf = (input: AddInput): string | undefined => (typeof input === "string" ? undefined : input.name);
+
+/** Refuses `overwrite` for an input without its own name, where the `overwrite` is, as the engine does. */
+function checkOverwrite(input: AddInput, index: number, options: AddOptions): void {
+  const own = ownOf(input)?.conflict;
+  if ((own ?? options.conflict) !== "overwrite" || nameOf(input) !== undefined) {
+    return;
+  }
+  const where = own === undefined ? "options" : `inputs[${index}].options`;
+  throw new Refusal("conflict", "conflict", "overwrite needs the file's name, so the file it replaces is known").toError(where);
 }
 
 /** What each input of a `job.add` takes, or the refusal the engine would send for the first it refuses. */
@@ -118,16 +131,17 @@ export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): 
     checkOrigins(inputs, options);
     return values;
   });
+  inputs.forEach((input, index) => checkOverwrite(input, index, options));
   return inputs.map((input, index) =>
     within(`inputs[${index}].options`, () => {
       const own = ownOf(input);
       if (own === undefined) {
-        return planned(shared, options.maxConnections);
+        return planned(shared, options.maxConnections, options.conflict);
       }
       checkChange(own);
       const values = changed(shared, own);
       check(values);
-      return planned(values, replaced(options.maxConnections, own.maxConnections));
+      return planned(values, replaced(options.maxConnections, own.maxConnections), own.conflict ?? options.conflict);
     }),
   );
 }
