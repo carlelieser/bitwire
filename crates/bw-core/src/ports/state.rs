@@ -3,7 +3,9 @@ use std::fmt;
 use async_trait::async_trait;
 
 use super::JobQuery;
-use super::records::{HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext};
+use super::records::{
+    HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext,
+};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::log::{JobLog, LogEntry, LoggedEntry};
@@ -33,6 +35,11 @@ pub trait StatePort: Send + Sync {
     /// The latest place in the completion order a `Complete` job holds;
     /// `None` while no job is complete.
     async fn last_completion(&self) -> Result<Option<u64>, StateError>;
+
+    /// The complete jobs `cut` picks, with only what the retention pass
+    /// needs of them, oldest first; one without a place in the completion
+    /// order is never picked.
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError>;
 
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;

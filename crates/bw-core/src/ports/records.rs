@@ -135,6 +135,26 @@ pub struct JobRecord {
     pub is_folder_by_category: bool,
 }
 
+/// Which `Complete` jobs with a place in the completion order the
+/// retention pass reads (FEATURES F-3.4), oldest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HistoryCut {
+    /// Those that started to age before this time, by that time, then id.
+    AgedBefore(Timestamp),
+    /// Those beyond the newest this many, by the completion order.
+    BeyondNewest(u32),
+    /// Those that have not started to age, by id.
+    Unaged,
+}
+
+/// What the retention pass reads of a complete job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HistoryEntry {
+    pub job: JobId,
+    pub completion: u64,
+    pub ages_from: Option<Timestamp>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceRecord {
     pub id: ResourceId,

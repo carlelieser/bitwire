@@ -9,9 +9,9 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::{JobState, State};
-use bw_core::ports::{DomainEvent, EngineNotice, JobMatch, JobQuery, JobRecord, StateWrite};
-use bw_core::retention::{Finished, Retention};
+use bw_core::job::State;
+use bw_core::ports::{DomainEvent, EngineNotice, HistoryCut, JobRecord, StateWrite};
+use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::{TrustedTime, Verdict};
 
@@ -22,9 +22,6 @@ use crate::{AppError, Engine};
 /// Where the engine keeps the time it trusted, so a restart does not
 /// believe a wall clock that was set forward while it was off.
 const SEEN_SETTING: &str = "history.seen";
-
-/// Finished jobs read at once while looking for the ones that have aged out.
-const PAGE: usize = 512;
 
 /// How the pass paces itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,83 +134,46 @@ async fn stored_seen(jobs: &Jobs) -> Result<Option<Timestamp>, AppError> {
 }
 
 /// Starts the age of the jobs that completed while no time was trusted at
-/// `ageing`, then removes those the policy has run out for at `now`.
+/// `ageing`, then removes those the policy has run out for at `now`. The
+/// store hands over only those, and only their id, order, and age.
 async fn remove_expired(engine: &Engine, now: Timestamp, ageing: Option<Timestamp>) -> Result<(), AppError> {
     let jobs = &engine.core.shared.jobs;
-    let mut complete = complete_jobs(jobs).await?;
     if let Some(ageing) = ageing {
-        start_ageing(jobs, &mut complete, ageing).await?;
+        start_ageing(jobs, ageing).await?;
     }
     let policy = policy_in_effect(engine);
-    if policy == Retention::Forever {
+    let Some(cut) = policy.cut(now) else {
         return Ok(());
-    }
-    let expired = policy.expired(&finished(&complete), now);
+    };
+    let expired: Vec<JobId> = jobs
+        .state
+        .history(cut)
+        .await?
+        .iter()
+        .map(|entry| entry.job)
+        .collect();
     remove_in_batches(engine, policy, &expired).await
 }
 
 /// Gives each complete job without an ageing start `at`, unless it left
 /// the history or completed again meanwhile.
-async fn start_ageing(jobs: &Jobs, complete: &mut [JobRecord], at: Timestamp) -> Result<(), AppError> {
-    for job in complete.iter_mut().filter(|job| job.ages_from.is_none()) {
-        let completion = job.completion;
-        let started = jobs
-            .update(
-                job.id,
-                |stored| {
-                    if stored.state == State::Complete && stored.completion == completion {
-                        stored.ages_from = stored.ages_from.or(Some(at));
-                    }
-                },
-                Vec::new(),
-            )
-            .await;
-        match started {
-            Ok(stored) => job.ages_from = stored.ages_from,
-            Err(AppError::UnknownJob(_)) => {}
+async fn start_ageing(jobs: &Jobs, at: Timestamp) -> Result<(), AppError> {
+    for entry in jobs.state.history(HistoryCut::Unaged).await? {
+        let start = |stored: &mut JobRecord| {
+            if stored.state == State::Complete && stored.completion == Some(entry.completion) {
+                stored.ages_from = stored.ages_from.or(Some(at));
+            }
+        };
+        match jobs.update(entry.job, start, Vec::new()).await {
+            Ok(_) | Err(AppError::UnknownJob(_)) => {}
             Err(error) => return Err(error),
         }
     }
     Ok(())
 }
 
-/// Every complete job with its place in the completion order and when it
-/// started to age; one without a place never ages.
-fn finished(complete: &[JobRecord]) -> Vec<Finished> {
-    let placed = complete.iter().filter_map(|job| {
-        Some(Finished {
-            ages_from: job.ages_from?,
-            completion: job.completion?,
-            job: job.id,
-        })
-    });
-    placed.collect()
-}
-
 fn policy_in_effect(engine: &Engine) -> Retention {
     engine.core.shared.settings.get().history_retention
-}
-
-async fn complete_jobs(jobs: &Jobs) -> Result<Vec<JobRecord>, AppError> {
-    let filter = JobMatch {
-        states: vec![JobState::Complete],
-        ..JobMatch::default()
-    };
-    let mut query = JobQuery {
-        filter,
-        after: None,
-        limit: PAGE,
-    };
-    let mut finished = Vec::new();
-    loop {
-        let page = jobs.state.find_jobs(&query).await?;
-        query.after = page.last().map(|job| job.id);
-        let is_last = page.len() < PAGE;
-        finished.extend(page);
-        if is_last {
-            return Ok(finished);
-        }
-    }
 }
 
 /// Removes `expired` a batch at a time, stopping when the policy changes

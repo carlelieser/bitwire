@@ -4,7 +4,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use crate::ids::JobId;
+use crate::ports::HistoryCut;
 use crate::time::Timestamp;
 
 /// The most days a policy keeps history for: a hundred years.
@@ -26,39 +26,19 @@ pub enum Retention {
     Items(u32),
 }
 
-/// A finished job: when it started to age, and its place in the order
-/// jobs completed in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Finished {
-    pub ages_from: Timestamp,
-    pub completion: u64,
-    pub job: JobId,
-}
-
 impl Retention {
-    /// The jobs of `finished` this policy has run out for at `now`, the
-    /// oldest first. A job is out of days when it started to age more than
-    /// that many days before `now`; one that started after `now` is not.
-    /// Items go by the completion order alone, never by a time.
-    pub fn expired(self, finished: &[Finished], now: Timestamp) -> Vec<JobId> {
-        let mut oldest_first: Vec<Finished> = finished.to_vec();
+    /// Which complete jobs this policy has run out for at `now`: those
+    /// that started to age more than its days before `now`, or those
+    /// beyond its count by the completion order, never by a time. `None`
+    /// keeps every job.
+    pub fn cut(self, now: Timestamp) -> Option<HistoryCut> {
         match self {
-            Self::Forever => Vec::new(),
+            Self::Forever => None,
             Self::Days(days) => {
-                oldest_first.sort_unstable_by_key(|entry| (entry.ages_from.0, entry.job));
                 let span = i64::from(days) * SECONDS_PER_DAY;
-                let is_old = |entry: &&Finished| now.0.saturating_sub(entry.ages_from.0) > span;
-                oldest_first
-                    .iter()
-                    .filter(is_old)
-                    .map(|entry| entry.job)
-                    .collect()
+                Some(HistoryCut::AgedBefore(Timestamp(now.0.saturating_sub(span))))
             }
-            Self::Items(items) => {
-                oldest_first.sort_unstable_by_key(|entry| entry.completion);
-                let excess = oldest_first.len().saturating_sub(items as usize);
-                oldest_first.iter().take(excess).map(|entry| entry.job).collect()
-            }
+            Self::Items(items) => Some(HistoryCut::BeyondNewest(items)),
         }
     }
 }
@@ -106,18 +86,6 @@ fn count(digits: &str, most: u32) -> Result<u32, String> {
 mod tests {
     use super::*;
 
-    fn finished(at: i64, low: u64) -> Finished {
-        Finished {
-            ages_from: Timestamp(at),
-            completion: low,
-            job: JobId::from_parts(0, u128::from(low)),
-        }
-    }
-
-    fn ids(list: &[Finished]) -> Vec<JobId> {
-        list.iter().map(|entry| entry.job).collect()
-    }
-
     #[test]
     fn text_round_trips() {
         for text in ["forever", "30d", "500 items"] {
@@ -146,33 +114,22 @@ mod tests {
     }
 
     #[test]
-    fn days_run_out_strictly_after_their_span() {
-        let day = SECONDS_PER_DAY;
-        let list = [finished(0, 1), finished(1, 2), finished(2 * day, 3)];
+    fn days_cut_at_their_span_before_now() {
+        let now = Timestamp(10 * SECONDS_PER_DAY);
 
-        let expired = Retention::Days(2).expired(&list, Timestamp(2 * day));
-        assert_eq!(expired, ids(&list[..0]));
-        let expired = Retention::Days(2).expired(&list, Timestamp(2 * day + 1));
-        assert_eq!(expired, ids(&list[..1]));
-        let expired = Retention::Days(1).expired(&list, Timestamp(2 * day + 2));
-        assert_eq!(expired, ids(&list[..2]));
+        let cut = Retention::Days(2).cut(now);
+
+        assert_eq!(cut, Some(HistoryCut::AgedBefore(Timestamp(8 * SECONDS_PER_DAY))));
+        let at_the_start = Retention::Days(MAX_DAYS).cut(Timestamp(i64::MIN + 1));
+        assert_eq!(at_the_start, Some(HistoryCut::AgedBefore(Timestamp(i64::MIN))));
     }
 
     #[test]
-    fn a_job_finished_after_now_is_not_old() {
-        let list = [finished(1_000, 1)];
-
-        assert!(Retention::Days(1).expired(&list, Timestamp(0)).is_empty());
-    }
-
-    #[test]
-    fn items_drop_the_earliest_completed_beyond_the_count() {
-        let list = [finished(10, 3), finished(30, 1), finished(20, 2), finished(5, 9)];
-
-        let expired = Retention::Items(2).expired(&list, Timestamp(0));
-
-        assert_eq!(expired, vec![list[1].job, list[2].job], "by order, not by time");
-        assert!(Retention::Items(4).expired(&list, Timestamp(0)).is_empty());
-        assert!(Retention::Forever.expired(&list, Timestamp(i64::MAX)).is_empty());
+    fn items_cut_beyond_their_count_and_forever_keeps_all() {
+        assert_eq!(
+            Retention::Items(2).cut(Timestamp(0)),
+            Some(HistoryCut::BeyondNewest(2))
+        );
+        assert_eq!(Retention::Forever.cut(Timestamp(i64::MAX)), None);
     }
 }

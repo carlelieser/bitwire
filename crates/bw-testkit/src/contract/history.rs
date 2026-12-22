@@ -1,9 +1,10 @@
 //! What the retention pass reads of the history (FEATURES F-3.4): only
-//! `Complete` jobs count, by their place in the completion order.
+//! `Complete` jobs with a place in the completion order, oldest first, cut
+//! by when they started to age or by how many newer ones there are.
 
-use bw_core::ids::QueueId;
+use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{HistoryCut, HistoryEntry, JobRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
 use super::state::{commit, job, queue};
@@ -24,6 +25,10 @@ pub async fn run(state: &dyn StatePort) {
         Some(9),
         "the latest place a complete job holds"
     );
+    cut_by_age_is_strict_and_oldest_first(state, &jobs).await;
+    cut_by_count_keeps_the_newest(state).await;
+    let unaged = history(state, HistoryCut::Unaged).await;
+    assert_eq!(unaged, vec![entry(&jobs, 704)], "the complete job not yet ageing");
     let deletes = jobs.iter().map(|job| StateWrite::DeleteJob(job.id));
     commit(state, deletes.chain([StateWrite::DeleteQueue(AGED)]).collect()).await;
 }
@@ -73,4 +78,51 @@ fn seeded() -> Vec<JobRecord> {
 
 async fn last(state: &dyn StatePort) -> Option<u64> {
     state.last_completion().await.expect("last completion")
+}
+
+async fn history(state: &dyn StatePort, cut: HistoryCut) -> Vec<HistoryEntry> {
+    state.history(cut).await.expect("history")
+}
+
+fn entry(jobs: &[JobRecord], n: u64) -> HistoryEntry {
+    let id = JobId::from_parts(n, u128::from(n));
+    let job = jobs.iter().find(|job| job.id == id).expect("seeded");
+    HistoryEntry {
+        job: job.id,
+        completion: job.completion.expect("ordered"),
+        ages_from: job.ages_from,
+    }
+}
+
+async fn cut_by_age_is_strict_and_oldest_first(state: &dyn StatePort, jobs: &[JobRecord]) {
+    let all = history(state, HistoryCut::AgedBefore(Timestamp(301))).await;
+    let by_age = [705, 702, 703, 701].map(|n| entry(jobs, n));
+    assert_eq!(all, by_age, "by age, then id");
+    let some = history(state, HistoryCut::AgedBefore(Timestamp(200))).await;
+    assert_eq!(
+        some,
+        vec![entry(jobs, 705)],
+        "one that started to age at the cut is not before it"
+    );
+    assert!(
+        history(state, HistoryCut::AgedBefore(Timestamp(100)))
+            .await
+            .is_empty()
+    );
+}
+
+async fn cut_by_count_keeps_the_newest(state: &dyn StatePort) {
+    let order = async |count: u32| -> Vec<u64> {
+        let entries = history(state, HistoryCut::BeyondNewest(count)).await;
+        entries.iter().map(|entry| entry.completion).collect()
+    };
+    assert_eq!(
+        order(2).await,
+        vec![1, 4, 6],
+        "oldest first, beyond the newest two"
+    );
+    assert_eq!(order(4).await, vec![1]);
+    assert!(order(5).await.is_empty(), "as many as are complete");
+    assert!(order(50).await.is_empty());
+    assert_eq!(order(0).await, vec![1, 4, 6, 7, 9], "none kept");
 }

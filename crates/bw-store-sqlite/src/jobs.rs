@@ -176,14 +176,6 @@ pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Re
     .collect()
 }
 
-/// Through the partial index on the completion order of complete jobs.
-pub fn last_completion(connection: &Connection) -> rusqlite::Result<Option<u64>> {
-    let last: Option<i64> = connection
-        .prepare_cached("SELECT MAX(completion_seq) FROM jobs WHERE state = 'complete'")?
-        .query_row([], |row| row.get(0))?;
-    Ok(last.map(from_sql_int))
-}
-
 /// Gives each job stored before categories its category by the built-in
 /// rules, which were the only ones then.
 pub fn categorize_unsorted(connection: &mut Connection) -> rusqlite::Result<()> {

@@ -5,6 +5,8 @@
 mod checksums;
 mod codec;
 mod find;
+/// The retention pass's queries, public so their plans can be checked.
+pub mod history;
 mod jobs;
 mod log;
 mod migrate;
@@ -18,8 +20,8 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StatePort, StateWrite,
+    HistoryCut, HistoryEntry, HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext,
+    StateError, StateErrorKind, StatePort, StateWrite,
 };
 use rusqlite::Connection;
 
@@ -121,7 +123,12 @@ impl StatePort for SqliteStore {
     }
 
     async fn last_completion(&self) -> Result<Option<u64>, StateError> {
-        self.run(|connection| jobs::last_completion(connection)).await
+        self.run(|connection| history::last_completion(connection)).await
+    }
+
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
+        self.run(move |connection| history::history(connection, cut))
+            .await
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {

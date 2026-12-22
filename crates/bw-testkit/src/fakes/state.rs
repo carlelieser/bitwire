@@ -5,16 +5,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
-use bw_core::job::State;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StatePort, StateWrite,
+    HistoryCut, HistoryEntry, HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext,
+    StateError, StateErrorKind, StatePort, StateWrite,
 };
 use tokio::sync::watch;
 
 use super::log::MemoryLog;
-use super::{Changes, job_match};
+use super::{Changes, history, job_match};
 
 /// Engine state in memory. A commit applies to a copy and swaps it in, so
 /// a failed batch changes nothing.
@@ -213,10 +212,11 @@ impl StatePort for MemoryState {
     }
 
     async fn last_completion(&self) -> Result<Option<u64>, StateError> {
-        self.read(|data| {
-            let complete = data.jobs.iter().filter(|job| job.state == State::Complete);
-            complete.filter_map(|job| job.completion).max()
-        })
+        self.read(|data| history::last_completion(&data.jobs))
+    }
+
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
+        self.read(|data| history::history(&data.jobs, cut))
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {

@@ -27,7 +27,9 @@ pub use job_query::{JobMatch, JobQuery, SizeRange, TimeRange};
 pub use net_env::NetEnvPort;
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
-pub use records::{DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext};
+pub use records::{
+    DiskFull, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext,
+};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{StateError, StateErrorKind, StatePort, StateWrite};
 pub use storage::{

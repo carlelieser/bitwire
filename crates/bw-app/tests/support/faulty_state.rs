@@ -10,8 +10,8 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
-    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StatePort, StateWrite,
+    HistoryCut, HistoryEntry, HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext,
+    StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;
@@ -147,6 +147,10 @@ impl StatePort for FaultyState {
 
     async fn last_completion(&self) -> Result<Option<u64>, StateError> {
         self.inner.last_completion().await
+    }
+
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
+        self.inner.history(cut).await
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
