@@ -102,3 +102,26 @@ fn host_match_outranks_scheme_match() {
     assert!(Handles::Host > Handles::Scheme);
     assert!(Handles::Scheme > Handles::No);
 }
+
+#[test]
+fn a_refused_link_is_never_quoted_with_its_login() {
+    for input in [
+        "file://ann:s3cret@server/share/a.iso",
+        "http://ann:s3cret@[::1/a.iso",
+        "magnet://ann:s3cret@host/?dn=a",
+    ] {
+        let error = Locator::parse(input).expect_err("refused");
+
+        let shown = error.to_string();
+        for secret in ["ann", "s3cret"] {
+            assert!(!shown.contains(secret), "{input}: {shown}");
+        }
+    }
+}
+
+#[test]
+fn a_link_shows_without_its_login() {
+    let link = Locator::parse("https://ann:s3cret@example.com/a.iso").expect("a link");
+
+    assert_eq!(link.to_string(), "https://example.com/a.iso");
+}

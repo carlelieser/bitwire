@@ -45,6 +45,8 @@ pub enum LocatorErrorKind {
 /// An input that is not a usable locator.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocatorError {
+    /// The input as given, without the user name and password a URL's
+    /// authority may hold, so no error quotes them.
     pub input: String,
     pub kind: LocatorErrorKind,
 }
@@ -63,10 +65,18 @@ impl fmt::Display for LocatorError {
 
 impl std::error::Error for LocatorError {}
 
-/// The URL, magnet link, or path as a user would type it.
+/// The URL, magnet link, or path as a user would type it, without the user
+/// name and password a URL may hold: these are secrets (FEATURES F-2.6).
 impl fmt::Display for Locator {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Url(url) if has_login(url) => {
+                let mut shown = url.clone();
+                // A URL that holds a user name has a host, so both succeed.
+                let _ = shown.set_username("");
+                let _ = shown.set_password(None);
+                formatter.write_str(shown.as_str())
+            }
             Self::Url(url) => formatter.write_str(url.as_str()),
             Self::Magnet(magnet) => formatter.write_str(magnet.as_str()),
             Self::File(path) => write!(formatter, "{}", path.display()),
@@ -91,7 +101,7 @@ impl Locator {
     pub fn parse(input: &str) -> Result<Self, LocatorError> {
         let trimmed = input.trim();
         let error = |kind| LocatorError {
-            input: trimmed.to_owned(),
+            input: without_login(trimmed),
             kind,
         };
         let url = Url::parse(trimmed).map_err(|_| error(LocatorErrorKind::NotAnAbsoluteUrl))?;
@@ -119,6 +129,25 @@ impl Locator {
             input: path.display().to_string(),
             kind: LocatorErrorKind::NotAnAbsolutePath,
         })
+    }
+}
+
+fn has_login(url: &Url) -> bool {
+    !url.username().is_empty() || url.password().is_some()
+}
+
+/// `text` without what comes before the last `@` of the authority that
+/// follows its `://`, if any: the user name and password of a URL, even
+/// one that does not parse.
+fn without_login(text: &str) -> String {
+    let Some((scheme, rest)) = text.split_once("://") else {
+        return text.to_owned();
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, after) = rest.split_at(authority_end);
+    match authority.rsplit_once('@') {
+        Some((_, host)) => format!("{scheme}://{host}{after}"),
+        None => text.to_owned(),
     }
 }
 
