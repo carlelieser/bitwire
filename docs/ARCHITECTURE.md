@@ -1511,7 +1511,12 @@ Conventions:
   that finish in row order do. The
   call reserves nothing, writes nothing, and takes no lock the add takes. It
   is advice: a file or a job can take the name before the add, which decides
-  again, and a client states it so. Duplicates are not looked at. It needs
+  again, and a client states it so. Duplicates are not looked at. It is
+  the one call answered apart from the rest of its connection: the server
+  answers it on a task of its own, so its checks of the disk, which no
+  timeout bounds (the engine has no storage timeout), hold up no
+  `job.add`, Pause, or other call made after it on the same connection;
+  its response may come after theirs, matched by id as JSON-RPC allows. It needs
   `admin`, like `fs.freeSpace` and `fs.listDirs`: whether a row would be
   numbered, replaced, or fail tells whether a file or folder exists at any
   absolute path the caller names.

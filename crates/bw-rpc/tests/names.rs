@@ -3,6 +3,9 @@
 
 mod support;
 
+use std::time::Duration;
+
+use bw_core::api::{Id, Request};
 use bw_testkit::fakes::MemoryStorage;
 use serde_json::json;
 use support::{Peer, URL, folder};
@@ -128,4 +131,31 @@ async fn an_input_no_protocol_takes_or_a_gone_queue_is_refused_as_job_add_refuse
         assert_eq!(preview.data, previewed);
     }
     assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_preview_waiting_on_the_volume_holds_up_no_later_call() {
+    let slow = folder().join("slow.pdf");
+    let storage = MemoryStorage::default().with_exists_rendezvous(&slow, Duration::from_secs(60));
+    let mut peer = Peer::ready_on(storage).await;
+    let preview = Request::new(
+        Id::Number(100),
+        "job.previewNames",
+        json!({ "inputs": [{ "input": URL, "name": "slow.pdf" }] }),
+    );
+    let pause = Request::new(Id::Number(101), "job.pause", json!({ "ids": [] }));
+
+    for request in [preview, pause] {
+        peer.send_raw(&serde_json::to_vec(&request).expect("request"))
+            .await;
+    }
+    let first = peer.receive().await;
+    let second = peer.receive().await;
+
+    assert_eq!(first.id, Some(Id::Number(101)), "{first:?}");
+    assert_eq!(second.id, Some(Id::Number(100)), "{second:?}");
+    assert_eq!(
+        second.result.expect("answered")["names"],
+        json!([{ "kind": "save_as", "name": "slow.pdf", "numbered": false }])
+    );
 }
