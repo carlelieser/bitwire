@@ -29,6 +29,22 @@ impl Jobs {
         queue: Option<QueueId>,
     ) -> Result<Vec<JobRecord>, AppError> {
         let _guard = self.lock.lock().await;
+        let changed = self.arranged(ids, placement, queue).await?;
+        self.state
+            .commit(changed.iter().cloned().map(StateWrite::put_job).collect())
+            .await?;
+        changed.iter().for_each(|job| self.bandwidth.follow(job));
+        Ok(changed)
+    }
+
+    /// The jobs whose record [`Jobs::arrange`] changes, as it changes
+    /// them, not stored yet; the caller holds the lock.
+    async fn arranged(
+        &self,
+        ids: &[JobId],
+        placement: Placement,
+        queue: Option<QueueId>,
+    ) -> Result<Vec<JobRecord>, AppError> {
         let chosen: HashSet<JobId> = ids.iter().copied().collect();
         let (mut moved, mut rest): (Vec<JobRecord>, Vec<JobRecord>) = self
             .state
@@ -44,12 +60,7 @@ impl Jobs {
             job.queue = queue.unwrap_or(job.queue);
         }
         rest.splice(at..at, moved);
-        let changed = renumber(rest, &chosen);
-        self.state
-            .commit(changed.iter().cloned().map(StateWrite::put_job).collect())
-            .await?;
-        changed.iter().for_each(|job| self.bandwidth.follow(job));
-        Ok(changed)
+        Ok(renumber(rest, &chosen))
     }
 }
 
