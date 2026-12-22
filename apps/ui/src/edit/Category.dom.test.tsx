@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
-import { CHOSEN_BY_HAND, FINISHED } from "../preview/categoryJobs";
+import { CHOSEN_BY_HAND, FINISHED } from "../preview/categoryFieldJobs";
 import { createCategorySettings, LiveCategories } from "../category/settings";
 import { fakeApi } from "../request/fakeApi";
 import { person, settleReads } from "../testing/user";

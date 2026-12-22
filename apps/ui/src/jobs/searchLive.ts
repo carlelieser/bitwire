@@ -3,8 +3,9 @@
 
 import { createComputed, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
+import type { View } from "../sidebar/views";
 import type { JobsData } from "./data";
-import { filterSource, type JobFilters, NO_FILTERS, resolveFilters } from "./filters";
+import { filterSource, filtersForView, type JobFilters, NO_FILTERS, resolveFilters } from "./filters";
 import { sizeBase } from "./format";
 import { JobSearch, NO_SEARCH, phaseOf, type SearchState } from "./search";
 import { searchEventOf } from "./searchEvents";
@@ -26,6 +27,8 @@ export interface SearchEnvironment {
   input: SearchInput;
   /** The engine is away: nothing is read, and the list keeps what it shows. */
   isDimmed: () => boolean;
+  /** The sidebar's view, which a state or category filter set before it was chosen does not outlive. */
+  view: () => View;
 }
 
 /** A queue that is gone filters nothing: the engine would refuse it as unknown. */
@@ -33,6 +36,14 @@ function dropGoneQueue(filters: () => JobFilters, set: (filters: JobFilters) => 
   const { queue } = filters();
   if (queue !== "" && queues.size > 0 && !queues.has(queue)) {
     set({ ...filters(), queue: "" });
+  }
+}
+
+/** A category that is gone filters nothing: the engine would refuse it as unknown. */
+function dropGoneCategory(filters: () => JobFilters, set: (filters: JobFilters) => void, known: ReadonlySet<string> | null): void {
+  const { category } = filters();
+  if (category !== "" && known !== null && !known.has(category)) {
+    set({ ...filters(), category: "" });
   }
 }
 
@@ -49,7 +60,9 @@ export function createJobSearch(data: JobsData, environment: SearchEnvironment) 
   });
   onCleanup(() => (stopListening(), feed.stop()));
   feed.setText(text());
+  createComputed(on(environment.view, (view) => setFilters(filtersForView(filters(), view))));
   createEffect(() => dropGoneQueue(filters, setFilters, data.queueNames()));
+  createEffect(() => dropGoneCategory(filters, setFilters, data.isCategoriesLoaded() ? new Set(data.categoryLabels().keys()) : null));
   createEffect(on(environment.isDimmed, (isDimmed) => feed.setConnected(!isDimmed), { defer: true }));
   const query = createMemo(() => state().query);
   const isFiltered = createMemo(() => resolved().count > 0);

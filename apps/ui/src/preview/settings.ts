@@ -2,7 +2,7 @@
 
 import type { SettingSource, SettingsView } from "../engine/rpc.gen";
 import { BUILTIN_CATEGORIES } from "./categories";
-import { ANIME, RETIRED } from "./categoryJobs";
+import { ANIME, RETIRED } from "./categoryFieldJobs";
 
 export type SettingsValues = Omit<SettingsView, "sources">;
 export type SettingsKey = keyof SettingsValues;

@@ -18,6 +18,10 @@ describe("emptyContent", () => {
     expect(emptyContent({ kind: "queue", id: "q2" }, cleared)).toEqual({ message: "No downloads in this queue", actions: ["addToQueue"], hasPasteHint: false });
   });
 
+  it("says an empty category has no downloads, with nothing to offer", () => {
+    expect(emptyContent({ kind: "category", id: "audio" }, cleared)).toEqual({ message: "No downloads in this category", actions: [], hasPasteHint: false });
+  });
+
   it("offers Resume all in Downloading only while paused jobs exist", () => {
     const downloading = { kind: "state", state: "downloading" } as const;
 

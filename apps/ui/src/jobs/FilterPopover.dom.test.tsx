@@ -135,7 +135,7 @@ describe("the Filter popover", () => {
   it("keeps its filters when the view changes, and narrows the view it is in", async () => {
     await mountMainWindow();
     const user = await openPopover();
-    await user.click(screen.getByRole("checkbox", { name: "Failed" }));
+    fireEvent.input(screen.getByLabelText("At least"), { target: { value: "900000" } });
     await applied();
     await user.keyboard("{Escape}");
 
@@ -145,6 +145,23 @@ describe("the Filter popover", () => {
     expect(button().textContent).toBe("Filter · 1");
     expect(rowNames()).toEqual([]);
     expect(screen.getByText("No results with these filters")).toBeTruthy();
+  });
+
+  it("drops a state filter when a state view is chosen, as the view is the state, and keeps it for All", async () => {
+    await mountMainWindow();
+    const user = await openPopover();
+    await user.click(screen.getByRole("checkbox", { name: "Failed" }));
+    await applied();
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getAllByRole("button", { name: /^Paused/ })[0] as HTMLElement);
+    await applied();
+
+    expect(button().textContent).toBe("Filter");
+    expect(rowNames().length).toBeGreaterThan(0);
+    await user.click(screen.getAllByRole("button", { name: /^All/ })[0] as HTMLElement);
+    await user.click(button());
+    expect((screen.getByRole("checkbox", { name: "Failed" }) as HTMLInputElement).checked).toBe(false);
   });
 
   it("shows no State group in a view that is itself one state, and the group again in All", async () => {
