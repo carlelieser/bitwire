@@ -1,10 +1,9 @@
 //! What one job's connections learn about the server's `Content-Digest`
 //! (ARCHITECTURE §7.6): which digests are worth checking, and what to do
-//! when bytes fail one. A range that fails is fetched again once; failing
-//! again with other bytes fails the job, while the same bytes hashing alike
-//! twice show the digest itself is wrong, and the job stops checking it.
+//! when bytes fail one. Bytes that fail are fetched again once; failing
+//! again in any other way fails the job, while the same range hashing alike
+//! twice shows the digest itself is wrong, and the job stops checking it.
 
-use std::ops::Range;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -12,20 +11,8 @@ use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Dige
 use bw_core::ports::{ContentDigests, JobRecord};
 
 use super::content_check::Mismatch;
-
-/// What a connection does with a response that failed its digest.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Verdict {
-    /// Drop its bytes and fetch them again.
-    Refetch,
-    /// Keep its bytes: the job already ignores the digest.
-    Ignore,
-    /// The same bytes failed it the same way twice, so the digest looks
-    /// wrong; whether the job may ignore it depends on its checksums.
-    SameTwice,
-    /// Drop its bytes and fail the job.
-    Fail,
-}
+use super::failed_bytes::FailedBytes;
+pub(crate) use super::failed_bytes::Verdict;
 
 #[derive(Debug)]
 pub(crate) struct RangeChecks {
@@ -42,8 +29,8 @@ pub(crate) struct RangeChecks {
 #[derive(Debug, Default)]
 struct Found {
     is_ignored: bool,
-    /// What each range that failed hashed to.
-    failed: Vec<(Range<u64>, Algorithm, Digest)>,
+    /// The bytes that failed a digest.
+    failed: FailedBytes,
     /// Where each request started whose response's digests covered more
     /// than it.
     overreached: Vec<u64>,
@@ -122,23 +109,9 @@ impl RangeChecks {
         if found.is_ignored {
             return Verdict::Ignore;
         }
-        let earlier = found
-            .failed
-            .iter()
-            .find(|(covers, algorithm, _)| *covers == mismatch.covers && *algorithm == mismatch.algorithm);
-        let verdict = match earlier {
-            None => Verdict::Refetch,
-            Some((_, _, actual)) if *actual == mismatch.actual => Verdict::SameTwice,
-            Some(_) => Verdict::Fail,
-        };
-        match verdict {
-            Verdict::Refetch => found.failed.push((
-                mismatch.covers.clone(),
-                mismatch.algorithm.clone(),
-                mismatch.actual.clone(),
-            )),
-            Verdict::Fail => found.pieces.push(piece(mismatch)),
-            Verdict::Ignore | Verdict::SameTwice => {}
+        let verdict = found.failed.judge(mismatch);
+        if verdict == Verdict::Fail {
+            found.pieces.push(piece(mismatch));
         }
         verdict
     }

@@ -10,8 +10,9 @@ use std::sync::Arc;
 use bw_core::checksum::ChecksumScope;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
-use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
+use support::served::{Dropping, Fixture, Served, Setup, UNIT, body, checksum, fnv};
 use support::{idle, within};
+use tokio::sync::watch;
 
 fn mismatch() -> State {
     State::Failed(Failure {
@@ -28,6 +29,13 @@ async fn digested(len: u64) -> Served {
         content_digest: Some(FNV1A_32.clone()),
         ..Served::new(body(len), vec![checksum(FNV1A_64.clone(), whole)])
     }
+}
+
+/// Returns once `what` waits at the gate.
+async fn reached(protocol: &Served, what: &str) {
+    let mut reached = protocol.reached.subscribe();
+    let is_reached = within(reached.wait_for(|is_held| *is_held)).await.is_some();
+    assert!(is_reached, "{what} never reached the gate");
 }
 
 /// How often a request started at `at`.
@@ -109,9 +117,7 @@ async fn a_failed_piece_is_fetched_again_apart_from_the_rest_of_its_range() {
     };
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
-    let mut reached = protocol.reached.subscribe();
-    let is_reached = within(reached.wait_for(|is_held| *is_held)).await.is_some();
-    assert!(is_reached, "no response reached the gate");
+    reached(&protocol, "a response").await;
     fixture.engine.pause(id).await.expect("pause");
     protocol.bad_bytes_at.lock().expect("bad").extend([3 * UNIT; 2]);
     protocol.gate.send_replace(true);
@@ -122,4 +128,71 @@ async fn a_failed_piece_is_fetched_again_apart_from_the_rest_of_its_range() {
     assert_eq!(failed.state, mismatch(), "{:?}", protocol.opens());
     let piece = failed.checksums.last().expect("the failed piece");
     assert_eq!(piece.scope, ChecksumScope::Range(3 * UNIT..4 * UNIT));
+}
+
+/// In the endgame a racer asks for the last block of the first range,
+/// whose response waits at the gate, and its request waits too. The
+/// response then goes on and drops a thousand bytes later; the racer's
+/// response then fails its digest, its claims fewer bytes than the
+/// digest covered. Those are fetched again as a shorter range, which
+/// fails again: its bytes failed before, so the job fails.
+#[tokio::test(start_paused = true)]
+async fn bytes_a_racer_failed_failing_again_in_a_shorter_range_fail_the_job() {
+    let cut = 31 * UNIT + 1000;
+    let protocol = Arc::new(Served {
+        gate_at: 31 * UNIT,
+        is_gating_earlier_starts: true,
+        held_open_at: 31 * UNIT,
+        open_gate: Some(watch::Sender::new(false)),
+        dropping: Arc::new(Dropping::new(63 * UNIT + 1000)),
+        ..digested(64 * UNIT).await
+    });
+    let last = 32 * UNIT - 1;
+    protocol.bad_byte_at.lock().expect("bad").extend([last; 3]);
+    let setup = Setup {
+        connections: 2,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+    reached(&protocol, "the first range's response").await;
+    protocol.reached.send_replace(false);
+    reached(&protocol, "the racer's request").await;
+    protocol.gate.send_replace(true);
+    // The first range's response has dropped at `cut`.
+    idle().await;
+
+    let open_gate = protocol.open_gate.as_ref().expect("an open gate");
+    open_gate.send_replace(true);
+    let failed = fixture.settled(id).await;
+
+    assert_eq!(failed.state, mismatch(), "{:?}", protocol.opens());
+    assert_eq!(
+        tries(&protocol, cut),
+        1,
+        "the racer's claims were not fetched again"
+    );
+    assert_eq!(fixture.storage.file(&fixture.target()), None);
+}
+
+/// Two ranges each fail once, with no byte in common: each is fetched
+/// again once and the job completes.
+#[tokio::test(start_paused = true)]
+async fn bytes_failing_for_the_first_time_are_fetched_again_once() {
+    let protocol = Arc::new(digested(8 * UNIT).await);
+    protocol.bad_bytes_at.lock().expect("bad").extend([0, 4 * UNIT]);
+    let setup = Setup {
+        connections: 2,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+
+    let done = fixture.settled(id).await;
+
+    assert_eq!(done.state, State::Complete, "{:?}", protocol.opens());
+    assert_eq!(tries(&protocol, 0), 2);
+    assert_eq!(tries(&protocol, 4 * UNIT), 2);
+    let placed = fixture.storage.file(&fixture.target());
+    assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
 }
