@@ -156,17 +156,9 @@ function toJob(seed: Seed, index: number, now: number): JobView {
   return job(id, { input: `https://downloads.example.com/${seed.name}`, queue: QUEUE_DEFAULT, createdAt: now - 1_800 * index - 30, ...sorted, ...seed });
 }
 
-/** Numbers each queue's unfinished jobs in list order. */
+/** Numbers every job in list order, one sequence across the queues, as the engine does. */
 function withPositions(jobs: JobView[]): JobView[] {
-  const next = new Map<string, number>();
-  return jobs.map((entry) => {
-    if (entry.state === "complete") {
-      return entry;
-    }
-    const position = next.get(entry.queue) ?? 0;
-    next.set(entry.queue, position + 1);
-    return { ...entry, position };
-  });
+  return jobs.map((entry, position) => ({ ...entry, position }));
 }
 
 /** The jobs the seeds describe, numbered and placed in their queues. */

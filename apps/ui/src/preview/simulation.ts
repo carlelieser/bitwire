@@ -99,7 +99,7 @@ export class Simulation {
       this.jobs.change(entry.id, { state: "verifying", completedBytes, startedAt: undefined });
       return;
     }
-    this.jobs.change(entry.id, { state: "complete", completedBytes, completedAt: now, startedAt: undefined, position: undefined });
+    this.jobs.change(entry.id, { state: "complete", completedBytes, completedAt: now, startedAt: undefined });
   }
 
   private verify(entry: JobView, now: number, progress: JobProgress[]): void {
@@ -122,10 +122,10 @@ export class Simulation {
     this.hashed.delete(entry.id);
     const { checksums, isMismatch } = judge(entry.checksums, now);
     if (isMismatch) {
-      this.jobs.change(entry.id, { state: "failed", checksums, error: { kind: "checksum_mismatch" }, position: undefined });
+      this.jobs.change(entry.id, { state: "failed", checksums, error: { kind: "checksum_mismatch" } });
       return;
     }
-    this.jobs.change(entry.id, { state: "complete", checksums, completedAt: now, position: undefined });
+    this.jobs.change(entry.id, { state: "complete", checksums, completedAt: now });
   }
 }
 
