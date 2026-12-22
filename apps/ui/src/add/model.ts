@@ -1,5 +1,6 @@
 // The add dialog's state, apart from the screen (FEATURES §5 "Add dialog").
 
+import { assignCategory, type CategoryLists } from "../category/match";
 import { readChecksum, trimEdge } from "../checksum/text";
 import type { AddEntry, AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
@@ -42,6 +43,10 @@ export interface Entry {
   name?: string;
   /** What was typed in the Checksum field. */
   checksum?: string;
+  /** The category chosen for the row; none lets the rules decide. */
+  category?: string;
+  /** Set when the engine refused the row's category, which holds until the category is chosen again. */
+  categoryRefusal?: string;
   /** Set when a failed probe unchecked the row, so a probe that then succeeds checks it again. */
   isHeldBack?: boolean;
   /** What **Use published checksum** put in the Checksum field; once edited, the field is the person's own. */
@@ -70,7 +75,7 @@ export function hasBadChecksum(entry: Entry): boolean {
 
 /** Whether the row is to be added with a checksum or an option the engine refuses, which keeps Download disabled. */
 export function blocksAdding(entry: Entry): boolean {
-  const isRefused = entry.status.kind === "refused" || draftProblem(entry.request) !== undefined;
+  const isRefused = entry.status.kind === "refused" || entry.categoryRefusal !== undefined || draftProblem(entry.request) !== undefined;
   return toAdd([entry]).length > 0 && (hasBadChecksum(entry) || isRefused);
 }
 
@@ -103,10 +108,12 @@ export function addInput(entry: Entry): AddInput {
   const name = (entry.name ?? "").trim();
   const checksum = checksumField(entry);
   const options = entryOptions(entry.request);
-  if (name === "" && Object.keys(checksum).length === 0 && options === undefined) {
+  const isPlain = name === "" && Object.keys(checksum).length === 0;
+  if (isPlain && options === undefined && entry.category === undefined) {
     return entry.input;
   }
-  return { input: entry.input, ...(name === "" ? {} : { name }), ...checksum, ...(options === undefined ? {} : { options }) };
+  const own = { ...(name === "" ? {} : { name }), ...(entry.category === undefined ? {} : { category: entry.category }) };
+  return { input: entry.input, ...own, ...checksum, ...(options === undefined ? {} : { options }) };
 }
 
 /** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds checks it again. */
@@ -134,6 +141,12 @@ export function suggestedName(entry: Entry): string {
 export function displayName(entry: Entry): string {
   const typed = (entry.name ?? "").trim();
   return typed === "" ? suggestedName(entry) : typed;
+}
+
+/** The category the rules give the row now: its name, and the media type its probe reported. */
+export function automaticCategory(entry: Entry, lists: CategoryLists): string {
+  const mediaType = entry.status.kind === "ready" ? entry.status.probe.mime : undefined;
+  return assignCategory(displayName(entry), mediaType, lists);
 }
 
 const FRIENDLY_TYPES: Record<string, string> = {

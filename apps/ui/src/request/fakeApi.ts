@@ -24,5 +24,5 @@ export async function fakeApi(scenario: ScenarioName, intercept: Intercept = () 
       return failure === undefined ? transport.call(method, params) : Promise.reject(failure);
     },
   });
-  return { api, calls };
+  return { api, calls, transport };
 }

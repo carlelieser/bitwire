@@ -1,6 +1,8 @@
 import { Select as Primitive } from "@kobalte/core/select";
 import { Check, ChevronDown } from "lucide-solid";
 
+import { isComposingKey } from "./composition";
+
 export interface SelectOption<Value extends string> {
   value: Value;
   label: string;
@@ -14,6 +16,13 @@ export interface SelectProps<Value extends string> {
   options: SelectOption<Value>[];
   disabled?: boolean;
   onChange: (value: Value) => void;
+}
+
+/** A key an input method is composing with must not jump to a choice by its letter. */
+function ignoreComposing(event: KeyboardEvent): void {
+  if (isComposingKey(event)) {
+    event.stopPropagation();
+  }
 }
 
 /** One of several choices in a list that opens below; type to jump to one. */
@@ -37,7 +46,7 @@ export function Select<Value extends string>(props: SelectProps<Value>) {
         </Primitive.Item>
       )}
     >
-      <Primitive.Trigger id={props.id} class="bw-button bw-select" aria-label={props.label}>
+      <Primitive.Trigger id={props.id} class="bw-button bw-select" aria-label={props.label} on:keydown={ignoreComposing}>
         <Primitive.Value<SelectOption<Value>>>{(state) => state.selectedOption()?.label ?? selected().label}</Primitive.Value>
         <ChevronDown size={14} stroke-width={1.75} aria-hidden={true} />
       </Primitive.Trigger>

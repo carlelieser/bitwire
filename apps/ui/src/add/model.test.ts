@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineApi, type JobView, type RpcCaller } from "../engine/rpc.gen";
+import builtinTable from "../../../../api/builtin-categories.json";
 import { publishedLabel } from "../checksum/published";
-import { addInput, blocksAdding, checking, displayName, type Entry, hasBadChecksum, canUsePublished, isAbsoluteFolder, isPublishedInUse, parseInputs, probed, publishedChecksum, submit, toAdd, typeLabel } from "./model";
+import { addInput, automaticCategory, blocksAdding, checking, displayName, type Entry, hasBadChecksum, canUsePublished, isAbsoluteFolder, isPublishedInUse, parseInputs, probed, publishedChecksum, submit, toAdd, typeLabel } from "./model";
 
 describe("parseInputs", () => {
   it("takes one input per line and lists the lines that aren't inputs", () => {
@@ -175,5 +176,33 @@ describe("published checksums", () => {
   it("names the algorithm and the file it came from", () => {
     expect(publishedLabel(PUBLISHED)).toBe("SHA-256 from x.iso.sha256");
     expect(publishedLabel({ checksum: "nonsense", url: "https://a.example/SHA256SUMS" })).toBe("Checksum from SHA256SUMS");
+  });
+});
+
+describe("a row's category", () => {
+  const lists = { builtin: builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions })), user: [{ id: "anime", name: "Anime", extensions: ["mkv"] }] };
+  const row = (input: string) => checking(`https://a.example/${input}`);
+
+  it("is sent as the entry's own category, and the plain input stays plain without one", () => {
+    expect(addInput(row("x.iso"))).toBe("https://a.example/x.iso");
+    expect(addInput({ ...row("x.iso"), category: "archives" })).toEqual({ input: "https://a.example/x.iso", category: "archives" });
+    expect(addInput({ ...row("x.iso"), name: "y.iso", category: "archives" })).toEqual({ input: "https://a.example/x.iso", name: "y.iso", category: "archives" });
+  });
+
+  it("holds Download back while the engine's refusal of it stands, on a row to be added", () => {
+    const refused = { ...row("x.iso"), categoryRefusal: "No." };
+
+    expect(blocksAdding(refused)).toBe(true);
+    expect(blocksAdding({ ...refused, isChecked: false })).toBe(false);
+  });
+
+  it("is what the rules give the name shown, and the probe's media type for a name without an extension", () => {
+    const probed = (entry: Entry, mime: string) => ({ ...entry, status: { kind: "ready" as const, probe: { hasRanges: true, mime } } });
+
+    expect(automaticCategory(row("film.mkv"), lists)).toBe("anime");
+    expect(automaticCategory({ ...row("film.mkv"), name: "film.pdf" }, lists)).toBe("documents");
+    expect(automaticCategory(row("download"), lists)).toBe("other");
+    expect(automaticCategory(probed(row("download"), "application/pdf"), lists)).toBe("documents");
+    expect(automaticCategory(probed(row("film.mkv"), "application/pdf"), lists)).toBe("anime");
   });
 });

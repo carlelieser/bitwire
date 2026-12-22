@@ -2,6 +2,7 @@
 
 import { createSignal } from "solid-js";
 
+import { CATEGORY_REFUSED } from "../category/refusal";
 import type { EngineApi } from "../engine/rpc.gen";
 import { addRefusal } from "./addRefusal";
 import { createEntries, createSelection, type FindJob } from "./entries";
@@ -20,6 +21,9 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob)
     setFailure(refusal.alert ?? null);
     if (refusal.row !== undefined) {
       list.refuse(refusal.row.input, refusal.row.refusals);
+    }
+    if (refusal.category !== undefined) {
+      list.refuseCategory(refusal.category.input, CATEGORY_REFUSED);
     }
   };
   const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
