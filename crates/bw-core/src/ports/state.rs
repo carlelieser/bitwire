@@ -8,6 +8,7 @@ use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
+use crate::ports::FailureDetail;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -32,6 +33,9 @@ pub trait StatePort: Send + Sync {
     async fn segment_map(&self, resource: ResourceId) -> Result<Option<Vec<u8>>, StateError>;
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError>;
+
+    /// The job's request context as stored, sealed; `None` when it has none.
+    async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;
 
     /// What was learned about `host` (`scheme://host:port`), however old.
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError>;
@@ -72,7 +76,13 @@ pub enum StateWrite {
         job: JobId,
         checksums: Vec<Checksum>,
     },
-    /// Removes a job with its resources, segment maps, and log.
+    /// Inserts or replaces a job's sealed request context; the job must exist.
+    PutRequestContext {
+        job: JobId,
+        sealed: SealedContext,
+    },
+    /// Removes a job with its resources, segment maps, request context, and
+    /// log.
     DeleteJob(JobId),
     /// Adds an entry to the job's log, which must exist, and drops the
     /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
@@ -108,6 +118,25 @@ pub enum StateWrite {
 impl StateWrite {
     pub fn put_job(job: JobRecord) -> Self {
         Self::PutJob(Box::new(job))
+    }
+}
+
+/// A job's request context as it is stored: XChaCha20-Poly1305 ciphertext
+/// and its nonce (ARCHITECTURE §5). `Debug` shows only the lengths.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SealedContext {
+    pub nonce: Vec<u8>,
+    pub ciphertext: Vec<u8>,
+}
+
+impl fmt::Debug for SealedContext {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "SealedContext({} byte nonce, {} bytes)",
+            self.nonce.len(),
+            self.ciphertext.len()
+        )
     }
 }
 
@@ -154,6 +183,11 @@ pub struct JobRecord {
     /// What the engine said about the failure the job is in; `None` in
     /// any other state, or when the failure came without a message.
     pub error_message: Option<String>,
+    /// What the failure the job is in was, beyond its kind, when known.
+    pub error_detail: Option<FailureDetail>,
+    /// The revision of the job's sealed request context; its row opens
+    /// only under this one.
+    pub context_revision: u32,
     /// What a `disk_full` pause ran into; `None` in any other state, or
     /// when the volume could not be read.
     pub disk_full: Option<DiskFull>,

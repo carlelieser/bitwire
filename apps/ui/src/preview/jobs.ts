@@ -1,7 +1,7 @@
 // The downloads the preview starts with: one or more for every state, pause
 // reason, and failure kind the UI words.
 
-import type { ConnectionStatus, ConnectionView, JobState, JobView } from "../engine/rpc.gen";
+import type { ConnectionStatus, ConnectionView, JobErrorView, JobState, JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
 import type { LogSeed } from "./fakeLog";
 import { QUEUE_DEFAULT, QUEUE_NIGHT, QUEUE_WORK } from "./queues";
@@ -92,28 +92,30 @@ function pausedSeeds(): Seed[] {
   ];
 }
 
-/** Each kind with the message the engine would add, if any. */
-const FAILURES: readonly (readonly [string, string | undefined])[] = [
-  ["network", "Connection reset by peer"],
-  ["http_status", "HTTP 503 Service Unavailable"],
-  ["tls", undefined],
-  ["auth_required", undefined],
-  ["link_expired", undefined],
-  ["remote_changed", undefined],
-  ["no_source", undefined],
-  ["checksum_mismatch", undefined],
-  ["storage", "No space left on device"],
-  ["unrecognized_kind", "The engine said something new"],
-  ["unrecognized_kind_without_message", undefined],
+/** Each kind with the message the engine would add, if any, and its detail. */
+const FAILURES: readonly JobErrorView[] = [
+  { kind: "network", message: "Connection reset by peer" },
+  { kind: "http_status", message: "HTTP 503 Service Unavailable" },
+  { kind: "tls" },
+  { kind: "auth_required" },
+  { kind: "link_expired" },
+  { kind: "remote_changed" },
+  { kind: "no_source" },
+  { kind: "checksum_mismatch" },
+  { kind: "storage", message: "No space left on device" },
+  { kind: "storage", message: "the credential store could not be reached: User interaction is not allowed.", detail: "credentials_unavailable" },
+  { kind: "storage", message: "the saved request context cannot be read: the key is missing", detail: "credentials_unreadable" },
+  { kind: "unrecognized_kind", message: "The engine said something new" },
+  { kind: "unrecognized_kind_without_message" },
 ];
 
 function failedSeeds(): Seed[] {
-  return FAILURES.map(([kind, message]) => ({
-    name: `failed-${kind.replaceAll("_", "-")}.bin`,
+  return FAILURES.map((error) => ({
+    name: `failed-${[error.kind, error.detail].filter((part) => part !== undefined).join("-").replaceAll("_", "-")}.bin`,
     state: "failed",
     totalBytes: GB,
     completedBytes: 100 * MB,
-    error: message === undefined ? { kind } : { kind, message },
+    error,
   }));
 }
 

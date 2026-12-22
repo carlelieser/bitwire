@@ -72,6 +72,7 @@ async fn start(holds: Holds) -> Replacing {
         events: Arc::new(RecordingSink::default()),
         net_env: Arc::new(FakeNetEnv::default()),
         verifiers: Vec::new(),
+        credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
     };
     let settings = Settings {
         connections_per_job: 2,

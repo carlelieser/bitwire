@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::job::JobErrorKind;
 use crate::limit_rules::{LimitField, LimitRule};
 use crate::ports::{FailureDetail, StorageErrorKind};
+use crate::request_rules::RequestField;
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
 /// Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
@@ -104,12 +105,65 @@ pub struct ErrorData {
     /// `storage`: what went wrong on disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<StorageErrorKind>,
-    /// `invalid_input`: the speed limit that was refused.
+    /// `invalid_input`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub field: Option<LimitField>,
+    pub field: Option<ErrorField>,
     /// `invalid_input`: the rule the refused speed limit broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<LimitRule>,
+}
+
+/// The parameter a refusal is about (`data.field`), by the name the caller
+/// gave it. Each value is named on its own, so fields of other methods and
+/// settings join the list as they are, whatever their spelling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum ErrorField {
+    /// `engine.setLimits`'s `download`.
+    #[serde(rename = "download")]
+    Download,
+    /// A queue's `downloadLimit` in `queue.create` or `queue.update`.
+    #[serde(rename = "downloadLimit")]
+    DownloadLimit,
+    /// The setting `limits.download`.
+    #[serde(rename = "limits.download")]
+    LimitsDownload,
+    /// The setting `limits.presets`.
+    #[serde(rename = "limits.presets")]
+    LimitsPresets,
+    /// `job.add`'s `options.headers`.
+    #[serde(rename = "headers")]
+    Headers,
+    /// `job.add`'s `options.cookies`.
+    #[serde(rename = "cookies")]
+    Cookies,
+    /// `job.add`'s `options.userAgent`.
+    #[serde(rename = "userAgent")]
+    UserAgent,
+    /// `job.add`'s `options.referrer`.
+    #[serde(rename = "referrer")]
+    Referrer,
+}
+
+impl From<RequestField> for ErrorField {
+    fn from(field: RequestField) -> Self {
+        match field {
+            RequestField::Headers => Self::Headers,
+            RequestField::Cookies => Self::Cookies,
+            RequestField::UserAgent => Self::UserAgent,
+            RequestField::Referrer => Self::Referrer,
+        }
+    }
+}
+
+impl From<LimitField> for ErrorField {
+    fn from(field: LimitField) -> Self {
+        match field {
+            LimitField::Download => Self::Download,
+            LimitField::DownloadLimit => Self::DownloadLimit,
+            LimitField::LimitsDownload => Self::LimitsDownload,
+            LimitField::LimitsPresets => Self::LimitsPresets,
+        }
+    }
 }
 
 impl ErrorData {

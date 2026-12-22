@@ -28,6 +28,17 @@ describe("problem", () => {
     expect(text({ kind: "link_expired", message: "example.com answered 410" })).toBe("The link no longer works.");
   });
 
+  it("words a credential store failure from its detail, not from the message", () => {
+    const failed = (detail: "credentials_unavailable" | "credentials_unreadable") =>
+      problem({ state: "failed", error: { kind: "storage", message: "the credential store could not be reached: locked", detail } }, 1000);
+
+    expect(failed("credentials_unavailable")).toEqual({
+      text: "Bitwire couldn't reach the system keychain. Unlock it, then retry.",
+      action: { label: "Retry", does: "retry" },
+    });
+    expect(failed("credentials_unreadable")).toEqual({ text: "This download's saved cookies and headers can't be read." });
+  });
+
   it("stays quiet about pauses the user made and running jobs", () => {
     expect(problem({ state: "paused", pausedReason: "user" }, 1000)).toBeUndefined();
     expect(problem({ state: "paused", pausedReason: "queue" }, 1000)).toBeUndefined();

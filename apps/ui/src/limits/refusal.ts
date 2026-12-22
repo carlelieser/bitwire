@@ -2,17 +2,17 @@
 // built from the refusal's field and rule, never from the engine's message.
 
 import { engineData } from "../engine/errors";
-import type { LimitField, LimitRule } from "../engine/rpc.gen";
+import type { ErrorField, LimitRule } from "../engine/rpc.gen";
 import { formatRate } from "./rate";
 
 const EXAMPLE = "such as 5 or 500k";
 
-function isPresetField(field: LimitField): boolean {
+function isPresetField(field: ErrorField): boolean {
   return field === "limits.presets";
 }
 
 /** The wording for a limit that broke `rule`; the checks the window makes before sending use it too. */
-export function limitProblem(field: LimitField, rule: LimitRule): string {
+export function limitProblem(field: ErrorField, rule: LimitRule): string {
   switch (rule.name) {
     case "outOfRange":
       return `${isPresetField(field) ? "Each preset must be" : "Enter a speed"} from ${formatRate(rule.min)} to ${formatRate(rule.max)}.`;

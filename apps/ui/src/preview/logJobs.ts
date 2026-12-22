@@ -70,6 +70,10 @@ function everyKind(start: number): LogEvent[] {
     { kind: "retried" },
     { kind: "failed", error: "storage", storage: { kind: "permission_denied" } },
     { kind: "failed", error: "storage", message: "Unexpected disk error", storage: { kind: "other", file: "log-every-kind.iso" } },
+    { kind: "retried" },
+    { kind: "failed", error: "storage", message: "keychain locked", detail: "credentials_unavailable" },
+    { kind: "retried" },
+    { kind: "failed", error: "storage", message: "bad key", detail: "credentials_unreadable" },
   ];
 }
 

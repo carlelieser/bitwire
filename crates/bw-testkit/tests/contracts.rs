@@ -7,7 +7,7 @@ use bw_core::request::SourceRef;
 use bw_core::time::Timestamp;
 use bw_testkit::contract;
 use bw_testkit::fakes::{
-    FakeClock, FnvVerifier, MemoryProtocol, MemoryStorage, RecordingSink, StaticResolver,
+    FakeClock, FnvVerifier, MemoryCredentials, MemoryProtocol, MemoryStorage, RecordingSink, StaticResolver,
 };
 use bytes::Bytes;
 
@@ -18,6 +18,11 @@ fn locator(url: &str) -> Locator {
 #[tokio::test]
 async fn fake_clock_meets_the_contract() {
     contract::clock::run(&FakeClock::new(Timestamp(1_700_000_000))).await;
+}
+
+#[tokio::test]
+async fn memory_credentials_meet_the_contract() {
+    contract::credentials::run(&MemoryCredentials::default()).await;
 }
 
 #[tokio::test]

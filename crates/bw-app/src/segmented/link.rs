@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use bw_core::checksum::{Checksum, with_added};
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, JobRecord, Retry};
-use bw_core::request::{RangeRequest, RequestContext};
+use bw_core::request::RangeRequest;
 
 use super::Fetch;
 use super::content_check::{ContentCheck, Opened};
@@ -209,7 +209,7 @@ async fn open(fetch: &Fetch, asked: &Range<u64>) -> Result<Box<dyn ByteStream>, 
 fn request(fetch: &Fetch, asked: &Range<u64>) -> RangeRequest {
     RangeRequest {
         source: fetch.source.clone(),
-        context: RequestContext::default(),
+        context: fetch.context.clone(),
         options: fetch.options.clone(),
         range: asked.clone(),
         validator: (asked.start > 0).then(|| fetch.validator.clone()).flatten(),

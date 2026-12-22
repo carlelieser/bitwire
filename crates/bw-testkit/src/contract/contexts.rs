@@ -1,0 +1,58 @@
+//! `StatePort` request contexts: a sealed context reads back exactly, needs
+//! its job, outlives a rewrite of the job, and leaves with it.
+
+use bw_core::ids::JobId;
+use bw_core::ports::{SealedContext, StateErrorKind, StatePort, StateWrite};
+
+use super::state::{MAIN, commit, job};
+
+pub async fn run(state: &dyn StatePort) {
+    let owner = job(40, MAIN, "private.iso", "https://example.com/private.iso");
+    assert_eq!(read(state, owner.id).await, None, "an unknown job has no context");
+    let orphan = state.commit(vec![put(owner.id, 1)]).await;
+    assert_eq!(
+        orphan.map_err(|error| error.kind),
+        Err(StateErrorKind::MissingParent),
+        "a context needs its job"
+    );
+
+    commit(state, vec![StateWrite::put_job(owner.clone()), put(owner.id, 1)]).await;
+    assert_eq!(read(state, owner.id).await, Some(sealed(1)), "reads back exactly");
+    commit(state, vec![put(owner.id, 2)]).await;
+    assert_eq!(
+        read(state, owner.id).await,
+        Some(sealed(2)),
+        "a later one replaces it"
+    );
+    let moved = bw_core::ports::JobRecord {
+        completed_bytes: 99,
+        ..owner.clone()
+    };
+    commit(state, vec![StateWrite::put_job(moved)]).await;
+    assert_eq!(
+        read(state, owner.id).await,
+        Some(sealed(2)),
+        "a job write leaves the context alone"
+    );
+
+    commit(state, vec![StateWrite::DeleteJob(owner.id)]).await;
+    assert_eq!(read(state, owner.id).await, None, "the context left with its job");
+}
+
+fn sealed(seed: u8) -> SealedContext {
+    SealedContext {
+        nonce: vec![seed; 24],
+        ciphertext: vec![seed, 0, 0xff, seed],
+    }
+}
+
+fn put(job: JobId, seed: u8) -> StateWrite {
+    StateWrite::PutRequestContext {
+        job,
+        sealed: sealed(seed),
+    }
+}
+
+async fn read(state: &dyn StatePort, job: JobId) -> Option<SealedContext> {
+    state.request_context(job).await.expect("read")
+}

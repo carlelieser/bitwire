@@ -18,7 +18,9 @@ use bw_core::ports::{
 };
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_rpc::{ServerConfig, serve_connection};
-use bw_testkit::fakes::{FNV1A_64, MemoryProtocol, MemoryState, MemoryStorage, PausedClock};
+use bw_testkit::fakes::{
+    FNV1A_64, MemoryCredentials, MemoryProtocol, MemoryState, MemoryStorage, PausedClock,
+};
 use bytes::Bytes;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
@@ -155,6 +157,7 @@ pub struct Peer {
     notifications: VecDeque<Request>,
     pub protocol: Arc<Example>,
     pub storage: Arc<MemoryStorage>,
+    pub credentials: Arc<MemoryCredentials>,
     /// What `engine.shutdown` sets.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
 }
@@ -169,6 +172,15 @@ pub fn folder() -> PathBuf {
 
 /// A server for an engine over `protocol` and `storage`.
 pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<ServerConfig> {
+    server_with(protocol, storage, Arc::default()).await
+}
+
+/// A server whose engine keeps its request-context key in `credentials`.
+pub async fn server_with(
+    protocol: Arc<Example>,
+    storage: Arc<MemoryStorage>,
+    credentials: Arc<MemoryCredentials>,
+) -> Arc<ServerConfig> {
     let (sender, _) = broadcast::channel(1_024);
     let ports = Ports {
         state: Arc::new(MemoryState::default()),
@@ -178,6 +190,7 @@ pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<
         events: Arc::new(Broadcast(sender.clone())),
         net_env: Arc::new(bw_testkit::fakes::FakeNetEnv::default()),
         verifiers: vec![Arc::new(bw_testkit::fakes::FnvVerifier::default())],
+        credentials,
     };
     let engine = Engine::start(ports, Settings::new(folder()), Layers::default())
         .await
@@ -199,7 +212,8 @@ impl Peer {
     pub async fn start_on(storage: MemoryStorage) -> Self {
         let protocol = Arc::new(Example::default());
         let storage = Arc::new(storage);
-        let config = server(protocol.clone(), storage.clone()).await;
+        let credentials = Arc::new(MemoryCredentials::default());
+        let config = server_with(protocol.clone(), storage.clone(), credentials.clone()).await;
         let shutdown = config.shutdown.subscribe();
         let (client, server) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve_connection(server, config));
@@ -209,6 +223,7 @@ impl Peer {
             notifications: VecDeque::new(),
             protocol,
             storage,
+            credentials,
             shutdown,
         }
     }

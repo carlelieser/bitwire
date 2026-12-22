@@ -2,8 +2,8 @@
 
 import { createSignal } from "solid-js";
 
-import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
+import { addFailure } from "./addFailure";
 import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, submit, toAdd } from "./model";
@@ -23,7 +23,7 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob)
       setFailure(null);
       return jobs;
     } catch (error: unknown) {
-      setFailure(reasonOf(error));
+      setFailure(addFailure(error));
       return undefined;
     } finally {
       setSubmitting(false);

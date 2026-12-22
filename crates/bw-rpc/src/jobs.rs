@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use bw_app::{AddJob, AppError, Data, Engine, NewJob};
-use bw_core::api::add::{AddInput, AddParams, AddResult};
+use bw_core::api::add::{AddInput, AddOptions, AddParams, AddResult};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{
     DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult, PublishedChecksum,
@@ -16,6 +16,8 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
+use bw_core::request::RequestContext;
+use bw_core::request_rules::{self, RequestRefusal};
 use bw_core::scheduler::holds_slot;
 use serde_json::Value;
 
@@ -93,26 +95,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
     }
-    let directory = params.options.directory.map(PathBuf::from);
-    if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
-        return Err(RpcError::new(
-            ErrorKind::InvalidInput,
-            "directory must be an absolute path",
-        ));
-    }
-    let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
-    let adds = params
-        .inputs
-        .iter()
-        .map(|input| {
-            let job = AddJob {
-                input: locator(input.input())?,
-                directory: directory.clone(),
-                queue,
-            };
-            new_job(job, input)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let adds = new_jobs(&params)?;
     let added = engine
         .add_all(adds, params.on_duplicate)
         .await
@@ -120,7 +103,36 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     reply(&AddResult {
         jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
         skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
+        request_options_not_applied: added.has_unapplied_context,
     })
+}
+
+/// The jobs `job.add` asks for, each with the call's options.
+fn new_jobs(params: &AddParams) -> Result<Vec<NewJob>, RpcError> {
+    let context = request_context(&params.options)?;
+    let directory = params.options.directory.as_ref().map(PathBuf::from);
+    if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
+        return Err(RpcError::new(
+            ErrorKind::InvalidInput,
+            "directory must be an absolute path",
+        ));
+    }
+    let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
+    let locators = params
+        .inputs
+        .iter()
+        .map(|input| locator(input.input()))
+        .collect::<Result<Vec<_>, _>>()?;
+    request_rules::check_one_origin(&context, &locators).map_err(refused)?;
+    let jobs = params.inputs.iter().zip(locators).map(|(input, input_locator)| {
+        let job = AddJob {
+            input: input_locator,
+            directory: directory.clone(),
+            queue,
+        };
+        new_job(job, input, &context)
+    });
+    jobs.collect()
 }
 
 pub async fn pause(engine: &Engine, params: Value) -> Outcome {
@@ -183,10 +195,14 @@ pub fn job_view(engine: &Engine, job: &JobRecord) -> JobView {
     JobView::new(job, |algorithm| engine.supports(algorithm))
 }
 
-/// `job`, with the name and checksum `input` gives it.
-fn new_job(job: AddJob, input: &AddInput) -> Result<NewJob, RpcError> {
+/// `job`, with the name and checksums `input` gives it and the shared context.
+fn new_job(job: AddJob, input: &AddInput, context: &RequestContext) -> Result<NewJob, RpcError> {
+    let context = context.clone();
     let AddInput::Entry(entry) = input else {
-        return Ok(job.into());
+        return Ok(NewJob {
+            context,
+            ..job.into()
+        });
     };
     let user = entry.checksum.as_deref().map(user_checksum).transpose()?;
     let published = entry
@@ -198,7 +214,32 @@ fn new_job(job: AddJob, input: &AddInput) -> Result<NewJob, RpcError> {
         job,
         name: entry.name.clone(),
         checksums: user.into_iter().chain(published).collect(),
+        context,
     })
+}
+
+/// The request context `job.add`'s options give every job; the engine
+/// checks the rest of it.
+fn request_context(options: &AddOptions) -> Result<RequestContext, RpcError> {
+    let referrer = options
+        .referrer
+        .as_ref()
+        .map(|referrer| request_rules::referrer(referrer.expose()));
+    Ok(RequestContext {
+        cookies: options.cookies.clone(),
+        headers: options
+            .headers
+            .iter()
+            .map(|header| (header.name.clone(), header.value.clone()))
+            .collect(),
+        referrer: referrer.transpose().map_err(refused)?,
+        user_agent: options.user_agent.clone(),
+        ..RequestContext::default()
+    })
+}
+
+fn refused(refusal: RequestRefusal) -> RpcError {
+    app_error(AppError::RequestOption(refusal))
 }
 
 /// A checksum as `job.add` and `job.update` take it.
@@ -243,16 +284,18 @@ pub fn app_error(error: AppError) -> RpcError {
         }
         AppError::Duplicate(_) => ErrorKind::Duplicate,
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
-        AppError::InvalidInput(_) | AppError::Limit(_) | AppError::NameTaken(_) | AppError::Adapter(_) => {
-            ErrorKind::InvalidInput
-        }
+        AppError::InvalidInput(_)
+        | AppError::RequestOption(_)
+        | AppError::Limit(_)
+        | AppError::NameTaken(_)
+        | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
-        AppError::Storage(_) => ErrorKind::Storage,
+        AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
     };
     let mut data = ErrorData::of(kind);
     match &error {
-        AppError::Adapter(failure) => {
+        AppError::Adapter(failure) | AppError::Credentials(failure) => {
             data.error = Some(ErrorCause {
                 kind: failure.kind,
                 status: failure.status,
@@ -262,8 +305,9 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
+        AppError::RequestOption(refusal) => data.field = Some(refusal.field.into()),
         AppError::Limit(refusal) => {
-            data.field = Some(refusal.field);
+            data.field = Some(refusal.field.into());
             data.rule = Some(refusal.rule);
         }
         _ => {}

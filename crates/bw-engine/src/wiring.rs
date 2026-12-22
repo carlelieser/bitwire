@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bw_adapter_digest::DigestVerifier;
 use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
-use bw_adapter_os::OsNetEnv;
+use bw_adapter_os::{Keychain, OsNetEnv};
 use bw_app::{AppError, Layers, Ports, Settings};
 use bw_core::ports::ClockPort;
 use bw_rpc::Subscribe;
@@ -14,6 +14,9 @@ use bw_runtime::{BroadcastEvents, TokioClock};
 use bw_store_sqlite::SqliteStore;
 
 use crate::StartError;
+
+/// The service name the keychain keeps Bitwire's secrets under.
+const KEYCHAIN_SERVICE: &str = "Bitwire";
 
 pub async fn app(
     store: SqliteStore,
@@ -35,6 +38,7 @@ pub async fn app(
         events: Arc::new(events),
         net_env: Arc::new(OsNetEnv::new()),
         verifiers: vec![Arc::new(DigestVerifier::default())],
+        credentials: Arc::new(Keychain::native(KEYCHAIN_SERVICE)),
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
         .await
