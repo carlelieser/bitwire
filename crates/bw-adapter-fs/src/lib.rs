@@ -5,12 +5,6 @@
 //! Writes are queued to a pool of writer threads; every other operation on
 //! a part waits for its queue to drain first.
 
-// An engine's stderr may be a pipe nobody reads; it says what it must through its warnings.
-#![cfg_attr(
-    not(test),
-    deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
-)]
-
 mod allocate;
 mod claim;
 mod finalize;

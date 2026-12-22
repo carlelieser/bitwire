@@ -1976,9 +1976,13 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 - Engine and library code never prints: its stderr may be a pipe whose
   reader, the `bitwire` that started it, has ended. What it must say goes
   to `Engine::warnings()`, which the process running the engine writes
-  without failing (`bitwired` drops a line nobody reads). Every library
-  crate denies `clippy::print_stdout`, `clippy::print_stderr`, and
-  `clippy::dbg_macro` outside its tests.
+  without failing (`bitwired` drops a line nobody reads). The workspace
+  lints deny `clippy::print_stdout`, `clippy::print_stderr`, and
+  `clippy::dbg_macro` in every crate, binaries included, outside test
+  functions and `#[cfg(test)]` code (`clippy.toml`); the binaries write
+  through handles they own. Three crates allow them in their crate root:
+  `bw-testkit`, which runs only in tests and benchmarks; `xtask`; and the
+  desktop app, whose own stderr takes what its window cannot show.
 
 ### 12.3 Security
 

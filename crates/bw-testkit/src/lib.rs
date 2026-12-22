@@ -8,6 +8,10 @@
 //! - [`fuzz`]: fuzz target bodies for cargo-fuzz and the smoke test.
 //! - [`server`]: an HTTP server that drops, stalls, corrupts, and lies on cue.
 
+// The one library that may print: it runs only in tests and benchmarks,
+// whose output a person reads.
+#![allow(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
+
 pub mod bench;
 pub mod contract;
 pub mod executable;
