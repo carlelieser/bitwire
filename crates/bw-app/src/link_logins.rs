@@ -91,6 +91,15 @@ pub(crate) async fn move_one(shared: &Shared, id: JobId) -> Result<JobRecord, Ap
     shared.jobs.get(id).await
 }
 
+/// Whether the job has credentials: its own, sealed, or a login its
+/// stored link still holds.
+pub(crate) async fn holds_credentials(shared: &Shared, job: &JobRecord) -> Result<bool, AppError> {
+    if job.input.has_login() {
+        return Ok(true);
+    }
+    Ok(stored_context(shared, job).await?.credentials.is_some())
+}
+
 async fn stored_context(shared: &Shared, job: &JobRecord) -> Result<RequestContext, AppError> {
     match shared.jobs.state.request_context(job.id).await? {
         Some(sealed) => shared

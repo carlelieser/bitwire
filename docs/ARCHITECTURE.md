@@ -623,7 +623,11 @@ offers no validator).
 
 `job.refreshSource` replaces an expired URL (403/410 → `Failed` with
 `link_expired`). Progress is kept when size and validator match the stored
-ones; otherwise `resume.on_remote_change` applies.
+ones; otherwise `resume.on_remote_change` applies. While the job has
+credentials (sealed, or a login its stored link still holds), a new URL on
+another origin is refused (`invalid_input`, `field: credentials`), so they
+never follow the link to a site they were not given for; reading that
+needs the credential store, whose failure is the error returned.
 
 A job stored before a link's user name and password moved into its
 credentials still holds them in its link. As the engine opens, a pass
