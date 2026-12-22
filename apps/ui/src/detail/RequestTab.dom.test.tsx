@@ -2,77 +2,12 @@ import { render, screen } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
-import { Tabs } from "../components";
 import { toasts } from "../components/toasts";
-import { EngineApi, type JobView, type RequestView } from "../engine/rpc.gen";
-import { refused } from "../preview/refusals";
-import type { Row } from "../jobs/table";
+import type { JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
+import { engine, OTHER, Pane, paused, rowOf, SAVED, tabbed } from "../testing/requestPane";
 import { person, settleReads } from "../testing/user";
 import { RETRY_FIRST_MS } from "./retry";
-import { RequestTab } from "./RequestTab";
-
-const SAVED: RequestView = { headerNames: ["Authorization"], cookies: { count: 2, names: ["session", "theme"] }, userAgent: "Mozilla/5.0", referrerOrigin: "https://example.com" };
-const OTHER: RequestView = { headerNames: ["X-Token"] };
-
-/** An engine holding `views` by job id; the keychain answers with `keychain.failure` while it is set, and an answer waits for `release` while `isHeld` is. */
-function engine(views: Record<string, RequestView>) {
-  const reads: unknown[] = [];
-  const keychain: { failure?: "credentials_unavailable" | "credentials_unreadable"; isHeld?: boolean } = {};
-  const waiting: (() => void)[] = [];
-  const answer = (id: string): Promise<unknown> => {
-    if (keychain.failure !== undefined) {
-      const detail = keychain.failure;
-      return Promise.reject(refused({ kind: "storage", error: { kind: "storage", detail } }, "the credential store could not be reached"));
-    }
-    return Promise.resolve({ request: views[id] ?? {} });
-  };
-  const api = new EngineApi({
-    call: (_method, params) => {
-      const { id } = params as { id: string };
-      reads.push(params);
-      if (keychain.isHeld !== true) {
-        return answer(id);
-      }
-      return new Promise((resolve, reject) => waiting.push(() => answer(id).then(resolve, reject)));
-    },
-  });
-  const release = async () => {
-    keychain.isHeld = false;
-    waiting.splice(0).forEach((answerNow) => answerNow());
-    await settleReads();
-  };
-  return { api, reads, keychain, release };
-}
-
-const rowOf = (data: JobView): Row => ({ job: data, speed: 0, connections: 0, revision: 0 });
-const paused = (id = "j1") => job(id, { state: "paused" });
-
-interface Hosted {
-  api: EngineApi;
-  row: () => Row;
-  isConnected?: boolean;
-  onEdit?: () => void;
-}
-
-function Pane(props: Hosted) {
-  return <RequestTab api={props.api} row={props.row()} isConnected={props.isConnected ?? true} onEdit={props.onEdit ?? (() => undefined)} />;
-}
-
-function tabbed(api: EngineApi) {
-  const [tab, setTab] = createSignal<"overview" | "request">("overview");
-  render(() => (
-    <Tabs
-      label="Details"
-      value={tab()}
-      onChange={setTab}
-      tabs={[
-        { value: "overview", label: "Overview", content: () => <p>Overview text</p> },
-        { value: "request", label: "Request", content: () => <Pane api={api} row={() => rowOf(paused())} /> },
-      ]}
-    />
-  ));
-}
 
 describe("request tab", () => {
   it("reads only while it is the selected tab", async () => {
@@ -270,65 +205,5 @@ describe("request tab", () => {
     await user.click(screen.getByRole("button", { name: "Copy request" }));
 
     expect(toasts.items.map((toast) => toast.message)).toContain("Couldn't copy the request: the document is not focused");
-  });
-});
-
-describe("request tab's Retry", () => {
-  /** A request tab in the tabs of the detail pane, failing on the keychain until `recover`. */
-  async function failing(detail: "credentials_unavailable" | "credentials_unreadable") {
-    const user = person();
-    const fake = engine({ j1: SAVED });
-    fake.keychain.failure = detail;
-    tabbed(fake.api);
-    await user.click(screen.getByRole("tab", { name: "Request" }));
-    await settleReads();
-    const retry = screen.getByRole("button", { name: "Retry" });
-    return { user, fake, retry };
-  }
-
-  it("says it is working while its read is in flight, takes no second press, and moves the focus to the panel when it answers", async () => {
-    const { user, fake, retry } = await failing("credentials_unreadable");
-    delete fake.keychain.failure;
-    fake.keychain.isHeld = true;
-    retry.focus();
-
-    await user.keyboard("{Enter}");
-    expect(retry.getAttribute("aria-busy")).toBe("true");
-    await user.keyboard("{Enter}");
-    expect(fake.reads).toHaveLength(2);
-    expect(document.activeElement).toBe(retry);
-
-    await fake.release();
-
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("tabpanel").firstElementChild);
-  });
-
-  it("keeps the focus on Retry, and announces the failure again, when the read fails again", async () => {
-    const { user, fake, retry } = await failing("credentials_unreadable");
-    const message = () => screen.getByRole("alert").querySelector(".bw-inline-alert-message")?.firstElementChild as Element;
-    const before = message();
-    fake.keychain.isHeld = true;
-    retry.focus();
-
-    await user.keyboard("{Enter}");
-    await fake.release();
-
-    expect(screen.getByRole("button", { name: "Retry" })).toBe(retry);
-    expect(retry.getAttribute("aria-busy")).not.toBe("true");
-    expect(document.activeElement).toBe(retry);
-    expect(message()).not.toBe(before);
-    expect(message().textContent).toBe(before.textContent);
-  });
-
-  it("does not announce again a failure it tried again on its own", async () => {
-    const { fake } = await failing("credentials_unavailable");
-    const alert = () => screen.getByRole("alert").querySelector(".bw-inline-alert-message")?.firstElementChild;
-    const before = alert();
-
-    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS);
-
-    expect(fake.reads).toHaveLength(2);
-    expect(alert()).toBe(before);
   });
 });
