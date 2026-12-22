@@ -42,3 +42,26 @@ describe("file name clashes in the fake engine", () => {
     expect((await fake.jobList({})).jobs).toEqual([]);
   });
 });
+
+describe("retrying a download a name clash stopped", () => {
+  const failedNamed = (fake: FakeEngine, name: string) => fake.jobList({}).then((list) => list.jobs.find((job) => job.state === "failed" && job.name === name));
+
+  it("fails again while a file has the name, and runs once it is free", async () => {
+    const fake = new FakeEngine(SCENARIOS["file-conflicts"], NOW);
+    const held = await failedNamed(fake, "report.pdf");
+    const freed = await failedNamed(fake, "appeared-while-fetching.zip");
+
+    const again = await fake.jobRetry({ ids: [held?.id ?? "", freed?.id ?? ""] });
+
+    expect(again.jobs.map((job) => [job.name, job.state])).toEqual([["report.pdf", "failed"], ["appeared-while-fetching.zip", "queued"]]);
+  });
+
+  it("fails again for a folder, which nothing frees, until the job is renamed", async () => {
+    const fake = new FakeEngine(SCENARIOS["file-conflicts"], NOW);
+    const folder = await failedNamed(fake, "folder-in-the-way.zip");
+    const id = folder?.id ?? "";
+
+    expect((await fake.jobRetry({ ids: [id] })).jobs[0]?.state).toBe("failed");
+    expect((await fake.jobRetry({ ids: [id] })).jobs[0]?.error?.detail).toBe("folder_in_the_way");
+  });
+});

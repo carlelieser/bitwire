@@ -9,9 +9,9 @@ const LINK: CopiedLink = { url: "https://mirror.example/disk.iso", filename: "di
 
 /** A shell whose events the test sends. */
 function setup() {
-  const listeners = { offer: new Set<(links: CopiedLink[]) => void>(), failed: new Set<(cause: string) => void>(), refused: new Set<(cause: string) => void>() };
+  const listeners = { offer: new Set<(links: CopiedLink[]) => void>(), failed: new Set<(cause: string) => void>(), refused: new Set<(cause: string) => void>(), notices: new Set<(notices: string[]) => void>() };
   const on = <T>(set: Set<T>) => (listener: T) => (set.add(listener), () => void set.delete(listener));
-  const shell = { onClipboardOffer: on(listeners.offer), onClipboardFailed: on(listeners.failed), onNotificationRefused: on(listeners.refused) };
+  const shell = { onClipboardOffer: on(listeners.offer), onClipboardFailed: on(listeners.failed), onNotificationRefused: on(listeners.refused), onNotices: on(listeners.notices) };
   const added: string[] = [];
   const toasts = new ToastQueue();
   const dispose = createRoot((stop) => (createDesktopAlerts({ shell, add: (text) => void added.push(text), toasts }), stop));
@@ -19,6 +19,7 @@ function setup() {
     offer: (links: CopiedLink[]) => listeners.offer.forEach((listener) => listener(links)),
     failed: (cause: string) => listeners.failed.forEach((listener) => listener(cause)),
     refused: (cause: string) => listeners.refused.forEach((listener) => listener(cause)),
+    notices: (notices: string[]) => listeners.notices.forEach((listener) => listener(notices)),
   };
   return { toasts, added, send, listeners, dispose };
 }
@@ -74,5 +75,15 @@ describe("what the shell could not do", () => {
     dispose();
 
     expect([listeners.offer.size, listeners.failed.size, listeners.refused.size]).toEqual([0, 0, 0]);
+  });
+});
+
+describe("what was not added, which the system would not show", () => {
+  it("is a toast for each notice, worded as the add dialog worded it", () => {
+    const { toasts, send } = setup();
+
+    send.notices(["Skipped report.pdf: a file has this name.", "Skipped b.pdf: a file has this name."]);
+
+    expect(toasts.items.map((toast) => toast.message)).toEqual(["Skipped report.pdf: a file has this name.", "Skipped b.pdf: a file has this name."]);
   });
 });

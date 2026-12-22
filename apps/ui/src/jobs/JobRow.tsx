@@ -17,6 +17,7 @@ import {
   viewState,
 } from "./format";
 import { isAvailable, type JobAction } from "./actions";
+import { rowAction } from "./rowAction";
 import { checksumStatusLabel, listChecksumStatus } from "./checksumStatus";
 import type { ColumnKey } from "./columns";
 import { FileIcon, StateIcon } from "./icons";
@@ -31,22 +32,6 @@ const ACTION_ICONS: Partial<Record<JobAction, Component<{ size: number; "stroke-
   retry: RotateCcw,
   reveal: FolderOpen,
 };
-
-/** The row's one action button (FEATURES §5 "Row action button"). */
-export function rowAction(row: Row): { action: JobAction; label: string } | undefined {
-  switch (viewState(row.job.state)) {
-    case "downloading":
-    case "queued":
-    case "waiting":
-      return { action: "pause", label: "Pause" };
-    case "paused":
-      return { action: "resume", label: "Resume" };
-    case "failed":
-      return { action: "retry", label: "Retry" };
-    case "completed":
-      return { action: "reveal", label: "Reveal" };
-  }
-}
 
 export interface JobRowProps {
   row: Row;

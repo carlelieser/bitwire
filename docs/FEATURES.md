@@ -1446,8 +1446,21 @@ are not updated until scrolled into view.
    | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Sign in…** |
    | Proxy sign-in (`detail: proxy_sign_in_needed`) | "The proxy needs a sign-in." | — |
+   | `file_exists`, `detail: conflict_skip` | "A file in the folder already has this name, so the download was skipped. Move that file or rename this download with Edit…, then retry." | **Retry** (checks the name again) |
+   | `file_exists`, `detail: conflict_fail` or none | "A file in the folder already has this name, so the download stopped. Move that file or rename this download with Edit…, then retry." | **Retry** |
+   | `file_exists`, `detail: folder_in_the_way` | "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry." | **Retry** |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
+
+   A download added with Overwrite (`conflict: overwrite` in `job.get`'s view,
+   as in the list's) that has not finished says, as an info alert above the
+   progress: "Replaces an existing file with the same name."
+
+   A finished download whose file another download replaced (`fileReplaced`)
+   shows a warning above the progress: "Another download replaced this file.
+   Open and Reveal are off for this one, and removing it with its file leaves
+   the new file alone." Its row has no **Reveal** button, and **Open** and
+   **Reveal** are left out of its menu; **Enter** goes to the details.
 
    **Sign-in sheet** (from **Sign in…**, which opens a sheet and so ends in an
    ellipsis, where the add dialog's row says "Sign-in required" and its **Sign
@@ -1765,8 +1778,8 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    refusal's field and rule, or from the layer that fixes the limit; a
    refusal that names neither shows the engine's message there, as sent.
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
-   ago", each with a submenu **Open**, **Reveal**; then **Show all**
-   (Completed view).
+   ago", each with a submenu **Open**, **Reveal** (both off for a job whose
+   file another download replaced); then **Show all** (Completed view).
 8. "{n} failed downloads", only while unseen failures exist; opens the
    Failed view. A failure is seen once the main window has focus while it
    shows the Failed view; the window tells the shell which view it shows.
@@ -1855,6 +1868,15 @@ window comes forward:
 | Answered only on the screen (Windows, run as administrator) | Info | "Bitwire is running as administrator, so a notification can be answered only while it is on the screen, not from the Action Center." |
 | Can't be asked | Warning | "Bitwire can't tell whether it may show notifications: {reason}" |
 
+**What was not added** is no "Added" notification and has no switch. When an
+add from the add window's own window leaves rows out (Skip's names, or the
+options a skipped duplicate did not take), the shell posts that sentence as
+a notification of its own, apart from "Added {name}", whatever the Download
+added switch says; it has no button. When the system will not show it (it
+is off for Bitwire, or refuses it), the sentence waits in the shell and the
+main window shows it as a toast the next time it is shown, as it takes the
+jobs a notification asked it to show.
+
 Linux has no way to tell, so nothing shows there. Activating a
 notification itself shows the jobs it names. The first notification asks
 for permission on macOS, which needs the packaged app. A notification the
@@ -1874,7 +1896,7 @@ the Action Center or Notification Center after Bitwire quit, through the
 run the system starts for them, once it is connected to the engine; for
 a job removed since, the window opens and nothing more. Every other
 notification belongs to the run that showed it: on Windows and macOS a
-clipboard offer, which holds the copied links, and "Added"; on Linux
+clipboard offer, which holds the copied links, "Added", and what was not added; on Linux
 every notification, since the notification server cannot start Bitwire.
 Bitwire removes those when it quits, and, on Windows and macOS, what an
 earlier run left of them at the next start. Dismissing a notification
@@ -1893,6 +1915,13 @@ the run and all of them leave the Action Center when it quits.
 | Setting | Control | Default | Key |
 | --- | --- | --- | --- |
 | When a file already exists | Select: Rename, Overwrite, Skip, Fail | Rename | `storage.conflict` |
+
+While **Overwrite** is the value, the row says under the control: "Overwrite
+moves an existing file with the same name to the Trash when a download
+completes." It does so whoever fixes the value (a variable, a flag, the
+policy), with the note of who fixes it after it. Changing the value to
+Overwrite asks first (Confirmation dialogs); a value fixed to it asks nothing,
+since nothing changes.
 | Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
 | Keep history | Select: Forever, Days…, Items… (number field for the last two) | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
@@ -2409,6 +2438,16 @@ is deleted.
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
+| Change "When a file already exists" to Overwrite | "Overwrite existing files?" | "Overwrite moves an existing file with the same name to the Trash when a download completes. This applies to every download you add, including suggested names, quick add, and clipboard adds." | — | **Cancel** (the value stays as it was) / **Use Overwrite** |
+
+A finished download whose file another download replaced (`fileReplaced`) has
+no file of its own to trash: the engine leaves the new file alone. When every
+finished download removed is such a one, the dialog has no "Move the file to
+the Trash" check and its body adds "Another download replaced this file, so it
+is left alone." ("Other downloads replaced these files, so they are left
+alone."); when only some are, the check reads "Move {n} of {m} files to the
+Trash" and the body adds "{k} of them were replaced by other downloads and are
+left alone."
 
 After confirming:
 
@@ -2416,6 +2455,7 @@ After confirming:
 | --- | --- | --- |
 | Remove, file kept | "Removed {n} downloads." | **Undo** |
 | Remove, file to Trash | "Moved {n} files to the Trash." | **Undo** (restores rows and files) |
+| Remove, some files to Trash (others replaced) | "Removed {n} downloads. Moved {k} files to the Trash." | **Undo** |
 | Clear completed | "Cleared {n} downloads." | **Undo** |
 | Cancel | None; partial data is deleted | — |
 
@@ -2773,7 +2813,15 @@ clearing the field brings the button back.
 
 **Name clashes** with an existing file in the target folder follow
 `storage.conflict` (default `rename`: `name (1).ext`); overwriting is
-opt-in per row.
+opt-in per row. **Overwrite** is a checkbox under the Name field, in the
+one-URL layout and in the row's detail panel alike. It is disabled until a
+name is typed, because it replaces the file of that name and a server's
+suggestion could change it; clearing the name unchecks it. It replaces the
+file of that name in one folder, so changing what decides the folder unchecks
+it too: the row's Category, or the dialog's Folder or Queue. A checked row is
+sent with its own `conflict: overwrite` and its `name`. The words under the box sit in a
+status region that is always on the page, so a screen reader announces them
+when the box is ticked.
 
 **Remembered across opens:** last queue and the Advanced disclosure state.
 Opened from **Add download** in an empty queue view, the dialog starts on
@@ -2804,6 +2852,11 @@ by the name `/Volumes` lists.
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
+| Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
+| Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known) | — | — |
+| Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced." | — | — |
+| Rows left out by the Skip policy (`notAdded`, `reason: file_exists`) | Toast | Bottom-center of the main window | "Skipped {names}: a file has this name." for `reason: file_exists`, and "{names} was (were) not added." for a reason this window does not know; one sentence per reason (two names, then "and {n} more"; the options notice follows it in the same text) | — | Dialog closes; in a hidden window it is a notification of its own (Notifications), whatever the switches say |
+| The engine refuses Overwrite (`data.field: conflict`) | Inline alert, error | Top of the dialog | "Overwrite needs the name of the file to replace. Type it in the row's Name field, or turn Overwrite off." | **Retry** | Dialog stays open; input kept |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |

@@ -26,10 +26,15 @@ export function finishedIds(rows: readonly Row[]): string[] {
   return rows.filter(isComplete).map((row) => row.job.id);
 }
 
-/** Enter and double-click open files when every selected job is finished; otherwise they go to the details. */
+/** Ids of the finished jobs that still own their file: one replaced by another download's is left alone (FEATURES F-4.2). */
+export function openableIds(rows: readonly Row[]): string[] {
+  return rows.filter((row) => isComplete(row) && row.job.fileReplaced !== true).map((row) => row.job.id);
+}
+
+/** Enter and double-click open files when every selected job's file can be opened; otherwise they go to the details. */
 export function openOnEnter(rows: readonly Row[]): string[] {
-  const finished = finishedIds(rows);
-  return finished.length === rows.length ? finished : [];
+  const openable = openableIds(rows);
+  return openable.length === rows.length ? openable : [];
 }
 
 export const ACTION_LABELS: Record<JobAction, string> = {
@@ -99,13 +104,14 @@ export function queueTargets(rows: readonly Row[], queues: readonly QueueChoice[
  */
 export function menuGroups(rows: readonly Row[], isDimmed = false, queues: readonly QueueChoice[] = []): MenuEntry[][] {
   const finished = finishedIds(rows);
+  const openable = openableIds(rows);
   const unfinished = unfinishedIds(rows);
   const targets = queueTargets(rows, queues);
   const groups: MenuEntry[][] = [
     applicable(rows).map(({ command, ids }) => ({ action: command, ids })),
     [
-      { action: "open", ids: finished },
-      { action: "reveal", ids: finished },
+      { action: "open", ids: openable },
+      { action: "reveal", ids: openable },
       { action: "copy", ids: rows.map((row) => row.job.id) },
     ],
     [

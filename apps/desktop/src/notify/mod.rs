@@ -57,6 +57,8 @@ use wording::AddedJob;
 
 /// Tells the main window that the system refused a notification, with why.
 const NOTIFICATION_REFUSED: &str = "notification-refused";
+/// Tells the main window that notices wait for it to show them.
+const NOTICES_WAITING: &str = "notices-waiting";
 
 /// What the system lets Bitwire do.
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
@@ -78,6 +80,8 @@ pub struct Alerts<R: Runtime = Wry> {
     notifier: Mutex<Notifier>,
     /// The jobs a notification asked the main window to show, until it takes them.
     shown_jobs: Mutex<Vec<String>>,
+    /// What the system would not show and the person must hear, until the main window takes it.
+    unshown_notices: Mutex<Vec<String>>,
     before_engine: Mutex<BeforeEngine>,
 }
 
@@ -87,6 +91,7 @@ impl<R: Runtime> Alerts<R> {
             desk,
             notifier: Mutex::new(Notifier::new(clock)),
             shown_jobs: Mutex::default(),
+            unshown_notices: Mutex::default(),
             before_engine: Mutex::default(),
         }
     }
@@ -98,6 +103,12 @@ impl<R: Runtime> Alerts<R> {
 
     fn shown_jobs(&self) -> MutexGuard<'_, Vec<String>> {
         self.shown_jobs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn unshown_notices(&self) -> MutexGuard<'_, Vec<String>> {
+        self.unshown_notices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn before_engine(&self) -> MutexGuard<'_, BeforeEngine> {
@@ -127,10 +138,24 @@ pub fn apply_switches<R: Runtime>(app: &AppHandle<R>, switches: Switches) {
 
 /// Shows a notification for `kind`, unless the person switched it off.
 pub fn post<R: Runtime>(app: &AppHandle<R>, kind: Kind, content: Content) {
+    let notice = kind.must_reach().then(|| content.title.clone());
     let prepared = app.state::<Alerts<R>>().notifier().prepare(kind, content);
-    if let Some(prepared) = prepared.transpose() {
-        show(app, prepared);
+    match (prepared.transpose(), notice) {
+        (Some(Err(cause)), Some(notice)) => {
+            defer(app, notice);
+            refused(app, None, &cause);
+        }
+        (Some(prepared), _) => show(app, prepared),
+        (None, _) => {}
     }
+}
+
+/// `notice` waits for the main window, which shows it the next time it is
+/// shown; a window that is shown now is told.
+fn defer<R: Runtime>(app: &AppHandle<R>, notice: String) {
+    app.state::<Alerts<R>>().unshown_notices().push(notice);
+    // An emit fails only when the main window is gone.
+    drop(app.emit_to(window::MAIN, NOTICES_WAITING, ()));
 }
 
 fn show<R: Runtime>(app: &AppHandle<R>, prepared: Result<Notification, String>) {
@@ -140,8 +165,13 @@ fn show<R: Runtime>(app: &AppHandle<R>, prepared: Result<Notification, String>) 
     }
 }
 
-fn refused<R: Runtime>(app: &AppHandle<R>, id: Option<&str>, cause: &str) {
+/// The system refused to show notification `id` (or none could be made), with why; a desk reports it here.
+pub fn refused<R: Runtime>(app: &AppHandle<R>, id: Option<&str>, cause: &str) {
     eprintln!("bitwire: a notification was refused: {cause}");
+    let unshown = id.and_then(|id| app.state::<Alerts<R>>().notifier().unreached(id));
+    if let Some(notice) = unshown {
+        defer(app, notice);
+    }
     if app.state::<Alerts<R>>().notifier().refused(id) {
         // An emit fails only when the main window is gone.
         drop(app.emit_to(window::MAIN, NOTIFICATION_REFUSED, cause));
@@ -176,18 +206,34 @@ pub fn on_engine_event<R: Runtime>(app: &AppHandle<R>, event: &Request) {
 }
 
 /// The add window added these jobs; it opens only while the main window is
-/// hidden, so the person hears of them, and of the `notice` it words about the
-/// add, by notification.
+/// hidden, so the person hears of them by notification, if they switched that
+/// on, and of the `notice` it words about the rows left out, always.
 #[tauri::command]
 pub fn notify_added(app: AppHandle, jobs: Vec<AddedJob>, notice: Option<String>) {
     announce_added(&app, &jobs, notice.as_deref());
 }
 
-/// Notifies of an add that `notice` or at least one job tells of; of nothing otherwise.
+/// Notifies of the jobs an add made, and apart from them of its `notice`: that
+/// something was not added is no "added" notification, so its switch does not
+/// silence it.
 pub fn announce_added<R: Runtime>(app: &AppHandle<R>, jobs: &[AddedJob], notice: Option<&str>) {
-    if !jobs.is_empty() || notice.is_some() {
-        post(app, Kind::Added, wording::added(jobs, notice));
+    if !jobs.is_empty() {
+        post(app, Kind::Added, wording::added(jobs));
     }
+    if let Some(notice) = notice {
+        post(app, Kind::NotAdded, wording::not_added(notice));
+    }
+}
+
+/// The notices the system would not show, once.
+pub fn take_notices<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+    std::mem::take(&mut *app.state::<Alerts<R>>().unshown_notices())
+}
+
+/// The notices for the main window to show as toasts, once.
+#[tauri::command]
+pub fn take_unshown_notices(app: AppHandle) -> Vec<String> {
+    take_notices(&app)
 }
 
 /// The jobs a notification asked the main window to show, once; the window

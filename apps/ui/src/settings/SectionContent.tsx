@@ -9,6 +9,7 @@ import { canRestore, type Stores } from "./actions";
 import { ClearCompleted, DataFolder, ResetAll, RestartEngine } from "./ActionFields";
 import { AppearanceChoice, SwitchSetting } from "./ClientFields";
 import { ClipboardSetting } from "./ClipboardFields";
+import { ConflictSetting } from "./ConflictSetting";
 import { NotificationSwitch, PermissionNotice, SystemSettingsLink } from "./NotificationFields";
 import { DurationSetting } from "./DurationSetting";
 import { ChoiceSetting, EngineSwitchSetting, FolderSetting, NumberSetting } from "./EngineFields";
@@ -63,6 +64,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("system", (label) => <SystemSettingsLink shell={props.shell} label={label} />)}
         </Match>
         <Match when={props.section.id === "downloads"}>
+          {row("conflict", (label) => <ConflictSetting engine={props.engine} label={label} />)}
           {row("publishedChecksums", (label) => <EngineSwitchSetting engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
           {row("clear", (label) => <ClearCompleted {...props} label={label} />)}
         </Match>

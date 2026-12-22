@@ -4,8 +4,8 @@ import type { JobState, JobView } from "../engine/rpc.gen";
 import { planRemoval, removalDialog, removalRequests, removalToast } from "./removal";
 import type { Row } from "./table";
 
-function row(id: string, state: JobState, completedBytes = 0): Row {
-  return { job: { id, name: `${id}.zip`, state, completedBytes } as JobView, speed: 0, connections: 0, revision: 0 };
+function row(id: string, state: JobState, completedBytes = 0, fileReplaced = false): Row {
+  return { job: { id, name: `${id}.zip`, state, completedBytes, ...(fileReplaced ? { fileReplaced } : {}) } as JobView, speed: 0, connections: 0, revision: 0 };
 }
 
 const labels = (rows: Row[], base: 1000 | 1024 = 1000) => removalDialog(planRemoval(rows), base);
@@ -81,13 +81,39 @@ describe("removalRequests", () => {
 
 describe("removalToast", () => {
   it("tells how many downloads left the list, or how many files went to the Trash", () => {
-    expect(removalToast(3, false)).toBe("Removed 3 downloads.");
-    expect(removalToast(3, true)).toBe("Moved 3 files to the Trash.");
-    expect(removalToast(1, false)).toBe("Removed 1 download.");
-    expect(removalToast(1, true)).toBe("Moved 1 file to the Trash.");
+    expect(removalToast(3, 0)).toBe("Removed 3 downloads.");
+    expect(removalToast(3, 3)).toBe("Moved 3 files to the Trash.");
+    expect(removalToast(1, 0)).toBe("Removed 1 download.");
+    expect(removalToast(1, 1)).toBe("Moved 1 file to the Trash.");
+    expect(removalToast(3, 2)).toBe("Removed 3 downloads. Moved 2 files to the Trash.");
   });
 
   it("says nothing when nothing was removed", () => {
-    expect(removalToast(0, false)).toBeUndefined();
+    expect(removalToast(0, 0)).toBeUndefined();
+  });
+});
+
+describe("removalDialog for files another download replaced", () => {
+  it("offers no Trash for finished jobs that were all replaced, and says why", () => {
+    const one = labels([row("a", "complete", 0, true)]);
+    const many = labels([row("a", "complete", 0, true), row("b", "complete", 0, true)]);
+
+    expect(one.checks).toEqual([]);
+    expect(one.body).toBe("The file stays on disk unless you choose otherwise. Another download replaced this file, so it is left alone.");
+    expect(many.checks).toEqual([]);
+    expect(many.body).toContain("Other downloads replaced these files, so they are left alone.");
+  });
+
+  it("says how many files the Trash applies to when only some were replaced", () => {
+    const some = labels([row("a", "complete"), row("b", "complete", 0, true), row("c", "complete")]);
+
+    expect(some.checks).toEqual([{ id: "trash", label: "Move 2 of 3 files to the Trash", isOn: false }]);
+    expect(some.body).toContain("1 of them were replaced by other downloads and are left alone.");
+  });
+
+  it("keeps the cancel check and drops the Trash in a mixed removal of only replaced files", () => {
+    const mixed = labels([row("a", "complete", 0, true), row("b", "active")]);
+
+    expect(mixed.checks.map((check) => check.id)).toEqual(["data"]);
   });
 });
