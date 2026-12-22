@@ -14,7 +14,7 @@ use rusqlite::functions::FunctionFlags;
 
 use super::fixture::{COMMON_QUEUE, RARE_QUEUE, by, category, first_page};
 use super::walk::{WALK_BUDGET, find_with};
-use super::{Conditions, page};
+use super::{Clause, Conditions, page};
 use crate::SqliteStore;
 
 const JOBS: usize = 20_010;
@@ -50,7 +50,13 @@ fn visited(connection: &Connection, query: &JobQuery) -> (Vec<usize>, usize) {
         .expect("register");
     let counted = |connection: &Connection, conditions: &Conditions, query: &JobQuery| {
         let mut counted = conditions.clone();
-        counted.clauses.insert(0, "bw_visit()".to_owned());
+        counted.clauses.insert(
+            0,
+            Clause {
+                sql: "bw_visit()".to_owned(),
+                values: Vec::new(),
+            },
+        );
         page::read(connection, &counted, query)
     };
     let page = find_with(connection, query, counted).expect("find");
@@ -129,4 +135,29 @@ fn two_common_filters_that_meet_late_cost_the_budget_and_one_index() {
     let complete = JOBS.div_ceil(2);
     assert_eq!(page, (RARE_FROM..RARE_FROM + 202).step_by(2).collect::<Vec<_>>());
     assert!(visits <= budget() + complete, "{visits} visits");
+}
+
+/// The common queue by size, largest first: its 15,010 jobs start past
+/// the first round's budget, so the page counts more matches than that,
+/// walks a second, longer round, and fills in it rather than sort them all.
+/// The second round's range starts at the first one's last job, which
+/// SQLite reads again and drops.
+#[test]
+fn many_matches_past_the_budget_are_walked_to_in_a_longer_round() {
+    let store = SqliteStore::in_memory().expect("open");
+    let connection = store.connection.lock().expect("connection");
+    spread(&connection);
+    let common = JobMatch {
+        queue: Some(COMMON_QUEUE),
+        ..JobMatch::default()
+    };
+
+    let (page, visits) = visited(
+        &connection,
+        &first_page(common, by(SortBy::Size, Direction::Descending)),
+    );
+
+    let past_rare = JOBS - RARE_FROM;
+    assert_eq!(page, (RARE_FROM - 101..RARE_FROM).rev().collect::<Vec<_>>());
+    assert_eq!(visits, past_rare + 101 + 1);
 }

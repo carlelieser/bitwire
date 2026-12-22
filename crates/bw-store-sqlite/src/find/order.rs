@@ -80,16 +80,32 @@ pub fn after(order: JobOrder, cursor: &JobCursor, reading: Reading) -> (String, 
     (clause, vec![key, id])
 }
 
-/// Only jobs up to and with the one at `key` and `id` in `order`.
-pub fn through(order: JobOrder, key: Value, id: Value) -> (String, Vec<Value>) {
+/// A job's place in an order, as its index holds it: its key and id.
+pub type Edge = (Value, Value);
+
+/// Only jobs up to and with the one at `edge` in `order`.
+pub fn through(order: JobOrder, edge: Edge) -> (String, Vec<Value>) {
     let within = match order.direction {
         Direction::Ascending => "<=",
         Direction::Descending => ">=",
     };
+    compared(order, within, edge)
+}
+
+/// Only jobs past the one at `edge` in `order`.
+pub fn beyond(order: JobOrder, edge: Edge) -> (String, Vec<Value>) {
+    let past = match order.direction {
+        Direction::Ascending => ">",
+        Direction::Descending => "<",
+    };
+    compared(order, past, edge)
+}
+
+fn compared(order: JobOrder, operator: &str, (key, id): Edge) -> (String, Vec<Value>) {
     if order.by == SortBy::Id {
-        return (format!("id {within} ?"), vec![id]);
+        return (format!("id {operator} ?"), vec![id]);
     }
-    let clause = format!("({}, id) {within} (?, ?)", column(order.by));
+    let clause = format!("({}, id) {operator} (?, ?)", column(order.by));
     (clause, vec![key, id])
 }
 

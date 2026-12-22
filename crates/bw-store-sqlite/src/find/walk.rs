@@ -1,20 +1,23 @@
-//! A page that walks an index in its order, testing conditions that index
-//! does not hold on each job, reads at most `WALK_BUDGET` jobs of it; when
-//! those hold less than a page, it reads the filters' matches through
-//! their own index and sorts them, as a page of few matches does. So a
-//! filter whose matches lie far along the order costs no more than
-//! sorting them, and one whose matches come often costs about a page.
+//! A page that walks an index in its order, testing on each job conditions
+//! that index does not hold, walks it in rounds: the first reads at most
+//! `WALK_BUDGET` jobs of it, and each next one four times as many as the
+//! last. Between rounds the page counts its matches, up to the budget of
+//! the round it ended; once they are no more than that, it reads them
+//! through the filters' own index and sorts them instead. So a page costs
+//! a few times the cheaper of walking to its last job and reading its
+//! matches, and at least `WALK_BUDGET` jobs only when it reads them all.
 
 use bw_core::ports::JobQuery;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params_from_iter};
 
-use super::order::{Reading, after, column, order_by, through};
+use super::order::{Edge, Reading, beyond, column, order_by, through};
 use super::{Conditions, FEW_MATCHES, page_conditions, sorted_conditions};
 
-/// How many jobs a walked page reads in its order before it sorts the
-/// filters' matches instead.
+/// How many jobs a walked page's first round reads in its order.
 pub const WALK_BUDGET: i64 = 2 * FEW_MATCHES;
+/// How many times more each round reads than the last.
+const GROWTH: i64 = 4;
 
 /// The page of `query`, each job as `read` gives it from the conditions
 /// chosen.
@@ -22,66 +25,109 @@ pub fn find_with<T, R>(connection: &Connection, query: &JobQuery, read: R) -> ru
 where
     R: Fn(&Connection, &Conditions, &JobQuery) -> rusqlite::Result<Vec<T>>,
 {
-    let Some(first) = first_read(connection, query)? else {
+    let Some(page) = page_conditions(connection, query)? else {
         return Ok(Vec::new());
     };
-    let found = read(connection, &first.conditions, query)?;
-    if !first.is_bounded || found.len() >= query.limit {
-        return Ok(found);
-    }
-    match sorted_conditions(query) {
-        Some(sorted) => read(connection, &sorted, query),
-        None => Ok(Vec::new()),
-    }
-}
-
-/// What a page reads first, and whether that read stops at the budget.
-pub struct FirstRead {
-    pub conditions: Conditions,
-    pub is_bounded: bool,
-}
-
-/// The conditions a page of `query` reads first; `None` when no job can
-/// match.
-pub fn first_read(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Option<FirstRead>> {
-    let Some(page) = page_conditions(connection, query)? else {
-        return Ok(None);
+    let walk = Walk {
+        connection,
+        query,
+        read,
     };
-    let window = match page.is_walked {
-        true => window(connection, query)?,
-        false => None,
-    };
-    let mut conditions = page.conditions;
-    let is_bounded = window.is_some();
-    if let Some(window) = window {
-        conditions.push(window);
+    if !page.is_walked {
+        return (walk.read)(connection, &page.conditions, query);
     }
-    Ok(Some(FirstRead {
-        conditions,
-        is_bounded,
-    }))
+    walk.rounds(&page.conditions)
 }
 
-/// Only the first `WALK_BUDGET` jobs in the page's order past its cursor;
-/// `None` when fewer remain, so the walk reads them all anyway. The read
-/// is of the order's index alone.
-fn window(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Option<(String, Vec<Value>)>> {
-    let mut past = Conditions::default();
-    if let Some(cursor) = &query.after {
-        past.push(after(query.order, cursor, Reading::Indexed));
+/// A walked page of `query`, read through `read`.
+pub struct Walk<'a, R> {
+    pub connection: &'a Connection,
+    pub query: &'a JobQuery,
+    pub read: R,
+}
+
+impl<T, R> Walk<'_, R>
+where
+    R: Fn(&Connection, &Conditions, &JobQuery) -> rusqlite::Result<Vec<T>>,
+{
+    fn rounds(&self, conditions: &Conditions) -> rusqlite::Result<Vec<T>> {
+        let mut found = Vec::new();
+        let mut round = conditions.clone();
+        let mut budget = WALK_BUDGET;
+        loop {
+            let (bounded, edge) = self.bounded(&round, budget)?;
+            found.extend(self.read_rest(&bounded, found.len())?);
+            let Some(edge) = edge else {
+                return Ok(found);
+            };
+            if found.len() >= self.query.limit {
+                return Ok(found);
+            }
+            if self.has_at_most(budget)? {
+                return self.sorted();
+            }
+            round = conditions.clone();
+            round.push(beyond(self.query.order, edge));
+            budget = budget.saturating_mul(GROWTH);
+        }
     }
-    let sql = format!(
-        "SELECT {key}, id FROM jobs{past} {order} LIMIT 1 OFFSET ?",
-        key = column(query.order.by),
-        past = past.sql(),
-        order = order_by(query.order, Reading::Indexed),
-    );
-    let mut statement = connection.prepare_cached(&sql)?;
-    let values = past.values.into_iter().chain([Value::Integer(WALK_BUDGET - 1)]);
-    let last = statement
-        .query_row(params_from_iter(values), |row| {
-            Ok((row.get::<_, Value>(0)?, row.get::<_, Value>(1)?))
-        })
-        .optional()?;
-    Ok(last.map(|(key, id)| through(query.order, key, id)))
+
+    /// `round`, kept to its first `budget` jobs of the index it reads,
+    /// and the last of them; no edge when fewer remain.
+    pub fn bounded(&self, round: &Conditions, budget: i64) -> rusqlite::Result<(Conditions, Option<Edge>)> {
+        let edge = self.edge(&round.indexed(), budget)?;
+        let mut bounded = round.clone();
+        if let Some(edge) = &edge {
+            bounded.push(through(self.query.order, edge.clone()));
+        }
+        Ok((bounded, edge))
+    }
+
+    /// The `budget`-th job `index` keeps, in the page's order; the read is
+    /// of the index alone.
+    fn edge(&self, index: &Conditions, budget: i64) -> rusqlite::Result<Option<Edge>> {
+        let sql = format!(
+            "SELECT {key}, id FROM jobs{index} {order} LIMIT 1 OFFSET ?",
+            key = column(self.query.order.by),
+            index = index.sql(),
+            order = order_by(self.query.order, Reading::Indexed),
+        );
+        let mut statement = self.connection.prepare_cached(&sql)?;
+        let values = index.values().into_iter().chain([Value::Integer(budget - 1)]);
+        statement
+            .query_row(params_from_iter(values), |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()
+    }
+
+    /// The jobs of `bounded` after the `taken` already found.
+    fn read_rest(&self, bounded: &Conditions, taken: usize) -> rusqlite::Result<Vec<T>> {
+        let rest = JobQuery {
+            limit: self.query.limit - taken,
+            ..self.query.clone()
+        };
+        (self.read)(self.connection, bounded, &rest)
+    }
+
+    /// Whether the page's matches past its cursor are `budget` or fewer,
+    /// counted through the filters' own index.
+    fn has_at_most(&self, budget: i64) -> rusqlite::Result<bool> {
+        let Some(sorted) = sorted_conditions(self.query) else {
+            return Ok(true);
+        };
+        let sql = format!(
+            "SELECT count(*) FROM (SELECT 1 FROM jobs{} LIMIT ?)",
+            sorted.sql()
+        );
+        let mut statement = self.connection.prepare_cached(&sql)?;
+        let values = sorted.values().into_iter().chain([Value::Integer(budget + 1)]);
+        let count: i64 = statement.query_row(params_from_iter(values), |row| row.get(0))?;
+        Ok(count <= budget)
+    }
+
+    fn sorted(&self) -> rusqlite::Result<Vec<T>> {
+        match sorted_conditions(self.query) {
+            Some(sorted) => (self.read)(self.connection, &sorted, self.query),
+            None => Ok(Vec::new()),
+        }
+    }
 }

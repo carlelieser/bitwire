@@ -23,28 +23,31 @@ use bw_core::search::SearchText;
 use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
 
-use self::order::{Reading, column};
+use self::order::Reading;
 use self::route::{Read, filter_read, has_many_matches};
 use crate::codec::{from_sql_int, to_sql_int};
 
-/// A text search, or filters, keeping more jobs than this read the page
-/// from the order's index, testing each job, as far as `walk` lets them;
-/// ones keeping fewer read their
-/// jobs and sort them, which is cheaper than walking the index past jobs
-/// that do not match.
+/// A text search, or filters, keeping more jobs than this walk the order's
+/// index as `walk` lets them; ones keeping fewer read their jobs and sort
+/// them, which is cheaper than walking the index past jobs that miss.
 const FEW_MATCHES: i64 = 2_000;
+
+/// One condition of a read and the values of its parameters.
+#[derive(Clone)]
+struct Clause {
+    sql: String,
+    values: Vec<Value>,
+}
 
 #[derive(Clone, Default)]
 struct Conditions {
-    clauses: Vec<String>,
-    values: Vec<Value>,
+    clauses: Vec<Clause>,
     reading: Reading,
 }
 
 impl Conditions {
     fn add(&mut self, clause: &str, value: impl Into<Value>) {
-        self.clauses.push(clause.to_owned());
-        self.values.push(value.into());
+        self.push((clause.to_owned(), vec![value.into()]));
     }
 
     fn add_optional<T: Into<Value>>(&mut self, clause: &str, value: Option<T>) {
@@ -53,16 +56,33 @@ impl Conditions {
         }
     }
 
-    fn push(&mut self, (clause, values): (String, Vec<Value>)) {
-        self.clauses.push(clause);
-        self.values.extend(values);
+    fn push(&mut self, (sql, values): (String, Vec<Value>)) {
+        self.clauses.push(Clause { sql, values });
+    }
+
+    /// The clauses an index reads: those written `+column` are tested on
+    /// each job it reads instead.
+    fn indexed(&self) -> Self {
+        let clauses = self.clauses.iter().filter(|clause| !clause.sql.starts_with('+'));
+        Self {
+            clauses: clauses.cloned().collect(),
+            reading: self.reading,
+        }
+    }
+
+    fn values(&self) -> Vec<Value> {
+        self.clauses
+            .iter()
+            .flat_map(|clause| clause.values.iter().cloned())
+            .collect()
     }
 
     fn sql(&self) -> String {
         if self.clauses.is_empty() {
             return String::new();
         }
-        format!(" WHERE {}", self.clauses.join(" AND "))
+        let clauses: Vec<&str> = self.clauses.iter().map(|clause| clause.sql.as_str()).collect();
+        format!(" WHERE {}", clauses.join(" AND "))
     }
 }
 
@@ -97,7 +117,7 @@ pub fn count(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64
         format!("SELECT count(*) FROM jobs{}", conditions.sql())
     };
     let mut statement = connection.prepare_cached(&sql)?;
-    let total: i64 = statement.query_row(params_from_iter(&conditions.values), |row| row.get(0))?;
+    let total: i64 = statement.query_row(params_from_iter(conditions.values()), |row| row.get(0))?;
     Ok(from_sql_int(total))
 }
 
@@ -184,16 +204,16 @@ fn page_filtered(
         }));
     }
     let read = filter_read(connection, filter, order)?;
-    let mut conditions = conditions(filter, (read == Read::Walked).then_some(column(order.by)));
-    if read == Read::Sorted {
-        conditions.reading = Reading::Sorted;
-    }
+    let mut conditions = conditions(filter, read.index_column(order.by));
     let is_tested = terms.is_some() || conditions.clauses.len() > 1;
     let is_walked = match read {
         Read::Walked => true,
-        Read::InOrder => is_tested,
+        Read::InOrder(_) => is_tested,
         Read::Sorted => false,
     };
+    if read == Read::Sorted {
+        conditions.reading = Reading::Sorted;
+    }
     conditions.add_optional(
         "+rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)",
         terms,
@@ -204,9 +224,9 @@ fn page_filtered(
     }))
 }
 
-/// The filters other than the text. With `walked`, the column a walked
-/// page reads in order, every other filter column is written `+column`,
-/// so SQLite reads none of their indexes.
+/// The filters other than the text. With `walked`, the column whose index
+/// the page reads in order, every other filter column is written
+/// `+column`, so SQLite reads none of their indexes.
 fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     let column = |name: &str| match walked {
         Some(order) if order != name => format!("+{name}"),
@@ -262,9 +282,8 @@ impl StateColumn {
 /// index reads in id order.
 fn add_states(conditions: &mut Conditions, filter: &JobMatch, column: &StateColumn) {
     let marks = vec!["?"; filter.states.len()].join(", ");
-    conditions.clauses.push(format!("{} IN ({marks})", column.sql()));
-    let values = filter.states.iter().map(|&state| column.value(state));
-    conditions.values.extend(values);
+    let values = filter.states.iter().map(|&state| column.value(state)).collect();
+    conditions.push((format!("{} IN ({marks})", column.sql()), values));
 }
 
 /// Each word as a quoted prefix term; FTS5 ANDs them. A search word

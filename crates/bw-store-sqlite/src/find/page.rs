@@ -23,7 +23,7 @@ pub fn read(
     let sql = sql(conditions, query.order);
     let mut statement = connection.prepare_cached(&sql)?;
     let limit = i64::try_from(query.limit).unwrap_or(i64::MAX);
-    let values = conditions.values.iter().cloned().chain([Value::Integer(limit)]);
+    let values = conditions.values().into_iter().chain([Value::Integer(limit)]);
     let mut rows = statement.query(params_from_iter(values))?;
     let key_at = jobs::JOB_COLUMNS.split(", ").count();
     let checksums_at = key_at + 1;

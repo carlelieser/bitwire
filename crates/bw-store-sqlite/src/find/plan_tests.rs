@@ -12,8 +12,8 @@ use rusqlite::Connection;
 use rusqlite::types::Value;
 
 use super::fixture::{COMMON_QUEUE, RARE_QUEUE, by, category, filled, first_page, queue, states, text};
-use super::walk::first_read;
-use super::{filtered, page};
+use super::walk::{WALK_BUDGET, Walk};
+use super::{filtered, page, page_conditions};
 use crate::SqliteStore;
 
 /// Each line of the plan, with whether it reads for the page itself (the
@@ -44,13 +44,22 @@ fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Vec<(String, 
     lines
 }
 
-/// The plan of the statement a page of `query` runs.
+/// The plan of the statement a page of `query` runs first: a walked one
+/// kept to its first round.
 fn page_plan(connection: &Connection, query: &JobQuery) -> Vec<(String, bool)> {
-    let conditions = first_read(connection, query)
+    let page = page_conditions(connection, query)
         .expect("conditions")
-        .expect("a filter that can match")
-        .conditions;
-    let mut values = conditions.values.clone();
+        .expect("a filter that can match");
+    let walk = Walk {
+        connection,
+        query,
+        read: page::read,
+    };
+    let conditions = match page.is_walked {
+        true => walk.bounded(&page.conditions, WALK_BUDGET).expect("bounded").0,
+        false => page.conditions,
+    };
+    let mut values = conditions.values();
     values.push(Value::Integer(101));
     plan(connection, &page::sql(&conditions, query.order), values)
 }
@@ -206,7 +215,7 @@ fn a_count_of_a_state_searches_its_index() {
     let conditions = filtered(&filter).expect("a filter that can match");
 
     let sql = format!("SELECT count(*) FROM jobs{}", conditions.sql());
-    let plan = plan(&connection, &sql, conditions.values.clone());
+    let plan = plan(&connection, &sql, conditions.values());
 
     let is_searched = |line: &str| {
         line.starts_with("SEARCH jobs USING INDEX jobs_by_state") && line.ends_with("(state_name=?)")
