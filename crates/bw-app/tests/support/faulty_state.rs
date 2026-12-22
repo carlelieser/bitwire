@@ -1,6 +1,7 @@
 //! A state store over [`MemoryState`] that refuses the first batch
 //! storing a connection's failure, as a checkpoint whose commit fails
-//! once, or holds log reads until the test lets them through.
+//! once, holds log reads until the test lets them through, or fails the
+//! reads of one setting.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,8 +10,8 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
-    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort,
-    StateWrite,
+    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
 };
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;
@@ -20,6 +21,7 @@ const OPEN: usize = 1 << 20;
 
 pub struct FaultyState {
     inner: Arc<MemoryState>,
+    refused_setting: Option<&'static str>,
     is_refusing: AtomicBool,
     has_refused: AtomicBool,
     log_reads: Semaphore,
@@ -30,6 +32,7 @@ impl FaultyState {
     pub fn refusing_a_failure_log(inner: Arc<MemoryState>) -> Self {
         Self {
             inner,
+            refused_setting: None,
             is_refusing: AtomicBool::new(true),
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(OPEN),
@@ -40,9 +43,22 @@ impl FaultyState {
     pub fn holding_log_reads(inner: Arc<MemoryState>) -> Self {
         Self {
             inner,
+            refused_setting: None,
             is_refusing: AtomicBool::new(false),
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(0),
+        }
+    }
+
+    /// Fails every read of the setting `key`, as a database that cannot be
+    /// read does.
+    pub fn refusing_setting(inner: Arc<MemoryState>, key: &'static str) -> Self {
+        Self {
+            inner,
+            refused_setting: Some(key),
+            is_refusing: AtomicBool::new(false),
+            has_refused: AtomicBool::new(false),
+            log_reads: Semaphore::new(OPEN),
         }
     }
 
@@ -101,6 +117,9 @@ impl StatePort for FaultyState {
     }
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
+        if self.refused_setting == Some(key) {
+            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+        }
         self.inner.setting(key).await
     }
 
@@ -124,6 +143,10 @@ impl StatePort for FaultyState {
     ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
         self.log_read().await;
         self.inner.job_with_log(job, after).await
+    }
+
+    async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
+        self.inner.request_context(job).await
     }
 
     async fn purge(&self) -> Result<(), StateError> {

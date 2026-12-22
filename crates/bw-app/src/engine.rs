@@ -19,6 +19,7 @@ use crate::actor::Stop;
 use crate::bandwidth::Bandwidth;
 use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
+use crate::contexts::Contexts;
 use crate::jobs::Jobs;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, requeue_interrupted};
@@ -37,6 +38,7 @@ pub(crate) struct Shared {
     pub bandwidth: Arc<Bandwidth>,
     pub net_env: Arc<dyn NetEnvPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
+    pub contexts: Contexts,
     /// Held from picking a job's file name to storing it, so no two jobs
     /// pick one name: by `job.add`, by `job.update`, and by an attempt's
     /// plan. Taken after `adding`, never before it. Held only across state
@@ -110,15 +112,15 @@ impl Engine {
         requeue_interrupted(&jobs).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         let caps = ConnectionCaps::new(&settings.get());
-        let bandwidth = limits::limiter(&jobs, &settings).await?;
         let shared = Shared {
+            bandwidth: limits::limiter(&jobs, &settings).await?,
+            contexts: Contexts::new(ports.credentials, Arc::clone(&jobs.state)),
             jobs,
             storage: ports.storage,
             protocols: ports.protocols,
             settings,
             checkpointer: Checkpointer::default(),
             caps,
-            bandwidth,
             net_env: ports.net_env,
             verifiers: ports.verifiers,
             naming: tokio::sync::Mutex::default(),

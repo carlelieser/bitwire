@@ -2,31 +2,34 @@
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
-use bw_core::ports::{DiskFull, JobRecord};
+use bw_core::ports::{DiskFull, FailureDetail, JobRecord};
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::checksums;
 use crate::codec::{
-    decode_directory, decode_state, encode_locator, encode_options, encode_state, from_sql_int, parsed,
-    to_sql_int,
+    corrupt, decode_directory, decode_state, encode_locator, encode_options, encode_state, from_sql_int,
+    parsed, to_sql_int,
 };
+
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)
+     ON CONFLICT (id) DO UPDATE SET
+         queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
+         state = excluded.state, total_bytes = excluded.total_bytes,
+         completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
+         completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
+         error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
+         started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
+         disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed,
+         retry_at = excluded.retry_at, mismatch_restarts = excluded.mismatch_restarts,
+         ignores_content_digest = excluded.ignores_content_digest,
+         has_seen_content_digest = excluded.has_seen_content_digest,
+         error_detail = excluded.error_detail, context_revision = excluded.context_revision";
 
 pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
-        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
-         ON CONFLICT (id) DO UPDATE SET
-             queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
-             state = excluded.state, total_bytes = excluded.total_bytes,
-             completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
-             completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
-             error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
-             started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
-             disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed,
-             retry_at = excluded.retry_at, mismatch_restarts = excluded.mismatch_restarts,
-             ignores_content_digest = excluded.ignores_content_digest,
-             has_seen_content_digest = excluded.has_seen_content_digest",
+        PUT_JOB,
         params![
             job.id.to_string(),
             job.queue.to_string(),
@@ -50,11 +53,13 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             job.mismatch_restarts,
             job.ignores_content_digest,
             job.has_seen_content_digest,
+            job.error_detail.map(FailureDetail::name),
+            job.context_revision,
         ],
     )
 }
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision";
 
 pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -64,6 +69,7 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         input: parsed(row, 3, "locator", |text| Locator::parse(text).ok())?,
         state: parsed(row, 4, "state", decode_state)?,
         error_message: row.get(11)?,
+        error_detail: error_detail(row)?,
         disk_full: disk_full(row)?,
         directory: parsed(row, 9, "job options", decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
@@ -80,7 +86,14 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         mismatch_restarts: row.get(19)?,
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
+        context_revision: row.get(23)?,
     })
+}
+
+fn error_detail(row: &Row<'_>) -> rusqlite::Result<Option<FailureDetail>> {
+    let name: Option<String> = row.get(22)?;
+    name.map(|name| FailureDetail::from_name(&name).ok_or_else(|| corrupt(22, "failure detail", &name)))
+        .transpose()
 }
 
 /// What a job stopped for a full disk needs, as stored.

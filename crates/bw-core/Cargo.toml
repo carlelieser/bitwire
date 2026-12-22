@@ -21,6 +21,7 @@ unicode-normalization = "0.1"
 ulid = { version = "3", default-features = false }
 percent-encoding = "2"
 url = "2"
+zeroize = "1"
 
 [dev-dependencies]
 bw-testkit.workspace = true

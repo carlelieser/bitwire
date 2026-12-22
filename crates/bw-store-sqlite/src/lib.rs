@@ -17,8 +17,8 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort,
-    StateWrite,
+    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
 };
 use rusqlite::Connection;
 
@@ -49,11 +49,13 @@ impl SqliteStore {
                 "PRAGMA journal_mode = WAL;
                  PRAGMA synchronous = NORMAL;
                  PRAGMA foreign_keys = ON;
-                 PRAGMA busy_timeout = 5000;",
+                 PRAGMA busy_timeout = 5000;
+                 PRAGMA secure_delete = ON;",
             )
             .map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;
         log::recount(&mut connection).map_err(codec::state_error)?;
+        queries::truncate_wal(&connection).map_err(codec::state_error)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -112,6 +114,11 @@ impl StatePort for SqliteStore {
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
         let key = key.to_owned();
         self.run(move |connection| queries::setting(connection, &key))
+            .await
+    }
+
+    async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
+        self.run(move |connection| queries::request_context(connection, job))
             .await
     }
 
