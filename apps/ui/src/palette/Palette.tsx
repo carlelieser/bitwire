@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { CommandSurface } from "../components";
+import { isComposingKey } from "../components/composition";
 import { type GroupName, type Item, results, type Sources } from "./model";
 import "./palette.css";
 
@@ -29,7 +30,11 @@ function withHeadings(items: readonly Item[]): Row[] {
   return items.map((item, index) => ({ item, heading: item.group !== "Top" && item.group !== items[index - 1]?.group ? item.group : undefined }));
 }
 
-const countText = (count: number) => (count === 0 ? "No matches" : `${count} ${count === 1 ? "result" : "results"}`);
+/** The fallback row is the offer of a search, not a result of one. */
+function countText(items: readonly Item[]): string {
+  const count = items.length;
+  return items.every((item) => item.isFallback) ? "No matches" : `${count} ${count === 1 ? "result" : "results"}`;
+}
 
 /** Type a command or search downloads (FEATURES §5 "Command palette"). */
 export function Palette(props: PaletteProps) {
@@ -61,7 +66,7 @@ function PaletteBody(props: PaletteProps) {
     if (step !== 0) {
       event.preventDefault();
       move(step);
-    } else if (event.key === "Enter" && !event.isComposing) {
+    } else if (event.key === "Enter" && !isComposingKey(event)) {
       event.preventDefault();
       choose(items()[active()]);
     }
@@ -104,7 +109,7 @@ function PaletteBody(props: PaletteProps) {
         </For>
       </ul>
       <div class="palette-count" role="status">
-        {countText(items().length)}
+        {countText(items())}
       </div>
     </div>
   );
