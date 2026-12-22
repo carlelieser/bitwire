@@ -188,7 +188,7 @@ impl Engine {
         let mut writes: Vec<StateWrite> = records
             .iter()
             .flat_map(|record| {
-                let added = log::note(&*jobs.clock, record.id, LogEvent::Added);
+                let added = log::note(record.id, record.created_at, LogEvent::Added);
                 jobs::stored(record, &[]).into_iter().chain([added])
             })
             .collect();

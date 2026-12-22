@@ -8,6 +8,7 @@ use std::sync::Arc;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, State, transition};
+use bw_core::log::LogEvent;
 use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
@@ -21,6 +22,8 @@ pub(crate) struct Change<F> {
     pub command: &'static str,
     pub edit: F,
     pub extra: Vec<StateWrite>,
+    /// Logged before the entry the change itself logs, at its time.
+    pub notes: Vec<LogEvent>,
 }
 
 /// Where [`Jobs::arrange`] puts jobs: first or last of all, or just
@@ -62,6 +65,7 @@ impl Jobs {
             command,
             edit: |_: &mut JobRecord| {},
             extra: Vec::new(),
+            notes: Vec::new(),
         };
         self.apply_change(id, change).await
     }
@@ -96,7 +100,8 @@ impl Jobs {
         let logged = log::transition(change.event, previous, &job);
         let mut writes = change.extra;
         writes.extend(stored(&job, &before));
-        writes.extend(logged.map(|event| log::note(&*self.clock, id, event)));
+        let notes = change.notes.into_iter().chain(logged);
+        writes.extend(notes.map(|event| log::note(id, at, event)));
         self.state.commit(writes).await?;
         if previous != current {
             self.events.publish(DomainEvent::JobState {

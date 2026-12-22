@@ -6,23 +6,30 @@
 use bw_core::ids::JobId;
 use bw_core::job::{Event, State};
 use bw_core::log::{JobLog, LogEntry, LogEvent};
-use bw_core::ports::{ClockPort, JobRecord, StateWrite};
+use bw_core::ports::{AdapterFailure, JobRecord, StateWrite};
+use bw_core::time::Timestamp;
 
 use crate::{AppError, Engine};
 
-/// The write that logs `event` for `job` now.
-pub(crate) fn note(clock: &dyn ClockPort, job: JobId, event: LogEvent) -> StateWrite {
+/// The write that logs `event` for `job` at `at`.
+pub(crate) fn note(job: JobId, at: Timestamp, event: LogEvent) -> StateWrite {
     StateWrite::AppendLog {
         job,
-        entry: LogEntry {
-            at: clock.wall(),
-            event,
-        },
+        entry: LogEntry { at, event },
     }
 }
 
-/// What `event` moving `job` on from `previous` logs, if anything. `Stalled`
-/// logs nothing: its callers log why the job waits.
+/// The entry of a job failing with `failure`.
+pub(crate) fn failed(failure: &AdapterFailure) -> LogEvent {
+    LogEvent::Failed {
+        error: failure.kind,
+        message: Some(failure.message.clone()),
+    }
+}
+
+/// What `event` moving `job` on from `previous` logs, if anything.
+/// `Stalled` and `Fatal` log nothing: their callers note why the job waits
+/// or what it failed with.
 pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Option<LogEvent> {
     match (event, job.state) {
         (Event::SlotGranted, _) => Some(LogEvent::Started),
@@ -33,6 +40,7 @@ pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Opti
         (Event::BytesComplete, _) if !job.checksums.is_empty() => Some(LogEvent::Verifying),
         (Event::Verified, _) => verified(job),
         (Event::StepsSucceeded, State::Complete) => Some(LogEvent::Completed),
+        (Event::Fatal(_), _) => None,
         (_, State::Failed(failure)) if !previous.is_terminal() => Some(LogEvent::Failed {
             error: failure.kind,
             message: job.error_message.clone(),
