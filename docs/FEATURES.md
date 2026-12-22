@@ -895,6 +895,18 @@ count, speed limit control, engine status. Clicking the speed limit control
 opens a popover with **Unlimited**, the presets from Settings → Limits, and a
 custom value; the change applies within 1 s (F-2.4).
 
+Details the paragraph leaves open. The control reads "Speed limit: 5 MB/s" or
+"Speed limit: Unlimited" and is disabled while the engine is away. The popover
+lists **Unlimited** and the presets as one choice among several, the one in
+effect checked, with the arrow keys moving between them; below them a
+**Custom** field takes a number and KB/s or MB/s, as the tray's **Custom…**
+window does, and **Set limit** (or Enter) applies it. A choice closes the
+popover. When the engine refuses a preset, a toast says why; when it refuses
+the custom value, the popover stays open and the reason shows under the field,
+or as a message when the refusal is not about the value; a refusal is worded as
+under "Refused speed limits". The control follows `engine.limits`.
+Of the status bar's other parts only the speed limit control is built yet.
+
 #### Feedback components
 
 Every message in the app uses one of these. Screens name the component,
@@ -920,8 +932,9 @@ the code and data.
 - Where a screen gives the wording for a case, the window builds that
   sentence from the code and data alone, never from the message: the add
   dialog's failed probe (an HTTP status, a host that did not resolve, an
-  untrusted certificate) and the edit sheet's taken name and unwritable
-  folder.
+  untrusted certificate), an add or a failed job the credential store
+  refused (`credentials_unavailable`, `credentials_unreadable`), and the
+  edit sheet's taken name and unwritable folder.
 - Refused speed limits are worded the same way (Settings → Limits, "Refused
   speed limits").
 - Everywhere else, `{reason}` and "the engine's reason" are the engine's
@@ -954,7 +967,7 @@ the code and data.
 | Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
 | Speed | Shown | "12.4 MB/s" | Blank when not downloading |
 | ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
-| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting" | — |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable" | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
@@ -1093,6 +1106,8 @@ are not updated until scrolled into view.
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
    | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
    | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
+   | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
+   | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
 
@@ -1192,7 +1207,7 @@ out are in ARCHITECTURE §8.1; each reads:
 | `verified` | "Matches its {algorithms} checksum" |
 | `checksum_mismatch` | "Doesn't match its {algorithm} checksum. Downloading again." |
 | `completed` | "Completed" |
-| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}" |
+| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}"; with `detail`, "Failed: keychain unavailable" (`credentials_unavailable`) or "Failed: saved cookies unreadable" (`credentials_unreadable`), worded as the State column words it |
 | `stopped` | "Bitwire quit. Queued again at the next start." |
 | `interrupted` | "Bitwire stopped while this was running. Queued again." |
 | `retried` | "Retried" |
@@ -1307,6 +1322,23 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
 6. **Speed limit ▸**: **Unlimited**, the presets from Settings → Limits,
    **Custom…** (small window with a number field and KB/s or MB/s);
    the active choice is checked.
+   A preset reads as a rate, "5 MB/s": decimal units, the largest that holds it,
+   one decimal ("1.1 MB/s"). **Custom…** is the one checked while the
+   limit in effect is none of the presets. The menu follows `engine.limits`,
+   which the engine sends on every change of its limit, for the limit in
+   effect, and `settings.changed` for the presets, both read with
+   `settings.get` before the first event, so a limit set elsewhere shows at
+   once, and its items
+   cannot be chosen while the engine is away. A choice calls `engine.setLimits`;
+   a refusal shows as the shell's other failures do, over the main window.
+   **Custom…** opens a window of its own, 360 pt wide and 230 pt high, in front,
+   one at a time. It holds a number field, taking decimals, and a KB/s or MB/s
+   choice, starting from the limit in effect; **Set limit** or Enter applies it
+   and closes the window, **Cancel** or Esc closes it. What is not a number is
+   refused under the field before anything is sent, and a value the engine
+   refuses is worded as under "Refused speed limits" below, from the
+   refusal's field and rule; a refusal that names no rule, such as a limit a
+   variable fixes, shows the engine's message there, as sent.
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
    ago", each with a submenu **Open**, **Reveal**; then **Show all**
    (Completed view).
@@ -1822,6 +1854,16 @@ of the tray menu.
 | `limit 5`, `limit 500k` | "Set speed limit to 5 MB/s" |
 | `limit off` | "Remove speed limit" |
 
+A rate after `limit` is a number with an optional unit and an optional `/s`:
+a bare number is MB/s, `k` or `KB` is KB/s, `m` or `MB` MB/s, `g` or `GB`
+GB/s, and the `KiB`, `MiB`, `GiB` forms are binary, in any case; `off`,
+`unlimited`, and `none` remove the limit. The row is listed first, without a
+heading, and a command for the same limit is not listed again. The speed limit
+commands are labelled "Set speed limit to Unlimited" and "Set speed limit to
+5 MB/s", leave out the limit already in effect, and are not offered while the
+engine is away or its settings are unknown. The engine's refusal of a value
+shows as a toast, "Bitwire couldn't set the speed limit: {reason}".
+
 An empty query lists the 5 most recent commands, then **Commands**. No
 match shows one row, "Search downloads for '{query}'", which closes the
 palette and fills the job list's search field.
@@ -1939,6 +1981,8 @@ by the name `/Volumes` lists.
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
 | Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)." | — | Disabled |
+| Keychain unavailable for the add's cookies and headers (`data.error.detail: credentials_unavailable`) | Inline alert, error | Top of the dialog | "Bitwire couldn't reach the system keychain to keep the cookies and headers. Unlock it, then try again." | **Retry** | Dialog stays open; input kept |
+| The key for cookies and headers can't be read (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read." | **Retry** | Dialog stays open; input kept |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
 | Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads" | **Show** (opens the window with the jobs selected) | — |

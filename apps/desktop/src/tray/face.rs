@@ -2,6 +2,7 @@
 //! state (FEATURES §5 "Tray and menu bar").
 
 use super::jobs::{Jobs, Tracked, file_of};
+use super::limits::{self, Limits};
 use super::text;
 
 /// Jobs listed in the menu, and finished ones in its submenu.
@@ -41,6 +42,10 @@ pub enum Action {
     OpenFile(String),
     RevealFile(String),
     Settings,
+    /// Limits the downloads' speed to this many bytes per second; `None` removes the limit.
+    SetLimit(Option<u64>),
+    /// Opens the window that asks for a limit.
+    CustomLimit,
     RestartEngine,
     Quit,
     StopAndQuit,
@@ -52,6 +57,12 @@ pub enum Entry {
     Item {
         text: String,
         action: Option<Action>,
+    },
+    /// A choice among others, checked while it is the one in effect.
+    Check {
+        text: String,
+        action: Option<Action>,
+        is_checked: bool,
     },
     Submenu {
         text: String,
@@ -85,8 +96,15 @@ pub struct Face {
     pub progress: Option<Progress>,
 }
 
+/// What the tray knows of the engine apart from its jobs.
+pub struct Engine<'a> {
+    pub link: Link,
+    pub limits: &'a Limits,
+}
+
 /// `now` is in Unix seconds.
-pub fn face(jobs: &Jobs, link: Link, now: i64) -> Face {
+pub fn face(jobs: &Jobs, engine: &Engine, now: i64) -> Face {
+    let link = engine.link;
     let downloading = if link == Link::Connected {
         jobs.downloading()
     } else {
@@ -98,7 +116,7 @@ pub fn face(jobs: &Jobs, link: Link, now: i64) -> Face {
     Face {
         glyph: glyph(jobs, link, !downloading.is_empty()),
         unseen_failures: jobs.unseen_failures(),
-        menu: menu(jobs, link, &downloading, now, &status),
+        menu: menu(jobs, engine, &downloading, now, &status),
         progress: progress(jobs, &downloading),
         speed,
         status,
@@ -130,7 +148,8 @@ fn status(link: Link, speed: Option<&str>, active: usize) -> String {
     }
 }
 
-fn menu(jobs: &Jobs, link: Link, downloading: &[&Tracked], now: i64, status: &str) -> Vec<Entry> {
+fn menu(jobs: &Jobs, engine: &Engine, downloading: &[&Tracked], now: i64, status: &str) -> Vec<Entry> {
+    let link = engine.link;
     let is_connected = link == Link::Connected;
     let mut menu = vec![label(status)];
     if link == Link::Stopped {
@@ -150,6 +169,7 @@ fn menu(jobs: &Jobs, link: Link, downloading: &[&Tracked], now: i64, status: &st
     } else {
         when(is_connected && jobs.can_pause(), "Pause all", Action::PauseAll)
     });
+    menu.push(limits::submenu(engine.limits, is_connected));
     menu.push(recent(jobs, now));
     menu.extend(failures(jobs.unseen_failures()));
     menu.push(Entry::Separator);

@@ -222,6 +222,7 @@ pub(crate) fn stored(job: &JobRecord, before: &[Checksum]) -> Vec<StateWrite> {
 /// of the retry it waited for.
 fn forget_the_last_state(job: &mut JobRecord) {
     job.error_message = None;
+    job.error_detail = None;
     job.disk_full = None;
     job.retry_at = None;
 }

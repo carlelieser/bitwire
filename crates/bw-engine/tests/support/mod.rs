@@ -16,7 +16,7 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::time::Timestamp;
-use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryState, RecordingSink};
+use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryCredentials, MemoryState, RecordingSink};
 use bw_testkit::server::{DigestField, FaultServer, Resource};
 use sha2::Digest;
 
@@ -61,6 +61,7 @@ impl Download {
             events: Arc::new(RecordingSink::default()),
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![Arc::new(DigestVerifier::default())],
+            credentials: Arc::new(MemoryCredentials::default()),
         };
         let settings = settings(Settings {
             checkpoint_interval: Duration::from_secs(3_600),

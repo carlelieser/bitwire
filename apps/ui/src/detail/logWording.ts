@@ -3,6 +3,7 @@
 
 import { algorithmLabel } from "../checksum/algorithm";
 import type { LogEntryView, PausedReason, StorageErrorKind } from "../engine/rpc.gen";
+import failureDetails from "../jobs/failureDetails.json";
 import { formatSize, type SizeBase } from "../jobs/format";
 
 export interface Wording {
@@ -30,6 +31,9 @@ const STORAGE_REASONS: ReadonlyMap<string, string> = new Map<StorageErrorKind, s
   ["not_found", "the folder is gone"],
   ["already_exists", "a file of that name is in the way"],
 ]);
+
+/** Keyed by the engine's text, worded as the State column words it. */
+const FAILURE_DETAILS: Readonly<Record<string, string>> = failureDetails;
 
 export const UNKNOWN_EVENT = "An event this version doesn't know";
 
@@ -72,6 +76,10 @@ type Failed = Extract<LogEntryView, { kind: "failed" }>;
 type ConnectionFailed = Extract<LogEntryView, { kind: "connection_failed" }>;
 
 function failedText(entry: Failed): string {
+  const detail = entry.detail === undefined ? undefined : FAILURE_DETAILS[entry.detail];
+  if (detail !== undefined) {
+    return `Failed: ${detail}`;
+  }
   if (entry.storage === undefined) {
     return entry.message === undefined ? "Failed" : `Failed: ${entry.message}`;
   }

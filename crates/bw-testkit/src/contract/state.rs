@@ -1,5 +1,6 @@
 //! `StatePort`: records read back exactly, batches are atomic, deleting a
-//! job takes its resources along, and search matches word prefixes.
+//! job takes its resources and request context along, and search matches
+//! word prefixes.
 
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
@@ -12,6 +13,7 @@ use bw_core::validator::{InfoHash, Validator};
 pub async fn run(state: &dyn StatePort) {
     super::records::run(state).await;
     super::checksums::run(state).await;
+    super::contexts::run(state).await;
     super::log::run(state).await;
     resources_read_back_exactly(state).await;
     failed_batches_change_nothing(state).await;
@@ -50,6 +52,8 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
         completed_at: None,
         error_message: None,
+        error_detail: None,
+        context_revision: 0,
         disk_full: None,
         mime: None,
         has_ranges: None,

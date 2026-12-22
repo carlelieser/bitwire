@@ -34,6 +34,7 @@ pub(crate) fn failed(failure: &AdapterFailure) -> LogEvent {
         error: failure.kind,
         message: Some(failure.message.clone()),
         storage: failure.storage.clone(),
+        detail: failure.detail,
     }
 }
 
@@ -55,6 +56,7 @@ pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Opti
             error: failure.kind,
             message: job.error_message.clone(),
             storage: None,
+            detail: job.error_detail,
         }),
         (Event::Pause(_), State::Paused { reason, .. }) if previous != job.state => {
             Some(LogEvent::Paused { reason })
