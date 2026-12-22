@@ -71,11 +71,14 @@ describe("the palette's search row", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("does not run while an input method composes: Enter is its own", async () => {
+  it.each([
+    ["the event says it composes", { isComposing: true }],
+    ["the composition has ended but the key code is 229, as Safari delivers it", { isComposing: false, keyCode: 229 }],
+  ])("does not run while an input method composes: Enter is its own, when %s", async (_case, init) => {
     await mountMainWindow();
     await openPaletteAndType("zzqq");
 
-    fireEvent.keyDown(palette(), { key: "Enter", isComposing: true });
+    fireEvent.keyDown(palette(), { key: "Enter", ...init });
     settle();
 
     expect(palette()).toBeTruthy();
