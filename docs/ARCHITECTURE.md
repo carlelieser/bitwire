@@ -160,8 +160,11 @@ the context. The associated data is `bitwire/request-context`, a zero
 byte, the header, and the job id as text, so a row opens only for its own
 job and revision under its own key, and a changed header fails like
 changed ciphertext. Version 1 named no key and was never released; a row
-in it is unreadable, and no migration reads it. A call that changes a stored context seals
-the next revision and opens the job's row only under it. A version above
+in it is unreadable, and no migration reads it. The job keeps its
+context's revision in the `jobs.context_revision` column, and a row opens
+only when its header's revision matches it, so a stale row put back over a
+newer one fails. A call that changes a stored context will seal the next
+revision and store it on the job in the same commit. A version above
 the engine's is reported as written by a newer Bitwire; every field of the
 JSON is optional, so a field added later leaves older rows readable. A job
 whose context is empty has no row. The 256-bit key is held in the OS keychain

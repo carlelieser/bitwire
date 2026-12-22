@@ -182,6 +182,9 @@ pub struct JobRecord {
     pub error_message: Option<String>,
     /// What the failure the job is in was, beyond its kind, when known.
     pub error_detail: Option<FailureDetail>,
+    /// The revision of the job's sealed request context; its row opens
+    /// only under this one.
+    pub context_revision: u32,
     /// What a `disk_full` pause ran into; `None` in any other state, or
     /// when the volume could not be read.
     pub disk_full: Option<DiskFull>,

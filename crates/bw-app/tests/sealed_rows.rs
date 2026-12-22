@@ -227,6 +227,31 @@ async fn a_row_of_another_revision_does_not_open() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_row_opens_only_under_the_revision_its_job_stores() {
+    let fixture = Fixture::start(GatedProtocol::held()).await;
+    let ids = paused_adds(&fixture, 2).await;
+    let (resealed, stale) = (ids[0], ids[1]);
+    for id in ids {
+        let job = fixture.state.job(id).await.expect("read").expect("a job");
+        let next = JobRecord {
+            context_revision: 1,
+            ..job
+        };
+        fixture
+            .state
+            .commit(vec![StateWrite::put_job(next)])
+            .await
+            .expect("commit");
+    }
+    put_row(&fixture, resealed, sealed_by_hand(&fixture, resealed, 1)).await;
+
+    let (fixture, job) = run_after_restart(fixture, stale).await;
+    assert!(unreadable(&job), "{job:?}");
+    let job = fixture.wait_for_state(resealed, State::Active).await;
+    assert_eq!(job.error_detail, None);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_pause_ends_an_attempt_that_waits_on_the_keychain() {
     let fixture = Fixture::start(GatedProtocol::held()).await;
     let id = paused_adds(&fixture, 1).await[0];

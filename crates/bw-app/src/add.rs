@@ -130,7 +130,7 @@ impl Engine {
             let Some(context) = contexts.get(&record.id) else {
                 continue;
             };
-            let sealed = sealer.seal(record.id, FIRST_REVISION, context).await?;
+            let sealed = sealer.seal(record.id, record.context_revision, context).await?;
             extras.sealed.insert(record.id, sealed);
         }
         Ok(extras.sealed.len())
@@ -162,6 +162,7 @@ impl Engine {
             completed_at: None,
             error_message: None,
             error_detail: None,
+            context_revision: FIRST_REVISION,
             disk_full: None,
             mime: None,
             has_ranges: None,
