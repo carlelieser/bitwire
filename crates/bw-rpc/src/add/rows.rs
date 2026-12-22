@@ -4,12 +4,13 @@
 
 use std::path::PathBuf;
 
-use bw_app::Engine;
+use bw_app::{AppError, Engine};
 use bw_core::api::add::AddInput;
 use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::locator::Locator;
 use bw_core::request_rules;
 
+use crate::errors::app_error;
 use crate::jobs::{OPTIONS, locator};
 use crate::request::{app_error_within, refused};
 
@@ -40,11 +41,28 @@ pub(super) fn input_path(index: usize, input: &AddInput) -> String {
 /// Refuses an input no protocol takes at `path`, where it is in the params,
 /// so the add dialog knows the row.
 pub(crate) fn supported(engine: &Engine, input: &Locator, path: &str) -> Result<(), RpcError> {
-    engine.check_input(input).map_err(|error| {
-        let mut data = ErrorData::of(ErrorKind::UnsupportedLocator);
-        data.path = Some(path.to_owned());
-        RpcError::with_data(data, error.to_string())
-    })
+    engine.check_input(input).map_err(|error| at_path(error, path))
+}
+
+/// The engine's refusal of an add, at the input's place in the params when
+/// it names the row of an input no protocol takes. The engine checks that
+/// row by row as it records them, so the path changes no refusal's order.
+pub(super) fn add_refused(error: AppError, inputs: &[AddInput]) -> RpcError {
+    let row = match &error {
+        AppError::Unsupported { row: Some(row), .. } => *row,
+        _ => return app_error(error),
+    };
+    match inputs.get(row) {
+        Some(input) => at_path(error, &input_path(row, input)),
+        None => app_error(error),
+    }
+}
+
+/// The refusal of an input no protocol takes, at `path`.
+fn at_path(error: AppError, path: &str) -> RpcError {
+    let mut data = ErrorData::of(ErrorKind::UnsupportedLocator);
+    data.path = Some(path.to_owned());
+    RpcError::with_data(data, error.to_string())
 }
 
 /// The call's folder, which must be absolute.

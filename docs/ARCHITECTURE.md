@@ -1479,6 +1479,19 @@ Conventions:
   headers reach one origin only, as above. `requestOptionsNotApplied`
   lists, by index in `inputs`, the inputs left out as duplicates whose
   options, shared or their own, no job took.
+- `job.add` refuses a batch with several faults for the first one found
+  in this order, each stage over every row before the next stage starts:
+  (1) the call: `inputs` empty, categories (shared, then each row's),
+  the shared options, the folder, the queue id; (2) each row's link, in
+  row order (unparseable, or a login it may not send), then the shared
+  secrets' single origin; (3) each row's own options, in row order: its
+  request options, the secrets it may not send to its input, its
+  checksums, `overwrite` without a name; (4) the engine's check of each
+  row, in row order: its name, its input (`unsupported_locator` with
+  `data.path` `inputs[N]`, or `inputs[N].input` for an entry), its
+  category, its queue (`not_found`); (5) duplicates under
+  `onDuplicate: "error"`. So a row's checksum or `overwrite` is refused
+  before any row's unsupported input.
 - `notAdded` lists the other inputs that added no job, as
   `{ index, reason }`: reason `file_exists` for an entry with its own
   `name` and policy `skip` whose name a file already has

@@ -149,7 +149,7 @@ impl Engine {
             check_connections(new.max_connections).map_err(AppError::RequestOption)?;
             check_limit(new.download_limit, LimitField::DownloadLimit)?;
             let context = new.context.clone();
-            let (record, chosen_name) = self.record(new).await?;
+            let (record, chosen_name) = self.record(new).await.map_err(|error| error.at_row(index))?;
             extras.named.extend(chosen_name);
             extras.positions.insert(record.id, index);
             if !context.is_empty() {

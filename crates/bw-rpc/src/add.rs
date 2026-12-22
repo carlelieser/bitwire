@@ -12,7 +12,7 @@ use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use serde_json::Value;
 
-use crate::errors::{app_error, invalid_params};
+use crate::errors::invalid_params;
 use crate::jobs::{OPTIONS, job_view, published_checksum, user_checksum};
 use crate::queues::queue_id;
 use crate::request::{limit_refused, refused, request_change, request_context, within};
@@ -20,8 +20,8 @@ use crate::{Outcome, parse, reply};
 
 mod rows;
 
+use rows::{add_refused, links};
 pub(crate) use rows::{check_categories, directory, supported};
-use rows::{input_path, links};
 
 /// Why `overwrite` was refused, without the input.
 pub(crate) const OVERWRITE_NEEDS_NAME: &str =
@@ -45,9 +45,6 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
     request_rules::check_one_origin(&shared.context, &inputs, takes)
         .map_err(|refusal| refused(refusal.within(OPTIONS)))?;
-    for (index, (input, link)) in params.inputs.iter().zip(&inputs).enumerate() {
-        supported(engine, link, &input_path(index, input))?;
-    }
     let mut adds = Vec::with_capacity(inputs.len());
     for (index, (input, locator)) in params.inputs.iter().zip(inputs).enumerate() {
         let job = AddJob {
@@ -61,7 +58,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     let added = engine
         .add_all(adds, params.on_duplicate)
         .await
-        .map_err(app_error)?;
+        .map_err(|error| add_refused(error, &params.inputs))?;
     reply(&add_result(engine, &added))
 }
 

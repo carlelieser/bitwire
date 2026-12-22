@@ -54,7 +54,7 @@ impl Engine {
     /// Refuses an input no protocol takes, as an add does.
     pub fn check_input(&self, input: &Locator) -> Result<(), AppError> {
         if self.core.shared.protocol_for_input(input).is_none() {
-            return Err(AppError::Unsupported(input.to_string()));
+            return Err(AppError::unsupported(input));
         }
         Ok(())
     }

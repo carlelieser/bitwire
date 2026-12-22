@@ -52,7 +52,7 @@ impl Engine {
             return Err(AppError::InvalidInput(reason.to_owned()));
         }
         if self.core.shared.protocol_for_input(&input).is_none() {
-            return Err(AppError::Unsupported(input.to_string()));
+            return Err(AppError::unsupported(&input));
         }
         let _editing = self.core.shared.contexts.editing.lock().await;
         let job = self.job(id).await?;
