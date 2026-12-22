@@ -1708,7 +1708,9 @@ with the reason and is not sent.
 
 Limit download speed is the same control as the queue sheet's. The switch and
 the unit apply when changed and the number on `Enter` or when left, like any
-number field; a number that is not a speed stays in the field with the
+number field. A number typed with a unit of its own (`500k`, `5 MB/s`, read as
+in the palette) takes it in place of the unit beside it, and on `Enter` or when
+left the field shows the number and unit apart (`500` and KB/s); a number that is not a speed stays in the field with the
 wording in "Refused speed limits" below and is not sent. Presets lists each as
 "5 MB/s" with **Remove**, and a field with **Add** that takes a rate as typed
 anywhere. The window sends the whole list and shows what the engine answers:

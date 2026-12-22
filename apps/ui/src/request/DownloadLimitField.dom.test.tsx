@@ -93,3 +93,16 @@ describe("what the field says is read from the switch and as it changes", () => 
     expect(alert.textContent).toBe("Enter a speed such as 5 or 500k.");
   });
 });
+
+describe("a number typed with its own unit", () => {
+  it("is taken as that speed, and the field then shows the number and unit apart", async () => {
+    const { user, draft } = open({ downloadLimit: { isOn: true, amount: "1", unit: "MB" } });
+
+    await user.clear(amount());
+    await user.type(amount(), "500k");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.keyboard("{Enter}");
+
+    expect(draft().downloadLimit).toEqual({ isOn: true, amount: "500", unit: "KB" });
+  });
+});

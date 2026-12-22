@@ -3,7 +3,7 @@
 import { Select, Switch } from "../components";
 import { isComposingKey } from "../components/composition";
 import "./rate.css";
-import { RATE_UNITS, type RateDraft, type RateUnit, withSwitch } from "./rateDraft";
+import { RATE_UNITS, type RateDraft, type RateUnit, settled, withSwitch } from "./rateDraft";
 
 export interface RateFieldProps {
   /** Ids the visible label's `for` and the message's `aria-describedby`. */
@@ -23,9 +23,10 @@ export interface RateFieldProps {
 
 export function RateField(props: RateFieldProps) {
   const isDisabled = () => props.disabled === true;
+  const commit = (draft: RateDraft) => props.onCommit(settled(draft));
   return (
     <div class="rate-field" role="group" aria-label={props.label} aria-describedby={props.describedBy}>
-      <Switch label={props.label} isOn={props.draft.isOn} disabled={isDisabled()} onChange={(isOn) => props.onCommit(withSwitch(props.draft, isOn))} />
+      <Switch label={props.label} isOn={props.draft.isOn} disabled={isDisabled()} onChange={(isOn) => commit(withSwitch(props.draft, isOn))} />
       <input
         id={props.id}
         class="bw-input numeric rate-amount"
@@ -38,15 +39,15 @@ export function RateField(props: RateFieldProps) {
         disabled={isDisabled() || !props.draft.isOn}
         value={props.draft.amount}
         onInput={(event) => props.onEdit({ ...props.draft, amount: event.currentTarget.value })}
-        onBlur={(event) => props.onCommit({ ...props.draft, amount: event.currentTarget.value })}
-        onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && props.onCommit({ ...props.draft, amount: event.currentTarget.value })}
+        onBlur={(event) => commit({ ...props.draft, amount: event.currentTarget.value })}
+        onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && commit({ ...props.draft, amount: event.currentTarget.value })}
       />
       <Select<RateUnit>
         label={`${props.label}, unit`}
         value={props.draft.unit}
         options={[...RATE_UNITS]}
         disabled={isDisabled() || !props.draft.isOn}
-        onChange={(unit) => props.onCommit({ ...props.draft, unit })}
+        onChange={(unit) => commit({ ...props.draft, unit })}
       />
     </div>
   );

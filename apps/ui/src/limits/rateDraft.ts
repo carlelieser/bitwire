@@ -27,6 +27,7 @@ export interface RateDraft {
 const FIRST_AMOUNT = "1";
 
 
+/** A number alone, which takes the unit beside it; anything else carries its own, as `500k` does. */
 const AMOUNT = /^(\d+(\.\d+)?|\.\d+)$/;
 
 /** The field for a limit in bytes per second, `null` or absent for none: MB/s from 1 MB/s up when it is whole KB/s, else KB/s. */
@@ -54,9 +55,18 @@ export function checkRate(draft: RateDraft): { value: number | null } | { proble
     return { value: null };
   }
   const typed = draft.amount.trim();
-  const bytes = AMOUNT.test(typed) ? parseRate(`${typed}${draft.unit}`) : undefined;
+  const bytes = parseRate(AMOUNT.test(typed) ? `${typed}${draft.unit}` : typed);
   const problem = rateProblem(bytes, "downloadLimit");
   return problem === undefined && typeof bytes === "number" ? { value: bytes } : { problem: problem ?? "" };
+}
+
+/** A number typed with a unit of its own (`500k`, `5 MB/s`) as the number and unit the field shows, so the two agree; the draft as it is when it has none or is not a limit. */
+export function settled(draft: RateDraft): RateDraft {
+  const checked = checkRate(draft);
+  if (!("value" in checked) || checked.value === null || AMOUNT.test(draft.amount.trim())) {
+    return draft;
+  }
+  return rateDraftOf(checked.value);
 }
 
 /** Why `bytes`, as parsed from what was typed, is not a limit the engine takes; `undefined` when it is one. */
