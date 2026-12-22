@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { refused } from "../preview/refusals";
 import { found, harness } from "../testing/searchModel";
 import { SEARCH_DEBOUNCE_MS } from "./search";
 
@@ -92,5 +93,24 @@ describe("a search reading what events touched", () => {
     await pause();
 
     expect(calls).toEqual([]);
+  });
+
+  it("does not send a refused query again for an event or a return of the engine, only when its text changes", async () => {
+    const { search, calls, latest, pause, answer } = harness();
+    search.setText("a b c");
+    await pause();
+    await answer(refused({ kind: "invalid_params", field: "query", queryLimit: { name: "tooManyWords", max: 2 } }, "words"));
+
+    search.receive({ kind: "resync" });
+    search.receive({ kind: "added", createdAt: 3 });
+    search.setConnected(false);
+    search.setConnected(true);
+    await pause(10_000);
+    expect(calls).toHaveLength(1);
+    expect(latest().refusal).not.toBeNull();
+    search.setText("a b");
+    await pause();
+
+    expect(calls).toHaveLength(2);
   });
 });

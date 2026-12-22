@@ -99,7 +99,7 @@ export class JobSearch {
     }
     this.isConnected = isConnected;
     this.stopWaiting();
-    if (isConnected && this.query !== "") {
+    if (isConnected && this.isReadable()) {
       this.work.readAll();
       this.set({ ...this.state, isReading: true });
       this.schedule();
@@ -107,7 +107,7 @@ export class JobSearch {
   }
 
   receive(event: SearchEvent): void {
-    if (this.query === "") {
+    if (!this.isReadable()) {
       return;
     }
     if (event.kind === "removed") {
@@ -129,6 +129,11 @@ export class JobSearch {
     this.maxWait = undefined;
     clearTimeout(this.retry);
     this.retry = undefined;
+  }
+
+  /** There is a query, and the engine has not refused it: a refused query is read again only when its text changes. */
+  private isReadable(): boolean {
+    return this.query !== "" && this.state.refusal === null;
   }
 
   private drop(id: string): void {
