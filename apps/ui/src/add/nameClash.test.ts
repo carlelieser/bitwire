@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { NamePreview } from "../engine/rpc.gen";
 import { checking, type Entry } from "./model";
-import { clashLine, MAX_PREVIEW_ROWS, previewInput, previewQuestion } from "./nameClash";
+import { clashLine, isReplaceRuledOut, MAX_PREVIEW_ROWS, previewInput, previewQuestion } from "./nameClash";
 
 const LINK = "https://files.example/a.zip";
 const ready = (suggestedName?: string): Entry => ({ ...checking(LINK), status: { kind: "ready", probe: { hasRanges: true, ...(suggestedName === undefined ? {} : { suggestedName }) } } });
@@ -76,5 +76,15 @@ describe("the words for what the engine said of a name", () => {
     expect(line({ kind: "unnamed" })).toBeUndefined();
     expect(line({ kind: "invalid_name" })).toBeUndefined();
     expect(clashLine(undefined)).toBeUndefined();
+  });
+});
+
+describe("whether a line rules out replacing the row's own name", () => {
+  it("does when the name is numbered or a folder has it, and not when it is replaced, kept, or not yet known", () => {
+    expect(isReplaceRuledOut({ kind: "save_as", name: "a (1).pdf", numbered: true })).toBe(true);
+    expect(isReplaceRuledOut({ kind: "folder_in_the_way" })).toBe(true);
+    expect(isReplaceRuledOut({ kind: "replace", name: "a.pdf" })).toBe(false);
+    expect(isReplaceRuledOut({ kind: "save_as", name: "a.pdf", numbered: false })).toBe(false);
+    expect(isReplaceRuledOut(undefined)).toBe(false);
   });
 });

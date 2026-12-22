@@ -62,3 +62,8 @@ const LINES: Readonly<Record<NamePreview["kind"], (preview: NamePreview) => Clas
 export function clashLine(preview: NamePreview | undefined): ClashLine | undefined {
   return preview === undefined ? undefined : LINES[preview.kind](preview);
 }
+
+/** Whether the engine said the row's own name will not be replaced: it is numbered around another download's, or a folder has it. Overwrite's own words would then say the opposite of the row's line, so they give way to it. */
+export function isReplaceRuledOut(preview: NamePreview | undefined): boolean {
+  return (preview?.kind === "save_as" && preview.numbered) || preview?.kind === "folder_in_the_way";
+}

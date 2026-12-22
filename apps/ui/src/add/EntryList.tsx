@@ -8,7 +8,7 @@ import type { AddForm } from "./form";
 import { entryOptions } from "../request/model";
 import { linkWithoutLogin } from "../request/signIn";
 import { type NameState, previewOf } from "./namePreview";
-import { clashLine } from "./nameClash";
+import { clashLine, isReplaceRuledOut } from "./nameClash";
 import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
@@ -49,7 +49,8 @@ function ClashAnnouncement(props: { form: AddForm; names: (() => NameState) | un
 function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; names: (() => NameState) | undefined }) {
   const name = () => displayName(props.entry);
   const probe = () => (props.entry.status.kind === "ready" ? props.entry.status.probe : undefined);
-  const clash = () => (props.names === undefined ? undefined : clashLine(previewOf(props.names(), props.entry.input)));
+  const preview = () => (props.names === undefined ? undefined : previewOf(props.names(), props.entry.input));
+  const clash = () => clashLine(preview());
   const extension = () => name().match(/(\.[^.]+)$/)?.[1] ?? "";
   return (
     <div class="add-entry" role="listitem" aria-current={props.form.entries().length > 1 && props.form.selected()?.input === props.entry.input} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
@@ -81,7 +82,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; name
           </div>
         )}
       </Show>
-      <Show when={props.form.entries().length > 1 && isOverwritten(props.entry)}>
+      <Show when={props.form.entries().length > 1 && isOverwritten(props.entry) && !isReplaceRuledOut(preview())}>
         <div class="add-entry-note">{`Overwrite is on: an existing ${name()} is replaced.`}</div>
       </Show>
       <Show when={props.entry.duplicate?.choice === "skip" && entryOptions(props.entry.request) !== undefined}>

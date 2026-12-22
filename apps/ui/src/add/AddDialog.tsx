@@ -128,8 +128,8 @@ function AddBody(props: AddBodyProps) {
       <Show when={form.entries().length > 0}>
         <EntryList form={form} sizeBase={props.sizeBase} names={props.names} />
       </Show>
-      <PerRow entry={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} destination={destination} categories={categories} state={props.advanced} fallback={props.fallback()} />}</PerRow>
-      <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} destination={destination} />}</Show>
+      <PerRow entry={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} destination={destination} names={props.names} categories={categories} state={props.advanced} fallback={props.fallback()} />}</PerRow>
+      <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} destination={destination} names={props.names} />}</Show>
       <FolderField form={form} queue={queues.selected()} categories={categories} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
       <Show when={queues.failure()}>
         {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}

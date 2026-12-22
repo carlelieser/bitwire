@@ -10,6 +10,8 @@ import { NAME_DELAY_MS } from "./namePreview";
 const LINK = "https://files.example/quarterly";
 /** The name of a finished download in the `all` scenario, so a file of that name is in the default folder. */
 const TAKEN = "complete-example.pdf";
+/** The name of a running download in the `all` scenario, which holds it under any policy. */
+const HELD = "host-limit-only.iso";
 
 async function open() {
   const { api, calls, transport } = await fakeApi("all");
@@ -93,6 +95,20 @@ describe("the name clash line and Overwrite", () => {
     await settled();
     expect(screen.queryByText(/^Will replace/)).toBeNull();
     expect(screen.getByText("Will save as complete-example (1).pdf")).toBeTruthy();
+  });
+});
+
+describe("Overwrite's words beside a line that rules out replacing", () => {
+  const overwrite = () => screen.getByLabelText("Overwrite") as HTMLInputElement;
+
+  it("give way when another download holds the name, so the row is numbered and nothing is replaced", async () => {
+    const { user } = await open();
+    await user.type(name(), HELD);
+    await user.click(overwrite());
+    await settled();
+
+    expect(screen.getByText("Will save as host-limit-only (1).iso")).toBeTruthy();
+    expect(screen.queryByText(/goes to the Trash/)).toBeNull();
   });
 });
 
