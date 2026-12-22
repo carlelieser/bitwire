@@ -12,14 +12,16 @@ mod page;
 mod plan_tests;
 #[cfg(test)]
 mod result_tests;
+mod route;
 
 use bw_core::job::JobState;
-use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, SortBy};
+use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord};
 use bw_core::search::SearchText;
 use rusqlite::types::Value;
-use rusqlite::{Connection, params, params_from_iter};
+use rusqlite::{Connection, params_from_iter};
 
 use self::order::column;
+use self::route::{has_many_matches, is_order_walked};
 use crate::codec::{from_sql_int, to_sql_int};
 
 /// A text search, or filters, keeping more jobs than this read the page
@@ -139,35 +141,6 @@ fn filtered(connection: &Connection, filter: &JobMatch, plan: Plan) -> rusqlite:
     Ok(Some(conditions))
 }
 
-/// Whether a page in `order` should walk the order's index, testing the
-/// filters on each job, rather than read the filters' index and sort what
-/// they keep: when they keep many jobs and no index of theirs holds them
-/// in the order.
-fn is_order_walked(connection: &Connection, filter: &JobMatch, order: JobOrder) -> rusqlite::Result<bool> {
-    let plain = conditions(filter, None);
-    if plain.clauses.is_empty() || is_held_in_order(filter, order) {
-        return Ok(false);
-    }
-    let probe = format!("SELECT count(*) FROM (SELECT 1 FROM jobs{} LIMIT ?)", plain.sql());
-    let mut statement = connection.prepare_cached(&probe)?;
-    let values = plain
-        .values
-        .iter()
-        .cloned()
-        .chain([Value::Integer(FEW_MATCHES + 1)]);
-    let count: i64 = statement.query_row(params_from_iter(values), |row| row.get(0))?;
-    Ok(count > FEW_MATCHES)
-}
-
-/// Whether an index of the filters reads their jobs in `order`: one state
-/// by id or time added, or a queue or a category by id.
-fn is_held_in_order(filter: &JobMatch, order: JobOrder) -> bool {
-    let is_one_state = filter.states.len() == 1 && matches!(order.by, SortBy::Id | SortBy::Added);
-    let is_by_id = order.by == SortBy::Id;
-    let is_one_group = filter.queue.is_some() || filter.category.is_some();
-    is_one_state || (is_by_id && is_one_group)
-}
-
 /// The filters other than the text. With `walked`, the column a walked
 /// page reads in order, every other filter column is written `+column`,
 /// so SQLite reads none of their indexes.
@@ -229,13 +202,6 @@ fn add_states(conditions: &mut Conditions, filter: &JobMatch, column: &StateColu
     conditions.clauses.push(format!("{} IN ({marks})", column.sql()));
     let values = filter.states.iter().map(|&state| column.value(state));
     conditions.values.extend(values);
-}
-
-fn has_many_matches(connection: &Connection, terms: &str) -> rusqlite::Result<bool> {
-    let probe = "SELECT count(*) FROM (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?1 LIMIT ?2)";
-    let mut statement = connection.prepare_cached(probe)?;
-    let count: i64 = statement.query_row(params![terms, FEW_MATCHES + 1], |row| row.get(0))?;
-    Ok(count > FEW_MATCHES)
 }
 
 /// Each word as a quoted prefix term; FTS5 ANDs them. A search word
