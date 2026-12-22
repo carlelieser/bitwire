@@ -64,6 +64,8 @@ function createWindow(data: JobsData, environment: ListEnvironment, onAnchor: (i
   const events = new ListEvents({ api: data.api, scheduler, window, onRows: data.refresh.markDirty, onAnchor });
   const stopListening = data.listen((notification) => events.receive(notification));
   onCleanup(() => (stopListening(), events.stop(), window.stop()));
+  /** Nothing is read while the engine is away; its return reads again around the view. */
+  createEffect(on(environment.isDimmed, (isDimmed) => (isDimmed ? (window.pause(), events.pause()) : (window.resume(), events.resume())), { defer: true }));
   return window;
 }
 
@@ -90,7 +92,6 @@ export function createJobList(data: JobsData, environment: ListEnvironment) {
     window.show(first, last);
     input.anchor.id = first === 0 ? null : (window.ids()[first] ?? input.anchor.id);
   };
-  createEffect(on(environment.isDimmed, (isDimmed) => isDimmed && window.stop(), { defer: true }));
   const revision = data.refresh.revision;
   const isFiltered = createMemo(() => resolved().count > 0);
   const isActive = createMemo(() => query() !== "" || isFiltered());

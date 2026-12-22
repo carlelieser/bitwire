@@ -46,6 +46,8 @@ export class ListWindow {
   /** The index the order must be read through, for a key that goes to the end. */
   private through = -1;
   private anchor: { id: string; until: number } | null = null;
+  /** The engine is away: nothing is read until it is back. */
+  private isAwayNow = false;
   /** The read from the top whose first page checks the selected jobs it does not have. */
   private pinCheck: number | null = null;
 
@@ -177,6 +179,24 @@ export class ListWindow {
     this.reader.stop();
   }
 
+  get isAway(): boolean {
+    return this.isAwayNow;
+  }
+
+  /** The engine went away: reads under way are let go, retries cancelled, and nothing is read; the rows shown stay. */
+  pause(): void {
+    this.isAwayNow = true;
+    this.reader.stop();
+  }
+
+  /** The engine is back: the list is read again around the view, as events may have been missed. */
+  resume(): void {
+    if (this.isAwayNow) {
+      this.isAwayNow = false;
+      this.reload();
+    }
+  }
+
   /** A check of what events touched failed, or answered again: the banner says so, and the rows shown stay. */
   noteCheck(error: unknown): void {
     if (this.reader.phase.note(error)) {
@@ -201,6 +221,9 @@ export class ListWindow {
   }
 
   private pump(): void {
+    if (this.isAwayNow) {
+      return;
+    }
     const through = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor?.until ?? -1);
     this.reader.pump(this.query.params, { range: this.range, through });
   }
