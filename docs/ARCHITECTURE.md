@@ -1400,7 +1400,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule matches a URL)                                              | `read`    | v0.2  |
 | `job`      | `job.answer` (answers for a job paused with `input_required`)                               | `control` | v0.2  |
-| `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`, `plugin.options` (option source of a field)       | `read`    | v0.2  |
+| `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`, `plugin.options` (option source of a field); params and results in [PLUGINS §7.5](PLUGINS.md#75-client-contract) | `read`    | v0.2  |
 | `plugin`   | `plugin.invoke` (context or global action, button, form submit; returns effects)            | `control` | v0.2  |
 | `plugin`   | `plugin.run` (run a scheduled task now)                                                      | `admin`   | v0.2  |
 | `plugin`   | `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.getSettings`, `plugin.setSettings` | `admin` | v0.2 |

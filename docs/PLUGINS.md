@@ -1099,6 +1099,126 @@ browser tab is shown "You can close this tab." The plugin checks the OAuth
 `state` value it generated. Device-code flows need no host support: the
 plugin shows the code with `show-form` and polls.
 
+### 7.5 Client contract
+
+What every client does with a document, and the `plugin.*` methods it
+reads them through ([ARCHITECTURE §9.2](ARCHITECTURE.md#92-protocol)).
+`api/plugin-ui-cases.json` holds cases for predicates, field checks,
+patterns, documents, and effects that the client and the engine both run.
+
+**Checking a document.** The client checks a description or form document
+again, whatever the engine did, and refuses it whole when any of these
+fails; a refused description turns the plugin's UI contribution off and
+changes nothing else.
+
+| Bound | Limit |
+| ----- | ----- |
+| JSON text | 64 KiB (§3.2), measured before any key is read |
+| Nesting of objects and lists | 8 levels, measured without recursion |
+| Fields in one list (`settings`, a form, one extension's fields) | 64 |
+| `groups`, `columns`, `jobPanels` (each with 32 rows), `contextActions`, `globalActions` | 32, 16, 16, 32, 32 |
+| `addDialog`, `stepOptions` | 16 each |
+| Fixed choices of a field | 500 |
+| `maxItems` of a `list` or `map` | 1,000; 100 when not given |
+| `maxLength` and `minLength` | 4,096 characters, also the length of any text field without one |
+| Ids (`id`, `group`, `metaKey`, `action`, `optionsFrom`, `extension`, `credentialKey`) | `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` |
+
+Two fields of one list, or two groups, columns, panels, or actions, with
+one id are refused. A key of the wrong type is refused; a key the client
+does not know is ignored, and a field of a `type` it does not know is
+left out (§10). `options` entries are strings (value and label alike) or
+`{ value, label }` objects.
+
+**Text.** Labels and every other plugin string are text, never markup.
+The client leaves out invisible formatting (Unicode category Cf), control
+characters, lone surrogates, and, outside multi-line text, line and
+paragraph separators; then it cuts the text, counted in code points, and
+ends a cut one with "…": labels, titles, choices, submit labels, and
+column headings at 80; descriptions, a form's `message`, and toasts at
+500; `info` text and the README at 4,000; a metadata value in a column or
+panel at 200. The engine resolves `@` labels from the plugin's Fluent files
+before it sends a document, so an `@` the client sees is shown as typed.
+
+**Predicates.** A predicate longer than 256 characters, or one that does
+not follow the grammar of §7.3, never holds; the document keeps it. Literals
+are single-quoted strings (`\` escapes the next character), numbers
+(`-1.5`), `true` and `false`. `==` and `!=` compare two values of one type,
+and ordering compares two numbers; any other pair, and any unknown field,
+makes the comparison false, so `!` before it makes it true. An operand alone
+holds only when it is the boolean `true`. `=~` matches the whole text against
+a glob (`*` any run of characters, `?` one), case-sensitively. `job.state`
+and `job.paused_reason` read the API's names (`post_processing`,
+`input_required`); `job.host` and `job.scheme` come from the job's link,
+`job.ext` is the name's last extension lowercased without its dot,
+`job.size` is the total size (unknown until known), `job.error` the
+failure's kind. `settings.<id>` reads the form's current value; a `secret`
+reads `''` when none is saved or typed and `'saved'` otherwise, and a list
+or map is unknown.
+
+**Patterns.** `pattern` and `keyPattern` use a subset that both sides run in
+time linear in the text: literals, `.` (not a line feed), classes with
+ranges and `\d \w \s`, the negations `\D \W \S` outside classes, `^`, `$`,
+groups (`(…)` and `(?:…)`, which do not capture), `|`, and the quantifiers
+`* + ? {n} {n,} {n,m}` with counts up to 1,000 (a lazy `?` after one is
+accepted and changes nothing). A pattern of more than 256 characters, or
+with anything else (back-references, look-around, `\b`, named groups), or
+that unrolls past 4,000 states is refused with its document. As with a
+regular expression's test, a pattern matches anywhere unless `^` and `$` pin
+it.
+
+**Field checks.** An empty value (`""`, no value, an empty list or map)
+passes unless `required`; a `bool` is never empty. Then: `string` and `text`
+against `maxLength`, `minLength`, then `pattern`; `number` against `min`,
+`max`, then `step`, counted from `min` (or 0); `select` and `multiselect`
+against the choices, once loaded; `list` against `maxItems`, then `pattern`
+for each entry; `map` against `maxItems`, then each key (not empty,
+`keyPattern`), then repeated keys; `url` must be absolute and of one of
+`schemes`. The first problem found is the field's.
+
+**Effects.** At most 16 effects of one answer are performed, in order. One
+of a kind the client does not know, or malformed, is left out. `openUrl`
+and `beginSignIn` open only absolute `http` and `https` addresses; any
+other is refused, and so are `showForm` with a form that fails its check
+and `copyText` of more than 64 Ki characters. A toast without a `tone` is
+`info`.
+
+**Methods.** The client's side of the `plugin.*` methods; names are
+camelCase on the wire, as in every other method. Until the engine ships
+them, the desktop's plugin gateway reports no plugins and calls none of
+them.
+
+| Method | Params | Result |
+| ------ | ------ | ------ |
+| `plugin.list` | — | `{ plugins: PluginView[], canSideload }`; a `PluginView` is `id`, `name`, `version`, `description`, `publisher?` `{ name, isVerified }`, `homepage?`, `license?`, `readme?`, `status` (`enabled`, `disabled`, `updateNeedsApproval`, `faulted`, `blocklisted`), `blockReason?`, `isSideloaded`, `hasUi`, `capabilities[]` (`name`, `scope`, `risk`, `isOptional`, `state`: `granted`, `revoked`, `unavailable`), `update?` `{ version, addsCapabilities }` |
+| `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
+| `plugin.options` | `{ id, fieldId, settings }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret |
+| `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
+| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved |
+| `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it |
+| `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
+| `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |
+
+A value a field refuses is `invalid_input` (1104) with `data.path`
+`values.<field id>`, and the client shows its message under that field.
+Any other refusal of the plugin's own (`on-settings-changed`, `on-action`
+returning an error, `ui.options` failing) is `plugin` (1401) with the
+plugin's message as `message`; a missing capability is
+`capability_denied` (1402) with `data.capability`. `data.pluginId` names
+the plugin in both. The client never reads either message for its kind.
+
+`plugin.changed` carries `{ seq, id, change }`, `change` being `installed`,
+`uninstalled`, `enabled`, `disabled`, `updated`, `settings`, `faulted`, or
+`signIn`, which also has `signIn { signInId, outcome: done | failed |
+expired, effects[] }`; the engine expires a sign-in after 10 minutes, so
+the client keeps no timer for it.
+
+`job.get` and `job.list` report, for a job a plugin touched, `plugin`
+`{ id, name }` (where an `input_required` or `adapter_disabled` pause or
+an `auth_required` failure came from), `inputForm` (the `needs-input`
+form document), `pluginMeta` (each plugin's metadata, by plugin id),
+`adapter`, and `resources` (their count), which predicates, columns, and
+panels read.
+
 ## 8. Lifecycle
 
 ```text
