@@ -85,10 +85,7 @@ impl Attempt<'_> {
                 is_mismatch: false,
                 checksums,
                 ..
-            } => {
-                self.settle_size(prepared).await?;
-                self.place(prepared, checksums).await
-            }
+            } => self.place(prepared, checksums).await,
             Verdict {
                 has_restarted: false,
                 checksums,
@@ -102,6 +99,7 @@ impl Attempt<'_> {
     /// the remaining steps. A name taken under `Skip` or `Fail` leaves the
     /// part where it is; under `Overwrite` the file goes to the Trash first.
     async fn place(&self, prepared: &Prepared, checksums: Vec<Checksum>) -> Result<(), Halt> {
+        self.settle_size(prepared).await?;
         let (jobs, progress) = (&self.shared.jobs, &prepared.progress);
         let job = jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         if job.conflict.policy == ConflictPolicy::Overwrite {
