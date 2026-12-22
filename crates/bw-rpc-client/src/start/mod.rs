@@ -3,10 +3,19 @@
 //! starting or by one on its way out, and only a new start tells which, so
 //! the client starts it again after a pause until it holds the lock.
 
+#[cfg(unix)]
 mod inherit;
 #[cfg_attr(unix, path = "process/unix.rs")]
 #[cfg_attr(windows, path = "process/windows.rs")]
 mod process;
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "Windows starts the engine with it; tested on every system"
+    )
+)]
+mod quote;
 
 use std::ffi::OsStr;
 use std::io::{self, Read};

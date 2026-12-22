@@ -1312,7 +1312,14 @@ platform's per-user folders above. A relative
 the program that reads it. A client starts the engine with both folders
 as flags and with the data folder, which it creates, as the engine's
 working folder, so a detached engine never holds the folder the client
-was run from, such as one on a removable drive. A running
+was run from, such as one on a removable drive. The engine inherits
+only its three standard streams, null input and output and a stderr pipe
+the client reads, so a pipe given to the client, such as a shell's or a
+fourth one from Node, ends when the client does. On Windows the client
+starts it with `CreateProcessW` and a handle list
+(`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`) naming those three handles, the
+arguments quoted as the C runtime reads them back, and a bare program
+name looked up on `PATH` only, never in the working folder. A running
 engine records the endpoint it listens on in `<data_dir>/rpc.endpoint`
 (`socket <path>` or `pipe <name>`, owner-only), and a client connects there
 before trying the endpoint it would compute, so a client whose environment

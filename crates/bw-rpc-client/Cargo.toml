@@ -20,8 +20,8 @@ tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "
 rustix = "1"
 
 [target.'cfg(windows)'.dependencies]
-# Keeps the client's standard handles out of the engine it starts.
-windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
+# Starts the engine with a list of the only handles it inherits.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Pipes", "Win32_System_Threading"] }
 
 [dev-dependencies]
 tempfile = "3"
