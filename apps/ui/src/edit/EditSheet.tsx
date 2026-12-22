@@ -158,14 +158,16 @@ function FolderField(props: { form: EditForm; sheet: EditSheetProps }) {
 function CategoryOption(props: { form: EditForm; job: JobView | undefined }) {
   const { form } = props;
   const items = () => (form.categories().isLoaded ? form.categories().items : undefined);
+  /** The name the rules go by: the one typed while the sheet still has a Name field, else the job's. */
+  const name = () => (props.job !== undefined && fieldsFor([props.job]).includes("name") ? form.value("name") : (props.job?.name ?? ""));
   /** What the rules pick: the category the engine reports while it is theirs and the name is as the job has it, else the one the name typed and the type give (a rename sorts it again). */
   const automatic = () => {
     const found = items();
     if (found === undefined || props.job === undefined) {
       return undefined;
     }
-    const isSorting = props.job.isCategoryChosen || form.draft().name !== undefined;
-    return isSorting ? assignCategory(form.value("name"), props.job.mime, found) : props.job.category;
+    const isSorting = props.job.isCategoryChosen || name() !== props.job.name;
+    return isSorting ? assignCategory(name(), props.job.mime, found) : props.job.category;
   };
   return (
     <CategoryField

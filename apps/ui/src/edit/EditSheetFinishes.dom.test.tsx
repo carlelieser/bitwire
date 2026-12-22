@@ -46,4 +46,16 @@ describe("the editor when its job finishes while it is open", () => {
 
     expect(updates(calls)).toEqual([{ id: job.id, category: "archives" }]);
   });
+
+  it("goes back to the category the job has, as the name typed is no longer applied", async () => {
+    const { finish, user } = await open();
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "season.pdf");
+    expect(screen.getByRole("button", { name: /^Category/ }).textContent).toBe("Automatic (Documents)");
+
+    finish();
+    await settleReads();
+
+    expect(screen.getByRole("button", { name: /^Category/ }).textContent).toBe("Automatic (Anime)");
+  });
 });
