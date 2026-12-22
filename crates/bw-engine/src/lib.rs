@@ -20,7 +20,7 @@ use bw_core::paths::{self, Endpoint};
 use bw_core::ports::{PolicyPort, StateError, StateErrorKind};
 use bw_rpc::{Listener, ServerConfig};
 use bw_store_sqlite::SqliteStore;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
 /// Where an engine keeps its files and listens.
@@ -184,12 +184,22 @@ impl Engine {
         policy.as_ref().map(notices::policy_notices).unwrap_or_default()
     }
 
+    /// The engine's warnings from now on, one line each, for the process
+    /// that runs it to log.
+    pub fn warnings(&self) -> broadcast::Receiver<String> {
+        self.app.warnings()
+    }
+
     pub fn endpoint(&self) -> &Endpoint {
         &self.endpoint
     }
 
-    /// Returns once a client has asked the engine to stop
-    /// (`engine.shutdown`).
+    /// Returns once the engine is asked to stop: by a client
+    /// (`engine.shutdown`), or by itself once idle for `engine.idle_exit`
+    /// (ARCHITECTURE §2). Either way the server stops listening, and the
+    /// caller must then call [`Engine::shutdown`]: until then `engine.lock`
+    /// stays held with no endpoint, so no other engine can start on the
+    /// folder.
     pub async fn stop_requested(&self) {
         let mut requested = self.shutdown.subscribe();
         // The sender lives in `self`, so the wait ends only when set.
