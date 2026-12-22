@@ -39,7 +39,8 @@ pub trait StatePort: Send + Sync {
     /// Jobs whose name or URL matches every word of `query`, newest first.
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError>;
 
-    /// The job's log, oldest first; with `after`, only entries after that `seq`.
+    /// The log of a job that exists, oldest first; with `after`, only
+    /// entries after that `seq`.
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError>;
 
     /// Overwrites what deleted records left behind in the store's files, so

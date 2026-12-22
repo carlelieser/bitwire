@@ -124,7 +124,8 @@ pub struct LoggedEntry {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JobLog {
     pub entries: Vec<LoggedEntry>,
-    /// Older entries were dropped: the oldest kept is not `added`.
+    /// Older entries were dropped: the oldest kept is not `added`, or the
+    /// bounds left none.
     pub has_earlier: bool,
 }
 

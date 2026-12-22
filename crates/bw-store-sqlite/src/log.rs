@@ -92,7 +92,7 @@ pub fn of_job(connection: &mut Connection, job: JobId, after: Option<u64>) -> ru
         .collect::<rusqlite::Result<_>>()?;
     Ok(JobLog {
         entries,
-        has_earlier: oldest.is_some_and(|kind| kind != "added"),
+        has_earlier: oldest.is_none_or(|kind| kind != "added"),
     })
 }
 

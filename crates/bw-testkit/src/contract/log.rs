@@ -14,6 +14,7 @@ pub async fn run(state: &dyn StatePort) {
     entries_read_back_in_order(state).await;
     a_job_keeps_only_its_newest_entries(state).await;
     the_store_keeps_only_its_newest_rows(state).await;
+    a_log_the_bounds_emptied_says_so(state).await;
     entries_leave_with_their_job_and_come_back_with_their_seq(state).await;
     entries_need_their_job(state).await;
 }
@@ -134,6 +135,30 @@ async fn the_store_keeps_only_its_newest_rows(state: &dyn StatePort) {
         per_job,
         "rows a removed job left counted"
     );
+    commit(state, jobs.into_iter().map(StateWrite::DeleteJob).collect()).await;
+}
+
+/// Entries put back while the store is full are the oldest, so they go;
+/// a log the bounds emptied says entries were removed.
+async fn a_log_the_bounds_emptied_says_so(state: &dyn StatePort) {
+    let per_job = usize::try_from(ENTRIES_PER_JOB).expect("small bound");
+    let kept = usize::try_from(ENTRIES_KEPT).expect("small bound");
+    let id = logged(state, 46, 2).await;
+    let record = state.job(id).await.expect("job").expect("stored");
+    let entries = state.job_log(id, None).await.expect("log").entries;
+    commit(state, vec![StateWrite::DeleteJob(id)]).await;
+    let mut jobs = Vec::new();
+    for n in 0..(kept / per_job) {
+        jobs.push(logged(state, 500 + u64::try_from(n).expect("few"), per_job - 1).await);
+    }
+
+    let put = StateWrite::PutLog { job: id, entries };
+    commit(state, vec![StateWrite::put_job(record), put]).await;
+
+    let log = state.job_log(id, None).await.expect("log");
+    assert_eq!(log.entries, Vec::new(), "entries older than the bound came back");
+    assert!(log.has_earlier, "an emptied log did not say entries were removed");
+    jobs.push(id);
     commit(state, jobs.into_iter().map(StateWrite::DeleteJob).collect()).await;
 }
 

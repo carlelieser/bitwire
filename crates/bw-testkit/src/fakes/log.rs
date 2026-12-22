@@ -56,7 +56,7 @@ impl MemoryLog {
         let has_earlier = entries
             .clone()
             .next()
-            .is_some_and(|(_, oldest)| oldest.entry.event != LogEvent::Added);
+            .is_none_or(|(_, oldest)| oldest.entry.event != LogEvent::Added);
         JobLog {
             entries: entries
                 .by_ref()
