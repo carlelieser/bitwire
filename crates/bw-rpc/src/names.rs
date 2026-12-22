@@ -45,7 +45,11 @@ pub async fn preview(engine: &Engine, params: Value) -> Outcome {
 
 /// Refuses `overwrite` for a row without its own name, as `job.add` does,
 /// at the path where the `overwrite` is.
-fn check_overwrite(input: &PreviewInput, conflict: Option<ConflictPolicy>, index: usize) -> Result<(), RpcError> {
+fn check_overwrite(
+    input: &PreviewInput,
+    conflict: Option<ConflictPolicy>,
+    index: usize,
+) -> Result<(), RpcError> {
     if conflict != Some(ConflictPolicy::Overwrite) || input.name.is_some() {
         return Ok(());
     }

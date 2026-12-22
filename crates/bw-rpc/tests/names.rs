@@ -48,7 +48,11 @@ async fn overwrite_without_a_name_is_refused_where_it_is_given_as_job_add_does()
     let refusals = [(own, "inputs[0].conflict"), (shared, "options.conflict")];
 
     for (params, path) in refusals {
-        let error = peer.call("job.previewNames", params).await.error.expect("refused");
+        let error = peer
+            .call("job.previewNames", params)
+            .await
+            .error
+            .expect("refused");
 
         assert_eq!(error.code, 1104);
         assert_eq!(

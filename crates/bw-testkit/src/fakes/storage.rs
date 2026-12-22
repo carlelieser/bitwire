@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath, numbered};
+use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
 use bytes::Bytes;
 
 mod meeting;
+mod rules;
 mod setup;
 mod trash_bin;
 
@@ -87,11 +88,6 @@ impl State {
         self.parts.get_mut(&part.id()).ok_or_else(|| unknown(operation))
     }
 
-    /// The stored file whose name `path` is, as the volume compares names.
-    fn file_key(&self, path: &Path) -> Option<PathBuf> {
-        self.files.keys().find(|held| self.folding.is_same(held, path)).cloned()
-    }
-
     /// Fails `operation` once when the test asked for it.
     fn fail_if_asked(&mut self, operation: &'static str, path: &Path) -> Result<(), StorageError> {
         if self.failing == Some(operation) {
@@ -99,33 +95,6 @@ impl State {
             return Err(error(StorageErrorKind::Other, operation, Some(path)));
         }
         Ok(())
-    }
-
-    /// Refuses to trash a folder, or a file in a folder no file can leave.
-    fn refuse_trash(&mut self, path: &Path) -> Result<(), StorageError> {
-        self.fail_if_asked("trash", path)?;
-        if self.folders.contains_key(path) {
-            return Err(error(StorageErrorKind::IsFolder, "trash", Some(path)));
-        }
-        let folder = path.parent().unwrap_or(path);
-        if self.folders.get(folder) == Some(&false) {
-            return Err(error(StorageErrorKind::PermissionDenied, "trash", Some(path)));
-        }
-        Ok(())
-    }
-
-    /// Where finalize puts `target` under `policy`, or why it cannot.
-    fn destination(&self, target: &Path, policy: ConflictPolicy) -> Result<PathBuf, StorageError> {
-        if self.file_key(target).is_none() {
-            return Ok(target.to_owned());
-        }
-        if policy != ConflictPolicy::Rename {
-            return Err(error(StorageErrorKind::AlreadyExists, "finalize", Some(target)));
-        }
-        let free = (1..)
-            .map(|n| numbered(target, n))
-            .find(|path| self.file_key(path).is_none());
-        Ok(free.expect("some numbered name is free"))
     }
 }
 
@@ -265,7 +234,10 @@ impl StoragePort for MemoryStorage {
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
         let state = self.lock();
         let folding = state.folding;
-        Ok(state.folders.keys().any(|path| folding.is_same(path, file.as_path())))
+        Ok(state
+            .folders
+            .keys()
+            .any(|path| folding.is_same(path, file.as_path())))
     }
 
     async fn name_folding(&self, _folder: &Path) -> Result<NameFolding, StorageError> {

@@ -158,7 +158,11 @@ async fn only_a_folder_is_a_folder(storage: &dyn StoragePort, root: &Path) {
     assert_eq!(storage.is_folder(&folder).await, Ok(true), "a folder was not one");
     assert_eq!(storage.is_folder(&file).await, Ok(false), "a file was a folder");
     let free = target(root, "nothing-here");
-    assert_eq!(storage.is_folder(&free).await, Ok(false), "a free name was a folder");
+    assert_eq!(
+        storage.is_folder(&free).await,
+        Ok(false),
+        "a free name was a folder"
+    );
 }
 
 async fn only_an_existing_folder_passes_the_check(storage: &dyn StoragePort, root: &Path) {

@@ -22,7 +22,8 @@ use crate::request::{app_error_within, limit_refused, refused, request_change, r
 use crate::{Outcome, parse, reply};
 
 /// Why `overwrite` was refused, without the input.
-pub(crate) const OVERWRITE_NEEDS_NAME: &str = "overwrite needs the file's name, so the file it replaces is known";
+pub(crate) const OVERWRITE_NEEDS_NAME: &str =
+    "overwrite needs the file's name, so the file it replaces is known";
 
 /// Checks every input before adding any, so one bad input adds nothing.
 pub async fn add(engine: &Engine, params: Value) -> Outcome {

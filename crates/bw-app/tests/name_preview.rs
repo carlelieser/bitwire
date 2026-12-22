@@ -51,7 +51,9 @@ fn numbered(name: &str) -> NamePreview {
 }
 
 fn replace(name: &str) -> NamePreview {
-    NamePreview::Replace { name: name.to_owned() }
+    NamePreview::Replace {
+        name: name.to_owned(),
+    }
 }
 
 fn will_fail(policy: ConflictPolicy) -> NamePreview {
@@ -78,31 +80,64 @@ impl Clash {
 }
 
 fn clashes() -> Vec<Clash> {
-    let file_has_it = |name: &str| [numbered(&format!("{} (1).pdf", name)), replace(&format!("{name}.pdf")), NamePreview::LeftOut, will_fail(ConflictPolicy::Fail)];
+    let file_has_it = |name: &str| {
+        [
+            numbered(&format!("{} (1).pdf", name)),
+            replace(&format!("{name}.pdf")),
+            NamePreview::LeftOut,
+            will_fail(ConflictPolicy::Fail),
+        ]
+    };
     vec![
-        Clash::new("no clash", &["free.pdf"], [save("free.pdf"), save("free.pdf"), save("free.pdf"), save("free.pdf")]),
+        Clash::new(
+            "no clash",
+            &["free.pdf"],
+            [
+                save("free.pdf"),
+                save("free.pdf"),
+                save("free.pdf"),
+                save("free.pdf"),
+            ],
+        ),
         Clash {
             files: &["report.pdf"],
             ..Clash::new("a file on disk", &["report.pdf"], file_has_it("report"))
         },
         Clash {
             holder: Some("taken.bin"),
-            ..Clash::new("another job's name", &["taken.bin"], std::array::from_fn(|_| numbered("taken (1).bin")))
+            ..Clash::new(
+                "another job's name",
+                &["taken.bin"],
+                std::array::from_fn(|_| numbered("taken (1).bin")),
+            )
         },
         Clash {
             folding: CASE_BLIND,
             files: &["Report.pdf"],
-            ..Clash::new("a name equal but for case", &["report.pdf"], file_has_it("report"))
+            ..Clash::new(
+                "a name equal but for case",
+                &["report.pdf"],
+                file_has_it("report"),
+            )
         },
         Clash {
             folders: &["docs"],
             ..Clash::new(
                 "a folder",
                 &["docs"],
-                [numbered("docs (1)"), NamePreview::FolderInTheWay, NamePreview::LeftOut, will_fail(ConflictPolicy::Fail)],
+                [
+                    numbered("docs (1)"),
+                    NamePreview::FolderInTheWay,
+                    NamePreview::LeftOut,
+                    will_fail(ConflictPolicy::Fail),
+                ],
             )
         },
-        Clash::new("a second row of the add", &["twin.bin", "twin.bin"], std::array::from_fn(|_| numbered("twin (1).bin"))),
+        Clash::new(
+            "a second row of the add",
+            &["twin.bin", "twin.bin"],
+            std::array::from_fn(|_| numbered("twin (1).bin")),
+        ),
     ]
 }
 
@@ -137,7 +172,10 @@ async fn start(clash: &Clash, conflict: ConflictPolicy) -> Fixture {
     }
     let setup = Setup {
         storage: Arc::new(storage),
-        settings: Settings { conflict, ..settings() },
+        settings: Settings {
+            conflict,
+            ..settings()
+        },
         ..Setup::default()
     };
     let protocol = if clash.holder.is_some() {
@@ -165,7 +203,9 @@ async fn done_to(fixture: &Fixture, added: &Added, row: (usize, &str), files: &[
         return numbered(&job.name);
     }
     let end = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
-    let is_trashed = files.iter().any(|file| fixture.storage.trashed(&folder().join(file)).is_some());
+    let is_trashed = files
+        .iter()
+        .any(|file| fixture.storage.trashed(&folder().join(file)).is_some());
     match (end.state, end.error_detail) {
         (State::Complete, _) if is_trashed => replace(name),
         (State::Complete, _) => save(name),
@@ -225,11 +265,13 @@ async fn a_row_without_a_typed_name_is_judged_by_the_probed_one_as_the_job_is_af
         (ConflictPolicy::Rename, numbered("file (1).bin")),
     ] {
         let fixture = start(&clash, policy).await;
-        let add = || NewJob::from(AddJob {
-            input: Locator::parse(URL).expect("URL"),
-            directory: None,
-            queue: None,
-        });
+        let add = || {
+            NewJob::from(AddJob {
+                input: Locator::parse(URL).expect("URL"),
+                directory: None,
+                queue: None,
+            })
+        };
         let probed = PreviewRow {
             job: add(),
             suggested_name: Some("file.bin".to_owned()),
@@ -237,7 +279,10 @@ async fn a_row_without_a_typed_name_is_judged_by_the_probed_one_as_the_job_is_af
 
         let preview = fixture.engine.preview_names(vec![probed]).await.expect("preview");
         let job = fixture.engine.add(add()).await.expect("add");
-        let added = Added { jobs: vec![job], ..Added::default() };
+        let added = Added {
+            jobs: vec![job],
+            ..Added::default()
+        };
 
         let observed = done_to(&fixture, &added, (0, "file.bin"), clash.files).await;
         assert_eq!(preview, [expected.clone()], "under {policy:?}");
@@ -250,7 +295,10 @@ async fn a_row_with_no_name_to_try_or_a_name_no_add_takes_says_so() {
     let clash = Clash::new("none", &[], std::array::from_fn(|_| save("")));
     let fixture = start(&clash, ConflictPolicy::Rename).await;
     let unnamed = PreviewRow {
-        job: NewJob { name: None, ..named("x") },
+        job: NewJob {
+            name: None,
+            ..named("x")
+        },
         suggested_name: None,
     };
 

@@ -78,14 +78,26 @@ impl Shared {
         }
         let policy = record.conflict.policy;
         let is_taken = policy != ConflictPolicy::Rename
-            && self.storage.exists(&settled.wanted).await.map_err(AppError::Storage)?;
+            && self
+                .storage
+                .exists(&settled.wanted)
+                .await
+                .map_err(AppError::Storage)?;
         if !is_taken {
-            return Ok(NamePreview::SaveAs { name, numbered: false });
+            return Ok(NamePreview::SaveAs {
+                name,
+                numbered: false,
+            });
         }
         if policy != ConflictPolicy::Overwrite {
             return Ok(NamePreview::WillFail { policy });
         }
-        if self.storage.is_folder(&settled.wanted).await.map_err(AppError::Storage)? {
+        if self
+            .storage
+            .is_folder(&settled.wanted)
+            .await
+            .map_err(AppError::Storage)?
+        {
             return Ok(NamePreview::FolderInTheWay);
         }
         Ok(NamePreview::Replace { name })

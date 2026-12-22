@@ -84,7 +84,11 @@ impl Shared {
     /// `claims` and the folder's files, and adds the name to `claims` so the
     /// next job of the add numbers around it. The one rule that decides
     /// what an add names a file, and what a preview of it says.
-    pub(crate) async fn settle_name(&self, claims: &mut Claims, record: &JobRecord) -> Result<Settled, AppError> {
+    pub(crate) async fn settle_name(
+        &self,
+        claims: &mut Claims,
+        record: &JobRecord,
+    ) -> Result<Settled, AppError> {
         let wanted = self.target(record, &record.name)?;
         let free = self
             .first_free(wanted.clone(), claims, record.conflict.policy)
