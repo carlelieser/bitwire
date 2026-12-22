@@ -117,3 +117,42 @@ async fn a_job_runs_the_connections_its_own_limit_keeps_receiving() {
 
     fixture.completed(id, A).await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_sibling_held_by_its_own_limit_leaves_the_rest_of_the_queue_to_a_job() {
+    const SLOW: &str = "https://example.com/slow.bin";
+    const QUICK: &str = "https://example.com/quick.bin";
+    let every_second = Settings {
+        stall_after: Duration::from_secs(2),
+        ..settings(8)
+    };
+    let protocol = Flowing::default()
+        .serving(SLOW, 16 * BLOCK)
+        .serving(QUICK, 64 * BLOCK);
+    let fixture = Limited::start(protocol, every_second).await;
+    let limited = NewQueue {
+        name: "Limited".to_owned(),
+        max_active: 2,
+        directory: None,
+        download_limit: Some(64_000),
+    };
+    let queue = fixture.engine.create_queue(limited).await.expect("create").id;
+    let slow = AddJob {
+        input: Locator::parse(SLOW).expect("fixture URL"),
+        directory: None,
+        queue: Some(queue),
+    };
+    let held = NewJob {
+        download_limit: Some(1_000),
+        ..NewJob::from(slow)
+    };
+    fixture.engine.add(held).await.expect("add");
+    fixture.delivered(CHUNK).await;
+    fixture.add(QUICK, Some(queue)).await;
+
+    // The sibling takes 1 KB/s, so the job gets 63 KB/s in 16 KB pieces:
+    // three connections receive every second, half of `stall_after`. An
+    // even split, 32 KB/s, keeps two.
+    fixture.delivered(8 * BLOCK).await;
+    assert_eq!(fixture.protocol.opens(QUICK).len(), 3);
+}

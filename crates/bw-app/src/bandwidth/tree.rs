@@ -65,15 +65,35 @@ impl Tree {
         rates.min().map(piece)
     }
 
-    /// What `job` gets when every job under each limited bucket above it
-    /// takes an even share, its own bucket being its alone, in bytes per
-    /// second; `None` without a limit.
+    /// What `job` gets of each limited bucket above it, the smallest, in
+    /// bytes per second; `None` without a limit. Its own bucket is its
+    /// alone.
     pub fn share(&self, job: JobId) -> Option<u64> {
         let shares = self.levels(job).filter_map(|level| {
             let rate = self.bucket(level)?.rate()?.get();
-            Some(rate / (self.under(level).count() as u64).max(1))
+            Some(self.split(rate, level))
         });
         shares.min()
+    }
+
+    /// What a job under `level` gets of its `rate` when each job takes an
+    /// even share or its own limit, whichever is less, and what one leaves
+    /// goes to the others.
+    fn split(&self, rate: u64, level: Level) -> u64 {
+        let mut takes: Vec<u64> = self
+            .under(level)
+            .map(|(_, member)| member.bucket.rate().map_or(u64::MAX, NonZeroU64::get))
+            .collect();
+        takes.sort_unstable();
+        let (mut left, mut sharing) = (rate, takes.len() as u64);
+        for take in takes {
+            if take >= left / sharing {
+                break;
+            }
+            left -= take;
+            sharing -= 1;
+        }
+        left / sharing.max(1)
     }
 
     /// The jobs whose transfers pass under `level`'s bucket.

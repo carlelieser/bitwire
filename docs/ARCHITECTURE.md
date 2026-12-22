@@ -665,10 +665,13 @@ when it moves to another queue.
   or the job leaves the bucket's queue, so the next reservation gets it.
 - **Connections.** Under a limit a job runs no more connections than its
   share keeps receiving: its share is each limited bucket's rate split
-  evenly among the jobs under it (its own bucket has it alone), the
-  smallest of these, and each
-  connection receives a piece at least every half of
-  `connections.stall_after`, so none shows as stalled; at least one runs.
+  among the jobs under it, the smallest of these (its own bucket has it
+  alone). A job under the bucket takes an even share or its own limit,
+  whichever is less, and what one leaves goes to the others: a queue at
+  64 KB/s with one job held at 1 KB/s by its own limit gives another
+  63 KB/s. It runs as many as still each receive a piece at least every
+  half of `connections.stall_after`, so none shows as stalled; at least
+  one runs.
   While a piece of the job waits for the limiter its speeds are the
   limit's, so no connection is replaced as slow, the endgame races none,
   and the adaptive count holds; once no piece waits the count probes
