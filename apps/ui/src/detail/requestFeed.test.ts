@@ -35,6 +35,14 @@ const keychain = (detail: "credentials_unavailable" | "credentials_unreadable") 
   throw refused({ kind: "storage", error: { kind: "storage", detail } }, "the credential store could not be reached");
 };
 
+/** An engine failing each call as `sequence` says: a locked keychain or a plain failure. */
+const sequenced = (sequence: ("locked" | "plain")[]) => (call: number) => {
+  if (sequence[call - 1] === "plain") {
+    throw new Error("keychain locked");
+  }
+  return keychain("credentials_unavailable")();
+};
+
 describe("watchRequest", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
@@ -142,5 +150,33 @@ describe("watchRequest", () => {
     await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS + 2_000 + 4_000 + 8_000 + 16_000 + RETRY_LAST_MS * 3);
 
     expect(fake.calls.length).toBeGreaterThan(KEYCHAIN_RETRIES + 2);
+  });
+
+  it("tries a locked keychain three times on 1, 2, and 4 s after plain failures", async () => {
+    const fake = engine(sequenced(["plain", "plain", ...Array<"locked">(10).fill("locked")]));
+    watchRequest(fake.api, "j1", listener());
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS + 2_000);
+    expect(fake.calls).toHaveLength(3);
+
+    for (const [index, delay] of [RETRY_FIRST_MS, 2_000, 4_000].entries()) {
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(fake.calls).toHaveLength(index + 3);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fake.calls).toHaveLength(index + 4);
+    }
+    await vi.advanceTimersByTimeAsync(RETRY_LAST_MS * 4);
+
+    expect(fake.calls).toHaveLength(2 + KEYCHAIN_RETRIES + 1);
+  });
+
+  it("counts only locked failures in a row: a plain failure between two starts the count again", async () => {
+    const fake = engine(sequenced(["locked", "plain", ...Array<"locked">(10).fill("locked")]));
+    watchRequest(fake.api, "j1", listener());
+
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS * 2 + 1_000 + 2_000 + 4_000);
+    expect(fake.calls).toHaveLength(2 + KEYCHAIN_RETRIES + 1);
+    await vi.advanceTimersByTimeAsync(RETRY_LAST_MS * 4);
+
+    expect(fake.calls).toHaveLength(2 + KEYCHAIN_RETRIES + 1);
   });
 });

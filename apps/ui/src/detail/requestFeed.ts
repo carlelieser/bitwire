@@ -26,20 +26,20 @@ async function attempt(api: EngineApi, id: string): Promise<Outcome> {
 }
 
 /** A key that cannot be read stays unreadable, so only the person asks again; a locked keychain may be unlocked soon, a few times over. */
-function mayRetry(error: unknown, retries: number): boolean {
-  const detail = failureDetail(error);
+function mayRetry(detail: string | undefined, lockedFailures: number): boolean {
   if (detail === "credentials_unreadable") {
     return false;
   }
-  return detail !== "credentials_unavailable" || retries < KEYCHAIN_RETRIES;
+  return detail !== "credentials_unavailable" || lockedFailures <= KEYCHAIN_RETRIES;
 }
 
 /** Returns a stop function; nothing is reported after it is called. */
 export function watchRequest(api: EngineApi, id: string, listener: RequestListener): () => void {
   let isStopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const nextRetry = createBackoff();
-  let retries = 0;
+  let nextRetry = createBackoff();
+  /** Failures in a row that said the keychain is locked; a different failure starts the count, and the delays, again. */
+  let lockedFailures = 0;
   const read = async () => {
     const outcome = await attempt(api, id);
     if (isStopped) {
@@ -49,8 +49,13 @@ export function watchRequest(api: EngineApi, id: string, listener: RequestListen
       listener.onRequest(outcome.request);
       return;
     }
-    if (mayRetry(outcome.error, retries)) {
-      retries += 1;
+    const detail = failureDetail(outcome.error);
+    const wasLocked = lockedFailures > 0;
+    lockedFailures = detail === "credentials_unavailable" ? lockedFailures + 1 : 0;
+    if (wasLocked !== lockedFailures > 0) {
+      nextRetry = createBackoff();
+    }
+    if (mayRetry(detail, lockedFailures)) {
       timer = setTimeout(() => void read(), nextRetry());
     }
     listener.onFailure(outcome.error);
