@@ -115,6 +115,30 @@ async fn reset_puts_the_named_settings_back() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_reset_of_every_setting_keeps_the_categories_in_the_answer_and_the_event() {
+    let mut peer = Peer::ready().await;
+    let isos = json!([{ "id": "isos", "name": "ISOs", "extensions": ["iso"] }]);
+    peer.ok(
+        "settings.patch",
+        json!({ "categories.user": isos, "connections.per_job": 4 }),
+    )
+    .await;
+    peer.ok("events.subscribe", json!({ "kinds": ["settings.changed"] }))
+        .await;
+
+    let all = peer.ok("settings.reset", json!({})).await;
+
+    assert_eq!(all["connections.per_job"], 8);
+    assert_eq!(all["categories.user"], isos);
+    let changed = peer.notification_named("settings.changed").await;
+    assert_eq!(changed["settings"], all);
+    let named = peer
+        .ok("settings.reset", json!({ "keys": ["categories.user"] }))
+        .await;
+    assert_eq!(named["categories.user"], json!([]));
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_insecure_hosts_are_reported_patched_whole_and_checked() {
     let mut peer = Peer::ready().await;
     let before = peer.ok("settings.get", json!(null)).await;

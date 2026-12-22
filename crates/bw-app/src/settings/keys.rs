@@ -238,3 +238,9 @@ pub(crate) const KEYS: &[Key] = &[
 pub(crate) fn key(name: &str) -> Option<&'static Key> {
     KEYS.iter().find(|key| key.name == name)
 }
+
+/// Whether `name` holds what the person made, not a preference: a reset of
+/// every key leaves it, and only a reset that names it clears it.
+pub(crate) fn is_persons_data(name: &str) -> bool {
+    name.starts_with("categories.")
+}

@@ -1630,7 +1630,10 @@ No file or key is no policy. A key the policy names is locked: its value
 is the policy's, `settings.get` reports its source as `policy` with the
 file or key as origin, `settings.patch` refuses it, and `settings.reset`
 refuses it when it names the key; a reset of every key resets the others
-and leaves it as the policy sets it. A policy is read at start only, as
+and leaves it as the policy sets it. A reset of every key also leaves
+`categories.builtin` and `categories.user` as they are, since categories are
+the person's own data, like queues and downloads; a reset that names one of
+them still resets it. A policy is read at start only, as
 `config.toml` is: a change applies after the engine restarts. A policy that
 exists and cannot be read (not TOML, not a property list, a value of
 another type), or that names a value its key refuses, refuses the start
