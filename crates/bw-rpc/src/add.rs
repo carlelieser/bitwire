@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use bw_app::{AddJob, Engine, NewJob, check_connections};
+use bw_app::{AddJob, Added, Engine, NewJob, check_connections};
 use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult};
 use bw_core::api::request::OptionsChange;
 use bw_core::api::{ErrorKind, RpcError};
@@ -51,7 +51,13 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         .add_all(adds, params.on_duplicate)
         .await
         .map_err(app_error)?;
-    reply(&AddResult {
+    reply(&add_result(engine, &added))
+}
+
+/// What `job.add` answers: the jobs it added and skipped, and the entries
+/// whose request options were not applied.
+fn add_result(engine: &Engine, added: &Added) -> AddResult {
+    AddResult {
         jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
         skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
         request_options_not_applied: added
@@ -59,7 +65,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
             .iter()
             .map(|&index| wire_index(index))
             .collect(),
-    })
+    }
 }
 
 /// The call's folder, which must be absolute.
