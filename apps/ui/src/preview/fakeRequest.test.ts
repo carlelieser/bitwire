@@ -103,4 +103,14 @@ describe("request options in the fake engine", () => {
       data: { kind: "invalid_input", field: "downloadLimit", path: "inputs[1].options.downloadLimit", rule: outOfRange },
     });
   });
+
+  it("refuses a link with limit-capped in it an own limit above 2 MB/s, with that bound as the rule", async () => {
+    const fake = engine();
+    const capped = "https://files.example.org/limit-capped.zip";
+
+    await expect(fake.jobAdd({ inputs: [SITE, { input: capped, options: { downloadLimit: 2_000_001 } }] })).rejects.toMatchObject({
+      data: { kind: "invalid_input", field: "downloadLimit", path: "inputs[1].options.downloadLimit", rule: { name: "outOfRange", min: 1_000, max: 2_000_000 } },
+    });
+    expect((await fake.jobAdd({ inputs: [{ input: capped, options: { downloadLimit: 2_000_000 } }] })).jobs[0]?.downloadLimit).toBe(2_000_000);
+  });
 });

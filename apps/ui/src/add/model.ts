@@ -2,7 +2,7 @@
 
 import { readChecksum, trimEdge } from "../checksum/text";
 import type { AddEntry, AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
-import { blankDraft, connectionsProblem, entryOptions, type RequestDraft } from "../request/model";
+import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
 import type { RequestRefusals } from "../request/refusal";
 
 /** What the input box held: entries to probe, and lines that aren't inputs. */
@@ -70,7 +70,7 @@ export function hasBadChecksum(entry: Entry): boolean {
 
 /** Whether the row is to be added with a checksum or an option the engine refuses, which keeps Download disabled. */
 export function blocksAdding(entry: Entry): boolean {
-  const isRefused = entry.status.kind === "refused" || connectionsProblem(entry.request) !== undefined;
+  const isRefused = entry.status.kind === "refused" || draftProblem(entry.request) !== undefined;
   return toAdd([entry]).length > 0 && (hasBadChecksum(entry) || isRefused);
 }
 

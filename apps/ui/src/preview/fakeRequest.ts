@@ -4,7 +4,7 @@
 
 import type { AddInput, AddOptions, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
 import { SLOW_REQUEST_MS } from "./jobs";
-import { Refusal, type Values, check, checkConnections, checkDownloadLimit, referrerOf } from "./requestRules";
+import { Refusal, type Values, check, checkCappedLimit, checkConnections, checkDownloadLimit, referrerOf } from "./requestRules";
 
 /** What one job of a `job.add` takes: its request view and its own limits. */
 export interface Planned {
@@ -133,6 +133,7 @@ export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): 
         return planned(shared, { maxConnections: options.maxConnections, downloadLimit: options.downloadLimit });
       }
       checkChange(own);
+      checkCappedLimit(inputOf(input), own.downloadLimit);
       const values = changed(shared, own);
       check(values);
       return planned(values, { maxConnections: replaced(options.maxConnections, own.maxConnections), downloadLimit: replaced(options.downloadLimit, own.downloadLimit) });

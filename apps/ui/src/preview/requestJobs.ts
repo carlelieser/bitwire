@@ -42,7 +42,7 @@ const paused = { state: "paused" as const, pausedReason: "user" as const, totalB
 
 function seeds(now: number): Seed[] {
   return [
-    { ...paused, name: EVERYTHING_SAVED, maxConnections: 6 },
+    { ...paused, name: EVERYTHING_SAVED, maxConnections: 6, downloadLimit: 2_500_000 },
     { ...paused, name: ONLY_HEADERS },
     { ...paused, name: WITH_COOKIE },
     { ...paused, name: NO_OPTIONS },
@@ -50,7 +50,7 @@ function seeds(now: number): Seed[] {
     { ...paused, name: READ_LOST },
     { ...paused, name: SAVE_LOCKED },
     { ...paused, name: SAVE_LOST },
-    { name: RUNNING, state: "active", totalBytes: GB, completedBytes: GB / 4, startedAt: now - 30, hasRanges: true },
+    { name: RUNNING, state: "active", totalBytes: GB, completedBytes: GB / 4, startedAt: now - 30, hasRanges: true, downloadLimit: 750_000 },
   ];
 }
 
