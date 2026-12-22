@@ -3,7 +3,7 @@
 
 use bw_core::api::add::AddParams;
 use bw_core::request::{RequestContext, Secret};
-use bw_core::request_rules::{RequestField, check, referrer};
+use bw_core::request_rules::{MAX_HEADERS, MAX_TOTAL_BYTES, MAX_VALUE_BYTES, RequestField, check, referrer};
 use serde_json::json;
 
 const SECRET: &str = "hunter2";
@@ -120,4 +120,53 @@ fn printed_add_params_hide_cookies_and_header_values() {
 
     assert!(!printed.contains(SECRET), "{printed}");
     assert!(printed.contains("Authorization"), "{printed}");
+}
+
+fn headers(count: usize, value_bytes: usize) -> RequestContext {
+    let value = "a".repeat(value_bytes);
+    RequestContext {
+        headers: (0..count)
+            .map(|index| (format!("X-{index}"), Secret::new(value.as_str())))
+            .collect(),
+        ..RequestContext::default()
+    }
+}
+
+#[test]
+fn a_value_over_eight_kib_is_refused_with_its_field() {
+    let long = "a".repeat(MAX_VALUE_BYTES + 1);
+    let at_limit = "a".repeat(MAX_VALUE_BYTES);
+
+    assert_eq!(check(&with_header("X-Token", &at_limit)), Ok(()));
+    assert_eq!(
+        refused_field(&with_header("X-Token", &long)),
+        RequestField::Headers
+    );
+    let cookies = RequestContext {
+        cookies: Some(Secret::new(long.as_str())),
+        ..RequestContext::default()
+    };
+    assert_eq!(refused_field(&cookies), RequestField::Cookies);
+    let user_agent = RequestContext {
+        user_agent: Some(long.clone()),
+        ..RequestContext::default()
+    };
+    assert_eq!(refused_field(&user_agent), RequestField::UserAgent);
+    let refusal = referrer(&format!("https://example.com/{long}")).expect_err("too long");
+    assert_eq!(refusal.field, RequestField::Referrer);
+}
+
+#[test]
+fn more_than_sixty_four_headers_or_kib_in_all_are_refused() {
+    assert_eq!(check(&headers(MAX_HEADERS, 10)), Ok(()));
+    assert_eq!(
+        refused_field(&headers(MAX_HEADERS + 1, 10)),
+        RequestField::Headers
+    );
+
+    let per_header = MAX_TOTAL_BYTES / 8;
+    assert_eq!(check(&headers(7, per_header)), Ok(()));
+    let refusal = check(&headers(9, per_header)).expect_err("over the total");
+    assert_eq!(refusal.field, RequestField::Headers);
+    assert!(refusal.reason.contains("64 KiB"), "{}", refusal.reason);
 }

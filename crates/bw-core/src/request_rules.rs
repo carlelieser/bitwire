@@ -1,7 +1,9 @@
 //! What a job's request context may hold (F-2.6): header names are tokens,
 //! values are printable ASCII, the headers Bitwire sets stay its own, and a
-//! referrer is a plain `http` or `https` URL. A refusal names the option and
-//! a valid header name, never a value.
+//! referrer is a plain `http` or `https` URL. Each value holds at most
+//! [`MAX_VALUE_BYTES`], all of them together [`MAX_TOTAL_BYTES`], and there
+//! are at most [`MAX_HEADERS`] headers. A refusal names the option and a
+//! valid header name, never a value.
 
 use std::fmt;
 
@@ -45,6 +47,14 @@ impl fmt::Display for RequestRefusal {
 
 impl std::error::Error for RequestRefusal {}
 
+/// The most bytes one header value, the cookies, the user agent, or the
+/// referrer may hold.
+pub const MAX_VALUE_BYTES: usize = 8 * 1024;
+/// The most bytes the options may hold together, header names included.
+pub const MAX_TOTAL_BYTES: usize = 64 * 1024;
+/// The most extra headers a job may send.
+pub const MAX_HEADERS: usize = 64;
+
 /// Headers that have an option of their own, by lowercase name.
 const OWN_OPTION: [(&str, &str); 3] = [
     ("cookie", "cookies"),
@@ -72,9 +82,14 @@ const SET_BY_BITWIRE: [&str; 14] = [
 
 /// Refuses a context the HTTP adapter could not send as given.
 pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
+    if context.headers.len() > MAX_HEADERS {
+        let reason = format!("at most {MAX_HEADERS} headers may be given");
+        return Err(RequestRefusal::new(RequestField::Headers, reason));
+    }
     for (name, value) in &context.headers {
         check_header(name, value.expose())?;
     }
+    check_total(context)?;
     if let Some(cookies) = &context.cookies {
         check_filled(RequestField::Cookies, "cookies", cookies.expose())?;
     }
@@ -93,8 +108,33 @@ pub fn referrer(text: &str) -> Result<Url, RequestRefusal> {
     Ok(url)
 }
 
+/// Refuses options that hold more than [`MAX_TOTAL_BYTES`] together; only
+/// headers can get there, as each other option is one value.
+fn check_total(context: &RequestContext) -> Result<(), RequestRefusal> {
+    let headers = context
+        .headers
+        .iter()
+        .map(|(name, value)| name.len() + value.expose().len());
+    let cookies = context
+        .cookies
+        .as_ref()
+        .map_or(0, |cookies| cookies.expose().len());
+    let user_agent = context.user_agent.as_ref().map_or(0, String::len);
+    let referrer = context.referrer.as_ref().map_or(0, |url| url.as_str().len());
+    let total = headers.sum::<usize>() + cookies + user_agent + referrer;
+    if total <= MAX_TOTAL_BYTES {
+        return Ok(());
+    }
+    let reason = format!(
+        "the request options may hold at most {} KiB together",
+        MAX_TOTAL_BYTES / 1024
+    );
+    Err(RequestRefusal::new(RequestField::Headers, reason))
+}
+
 fn check_referrer(url: &Url) -> Result<(), RequestRefusal> {
     let refuse = |reason: &str| Err(RequestRefusal::new(RequestField::Referrer, reason));
+    check_length(RequestField::Referrer, "the referrer", url.as_str())?;
     if !matches!(url.scheme(), "http" | "https") {
         return refuse("the referrer must be an http or https URL");
     }
@@ -126,7 +166,16 @@ fn check_filled(field: RequestField, what: &str, value: &str) -> Result<(), Requ
     check_printable(field, what, value)
 }
 
+fn check_length(field: RequestField, what: &str, value: &str) -> Result<(), RequestRefusal> {
+    if value.len() <= MAX_VALUE_BYTES {
+        return Ok(());
+    }
+    let reason = format!("{what} may hold at most {} KiB", MAX_VALUE_BYTES / 1024);
+    Err(RequestRefusal::new(field, reason))
+}
+
 fn check_printable(field: RequestField, what: &str, value: &str) -> Result<(), RequestRefusal> {
+    check_length(field, what, value)?;
     if value.bytes().all(is_printable) {
         return Ok(());
     }

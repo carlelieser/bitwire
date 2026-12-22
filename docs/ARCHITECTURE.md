@@ -801,6 +801,9 @@ Conventions:
   which have their own options. Values hold only printable ASCII and tabs;
   `cookies` and `userAgent` are not blank. `referrer` is an `http` or
   `https` URL without a user name or password; its fragment is dropped.
+  A header value, `cookies`, `userAgent`, and `referrer` each hold at most
+  8 KiB, all of them with the header names at most 64 KiB, and at most 64
+  headers are given, so a sealed row and every request stay small.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
   message never quotes a value. The options are stored sealed
   ([§5](#5-domain-model)), and no result or event reports them.
