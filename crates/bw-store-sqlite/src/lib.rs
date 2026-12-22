@@ -120,10 +120,6 @@ impl StatePort for SqliteStore {
             .await
     }
 
-    async fn has_request_contexts(&self) -> Result<bool, StateError> {
-        self.run(queries::has_request_contexts).await
-    }
-
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         let host = host.to_owned();
         self.run(move |connection| queries::host_profile(connection, &host))

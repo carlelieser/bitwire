@@ -130,10 +130,6 @@ impl StatePort for FaultyState {
         self.inner.request_context(job).await
     }
 
-    async fn has_request_contexts(&self) -> Result<bool, StateError> {
-        self.inner.has_request_contexts().await
-    }
-
     async fn purge(&self) -> Result<(), StateError> {
         self.inner.purge().await
     }

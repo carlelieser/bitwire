@@ -11,8 +11,17 @@ pub trait CredentialPort: Send + Sync {
     /// The secret stored under `reference`; `None` when there is none.
     async fn fetch(&self, reference: &CredentialRef) -> Result<Option<Secret>, CredentialError>;
 
-    /// Stores `secret` under `reference`, replacing any there.
-    async fn store(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError>;
+    /// Stores `secret` under `reference`, which must hold none: an entry
+    /// already there stays as it is and the call fails with `Exists`.
+    async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CredentialErrorKind {
+    /// The store is locked, refused the call, or is missing.
+    Unavailable,
+    /// `create` found an entry under the reference.
+    Exists,
 }
 
 /// The credential store could not be reached or refused the call. It never
@@ -20,6 +29,7 @@ pub trait CredentialPort: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CredentialError {
     pub reference: CredentialRef,
+    pub kind: CredentialErrorKind,
     pub message: String,
 }
 
@@ -27,7 +37,15 @@ impl CredentialError {
     pub fn new(reference: &CredentialRef, message: impl Into<String>) -> Self {
         Self {
             reference: reference.clone(),
+            kind: CredentialErrorKind::Unavailable,
             message: message.into(),
+        }
+    }
+
+    pub fn exists(reference: &CredentialRef) -> Self {
+        Self {
+            kind: CredentialErrorKind::Exists,
+            ..Self::new(reference, "an entry of that name is already stored")
         }
     }
 }

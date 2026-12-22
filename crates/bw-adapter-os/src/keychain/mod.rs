@@ -81,11 +81,20 @@ impl CredentialPort for Keychain {
         }
     }
 
-    async fn store(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
+    /// Reads before it writes; one call runs at a time, so nothing else in
+    /// the engine writes the entry between the two.
+    async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
         let secret = secret.clone();
-        self.with_entry(reference, move |entry| entry.set_password(secret.expose()))
-            .await?
-            .map_err(|error| CredentialError::new(reference, error.to_string()))
+        let create = move |entry: Entry| match entry.get_password() {
+            Ok(_) => Ok(false),
+            Err(Error::NoEntry) => entry.set_password(secret.expose()).map(|()| true),
+            Err(error) => Err(error),
+        };
+        match self.with_entry(reference, create).await? {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(CredentialError::exists(reference)),
+            Err(error) => Err(CredentialError::new(reference, error.to_string())),
+        }
     }
 }
 

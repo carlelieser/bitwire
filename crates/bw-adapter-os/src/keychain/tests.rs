@@ -30,7 +30,7 @@ async fn a_keychain_that_cannot_open_fails_each_call() {
     let keychain = Keychain::on("bitwire-test", missing_store);
     let reference = CredentialRef("request-context-key".to_owned());
 
-    let stored = keychain.store(&reference, &Secret::new("hunter2")).await;
+    let stored = keychain.create(&reference, &Secret::new("hunter2")).await;
     let fetched = keychain.fetch(&reference).await;
 
     let error = stored.expect_err("nothing to store into");

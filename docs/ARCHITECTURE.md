@@ -153,33 +153,39 @@ Job *───1 Profile
 **Request context.** Cookies, headers, referrer, user agent, and credential
 references are stored in `request_ctx`, encrypted per row with
 XChaCha20-Poly1305 under a random 24-byte nonce (the `nonce` column). The
-`ciphertext` column is a 5-byte header, the format version (`1`) and the
-context's revision (a big-endian `u32`, `0` as `job.add` stores it), then
-the sealed JSON of the context. The associated data is
-`bitwire/request-context`, a zero byte, the header, and the job id as text,
-so a row opens only for its own job and revision, and a changed header
-fails like changed ciphertext. A call that changes a stored context seals
+`ciphertext` column is a 21-byte header, the format version (`2`), the
+16-byte id of the key the row is sealed under, and the context's revision
+(a big-endian `u32`, `0` as `job.add` stores it), then the sealed JSON of
+the context. The associated data is `bitwire/request-context`, a zero
+byte, the header, and the job id as text, so a row opens only for its own
+job and revision under its own key, and a changed header fails like
+changed ciphertext. Version 1 named no key and was never released; a row
+in it is unreadable, and no migration reads it. A call that changes a stored context seals
 the next revision and opens the job's row only under it. A version above
 the engine's is reported as written by a newer Bitwire; every field of the
 JSON is optional, so a field added later leaves older rows readable. A job
 whose context is empty has no row. The 256-bit key is held in the OS keychain
 through `CredentialPort` (or the file vault, [§12.3](#123-security)) as hex
-under the service `Bitwire` and the name `request-context-key-{key id}`,
-one key per data folder. The key id is 128 random bits in hex, stored in the
-database as the setting `contexts.key_id` when the first context is sealed.
+under the service `Bitwire` and the name `request-context-key-{key id}`.
+A key id is 128 random bits, in hex in the name. The setting
+`contexts.key_id` names the key new rows are sealed under; a row always
+opens with the key its header names, whatever the setting says.
 Because the id lives inside the data folder rather than coming from its
 path, a moved data folder keeps its key, while a second install, portable
 mode, `bitwired --data-dir`, and debug and release builds each have their
 own; `engine.lock` keeps a second engine off a data folder, so no two
-engines make one key at once. The key is made only when a context is sealed
-while `request_ctx` holds no row; opening a context never makes one, and
-sealing with rows stored and the key missing is refused, so a keychain that
-wrongly reports no key never replaces the one the rows were sealed under.
+engines make one key at once. When the key the setting names is not in
+the keychain, or there is no setting, sealing makes a key under a fresh id
+and points the setting at it; the keychain call creates only, failing
+when an entry of that name exists, so no key ever replaces another, and a
+keychain that wrongly reports no key costs only a second key. Opening a
+context never makes a key; a row whose key is missing fails alone.
 An engine that never stores a context never reaches the keychain. Deleting
 a data folder leaves its key in the keychain, unused: no other folder has
 its id, and Bitwire cannot tell the folder is gone, so removing the entry
 is left to the uninstaller or the user. A copied data folder shares its
-original's key, which both copies open. Rows are
+original's key, which both copies open; a copy that cannot find it makes
+its own. Rows are
 deleted when the job is removed or forgotten; while `job.restore` can bring
 a removed job back, the engine holds its sealed row in memory with it. If
 the keychain cannot be reached when an attempt starts, the job fails with

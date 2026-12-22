@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -71,9 +72,14 @@ impl CredentialPort for MemoryCredentials {
         Ok(self.lock().get(&reference.0).cloned())
     }
 
-    async fn store(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
+    async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
         self.check(reference)?;
-        self.lock().insert(reference.0.clone(), secret.clone());
-        Ok(())
+        match self.lock().entry(reference.0.clone()) {
+            Entry::Occupied(_) => Err(CredentialError::exists(reference)),
+            Entry::Vacant(vacant) => {
+                vacant.insert(secret.clone());
+                Ok(())
+            }
+        }
     }
 }

@@ -37,9 +37,6 @@ pub trait StatePort: Send + Sync {
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;
 
-    /// Whether any job has a request context stored.
-    async fn has_request_contexts(&self) -> Result<bool, StateError>;
-
     /// What was learned about `host` (`scheme://host:port`), however old.
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError>;
 

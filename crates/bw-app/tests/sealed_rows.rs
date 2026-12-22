@@ -1,7 +1,8 @@
 //! A sealed request-context row opens only as it was sealed (ARCHITECTURE
-//! §5): for its own job and revision, unaltered, under a well-formed key,
-//! and in a format this engine knows; a row sealed before a field was added
-//! still opens. Rows sealed here by hand follow the layout §5 gives.
+//! §5): for its own job and revision, unaltered, under the well-formed key
+//! it names, and in a format this engine knows; a row sealed before a field
+//! was added still opens. Rows sealed here by hand follow the layout §5
+//! gives.
 
 mod support;
 
@@ -15,8 +16,8 @@ use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use support::{Fixture, GatedProtocol, Setup, URL, within};
 
-/// The format version, then the revision, big-endian.
-const HEADER: [u8; 5] = [1, 0, 0, 0, 0];
+/// The format version, the key id, and the revision, big-endian.
+const HEADER_LEN: usize = 21;
 
 fn with_cookies() -> NewJob {
     let job = AddJob {
@@ -89,19 +90,26 @@ fn unreadable(job: &JobRecord) -> bool {
     is_storage && job.error_detail == Some(FailureDetail::CredentialsUnreadable)
 }
 
-/// The data folder's key, read from the keychain as a user could.
-fn cipher(fixture: &Fixture) -> XChaCha20Poly1305 {
+/// The data folder's only key and its id, read from the keychain as a
+/// user could.
+fn key(fixture: &Fixture) -> (XChaCha20Poly1305, Vec<u8>) {
     let names = fixture.credentials.names();
     let stored = fixture.credentials.secret(&names[0]).expect("the key");
     let bytes = hex::decode(stored.expose()).expect("hex");
-    XChaCha20Poly1305::new_from_slice(&bytes).expect("32 bytes")
+    let id = names[0].strip_prefix("request-context-key-").expect("a key name");
+    let cipher = XChaCha20Poly1305::new_from_slice(&bytes).expect("32 bytes");
+    (cipher, hex::decode(id).expect("a hex id"))
 }
 
 /// A context of cookies alone, as a Bitwire that knew no other field wrote it.
 const OLDER_PLAIN: &[u8] = br#"{"cookies":"session=abc"}"#;
 
-/// [`OLDER_PLAIN`] sealed for `id` under `header`, as the engine seals.
-fn sealed_by_hand(fixture: &Fixture, id: JobId, header: [u8; 5]) -> SealedContext {
+/// [`OLDER_PLAIN`] sealed for `id` at `revision`, as the engine seals.
+fn sealed_by_hand(fixture: &Fixture, id: JobId, revision: u32) -> SealedContext {
+    let (cipher, key_id) = key(fixture);
+    let mut header = vec![2];
+    header.extend(key_id);
+    header.extend(revision.to_be_bytes());
     let mut aad = b"bitwire/request-context\0".to_vec();
     aad.extend_from_slice(&header);
     aad.extend_from_slice(id.to_string().as_bytes());
@@ -110,8 +118,8 @@ fn sealed_by_hand(fixture: &Fixture, id: JobId, header: [u8; 5]) -> SealedContex
         msg: OLDER_PLAIN,
         aad: &aad,
     };
-    let mut ciphertext = header.to_vec();
-    ciphertext.extend(cipher(fixture).encrypt(&nonce, payload).expect("seals"));
+    let mut ciphertext = header;
+    ciphertext.extend(cipher.encrypt(&nonce, payload).expect("seals"));
     SealedContext {
         nonce: nonce.to_vec(),
         ciphertext,
@@ -141,18 +149,16 @@ async fn two_seals_of_one_context_share_no_nonce_or_ciphertext() {
     let (first, second) = (row(&fixture, ids[0]).await, row(&fixture, ids[1]).await);
 
     assert_ne!(first.nonce, second.nonce);
-    assert_ne!(
-        first.ciphertext[HEADER.len()..],
-        second.ciphertext[HEADER.len()..]
-    );
+    assert_ne!(first.ciphertext[HEADER_LEN..], second.ciphertext[HEADER_LEN..]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn an_altered_row_does_not_open() {
-    let alterations: [fn(&mut SealedContext); 4] = [
+    let alterations: [fn(&mut SealedContext); 5] = [
         |sealed| *sealed.ciphertext.last_mut().expect("a tag") ^= 1,
-        |sealed| sealed.ciphertext[HEADER.len()] ^= 1,
-        |sealed| sealed.ciphertext[4] = 1,
+        |sealed| sealed.ciphertext[HEADER_LEN] ^= 1,
+        |sealed| sealed.ciphertext[1] ^= 1,
+        |sealed| sealed.ciphertext[HEADER_LEN - 1] = 1,
         |sealed| sealed.ciphertext.truncate(3),
     ];
     for alter in alterations {
@@ -173,7 +179,7 @@ async fn a_row_in_a_newer_format_says_so() {
     let fixture = Fixture::start(GatedProtocol::held()).await;
     let id = paused_adds(&fixture, 1).await[0];
     let mut sealed = row(&fixture, id).await;
-    sealed.ciphertext[0] = 2;
+    sealed.ciphertext[0] = 3;
     put_row(&fixture, id, sealed).await;
 
     let (_, job) = run_after_restart(fixture, id).await;
@@ -200,7 +206,7 @@ async fn a_malformed_key_fails_the_job_as_unreadable() {
 async fn a_row_sealed_before_a_field_was_added_still_opens() {
     let fixture = Fixture::start(GatedProtocol::held()).await;
     let id = paused_adds(&fixture, 1).await[0];
-    let older = sealed_by_hand(&fixture, id, HEADER);
+    let older = sealed_by_hand(&fixture, id, 0);
     put_row(&fixture, id, older).await;
 
     let (_, job) = run_after_restart(fixture, id).await;
@@ -212,7 +218,7 @@ async fn a_row_sealed_before_a_field_was_added_still_opens() {
 async fn a_row_of_another_revision_does_not_open() {
     let fixture = Fixture::start(GatedProtocol::held()).await;
     let id = paused_adds(&fixture, 1).await[0];
-    let next = sealed_by_hand(&fixture, id, [1, 0, 0, 0, 1]);
+    let next = sealed_by_hand(&fixture, id, 1);
     put_row(&fixture, id, next).await;
 
     let (_, job) = run_after_restart(fixture, id).await;

@@ -155,10 +155,6 @@ pub fn request_context(connection: &mut Connection, job: JobId) -> rusqlite::Res
         .optional()
 }
 
-pub fn has_request_contexts(connection: &mut Connection) -> rusqlite::Result<bool> {
-    connection.query_row("SELECT EXISTS (SELECT 1 FROM request_ctx)", [], |row| row.get(0))
-}
-
 pub fn setting(connection: &mut Connection, key: &str) -> rusqlite::Result<Option<String>> {
     connection
         .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
