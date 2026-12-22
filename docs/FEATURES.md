@@ -657,7 +657,11 @@ User-editable.
   `history.retention` and the rule it broke in `data.rule`, for a client
   to word: `notARetention` (none of the forms), `notACount` (the count is
   not a whole number), or `tooLarge` / `tooSmall` with the `range` it may
-  keep (`unit` `days` or `items`, `min`, `max`). Only `Complete` jobs age: a failed job stays
+  keep (`unit` `days` or `items`, `min`, `max`). `history.countExpired
+  { retention }` answers `{ count }`, how many finished downloads that value
+  would remove now, removing none, by the time the engine trusts (the wall
+  clock before it trusts one): Settings asks before a value that removes
+  downloads (Confirmation dialogs). Only `Complete` jobs age: a failed job stays
   until the person retries or removes it, and a job that is not finished is
   never touched. Days count from when the job started to age: the trusted
   time (below) as it completed, never later, and the trusted time itself
@@ -1952,7 +1956,7 @@ the run and all of them leave the Action Center when it quits.
 | --- | --- | --- | --- |
 | When a file already exists | Select: Rename, Overwrite, Skip, Fail | Rename | `storage.conflict` |
 | Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
-| Keep history | Select: Forever, Days…, Items… (number field for the last two) | Forever | `history.retention` |
+| Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs) | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
 
 **Connections**
@@ -2462,6 +2466,7 @@ is deleted.
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
+| Keep history, to a value that removes downloads now | "Keep history for {value}?" ({value} as the setting reads back: "30 days", "1 day", "500 downloads", "1 download") | "{n} downloads will be removed from history. The files stay."; one: "1 download will be removed from history. The file stays." ({n} from `history.countExpired` for the new value; none: the value is set at once, with no dialog) | — | **Keep** / **Remove** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
 | Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |

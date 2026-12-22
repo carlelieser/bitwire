@@ -56,3 +56,20 @@ async fn one_item_is_taken_and_shown_back_as_one_item() {
 
     assert_eq!(patched["history.retention"], "1 item");
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_count_of_a_value_is_answered_and_its_refusal_is_typed() {
+    let mut peer = Peer::ready().await;
+
+    let counted = peer
+        .ok("history.countExpired", json!({ "retention": "30d" }))
+        .await;
+    let response = peer
+        .call("history.countExpired", json!({ "retention": "0d" }))
+        .await;
+
+    assert_eq!(counted, json!({ "count": 0 }));
+    let range = json!({ "unit": "days", "min": 1, "max": 36_500 });
+    let error = response.error.expect("refused");
+    assert_eq!(error.data, refusal(json!({ "name": "tooSmall", "range": range })));
+}

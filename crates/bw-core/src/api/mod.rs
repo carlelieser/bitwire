@@ -11,6 +11,7 @@ pub mod events;
 mod frame;
 pub mod fs;
 mod hello;
+pub mod history;
 pub mod job;
 pub mod queue;
 pub mod remove;

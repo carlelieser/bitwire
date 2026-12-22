@@ -528,6 +528,20 @@
         ],
         "type": "object"
       },
+      "CountExpiredResult": {
+        "properties": {
+          "count": {
+            "description": "The finished downloads the value would remove from the history now.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "type": "object"
+      },
       "CountRange": {
         "description": "The counts a policy of a unit may keep, from `min` to `max`.",
         "properties": {
@@ -4889,6 +4903,27 @@
       },
       "summary": "Puts the given settings back to the defaults; with no keys, every setting but the categories.",
       "x-scope": "admin"
+    },
+    {
+      "name": "history.countExpired",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "retention",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CountExpiredResult"
+        }
+      },
+      "summary": "How many finished downloads a history.retention value would remove now; removes none.",
+      "x-scope": "read"
     },
     {
       "name": "events.subscribe",

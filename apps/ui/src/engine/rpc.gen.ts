@@ -265,6 +265,13 @@ export interface CookiesView {
   names: string[];
 }
 
+export interface CountExpiredResult {
+  /**
+   * The finished downloads the value would remove from the history now.
+   */
+  count: number;
+}
+
 /**
  * The counts a policy of a unit may keep, from `min` to `max`.
  */
@@ -1829,6 +1836,13 @@ export interface SettingsResetParams {
 }
 
 /**
+ * `history.countExpired` params.
+ */
+export interface HistoryCountExpiredParams {
+  retention: string;
+}
+
+/**
  * `events.subscribe` params.
  */
 export interface EventsSubscribeParams {
@@ -2068,6 +2082,13 @@ export class EngineApi {
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;
+  }
+
+  /**
+   * How many finished downloads a history.retention value would remove now; removes none.
+   */
+  historyCountExpired(params: HistoryCountExpiredParams): Promise<CountExpiredResult> {
+    return this.caller.call("history.countExpired", params) as Promise<CountExpiredResult>;
   }
 
   /**

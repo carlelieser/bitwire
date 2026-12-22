@@ -7,6 +7,7 @@ import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
 import { EventBus } from "./events";
+import { countExpired } from "./fakeHistory";
 import { FakeJobs } from "./fakeJobs";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
 import { FakeLogs } from "./fakeLog";
@@ -40,6 +41,7 @@ export class FakeEngine implements EngineMethods {
   private readonly undo: FakeUndo;
   private readonly space: Scenario["space"];
   private readonly hadJobsAtStart: boolean;
+  private now: number;
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
@@ -62,6 +64,7 @@ export class FakeEngine implements EngineMethods {
     this.undo = new FakeUndo(this.jobs, scenario.undo);
     this.space = scenario.space;
     this.hadJobsAtStart = scenario.hasHadJobs;
+    this.now = now;
   }
 
   /** A retried job the server asks again for a sign-in fails before it runs. */
@@ -74,6 +77,7 @@ export class FakeEngine implements EngineMethods {
 
   /** One second passes; `now` is Unix seconds. */
   tick(now: number): void {
+    this.now = now;
     this.answerSignIns();
     this.simulation.tick(now);
     this.logs.tick(now);
@@ -171,6 +175,8 @@ export class FakeEngine implements EngineMethods {
   settingsGet = async (): Promise<SettingsView> => this.settings.get();
   settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => this.regainCategories(this.settings.patch(params));
   settingsReset: EngineApi["settingsReset"] = async (params = {}) => this.regainCategories(this.settings.reset(params.keys));
+
+  historyCountExpired: EngineApi["historyCountExpired"] = async ({ retention }) => countExpired(this.jobs.all(), retention, this.now);
 
   eventsSubscribe: EngineApi["eventsSubscribe"] = async () => ({ subscription: 1 });
   eventsUnsubscribe: EngineApi["eventsUnsubscribe"] = async () => null;

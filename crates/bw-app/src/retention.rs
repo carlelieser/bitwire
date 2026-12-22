@@ -50,6 +50,21 @@ impl Engine {
         policy_in_effect(self)
     }
 
+    /// How many complete jobs `retention` would remove now, removing none:
+    /// by the time the engine trusts, or the wall clock before it trusts
+    /// one, as the confirmation of a new policy shows it (FEATURES F-3.4).
+    pub async fn count_expired(&self, retention: &str) -> Result<u64, AppError> {
+        let policy: Retention = retention.parse().map_err(AppError::Retention)?;
+        let jobs = &self.core.shared.jobs;
+        let reading = jobs.reading();
+        let trusted = jobs.trust.lock().expect("trust lock").seen(reading.at);
+        let Some(cut) = policy.cut(trusted.unwrap_or(reading.wall)) else {
+            return Ok(0);
+        };
+        let expired = jobs.state.history(cut).await?.len();
+        Ok(u64::try_from(expired).unwrap_or(u64::MAX))
+    }
+
     /// Wakes the pass when the policy is not the one it was.
     pub(crate) fn recheck_retention_if_changed(&self, was: Retention) {
         if self.retention() != was {
