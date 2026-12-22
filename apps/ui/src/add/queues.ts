@@ -6,6 +6,7 @@ import { createMemo, createSignal } from "solid-js";
 
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
 import { reasonOf } from "../engine/errors";
+import type { SortedFolders } from "./sorted";
 
 export const QUEUE_KEY = "add-dialog-queue";
 
@@ -15,12 +16,18 @@ export function pickQueue(queues: readonly QueueView[], remembered: string | nul
   return find(preset) ?? find(remembered) ?? queues.find((queue) => queue.isDefault);
 }
 
-/** What the folder field says when it holds no folder: the queue's folder, else the default. */
-export function folderSource(folder: string, queue: QueueView | undefined): string {
+/** What the folder field says when it holds no folder: the queue's folder, else the category's while sorting is on, else the default. */
+export function folderSource(folder: string, queue: QueueView | undefined, sorted?: SortedFolders): string {
   if (folder.trim() !== "") {
     return "";
   }
-  return queue?.directory === undefined ? "Default folder" : `From queue ${queue.name}`;
+  if (queue?.directory !== undefined) {
+    return `From queue ${queue.name}`;
+  }
+  if (sorted === undefined) {
+    return "Default folder";
+  }
+  return sorted.names.length === 1 ? `From the ${sorted.names[0]} category` : "From each file's category";
 }
 
 /** `preset` is picked for this opening only; only the user's own pick is remembered. */

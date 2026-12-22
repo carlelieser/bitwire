@@ -3,21 +3,22 @@
 
 import builtinTable from "../../../../api/builtin-categories.json";
 import type { AddEntry, CategorySetting, JobView } from "../engine/rpc.gen";
+import { itemsOf } from "../categories/list";
+import { assignCategory } from "../category/match";
 import { refused } from "./refusals";
-
-export const OTHER = "other";
 
 export const BUILTIN_CATEGORIES: CategorySetting[] = builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions }));
 
 /** The categories in effect, the person's first, as the engine matches them. */
 export type CategoryList = () => readonly CategorySetting[];
 
-/** The first category listing the name's extension, the person's before the built-in ones; the fake has no media types. */
-export function categoryOf(name: string, categories: readonly CategorySetting[]): string {
-  const dot = name.lastIndexOf(".");
-  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
-  return categories.find((category) => extension !== "" && (category.extensions ?? []).includes(extension))?.id ?? OTHER;
+/** The category the engine's rules give a name, the person's before the built-in ones; the fake's sources report the media types its probe knows. */
+export function categoryOf(file: SortedFile, categories: readonly CategorySetting[]): string {
+  return assignCategory(file.name, file.mime, itemsOf([], categories));
 }
+
+/** What sorts a file: its name, and the media type its source reported. */
+export type SortedFile = Pick<JobView, "name" | "mime">;
 
 /** Refuses an id that names no category, as the engine does, naming where it was given. */
 export function checkCategory(id: string | null | undefined, categories: readonly CategorySetting[], path: string): void {
@@ -40,14 +41,14 @@ export function withCategory(entry: AddEntry, shared: string | undefined): AddEn
 }
 
 /** A new job's category: the one chosen, else the one its name gives. */
-export function categoryFields(chosen: string | undefined, name: string, categories: readonly CategorySetting[]): Pick<JobView, "category" | "isCategoryChosen"> {
-  return { category: chosen ?? categoryOf(name, categories), isCategoryChosen: chosen !== undefined };
+export function categoryFields(chosen: string | undefined, file: SortedFile, categories: readonly CategorySetting[]): Pick<JobView, "category" | "isCategoryChosen"> {
+  return { category: chosen ?? categoryOf(file, categories), isCategoryChosen: chosen !== undefined };
 }
 
 /** `job.update`'s category: one set by hand, or `null` for the one the name gives. */
-export function categoryChange(chosen: string | null | undefined, name: string, categories: readonly CategorySetting[]): Partial<Pick<JobView, "category" | "isCategoryChosen">> {
+export function categoryChange(chosen: string | null | undefined, file: SortedFile, categories: readonly CategorySetting[]): Partial<Pick<JobView, "category" | "isCategoryChosen">> {
   if (chosen === undefined) {
     return {};
   }
-  return categoryFields(chosen ?? undefined, name, categories);
+  return categoryFields(chosen ?? undefined, file, categories);
 }

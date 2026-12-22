@@ -3,6 +3,8 @@
 // parameter the schema adds or changes fails the type check here.
 
 import type { EngineApi, EngineStatus, FreeSpaceResult, JobListParams, JobsResult, JobView, QueueView, SettingsView } from "../engine/rpc.gen";
+import { itemsOf } from "../categories/list";
+import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
 import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
@@ -46,10 +48,13 @@ export class FakeEngine implements EngineMethods {
     this.logs = new FakeLogs(sample, (id) => this.jobs.all().find((entry) => entry.id === id));
     this.queues = new FakeQueues(queueList, this.bus, this.jobs);
     this.settings = new FakeSettings(scenario.settings(), this.bus);
-    this.jobs.categories = () => {
+    const retired = new Set(scenario.retiredCategories ?? []);
+    const categories = () => {
       const view = this.settings.get();
       return [...view["categories.user"], ...view["categories.builtin"]];
     };
+    this.jobs.categories = () => categories().filter((category) => !retired.has(category.id));
+    this.jobs.folderFor = (queue, category) => this.categoryFolder(queue, category);
     this.simulation = new Simulation(this.jobs, this.bus, sample);
     this.undo = new FakeUndo(this.jobs, scenario.undo);
     this.space = scenario.space;
@@ -144,9 +149,19 @@ export class FakeEngine implements EngineMethods {
     const categories = this.jobs.categories();
     const isGone = (entry: JobView) => !categories.some((category) => category.id === entry.category);
     for (const entry of this.jobs.all().filter(isGone)) {
-      this.jobs.change(entry.id, categoryFields(undefined, entry.name, categories));
+      this.jobs.change(entry.id, categoryFields(undefined, entry, categories));
     }
     return view;
+  }
+
+  /** The folder a job added with none goes to: its category's while sorting is on and its queue has no folder of its own. */
+  private categoryFolder(queue: string, category: string): string | undefined {
+    const view = this.settings.get();
+    const hasQueueFolder = this.queues.list().some((entry) => entry.id === queue && entry.directory !== undefined);
+    if (!view["storage.sort_by_category"] || hasQueueFolder) {
+      return undefined;
+    }
+    return categoryFolder(category, itemsOf(view["categories.builtin"], view["categories.user"]), view["storage.default_dir"]);
   }
 
   private freeSpace(): FreeSpaceResult {

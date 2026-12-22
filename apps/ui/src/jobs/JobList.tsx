@@ -5,7 +5,7 @@ import { type Accessor, createEffect, createMemo, createSignal, Index, on, onCle
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
-import { finishedIds, isAvailable, type JobAction, unfinishedIds } from "./actions";
+import { editableIds, finishedIds, isAvailable, type JobAction } from "./actions";
 import { pointAnchor, rowAnchor } from "./anchors";
 import { spaceActions } from "./commands";
 import type { ColumnState } from "./columnState";
@@ -126,7 +126,7 @@ function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
     case "copy":
       return props.onAction("copy", selected);
     case "edit":
-      return props.onAction("edit", unfinishedIds(rows));
+      return props.onAction("edit", editableIds(rows));
     case "remove":
       return isAvailable("remove", props.isDimmed()) ? props.onAction("remove", selected) : undefined;
     case "menu":

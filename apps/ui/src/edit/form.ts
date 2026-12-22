@@ -3,13 +3,14 @@
 
 import { type Accessor, createMemo, createSignal } from "solid-js";
 
+import { useCategories } from "../categories/context";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView, RequestView } from "../engine/rpc.gen";
 import { failureReason } from "../request/credentials";
 import { formatRate } from "../limits/rate";
 import { draftOf, draftProblem, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders } from "../request/model";
 import { createBaselines } from "./moved";
-import { type Draft, type Field, isMixed, problems, type Refusal, save, saveRefusal, startValue, updates } from "./model";
+import { type Draft, type Field, fieldsFor, isMixed, offered, problems, type Refusal, save, saveRefusal, startValue, updates } from "./model";
 
 /** What was typed per field; a field left untouched shows the job's value as it is now, and a value equal to it is no change. */
 function createDraft(jobs: Accessor<readonly JobView[]>, onEdit: () => void) {
@@ -76,7 +77,7 @@ function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, 
   const saved = createMemo(() => savedOf(job(), view()), undefined, { equals: isSameOption });
   const draft = createMemo(() => ({ ...draftOf(saved()), ...typed() }), undefined, { equals: isSameOption });
   const first = job();
-  if (first !== undefined) {
+  if (first !== undefined && first.state !== "complete") {
     api.jobGet({ id: first.id, include: ["request"] }).then(
       (reply) => {
         setView(reply.request ?? {});
@@ -105,6 +106,7 @@ function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, 
 }
 
 export function createEditForm(api: EngineApi, jobs: Accessor<readonly JobView[]>, onSaved: () => void) {
+  const categories = useCategories();
   const [isSaving, setSaving] = createSignal(false);
   const [refused, setRefused] = createSignal<Refusal | undefined>(undefined);
   const picker = createFolderPicker(() => fields.value("folder"), (folder) => fields.set("folder", folder));
@@ -114,10 +116,12 @@ export function createEditForm(api: EngineApi, jobs: Accessor<readonly JobView[]
   };
   const fields = createDraft(jobs, clearRefusal);
   const request = createRequestState(api, jobs, clearRefusal);
-  const calls = createMemo(() => updates(jobs(), fields.draft(), request.update()));
-  const found = createMemo(() => problems(fields.draft()));
+  const typed = createMemo(() => offered(fields.draft(), jobs()), undefined, { equals: isSameOption });
+  const hasRequest = () => fieldsFor(jobs()).includes("checksum");
+  const calls = createMemo(() => updates(jobs(), typed(), hasRequest() ? request.update() : {}));
+  const found = createMemo(() => problems(typed()));
   const isBlocked = () => refused() !== undefined && refused()?.field !== "sheet";
-  const isValid = () => Object.keys(found()).length === 0 && request.problem() === undefined;
+  const isValid = () => Object.keys(found()).length === 0 && (!hasRequest() || request.problem() === undefined);
   const canSave = () => calls().length > 0 && isValid() && !isSaving() && !isBlocked();
   const submit = async () => {
     if (!canSave()) {
@@ -134,7 +138,8 @@ export function createEditForm(api: EngineApi, jobs: Accessor<readonly JobView[]
       setSaving(false);
     }
   };
-  return { ...fields, request, problems: found, refused, pickFailure: picker.failure, isSaving, canSave, submit, chooseFolder: picker.choose };
+  const isMoving = () => typed().name !== undefined || typed().folder !== undefined;
+  return { ...fields, request, categories, isMoving, problems: found, refused, pickFailure: picker.failure, isSaving, canSave, submit, chooseFolder: picker.choose };
 }
 
 export type EditForm = ReturnType<typeof createEditForm>;

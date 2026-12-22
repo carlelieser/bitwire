@@ -33,19 +33,26 @@ describe("view membership", () => {
     expect(isInView({ kind: "queue", id: "q2" }, subject)).toBe(false);
   });
 
+  it("puts a job in its own category's view only", () => {
+    const subject = job("j1", { category: "audio" });
+
+    expect(isInView({ kind: "category", id: "audio" }, subject)).toBe(true);
+    expect(isInView({ kind: "category", id: "video" }, subject)).toBe(false);
+  });
+
   it("lists the states in the spec's order", () => {
     expect(STATE_ORDER).toEqual(["downloading", "queued", "waiting", "paused", "completed", "failed"]);
   });
 });
 
 describe("view keys", () => {
-  const views: View[] = [ALL, { kind: "state", state: "failed" }, { kind: "queue", id: "01J" }];
+  const views: View[] = [ALL, { kind: "state", state: "failed" }, { kind: "queue", id: "01J" }, { kind: "category", id: "disk_images" }];
 
   it.each(views)("round-trips %j", (view) => {
     expect(parseViewKey(viewKey(view))).toEqual(view);
   });
 
-  it.each([null, "", "state:", "state:running", "queue:", "bogus"])("reads %j as no view", (key) => {
+  it.each([null, "", "state:", "state:running", "queue:", "category:", "bogus"])("reads %j as no view", (key) => {
     expect(parseViewKey(key)).toBeUndefined();
   });
 
@@ -56,19 +63,30 @@ describe("view keys", () => {
 
 describe("resolving a stored view", () => {
   const queue: View = { kind: "queue", id: "q1" };
+  const category: View = { kind: "category", id: "isos" };
+  const known = { queues: ["q1", "q2"], categories: ["audio", "isos"] };
 
-  it("falls back to All when the queue no longer exists", () => {
-    expect(resolveView(queue, ["q2"])).toEqual(ALL);
+  it("falls back to All when the queue or the category no longer exists", () => {
+    expect(resolveView(queue, { ...known, queues: ["q2"] })).toEqual(ALL);
+    expect(resolveView(category, { ...known, categories: ["audio"] })).toEqual(ALL);
   });
 
-  it("keeps a queue view that exists, and waits while queues load", () => {
-    expect(resolveView(queue, ["q1", "q2"])).toEqual(queue);
-    expect(resolveView(queue, null)).toEqual(queue);
+  it("keeps a queue or category view that exists, and waits while its list loads", () => {
+    expect(resolveView(queue, known)).toEqual(queue);
+    expect(resolveView(category, known)).toEqual(category);
+    expect(resolveView(queue, { ...known, queues: null })).toEqual(queue);
+    expect(resolveView(category, { ...known, categories: null })).toEqual(category);
+  });
+
+  it("keeps All and a state whatever is known", () => {
+    const state: View = { kind: "state", state: "failed" };
+
+    expect([resolveView(ALL, { queues: [], categories: [] }), resolveView(state, { queues: [], categories: [] })]).toEqual([ALL, state]);
   });
 
   it("names views for the list title", () => {
-    const names = new Map([["q1", "Work"]]);
+    const names = { queues: new Map([["q1", "Work"]]), categories: new Map([["isos", "ISOs"]]) };
 
-    expect([viewName(ALL, names), viewName({ kind: "state", state: "waiting" }, names), viewName(queue, names)]).toEqual(["All", "Waiting", "Work"]);
+    expect([ALL, { kind: "state", state: "waiting" } as View, queue, category].map((view) => viewName(view, names))).toEqual(["All", "Waiting", "Work", "ISOs"]);
   });
 });

@@ -1,6 +1,7 @@
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
+import { categoriesOf, DEFAULT_BUILTIN } from "../categories/list";
 import { createSidebarState, loadView } from "./state";
 import { ALL, type View } from "./views";
 
@@ -65,6 +66,39 @@ describe("selected view", () => {
 
       state.selectKey("state:bogus");
       expect(state.view()).toEqual(failed);
+      dispose();
+    });
+  });
+});
+
+describe("categories", () => {
+  const user = (id: string) => ({ id, name: id.toUpperCase(), extensions: [id] });
+  const loaded = (...own: ReturnType<typeof user>[]) => categoriesOf({ "categories.builtin": [...DEFAULT_BUILTIN], "categories.user": own, "storage.sort_by_category": false, "storage.default_dir": "/d" });
+
+  it("lists the eight built-in categories first, then the person's in their order", () => {
+    createRoot((dispose) => {
+      const state = createSidebarState(storage());
+      expect(state.categories().map((category) => category.id)).toEqual(["documents", "archives", "audio", "video", "images", "programs", "disk_images", "other"]);
+
+      state.setCategories(loaded(user("zz"), user("aa")));
+
+      expect(state.categories().slice(8).map((category) => [category.id, category.name, category.isBuiltin])).toEqual([["zz", "ZZ", false], ["aa", "AA", false]]);
+      dispose();
+    });
+  });
+
+  it("keeps a stored built-in category view at once, and a person's until the settings say it is gone", () => {
+    createRoot((dispose) => {
+      const builtin = createSidebarState(storage({ "sidebar-view": "category:audio" }));
+      const own = createSidebarState(storage({ "sidebar-view": "category:isos" }));
+      expect(builtin.view()).toEqual({ kind: "category", id: "audio" });
+      expect(own.view()).toEqual({ kind: "category", id: "isos" });
+
+      own.setCategories(loaded(user("isos")));
+      expect(own.view()).toEqual({ kind: "category", id: "isos" });
+      own.setCategories(loaded());
+
+      expect(own.view()).toEqual(ALL);
       dispose();
     });
   });

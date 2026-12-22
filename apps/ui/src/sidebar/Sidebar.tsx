@@ -1,5 +1,5 @@
 // The sidebar (FEATURES §5 "Sidebar"): All, the states, then the queues,
-// each with a live count. Categories and tags are not built yet.
+// then the categories, each with a live count. Tags are not built yet.
 
 import { createMemo, For, type JSX, Show } from "solid-js";
 
@@ -53,7 +53,9 @@ export interface SidebarProps {
 export function Sidebar(props: SidebarProps) {
   const { state } = props;
   const queues = () => state.queues() ?? [];
-  const keys = createMemo(() => [ALL, ...STATE_VIEWS, ...queues().map((queue): View => ({ kind: "queue", id: queue.id }))].map(viewKey));
+  const categoryIds = createMemo(() => state.categories().map((category) => category.id));
+  const categoryName = (id: string) => state.categories().find((category) => category.id === id)?.name ?? "";
+  const keys = createMemo(() => [ALL, ...STATE_VIEWS, ...queues().map((queue): View => ({ kind: "queue", id: queue.id })), ...categoryIds().map((id): View => ({ kind: "category", id }))].map(viewKey));
   const tabStop = createMemo(() => (keys().includes(viewKey(state.view())) ? viewKey(state.view()) : viewKey(ALL)));
   const item = (view: View, label: () => string, queue?: QueueItemHandlers) => (
     <SidebarItem
@@ -77,6 +79,9 @@ export function Sidebar(props: SidebarProps) {
         <QueueGroup queues={queues()} controls={props.controls} isDimmed={props.isDimmed()} isMac={props.isMac} item={item} />
         <QueueDialogs state={state} controls={props.controls} chooseFolder={props.chooseFolder} />
       </Show>
+      <Group title="Categories">
+        <For each={categoryIds()}>{(id) => item({ kind: "category", id }, () => categoryName(id))}</For>
+      </Group>
     </nav>
   );
 }

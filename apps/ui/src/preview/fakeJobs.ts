@@ -13,6 +13,13 @@ import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
 import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkAddCategories, checkCategory, withCategory } from "./categories";
 import { refused } from "./refusals";
 
+/** Where `job.add` puts a job: its queue, the checksums it came with, and the folder asked for. */
+interface Placement {
+  queue: string;
+  checksums: ChecksumView[];
+  directory: string | undefined;
+}
+
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 const PAGE = 1000;
 
@@ -29,6 +36,8 @@ export class FakeJobs {
   readonly starting = new Set<string>();
   /** The categories in effect; the engine points this at its settings. */
   categories: CategoryList = () => BUILTIN_CATEGORIES;
+  /** The folder a job in `queue` and `category` goes to when it was added with none; the engine points this at its settings and queues. */
+  folderFor: (queue: string, category: string) => string | undefined = () => undefined;
 
   constructor(jobs: readonly JobView[], bus: EventBus, defaultQueue: string) {
     this.bus = bus;
@@ -129,13 +138,13 @@ export class FakeJobs {
       const existing = this.all().find((job) => job.input === entry.input);
       const plan = plans[index] ?? {};
       if (existing === undefined || policy === "add") {
-        added.push(this.create(entry, queue, checksums.get(entry.input) ?? [], plan));
+        added.push(this.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
       } else if (policy === "skip") {
         skipped.push(existing);
         notApplied.push(...(plan.request === undefined ? [] : [index]));
       } else if (policy === "replace") {
         this.remove([existing.id]);
-        added.push(this.create(entry, queue, checksums.get(entry.input) ?? [], plan));
+        added.push(this.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
       } else {
         throw refused({ kind: "duplicate", jobId: existing.id }, `job ${existing.id} already downloads this`);
       }
@@ -207,7 +216,7 @@ export class FakeJobs {
     };
     const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id).checksums, checksum) };
     checkCategory(category, this.categories(), "category");
-    const sorted = categoryChange(category, fields.name ?? this.require(id).name, this.categories());
+    const sorted = categoryChange(category, { ...this.require(id), ...(fields.name === undefined ? {} : { name: fields.name }) }, this.categories());
     return this.change(id, { ...fields, ...checksums, ...limits, ...sorted });
   }
 
@@ -276,17 +285,20 @@ export class FakeJobs {
     }
   }
 
-  private create(given: AddEntry, queue: string, checksums: ChecksumView[], plan: Planned): JobView {
+  private create(given: AddEntry, placement: Placement, plan: Planned): JobView {
     const { input } = given;
+    const { queue, checksums } = placement;
     const probe = probeOf(input);
     const id = `j${this.nextId++}`;
     const name = given.name ?? probe.suggestedName ?? input;
-    const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksums.length === 0 ? {} : { checksums }) };
+    const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(probe.mime === undefined ? {} : { mime: probe.mime }), ...(checksums.length === 0 ? {} : { checksums }) };
     const limits = {
       ...(plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections }),
       ...(plan.downloadLimit === undefined ? {} : { downloadLimit: plan.downloadLimit }),
     };
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limits, ...categoryFields(given.category, name, this.categories()) };
+    const sorted = categoryFields(given.category, { name, mime: probe.mime }, this.categories());
+    const directory = placement.directory ?? this.folderFor(queue, sorted.category);
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);

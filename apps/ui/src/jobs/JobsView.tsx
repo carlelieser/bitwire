@@ -6,6 +6,7 @@ import { onCleanup } from "solid-js";
 import { createDesktopAlerts } from "../alerts/desktopAlerts";
 import { DropHint } from "../add/DropHint";
 import { createAddFlow } from "../add/flow";
+import { CategoriesProvider } from "../categories/context";
 import { notAppliedNotice } from "../add/notApplied";
 import { toasts } from "../components";
 import type { JobView } from "../engine/rpc.gen";
@@ -50,7 +51,7 @@ export interface JobsViewProps {
 export function JobsView(props: JobsViewProps) {
   const data = createJobsData(props.transport, props.sidebar);
   const { api, table } = data;
-  const search = createJobSearch(data, { input: props.searchInput, isDimmed: props.isDimmed });
+  const search = createJobSearch(data, { input: props.searchInput, isDimmed: props.isDimmed, view: props.sidebar.view });
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
   const findJob = (input: string) => table.withInput(input)?.job;
@@ -87,7 +88,9 @@ export function JobsView(props: JobsViewProps) {
       </ListAndDetails>
       <DropHint isOver={isDropOver} />
       <PaletteHost context={palette} />
-      <JobSheets api={api} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} findJob={findJob} onAdded={added} sizeBase={base} isMac={isMac} />
+      <CategoriesProvider value={data.liveCategories}>
+        <JobSheets api={api} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} findJob={findJob} onAdded={added} sizeBase={base} isMac={isMac} />
+      </CategoriesProvider>
     </>
   );
 }

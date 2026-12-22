@@ -1,20 +1,23 @@
 // The add dialog (FEATURES §5 "Add dialog", F-1.1): paste or type inputs,
 // see each one probed, then add them running or paused.
 
-import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
+import { type Accessor, createEffect, createSignal, For, on, onMount, Show } from "solid-js";
 
-import { Button, FieldMessage, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
+import { useCategories } from "../categories/context";
+import type { LiveCategories } from "../categories/list";
+import { Button, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
 import { isComposingKey } from "../components/composition";
-import type { EngineApi, FsFreeSpaceParams, JobView, QueueView } from "../engine/rpc.gen";
+import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { createDefaultConnections } from "../request/defaults";
 import { type AdvancedState, createAdvancedState } from "./advanced";
-import { EntryAdvanced, EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
+import { EntryAdvanced, EntryCategory, EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
 import { EntryList } from "./EntryList";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm } from "./form";
 import { displayName, toAdd } from "./model";
-import { createQueues, folderSource, type Queues } from "./queues";
+import { FolderField, spaceQuestion } from "./AddFolder";
+import { createQueues, type Queues } from "./queues";
 import type { Arrival } from "./session";
 import { createFreeSpace, shortage, shortageText } from "./space";
 import { addsOnKey } from "./submitKey";
@@ -42,10 +45,11 @@ export interface AddDialogProps {
 export function AddDialog(props: AddDialogProps) {
   const form = createAddForm(props.api, props.initial, props.findJob);
   const queues = createQueues(props.api, localStorage, props.queue);
+  const categories = useCategories();
   const checked = () => toAdd(form.entries()).map((entry) => entry.input).join("\n");
   const advanced = createAdvancedState(localStorage);
   const fallback = createDefaultConnections(props.api);
-  const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected()), checked);
+  const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected(), categories()), checked);
   createEffect(on(() => props.arrival?.(), (arrived) => arrived !== undefined && form.append(arrived.text), { defer: true }));
   const add = async (isPaused: boolean) => {
     if (!form.canSubmit()) {
@@ -57,7 +61,7 @@ export function AddDialog(props: AddDialogProps) {
     }
   };
   const footer = <Footer canSubmit={form.canSubmit()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;
-  const body = <AddBody {...props} form={form} queues={queues} space={space} advanced={advanced} fallback={fallback} onAdd={(isPaused) => void add(isPaused)} />;
+  const body = <AddBody {...props} form={form} queues={queues} categories={categories} space={space} advanced={advanced} fallback={fallback} onAdd={(isPaused) => void add(isPaused)} />;
   return (
     <Show
       when={props.isStandalone === true}
@@ -77,6 +81,7 @@ export function AddDialog(props: AddDialogProps) {
 interface AddBodyProps extends AddDialogProps {
   form: AddForm;
   queues: Queues;
+  categories: Accessor<LiveCategories>;
   space: ReturnType<typeof createFreeSpace>;
   advanced: AdvancedState;
   fallback: () => number | undefined;
@@ -85,7 +90,7 @@ interface AddBodyProps extends AddDialogProps {
 
 /** Enter downloads, ⌘/Ctrl+Enter adds paused. */
 function AddBody(props: AddBodyProps) {
-  const { form, queues } = props;
+  const { form, queues, categories } = props;
   // One row's Name and Checksum sit apart, as "Layout, one URL" puts them.
   const isAlone = () => form.entries().length === 1;
   const alone = () => (isAlone() ? form.selected() : undefined);
@@ -111,13 +116,14 @@ function AddBody(props: AddBodyProps) {
       <Show when={form.entries().length > 0}>
         <EntryList form={form} sizeBase={props.sizeBase} />
       </Show>
-      <Show when={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} state={props.advanced} fallback={props.fallback()} />}</Show>
+      <Show when={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} categories={categories} state={props.advanced} fallback={props.fallback()} />}</Show>
       <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} />}</Show>
-      <FolderField form={form} queue={queues.selected()} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
+      <FolderField form={form} queue={queues.selected()} categories={categories} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
       <Show when={queues.failure()}>
         {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
       </Show>
       <Show when={queues.selected()}>{(queue) => <QueueField queues={queues} queue={queue()} />}</Show>
+      <Show when={alone()}>{(entry) => <EntryCategory form={form} entry={entry()} categories={categories} />}</Show>
       <Show when={alone()}>{(entry) => <EntryChecksum form={form} entry={entry()} />}</Show>
       <Show when={alone()}>{(entry) => <EntryAdvanced form={form} entry={entry()} state={props.advanced} fallback={props.fallback()} />}</Show>
       <ShortageAlert {...props} />
@@ -136,15 +142,6 @@ function ShortageAlert(props: AddBodyProps) {
       )}
     </Show>
   );
-}
-
-/** The folder the engine should measure; none while the typed folder is not a full path. */
-function spaceQuestion(form: AddForm, queue: QueueView | undefined): FsFreeSpaceParams | undefined {
-  if (!form.isFolderValid()) {
-    return undefined;
-  }
-  const directory = form.folder().trim();
-  return { ...(directory === "" ? {} : { directory }), ...(queue === undefined ? {} : { queue: queue.id }) };
 }
 
 /** Enter downloads, ⌘/Ctrl+Enter adds paused, Esc cancels. */
@@ -192,41 +189,6 @@ function Rejected(props: { lines: string[] }) {
         </Show>
       </InlineAlert>
     </Show>
-  );
-}
-
-/** What the folder field says: an invalid path first, then a picker failure, then the source of the folder. */
-function folderMessage(form: AddForm, queue: QueueView | undefined): { severity: "info" | "danger"; text: string } {
-  const failure = form.folderFailure();
-  if (!form.isFolderValid()) {
-    return { severity: "danger", text: "Enter a full folder path." };
-  }
-  if (failure !== undefined) {
-    return { severity: "danger", text: failure };
-  }
-  return { severity: "info", text: folderSource(form.folder(), queue) };
-}
-
-function FolderField(props: { form: AddForm; queue: QueueView | undefined; onChoose: () => void }) {
-  const isValid = () => props.form.isFolderValid();
-  const message = () => folderMessage(props.form, props.queue);
-  return (
-    <div class="bw-field">
-      <label for="add-folder">Folder</label>
-      <div class="add-folder">
-        <input
-          id="add-folder"
-          class="bw-input"
-          spellcheck={false}
-          value={props.form.folder()}
-          aria-invalid={!isValid()}
-          aria-describedby="add-folder-message"
-          onInput={(event) => props.form.setFolder(event.currentTarget.value)}
-        />
-        <Button onClick={() => props.onChoose()}>Choose…</Button>
-      </div>
-      <FieldMessage id="add-folder-message" severity={message().severity} text={message().text} />
-    </div>
   );
 }
 
