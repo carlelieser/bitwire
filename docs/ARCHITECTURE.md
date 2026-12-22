@@ -837,7 +837,10 @@ RPC errors use the JSON-RPC reserved codes (`-32700`, `-32600`, `-32601`,
 `message` is the reason alone, for people: the kind is in `code` and `data`
 and is never repeated in it as a prefix or an internal name. Clients tell
 refusals apart by `code` and `data`, never by the message;
-`api/bitwire-rpc.json` describes the error under `x-error`.
+`api/bitwire-rpc.json` describes the error under `x-error`. An
+`invalid_params` message says where the params went wrong
+(`` `options.headers[0].value` is not valid``) and names a missing field,
+but never quotes a value, as params may hold cookies and tokens.
 
 | Code | Kind                  | Meaning                                              |
 | ---- | --------------------- | ---------------------------------------------------- |

@@ -117,13 +117,30 @@ async fn read_requests<R: AsyncRead + Unpin>(
 
 type Outcome = Result<Value, RpcError>;
 
+/// Reads a method's params. A refusal names where they went wrong and never
+/// quotes them, as they may hold secrets (ARCHITECTURE §9.2).
 fn parse<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
     let params = if params.is_null() {
         Value::Object(serde_json::Map::new())
     } else {
         params
     };
-    serde_json::from_value(params).map_err(|error| RpcError::new(ErrorKind::InvalidParams, error.to_string()))
+    serde_path_to_error::deserialize(params).map_err(|error| {
+        let message = invalid_params(&error.path().to_string(), &error.inner().to_string());
+        RpcError::new(ErrorKind::InvalidParams, message)
+    })
+}
+
+/// What a refusal of params says: where they went wrong, and which field
+/// is missing when one is, as that names only the schema.
+fn invalid_params(path: &str, cause: &str) -> String {
+    let missing = cause.strip_prefix("missing field ");
+    match (path, missing) {
+        (".", Some(field)) => format!("the params lack the field {field}"),
+        (".", None) => "the params are not valid".to_owned(),
+        (path, Some(field)) => format!("`{path}` lacks the field {field}"),
+        (path, None) => format!("`{path}` is not valid"),
+    }
 }
 
 fn reply(result: &impl Serialize) -> Outcome {

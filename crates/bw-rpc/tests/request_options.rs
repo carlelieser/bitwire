@@ -1,5 +1,6 @@
 //! `job.add`'s request options: accepted, never reported back, and refused
-//! with the option they are about, without quoting a secret.
+//! with the option they are about, or where they went wrong, without
+//! quoting a secret.
 
 mod support;
 
@@ -108,4 +109,36 @@ async fn a_locked_keychain_refuses_the_add_as_unavailable_credentials() {
     assert_hidden("the refusal", &json!(error.message));
     let listed = peer.ok("job.list", json!({})).await;
     assert_eq!(listed["jobs"], json!([]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn malformed_options_are_refused_by_where_they_are_without_quoting_them() {
+    let mut peer = Peer::ready().await;
+    let malformed = [
+        (json!({ "headers": TOKEN }), "`options.headers` is not valid"),
+        (json!({ "cookies": [COOKIE] }), "`options.cookies` is not valid"),
+        (
+            json!({ "headers": [{ "name": "Authorization", "value": [TOKEN] }] }),
+            "`options.headers[0].value` is not valid",
+        ),
+        (
+            json!({ "headers": [{ "value": TOKEN }] }),
+            "`options.headers[0]` lacks the field `name`",
+        ),
+    ];
+
+    for (options, message) in malformed {
+        let response = peer
+            .call("job.add", json!({ "inputs": [URL], "options": options }))
+            .await;
+
+        let error = response.error.expect("refused");
+        assert_eq!(error.code, -32602, "{options}");
+        assert_eq!(error.message, message);
+    }
+    let response = peer.call("job.add", json!(TOKEN)).await;
+    assert_eq!(
+        response.error.expect("refused").message,
+        "the params are not valid"
+    );
 }
