@@ -43,10 +43,13 @@ export async function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepar
   localStorage.clear();
   const engine = new FakeEngine(scenario, NOW);
   prepare(engine);
-  const transport = asShellConnects(new FakeTransport(engine, scenario.connection));
+  const link = new FakeTransport(engine, scenario.connection);
+  const transport = asShellConnects(link);
   const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
   await settleReads();
   await redrawn();
-  return { engine, transport };
+  /** The engine goes away and comes back: the window gets a new session, as after the shell's reconnect. */
+  const reconnect = async () => void (await link.restart());
+  return { engine, transport, reconnect };
 }
