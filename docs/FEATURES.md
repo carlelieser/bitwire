@@ -1265,12 +1265,17 @@ a new state, and when the engine connection returns; a running job's progress
 does not read it again. It reads nothing
 while it is not the selected tab, while the engine is away, or while the
 window is hidden, and starts over when another job is selected. Until the
-first read answers it says "Loading the request." A read that fails shows
+first read answers it says "Loading the request." (the tab is marked busy, as
+the Log tab's list is) A read that fails shows
 "Bitwire couldn't read this download's saved options: {reason}" (the editor's
 alert, with the same reason: "keychain unavailable" or "saved cookies
 unreadable" for a keychain failure, else the engine's) with a **Retry**
 link-button, and at once when **Retry** is pressed; the alert goes with the
-next read that answers. Whether it is tried again on its own depends on why it
+next read that answers. While a retry is read, **Retry** is marked busy and
+takes no second press; when it answers, the focus that left with the alert
+moves to the tab's content, and a retry that fails again is announced again.
+The rows and **Copy request** of an earlier read are not shown beside the
+alert of a later read that failed; **Edit…** stays. Whether it is tried again on its own depends on why it
 failed, so a failing keychain is not touched again and again: "saved cookies
 unreadable" is never tried again on its own; "keychain unavailable" is tried
 again three times, after 1 s, 2 s, then 4 s, and then waits. A read that is
