@@ -8,11 +8,10 @@ import { createBackoff } from "../detail/retry";
 import { engineData } from "../engine/errors";
 import type { EngineApi, QueryLimit } from "../engine/rpc.gen";
 import type { EngineNotification } from "../engine/transport";
+import { readPages } from "./searchRead";
 
 /** The pause after the last keystroke or event before the engine is asked (FEATURES §5 "Job list"). */
 export const SEARCH_DEBOUNCE_MS = 150;
-
-const PAGE = 1000;
 
 /** Events after which the same query can match other jobs; progress cannot change that. */
 const MEMBERSHIP_EVENTS: ReadonlySet<string> = new Set(["job.added", "job.updated", "job.state", "job.removed", "events.resync"]);
@@ -164,19 +163,14 @@ export class JobSearch {
   /** Every page of the answer; `undefined` once the query is no longer the query. */
   private async fetch(query: string, version: number): Promise<Outcome | undefined> {
     const ids = new Set<string>();
-    let cursor: string | undefined;
     try {
-      do {
-        const page = await this.api.jobList(cursor === undefined ? { query, limit: PAGE } : { query, limit: PAGE, cursor });
-        if (version !== this.version) {
-          return undefined;
-        }
-        page.jobs.forEach((job) => ids.add(job.id));
-        cursor = page.nextCursor;
-      } while (cursor !== undefined);
+      await readPages({ api: this.api, query, window: {} }, (page) => {
+        page.forEach((id) => ids.add(id));
+        return version === this.version;
+      });
     } catch (error: unknown) {
       return { error };
     }
-    return { ids };
+    return version === this.version ? { ids } : undefined;
   }
 }
