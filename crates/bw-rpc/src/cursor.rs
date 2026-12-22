@@ -1,0 +1,92 @@
+//! `job.list`'s cursor. In the default order it is the last job's id;
+//! sorted, it is `<by>.<direction>.<id>.<key>`, the key being what the
+//! last job sorted at, so the next page starts where the last ended even
+//! if that job changed or went, and a cursor of another order is refused
+//! with `data.field` `cursor` rather than read as this one.
+
+use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::job::JobState;
+use bw_core::ports::{Direction, JobCursor, JobOrder, JobRecord, SortBy, SortKey};
+use bw_core::time::Timestamp;
+
+use crate::jobs::job_id;
+
+pub fn encode(job: &JobRecord, order: JobOrder) -> String {
+    let cursor = JobCursor::after(job, order);
+    let key = match cursor.key {
+        SortKey::Id => return job.id.to_string(),
+        SortKey::Added(at) => at.0.to_string(),
+        SortKey::Name(name) => name,
+        SortKey::Size(size) => size.map(|size| size.to_string()).unwrap_or_default(),
+        SortKey::State(state) => state.name().to_owned(),
+        SortKey::Checksum(rank) => rank.to_string(),
+    };
+    format!("{}.{}.{key}", prefix(order), job.id)
+}
+
+pub fn decode(text: &str, order: JobOrder) -> Result<JobCursor, RpcError> {
+    let sorted: Vec<&str> = text.splitn(4, '.').collect();
+    let [by, direction, id, key] = sorted[..] else {
+        return default_order(text, order);
+    };
+    if format!("{by}.{direction}") != prefix(order) {
+        return Err(refused("cursor is from a list in another order"));
+    }
+    let foreign = || refused("cursor is not one job.list sent");
+    let key = sort_key(order.by, key).ok_or_else(foreign)?;
+    let id = job_id(id).map_err(|_| foreign())?;
+    Ok(JobCursor {
+        id,
+        key,
+        direction: order.direction,
+    })
+}
+
+fn default_order(text: &str, order: JobOrder) -> Result<JobCursor, RpcError> {
+    if order != JobOrder::default() {
+        return Err(refused("cursor is from a list in another order"));
+    }
+    Ok(JobCursor {
+        id: job_id(text)?,
+        key: SortKey::Id,
+        direction: Direction::Ascending,
+    })
+}
+
+fn prefix(order: JobOrder) -> String {
+    let by = match order.by {
+        SortBy::Id => "id",
+        SortBy::Added => "added",
+        SortBy::Name => "name",
+        SortBy::Size => "size",
+        SortBy::State => "state",
+        SortBy::Checksum => "checksum",
+    };
+    let direction = match order.direction {
+        Direction::Ascending => "asc",
+        Direction::Descending => "desc",
+    };
+    format!("{by}.{direction}")
+}
+
+fn sort_key(by: SortBy, key: &str) -> Option<SortKey> {
+    match by {
+        SortBy::Id => None,
+        SortBy::Added => key.parse().ok().map(|at| SortKey::Added(Timestamp(at))),
+        SortBy::Name => Some(SortKey::Name(key.to_owned())),
+        SortBy::Size if key.is_empty() => Some(SortKey::Size(None)),
+        SortBy::Size => key.parse().ok().map(|size| SortKey::Size(Some(size))),
+        SortBy::State => state(key).map(SortKey::State),
+        SortBy::Checksum => key.parse().ok().filter(|rank| *rank <= 3).map(SortKey::Checksum),
+    }
+}
+
+fn state(name: &str) -> Option<JobState> {
+    serde_json::from_value(serde_json::Value::String(name.to_owned())).ok()
+}
+
+fn refused(message: &str) -> RpcError {
+    let mut data = ErrorData::of(ErrorKind::InvalidParams);
+    data.field = Some(ErrorField::Cursor);
+    RpcError::with_data(data, message)
+}

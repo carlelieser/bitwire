@@ -176,6 +176,9 @@ pub enum ErrorField {
     /// The setting `categories.user`.
     #[serde(rename = "categories.user")]
     CategoriesUser,
+    /// `job.list`'s `cursor`: malformed, or from a list in another order.
+    #[serde(rename = "cursor")]
+    Cursor,
 }
 
 impl From<CategoryField> for ErrorField {

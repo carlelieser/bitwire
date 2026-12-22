@@ -1,44 +1,67 @@
-//! `job.list`: jobs oldest first, a page at a time, and the ones its
-//! search and filters match (FEATURES F-3.4).
+//! `job.list`: jobs oldest first or in a sort, a page at a time, and the
+//! ones its search and filters match, with their total on the first page
+//! (FEATURES F-3.4, §5 "Sorting and order").
 
 use bw_app::Engine;
-use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE};
+use bw_core::api::job::{DEFAULT_PAGE, ListParams, ListResult, ListSort, MAX_PAGE, SortDirection, SortField};
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
-use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortKey, TimeRange};
+use bw_core::ports::{Direction, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, TimeRange};
 use bw_core::search::{QueryLimit, SearchText};
 use bw_core::time::Timestamp;
 use serde_json::Value;
 
+use crate::cursor;
 use crate::errors::{app_error, invalid_params};
-use crate::jobs::{job_id, job_view};
+use crate::jobs::job_view;
 use crate::queues::queue_id;
 use crate::{Outcome, parse, reply};
 
 pub async fn list(engine: &Engine, params: Value) -> Outcome {
     let params: ListParams = parse(params)?;
     let limit = page_limit(params.limit)?;
+    let order = params.sort.map(job_order).unwrap_or_default();
+    let after = params
+        .cursor
+        .as_deref()
+        .map(|text| cursor::decode(text, order))
+        .transpose()?;
+    let filter = job_match(engine, params).await?;
+    let total = match after {
+        None => Some(engine.count_jobs(&filter).await.map_err(app_error)?),
+        Some(_) => None,
+    };
     let query = JobQuery {
-        order: JobOrder::default(),
-        after: params.cursor.as_deref().map(cursor).transpose()?,
-        filter: job_match(engine, params).await?,
+        filter,
+        order,
+        after,
         limit: limit + 1,
     };
     let jobs = engine.find_jobs(&query).await.map_err(app_error)?;
     let has_more = jobs.len() > limit;
-    let page: Vec<JobView> = jobs.iter().take(limit).map(|job| job_view(engine, job)).collect();
-    let next_cursor = has_more.then(|| page.last().map(|job| job.id.clone())).flatten();
+    let page = &jobs[..jobs.len().min(limit)];
+    let next_cursor = has_more
+        .then(|| page.last().map(|job| cursor::encode(job, order)))
+        .flatten();
     reply(&ListResult {
-        jobs: page,
+        jobs: page.iter().map(|job| job_view(engine, job)).collect(),
         next_cursor,
+        total,
     })
 }
 
-fn cursor(text: &str) -> Result<JobCursor, RpcError> {
-    Ok(JobCursor {
-        id: job_id(text)?,
-        key: SortKey::Id,
-        direction: Direction::Ascending,
-    })
+fn job_order(sort: ListSort) -> JobOrder {
+    let by = match sort.by {
+        SortField::Added => SortBy::Added,
+        SortField::Name => SortBy::Name,
+        SortField::Size => SortBy::Size,
+        SortField::State => SortBy::State,
+        SortField::Checksum => SortBy::Checksum,
+    };
+    let direction = match sort.direction {
+        SortDirection::Ascending => Direction::Ascending,
+        SortDirection::Descending => Direction::Descending,
+    };
+    JobOrder { by, direction }
 }
 
 fn page_limit(limit: Option<u32>) -> Result<usize, RpcError> {

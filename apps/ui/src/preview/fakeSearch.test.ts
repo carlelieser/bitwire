@@ -4,7 +4,7 @@ import { FakeEngine } from "./engine";
 import { SCENARIOS } from "./scenario";
 import type { EngineNotification } from "../engine/transport";
 import { ARCHIVES, BUSY_NAMES, BUSY_TICK_MS, PAGE_READ_MS, REPORTS, SLOW_SEARCH_MS } from "./searchJobs";
-import { jobWords, searchWords } from "./searchWords";
+import { folded, jobWords, searchWords } from "./searchWords";
 
 const NOW = 1_800_000_000;
 
@@ -144,5 +144,59 @@ describe("the busy search scenario", () => {
     expect(states.map((job) => job.state)).toEqual(["paused", "paused", "paused", "paused", "active", "active", "active", "active"]);
     expect(new Set(states.map((job) => job.name))).toEqual(new Set(BUSY_NAMES));
     expect(scenario.progressEveryMs).toBe(BUSY_TICK_MS);
+  });
+});
+
+describe("job.list order in the fake engine", () => {
+  const byName = { by: "name", direction: "ascending" } as const;
+
+  async function pagedNames(engine: FakeEngine, params: Parameters<FakeEngine["jobList"]>[0]): Promise<string[]> {
+    const listed: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await engine.jobList({ ...params, limit: 3, ...(cursor === undefined ? {} : { cursor }) });
+      listed.push(...page.jobs.map((entry) => entry.name));
+      cursor = page.nextCursor;
+    } while (cursor !== undefined);
+    return listed;
+  }
+
+  it("sorts names ignoring case and accents, and pages through the sort", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+    const all = (await engine.jobList({ sort: byName })).jobs.map((entry) => entry.name);
+    const keys = all.map(folded);
+
+    expect(await pagedNames(engine, { sort: byName })).toEqual(all);
+    expect(await pagedNames(engine, { sort: { ...byName, direction: "descending" } })).toEqual([...all].reverse());
+    expect(all.length).toBeGreaterThan(3);
+    expect(keys.every((key, index) => index === 0 || (keys[index - 1] ?? "") <= key)).toBe(true);
+  });
+
+  it("ignores case in names", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+    await engine.jobAdd({ inputs: ["https://example.com/Zz-sort.iso", "https://example.com/Aa-sort.iso", "https://example.com/ab-sort.iso"] });
+    const names = (await engine.jobList({ sort: byName })).jobs.map((entry) => entry.name).filter((name) => name.endsWith("-sort.iso"));
+
+    expect(names).toEqual(["Aa-sort.iso", "ab-sort.iso", "Zz-sort.iso"]);
+  });
+
+  it("puts unknown sizes before every known one", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+    const sizes = (await engine.jobList({ sort: { by: "size", direction: "ascending" } })).jobs.map((entry) => entry.totalBytes);
+    const firstKnown = sizes.findIndex((size) => size !== undefined);
+
+    expect(sizes.slice(firstKnown).every((size) => size !== undefined)).toBe(true);
+    expect(sizes.slice(firstKnown)).toEqual([...sizes.slice(firstKnown)].sort((left, right) => (left ?? 0) - (right ?? 0)));
+  });
+
+  it("tells the total on the first page only and refuses a cursor of another order", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+    const first = await engine.jobList({ limit: 1, sort: byName });
+    const second = await engine.jobList({ limit: 1, sort: byName, cursor: first.nextCursor ?? "" });
+
+    expect(first.total).toBe((await engine.jobList({})).jobs.length);
+    expect(second.total).toBeUndefined();
+    await expect(engine.jobList({ cursor: first.nextCursor ?? "" })).rejects.toMatchObject({ data: { field: "cursor" } });
+    await expect(engine.jobList({ cursor: first.nextCursor ?? "", sort: { by: "size", direction: "ascending" } })).rejects.toMatchObject({ data: { field: "cursor" } });
   });
 });

@@ -39,6 +39,38 @@ pub struct JobsResult {
     pub jobs: Vec<JobView>,
 }
 
+/// `job.list`'s order: by `by`, then by id, both in `direction`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ListSort {
+    pub by: SortField,
+    pub direction: SortDirection,
+}
+
+/// What `job.list` sorts by (FEATURES §5 "Sorting and order").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum SortField {
+    /// The time added.
+    Added,
+    /// The name ignoring case and accents, then by code point.
+    Name,
+    /// The total size; an unknown size comes before every known one.
+    Size,
+    /// Where the state comes in a job's life: queued first, complete last.
+    State,
+    /// What the job's checksums found: a mismatch, unverified, verified,
+    /// then none.
+    Checksum,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum SortDirection {
+    Ascending,
+    Descending,
+}
+
 /// `job.list`: jobs oldest first, a page at a time; with filters, only
 /// the jobs that match every one given (FEATURES F-3.4).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -47,9 +79,12 @@ pub struct ListParams {
     /// 1 to 1,000; defaults to 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
-    /// `nextCursor` from the previous page.
+    /// `nextCursor` from the previous page of the same order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// The order; by id, so oldest first, when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<ListSort>,
     /// Only jobs with a word starting with every word of this, ignoring
     /// case and accents (FEATURES F-3.4): words of the name, of the URL
     /// decoded with its host in Unicode, or of the file's path. A word is
@@ -91,6 +126,10 @@ pub struct ListResult {
     /// Absent on the last page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+    /// How many jobs the query and filters match in all; on the first
+    /// page only, the one asked for without a cursor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
 }
 
 /// `job.probe`: what a download of `input` would be, without adding it.

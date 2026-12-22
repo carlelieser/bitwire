@@ -12,7 +12,7 @@ const LETTER_FOLDS: Readonly<Record<string, string>> = { ı: "i", ς: "σ", ß: 
 export const MAX_QUERY_BYTES = 1_024;
 export const MAX_QUERY_WORDS = 16;
 
-function folded(text: string): string {
+export function folded(text: string): string {
   let lowered = "";
   for (const character of text.normalize("NFKD")) {
     for (const lower of character.toLowerCase()) {
