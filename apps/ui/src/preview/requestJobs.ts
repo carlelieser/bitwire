@@ -12,6 +12,10 @@ export const ONLY_HEADERS = "options-headers-only.iso";
 export const WITH_COOKIE = "options-cookie-only.iso";
 export const NO_OPTIONS = "options-none.iso";
 export const RUNNING = "options-while-downloading.iso";
+export const READ_LOCKED = "options-keychain-read-locked.iso";
+export const READ_LOST = "options-keychain-read-lost.iso";
+export const SAVE_LOCKED = "options-keychain-save-locked.iso";
+export const SAVE_LOST = "options-keychain-save-lost.iso";
 
 const VIEWS: Readonly<Record<string, RequestView>> = {
   [EVERYTHING_SAVED]: {
@@ -23,6 +27,8 @@ const VIEWS: Readonly<Record<string, RequestView>> = {
   [ONLY_HEADERS]: { headerNames: ["Authorization"] },
   [WITH_COOKIE]: { cookies: { count: 1, names: ["session"] } },
   [NO_OPTIONS]: {},
+  [SAVE_LOCKED]: { headerNames: ["Authorization"] },
+  [SAVE_LOST]: { cookies: { count: 1, names: ["session"] } },
   [RUNNING]: { headerNames: ["X-Token"] },
 };
 
@@ -33,6 +39,10 @@ function seeds(now: number): Seed[] {
     { ...paused, name: ONLY_HEADERS },
     { ...paused, name: WITH_COOKIE },
     { ...paused, name: NO_OPTIONS },
+    { ...paused, name: READ_LOCKED },
+    { ...paused, name: READ_LOST },
+    { ...paused, name: SAVE_LOCKED },
+    { ...paused, name: SAVE_LOST },
     { name: RUNNING, state: "active", totalBytes: GB, completedBytes: GB / 4, startedAt: now - 30, hasRanges: true },
   ];
 }

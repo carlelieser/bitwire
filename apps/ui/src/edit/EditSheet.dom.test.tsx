@@ -11,7 +11,7 @@ async function open() {
   const user = person();
   const { api } = await fakeApi("request-options");
   const job = (await api.jobList()).jobs.find((entry) => entry.name === EVERYTHING_SAVED) as JobView;
-  render(() => <EditSheet api={api} jobs={[job]} queues={new Map()} sizeBase="decimal" chooseFolder={() => Promise.resolve(null)} onClose={() => undefined} />);
+  render(() => <EditSheet api={api} jobs={[job]} queues={new Map()} sizeBase={1000} chooseFolder={() => Promise.resolve(null)} onClose={() => undefined} />);
   await settleReads();
   await user.click(screen.getByRole("button", { name: /Advanced/ }));
   settle();

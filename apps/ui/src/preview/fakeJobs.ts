@@ -2,6 +2,7 @@
 
 import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
+import { checkKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
@@ -76,6 +77,9 @@ export class FakeJobs {
     const entry = this.require(params.id);
     if (params.include === undefined) {
       return entry;
+    }
+    if (params.include.includes("request")) {
+      checkKeychain(entry, "read");
     }
     const request = params.include.includes("request") ? { request: this.requests.get(entry.id) ?? {} } : {};
     return { ...entry, ...detailOf(entry), ...request };
@@ -196,6 +200,10 @@ export class FakeJobs {
 
   update(id: string, changes: JobChanges): JobView {
     const { checksum, headers, cookies, userAgent, referrer, maxConnections, ...fields } = changes;
+    const isChangingOptions = [headers, cookies, userAgent, referrer].some((given) => given !== undefined);
+    if (isChangingOptions) {
+      checkKeychain(this.require(id), "save");
+    }
     const request = updatedView(this.requests.get(id), { headers, cookies, userAgent, referrer });
     this.keepRequest(id, request);
     const limit = maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined };
