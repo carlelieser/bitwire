@@ -71,57 +71,66 @@ async fn a_value_that_is_not_of_the_kind_is_refused_before_the_engine_sees_it() 
     assert_eq!(tables.code, 2);
 }
 
+/// A value the engine refuses, and the hint its typed data is worded as.
+const WORDED_REFUSALS: &[(&str, &str, &str)] = &[
+    (
+        "connections.per_job",
+        "99",
+        "expected a whole number from 1 to 32",
+    ),
+    (
+        "resume.on_remote_change",
+        "x",
+        "expected one of restart, fail, trust",
+    ),
+    (
+        "connections.min_segment",
+        "1KiB",
+        "expected a size from 256KiB to 16MiB, such as 1MiB",
+    ),
+    (
+        "retry.base",
+        "soon",
+        "expected a duration from 100ms to 1h, such as 30s",
+    ),
+    (
+        "limits.download",
+        "fast",
+        "expected a size per second such as 5MB or 500KB, or unlimited",
+    ),
+    (
+        "limits.download",
+        "1B",
+        "expected from 1KB to 100GB per second, such as 5MB",
+    ),
+];
+
 #[tokio::test]
 async fn a_value_the_engine_refuses_is_worded_from_its_typed_data() {
     let server = Running::start(Setup::default()).await;
 
-    let range = server
-        .bitwire(&["config", "set", "connections.per_job", "99"])
-        .await;
-    let not_a_rate = server
-        .bitwire(&["config", "set", "limits.download", "fast"])
-        .await;
-    let out_of_range = server.bitwire(&["config", "set", "limits.download", "1B"]).await;
+    for (key, value, hint) in WORDED_REFUSALS {
+        let ran = server.bitwire(&["config", "set", key, value]).await;
+
+        assert_eq!(refusal((key, value), &ran), *hint, "{key} {value}");
+    }
+    let unchanged = server.bitwire(&["config", "get", "connections.per_job"]).await;
+    assert_eq!(unchanged.out, "8\n");
+}
+
+#[tokio::test]
+async fn too_many_speeds_and_a_bad_category_are_worded_from_their_typed_data() {
+    let server = Running::start(Setup::default()).await;
+
     let presets = "1KB,2KB,3KB,4KB,5KB,6KB,7KB,8KB,9KB";
     let too_many = server
         .bitwire(&["config", "set", "limits.presets", presets])
         .await;
-    let choice = server
-        .bitwire(&["config", "set", "resume.on_remote_change", "x"])
-        .await;
-    let size = server
-        .bitwire(&["config", "set", "connections.min_segment", "1KiB"])
-        .await;
-    let duration = server.bitwire(&["config", "set", "retry.base", "soon"]).await;
     let category = r#"[{"id":"Bad Id","name":"Mine"}]"#;
     let path = server
         .bitwire(&["config", "set", "categories.user", category])
         .await;
 
-    assert_eq!(
-        refusal(("connections.per_job", "99"), &range),
-        "expected a whole number from 1 to 32"
-    );
-    assert_eq!(
-        refusal(("resume.on_remote_change", "x"), &choice),
-        "expected one of restart, fail, trust"
-    );
-    assert_eq!(
-        refusal(("connections.min_segment", "1KiB"), &size),
-        "expected a size from 256KiB to 16MiB, such as 1MiB"
-    );
-    assert_eq!(
-        refusal(("retry.base", "soon"), &duration),
-        "expected a duration from 100ms to 1h, such as 30s"
-    );
-    assert_eq!(
-        refusal(("limits.download", "fast"), &not_a_rate),
-        "expected a size per second such as 5MB or 500KB, or unlimited"
-    );
-    assert_eq!(
-        refusal(("limits.download", "1B"), &out_of_range),
-        "expected from 1KB to 100GB per second, such as 5MB"
-    );
     assert_eq!(too_many.code, 2);
     assert!(
         too_many.err.ends_with("hint: expected at most 8 speeds\n"),
@@ -134,8 +143,6 @@ async fn a_value_the_engine_refuses_is_worded_from_its_typed_data() {
         "{}",
         path.err
     );
-    let unchanged = server.bitwire(&["config", "get", "connections.per_job"]).await;
-    assert_eq!(unchanged.out, "8\n");
 }
 
 #[tokio::test]
