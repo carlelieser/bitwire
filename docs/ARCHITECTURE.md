@@ -1212,7 +1212,7 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, time added, size, name, checksum, and `jobs_by_position` from schema v2), so a page is read from its cursor on; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, category, time added, size, name, checksum, and `jobs_by_position` from schema v2), so a page is read from its cursor on; the input has one too (`jobs_by_input`, schema v19), which the duplicate check of an add reads, and `job.counts` reads the indexes of state rank, queue, and category; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again. A `job.list` with `ids` reads the named rows by id and tests each query word against `bw_search_words` of the row, the words the index holds, as FTS5 merges a prefix term's whole doclist even for one rowid |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
@@ -1387,6 +1387,7 @@ the connection's scope, or fails with `version_unsupported`.
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
 | `api`      | `api.hello`                                                                                  | —         | v0.1  |
 | `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
+| `job`      | `job.counts` (every sidebar count in one read) | `read`    | v0.1  |
 | `job`      | `job.previewNames` (what an add would name each row; tells which files exist, as `fs.*` does) | `admin`   | v0.1  |
 | `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.restore`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
 | `job`      | `job.setFiles` (resource selection and priority)                                             | `control` | v0.3  |
@@ -1714,6 +1715,27 @@ Conventions:
   `job.*` events arrive. Filters it may apply itself, to the jobs it holds
   and to the events, with a query or without one, and then asks the engine
   for the query alone.
+- `job.counts` takes no params and answers the numbers the sidebar shows
+  (FEATURES §5 "Sidebar"), whatever the list is searching or filtering:
+  `all`, the jobs in each state (`states[]`, `{ state, count }`, the state
+  without its details, in a job's life order), in each queue (`queues[]`,
+  `{ id, count }`), and in each category (`categories[]`, `{ id, count }`).
+  A state, queue, or category without a job has no entry, and a job whose
+  category was removed counts under its old id until the engine gives it
+  the category the rules give. The client maps states to the sidebar's
+  groups, as it maps a row's. The store reads the three groupings and the
+  total in one transaction, each from the covering index of its column
+  (`jobs_by_state_rank`, `jobs_by_queue`, `jobs_by_category`), so no job
+  row is read, and the numbers agree. A read costs time in proportion to
+  all the jobs, about 14 ms over 100,000 and 146 ms over 1,000,000, and
+  holds the store's connection meanwhile as a list page does (store
+  benchmark, release build, macOS, one run on 2026-12-22 at a load average
+  of 5.5 on 10 cores); counters kept by triggers would make it constant,
+  and wait for a measurement that needs them. The sidebar reads again only
+  as §9.4 says.
+- `job.list` with `ids` also serves the totals of a selection: its jobs
+  carry state, `totalBytes`, and `completedBytes` (FEATURES §5 "Two or more
+  jobs selected"), and 1,000 ids is a call's bound.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { method?, lastResponse?, userAgent?,
   referrerOrigin?, headerNames, cookies? { count, names }, credentials?
@@ -1828,6 +1850,19 @@ deltas rather than full snapshots:
   effect, in bytes per second (absent is unlimited), sent only when it
   changes: by `engine.setLimits`, `settings.patch` or `settings.reset`, and
   by auto mode once it exists (v1.0).
+- The sidebar's counts (`job.counts`) change on `job.added` (the job's
+  place in each count, +1 and all), `job.removed` (−1), `job.state` (the
+  job leaves its state's count for another's), and `job.updated` (a move
+  to another queue, or a category given or changed, as when the person
+  edits it or a category's rules or removal sort a job again). No
+  event carries the job's place before the change, so a client that holds
+  no jobs cannot adjust a count from an event: it reads `job.counts` again
+  once these events pause for 150 ms and at the latest 1 s after the
+  first, and after `events.resync` and the engine's return. `job.progress`,
+  `queue.changed`, `engine.limits`, and `plugin.changed` change no count.
+  No `counts.changed` event exists: the events above already say when to
+  read, and a notification would cost every subscriber for what only the
+  sidebar needs.
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`.
