@@ -59,7 +59,9 @@ export const DATE_ORDER_PROBLEM = "The first date is after the last.";
 export const NOT_A_SIZE = "Enter a number, such as 5 or 1.5.";
 export const SIZE_ORDER_PROBLEM = "The smallest size is larger than the largest.";
 
-const EVERY_STATE: readonly JobState[] = ["queued", "starting", "resolving", "active", "waiting", "verifying", "post_processing", "complete", "failed", "paused"];
+/** Every engine state, as keys, so a state the engine adds does not compile until it is listed here. */
+const ENGINE_STATES: Record<JobState, true> = { queued: true, starting: true, resolving: true, active: true, waiting: true, verifying: true, post_processing: true, complete: true, failed: true, paused: true };
+const EVERY_STATE = Object.keys(ENGINE_STATES) as JobState[];
 
 const DAY_TEXT = /^(\d{4})-(\d{2})-(\d{2})$/;
 const AMOUNT_TEXT = /^\d+(\.\d+)?$/;
