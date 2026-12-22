@@ -1,6 +1,7 @@
 mod support;
 
 use bw_core::api::ErrorKind;
+use bw_core::api::settings::SettingsView;
 use serde_json::{Value, json};
 use support::Peer;
 
@@ -133,4 +134,15 @@ async fn a_queue_carries_its_limit_until_it_is_removed() {
         .ok("queue.update", json!({ "id": id, "downloadLimit": null }))
         .await;
     assert!(lifted.get("downloadLimit").is_none(), "null removes the limit");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_settings_view_without_presets_reads_as_none() {
+    let mut peer = Peer::ready().await;
+    let mut shown = peer.ok("settings.get", json!(null)).await;
+    shown.as_object_mut().expect("an object").remove("limits.presets");
+
+    let view: SettingsView = serde_json::from_value(shown).expect("reads without presets");
+
+    assert!(view.limit_presets.is_empty());
 }

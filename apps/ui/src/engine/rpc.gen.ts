@@ -647,7 +647,7 @@ export interface SettingsView {
   /**
    * The limits per second the tray and status bar offer, slowest first.
    */
-  "limits.presets": string[];
+  "limits.presets"?: string[];
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;

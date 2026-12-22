@@ -1507,6 +1507,7 @@
             ]
           },
           "limits.presets": {
+            "default": [],
             "description": "The limits per second the tray and status bar offer, slowest first.",
             "items": {
               "type": "string"
@@ -1577,7 +1578,6 @@
           "update.check",
           "update.channel",
           "tls.insecure_hosts",
-          "limits.presets",
           "sources"
         ],
         "type": "object"
