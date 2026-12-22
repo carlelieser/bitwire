@@ -749,7 +749,9 @@ or a few bytes.
   `Fail`). The failure's `detail` names the policy that stopped the job:
   `conflict_skip` or `conflict_fail`. A refused finalize keeps the
   part, so `job.retry` once the name is free, or after a rename, places it
-  without fetching it again.
+  without fetching it again; a download the server gave no size for has
+  its size and a complete segment map stored once every byte is on disk,
+  so this holds for it too.
 - `Overwrite` replaces in two steps once the download is verified: the
   file with the name goes to the Trash (`StoragePort::trash`; a link goes
   itself, never what it points to), then the part takes the free name

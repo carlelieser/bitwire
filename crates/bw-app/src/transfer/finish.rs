@@ -8,7 +8,7 @@ use bw_core::job::{Event, JobErrorKind};
 use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{
-    AdapterFailure, DomainEvent, JobRecord, Retry, StateWrite, StorageError, StorageErrorKind,
+    AdapterFailure, DomainEvent, JobRecord, ResourceRecord, Retry, StateWrite, StorageError, StorageErrorKind,
 };
 use bw_core::segment::SegmentMap;
 
@@ -23,6 +23,29 @@ use crate::verify::{Prefix, Verdict};
 const COMMAND: &str = "verify";
 
 impl Attempt<'_> {
+    /// Stores the size of a file the server gave none for, once every byte
+    /// is on disk, with a complete map: a part a refused finalize keeps is
+    /// then placed by the next attempt without fetching it again.
+    async fn settle_size(&self, prepared: &Prepared) -> Result<(), Halt> {
+        let Coverage::Prefix(size) = prepared.progress.coverage() else {
+            return Ok(());
+        };
+        let Ok(mut map) = SegmentMap::new(size) else {
+            return Ok(());
+        };
+        map.mark_complete(0..size);
+        let resource = ResourceRecord {
+            size: Some(size),
+            ..prepared.resource.clone()
+        };
+        let map = StateWrite::PutSegmentMap {
+            resource: resource.id,
+            map: map.encode(),
+        };
+        let writes = vec![StateWrite::PutResource(resource), map];
+        self.shared.jobs.commit(writes).await.map_err(app_failure)
+    }
+
     /// Verifies and places a job whose bytes are all on disk already.
     pub(super) async fn verify_downloaded(&mut self, plan: Plan, checksums: &[Checksum]) -> Result<(), Halt> {
         let prepared = self.prepare(plan).await?;
@@ -52,6 +75,7 @@ impl Attempt<'_> {
         jobs.apply(self.id, Event::BytesComplete, "transfer")
             .await
             .map_err(|_| Halt::Gone)?;
+        self.settle_size(prepared).await?;
         let (verdict, _placing) = match self.verify(progress, prefix).await {
             Ok(judged) => judged,
             Err(halt) => return Err(self.release(prepared, halt).await),

@@ -200,3 +200,26 @@ async fn a_numbered_name_skips_a_file_under_every_policy() {
         assert_eq!(second.name, "file (2).bin", "under {policy:?}");
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_kept_download_of_unknown_size_is_placed_by_a_retry_without_fetching_it_again() {
+    let protocol = GatedProtocol::gated_at(BLOCK).without_size();
+    let fixture = under(ConflictPolicy::Fail, protocol).await;
+    let job = fixture.engine.add(download()).await.expect("add");
+    fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await;
+    put_theirs(&fixture);
+    fixture.protocol.release();
+    assert_eq!(settled(&fixture, &job).await.state, file_exists());
+    let fetched = fixture.protocol.opens();
+    let theirs = TargetPath::new(folder().join("file.bin")).expect("absolute");
+    StoragePort::trash(&*fixture.storage, &theirs)
+        .await
+        .expect("trash");
+
+    fixture.engine.retry(job.id, false).await.expect("retry");
+
+    let done = fixture.wait_for_state(job.id, State::Complete).await;
+    assert_eq!(done.name, "file.bin");
+    assert_eq!(file(&fixture, "file.bin").as_deref(), Some(&body()[..]));
+    assert_eq!(fixture.protocol.opens(), fetched, "the bytes were fetched again");
+}
