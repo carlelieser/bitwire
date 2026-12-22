@@ -166,6 +166,31 @@ describe("the list window", () => {
     expect(window.lastFailure).toBeNull();
   });
 
+  it("reads again around the view after lost events, not every page before it, with the top read afresh", async () => {
+    const list = new GatedList(jobs(30_000));
+    const { window, anchors, drain } = opened(list);
+    window.setQuery(query());
+    window.reach(29_999);
+    window.show(29_970, 29_999);
+    await drain();
+    const top = window.ids()[29_970];
+    const before = list.calls.length;
+    await list.engine.jobAdd({ inputs: [{ input: "https://example.com/lost-event.iso" }] });
+
+    window.reload();
+    await drain();
+
+    const reads = list.calls.slice(before).filter((call) => call.ids === undefined);
+    expect(reads.filter((call) => call.cursor === undefined)).toHaveLength(1);
+    expect(reads.filter((call) => call.cursor !== undefined)).toHaveLength(1);
+    expect(window.total).toBe(30_001);
+    expect(window.ids()).toHaveLength(30_001);
+    expect(window.row(window.ids()[0] ?? "")?.job.name).toBe("lost-event.iso");
+    expect(window.ids().indexOf(top ?? "")).toBe(29_971);
+    expect(anchors.at(-1)).toBe(29_971);
+    expect(window.row(window.ids()[30_000] ?? "")?.job.id).toBe("j1");
+  });
+
   it("reads the order through an index a key goes to, though no row there is in view", async () => {
     const list = new GatedList(jobs(5_000));
     const { window, drain } = opened(list);

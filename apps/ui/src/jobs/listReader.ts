@@ -6,9 +6,10 @@
 import type { EngineApi } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
 import { RowFetch } from "./listFetch";
-import { IdPages, type Page } from "./listPages";
+import { type Checkpoint, IdPages, type Page } from "./listPages";
 import { ReadPhase } from "./listPhase";
 import type { ListParams } from "./listQuery";
+import { type FirstPage, readFirst } from "./listRead";
 import type { WindowRows } from "./listRows";
 
 export interface ReaderDeps {
@@ -17,7 +18,7 @@ export interface ReaderDeps {
   held: WindowRows;
   /** What the window shows changed. */
   onChange: () => void;
-  /** A page of ids came. */
+  /** A page of ids came, or the first page read again after lost events. */
   onPage: () => void;
   /** The engine no longer takes the cursor: the list must be read again from the top. */
   onCursorLost: () => void;
@@ -40,6 +41,12 @@ export class ListReader {
   generation = 0;
   /** The rows of the read before stay on screen until the first page of this one comes. */
   private isStale = false;
+  /**
+   * After lost events: the order read before stays up to `index`, the pages
+   * from there are read again, then the first page, which leads the order
+   * and brings the count; the rows in and near view are read again.
+   */
+  private resumed: { index: number; isBandRead: boolean; isReadingTop: boolean } | null = null;
 
   constructor(deps: ReaderDeps) {
     this.deps = deps;
@@ -48,10 +55,20 @@ export class ListReader {
     this.phase = new ReadPhase(deps.scheduler);
   }
 
-  /** A read from the top of `params`; `keep`: the rows shown stay until its first page comes. */
-  restart(params: ListParams | null, keep: boolean): void {
+  /** Whether a read again around the view is still to bring the first page. */
+  get isResuming(): boolean {
+    return this.resumed !== null;
+  }
+
+  /** A read from the top of `params`, or from `from` on; `keep`: the rows shown stay until its first page comes. */
+  restart(params: ListParams | null, keep: boolean, from?: Checkpoint): void {
     this.generation += 1;
-    this.pages.reset();
+    this.resumed = from === undefined ? null : { index: from.index, isBandRead: false, isReadingTop: false };
+    if (from === undefined) {
+      this.pages.reset();
+    } else {
+      this.pages.resume(from);
+    }
     this.fetcher.clear();
     const isNothing = params === null;
     this.isStale = keep && !isNothing;
@@ -76,11 +93,45 @@ export class ListReader {
     if (needsIds && this.pages.canRead) {
       void this.readNext(params, this.generation);
     }
-    const missing = this.isStale ? [] : this.fetcher.missing(wanted.range);
+    this.resumeTop(params);
+    const missing = this.isStale ? [] : this.rowsWanted(wanted.range);
     if (missing.length > 0) {
       void this.fetch(params, missing, this.generation);
     }
     held.evict(wanted.range.first, wanted.range.last);
+  }
+
+  /** The rows near view not held; after lost events, the first time, all of them, as they may have changed unseen. */
+  private rowsWanted(range: Wanted["range"]): string[] {
+    const resumed = this.resumed;
+    if (resumed === null || resumed.isBandRead) {
+      return this.fetcher.missing(range);
+    }
+    resumed.isBandRead = true;
+    return this.fetcher.band(range);
+  }
+
+  private resumeTop(params: ListParams): void {
+    const resumed = this.resumed;
+    if (resumed !== null && !this.isStale && !resumed.isReadingTop) {
+      void this.readTop(params, resumed, this.generation);
+    }
+  }
+
+  private async readTop(params: ListParams, resumed: NonNullable<ListReader["resumed"]>, generation: number): Promise<void> {
+    resumed.isReadingTop = true;
+    let page: FirstPage;
+    try {
+      page = await readFirst(this.deps.api, params);
+    } catch (error: unknown) {
+      resumed.isReadingTop = false;
+      return generation === this.generation ? this.fail(error) : undefined;
+    }
+    if (generation === this.generation) {
+      this.resumed = null;
+      this.deps.held.lead(page.ids, page.jobs, page.total);
+      this.deps.onPage();
+    }
   }
 
   private async readNext(params: ListParams, generation: number): Promise<void> {
@@ -101,12 +152,17 @@ export class ListReader {
     const held = this.deps.held;
     if (this.isStale) {
       this.isStale = false;
-      held.clear(undefined);
+      if (this.resumed === null) {
+        held.clear(undefined);
+      } else {
+        held.cut(this.resumed.index);
+      }
     }
+    const index = held.length;
     held.append(page.ids);
     held.take(page.jobs ?? []);
     held.count = this.pages.isStarted ? held.count : page.total;
-    this.pages.done(page);
+    this.pages.done(page, index);
     this.phase.ready();
     this.deps.onPage();
   }

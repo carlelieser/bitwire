@@ -7,6 +7,7 @@ import type { EngineApi } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
 import type { WindowPhase } from "./listPhase";
 import { isSameReading, type ListParams, type ListQuery } from "./listQuery";
+import type { Checkpoint } from "./listPages";
 import { ListReader } from "./listReader";
 import { PAGE, type ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
@@ -50,7 +51,7 @@ export class ListWindow {
     this.held = new WindowRows(deps.meter ?? NO_METER);
     const more = () => (deps.onChange(), this.pump());
     const onPage = () => (this.findAnchor(), more());
-    this.reader = new ListReader({ api: deps.api, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.reload() });
+    this.reader = new ListReader({ api: deps.api, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
   }
 
   /** The ids read so far, in the list's order. */
@@ -149,8 +150,22 @@ export class ListWindow {
     this.pump();
   }
 
-  /** Reads again from the top and finds the row the view was on; as after lost events or the engine's return. */
+  /**
+   * Reads again around the view and finds the row the view was on, as after
+   * lost events: from the page of ids the view is in, then the first page;
+   * the ids between stay as they were read.
+   */
   reload(): void {
+    const id = this.held.ids()[this.range.first];
+    const from = this.reader.pages.checkpointAt(this.range.first);
+    if (id === undefined || from === undefined) {
+      return this.restart(id === undefined ? null : { id, until: this.range.last + LOOKAHEAD }, true);
+    }
+    this.restart({ id, until: this.range.last + LOOKAHEAD }, true, from);
+  }
+
+  /** Reads again from the top through the row the view was on, as when the engine no longer takes a cursor. */
+  private rebuild(): void {
     const id = this.held.ids()[this.range.first];
     this.restart(id === undefined ? null : { id, until: Math.max(this.held.length, this.range.last + 1) }, true);
   }
@@ -173,8 +188,8 @@ export class ListWindow {
   }
 
   /** `keep`: the rows shown stay until the first page comes, as a new sort or filter of the same search reads. */
-  private restart(anchor: ListWindow["anchor"], keep: boolean): void {
-    this.reader.restart(this.query.params, keep);
+  private restart(anchor: ListWindow["anchor"], keep: boolean, from?: Checkpoint): void {
+    this.reader.restart(this.query.params, keep, from);
     this.through = -1;
     this.anchor = anchor;
     this.deps.onChange();
@@ -187,7 +202,7 @@ export class ListWindow {
   }
 
   private findAnchor(): void {
-    if (this.anchor === null) {
+    if (this.anchor === null || this.reader.isResuming) {
       return;
     }
     const index = this.held.indexOf(this.anchor.id);

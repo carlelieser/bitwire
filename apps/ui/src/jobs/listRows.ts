@@ -67,6 +67,20 @@ export class WindowRows {
     this.order.append(ids);
   }
 
+  /** The order up to `index`, to be read again from there on; the rows stay until read again. */
+  cut(index: number): void {
+    this.order.replace(this.order.ids().slice(0, index));
+    this.outside.clear();
+  }
+
+  /** The first page read again: its ids lead the order, the rest keep theirs, and its count is the list's. */
+  lead(ids: readonly string[], jobs: readonly JobView[], count: number | undefined): void {
+    const first = new Set(ids);
+    this.order.replace([...ids, ...this.order.ids().filter((id) => !first.has(id))]);
+    this.take(jobs);
+    this.count = count;
+  }
+
   take(jobs: readonly JobView[]): void {
     jobs.forEach((job) => this.rows.set(job.id, readRow(job, this.rows.get(job.id))));
   }
