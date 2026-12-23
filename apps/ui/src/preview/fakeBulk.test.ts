@@ -44,17 +44,11 @@ describe("commands on jobs named by id, as the engine answers them", () => {
   it("tell the person how many of the selection were left as they were", async () => {
     const { engine, running, complete } = await setup();
     const queue = new ToastQueue();
-    const shown = new Promise<string>((resolve) => {
-      queue.show = (toast) => {
-        resolve(toast.message);
-        return 0;
-      };
-    });
-
     const api = new EngineApi({ call: (_method, params) => engine.jobPause(params as JobPauseParams) });
 
     commandRunner(api, queue)("pause", [running, complete]);
+    await new Promise((settled) => setTimeout(settled, 0));
 
-    expect(await shown).toBe("Couldn't pause 1 of 2 downloads.");
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Couldn't pause 1 of 2 downloads."]);
   });
 });
