@@ -9,10 +9,12 @@ use bw_core::ids::JobId;
 use bw_core::ports::ClockPort;
 use bw_core::retention::Retention;
 
-use super::bar::{Bar, Reading, Stamp};
+use super::allowance::Stamp;
+use super::bar::{Bar, Reading};
 use super::checks::Moment;
 use super::coverage::Tally;
 use super::live::Live;
+use super::settled::Settled;
 use super::steps::{Boot, Ending, Sequence, Set, Step};
 use super::wall::Wall;
 use crate::support::history::{Begin, History, START};
@@ -35,6 +37,15 @@ pub struct Tracked {
     pub stamped: Option<Stamp>,
 }
 
+/// A job the engine removed: its place, the true time it was listed from,
+/// and the true time it was gone at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Removal {
+    pub place: u64,
+    pub origin: i64,
+    pub at: i64,
+}
+
 pub struct Machine {
     history: Option<History>,
     pub wall: Wall,
@@ -53,6 +64,8 @@ pub struct Machine {
     /// they were found due at.
     pub due: Vec<(u64, u32, Duration)>,
     pub tally: Tally,
+    pub settled: Settled,
+    pub removals: Vec<Removal>,
 }
 
 impl Machine {
@@ -91,6 +104,8 @@ impl Machine {
             last: None,
             due: Vec::new(),
             tally: Tally::default(),
+            settled: Settled::default(),
+            removals: Vec::new(),
         };
         machine.settle(Moment::Pass).await?;
         Ok(machine)
@@ -109,6 +124,8 @@ impl Machine {
         match step {
             Step::Run(length) => self.run_for(length).await,
             Step::Sleep(length) => {
+                let seconds = i64::try_from(length.as_secs()).expect("seconds");
+                self.settled.slept(self.truth(), seconds);
                 self.history().clock.suspend(length);
                 self.show_wall();
                 Ok(())
@@ -216,6 +233,8 @@ impl Machine {
     }
 
     async fn restart(&mut self, ending: Ending, off: Duration, boot: Boot) -> Result<(), String> {
+        // A stop runs no pass, so the bound waits for the next run's.
+        self.settled.restarted();
         if ending == Ending::Stop {
             self.history().fixture.engine.stop().await;
             self.settle(Moment::Timer).await?;
@@ -235,6 +254,7 @@ impl Machine {
         self.history = Some(history.relaunch(off, self.wall.error(booted)).await);
         self.run += 1;
         self.readings = 0;
+        self.settled.restarted();
         self.changed();
         self.settle(Moment::Pass).await.map(|_| ())
     }

@@ -9,6 +9,10 @@ use super::bar::{Reading, SLACK};
 use super::machine::Tracked;
 use crate::support::history::EVERY;
 
+/// The least gain an hour of the slow drift the generator draws: more
+/// than the slack, so no reading of it keeps step for an hour.
+pub const DRIFT: i64 = 130;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Coverage {
     /// Jobs removed under a policy of days.
@@ -25,6 +29,17 @@ pub struct Coverage {
     pub excepted: u64,
     /// Seeds with a wrong clock where the exception does not apply.
     pub unexcepted: u64,
+    /// Starts behind a reading the engine took at a completion, an Undo,
+    /// or a count, with no pass, mark, or stop after it in its run.
+    pub behind_unstored: u64,
+    /// Removals under days while the wall clock gains or loses 130
+    /// seconds an hour or more.
+    pub drifting: u64,
+    /// Removals under days once a wrong clock is right again, where the
+    /// lateness bound of `settled.rs` applies.
+    pub settled: u64,
+    /// Jobs removed under days once a wall clock held ahead reads right.
+    pub set_right: u64,
 }
 
 impl Add for Coverage {
@@ -38,6 +53,10 @@ impl Add for Coverage {
             passes: self.passes + other.passes,
             excepted: self.excepted + other.excepted,
             unexcepted: self.unexcepted + other.unexcepted,
+            behind_unstored: self.behind_unstored + other.behind_unstored,
+            drifting: self.drifting + other.drifting,
+            settled: self.settled + other.settled,
+            set_right: self.set_right + other.set_right,
         }
     }
 }
@@ -53,6 +72,10 @@ impl Coverage {
                 coverage.passes,
                 coverage.excepted,
                 coverage.unexcepted,
+                coverage.behind_unstored,
+                coverage.drifting,
+                coverage.settled,
+                coverage.set_right,
             ]
         };
         counts(self)
@@ -60,6 +83,17 @@ impl Coverage {
             .zip(counts(floor))
             .all(|(count, floor)| *count >= floor)
     }
+}
+
+/// What a removal under days happened during.
+#[derive(Clone, Copy, Debug)]
+pub struct During {
+    /// The seconds an hour the wall clock gains.
+    pub gain: i64,
+    /// The clock is right again in this run, as `settled.rs` has it.
+    pub is_settled: bool,
+    /// A window ahead kept step for an hour, and the last reading is right.
+    pub is_set_right: bool,
 }
 
 /// The counts one sequence reached so far, and what they are counted by.
@@ -73,6 +107,8 @@ pub struct Tally {
     /// pass is known to have run since.
     changed: Duration,
     has_passed: bool,
+    /// The last reading, and whether a person's act took it.
+    last: Option<(Reading, bool)>,
 }
 
 impl Tally {
@@ -94,8 +130,14 @@ impl Tally {
         is_passed
     }
 
-    pub fn read(&mut self, reading: Reading) {
+    /// A reading, `is_act` when a completion, an Undo, or a count took it.
+    pub fn read(&mut self, reading: Reading, is_act: bool) {
         self.has_wrong |= reading.error().abs() > SLACK;
+        if let Some((last, was_act)) = self.last {
+            let is_behind_start = reading.run != last.run && reading.wall < last.wall - SLACK;
+            self.coverage.behind_unstored += u64::from(is_behind_start && was_act);
+        }
+        self.last = Some((reading, is_act));
     }
 
     /// The wall clock set at the true time `now`, from `was` to `is`
@@ -110,10 +152,15 @@ impl Tally {
         self.coverage.held += u64::from(now > job.origin);
     }
 
-    pub fn removed_by_days(&mut self, removed: &[Tracked]) {
+    /// Jobs removed under days, `during` what.
+    pub fn removed_by_days(&mut self, removed: &[Tracked], during: During) {
         let corrected_at = self.corrected_at;
         let is_after = |job: &&Tracked| corrected_at.is_some_and(|at| job.origin >= at);
-        self.coverage.removals += u64::try_from(removed.len()).expect("a count");
+        let count = u64::try_from(removed.len()).expect("a count");
+        self.coverage.removals += count;
+        self.coverage.drifting += if during.gain.abs() >= DRIFT { count } else { 0 };
+        self.coverage.settled += if during.is_settled && self.has_wrong { count } else { 0 };
+        self.coverage.set_right += if during.is_set_right { count } else { 0 };
         let after = removed.iter().filter(is_after).count();
         self.coverage.after_correction += u64::try_from(after).expect("a count");
     }

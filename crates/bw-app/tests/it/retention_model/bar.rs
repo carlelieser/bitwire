@@ -37,45 +37,11 @@ impl Reading {
 pub struct Held {
     pub error: i64,
     /// The true time of its first reading.
-    from: i64,
+    pub from: i64,
     /// The true time of the last reading that kept step with it.
-    through: i64,
-    /// The true time of the first reading that broke it; `None` while it
-    /// goes on.
-    until: Option<i64>,
-}
-
-impl Held {
-    /// Whether it was in force at some time from `start` to `end`: from
-    /// its first reading through its last, and on until one broke it.
-    fn is_in_force(self, start: i64, end: i64) -> bool {
-        let is_ended = self.through < start && self.until.is_some_and(|until| until <= start);
-        self.from <= end && !is_ended
-    }
-}
-
-/// A job's ageing start as first seen written: the true time it was seen
-/// at, and the time it ages from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Stamp {
-    pub seen_at: i64,
-    pub ages_from: i64,
-}
-
-/// How much earlier than due by the true time one job may go.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Allowance {
-    /// The largest error ahead of a window in force while it aged.
-    pub ahead: i64,
-    /// The largest error behind of a window in force as its ageing start
-    /// was written.
-    pub behind: i64,
-}
-
-impl Allowance {
-    pub fn total(self) -> i64 {
-        SLACK + self.ahead + self.behind
-    }
+    pub through: i64,
+    /// The true time of the reading it had kept step for an hour at.
+    pub qualified: i64,
 }
 
 /// A reading followed while later ones keep step with it.
@@ -95,6 +61,8 @@ struct Window {
     /// The time the last run expected as this run started, which a
     /// reading off the anchor is checked against until credited.
     recheck: Option<i64>,
+    /// The true time of the reading it had kept step for an hour at.
+    qualified: Option<i64>,
 }
 
 impl Window {
@@ -108,6 +76,7 @@ impl Window {
             kept: 0,
             is_credited: false,
             recheck: None,
+            qualified: None,
         }
     }
 
@@ -124,21 +93,27 @@ impl Window {
     }
 
     /// The span it was in force over, once it kept step for an hour and
-    /// its error is not excluded; `until` the true time it was broken at.
-    fn held(self, at: u64, until: Option<i64>) -> Option<Held> {
-        let is_held = self.total(at) >= HOLD && !self.is_excluded;
-        is_held.then_some(Held {
+    /// its error is not excluded.
+    fn held(self) -> Option<Held> {
+        let qualified = self.qualified.filter(|_| !self.is_excluded)?;
+        Some(Held {
             error: self.error,
             from: self.from,
             through: self.through,
-            until,
+            qualified,
         })
     }
 
     /// This window after `now`, or `None` once `now` breaks it.
     fn follow(self, last: Reading, now: Reading) -> Option<Self> {
-        let through = now.truth;
-        self.carried(last, now).map(|window| Self { through, ..window })
+        let window = self.carried(last, now)?;
+        let is_qualified = window.total(now.at) >= HOLD;
+        let qualified = window.qualified.or(is_qualified.then_some(now.truth));
+        Some(Self {
+            through: now.truth,
+            qualified,
+            ..window
+        })
     }
 
     fn carried(self, last: Reading, now: Reading) -> Option<Self> {
@@ -186,7 +161,7 @@ impl Bar {
             for window in std::mem::take(&mut self.windows) {
                 match window.follow(last, now) {
                     Some(window) => windows.push(window),
-                    None => self.broken.extend(window.held(last.at, Some(now.truth))),
+                    None => self.broken.extend(window.held()),
                 }
             }
         }
@@ -201,38 +176,19 @@ impl Bar {
 
     /// The windows that kept step for an hour so far, broken or not.
     pub fn held(&self) -> Vec<Held> {
-        let open = self.last.map(|last| {
-            self.windows
-                .iter()
-                .filter_map(move |window| window.held(last.at, None))
-        });
-        self.broken
-            .iter()
-            .copied()
-            .chain(open.into_iter().flatten())
-            .collect()
+        let open = self.windows.iter().filter_map(|window| window.held());
+        self.broken.iter().copied().chain(open).collect()
     }
 
-    /// For a job that completed or came back by Undo at `origin`, whose
-    /// ageing start was seen written as `stamp`, removed at `now`: a window
-    /// ahead counts when in force while it aged; one behind when in force
-    /// before its ageing start was seen written, by no more than that
-    /// start is before `origin`.
-    pub fn allowance(&self, origin: i64, stamp: Option<Stamp>, now: i64) -> Allowance {
-        let held = self.held();
-        let largest = |is_ahead: bool, end: i64| {
-            held.iter()
-                .filter(|held| (held.error > 0) == is_ahead && held.is_in_force(origin, end))
-                .map(|held| held.error.abs())
-                .max()
-                .unwrap_or(0)
-        };
-        let end = stamp.map_or(now, |stamp| stamp.seen_at);
-        let before = stamp.map_or(i64::MAX, |stamp| (origin - stamp.ages_from).max(0));
-        Allowance {
-            ahead: largest(true, now),
-            behind: largest(false, end).min(before),
-        }
+    /// The last reading taken.
+    pub fn last(&self) -> Option<Reading> {
+        self.last
+    }
+
+    /// Whether the last reading is a behind start, or carries its error on
+    /// in its run.
+    pub fn is_last_excluded(&self) -> bool {
+        self.is_last_excluded
     }
 
     /// Whether a window wrong by more than the slack kept step for an hour.

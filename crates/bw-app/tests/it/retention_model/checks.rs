@@ -9,8 +9,10 @@ use bw_core::job::State;
 use bw_core::ports::StatePort;
 use bw_core::retention::Retention;
 
-use super::bar::{Reading, Stamp};
-use super::machine::{Machine, Tracked};
+use super::allowance::Stamp;
+use super::bar::{Reading, SLACK};
+use super::coverage::During;
+use super::machine::{Machine, Removal, Tracked};
 use crate::support::history::{DAY, EVERY};
 use crate::support::idle;
 
@@ -39,12 +41,18 @@ impl Machine {
         self.readings = readings;
         let removed = self.removed().await;
         if let Retention::Days(_) = self.policy {
-            self.tally.removed_by_days(&removed);
+            let during = During {
+                gain: self.wall.gain(),
+                is_settled: self.settled.is_settled(),
+                is_set_right: self.is_set_right(),
+            };
+            self.tally.removed_by_days(&removed, during);
         }
         let at = self.history().clock.elapsed();
         let is_passed = self.tally.is_passed(at, moment == Moment::Pass);
         self.check_removed(&removed, is_passed)?;
         self.check_live()?;
+        self.check_settled()?;
         Ok(removed.len())
     }
 
@@ -61,9 +69,18 @@ impl Machine {
         Err("the engine's timers did not settle".to_owned())
     }
 
+    /// Whether a wall clock ahead kept step for an hour, and the last
+    /// reading is right.
+    fn is_set_right(&self) -> bool {
+        let is_held_ahead = self.bar.held().iter().any(|held| held.error > SLACK);
+        let is_right = self.bar.last().is_some_and(|last| last.error().abs() <= SLACK);
+        is_held_ahead && is_right
+    }
+
     fn take(&mut self, reading: Reading, moment: Moment) {
         self.bar.take(reading);
-        self.tally.read(reading);
+        self.settled.take(reading, self.bar.is_last_excluded());
+        self.tally.read(reading, moment == Moment::Act);
         if moment == Moment::Act {
             return;
         }
@@ -97,6 +114,11 @@ impl Machine {
         }
         for job in &removed {
             self.live.iter_mut().for_each(|live| live.removed(job.place));
+            self.removals.push(Removal {
+                place: job.place,
+                origin: job.origin,
+                at: now,
+            });
         }
         removed
     }
@@ -182,5 +204,28 @@ impl Machine {
             }
         }
         Ok(())
+    }
+}
+
+impl Machine {
+    /// Lateness once the clock is right again: no job is listed past the
+    /// deadline `Settled` gives it in this run.
+    fn check_settled(&self) -> Result<(), String> {
+        let Retention::Days(days) = self.policy else {
+            return Ok(());
+        };
+        let now = self.truth();
+        let ahead = self.bar.held().iter().map(|held| held.error).max().unwrap_or(0).max(0);
+        let late = self.jobs.iter().find(|job| {
+            self.settled
+                .deadline(job.origin, days, ahead)
+                .is_some_and(|deadline| now >= deadline)
+        });
+        late.map_or(Ok(()), |job| {
+            Err(format!(
+                "job at place {} listed from {} is still listed at {now}, past its deadline once the clock was right again",
+                job.place, job.origin
+            ))
+        })
     }
 }

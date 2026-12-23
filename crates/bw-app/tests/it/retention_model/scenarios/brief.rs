@@ -160,30 +160,35 @@ fn a_clock_put_right_before_a_download_allows_it_nothing() {
 
 /// Seed 359's path once a start behind the last earns nothing: the job
 /// Undo brings back three days into a run that ends while watching is left
-/// unstamped, and the flat battery's date at the next start is held only
-/// at the start after it, which keeps that date in step. That hold is
-/// behind the highest time believed, three days before the Undo. Owing
-/// the job there, as before 87119367, removes it 148,380 s early, which
-/// the bar allows: the date kept step for an hour of a run whose start
-/// was not behind, and the job's ageing start was stamped while it was
-/// believed, so this pins the path without being able to fail it.
+/// unstamped. The next run's clock is set five days back as it starts,
+/// behind the time trusted, which lags by the time off; it is followed
+/// down and held an hour later, behind the highest time believed, three
+/// days before the Undo. Owing the job there, as before 87119367, stamps
+/// it with that highest time, which no clock read while it was listed, and
+/// removes it a day early once the clock is set right. It ages as a job
+/// that completes at the Undo does, so it goes no sooner than its days
+/// after the Undo.
 #[test]
-fn a_hold_on_a_firmware_date_a_run_later_owes_no_job_of_a_run_that_watched() {
-    passes(&begin(
+fn a_hold_behind_the_highest_time_a_run_later_owes_no_job_of_a_run_that_watched() {
+    let removals = passes(&begin(
         days(2),
         vec![
             Step::Download,
             hours(1),
             off(3 * DAY, Boot::Kept),
             Step::RemoveAndUndo(0),
-            off(4 * HOUR, Boot::FlatBattery),
-            minutes(30),
-            off(10 * 60, Boot::Kept),
-            minutes(66),
+            off(4 * HOUR, Boot::Kept),
+            minutes(5),
+            step_clock(-5 * DAY),
+            minutes(70),
             correct(),
             hours(2),
         ],
     ));
+    if let Some(undone) = removal(&removals, 2) {
+        let after_undo = undone.at - undone.origin;
+        assert!(after_undo >= 2 * DAY, "the job back by Undo went {after_undo}s after the Undo");
+    }
 }
 
 /// A flat battery's date at a start behind a run whose clock was a day

@@ -17,6 +17,11 @@ impl Wall {
         self.error + self.gain * (now - self.since) / 3_600
     }
 
+    /// Seconds gained per hour; negative loses.
+    pub fn gain(self) -> i64 {
+        self.gain
+    }
+
     /// The wall time at true time `now`.
     pub fn reads(self, now: i64) -> i64 {
         now + self.error(now)

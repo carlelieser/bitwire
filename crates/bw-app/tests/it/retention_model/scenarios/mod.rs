@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use bw_core::retention::Retention;
 
+use super::machine::Removal;
 use super::steps::{Boot, Ending, Sequence, Set, Step};
 use crate::support::history::DAY;
 
@@ -77,9 +78,16 @@ fn correct() -> Step {
     Step::Clock(Set::Correct)
 }
 
-/// Fails with the oracle's finding unless `sequence` passes.
-fn passes(sequence: &Sequence) {
-    if let Err(failure) = super::check(sequence) {
-        panic!("{failure}\n{sequence}");
+/// Fails with the oracle's finding unless `sequence` passes; says what
+/// the engine removed.
+fn passes(sequence: &Sequence) -> Vec<Removal> {
+    match super::check(sequence) {
+        Ok(outcome) => outcome.removals,
+        Err(failure) => panic!("{failure}\n{sequence}"),
     }
+}
+
+/// The removal of the job at `place`, if the engine removed it.
+fn removal(removals: &[Removal], place: u64) -> Option<Removal> {
+    removals.iter().copied().find(|removal| removal.place == place)
 }
