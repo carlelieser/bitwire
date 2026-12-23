@@ -137,6 +137,11 @@ impl<'a> TreeWalk<'a> {
                 self.files.len(),
             ));
         }
+        // BEP 52 orders a folder's entries by name, and that order is the
+        // files' order: a tree out of order gives two readers two orders.
+        if !folder.is_sorted() {
+            return Err(tree_error());
+        }
         for (name, entry) in folder.entries() {
             let Value::Dict(entry) = entry else {
                 return Err(tree_error());

@@ -44,3 +44,28 @@ fn a_single_file_hybrid_whose_v2_file_has_another_name_is_refused() {
     tree.insert(b"other.iso".to_vec(), file);
     assert_eq!(refusal(&root), MetainfoErrorKind::HybridMismatch);
 }
+
+/// A v2 file tree's entry for a one-piece file named `name`.
+fn leaf(name: &str) -> Vec<u8> {
+    let mut bytes = format!("{}:{name}d0:d6:lengthi10e11:pieces root32:", name.len()).into_bytes();
+    bytes.extend_from_slice(&[7; 32]);
+    bytes.extend_from_slice(b"ee");
+    bytes
+}
+
+/// A v2 info dictionary named `t` whose file tree holds `entries`.
+fn v2_info(entries: &[u8]) -> Vec<u8> {
+    let mut info = b"d9:file treed".to_vec();
+    info.extend_from_slice(entries);
+    info.extend_from_slice(b"e12:meta versioni2e4:name1:t12:piece lengthi16384ee");
+    info
+}
+
+#[test]
+fn a_v2_file_tree_out_of_order_is_refused() {
+    let sorted = v2_info(&[leaf("a"), leaf("b")].concat());
+    assert!(Metainfo::from_info(&sorted).is_ok());
+    let unsorted = v2_info(&[leaf("b"), leaf("a")].concat());
+    let refused = Metainfo::from_info(&unsorted).expect_err("refused");
+    assert_eq!(refused.kind, MetainfoErrorKind::InvalidFileTree);
+}
