@@ -92,78 +92,93 @@ impl FilePriority {
 }
 
 /// The priorities of a torrent's files, one per file in the torrent's
-/// order; files that are never written stay `skip`.
+/// order; files that are never written stay `skip`. A selection is made
+/// from its torrent and keeps each file's size, so it always has one
+/// priority per file of that torrent.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Selection(Vec<FilePriority>);
+pub struct Selection {
+    priorities: Vec<FilePriority>,
+    /// Each file's size; `None` for a file that is never written.
+    sizes: Box<[Option<u64>]>,
+}
 
 impl Selection {
     /// Every written file of `torrent` at `normal`.
     pub fn all(torrent: &Metainfo) -> Self {
-        let priority = |file: &TorrentFile| {
-            if file.is_written() {
-                FilePriority::Normal
-            } else {
-                FilePriority::Skip
-            }
-        };
-        Self(torrent.files().iter().map(priority).collect())
+        Self::chosen(torrent, |_| true)
     }
 
     /// Only the written files in `chosen`, at `normal`, as a magnet link's
     /// `so` asks; an index past the last is ignored.
     pub fn only(torrent: &Metainfo, chosen: &SelectedFiles) -> Self {
-        let priority = |(index, file): (usize, &TorrentFile)| {
-            let is_chosen = u32::try_from(index).is_ok_and(|index| chosen.contains(index));
-            if is_chosen && file.is_written() {
-                FilePriority::Normal
-            } else {
-                FilePriority::Skip
-            }
-        };
-        Self(torrent.files().iter().enumerate().map(priority).collect())
+        Self::chosen(torrent, |index| {
+            u32::try_from(index).is_ok_and(|index| chosen.contains(index))
+        })
     }
 
     /// The priorities as stored, when there is one per file of `torrent`
     /// and every file that is never written is `skip`.
     pub fn from_priorities(torrent: &Metainfo, priorities: Vec<FilePriority>) -> Option<Self> {
-        let files = torrent.files();
-        let is_valid = priorities.len() == files.len()
-            && files
+        let sizes = sizes_of(torrent);
+        let is_valid = priorities.len() == sizes.len()
+            && sizes
                 .iter()
                 .zip(&priorities)
-                .all(|(file, priority)| file.is_written() || !priority.is_selected());
-        is_valid.then_some(Self(priorities))
+                .all(|(size, priority)| size.is_some() || !priority.is_selected());
+        is_valid.then_some(Self { priorities, sizes })
     }
 
     pub fn priorities(&self) -> &[FilePriority] {
-        &self.0
+        &self.priorities
     }
 
-    /// Sets file `file`'s priority; `false`, changing nothing, when
-    /// `torrent` has no such file or it is never written and so stays `skip`.
-    pub fn set(&mut self, torrent: &Metainfo, file: usize, priority: FilePriority) -> bool {
-        let Some(listed) = torrent.files().get(file) else {
-            return false;
-        };
-        let fits = file < self.0.len() && (listed.is_written() || !priority.is_selected());
+    /// Sets file `file`'s priority; `false`, changing nothing, when the
+    /// torrent has no such file or it is never written and so stays `skip`.
+    pub fn set(&mut self, file: usize, priority: FilePriority) -> bool {
+        let fits = self
+            .sizes
+            .get(file)
+            .is_some_and(|size| size.is_some() || !priority.is_selected());
         if fits {
-            self.0[file] = priority;
+            self.priorities[file] = priority;
         }
         fits
     }
 
     /// Whether at least one file downloads; a job with none is refused.
     pub fn has_any(&self) -> bool {
-        self.0.iter().any(|priority| priority.is_selected())
+        self.priorities.iter().any(|priority| priority.is_selected())
     }
 
-    /// The bytes the selected files of `torrent` hold.
-    pub fn selected_size(&self, torrent: &Metainfo) -> u64 {
-        self.0
+    /// The bytes the selected files hold.
+    pub fn selected_size(&self) -> u64 {
+        self.priorities
             .iter()
-            .zip(torrent.files())
+            .zip(self.sizes.iter())
             .filter(|(priority, _)| priority.is_selected())
-            .map(|(_, file)| file.size)
+            .filter_map(|(_, size)| *size)
             .sum()
     }
+
+    /// Every written file whose index `is_chosen` at `normal`.
+    fn chosen(torrent: &Metainfo, is_chosen: impl Fn(usize) -> bool) -> Self {
+        let sizes = sizes_of(torrent);
+        let priorities = sizes
+            .iter()
+            .enumerate()
+            .map(|(index, size)| {
+                if size.is_some() && is_chosen(index) {
+                    FilePriority::Normal
+                } else {
+                    FilePriority::Skip
+                }
+            })
+            .collect();
+        Self { priorities, sizes }
+    }
+}
+
+fn sizes_of(torrent: &Metainfo) -> Box<[Option<u64>]> {
+    let size = |file: &TorrentFile| file.is_written().then_some(file.size);
+    torrent.files().iter().map(size).collect()
 }

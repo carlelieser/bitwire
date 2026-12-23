@@ -23,15 +23,12 @@ fn padding_is_never_selected_and_sizes_count_what_is() {
         priorities,
         [FilePriority::Normal, FilePriority::Skip, FilePriority::Normal]
     );
-    assert_eq!(selection.selected_size(&torrent), 23_000);
-    assert!(
-        !selection.set(&torrent, 1, FilePriority::High),
-        "padding stays skip"
-    );
-    assert!(!selection.set(&torrent, 9, FilePriority::High), "no such file");
-    assert!(selection.set(&torrent, 0, FilePriority::Skip));
-    assert_eq!(selection.selected_size(&torrent), 3_000);
-    assert!(selection.set(&torrent, 2, FilePriority::Skip));
+    assert_eq!(selection.selected_size(), 23_000);
+    assert!(!selection.set(1, FilePriority::High), "padding stays skip");
+    assert!(!selection.set(9, FilePriority::High), "no such file");
+    assert!(selection.set(0, FilePriority::Skip));
+    assert_eq!(selection.selected_size(), 3_000);
+    assert!(selection.set(2, FilePriority::Skip));
     assert!(!selection.has_any());
 }
 
