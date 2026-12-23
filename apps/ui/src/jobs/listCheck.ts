@@ -6,7 +6,7 @@
 import type { EngineApi } from "../engine/rpc.gen";
 import type { ListParams } from "./listQuery";
 import { noPlacement, placeTouched, type Placement } from "./listPlace";
-import { readOrder, readTotal } from "./listRead";
+import { readNextId, readOrder, readTotal } from "./listRead";
 import type { ListWindow } from "./listWindow";
 
 /** What a check found: the moves it made, and the jobs to check again, whose places the order moved from under it. */
@@ -41,6 +41,28 @@ async function livePlacement(api: EngineApi, params: ListParams, window: ListWin
   return placement;
 }
 
+/**
+ * Jobs past the rows read while the last id read was touched, which may sort
+ * before where the next page begins, as that page starts after the key the
+ * last id had when it was read: the first id of that page tells. Those
+ * before it go last now and stay awaited; those at or after it are left to
+ * the pages that bring them; one that no longer matches is checked again.
+ */
+async function settleAwaited(api: EngineApi, params: ListParams, cursor: string | undefined, placement: Placement): Promise<void> {
+  const awaited = placement.awaited;
+  const next = awaited.length === 0 || cursor === undefined ? undefined : await readNextId(api, params, cursor);
+  if (next === undefined) {
+    return;
+  }
+  const answer = await readOrder(api, params, [...new Set([...awaited, next])]);
+  const at = answer.indexOf(next);
+  const isPast = (id: string) => at < 0 || id === next || answer.indexOf(id) > at;
+  const past = awaited.filter(isPast);
+  placement.awaited = awaited.filter((id) => !isPast(id));
+  past.forEach((id) => placement.after.delete(id));
+  past.forEach((id) => (at >= 0 && answer.includes(id) ? placement.pastRead.push(id) : placement.again.push(id)));
+}
+
 /** What a check asks: the jobs events touched, under the list's params, and the ids events touched since, whose places no longer hold. */
 export interface CheckAsk {
   params: ListParams;
@@ -54,6 +76,7 @@ export async function checkTouched(api: EngineApi, window: ListWindow, ask: Chec
   const isLive = window.sort !== null;
   const base = { ids: baseOf(window, new Set(touched)), isComplete: window.isComplete, last: window.rows.edge[window.rows.edge.length - 1], unsure: ask.unsure };
   const placement = touched.length === 0 ? noPlacement() : isLive ? await livePlacement(api, params, window, touched) : await placeTouched(read, touched, base);
+  await settleAwaited(api, params, window.nextCursor, placement);
   const total = await readTotal(api, params);
   return { placement, total };
 }

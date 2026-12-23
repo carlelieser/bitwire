@@ -49,6 +49,12 @@ export async function readIds(source: ListSource, params: ListParams, cursor: st
   return { ids: page.ids ?? [], next: page.nextCursor, total: page.total };
 }
 
+/** The first id after `cursor` in the list's order, where the next page of ids begins; `undefined` when none is left. */
+export async function readNextId(api: EngineApi, params: ListParams, cursor: string): Promise<string | undefined> {
+  const page = await api.jobList({ ...params, fields: "ids", limit: 1, cursor });
+  return page.ids?.[0];
+}
+
 /** How many jobs the params match now. */
 export async function readTotal(api: EngineApi, params: ListParams): Promise<number> {
   const page = await api.jobList({ ...params, fields: "ids", limit: 1 });

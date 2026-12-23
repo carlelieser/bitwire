@@ -94,6 +94,11 @@ export class ListWindow {
   }
 
   /** Whether the read under way has yet to bring its first page, so the order held is not yet its own. */
+  /** Where the next page of ids begins; `undefined` before the first page and after the last. */
+  get nextCursor(): string | undefined {
+    return this.reader.pages.nextCursor;
+  }
+
   get isAwaitingPage(): boolean {
     return this.reader.isAwaitingPage;
   }

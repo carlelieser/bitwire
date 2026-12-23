@@ -23,6 +23,11 @@ export class IdPages {
     return this.cursor === null;
   }
 
+  /** Where the next page of ids begins; `undefined` before the first page and after the last. */
+  get nextCursor(): string | undefined {
+    return typeof this.cursor === "string" ? this.cursor : undefined;
+  }
+
   /** Whether the first page has come. */
   get isStarted(): boolean {
     return this.cursor !== undefined;
