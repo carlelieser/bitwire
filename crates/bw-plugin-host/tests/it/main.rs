@@ -8,3 +8,4 @@ mod manifest_refusals;
 mod package;
 mod support;
 mod wit;
+mod wit_spec;

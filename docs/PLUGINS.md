@@ -814,7 +814,7 @@ interface scheduled {
 }
 
 interface ui {
-    use types.{plugin-error};
+    use types.{metadata, plugin-error};
 
     enum tone { info, success, warning, error }
 
