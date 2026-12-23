@@ -7,7 +7,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use bw_core::api::{ClientInfo, SUPPORTED_VERSIONS, HelloParams, HelloResult, Id, Request, RpcError, frame_header};
+use bw_core::api::{
+    ClientInfo, HelloParams, HelloResult, Id, Request, RpcError, SUPPORTED_VERSIONS, frame_header,
+};
 use bw_core::paths::{self, Endpoint};
 
 mod events;
