@@ -7,7 +7,7 @@ use bw_core::request::{RequestContext, SourceRef};
 use bw_core::request_rules;
 
 use crate::gateway::Probing;
-use crate::{AppError, Engine, fresh};
+use crate::{AppError, Engine, fresh, hosts};
 
 impl Engine {
     pub async fn job(&self, id: JobId) -> Result<JobRecord, AppError> {
@@ -64,7 +64,10 @@ impl Engine {
             context: &context,
             options: shared.settings.get().request_options(),
         };
-        let probed = protocol.probe(probing).await;
+        let caps = shared.caps.for_host(hosts::key(&source.locator).as_deref());
+        let permit = caps.acquire().await;
+        let probed = protocol.probe(&permit, probing).await;
+        drop(permit);
         protocol.release(source.id);
         match probed {
             Ok(probe) => Ok(probe),

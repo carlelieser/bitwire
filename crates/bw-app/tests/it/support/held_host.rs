@@ -146,7 +146,12 @@ impl HeldHost {
 }
 
 fn failure() -> ProtocolError {
-    AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "the server dropped the request").into()
+    AdapterFailure::new(
+        JobErrorKind::Network,
+        Retry::Transient,
+        "the server dropped the request",
+    )
+    .into()
 }
 
 fn url_of(locator: &Locator) -> &Url {
