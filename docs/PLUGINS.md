@@ -1142,7 +1142,7 @@ characters, lone surrogates, and, outside multi-line text, line and
 paragraph separators; then it cuts the text, counted in code points, and
 ends a cut one with "…": labels, titles, choices, submit labels, and
 column headings at 80; descriptions, a form's `message`, and toasts at
-500; `info` text and the README at 4,000; a metadata value in a column or
+500; an `info` field's text (its `description`) and the README at 4,000; a metadata value in a column or
 panel at 200. The engine resolves `@` labels from the plugin's Fluent files
 before it sends a document, so an `@` the client sees is shown as typed.
 
@@ -1214,8 +1214,10 @@ one whose size × (that length + 1) passes 1,048,576 is refused with its
 document; a longer text never matches it.
 
 **Field checks.** An empty value (`""`, no value, an empty list or map)
-passes unless `required`; a `bool` is never empty. Then: `string` and `text`
-against `maxLength`, `minLength`, then `pattern`; `number` against `min`,
+passes unless `required`; a `bool` is never empty. Then: `string` against
+`maxLength`, `minLength`, then `pattern`; `text` against `maxLength` only
+(§7.2 gives it no other bound, so a `minLength` or `pattern` on it is
+ignored); `number` against `min`,
 `max`, then `step`, counted from `min` (or 0); `select` and `multiselect`
 against the choices, once loaded; `list` against `maxItems`, then `pattern`
 for each entry; `map` against `maxItems`, then each key (not empty,

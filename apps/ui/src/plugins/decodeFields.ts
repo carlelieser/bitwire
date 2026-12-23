@@ -110,7 +110,7 @@ export function fieldOf(entry: unknown, path: string): Field | undefined {
     id: read.id("id"),
     type,
     label: read.text("label", "label"),
-    description: read.optionalText("description", "prose"),
+    description: read.optionalText("description", type === "info" ? "long" : "prose"),
     group: read.optionalId("group"),
     isRequired: read.optional("required", isBoolean) ?? false,
     placeholder: read.optionalText("placeholder", "label"),
