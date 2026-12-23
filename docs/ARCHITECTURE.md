@@ -1474,6 +1474,17 @@ Conventions:
   `job.remove` takes
   `deleteData`: `true` trashes finished files and deletes partial data, `false`
   keeps both, and by default only partial data is deleted.
+- `job.add`'s shared `options.start` says how every job of the call
+  begins: `queued` (the default) or `paused`. A paused add stores its jobs
+  `paused` (reason `user`) in the same write that adds them, logging
+  `added` then `paused`, so its view, its `job.added`, and the job are
+  paused from the first, and no job of it starts however soon its queue
+  has a slot; it is resumed as any paused job. The add dialog's **Add
+  paused** sends it, never a `job.pause` after the add (FEATURES "Add
+  dialog").
+  **Start at…** (v0.2) is a third value of the same option,
+  `{ "at": <Unix seconds> }`, set through the same place in the add, so a
+  job of it never runs before its time either.
 - `job.add`'s shared `options` also take the request options (F-2.6):
   `headers` (`[{ name, value }]`, in order, a name may repeat), `cookies`
   (the `Cookie` header's value), `userAgent` (replaces Bitwire's),

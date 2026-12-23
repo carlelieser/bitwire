@@ -110,6 +110,26 @@ pub struct AddEntry {
     pub published_checksum: Option<String>,
 }
 
+/// How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are
+/// stored in this state in the add's own write, so a job added paused never
+/// starts, however soon its queue has a slot. From v0.2, **Start at…**
+/// adds a value here, `{ "at": seconds }`, by the same seam.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum AddStart {
+    /// Queued: its queue starts it when it has a slot.
+    #[default]
+    Queued,
+    /// Paused by the person, until resumed.
+    Paused,
+}
+
+impl AddStart {
+    pub fn is_queued(&self) -> bool {
+        *self == Self::Queued
+    }
+}
+
 /// What `job.add` does with an input an existing job already has. An input
 /// given twice in one call counts once, except with `add`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -183,6 +203,9 @@ pub enum NotAddedReason {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOptions {
+    /// How every job of the call begins; `queued` when absent.
+    #[serde(default, skip_serializing_if = "AddStart::is_queued")]
+    pub start: AddStart,
     /// Absolute folder for the files; defaults to the queue's, then the
     /// category's while `storage.sort_by_category` is on, then
     /// `storage.default_dir`.

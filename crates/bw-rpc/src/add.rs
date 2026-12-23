@@ -1,7 +1,7 @@
 //! `job.add`: one job per input, with the shared options and each entry's
 //! own, all added or none.
 
-use bw_app::{AddJob, Engine, NewJob, check_connections};
+use bw_app::{AddJob, Batch, Engine, NewJob, check_connections};
 use bw_core::api::RpcError;
 use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams};
 use bw_core::api::request::OptionsChange;
@@ -61,8 +61,12 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
         let options = format!("inputs[{index}].options");
         adds.push(new_job(job, input, &shared).map_err(|error| error.within(&options))?);
     }
+    let batch = Batch {
+        on_duplicate: params.on_duplicate,
+        start: params.options.start,
+    };
     let added = engine
-        .add_all(adds, params.on_duplicate)
+        .add_batch(adds, batch)
         .await
         .map_err(|error| add_refused(error, &params.inputs))?;
     add_result(engine, &added, bounds.listing)
