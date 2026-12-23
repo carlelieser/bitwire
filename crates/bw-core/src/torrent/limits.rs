@@ -8,11 +8,12 @@ use super::bencode::DecodeLimits;
 /// announce for a magnet link (`metadata_size`, BEP 9).
 pub const MAX_METAINFO_BYTES: usize = 32 * 1024 * 1024;
 
-/// Nesting and value counts of one decode: a torrent of [`MAX_FILES`]
-/// files with long paths fits.
+/// Nesting and value counts of one decode. 3,000,000 values is the bound
+/// libtorrent itself sets by default (`max_decode_tokens`); a decode then
+/// holds at most 108 MB (36 bytes a value, `bencode`).
 pub const DECODE: DecodeLimits = DecodeLimits {
     max_depth: 64,
-    max_values: 8_000_000,
+    max_values: 3_000_000,
 };
 
 /// Files in one torrent, padding files included.
@@ -20,6 +21,14 @@ pub const MAX_FILES: usize = 500_000;
 
 /// Folders a file may sit in below the torrent's own folder.
 pub const MAX_PATH_DEPTH: usize = 64;
+
+/// Path components over every file, each file's counted whole: a v2 file
+/// tree names a folder once for all the files in it, and this keeps the
+/// work of laying those paths out within a bound.
+pub const MAX_PATH_COMPONENTS: usize = 3_000_000;
+
+/// Bytes of path components over every file, each file's counted whole.
+pub const MAX_PATH_BYTES: usize = 32 * 1024 * 1024;
 
 /// Pieces in one torrent (libtorrent's own bound).
 pub const MAX_PIECES: u64 = 0x0020_0000;
@@ -34,6 +43,9 @@ pub const MAX_TRACKERS: usize = 256;
 
 /// Web seeds kept from a torrent or a magnet link.
 pub const MAX_WEB_SEEDS: usize = 64;
+
+/// Indices and ranges a magnet link's `so` may name.
+pub const MAX_SELECTED_RANGES: usize = 256;
 
 /// Peer addresses kept from a magnet link (`x.pe`).
 pub const MAX_MAGNET_PEERS: usize = 64;

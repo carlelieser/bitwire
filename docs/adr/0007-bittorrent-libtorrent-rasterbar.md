@@ -58,13 +58,14 @@ Builds without the adapter's `libtorrent` feature stay pure Rust.
 
 ## Addendum: how the sources are vendored and built
 
-Decided when the adapter was built; it replaces the Decision's "pulls in
-Boost and OpenSSL" consequence.
+Decided before the adapter is built; it replaces the Decision's "pulls in
+Boost and OpenSSL" consequence. What follows is the design the adapter is
+to follow: none of the files, commands, or checks it names exists yet.
 
 **Pinned sources.** Two release archives from their official upstreams,
-each checked against a SHA-256 recorded in the repository
-(`crates/bw-adapter-torrent/vendor/sources.toml`) before a byte of it is
-unpacked:
+each to be checked against a SHA-256 recorded in the repository
+(`crates/bw-adapter-torrent/vendor/sources.toml`, added with the adapter)
+before a byte of it is unpacked:
 
 | Source | Archive | Bytes | SHA-256 | License |
 | --- | --- | --- | --- | --- |
@@ -105,13 +106,14 @@ TLS, libtorrent has no SSL torrents, no SSL peer connections, and no HTTPS
 trackers or web seeds. It still has a plain HTTP client, used for HTTP
 trackers, web seeds, and UPnP, so it is kept from making a request of its
 own by what it is given and how it is set, not by the build: the adapter
-never passes it a tracker or web seed URL (it is handed none, ADR-0004),
-and UPnP and NAT-PMP are off. Trackers are announced by the engine in
-Rust, over HTTP(S) through the request rules, proxy settings, and TLS
-stack every HTTP job uses, and over UDP (BEP 15) under the same
+never passes it a tracker or web seed URL (`SwarmJob` carries neither,
+ADR-0004), and UPnP and NAT-PMP are off. Trackers are announced by the
+engine in Rust, over HTTP(S) through the request rules, proxy settings,
+and TLS stack every HTTP job uses, and over UDP (BEP 15) under the same
 private-network rules; the peers they return are handed to the session
-(`SwarmSession::add_peers`). Web seeds (BEP 19) are not used yet (FEATURES
-F-2.10). DHT, PEX, and LSD stay in libtorrent.
+(`SwarmSession::add_peers`). Web seeds (BEP 19) are not fetched by
+libtorrent, which would fetch them outside those rules (FEATURES F-2.10).
+DHT, PEX, and LSD stay in libtorrent, off for a private torrent.
 
 **Fetched once, built offline.** Neither archive is in the repository:
 together they unpack to about 195 MB (189 MB of Boost headers, 6 MB of

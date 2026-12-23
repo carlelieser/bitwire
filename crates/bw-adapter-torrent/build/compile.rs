@@ -126,10 +126,9 @@ fn compile_bridge(manifest: &Path, target: &Target, vendor: &Path) {
         .include(manifest.join("cpp"))
         .warnings(true)
         .warnings_into_errors(true);
-    for file in cpp_files(&manifest.join("cpp")) {
-        println!("cargo::rerun-if-changed={}", file.display());
-        build.file(file);
-    }
+    // The folder, so that a change to a header or a new file rebuilds too.
+    println!("cargo::rerun-if-changed={}", manifest.join("cpp").display());
+    build.files(cpp_files(&manifest.join("cpp")));
     println!(
         "cargo::rerun-if-changed={}",
         manifest.join("src/ffi.rs").display()
