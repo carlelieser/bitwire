@@ -1165,6 +1165,18 @@ and `bitwire plugin action <id> <action> [job…]`.
 | `stepOptions[]`    | `extension` (a post-processor), `fields[]`; rendered by the rule and job editors, and in the add dialog for a row whose pipeline `job.planSteps` says runs that step; values arrive in `step-input.options` |
 | `signInAction`     | Action id offered by the `auth_required` problem alert and the plugin page                   |
 
+A global action has no `when`: it is offered whenever its plugin runs. One
+with placement `tray` is listed in the tray's **Plugins** submenu
+([FEATURES §5](FEATURES.md#tray-and-menu-bar), "Tray actions of plugins"),
+and runs as a palette action does; the shell cleans and bounds the list
+again, so a label has no effect on the menu beyond its text. Only the main
+window may send the list, as the bytes of its JSON: the shell measures them
+before it reads any, and refuses a list over 64 KiB (65,536 bytes) as too
+large. At most 32 actions, each with a token of at most 24 bytes and a
+label of at most 80 characters (320 bytes), and a plugin's name of the same
+size above them, come to about 24,000 bytes, so the cap is more than twice
+what an honest window sends.
+
 `format` is `text` (default), `bytes`, `number`, `datetime` (Unix seconds),
 `duration` (seconds), or `url`.
 
@@ -1279,7 +1291,8 @@ plugin shows the code with `show-form` and polls.
 What every client does with a document, and the `plugin.*` methods it
 reads them through ([ARCHITECTURE §9.2](ARCHITECTURE.md#92-protocol)).
 `api/plugin-ui-cases.json` holds cases for predicates, field checks,
-patterns, documents, and effects that the client and the engine both run.
+patterns, documents, and effects that the client and the engine both run,
+and for labels (`texts`), which the client and the desktop shell's tray both run.
 A case's context names what it holds as predicates read it: `job` with
 `state`, `paused_reason`, … and `tag` (`{ <name>: true }`) and `meta`,
 `selection` with `count`, and `settings`.
