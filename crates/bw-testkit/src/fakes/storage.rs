@@ -195,7 +195,11 @@ impl StoragePort for MemoryStorage {
         let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("discard"))?;
         let refused = state.fail_if_asked("discard", &part.target);
         state.note("discard", &part.target, &refused);
-        if refused.is_err() {
+        // A part the disk says is not there is gone, as it is on a real disk.
+        let is_kept = refused
+            .as_ref()
+            .is_err_and(|error| error.kind != StorageErrorKind::NotFound);
+        if is_kept {
             state.closed.insert(part.target, part.data);
         } else {
             state.unlink(&part.target);
