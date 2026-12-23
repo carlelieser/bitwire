@@ -114,8 +114,9 @@ export interface AddResult {
    */
   ids?: string[];
   /**
-   * The first added jobs, in the order of `inputs`: at most 1,000, and
-   * fewer when their views would pass 4 MiB.
+   * The first added jobs, in the order of `inputs`, as every result
+   * lists ([`listing`](super::listing)): at most 1,000, and fewer when
+   * their views would pass 4 MiB.
    */
   jobs: JobView[];
   /**

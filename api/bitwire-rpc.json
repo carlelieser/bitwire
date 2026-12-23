@@ -187,7 +187,7 @@
             "type": "array"
           },
           "jobs": {
-            "description": "The first added jobs, in the order of `inputs`: at most 1,000, and\nfewer when their views would pass 4 MiB.",
+            "description": "The first added jobs, in the order of `inputs`, as every result\nlists ([`listing`](super::listing)): at most 1,000, and fewer when\ntheir views would pass 4 MiB.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
