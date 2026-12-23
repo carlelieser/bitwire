@@ -1582,9 +1582,7 @@ Conventions:
   beside the list. A list stops before the entry that would pass either
   bound, so a few very long links list fewer than 1,000. The names say
   what an entry is: `jobs` and `skipped` list job views (`skipped`: the
-  existing jobs an add left in place), and a command's jobs that it left
-  as they were are listed as `unchanged`, each `{ id, reason }`, with
-  `unchangedCount`; no method uses one name for both.
+  existing jobs an add left in place).
 - No message the engine writes passes the frame limit. A reply that would
   (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
   is answered with `internal` and the reason in its place, and the
