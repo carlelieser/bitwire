@@ -41,12 +41,19 @@ async function livePlacement(api: EngineApi, params: ListParams, window: ListWin
   return placement;
 }
 
-export async function checkTouched(api: EngineApi, window: ListWindow, params: ListParams, touched: readonly string[]): Promise<{ placement: Placement; total: number }> {
+/** What a check asks: the jobs events touched, under the list's params, and the ids events touched since, whose places no longer hold. */
+export interface CheckAsk {
+  params: ListParams;
+  touched: readonly string[];
+  unsure: () => Iterable<string>;
+}
+
+export async function checkTouched(api: EngineApi, window: ListWindow, ask: CheckAsk): Promise<{ placement: Placement; total: number }> {
+  const { params, touched } = ask;
   const read = (ids: readonly string[]) => readOrder(api, params, ids);
-  const set = new Set(touched);
   const isLive = window.sort !== null;
-  const end = { isComplete: window.isComplete, last: window.rows.edge[window.rows.edge.length - 1] };
-  const placement = touched.length === 0 ? noPlacement() : isLive ? await livePlacement(api, params, window, touched) : await placeTouched(read, baseOf(window, set), touched, end);
+  const base = { ids: baseOf(window, new Set(touched)), isComplete: window.isComplete, last: window.rows.edge[window.rows.edge.length - 1], unsure: ask.unsure };
+  const placement = touched.length === 0 ? noPlacement() : isLive ? await livePlacement(api, params, window, touched) : await placeTouched(read, touched, base);
   const total = await readTotal(api, params);
   return { placement, total };
 }

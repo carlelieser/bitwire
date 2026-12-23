@@ -30,6 +30,25 @@ describe("the list window checking the jobs that end the order read", () => {
     await expectEngineOrder(list, window, drain);
   });
 
+  it("places a job by the rows whose places still hold, though an event moved one of them while the check waited", async () => {
+    const list = new GatedList(jobs(900));
+    const { window, settle, drain } = await watched(list);
+    window.reach(Number.MAX_SAFE_INTEGER);
+    await drain();
+    list.isShut = true;
+
+    await list.engine.jobUpdate({ id: "j50", name: "n00500x.iso" });
+    await settle();
+    expect(list.held).toBe(1);
+    await list.engine.jobUpdate({ id: "j601", name: "n00500w.iso" });
+    list.isShut = false;
+    list.answer();
+    await settle();
+
+    expect(window.ids().slice(498, 502)).toEqual(["j500", "j601", "j50", "j501"]);
+    await expectEngineOrder(list, window, drain);
+  });
+
   it("puts a job last that sorts after every row read but before where the next page begins, the last one read being gone", async () => {
     const list = new GatedList(jobs(3_000));
     const { window, settle, drain } = await watched(list);

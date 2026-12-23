@@ -186,7 +186,7 @@ export class ListEvents {
     const running: Running = { epoch: window.epoch, removed: new Set(), pages: window.rows.pageCount };
     this.running = running;
     try {
-      const found = await checkTouched(this.deps.api, window, params, touched);
+      const found = await checkTouched(this.deps.api, window, { params, touched, unsure: () => this.touched });
       this.settle(running, touched, found);
     } catch (error: unknown) {
       this.failed(running, touched, error);
