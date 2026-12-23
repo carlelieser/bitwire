@@ -1,16 +1,16 @@
 // The name the engine saves a file under, which its category follows
-// (crates/bw-core/src/filename.rs `sanitize`): the last path component,
-// without control or invisible formatting characters (category Cf: the
-// bidirectional controls, zero-width characters, word joiner, byte order
-// mark), leading whitespace, or trailing dots and whitespace, in at most
-// 255 bytes; `download` when nothing is left. The engine also prefixes a
-// Windows device name with `_` and turns the `~` of a name shaped like a
-// Windows short name into `_`, which change no extension, so they are left
-// out.
+// (crates/bw-core/src/filename.rs `sanitize`): without the characters the
+// rule for invisible characters removes (`keep`, on the name as given), the
+// last path component, without leading whitespace or trailing dots and
+// whitespace, in at most 255 bytes; `download` when nothing is left. The
+// engine also prefixes a Windows device name with `_` and turns the `~` of
+// a name shaped like a Windows short name into `_`, which change no
+// extension, so they are left out.
+
+import { keep } from "../text/invisible";
 
 const FALLBACK = "download";
 const MAX_NAME_BYTES = 255;
-const HIDDEN = /[\p{Cc}\p{Cf}]/gu;
 const LEADING = /^\p{White_Space}+/u;
 const TRAILING = /[.\p{White_Space}]+$/u;
 const encoder = new TextEncoder();
@@ -35,8 +35,9 @@ function cutToBytes(text: string, limit: number): string {
 
 /** The name the engine saves a file suggested as `suggested` under. */
 export function sanitizeName(suggested: string): string {
-  const last = suggested.split(/[/\\]/).pop() ?? "";
-  const visible = trimName(last.replace(HIDDEN, "").normalize("NFC"));
-  const cut = trimName(cutToBytes(visible, MAX_NAME_BYTES));
+  const last = keep(suggested).split(/[/\\]/).pop() ?? "";
+  const visible = trimName(last.normalize("NFC"));
+  // A cut that parts a joiner from what it joins leaves the joiner out too.
+  const cut = trimName(keep(cutToBytes(visible, MAX_NAME_BYTES)));
   return cut === "" ? FALLBACK : cut;
 }

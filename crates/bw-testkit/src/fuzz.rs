@@ -7,6 +7,7 @@ use bw_core::checksum::Digest;
 use bw_core::filename::sanitize;
 use bw_core::job::{Event, JobErrorKind, PauseReason, ResumeScope, State, StepIndex, transition};
 use bw_core::locator::Locator;
+use bw_core::text::invisible;
 
 /// Every target by name; the names match `fuzz/fuzz_targets/*.rs`.
 /// A fuzz target: takes arbitrary bytes, panics on a broken property.
@@ -130,8 +131,10 @@ const DEVICE_NAMES: [&str; 32] = [
     "LPT\u{b3}",
 ];
 
+/// Invisible characters no context keeps; the joiners are kept where they
+/// join, which `invisible::keep` decides.
 const INVISIBLE: [char; 13] = [
-    '\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{200f}', '\u{2060}', '\u{2061}', '\u{2062}',
+    '\u{ad}', '\u{200b}', '\u{200e}', '\u{200f}', '\u{2028}', '\u{2029}', '\u{2060}', '\u{2061}', '\u{2062}',
     '\u{2063}', '\u{2064}', '\u{feff}', '\u{180e}',
 ];
 
@@ -178,6 +181,11 @@ pub fn filename(data: &[u8]) {
     );
     assert!(!DEVICE_NAMES.contains(&stem.as_str()), "device name {cleaned:?}");
     assert!(!cleaned.contains(INVISIBLE), "invisible character in {cleaned:?}");
+    assert_eq!(
+        invisible::keep(&cleaned),
+        cleaned,
+        "a joiner out of place in {cleaned:?}"
+    );
     assert!(!is_short_name(&cleaned), "short name {cleaned:?}");
     assert_eq!(sanitize(&cleaned), cleaned, "not a fixed point");
 }

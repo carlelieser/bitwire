@@ -1,7 +1,8 @@
 //! Names a download may be written under (NFR-S5).
 
-use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_normalization::UnicodeNormalization;
+
+use crate::text::invisible;
 
 const FALLBACK: &str = "download";
 /// The longest file name, in bytes, that fits every supported file system.
@@ -19,30 +20,24 @@ const DEVICE_DIGITS: [char; 13] = [
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '\u{b9}', '\u{b2}', '\u{b3}',
 ];
 
-/// A safe file name for `suggested`: its last path component, NFC-normalized,
-/// without control or invisible formatting characters or trailing dots and
+/// A safe file name for `suggested`: without the characters the rule for
+/// invisible characters removes ([`invisible::keep`], on the name as given),
+/// its last path component, NFC-normalized, without trailing dots and
 /// spaces, no Windows device name or 8.3 short name, at most 255 bytes;
 /// never empty, `.`, or `..`. Applying it to its own output changes nothing.
 pub fn sanitize(suggested: &str) -> String {
-    let last = suggested.rsplit(['/', '\\']).next().unwrap_or_default();
-    let visible: String = last
-        .chars()
-        .filter(|&character| is_visible(character))
-        .nfc()
-        .collect();
-    let named = ordinary(trim_name(&visible));
-    let cut = trim_name(truncate(&named));
+    let visible = invisible::keep(suggested);
+    let last = visible.rsplit(['/', '\\']).next().unwrap_or_default();
+    let composed: String = last.nfc().collect();
+    let named = ordinary(trim_name(&composed));
+    // A cut that parts a joiner from what it joins leaves the joiner out too.
+    let cut = invisible::keep(truncate(&named));
+    let cut = trim_name(&cut);
     if cut.is_empty() {
         FALLBACK.to_owned()
     } else {
         cut.to_owned()
     }
-}
-
-/// Bidirectional controls, zero-width characters, the word joiner, and the
-/// byte order mark (category Cf) draw nothing, so a name could hide them.
-fn is_visible(character: char) -> bool {
-    !character.is_control() && get_general_category(character) != GeneralCategory::Format
 }
 
 /// `name`, made a plain file name where Windows would read it as a device
