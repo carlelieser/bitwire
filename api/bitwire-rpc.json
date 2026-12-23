@@ -4622,7 +4622,7 @@
           "name": "undo",
           "required": false,
           "schema": {
-            "description": "`undo` from an earlier `job.remove` whose window is still open: the\njobs this call removes join it, so one Undo brings back what a\nclient removed in several calls, and its 60 s start again when this\ncall ends. One whose window closed is `not_found`, and nothing\nchanges.",
+            "description": "`undo` from an earlier `job.remove` whose window is still open: the\njobs this call removes join it, so one Undo brings back what a\nclient removed in several calls, and its 60 s window starts again\nwhen this call ends. One whose window closed is `not_found`, and nothing\nchanges.",
             "type": [
               "string",
               "null"

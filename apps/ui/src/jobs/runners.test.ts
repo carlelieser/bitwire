@@ -87,6 +87,24 @@ describe("removalRunner", () => {
     expect(queue.items).toEqual([]);
   });
 
+  it("says a Cancel's partial data stayed, and offers Undo", async () => {
+    const queue = new ToastQueue();
+    const kept = (ids: string[]) => ({ ...removed(ids, 0), dataKept: [{ id: "j1", storage: "other" }], dataKeptCount: 1, undo: "u1" });
+    await removalRunner(engineThat((params) => Promise.resolve(kept(params.ids ?? []))), queue)(planRemoval(rows("active", "paused")), new Set(["data"]));
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Canceled 2 downloads. The partial data of 1 stayed in its folder."]);
+    expect(queue.items[0]?.action?.label).toBe("Undo");
+  });
+
+  it("says which files stayed in their folder when they would not go to the Trash", async () => {
+    const queue = new ToastQueue();
+    const kept = (ids: string[]) => ({ ...removed(ids, 1), dataKept: [{ id: "j1", storage: "other" }], dataKeptCount: 1, undo: "u1" });
+    await removalRunner(engineThat((params) => Promise.resolve(kept(params.ids ?? []))), queue)(planRemoval(rows("complete", "complete")), new Set(["trash"]));
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Removed 2 downloads. Moved 1 file to the Trash. 1 file stayed in its folder."]);
+    expect(queue.items[0]?.action?.label).toBe("Undo");
+  });
+
   it("names the reason when the engine refuses", async () => {
     const queue = new ToastQueue();
     await removalRunner(engineThat(() => Promise.reject(new Error("no such job"))), queue)(planRemoval(rows("active", "paused")), new Set());

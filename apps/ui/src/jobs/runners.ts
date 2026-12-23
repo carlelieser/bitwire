@@ -5,7 +5,7 @@ import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { reasonOf } from "../engine/errors";
-import { type RemovalPlan, removalRequests, removalToast } from "./removal";
+import { cancelToast, keptNote, type RemovalPlan, removalRequests, removalToast } from "./removal";
 import { chunks, removeChunked, sendRuns } from "./chunked";
 import { showSkipped } from "./skipped";
 import { removedToast } from "./undo";
@@ -33,7 +33,10 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
     for (const { isFinished, params } of removalRequests(plan, checked)) {
       try {
         const result = await removeChunked(api, params);
-        const message = isFinished ? removalToast(result.removedCount ?? result.removed.length, result.trashedCount ?? 0) : undefined;
+        const count = result.removedCount ?? result.removed.length;
+        const kept = result.dataKeptCount ?? result.dataKept?.length ?? 0;
+        const removed = removalToast(count, result.trashedCount ?? 0);
+        const message = isFinished ? removed && removed + keptNote(kept) : cancelToast(count, kept);
         if (message !== undefined) {
           queue.show(removedToast(api, message, result.undo, queue));
         }

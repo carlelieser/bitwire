@@ -1518,8 +1518,8 @@ Conventions:
   made before the first batch and holds each batch's jobs as it commits;
   each batch uses it until the batch ends, so a call dropped before a
   batch commits still keeps an Undo for what that batch removes, and an
-  empty removal is forgotten only once no batch of it runs; its 60 s start
-  when the call ends. The scheduler passes over a marked job that waits
+  empty removal is forgotten only once no batch of it runs; its 60 s
+  window starts when the call ends. The scheduler passes over a marked job that waits
   for a slot, so the slot goes to the next job, and each batch wakes the
   scheduler once as it unmarks its jobs, however it ended. So 100,000 jobs take 100 commits. `job.forget`
   overwrites what the store kept once per call. `engine.pauseAll` and
@@ -1864,7 +1864,7 @@ Conventions:
   waits for a batch of its removal that is still dealing with its files,
   then brings those jobs back too, so it never stops short with no error. A removal stays open
   while anything uses it, the call that removes, each of its batches, or a
-  restore, whatever its window; its 60 s start again when the last of them
+  restore, whatever its window; its 60 s window starts again when the last of them
   ends and it still holds jobs, so a restore that stops early leaves the
   rest a full window. A restore that stops after its first batch answers
   what came back, `remainingCount` (what the removal still holds), and

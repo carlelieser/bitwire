@@ -7,8 +7,8 @@ import type { FakeJobs } from "./fakeJobs";
 import type { Taken } from "./fakeJobTypes";
 import { refused } from "./refusals";
 
-/** What Undo does: everything comes back, the rows come back without files the Trash no longer holds, or the removal is final already. */
-export type UndoPlan = "restores" | "filesGone" | "expired";
+/** What Undo does: everything comes back, the rows come back without files the Trash no longer holds, the removal is final already, or the disk refused every file and part a removal would move or delete, so each stayed and comes back with Undo. */
+export type UndoPlan = "restores" | "filesGone" | "expired" | "dataKept";
 
 interface Held {
   taken: Taken[];
@@ -37,10 +37,12 @@ export class FakeUndo {
     const removedIds = new Set(removed);
     const selectedIds = new Set(selected.map((entry) => entry.id));
     const skipOf: SkipOf = (id) => (removedIds.has(id) ? undefined : selectedIds.has(id) ? "state_changed" : "gone");
-    const isTrashed = params.deleteData === true;
+    const isRefused = this.plan === "dataKept";
+    const isTrashed = params.deleteData === true && !isRefused;
     const trashedCount = isTrashed ? taken.filter(({ entry }) => entry.state === "complete" && entry.fileReplaced !== true).length : 0;
-    const result = { ...removeResult(params, removed, skipOf), trashedCount };
-    const kept = taken.filter(({ entry }) => entry.state === "complete" || params.deleteData === false);
+    const stayed = isRefused ? taken.filter(({ entry }) => hasDataToDeal(entry.state, params.deleteData)) : [];
+    const result = { ...removeResult(params, removed, skipOf), trashedCount, ...keptResult(stayed) };
+    const kept = taken.filter(({ entry }) => entry.state === "complete" || params.deleteData === false || isRefused);
     if (into !== undefined && params.undo !== undefined) {
       into.taken = into.taken.concat(kept);
       into.isTrashed ||= isTrashed;
@@ -66,4 +68,17 @@ export class FakeUndo {
     const listed = jobs.length <= LISTED ? jobs : [];
     return { jobs: listed, restoredCount: jobs.length, filesNotRestored: filesNotRestored.slice(0, LISTED), filesNotRestoredCount: filesNotRestored.length, remainingCount: 0 };
   }
+}
+
+/** Whether a removal would move the job's file to the Trash or delete its part. */
+function hasDataToDeal(state: string, deleteData: boolean | undefined): boolean {
+  return state === "complete" ? deleteData === true : deleteData !== false;
+}
+
+function keptResult(refused: readonly Taken[]): Pick<RemoveResult, "dataKept" | "dataKeptCount"> {
+  if (refused.length === 0) {
+    return {};
+  }
+  const dataKept = refused.slice(0, LISTED).map(({ entry }) => ({ id: entry.id, storage: "permission_denied" as const }));
+  return { dataKept, dataKeptCount: refused.length };
 }

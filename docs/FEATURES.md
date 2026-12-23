@@ -2783,8 +2783,10 @@ After confirming:
 | Remove, file kept | "Removed {n} downloads." | **Undo** |
 | Remove, file to Trash | "Moved {n} files to the Trash." | **Undo** (restores rows and files) |
 | Remove, some files to Trash (others replaced) | "Removed {n} downloads. Moved {k} files to the Trash." | **Undo** |
+| Remove to the Trash, some files would not go | "Removed {n} downloads. Moved {k} files to the Trash. {m} files stayed in their folder." ("1 file stayed in its folder." for one) | **Undo** |
 | Clear completed | "Cleared {n} downloads." | **Undo** |
 | Cancel | None; partial data is deleted | — |
+| Cancel, some partial data would not be deleted | "Canceled {n} downloads. The partial data of {m} stayed in their folder." ("…of 1 stayed in its folder." for one) | **Undo** |
 
 **Undo** on these toasts:
 
@@ -2817,9 +2819,12 @@ After confirming:
   again, while the removal is kept, brings back the rest.
 - A removed download whose file would not go to the Trash, or whose
   partial data would not be deleted, is still removed; its data stays
-  where it was, and **Undo** brings it back.
-- Cancel has none: partial data is deleted at once. Neither has **Forget
-  job** (F-7.3).
+  where it was, the toast says how many stayed in their folder (never
+  why: the engine's reason is not shown), and **Undo** brings it back.
+- Cancel has none when its partial data is deleted at once; when some
+  would not be deleted, the toast above says so and offers **Undo**,
+  which brings back the canceled downloads whose data stayed. Neither has
+  **Forget job** (F-7.3).
 
 #### Command palette
 

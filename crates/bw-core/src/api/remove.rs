@@ -28,8 +28,8 @@ pub struct RemoveParams {
     pub expect: Option<StateGroup>,
     /// `undo` from an earlier `job.remove` whose window is still open: the
     /// jobs this call removes join it, so one Undo brings back what a
-    /// client removed in several calls, and its 60 s start again when this
-    /// call ends. One whose window closed is `not_found`, and nothing
+    /// client removed in several calls, and its 60 s window starts again
+    /// when this call ends. One whose window closed is `not_found`, and nothing
     /// changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo: Option<String>,
