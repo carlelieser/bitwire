@@ -5,6 +5,7 @@
 import type { EngineApi, JobListParams, JobView, ListResult } from "../engine/rpc.gen";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
+import type { GateEvent } from "./listReads";
 import type { ManualScheduler } from "./manualScheduler";
 
 const NOW = 1_800_000_000;
@@ -22,6 +23,8 @@ export class GatedList {
   /** Bumps whenever a call starts or answers, so a drain can tell work still moving from work done. */
   private moves = 0;
   readonly api: EngineApi;
+  /** Hears each call as it is made and as it answers or fails, so a model learns what the engine said without asking the window. */
+  onCall: (event: GateEvent) => void = () => undefined;
 
   constructor(jobs: readonly JobView[]) {
     this.engine = new FakeEngine({ ...SCENARIOS.empty, jobs: () => ({ jobs: [...jobs], retrying: [], held: [] }) }, NOW);
@@ -57,7 +60,8 @@ export class GatedList {
   }
 
   private async list(params: JobListParams): Promise<ListResult> {
-    this.calls.push(params);
+    const serial = this.calls.push(params);
+    this.onCall({ kind: "sent", serial, params });
     this.moves += 1;
     if (this.isShut) {
       await new Promise<void>((resolve) => this.waiting.push(resolve));
@@ -66,9 +70,12 @@ export class GatedList {
     try {
       const failure = this.failures.shift();
       if (failure !== undefined) {
+        this.onCall({ kind: "failed", serial, params, failure });
         throw failure;
       }
-      return await this.engine.jobList(params);
+      const result = await this.engine.jobList(params);
+      this.onCall({ kind: "answered", serial, params, result });
+      return result;
     } finally {
       this.running -= 1;
       this.moves += 1;
