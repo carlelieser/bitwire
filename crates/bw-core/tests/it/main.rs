@@ -28,5 +28,6 @@ mod support;
 mod torrent_bencode;
 mod torrent_info_hash;
 mod torrent_layout;
+mod torrent_metainfo;
 mod transition_properties;
 mod transition_table;
