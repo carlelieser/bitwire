@@ -106,7 +106,7 @@ async fn without_a_host_nothing_is_listed_and_every_change_says_why() {
 }
 
 /// Three plugins stored on: one whose `init` never returns, one whose
-/// `init` traps, one that starts. The list answers while the first holds
+/// `init` traps, and one that starts. The list answers while the first holds
 /// the resume, which then ends at its timeout on the test's clock and goes
 /// on past the trap.
 #[tokio::test]
@@ -145,14 +145,8 @@ async fn resuming_goes_on_past_plugins_that_do_not_start_and_lists_meanwhile() {
         .iter()
         .map(|view| view.status)
         .collect();
-    assert_eq!(
-        statuses,
-        [
-            PluginStatus::Faulted,
-            PluginStatus::Faulted,
-            PluginStatus::Enabled
-        ]
-    );
+    let faulted = PluginStatus::Faulted;
+    assert_eq!(statuses, [faulted, faulted, PluginStatus::Enabled]);
 }
 
 #[tokio::test]

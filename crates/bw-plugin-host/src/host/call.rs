@@ -8,6 +8,7 @@ use bw_core::ports::ClockPort;
 use wasmtime::{AsContext, CallHook, Store, StoreHookState, Trap};
 
 use super::epoch::Ticker;
+use crate::activity::{CRASH_LOOP_FAULTS, FAULT_WINDOW};
 use super::fault::{Fault, FaultKind};
 use super::state::{FUEL_PER_HOST_CALL, HostState};
 
@@ -20,6 +21,10 @@ pub fn prepare<'a>(slot: &'a mut Slot, source: &str, fuel: u64) -> Result<&'a mu
     let store = slot
         .as_mut()
         .ok_or_else(|| Fault::new(FaultKind::Discarded, "an earlier fault discarded this instance"))?;
+    if store.data().is_crash_looping() {
+        let reason = format!("it faulted {CRASH_LOOP_FAULTS} times in {FAULT_WINDOW:?}");
+        return Err(Fault::new(FaultKind::CrashLoop, reason));
+    }
     store
         .set_fuel(fuel)
         .map_err(|error| Fault::new(FaultKind::Trap, format!("{error:#}")))?;

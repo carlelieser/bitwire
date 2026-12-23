@@ -9,6 +9,9 @@ use bw_core::plugin::PluginId;
 
 /// Faults count for this long (PLUGINS §7.5).
 pub const FAULT_WINDOW: Duration = Duration::from_secs(10 * 60);
+/// This many faults within [`FAULT_WINDOW`] turn a plugin off (PLUGINS §5
+/// "Faults"); no call reaches it again until it is enabled.
+pub const CRASH_LOOP_FAULTS: u64 = 5;
 /// Fault times kept per plugin; older ones are forgotten.
 const FAULTS_KEPT: usize = 64;
 
@@ -37,6 +40,15 @@ struct Activity {
     peak_memory_bytes: u64,
 }
 
+impl Activity {
+    fn fault(&mut self, at: Instant) {
+        if self.faults.len() == FAULTS_KEPT {
+            self.faults.pop_front();
+        }
+        self.faults.push_back(at);
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Activities {
     by_plugin: Mutex<BTreeMap<PluginId, Activity>>,
@@ -49,10 +61,28 @@ impl Activities {
         activity.calls = activity.calls.saturating_add(1);
         activity.peak_memory_bytes = activity.peak_memory_bytes.max(call.memory);
         if call.is_fault {
-            if activity.faults.len() == FAULTS_KEPT {
-                activity.faults.pop_front();
-            }
-            activity.faults.push_back(call.at);
+            activity.fault(call.at);
+        }
+    }
+
+    /// Counts a fault at `at` of a call already counted, such as an `init`
+    /// that returned its refusal.
+    pub fn fault(&self, plugin: &PluginId, at: Instant) {
+        let mut by_plugin = self.by_plugin.lock().expect("plugin activity lock");
+        by_plugin.entry(plugin.clone()).or_default().fault(at);
+    }
+
+    /// Whether `plugin` faulted [`CRASH_LOOP_FAULTS`] times within
+    /// [`FAULT_WINDOW`] of `now`.
+    pub fn is_crash_looping(&self, plugin: &PluginId, now: Instant) -> bool {
+        self.summary(plugin, now).faults >= CRASH_LOOP_FAULTS
+    }
+
+    /// Forgets `plugin`'s faults, as enabling it again does.
+    pub fn forgive(&self, plugin: &PluginId) {
+        let mut by_plugin = self.by_plugin.lock().expect("plugin activity lock");
+        if let Some(activity) = by_plugin.get_mut(plugin) {
+            activity.faults.clear();
         }
     }
 

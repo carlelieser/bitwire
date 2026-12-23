@@ -83,7 +83,7 @@ impl Plugins {
 
     /// Stores `component` as plugin `id`, on, with the resolver manifest,
     /// as an earlier engine left it: nothing runs until resumed.
-    pub async fn stored(&self, id: &str, component: &[u8]) {
+    pub async fn stored(&self, id: &str, component: &[u8]) -> PluginRecord {
         let manifest = RESOLVER_MANIFEST.replace("dev.example.releases", id);
         let archive = bwx(&[
             ("bitwire-plugin.toml", manifest.as_bytes()),
@@ -103,8 +103,14 @@ impl Plugins {
             updated_at: NOW,
         };
         self.state
-            .put_plugin(record, Some(archive))
+            .put_plugin(record.clone(), Some(archive))
             .await
             .expect("plugin stored");
+        record
+    }
+
+    /// Stores `record` over the one of its id, its package kept.
+    pub async fn restored(&self, record: PluginRecord) {
+        self.state.put_plugin(record, None).await.expect("plugin stored");
     }
 }

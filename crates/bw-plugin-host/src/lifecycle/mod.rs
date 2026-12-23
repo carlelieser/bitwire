@@ -136,6 +136,11 @@ impl PluginsPort for Lifecycle {
         if self.running.lock().await.contains_key(id) {
             return Ok(PluginChange::Enabled);
         }
+        if record.disabled == Some(DisabledReason::Faults) {
+            // Turned on again after its faults turned it off: they are
+            // forgiven, or its first call would be refused.
+            self.host.ports().activity.forgive(id);
+        }
         record.disabled = None;
         self.start(record).await
     }
@@ -143,10 +148,13 @@ impl PluginsPort for Lifecycle {
     async fn disable(&self, id: &PluginId) -> Result<(), PluginRefusal> {
         let _changing = self.changing.lock().await;
         let mut record = self.record(id).await?;
-        self.stop(id).await;
+        // Saved before the plugin stops, so a crash between the two leaves
+        // it off rather than started again at the next resume.
         record.disabled = Some(DisabledReason::User);
         record.updated_at = self.host.ports().clock.wall();
-        self.state().put_plugin(record, None).await.map_err(store)
+        self.state().put_plugin(record, None).await.map_err(store)?;
+        self.stop(id).await;
+        Ok(())
     }
 
     async fn set_grant(&self, id: &PluginId, grant: Grant) -> Result<PluginChange, PluginRefusal> {
@@ -157,12 +165,10 @@ impl PluginsPort for Lifecycle {
     async fn list(&self) -> Result<Vec<PluginView>, PluginRefusal> {
         let mut views = Vec::new();
         for record in self.state().plugins().await.map_err(store)? {
-            let manifest = stored_manifest(&record)?;
-            views.push(view::plugin(
-                &manifest,
-                &record.grants,
-                self.status(&record).await,
-            ));
+            views.push(match stored_manifest(&record) {
+                Ok(manifest) => view::plugin(&manifest, &record.grants, self.status(&record).await),
+                Err(refusal) => view::unreadable(&record, &refusal.message),
+            });
         }
         Ok(views)
     }

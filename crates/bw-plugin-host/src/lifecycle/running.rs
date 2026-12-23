@@ -39,6 +39,9 @@ impl Lifecycle {
                 PluginRefusal::new(PluginRefusalKind::Store, "its package is missing").of(&record.id)
             })?;
         Ok(match read::package(&archive, &self.engine) {
+            Ok(package) if package.digest.to_hex() != record.digest => {
+                Err("its stored package is not the one it was installed with".to_owned())
+            }
             Ok(package) => self.compile(package).await,
             Err(refusal) => Err(refusal.message),
         })
@@ -87,13 +90,25 @@ impl Lifecycle {
             }
             Err(message) => {
                 self.note(&record.id, &format!("it did not start: {message}"));
-                record.disabled = Some(DisabledReason::Failed);
+                record.disabled = Some(self.why_off(&record.id));
                 PluginChange::Faulted
             }
         };
         record.updated_at = self.host.ports().clock.wall();
         self.state().put_plugin(record, None).await.map_err(store)?;
         Ok(change)
+    }
+
+    /// A plugin that did not start is off as failed, or for its faults once
+    /// they reach the crash-loop limit (PLUGINS §5 "Faults").
+    fn why_off(&self, id: &PluginId) -> DisabledReason {
+        let ports = self.host.ports();
+        if ports.activity.is_crash_looping(id, ports.clock.now()) {
+            self.note(id, "turned off: it faulted too often in 10 minutes");
+            DisabledReason::Faults
+        } else {
+            DisabledReason::Failed
+        }
     }
 
     /// Calls `shutdown` on a running instance and drops it.

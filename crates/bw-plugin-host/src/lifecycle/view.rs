@@ -7,6 +7,7 @@ use bw_core::api::plugin::{
     PluginView, Publisher,
 };
 use bw_core::plugin::{Capability, ExtensionKind, Risk};
+use bw_core::ports::PluginRecord;
 
 use crate::broker::PROVIDED;
 use crate::manifest::{EngineAccess, ExtensionSettings, Hosts, Manifest, Request, Scope};
@@ -42,6 +43,24 @@ pub fn plugin(manifest: &Manifest, grants: &[Capability], status: PluginStatus) 
             .iter()
             .map(|request| capability(request, grants))
             .collect(),
+    }
+}
+
+/// A stored plugin whose manifest no longer reads: faulted, named by its
+/// id, and described by why.
+pub fn unreadable(record: &PluginRecord, reason: &str) -> PluginView {
+    PluginView {
+        id: record.id.to_string(),
+        name: record.id.to_string(),
+        version: text::bounded(&record.version, MAX_NAME_CHARS),
+        description: text::bounded(reason, MAX_SHORT_TEXT_CHARS),
+        publisher: None,
+        homepage: None,
+        license: None,
+        status: PluginStatus::Faulted,
+        is_sideloaded: true,
+        has_ui: false,
+        capabilities: Vec::new(),
     }
 }
 

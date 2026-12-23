@@ -31,6 +31,8 @@ pub enum FaultKind {
     InitFailed,
     /// An earlier fault discarded the instance.
     Discarded,
+    /// The plugin faulted too often of late to be called (PLUGINS §5).
+    CrashLoop,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -6,6 +6,7 @@ mod fuzz_smoke;
 mod host_globs;
 mod lifecycle;
 mod lifecycle_changes;
+mod lifecycle_faults;
 mod lifecycle_guards;
 mod logs;
 mod manifest;

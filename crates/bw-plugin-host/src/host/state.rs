@@ -121,6 +121,16 @@ impl HostState {
         self.ports.activity.record(&self.plugin, call);
     }
 
+    /// Counts the call that just ended as a fault after all.
+    pub(super) fn count_fault(&self) {
+        self.ports.activity.fault(&self.plugin, self.ports.clock.now());
+    }
+
+    /// Whether the plugin faulted too often to be called again.
+    pub(super) fn is_crash_looping(&self) -> bool {
+        self.ports.activity.is_crash_looping(&self.plugin, self.ports.clock.now())
+    }
+
     /// Moves what the guest printed into the log, one line per line.
     pub(super) fn drain_output(&mut self) {
         let bytes = self.output.drain();

@@ -106,7 +106,9 @@ impl ResolverInstance {
         let outcome = call::race((self.clock.as_ref(), &self.ticker), self.timeouts[0], call).await;
         let refused = call::settle(&mut self.slot, outcome)?;
         refused.map_err(|message| {
-            self.slot = None;
+            if let Some(store) = self.slot.take() {
+                store.data().count_fault();
+            }
             Fault::new(FaultKind::InitFailed, message)
         })
     }
