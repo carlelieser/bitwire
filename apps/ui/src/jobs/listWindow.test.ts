@@ -106,6 +106,21 @@ describe("the list window", () => {
     expect(list.calls).toHaveLength(reads);
   });
 
+  it("orders by a live value only when it is chosen, not when the same query comes again", async () => {
+    const list = new GatedList(jobs(3, (index) => ({ state: "active", completedBytes: [50, 10, 90][index], totalBytes: 100 })));
+    const { window, drain } = opened(list);
+    const input = { view: ALL, filters: {}, query: "", sort: { key: "progress", direction: "descending" } as const };
+    window.setQuery(query());
+    await drain();
+    const byProgress = listQuery(query(), input);
+    window.setQuery(byProgress);
+    window.rows.update("j2", (row) => ({ ...row, job: { ...row.job, completedBytes: 100 } }));
+
+    window.setQuery(listQuery(byProgress, input));
+
+    expect(window.ids()).toEqual(["j3", "j1", "j2"]);
+  });
+
   it("reads the stored order again from the top when a live sort gives way to it, keeping the rows shown until the answer", async () => {
     const list = new GatedList(jobs(3, (index) => ({ name: `n${index}.iso`, state: "active", completedBytes: [50, 10, 90][index], totalBytes: 100 })));
     const { window, drain } = opened(list);

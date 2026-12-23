@@ -106,12 +106,15 @@ export class ListWindow {
 
   /**
    * Reads `next` from the top; a query that differs only in its live sort
-   * orders what is read instead. Leaving a live sort for the order read in
+   * orders what is read instead, and the same query again does nothing. Leaving a live sort for the order read in
    * reads that order again, as the rows held are no longer in it.
    */
   setQuery(next: ListQuery): void {
     const before = this.query;
     const isSame = before !== NOTHING && isSameReading(before, next);
+    if (isSame && JSON.stringify(before.live) === JSON.stringify(next.live)) {
+      return;
+    }
     this.query = next;
     const isLeavingLive = before.live !== null && next.live === null;
     if (isSame && !isLeavingLive) {
