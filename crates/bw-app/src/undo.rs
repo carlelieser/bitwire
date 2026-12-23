@@ -14,6 +14,7 @@ use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite, Trashed};
 use bw_core::scheduler::holds_slot;
 
+use crate::claims::{Claim, claims_at};
 use crate::{AppError, Engine, category, fresh, jobs};
 
 /// A removed job as Undo brings it back.
@@ -72,12 +73,16 @@ impl Removals {
         close_by(&mut self.lock(), now);
     }
 
-    /// The names removed jobs keep while Undo can bring them back.
-    pub fn held_targets(&self, now: Instant) -> Vec<TargetPath> {
+    /// What removed jobs hold while Undo can bring them back: a torrent
+    /// job's folder and part store too.
+    pub fn held_claims(&self, now: Instant) -> Result<Vec<Claim>, AppError> {
         let mut open = self.lock();
         close_by(&mut open, now);
-        let jobs = open.values().flat_map(|held| &held.jobs);
-        jobs.map(|removed| removed.target.clone()).collect()
+        let mut claims = Vec::new();
+        for removed in open.values().flat_map(|held| &held.jobs) {
+            claims.extend(claims_at(&removed.target, &removed.job)?);
+        }
+        Ok(claims)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<RemovalId, Held>> {

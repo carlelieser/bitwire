@@ -73,7 +73,7 @@ impl Attempt<'_> {
         let policy = job.record.conflict.policy;
         let wanted = placed_target(&job.folder, &job.torrent.placed, index).map_err(invalid_target)?;
         if policy == ConflictPolicy::Overwrite {
-            self.clear_for(&wanted, part).await?;
+            self.replace_at(&wanted, part).await?;
         }
         let finalized = storage
             .finalize(part, policy)
@@ -88,6 +88,19 @@ impl Attempt<'_> {
                 .map(|part| part.as_os_str().to_string_lossy().into_owned())
                 .collect();
             job.torrent.placed[index] = components.join("/");
+        }
+        Ok(())
+    }
+
+    /// Takes `wanted` from the file there as an HTTP job's finish does: a
+    /// finished job that owns it lets go first, and takes it back when the
+    /// file stays.
+    async fn replace_at(&self, wanted: &TargetPath, part: PartHandle) -> Result<(), Halt> {
+        let owners = self.shared.owners(wanted, self.id).await.map_err(app_failure)?;
+        self.mark_replaced(&owners, true).await?;
+        if let Err(halt) = self.clear_for(wanted, part).await {
+            self.mark_replaced(&owners, false).await?;
+            return Err(halt);
         }
         Ok(())
     }

@@ -10,10 +10,8 @@ use bw_core::ports::{JobRecord, Preallocate, StateError, StateErrorKind, Storage
 use bw_core::torrent::{FilePriority, Layout, Metainfo, PartStoreLayout, TorrentFile};
 
 use crate::AppError;
+use crate::claims::{part_store_of, placed_at};
 use crate::engine::Shared;
-
-/// The extension of a torrent job's part store, beside its files.
-const PART_STORE_EXTENSION: &str = "parts";
 
 /// Where each file of `torrent` goes below the job's folder, its first
 /// component the job's name, so a name the add numbered moves every file
@@ -32,19 +30,11 @@ pub(crate) fn placements(torrent: &Metainfo, root: &str) -> Vec<String> {
     torrent.files().iter().map(&mut place).collect()
 }
 
-/// The target of a placed path below `folder`.
-pub(crate) fn target(folder: &Path, placed: &str) -> Result<TargetPath, AppError> {
-    let path = placed
-        .split('/')
-        .fold(folder.to_path_buf(), |path, part| path.join(part));
-    TargetPath::new(path).map_err(AppError::from)
-}
-
 /// Where file `index` was placed below `folder`; a selected file with no
 /// place is a damaged record, never a default path.
 pub(crate) fn placed_target(folder: &Path, placed: &[String], index: usize) -> Result<TargetPath, AppError> {
     match placed.get(index).filter(|path| !path.is_empty()) {
-        Some(path) => target(folder, path),
+        Some(path) => placed_at(folder, path),
         None => Err(AppError::State(StateError::new(
             StateErrorKind::Corrupt,
             format!("the torrent's file {index} has no place"),
@@ -54,8 +44,7 @@ pub(crate) fn placed_target(folder: &Path, placed: &[String], index: usize) -> R
 
 /// The part store's target: beside the job's files, named after the job.
 pub(crate) fn store_target(folder: &Path, job: &JobRecord) -> Result<TargetPath, AppError> {
-    let name = format!("{}.{PART_STORE_EXTENSION}", job.name);
-    TargetPath::new(folder.join(name)).map_err(AppError::from)
+    part_store_of(&placed_at(folder, &job.name)?)
 }
 
 /// The parts a session joins with.
@@ -232,7 +221,7 @@ pub(crate) async fn finished_files(
     let mut files = Vec::new();
     for (placed, priority) in selected {
         if priority.is_selected() && !placed.is_empty() {
-            files.push(target(&folder, placed)?);
+            files.push(placed_at(&folder, placed)?);
         }
     }
     Ok(Some(files))

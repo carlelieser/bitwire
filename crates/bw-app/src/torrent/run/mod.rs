@@ -17,6 +17,8 @@ use bw_core::torrent::{FilePriority, Metainfo, Selection, TorrentRecord};
 
 use super::add::fresh_progress;
 use crate::actor::{Halt, Stop};
+use crate::category;
+use crate::claims::placed_at;
 use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
@@ -70,16 +72,35 @@ impl Attempt<'_> {
 
     /// Places the files below the job's folder once, keeping where they
     /// went, so a later change to how names are cleaned never moves them.
+    /// The folder is the one its claims name: its category's while it
+    /// follows one, fixed from now on, and its name the first there that
+    /// no other job holds.
     async fn lay_out(&self, job: &mut Job, torrent: &Metainfo) -> Result<(), Halt> {
         if !job.torrent.placed.is_empty() {
             return Ok(());
         }
-        job.torrent.placed = parts::placements(torrent, &job.record.name);
+        let mut placed = job.record.clone();
+        category::place(&mut placed, &self.shared.settings.get());
+        let root = self.shared.free_target(&placed, &placed.name).await;
+        let root = root.map_err(invalid_target)?;
+        let name = root.as_path().file_name().unwrap_or_default();
+        let name = name.to_string_lossy().into_owned();
+        job.torrent.placed = parts::placements(torrent, &name);
         let write = StateWrite::PutTorrent {
             job: self.id,
             torrent: Box::new(job.torrent.clone()),
         };
-        self.shared.jobs.commit(vec![write]).await.map_err(app_failure)
+        let settle = |record: &mut JobRecord| {
+            record.name = name;
+            if record.is_folder_by_category {
+                record.directory = placed.directory;
+                record.is_folder_by_category = false;
+            }
+        };
+        let jobs = &self.shared.jobs;
+        job.record = jobs.update(self.id, settle, vec![write]).await.map_err(app_failure)?;
+        job.folder = self.folder_of(&job.record);
+        Ok(())
     }
 
     /// Under **Skip**, fails before fetching when the job's root or any
@@ -90,7 +111,7 @@ impl Attempt<'_> {
             return Ok(());
         }
         let storage = self.shared.storage.as_ref();
-        let root = parts::target(&job.folder, &job.record.name).map_err(invalid_target)?;
+        let root = placed_at(&job.folder, &job.record.name).map_err(invalid_target)?;
         let mut targets = vec![root];
         for index in tally.selected_files() {
             targets

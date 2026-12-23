@@ -1,5 +1,6 @@
 //! File names that jobs hold in their folders, finished or not, compared
-//! as each folder's volume compares names (ARCHITECTURE §7.5).
+//! as each folder's volume compares names (ARCHITECTURE §7.5); a torrent
+//! job holds its whole folder and its part store (§6.3).
 
 use bw_core::ids::JobId;
 use bw_core::job::State;
@@ -11,7 +12,7 @@ use crate::{AppError, Engine, category};
 
 mod set;
 
-pub(crate) use set::Claims;
+pub(crate) use set::{Claim, Claims, claims_at, is_torrent, part_store_of, placed_at};
 
 /// The refusal for a name that is already in the folder.
 pub(crate) fn taken(target: &TargetPath) -> AppError {
@@ -24,7 +25,8 @@ impl Engine {
     pub(crate) async fn refuse_claimed(&self, id: JobId, target: &TargetPath) -> Result<(), AppError> {
         let shared = &self.core.shared;
         let folding = shared.folding(target).await?;
-        if shared.claimed_targets(Some(id)).await?.holds(target, folding) {
+        let wanted = [Claim::File(target.clone())];
+        if shared.claimed_targets(Some(id)).await?.holds(&wanted, folding) {
             return Err(taken(target));
         }
         Ok(())
@@ -69,10 +71,8 @@ impl Shared {
         record: &JobRecord,
     ) -> Result<Settled, AppError> {
         let wanted = self.target(record, &record.name)?;
-        let free = self
-            .first_free(wanted.clone(), claims, record.conflict.policy)
-            .await?;
-        claims.insert(free.clone());
+        let free = self.first_free(record, wanted.clone(), claims).await?;
+        claims.insert(claims_at(&free, record)?);
         Ok(Settled { wanted, free })
     }
 
@@ -80,8 +80,7 @@ impl Shared {
     /// `job` holds in `job`'s folder, nor a file under `Rename`.
     pub(crate) async fn free_target(&self, job: &JobRecord, name: &str) -> Result<TargetPath, AppError> {
         let claimed = self.claimed_targets(Some(job.id)).await?;
-        self.first_free(self.target(job, name)?, &claimed, job.conflict.policy)
-            .await
+        self.first_free(job, self.target(job, name)?, &claimed).await
     }
 
     /// How the volume of `target`'s folder compares names.
@@ -90,24 +89,43 @@ impl Shared {
         self.storage.name_folding(folder).await.map_err(AppError::Storage)
     }
 
-    /// The policy decides only whether a file at `wanted` itself counts: a
-    /// numbered name never replaces or stops at a file, under any policy.
+    /// The first name at `wanted` free for `job`. The policy decides only
+    /// whether a file at `wanted` itself counts: a numbered name never
+    /// replaces or stops at a file, under any policy. A folder inside a
+    /// torrent job's folder has no free name.
     async fn first_free(
         &self,
+        job: &JobRecord,
         wanted: TargetPath,
         claimed: &Claims,
-        policy: ConflictPolicy,
     ) -> Result<TargetPath, AppError> {
         let folding = self.folding(&wanted).await?;
+        let folder = wanted.as_path().parent().unwrap_or(wanted.as_path());
+        if let Some(root) = claimed.tree_over(folder, folding) {
+            return Err(taken(root));
+        }
         let mut candidate = wanted.clone();
         let mut attempt = 0;
-        let mut is_file_ignored = policy != ConflictPolicy::Rename;
-        while claimed.holds(&candidate, folding) || self.has_file(&candidate, is_file_ignored).await? {
+        let mut is_file_ignored = job.conflict.policy != ConflictPolicy::Rename;
+        loop {
+            let claims = claims_at(&candidate, job)?;
+            let is_held = claimed.holds(&claims, folding);
+            if !is_held && !self.has_any_file(&claims, is_file_ignored).await? {
+                return Ok(candidate);
+            }
             is_file_ignored = false;
             attempt += 1;
             candidate = TargetPath::new(numbered(wanted.as_path(), attempt)).map_err(AppError::from)?;
         }
-        Ok(candidate)
+    }
+
+    async fn has_any_file(&self, claims: &[Claim], is_file_ignored: bool) -> Result<bool, AppError> {
+        for claim in claims {
+            if self.has_file(claim.path(), is_file_ignored).await? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Whether a file has `target`, unless `is_file_ignored`, or its part's
@@ -131,26 +149,51 @@ impl Shared {
         let mut owners = Vec::new();
         for job in self.jobs.state.jobs(None).await? {
             let is_owner = job.state == State::Complete && !job.is_file_replaced;
-            if job.id != except
-                && is_owner
-                && folding.is_same(self.target(&job, &job.name)?.as_path(), target.as_path())
-            {
+            if job.id != except && is_owner && self.is_owner(&job, target, folding).await? {
                 owners.push(job.id);
             }
         }
         Ok(owners)
     }
 
+    /// Whether `job`'s file, or one of a torrent job's selected files, is
+    /// at `target`.
+    async fn is_owner(
+        &self,
+        job: &JobRecord,
+        target: &TargetPath,
+        folding: NameFolding,
+    ) -> Result<bool, AppError> {
+        if !is_torrent(job) {
+            let file = self.target(job, &job.name)?;
+            return Ok(folding.is_same(file.as_path(), target.as_path()));
+        }
+        let Some(torrent) = self.jobs.state.torrent(job.id).await? else {
+            return Ok(false);
+        };
+        let settings = self.settings.get();
+        let folder = job.directory.as_ref().unwrap_or(&settings.default_dir);
+        let selected = torrent.placed.iter().zip(&torrent.priorities);
+        for (placed, priority) in selected {
+            if !priority.is_selected() || placed.is_empty() {
+                continue;
+            }
+            if folding.is_same(placed_at(folder, placed)?.as_path(), target.as_path()) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// The targets of every job that holds its name, except job `except`,
     /// and of removed jobs while Undo can bring them back.
     async fn claimed_targets(&self, except: Option<JobId>) -> Result<Claims, AppError> {
         let mut claims = Claims::default();
-        for target in self.removals.held_targets(self.jobs.clock.now()) {
-            claims.insert(target);
-        }
+        claims.insert(self.removals.held_claims(self.jobs.clock.now())?);
         for job in self.jobs.state.jobs(None).await? {
             if Some(job.id) != except && holds_name(&job) {
-                claims.insert(self.claimed_target(&job).await?);
+                let target = self.claimed_target(&job).await?;
+                claims.insert(claims_at(&target, &job)?);
             }
         }
         Ok(claims)
@@ -167,7 +210,9 @@ impl Shared {
     }
 }
 
-/// A finished job's file is on disk, which the storage check covers, or gone.
+/// A finished job's file is on disk, which the storage check covers, or
+/// gone; a torrent job holds its folder and part store while it exists,
+/// finished or not, as it seeds from them.
 fn holds_name(job: &JobRecord) -> bool {
-    job.state != State::Complete
+    job.state != State::Complete || is_torrent(job)
 }

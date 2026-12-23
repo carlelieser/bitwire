@@ -95,6 +95,7 @@ mod stalled;
 mod stop;
 mod support;
 mod torrent_add;
+mod torrent_claims;
 mod torrent_conflicts;
 mod torrent_run;
 mod torrent_stops;

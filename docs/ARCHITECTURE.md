@@ -591,7 +591,9 @@ pub struct SwarmJob {
   its folder with the job's name as their first component (so a name the
   add numbered moves every file), and keeps each placed path in
   `TorrentRecord::placed`, which later changes to name cleaning never
-  move; its part store is `<job name>.parts` beside them. It refuses to
+  move; its part store is `<job name>.parts` beside them, and the folder
+  and the store are one claim no other job shares
+  ([§7.5](#75-disk-io)). It refuses to
   join, pausing with `disk_full`, when the volume cannot hold the selected
   bytes not yet verified. The bitfield is checkpointed on the job's
   checkpoint interval and whenever the attempt ends. An attempt that
@@ -1005,9 +1007,19 @@ when it moves to another queue.
   part name, nor a name whose part name another job holds, and a name
   whose part name a file already has is numbered, so a new job never
   opens or deletes that file as a stale part; these hold under every
-  policy. `job.add` leaves out an entry under `Skip` whose own name a
-  file has, listing it in `notAdded` (reason `file_exists`). Under `Skip`
-  and `Fail`, each attempt checks the name after the probe and, when a
+  policy. A torrent job holds one claim set as long as it exists,
+  finished or not: its folder (or single file) with every path below it,
+  and its part store `<name>.parts` with that store's part. A job whose
+  own name or part would fall in a torrent's set is numbered around it,
+  a torrent whose folder would hold another job's name or part is
+  numbered, and a job whose folder lies inside a torrent's folder is
+  refused (`invalid_input`, `data.takenName` the torrent's folder name),
+  since no numbered name is free there. A torrent's root is settled again
+  at its first run, in the folder its category gives it then, which is
+  fixed from that moment, so its claims and its writes name one place. A
+  removed torrent keeps its set while Undo can bring it back. `job.add`
+  leaves out an entry under `Skip` whose own name a file has, listing it
+  in `notAdded` (reason `file_exists`). Under `Skip` and `Fail`, each attempt checks the name after the probe and, when a
   file has it, fails the job with `file_exists` before fetching; under
   `Skip` the attempt checks again at each progress sample and stops
   fetching once a file has the name. Finalize applies the policy again,
@@ -1038,7 +1050,11 @@ when it moves to another queue.
   has two owners: the job is marked `fileReplaced` (stored in its options
   JSON, so no migration), and removing it with its data, **Open**, and
   **Reveal** leave the new file alone. When the file stays (a folder, or
-  a Trash that will not take it), the mark is taken back.
+  a Trash that will not take it), the mark is taken back. A torrent job
+  that replaces a finished job's file marks that job the same way, and a
+  finished torrent job one of whose selected files another job replaces
+  is marked as a whole: removing it with its data then trashes none of
+  its files, since which ones are still its own is not recorded per file.
 - Finalize renames without clobbering under every policy
   (`renameat2(RENAME_NOREPLACE)`, `renamex_np(RENAME_EXCL)`, `MoveFileExW`
   without `MOVEFILE_REPLACE_EXISTING`; `link` + `unlink` where neither
