@@ -172,8 +172,8 @@ impl Engine {
     }
 }
 
-/// Refuses a new name or folder for a torrent job, whose files stay
-/// where it laid them out.
+/// Refuses a new name or folder for a torrent job until the torrent move
+/// is built (ARCHITECTURE §6.3, "Move guard").
 fn refuse_torrent_move(job: &JobRecord, change: &JobChange) -> Result<(), AppError> {
     let is_moving = change.name.is_some() || change.directory.is_some();
     if is_moving && matches!(job.input, Locator::Magnet(_)) {

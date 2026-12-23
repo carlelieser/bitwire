@@ -595,12 +595,17 @@ pub struct SwarmJob {
   join, pausing with `disk_full`, when the volume cannot hold the selected
   bytes not yet verified. The bitfield is checkpointed on the job's
   checkpoint interval and whenever the attempt ends. An attempt that
-  flushed new pieces before failing restarts its retry count, as bytes
-  do for other jobs; one that flushed none counts against it, so a swarm
-  that never completes the job runs out of retries. Once every selected
-  piece is verified the session leaves, each file is finalized under the
-  job's conflict policy (a renamed one keeps its new placed path), and the
-  part store is closed and kept, as the job may seed from it; under
+  flushed new pieces before its session failed restarts its retry count,
+  as bytes do for other jobs; one that flushed none counts against it, so
+  a session that keeps failing without giving a piece runs out of
+  retries. Having no peers is not a failure: a session with none sends
+  no event, so it ends no attempt and uses no retry. The rule that frees
+  its queue slot (`Waiting` for peers after `torrent.stalled_after`)
+  enters FEATURES F-2.10 and §5.1 with the slice that builds that state;
+  until then the job stays Active in its slot. Once every selected piece
+  is verified the session leaves, each file is finalized under the job's
+  conflict policy (a renamed one keeps its new placed path), and the part
+  store is closed and kept, as the job may seed from it; under
   **Skip** the attempt fails before it joins when the job's root or a
   selected file already exists, and a selected file with no placed path
   is a damaged record (`StateErrorKind::Corrupt`), never a default path.
@@ -614,6 +619,14 @@ pub struct SwarmJob {
   Re-download empties the bitfield but keeps the selection and the totals
   sent and received, and a torrent job's link cannot be replaced
   (`job.refreshSource` refuses it), since it names the torrent.
+- **Move guard.** Moving or renaming a torrent job is to move every
+  placed file, its parts, and its part store as one claim set through
+  `edit::relocate`, keeping the bitfield; FEATURES F-2.10 gains the rule
+  with that slice. Until it is built, `job.update` refuses a new name or
+  folder for a torrent job with `TorrentRefusal::PlaceFixed`. This is a
+  temporary guard, not a product limit: moving only `<name>.bwpart` would
+  leave the parts behind while the bitfield is kept, and the job would
+  complete with zero-filled pieces.
 - **Bandwidth.** The swarm owns its own pacing. The core recomputes the job's
   share of its download and upload buckets every second and applies it with
   `set_rates` ([§7.4](#74-bandwidth-control)).
