@@ -67,11 +67,11 @@ export class JsonReader {
     return value as T | undefined;
   }
 
-  /** A whole number from 0, held to `max`. */
+  /** A whole number from 0 to `max`; one past `max` is refused, not held to it (PLUGINS §7.5). */
   count(key: string, max: number): number | undefined {
     const value = this.optional(key, isNumber);
-    const isCount = value === undefined || (Number.isInteger(value) && value >= 0);
-    return isCount ? (value === undefined ? undefined : Math.min(value, max)) : this.refuse(key);
+    const isCount = value === undefined || (Number.isInteger(value) && value >= 0 && value <= max);
+    return isCount ? value : this.refuse(key);
   }
 
   id(key: string): string {

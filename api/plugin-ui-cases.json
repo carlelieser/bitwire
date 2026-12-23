@@ -223,7 +223,14 @@
     {"about": "a map default nests within bound", "document": {"version": 1, "settings": [{"id": "a", "type": "map", "label": "A", "default": {"k": "v"}}]}, "isValid": true, "settings": ["a"]},
     {"about": "a pattern too slow for a field of 4,096 characters", "document": {"version": 1, "settings": [{"id": "a", "type": "string", "label": "A", "pattern": "(.?){500}x$"}]}, "isValid": false},
     {"about": "the same pattern on a field of 400 characters", "document": {"version": 1, "settings": [{"id": "a", "type": "string", "label": "A", "pattern": "(.?){500}x$", "maxLength": 400}]}, "isValid": true, "settings": ["a"]},
-    {"about": "a list entry pattern is compiled for 4,096 characters", "document": {"version": 1, "settings": [{"id": "a", "type": "list", "label": "A", "pattern": "(.?){500}x$"}]}, "isValid": false}
+    {"about": "a list entry pattern is compiled for 4,096 characters", "document": {"version": 1, "settings": [{"id": "a", "type": "list", "label": "A", "pattern": "(.?){500}x$"}]}, "isValid": false},
+    {"about": "maxLength at the bound", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "string", "maxLength": 4096}]}, "isValid": true, "settings": ["a"]},
+    {"about": "maxLength past the bound", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "string", "maxLength": 99999}]}, "isValid": false},
+    {"about": "maxLength of text past the bound", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "text", "maxLength": 4097}]}, "isValid": false},
+    {"about": "minLength past the bound", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "string", "minLength": 4097}]}, "isValid": false},
+    {"about": "maxItems at the bound", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "list", "maxItems": 1000}]}, "isValid": true, "settings": ["a"]},
+    {"about": "maxItems past the bound", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "list", "maxItems": 5000}]}, "isValid": false},
+    {"about": "maxItems of a map past the bound", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "map", "maxItems": 1001}]}, "isValid": false}
   ],
   "effects": [
     {"about": "a toast keeps its tone", "effects": [{"kind": "showToast", "tone": "warning", "message": "Rate limited"}], "applied": [{"kind": "showToast", "tone": "warning", "message": "Rate limited"}]},
