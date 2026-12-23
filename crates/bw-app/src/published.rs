@@ -9,11 +9,12 @@ use std::time::Duration;
 
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::{ByteStream, ProtocolError, ProtocolPort};
+use bw_core::ports::{ByteStream, ProtocolError};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::sidecar::{Published, SIDECARS, Sidecar, file_name};
 use url::Url;
 
+use crate::gateway::Gateway;
 use crate::retry::Backoff;
 use crate::{Engine, fresh, hosts};
 
@@ -51,7 +52,7 @@ impl Engine {
                 continue;
             };
             let locator = Locator::Url(sidecar_url.clone());
-            let Some((text, answered_by)) = self.fetch(&*protocol, locator, sidecar).await else {
+            let Some((text, answered_by)) = self.fetch(&protocol, locator, sidecar).await else {
                 continue;
             };
             if let Some(checksum) = sidecar.read(&text, &name) {
@@ -88,7 +89,7 @@ impl Engine {
     /// quiets the host for every job.
     async fn fetch(
         &self,
-        protocol: &dyn ProtocolPort,
+        protocol: &Gateway,
         locator: Locator,
         sidecar: &Sidecar,
     ) -> Option<(String, Option<Url>)> {
@@ -99,13 +100,13 @@ impl Engine {
         if is_quiet() {
             return None;
         }
-        let _permit = caps.acquire().await;
+        let permit = caps.acquire().await;
         // The host may have gone quiet while this waited for a connection.
         if is_quiet() {
             return None;
         }
         let request = self.sidecar_request(locator, shared.settings.get().request_options());
-        let opened = protocol.open(request).await;
+        let opened = protocol.open(&permit, request).await;
         if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&opened, caps.quiet()) {
             let backoff = Backoff::from(&*shared.settings.get());
             quiet.hold_back(failure, clock.now(), &backoff);

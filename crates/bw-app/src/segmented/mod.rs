@@ -26,13 +26,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bw_core::ids::JobId;
-use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
+use bw_core::ports::{ClockPort, NetEnvPort, StoragePort, VerifyPort};
 use bw_core::request::{RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
-use self::link::Link;
+use self::link::{Lane, Link};
 use self::pending::Pending;
 pub(crate) use self::quiet::Quiet;
 pub(crate) use self::range_checks::{RangeChecks, with_pieces};
@@ -40,7 +40,7 @@ use self::replace::Handover;
 use self::retrying::Retrying;
 use crate::Tuning;
 use crate::actor::Halt;
-use crate::bandwidth::Pace;
+use crate::bandwidth::{Pace, Paced};
 use crate::caps::{Acquiring, HostCaps, Permit};
 use crate::jobs::Jobs;
 use crate::progress::Progress;
@@ -48,7 +48,7 @@ use crate::retry::Backoff;
 
 /// What every connection of one job shares.
 pub(crate) struct Fetch {
-    pub protocol: Arc<dyn ProtocolPort>,
+    pub protocol: Arc<Paced>,
     pub storage: Arc<dyn StoragePort>,
     pub progress: Arc<Progress>,
     pub source: SourceRef,
@@ -271,14 +271,12 @@ impl Connections {
         if link.is_recheck {
             hold.keep(link.segment.remaining().end);
         }
-        let task = link::run(Arc::clone(&self.fetch), hold, Arc::clone(&link.read));
-        let id = self
-            .tasks
-            .spawn(async move {
-                let _permit = permit;
-                task.await
-            })
-            .id();
+        let lane = Lane {
+            hold,
+            read: Arc::clone(&link.read),
+            permit,
+        };
+        let id = self.tasks.spawn(link::run(Arc::clone(&self.fetch), lane)).id();
         self.links.insert(id, link);
     }
 
