@@ -1,0 +1,195 @@
+/* Settings → Plugins: the list, a plugin's page, and its tabs. */
+
+.plugin-install {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.plugin-list,
+.plugin-capabilities,
+.plugin-tasks {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plugin-list-row,
+.plugin-capability {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.plugin-list-text,
+.plugin-capability-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plugin-list-name,
+.plugin-homepage {
+  align-self: flex-start;
+  font-weight: var(--type-title-weight);
+  text-align: start;
+}
+
+.plugin-list-meta {
+  color: var(--ink-muted);
+}
+
+.plugin-capability-title {
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+}
+
+.plugin-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.plugin-back {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.plugin-page-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.plugin-page-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line) var(--type-title-family);
+}
+
+.plugin-page-footer,
+.plugin-settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.plugin-settings,
+.plugin-activity,
+.plugin-about {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding-top: var(--space-3);
+}
+
+.plugin-log {
+  max-height: 16rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font: var(--type-mono-weight) var(--type-mono-size) / var(--type-mono-line) var(--type-mono-family);
+  overflow-wrap: anywhere;
+}
+
+.plugin-log-level {
+  color: var(--ink-muted);
+}
+
+.plugin-log-error .plugin-log-level,
+.plugin-log-warn .plugin-log-level {
+  color: var(--danger);
+}
+
+.plugin-readme {
+  max-height: 20rem;
+  margin: 0;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: var(--type-mono-weight) var(--type-mono-size) / var(--type-mono-line) var(--type-mono-family);
+}
+
+/* Drawn by the app beside a publisher's name; plugin text never takes this style. */
+.plugin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+  vertical-align: middle;
+}
+
+.plugin-badge-verified {
+  background: var(--accent-subtle);
+  color: var(--accent-ink);
+}
+
+.plugin-badge-unverified {
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+
+.plugin-publisher {
+  overflow-wrap: anywhere;
+}
+
+.plugin-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plugin-review-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.plugin-review-sentence {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plugin-chip {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  color: var(--ink-muted);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
+.plugin-chip[data-risk="medium"] {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.plugin-chip[data-risk="high"] {
+  border-color: var(--danger);
+  background: var(--danger-subtle);
+  color: var(--danger);
+}

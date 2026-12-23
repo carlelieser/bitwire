@@ -157,6 +157,20 @@
   font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line) var(--type-title-family);
 }
 
+.bw-sheet-title-text {
+  display: block;
+}
+
+/* Drawn by the app before a plugin's title; plugin text never takes this style. */
+.bw-sheet-source {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+  color: var(--ink-muted);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
 .bw-sheet-description {
   display: flex;
   flex-direction: column;

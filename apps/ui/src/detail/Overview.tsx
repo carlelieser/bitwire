@@ -10,6 +10,7 @@ import { shownProgress } from "../jobs/progress";
 import type { Row } from "../jobs/table";
 import { copier } from "./copy";
 import { averageSpeed, FILE_REPLACED, isReplacing, problem, REPLACES, resumable, runSeconds, SIGN_IN_SAVED } from "./model";
+import { PluginPanels, PluginPauseAlert } from "../plugins/DetailPlugins";
 import { SegmentMap } from "./SegmentMap";
 import { SignIn } from "../signin/SignIn";
 import { UpdateLink } from "./UpdateLink";
@@ -32,7 +33,7 @@ export function Overview(props: OverviewProps) {
   const job = () => props.row.job;
   return (
     <div class="detail-sections">
-      <ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} isDisabled={props.isDisabled} onCommand={props.onCommand} />
+      <PluginPauseAlert job={job()} isDisabled={props.isDisabled} fallback={<ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} isDisabled={props.isDisabled} onCommand={props.onCommand} />} />
       <Show when={isReplacing(job())}>
         <InlineAlert severity="info">{REPLACES}</InlineAlert>
       </Show>
@@ -44,6 +45,7 @@ export function Overview(props: OverviewProps) {
         {(segments) => <SegmentMap segments={segments()} connections={props.detail?.connections ?? []} sizeBase={props.sizeBase} />}
       </Show>
       <Details job={job()} queueName={props.queueName} />
+      <PluginPanels job={job()} sizeBase={props.sizeBase} />
     </div>
   );
 }

@@ -18,6 +18,7 @@ import { DownloadLimitSetting, PresetsSetting } from "./LimitFields";
 import { LeftOverNotice, TrayNotice } from "./Notices";
 import { RestoreDefaults } from "./RestoreDefaults";
 import { CategoriesRows } from "./categories/CategoriesSection";
+import { PluginsSection } from "../plugins/settings/PluginsSection";
 import { CHANNELS, CheckNow } from "./UpdateFields";
 import type { Section } from "./catalog";
 import { idleExits, PREALLOCATE, REMOTE_CHANGE, segmentSizes } from "./values";
@@ -84,6 +85,9 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         <Match when={props.section.id === "limits"}>
           {row("download", (label) => <DownloadLimitSetting engine={props.engine} label={label} />)}
           {row("presets", (label) => <PresetsSetting engine={props.engine} label={label} />)}
+        </Match>
+        <Match when={props.section.id === "plugins"}>
+          <PluginsSection choosePackage={props.shell.choosePluginPackage} chooseFolder={props.shell.chooseFolder} />
         </Match>
         <Match when={props.section.id === "advanced"}>
           {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}
