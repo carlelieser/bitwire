@@ -50,6 +50,24 @@ pub(super) fn priorities(metainfo: &Metainfo, list: &[FilePriority]) -> Vec<u8> 
         .collect()
 }
 
+/// The core's reading of `metainfo`, for libtorrent to match.
+pub(super) fn shape(metainfo: &Metainfo) -> ffi::TorrentShape {
+    let files = metainfo
+        .files()
+        .iter()
+        .filter(|file| !file.attributes.is_padding)
+        .map(|file| ffi::FileShape {
+            size: file.size,
+            offset: file.offset,
+        })
+        .collect();
+    ffi::TorrentShape {
+        piece_length: metainfo.piece_length(),
+        piece_count: metainfo.piece_count(),
+        files,
+    }
+}
+
 pub(super) fn bitfield(have: &PieceSet, pieces: u64) -> Vec<u8> {
     let len = usize::try_from(pieces.div_ceil(8)).unwrap_or(0);
     let mut bytes = vec![0; len];

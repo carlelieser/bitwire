@@ -65,8 +65,25 @@ mod bridge {
         have: Vec<u8>,
         /// libtorrent priorities (0, 1, 4, 7) of every file but padding.
         priorities: Vec<u8>,
+        /// The core's reading of `torrent`, which libtorrent's must match.
+        shape: TorrentShape,
         peers: Vec<Endpoint>,
         is_private: bool,
+    }
+
+    /// Where a torrent's pieces and files lie, as the core read them; for
+    /// a magnet, all zero and empty.
+    struct TorrentShape {
+        piece_length: u64,
+        piece_count: u64,
+        /// Every file but padding, in order.
+        files: Vec<FileShape>,
+    }
+
+    struct FileShape {
+        size: u64,
+        /// Where the file starts in the torrent's piece space.
+        offset: u64,
     }
 
     /// `id` is the torrent's handle id; `error` is empty on success.

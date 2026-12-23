@@ -9,7 +9,7 @@ use bw_core::ports::StoragePort;
 use bw_core::torrent::{FilePriority, InfoHashes, Metainfo, PieceSet};
 
 use super::adding::Adding;
-use super::request::{bitfield, endpoints, priorities, storage_key, targets};
+use super::request::{bitfield, endpoints, priorities, shape, storage_key, targets};
 use super::{Session, SessionError, TorrentId};
 use crate::disk::Layout;
 use crate::ffi;
@@ -41,6 +41,7 @@ impl Session {
             v2: Vec::new(),
             have: bitfield(torrent.have, metainfo.piece_count()),
             priorities: priorities(metainfo, torrent.priorities),
+            shape: shape(metainfo),
             peers: endpoints(torrent.peers),
             is_private: metainfo.is_private(),
         };
@@ -63,6 +64,11 @@ impl Session {
             v2: info_hashes.v2().map(|v2| v2.to_vec()).unwrap_or_default(),
             have: Vec::new(),
             priorities: Vec::new(),
+            shape: ffi::TorrentShape {
+                piece_length: 0,
+                piece_count: 0,
+                files: Vec::new(),
+            },
             peers: endpoints(peers),
             is_private: false,
         };

@@ -51,6 +51,27 @@ void set_file_priorities(lt::add_torrent_params& p, lt::file_storage const& file
   }
 }
 
+// Whether libtorrent reads the torrent as the core did: the same pieces,
+// and every file but padding of the same size at the same place. Priorities
+// and the disk's layout are the core's, so any difference would put bytes
+// in the wrong files.
+bool is_same_shape(lt::torrent_info const& ti, TorrentShape const& shape) {
+  bool const is_same_pieces = static_cast<std::uint64_t>(ti.piece_length()) == shape.piece_length &&
+                              static_cast<std::uint64_t>(ti.num_pieces()) == shape.piece_count;
+  if (!is_same_pieces) return false;
+  auto const& files = ti.files();
+  std::size_t next = 0;
+  for (auto const f : files.file_range()) {
+    if (files.pad_file_at(f)) continue;
+    if (next == shape.files.size()) return false;
+    auto const& file = shape.files[next++];
+    auto const size = static_cast<std::uint64_t>(files.file_size(f));
+    auto const offset = static_cast<std::uint64_t>(files.file_offset(f));
+    if (size != file.size || offset != file.offset) return false;
+  }
+  return next == shape.files.size();
+}
+
 }  // namespace
 
 AddResult Session::add_torrent(AddTorrent const& t) const noexcept {
@@ -67,6 +88,9 @@ AddResult Session::add_torrent(AddTorrent const& t) const noexcept {
           lt::span<char const>(reinterpret_cast<char const*>(t.torrent.data()),
                                static_cast<std::ptrdiff_t>(t.torrent.size())),
           limits, lt::from_span);
+      if (!is_same_shape(*ti, t.shape)) {
+        return AddResult{0, rust::String("libtorrent reads the torrent otherwise than the core")};
+      }
       ti->clear_trackers();
       ti->set_web_seeds({});
       set_file_priorities(p, ti->files(), rust::Slice<std::uint8_t const>(t.priorities.data(), t.priorities.size()));
