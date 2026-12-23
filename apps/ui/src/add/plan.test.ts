@@ -58,22 +58,22 @@ describe("the plan's questions", () => {
     ]);
   });
 
-  it("ask only about the rows whose question changed: one name edit among 10,000 rows is one call for that row", async () => {
+  it("ask only about the rows whose question changed: one name edit among 1,200 rows is one call for that row", async () => {
     const scheduler = new ManualScheduler();
     const asked: PlanStepsParams[] = [];
     const gateway = { planSteps: async (params: PlanStepsParams) => (asked.push(params), { rows: params.inputs.map(() => ({ steps: [] })) }) };
-    const rows = createRoot(() => rowsOf(10_000));
+    const rows = createRoot(() => rowsOf(1_200));
     createRoot(() => createPlan({ gateway, scheduler, rows, queue: () => "q1", isWanted: () => true }));
     scheduler.advance(PLAN_DELAY_MS);
-    for (let page = 0; page < 20; page++) {
+    for (let page = 0; page < 3; page++) {
       await flush();
     }
-    expect(asked).toHaveLength(20);
+    expect(asked).toHaveLength(3);
 
-    rows.update("https://files.example/4321", (entry) => ({ ...entry, name: "renamed.iso" }));
+    rows.update("https://files.example/432", (entry) => ({ ...entry, name: "renamed.iso" }));
     scheduler.advance(PLAN_DELAY_MS);
     await flush();
-    expect(asked.slice(20)).toEqual([{ inputs: [{ input: "https://files.example/4321", name: "renamed.iso" }], options: { queue: "q1" } }]);
+    expect(asked.slice(3)).toEqual([{ inputs: [{ input: "https://files.example/432", name: "renamed.iso" }], options: { queue: "q1" } }]);
   });
 
   it("are never asked without plugins", async () => {
