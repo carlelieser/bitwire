@@ -2301,7 +2301,15 @@ address. **Answer…** opens the job's question as a plugin form whose
 submit sends `job.answer`; a question that fails its check shows the
 toast "{plugin} asked a question Bitwire can't show." **Turn on
 {plugin}** sends `plugin.enable`; a refusal shows "Couldn't turn on
-{plugin}: {reason}". The sign-in sheet is titled "Sign in to {plugin}";
+{plugin}: {reason}". A download a plugin failed with `auth_required`
+(`job.plugin` names it, PLUGINS §7.5), while that plugin runs and declares
+`signInAction`, shows the alert "{plugin} needs you to sign in." with
+**Sign in to {plugin}** in place of the app's own: it runs the action with
+the download's id, as the plugin page's **Sign in** runs it (the question
+naming the host, then the browser and the sheet), and retries the download
+(`job.retry`) once `plugin.changed` says that sign-in is `done` and its
+effects ran; a sign-in that failed or expired says so as below, and one
+cancelled at the question or the sheet retries nothing. The sign-in sheet is titled "Sign in to {plugin}";
 **Cancel** only closes it (the engine ends the flow), a failed sign-in
 shows "Signing in to {plugin} didn't finish.", an expired one "Signing in
 to {plugin} stopped after 10 minutes.", and a browser that can't be

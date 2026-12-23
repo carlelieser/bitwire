@@ -69,6 +69,8 @@ export interface ActionCall {
   /** The label the person chose, for the failure's words. */
   label: string;
   jobIds: readonly string[];
+  /** What follows a sign-in the action begins once it is done, as retrying the job it was for. */
+  onSignedIn?: () => void;
 }
 
 /** Runs an action with no form and performs its effects; a failure is a toast with the engine's reason. */

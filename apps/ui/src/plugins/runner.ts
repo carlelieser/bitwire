@@ -42,6 +42,8 @@ export interface OpenSignIn {
   pluginId: string;
   pluginName: string;
   signInId: string;
+  /** Runs once the sign-in is done, after its effects; never when it failed, expired, or was cancelled. */
+  onSignedIn?: () => void;
 }
 
 /** A link or a sign-in a plugin asked to open, waiting for **Open** (FEATURES §5 "Plugins"). */
@@ -107,14 +109,14 @@ export class PluginRunner {
   }
 
   /** The ports effects from `pluginId` use; `jobIds` are what a form they show acts on. */
-  portsFor(call: Pick<ActionCall, "pluginId" | "pluginName" | "jobIds">): EffectPorts {
+  portsFor(call: Pick<ActionCall, "pluginId" | "pluginName" | "jobIds" | "onSignedIn">): EffectPorts {
     return {
       toast: this.deps.toast,
       copy: this.deps.copy,
       openUrl: async (url) => this.askToOpen({ pluginName: call.pluginName, url, place: placeOf(url) }),
       revealJob: (jobId) => this.reveal?.(jobId),
       showForm: (form, actionId) => this.showForm({ ...call, form, actionId, send: (values) => this.invokeWith(call, actionId, values) }),
-      beginSignIn: (signInId, url) => this.beginSignIn({ pluginId: call.pluginId, pluginName: call.pluginName, signInId }, url),
+      beginSignIn: (signInId, url) => this.beginSignIn({ pluginId: call.pluginId, pluginName: call.pluginName, signInId, ...(call.onSignedIn === undefined ? {} : { onSignedIn: call.onSignedIn }) }, url),
       refresh: () => this.deps.contributions.reload(),
     };
   }
@@ -224,7 +226,8 @@ export class PluginRunner {
     this.closeSignIn();
     const outcome = event.signIn.outcome;
     if (outcome === "done") {
-      void this.perform(effectsOf(event.signIn.effects), { ...signIn, jobIds: [], actionId: "signIn" });
+      const { onSignedIn, ...source } = signIn;
+      void this.perform(effectsOf(event.signIn.effects), { ...source, jobIds: [], actionId: "signIn" }).then(() => onSignedIn?.());
       return;
     }
     this.deps.toast(SIGN_IN_ENDS[outcome](signIn.pluginName));

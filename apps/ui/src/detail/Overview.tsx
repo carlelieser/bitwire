@@ -33,7 +33,7 @@ export function Overview(props: OverviewProps) {
   const job = () => props.row.job;
   return (
     <div class="detail-sections">
-      <PluginPauseAlert job={job()} isDisabled={props.isDisabled} fallback={<ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} isDisabled={props.isDisabled} onCommand={props.onCommand} />} />
+      <PluginPauseAlert job={job()} isDisabled={props.isDisabled} onRetry={() => props.onCommand("retry")} fallback={<ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} isDisabled={props.isDisabled} onCommand={props.onCommand} />} />
       <Show when={isReplacing(job())}>
         <InlineAlert severity="info">{REPLACES}</InlineAlert>
       </Show>
