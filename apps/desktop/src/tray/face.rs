@@ -3,6 +3,7 @@
 
 use super::jobs::{Jobs, Tracked, file_of};
 use super::limits::{self, Limits};
+use super::plugins::{self, Listed};
 use super::text;
 
 /// Jobs listed in the menu, and finished ones in its submenu.
@@ -36,6 +37,8 @@ pub enum Action {
     Show,
     ShowJob(String),
     ShowView(&'static str),
+    /// Runs the action of a plugin that the token names.
+    Plugin(String),
     Add,
     PauseAll,
     ResumeAll,
@@ -100,6 +103,7 @@ pub struct Face {
 pub struct Engine<'a> {
     pub link: Link,
     pub limits: &'a Limits,
+    pub plugins: &'a Listed,
 }
 
 /// `now` is in Unix seconds.
@@ -171,6 +175,7 @@ fn menu(jobs: &Jobs, engine: &Engine, downloading: &[&Tracked], now: i64, status
     });
     menu.push(limits::submenu(engine.limits, is_connected));
     menu.push(recent(jobs, now));
+    menu.extend(plugins::submenu(engine.plugins, is_connected));
     menu.extend(failures(jobs.unseen_failures()));
     menu.push(Entry::Separator);
     menu.push(item("Open Bitwire", Action::Show));

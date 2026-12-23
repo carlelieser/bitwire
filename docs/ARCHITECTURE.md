@@ -1402,6 +1402,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
 | `job`      | `job.counts` (every sidebar count in one read), `job.checkDuplicates` (which inputs an add treats as duplicates) | `read`    | v0.1  |
 | `job`      | `job.previewNames` (what an add would name each row; tells which files exist, as `fs.*` does) | `admin`   | v0.1  |
+| `job`      | `job.planSteps` (which plugin steps the rules would give each row of an add)                  | `read`    | v0.2  |
 | `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.restore`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
 | `job`      | `job.setFiles` (resource selection and priority)                                             | `control` | v0.3  |
 | `queue`    | `queue.list`                                                                                 | `read`    | v0.1  |
@@ -1412,7 +1413,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `capture`  | `capture.listRecent` (jobs added with the `capture` scope; name, progress, state only), `capture.getSettings` (`capture.min_size`, `capture.site_rules`, add-dialog mode), `capture.setSiteRule` | `capture` | v0.1 |
 | `settings` | `settings.get` (`read`), `settings.patch`, `settings.reset` (`admin`)                        | —         | v0.1  |
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
-| `rule`     | `rule.test` (dry run: which rule matches a URL)                                              | `read`    | v0.2  |
+| `rule`     | `rule.test` (dry run: which rule an add with the given facts would apply)                   | `read`    | v0.2  |
 | `job`      | `job.answer` (answers for a job paused with `input_required`)                               | `control` | v0.2  |
 | `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`, `plugin.options` (option source of a field), `plugin.getSettings` (no secret's text: only whether a secret is saved, no `url` value carries a user name or password, and below `admin` scope a `url` value is its origin alone); params and results in [PLUGINS §7.5](PLUGINS.md#75-client-contract) | `read`    | v0.2  |
 | `plugin`   | `plugin.invoke` (context or global action, button, form submit; returns effects)            | `control` | v0.2  |
@@ -1452,7 +1453,16 @@ Conventions:
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options? }` for the options only its own job
-  takes. The shared `options.conflict` (`rename`, `overwrite`, `skip`,
+  takes, and, from v0.2, the plugin values of its row: `answers`
+  `{ "plugin:<id>/<name>": values }` for the resolver `job.probe` named for
+  its input and `stepOptions` (same shape) for its plugin post-processors
+  of `resource` and `job` scope, with `mime`, `suggestedName`, and `size`
+  as the client's probe found them: the advice its rules are judged on
+  (FEATURES F-3.6 "Facts at the add"), with its link, name, category, the
+  call's queue, and the connection's source; the shared `options.stepOptions` holds the
+  values of `batch` steps, once for the call, which is one batch (FEATURES
+  F-1.5). They are checked, dropped, and refused as [PLUGINS §7.5](PLUGINS.md#75-client-contract)
+  "The add dialog" says. The shared `options.conflict` (`rename`, `overwrite`, `skip`,
   `fail`) is used instead of `storage.conflict` ([§7.5](#75-disk-io)). A
   checksum is `algorithm:hex`, or bare hex named by its length (32 digits
   MD5, 40 SHA-1, 64 SHA-256, 128 SHA-512); anything else is `invalid_input`
@@ -1530,11 +1540,13 @@ Conventions:
 - `job.add` refuses a batch with several faults for the first one found
   in this order, each stage over every row before the next stage starts:
   (1) the call: `inputs` empty, categories (shared, then each row's),
-  the shared options, the folder, the queue id; (2) each row's link, in
+  the shared options, the folder, the queue id, the shared `stepOptions`;
+  (2) each row's link, in
   row order (unparseable, or a login it may not send), then the shared
   secrets' single origin; (3) each row's own options, in row order: its
   request options, the secrets it may not send to its input, its
-  checksums, `overwrite` without a name; (4) the engine's check of each
+  plugin `answers`, then its `stepOptions`, its checksums, `overwrite`
+  without a name; (4) the engine's check of each
   row, in row order: its name, its input (`unsupported_locator` with
   `data.path` `inputs[N]`, or `inputs[N].input` for an entry), its
   category, its queue (`not_found`); (5) duplicates under
@@ -1547,6 +1559,42 @@ Conventions:
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.
+  From v0.2 its answer also names the resolver the adapter registry
+  selects first for the input when it is a running plugin's (`plugin`
+  `{ id, extension }`), by `match`, `extensions`, `magnet`, or the probed
+  `mime` ([§6.6](#66-adapter-registry)), whose `addDialog` fields the add
+  dialog shows for the row ([PLUGINS §7.5](PLUGINS.md#75-client-contract)
+  "The add dialog"). It names no step: a job's pipeline depends on the
+  rules, which read the name, category, and queue the person may still
+  change, and on what a resolver suggests once the job exists.
+- `job.planSteps` (`read`, v0.2) answers which plugin post-processors the
+  rules (FEATURES F-3.6) and the default profile would give each row's job.
+  It is a sibling of `job.previewNames`, not an extension of it: the plan
+  reads no disk and holds no name, so it needs only `read`, as `rule.test`
+  does. It takes `inputs[]`, each `{ input, name?, suggestedName?, mime?,
+  size?, category? }`, and shared `options` `{ queue?, category? }`:
+  exactly the facts `job.add` judges the rules on (FEATURES F-3.6 "Facts
+  at the add"), read as `job.add` reads them: the rules match the input,
+  the name (`name`, else `suggestedName`, else the link's last path
+  segment), the probed type and size, the category (the row's, else the
+  shared one, else the one the name gives), the queue (the shared one,
+  else the default), and the source, read from the connection as
+  `job.add` reads it, never from the params. For the same inputs and the
+  same rules, the add plans the same steps the plan answered; only the
+  job's own first response, should it give other facts, plans them again
+  (F-3.6 "Facts from the job"). At most
+  500 rows; more is `invalid_params` with `data.maxRows` `500`. An unknown
+  category is `invalid_input` with `data.path` `inputs[N].category` or
+  `options.category`, and a queue that is gone `not_found`, as `job.add`
+  refuses them. The result is `rows[]`, one for each input in order, each
+  `{ steps[] }`: the pipeline's plugin steps in order, `{ pluginId,
+  extension, scope }`, at most 16, only of running plugins.
+- `rule.test` (`read`, v0.2) takes what `job.planSteps` takes, `inputs[]`
+  and `options`, with the same bound and refusals, and the source from the
+  connection as `job.add` reads it; a link alone cannot name the rule once
+  rules match name, category, queue, type, and size. The result is
+  `rows[]`, one for each input in order, each `{ rule? }`: the name of the
+  first rule an add with those facts would apply, none when none matches.
 - `job.previewNames` answers, before an add, what `job.add` would do to
   each row's name under the policy and choices it would be given. It is a
   sibling of `job.probe` and not an extension of it: a probe asks a
@@ -1650,7 +1698,8 @@ Conventions:
   new link on that origin keeps them, and one on any other origin, while
   the job holds any secret, is `invalid_input` with `data.field` and
   `data.path` naming the first secret held, in the order `cookies`,
-  `headers`, `credentials`, `answers` (a plugin's), and changes nothing.
+  `headers`, `credentials`, `answers` (a plugin's `needs-input` answers),
+  and changes nothing.
   Cookies, headers, the credentials, and the answers are the secrets; the
   user agent and the referrer are the rest, and one list in the core
   sorts each part of a context into one or the other, so checking a new
@@ -1659,8 +1708,16 @@ Conventions:
   job's credentials, bound to the old link's origin, and moves into the
   context with the refresh. The client clears cookies, headers, and
   credentials with `job.update`, or re-enters them for the new site after
-  the refresh; no option sets answers yet, so a job holding them keeps
-  its link's origin. Its refusals come in one order, each checked only
+  the refresh. The answers that are secrets are a plugin's `needs-input`
+  answers (`job.answer`), which no call clears, so a job holding them keeps
+  its link's origin. The answers `job.add` gave from the add dialog are not
+  secrets and move with the link: their forms refuse `secret` fields, and
+  `path` and granted `url` ones, and a `url` value with a user name or
+  password; a plugin that asks for a token in a text field is refused at
+  review ([PLUGINS §9.3](PLUGINS.md#93-review-policy-summary), and §7.5
+  "Secrets"); and they reach only the resolver they are keyed to. At run
+  time they are dropped unless the job's own probe selects that resolver,
+  so a new link that is given to another reaches it with none. Its refusals come in one order, each checked only
   once those before it pass: a new link that holds a user name or
   password (`invalid_input`), a link no adapter takes
   (`unsupported_locator`), an unknown job (`not_found`), a job that is
@@ -1848,7 +1905,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |

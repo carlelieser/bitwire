@@ -107,8 +107,10 @@ export interface PluginUiResult {
 export interface PluginOptionsParams {
   id: string;
   fieldId: string;
+  surface: OptionSurface;
   /** The form's values now, without secrets. */
   settings: Record<string, unknown>;
+  row?: OptionRow;
 }
 
 export interface WireChoice {
@@ -199,4 +201,65 @@ export interface PluginErrorData {
   pluginId?: string;
   /** 1402: the capability it lacks. */
   capability?: CapabilityName;
+}
+
+/** When a plugin post-processor runs (PLUGINS §5.3). */
+export type StepScope = "resource" | "job" | "batch";
+
+/** A plugin post-processor in the pipeline the rules would give a row's job. */
+export interface PlannedStep {
+  pluginId: string;
+  extension: string;
+  scope: StepScope;
+}
+
+/** What a `job.probe` answer says of plugins (PLUGINS §7.5 "The add dialog"): the resolver the link would be given to first. */
+export interface ProbePluginFields {
+  plugin?: { id: string; extension: string };
+}
+
+/** One row of `job.planSteps`: exactly the facts `job.add` judges the rules on, as it will be sent them (ARCHITECTURE §9.2); the source is the connection's. */
+export interface PlanInput {
+  input: string;
+  name?: string;
+  suggestedName?: string;
+  mime?: string;
+  size?: number;
+  category?: string;
+}
+
+export interface PlanStepsParams {
+  /** At most `MAX_PLAN_ROWS`. */
+  inputs: PlanInput[];
+  options?: { queue?: string; category?: string };
+}
+
+export interface PlanStepsResult {
+  /** One for each input, in order. */
+  rows: { steps: PlannedStep[] }[];
+}
+
+/** A section's values by field id, as `job.add` sends them. */
+export type PluginValues = Record<string, unknown>;
+
+/** Values by extension, `plugin:<id>/<name>`. */
+export type ExtensionValues = Record<string, PluginValues>;
+
+/** What a `job.add` entry carries for plugins: its resolver's answers, its own steps' options, and the probed facts its row was planned with, the advice its rules are judged on (FEATURES F-3.6). */
+export interface AddEntryPluginFields {
+  answers?: ExtensionValues;
+  stepOptions?: ExtensionValues;
+  mime?: string;
+  suggestedName?: string;
+  size?: number;
+}
+
+/** Where a plugin's option source is asked from (PLUGINS §6 `options-request`). */
+export type OptionSurface = "settings" | "form" | `addDialog/${string}` | `stepOptions/${string}`;
+
+/** The add-dialog row a source's field is about, bounded by what the extension is given anyway. */
+export interface OptionRow {
+  link?: string;
+  name?: string;
+  mime?: string;
 }

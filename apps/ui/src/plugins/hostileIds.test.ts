@@ -36,6 +36,7 @@ function open(saved: Record<string, unknown> = {}) {
     gateway: plugins.gateway,
     scheduler: new ManualScheduler(),
     pluginId: "dev.hostile",
+    surface: "settings",
     form: startForm(FIELDS, saved),
     jobIds: [],
     send: (values) => {
@@ -73,7 +74,7 @@ describe("plugin-chosen field ids", () => {
   it("asks the option source and takes its choices under the field's id", async () => {
     const { plugins, session } = open();
     const asked = plugins.take("options");
-    expect(asked.params).toEqual([{ id: "dev.hostile", fieldId: "toString", settings: { hasOwnProperty: true, valueOf: "v" } }]);
+    expect(asked.params).toEqual([{ id: "dev.hostile", fieldId: "toString", surface: "settings", settings: { hasOwnProperty: true, valueOf: "v" } }]);
     asked.answer({ choices: [{ value: "x", label: "X" }] });
     await flush();
     expect(session.view.options.get("toString")).toEqual({ kind: "loaded", choices: [{ value: "x", label: "X" }] });
