@@ -1946,8 +1946,9 @@ How the engine runs the rows above for a package installed from a file:
   stays off with the reason in its log and lists as `faulted`, and the
   rest still start. If the plugin host itself cannot be created, the
   engine runs without it: `plugin.list` is empty and every other
-  `plugin.*` call is `plugin` (1401) saying why. On exit each running
-  plugin's `shutdown` runs (5 s each).
+  `plugin.*` call is `plugin` (1401) saying why. On exit every running
+  plugin's `shutdown` runs at once, all of them within one 5 s bound on
+  the engine's clock.
 - **Grant and revoke** take only capabilities the manifest asks for
   (`capability_denied`, 1402, otherwise). A running plugin is shut down and
   started again under the new grants; it is compiled again before the

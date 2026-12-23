@@ -24,6 +24,7 @@ pub use engine::MAX_WASM_STACK;
 pub use epoch::{EPOCH_TICK, Epoch, EpochTicker, ThreadTicker};
 pub use fault::{Fault, FaultKind};
 pub use imports::{MAX_KEY_BYTES, MAX_VALUE_BYTES};
+pub(crate) use instance::SHUTDOWN_TIMEOUT;
 pub use instance::{PluginSetup, ResolverInstance};
 pub use state::{FUEL_PER_HOST_CALL, HostPorts, MAX_IMPORT_ARGUMENT_BYTES, MAX_RESOURCES};
 pub use wasi::{MAX_RANDOM_BYTES, OUTPUT_BYTES};

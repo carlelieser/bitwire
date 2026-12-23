@@ -6,12 +6,15 @@ use std::time::Duration;
 use crate::support::guest::Guest;
 use crate::support::host::id;
 use crate::support::lifecycle::Plugins;
+use crate::support::timing::poll_once;
 use bw_core::api::plugin::PluginStatus;
-use bw_core::plugin::Capability;
+use bw_core::plugin::{Capability, PluginId};
 use bw_core::ports::{PluginInstall, PluginRefusalKind, PluginStatePort, PluginsPort};
 use bw_plugin_host::lifecycle::{Unavailable, is_device_or_share};
 
 const INIT: &str = "lifecycle@1.0.0-rc.1|init";
+/// Each plugin's `shutdown` at exit, all at once (PLUGINS §8.1).
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 /// `init`'s default timeout (PLUGINS §3.2).
 const INIT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -173,4 +176,30 @@ async fn exiting_shuts_each_running_plugin_down() {
         .map(|line| line.message)
         .collect();
     assert_eq!(said, ["bye"]);
+}
+
+#[tokio::test]
+async fn exiting_stops_every_plugin_at_once_within_one_timeout() {
+    let plugins = Plugins::new();
+    let looping = Guest::new()
+        .body("lifecycle@1.0.0-rc.1|shutdown", "(loop (br 0))")
+        .build();
+    for plugin in ["dev.example.one", "dev.example.two"] {
+        plugins.stored(plugin, &looping).await;
+    }
+    assert_eq!(plugins.lifecycle.resume().await.expect("resumed").len(), 2);
+
+    let mut exit = std::pin::pin!(plugins.lifecycle.shutdown());
+    let first = poll_once(&mut exit).await;
+    plugins.clock.advance(SHUTDOWN_TIMEOUT);
+    let second = poll_once(&mut exit).await;
+
+    assert!(first.is_pending(), "both shutdowns run");
+    assert!(second.is_ready(), "both end at the one timeout, not one after the other");
+    for plugin in ["dev.example.one", "dev.example.two"] {
+        let id: PluginId = plugin.parse().expect("id");
+        let said: Vec<String> = plugins.logs.lines(&id).into_iter().map(|line| line.message).collect();
+        assert_eq!(said.len(), 1, "{plugin}: {said:?}");
+        assert!(said[0].starts_with("shutdown failed"), "{plugin}: {said:?}");
+    }
 }

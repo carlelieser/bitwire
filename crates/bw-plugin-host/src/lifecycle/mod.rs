@@ -14,7 +14,9 @@ pub use self::unavailable::Unavailable;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::Poll;
 
 use async_trait::async_trait;
 use bw_core::api::plugin::{
@@ -29,7 +31,7 @@ use semver::Version;
 use tokio::sync::{Mutex, Semaphore};
 
 use self::running::Running;
-use crate::host::PluginHost;
+use crate::host::{PluginHost, SHUTDOWN_TIMEOUT};
 use crate::logs::{Level, LogLine};
 use crate::manifest::Manifest;
 
@@ -78,12 +80,20 @@ impl Lifecycle {
         Ok(started)
     }
 
-    /// Calls each running plugin's `shutdown` (5 s each, PLUGINS §8) and
-    /// drops it, as the engine does when it exits.
+    /// Calls every running plugin's `shutdown` at once and drops them all,
+    /// as the engine does when it exits: the calls together take at most
+    /// [`SHUTDOWN_TIMEOUT`] on the engine's clock (PLUGINS §8.1).
     pub async fn shutdown(&self) {
-        let ids: Vec<PluginId> = self.running.lock().await.keys().cloned().collect();
-        for id in ids {
-            self.stop(&id).await;
+        let running = std::mem::take(&mut *self.running.lock().await);
+        let stops = running.into_iter().map(|(id, running)| async move {
+            if let Err(fault) = running.instance.shutdown().await {
+                self.note(&id, &format!("shutdown failed: {fault}"));
+            }
+        });
+        tokio::select! {
+            biased;
+            () = all(stops.collect()) => {}
+            () = self.host.ports().clock.sleep(SHUTDOWN_TIMEOUT) => {}
         }
     }
 
@@ -219,6 +229,16 @@ impl PluginsPort for Lifecycle {
             tasks: Vec::new(),
         })
     }
+}
+
+/// Runs `stops` together until every one is done.
+async fn all<F: Future<Output = ()>>(stops: Vec<F>) {
+    let mut stops: Vec<Pin<Box<F>>> = stops.into_iter().map(Box::pin).collect();
+    std::future::poll_fn(|context| {
+        stops.retain_mut(|stop| stop.as_mut().poll(context).is_pending());
+        if stops.is_empty() { Poll::Ready(()) } else { Poll::Pending }
+    })
+    .await;
 }
 
 fn store(error: StateError) -> PluginRefusal {

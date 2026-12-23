@@ -19,7 +19,7 @@ use crate::broker::{Broker, Grants};
 /// Lifecycle calls (PLUGINS §3.2): 10 s, at most 60 s.
 const LIFECYCLE_TIMEOUT: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(60));
 /// `lifecycle.shutdown` on disable or exit (PLUGINS §8).
-const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 /// `lifecycle.on-uninstall` (PLUGINS §8).
 const UNINSTALL_TIMEOUT: Duration = Duration::from_secs(10);
 /// `resolve` (PLUGINS §3.2): 10 s, at most 60 s.
