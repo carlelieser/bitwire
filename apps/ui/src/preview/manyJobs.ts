@@ -26,7 +26,7 @@ function idleJob(index: number, now: number): JobView {
 }
 
 /** RUNNING_JOBS of `count` run, spaced evenly, so running rows are spread down the whole list. */
-function jobsOf(count: number, now: number): SampleJobs {
+export function jobsOf(count: number, now: number): SampleJobs {
   const spacing = count / RUNNING_JOBS;
   const jobs = Array.from({ length: count }, (_, index) => (index % spacing === 0 ? runningJob(index, now) : idleJob(index, now)));
   return { jobs, retrying: [], held: [] };
