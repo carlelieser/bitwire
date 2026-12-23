@@ -253,8 +253,12 @@ Keys per kind:
 | stdout and stderr between drains        | 16 KiB, then dropped | 16 KiB |
 
 Log lines are redacted before they are kept: a URL is cut to its scheme,
-host, and port, as in the job log, and control characters become spaces.
-The guest's stdout and stderr are drained into the log after every call.
+host, and port, as in the job log, and the line is shown by the rule of
+[§7.5](#75-client-contract) for plugin text (`texts` in
+`api/plugin-ui-cases.json`: Cc, Cf, Zl and Zp left out, ends trimmed), so
+a message cannot start a forged line or reorder one. The guest's stdout
+and stderr are drained into the log after every call, at most 16 KiB of
+each between drains, one log line per line.
 
 - The KV total counts every live key of the plugin as its key's bytes, its
   value's bytes, and 64 bytes for the row, so a store of empty values is
@@ -397,13 +401,29 @@ Rules:
   opaque `state` blobs the host carries ([§5.2](#52-resolution-and-sources)),
   and resources a call returned (`transfer`, `hasher`, `process`), which pin
   their instance until dropped. `lifecycle.init` runs once per new instance.
-- **Limits**: memory cap per store (all its memories together; a growth
-  past it traps at once); fuel caps CPU per call, and the guest yields to
-  the engine every 100,000 units of fuel, so a call that never returns
-  still lets its timeout fire. Timeouts run on the engine's injected clock,
-  raced against the call, rather than on epochs, so tests drive them
-  without real time. A component may create at most 64 instances, 64
-  tables of 2²⁰ elements, and 16 memories.
+- **Limits**: memory cap per store (all its memories and tables together,
+  a table element counted at the size of a pointer; a growth past it traps
+  at once); epoch interruption enforces wall-time timeouts; fuel caps CPU
+  for resolver, signer, and UI calls. The engine's epoch ticks every 10 ms
+  while any call is in flight, and never while none is, and a guest yields
+  to the engine at its first epoch check (a function entry or a loop
+  header) after each tick, so the call's timeout, measured on the engine's
+  injected clock, fires however little fuel the guest spends. One
+  instruction, such as a `memory.copy` of the whole memory, runs to its
+  end; the memory cap bounds how long that takes. A host import costs
+  1,000 units of fuel plus one per byte it handles, and the guest also
+  yields every 100,000 units. A component may create at most 64
+  instances, 64 tables of 2²⁰ elements, and 16 memories; a store holds at
+  most 1,024 resources (streams, pollables); one `get-random-bytes` call
+  returns at most 64 KiB; the native stack is 512 KiB, and deeper
+  recursion traps.
+- **Features**: the host sets every WebAssembly feature itself rather
+  than taking a Wasmtime release's defaults. It enables the component
+  model, multi-value, bulk memory, extended constants, SIMD, relaxed SIMD
+  (deterministic, so a plugin cannot tell hosts apart), and multiple
+  memories; shared memory and threads, 64-bit memories, tail calls, GC,
+  stack switching, and the component-model extensions beyond WASI 0.2's
+  are refused when the component is compiled.
 - **Linking**: a component is linked when it is compiled, so one that
   imports anything outside WASI 0.2 and `bitwire:plugin` is refused before
   it runs. An import whose capability is missing returns
