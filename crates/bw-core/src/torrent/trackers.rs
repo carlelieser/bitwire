@@ -1,7 +1,12 @@
 //! Tracker and web seed URLs from a torrent or a magnet link. They are
 //! untrusted text: only `http`, `https`, and `udp` trackers and `http` and
 //! `https` web seeds are kept, each at most `MAX_URL_BYTES` long, without
-//! repeats, and at most `MAX_TRACKERS` and `MAX_WEB_SEEDS` of them.
+//! repeats, and at most `MAX_TRACKERS` and `MAX_WEB_SEEDS` of them. A URL
+//! holding a user name or password is left out, as no sign-in goes with
+//! it. A private tracker's path holds the user's passkey, so `Debug`
+//! shows origins only (FEATURES F-2.10, "Logs").
+
+use std::fmt;
 
 use url::Url;
 
@@ -19,11 +24,36 @@ fn url_of(raw: &[u8], schemes: &[&str]) -> Option<String> {
     let text = std::str::from_utf8(raw).ok()?.trim();
     let url = Url::parse(text).ok()?;
     let has_host = url.host_str().is_some_and(|host| !host.is_empty());
-    (has_host && schemes.contains(&url.scheme())).then(|| url.to_string())
+    let has_login = !url.username().is_empty() || url.password().is_some();
+    let is_kept = has_host && !has_login && schemes.contains(&url.scheme());
+    is_kept.then(|| url.to_string())
+}
+
+/// `scheme://host:port` of a URL kept here, without the path or query.
+fn origin_of(url: &str) -> String {
+    let Ok(url) = Url::parse(url) else {
+        return String::new();
+    };
+    let host = url.host_str().unwrap_or_default();
+    match url.port() {
+        Some(port) => format!("{}://{host}:{port}", url.scheme()),
+        None => format!("{}://{host}", url.scheme()),
+    }
+}
+
+struct Origins<'a>(&'a [String]);
+
+impl fmt::Debug for Origins<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_list()
+            .entries(self.0.iter().map(|url| origin_of(url)))
+            .finish()
+    }
 }
 
 /// Tiers of trackers, the first tier tried first (BEP 12).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Trackers {
     tiers: Vec<Vec<String>>,
     count: usize,
@@ -40,11 +70,13 @@ impl Trackers {
 
     /// Adds `raw` to `tier` (the last one, or a new one when `tier` is past it).
     pub fn add(&mut self, tier: usize, raw: &[u8]) {
+        if self.count >= MAX_TRACKERS {
+            return;
+        }
         let Some(url) = url_of(raw, &TRACKER_SCHEMES) else {
             return;
         };
-        let is_known = self.tiers.iter().flatten().any(|known| *known == url);
-        if is_known || self.count >= MAX_TRACKERS {
+        if self.tiers.iter().flatten().any(|known| *known == url) {
             return;
         }
         if tier >= self.tiers.len() {
@@ -74,8 +106,43 @@ impl Trackers {
     }
 }
 
+impl fmt::Debug for Trackers {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let tiers: Vec<Origins<'_>> = self.tiers.iter().map(|tier| Origins(tier)).collect();
+        formatter.debug_tuple("Trackers").field(&tiers).finish()
+    }
+}
+
+/// Where else than peers a torrent says it can be found: its trackers and
+/// web seeds. The engine announces to the trackers itself; a swarm is
+/// never given either (FEATURES F-2.10).
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Sources {
+    pub trackers: Trackers,
+    pub web_seeds: Vec<String>,
+}
+
+impl Sources {
+    pub(crate) fn of_torrent(root: &Dict<'_>) -> Self {
+        Self {
+            trackers: Trackers::of_torrent(root),
+            web_seeds: web_seeds_of_torrent(root),
+        }
+    }
+}
+
+impl fmt::Debug for Sources {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Sources")
+            .field("trackers", &self.trackers)
+            .field("web_seeds", &Origins(&self.web_seeds))
+            .finish()
+    }
+}
+
 /// Web seeds (BEP 19): `url-list`, one URL or a list of them.
-pub fn web_seeds_of_torrent(root: &Dict<'_>) -> Vec<String> {
+fn web_seeds_of_torrent(root: &Dict<'_>) -> Vec<String> {
     let raws: Vec<&[u8]> = match root.get("url-list") {
         Some(Value::Bytes(raw)) => vec![raw],
         Some(Value::List(items)) => items
@@ -96,10 +163,13 @@ pub fn web_seeds_of_torrent(root: &Dict<'_>) -> Vec<String> {
 
 /// Adds `raw` to `seeds` when it is a web seed URL not there yet.
 pub fn add_web_seed(seeds: &mut Vec<String>, raw: &[u8]) {
+    if seeds.len() >= MAX_WEB_SEEDS {
+        return;
+    }
     let Some(url) = url_of(raw, &WEB_SEED_SCHEMES) else {
         return;
     };
-    if seeds.len() < MAX_WEB_SEEDS && !seeds.contains(&url) {
+    if !seeds.contains(&url) {
         seeds.push(url);
     }
 }

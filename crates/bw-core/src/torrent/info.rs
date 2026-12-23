@@ -10,8 +10,12 @@ use super::limits::{MAX_PIECE_LENGTH, MAX_PIECES, MIN_PIECE_LENGTH};
 use super::metainfo::TorrentFile;
 
 /// What the info dictionary says, checked.
-pub(crate) struct Info {
+pub(crate) struct Info<'a> {
     pub name: String,
+    /// `private` is 1 (BEP 27).
+    pub is_private: bool,
+    /// v1's `pieces`, one SHA-1 per piece.
+    pub v1_pieces: Option<&'a [u8]>,
     pub version: TorrentVersion,
     pub piece_length: u64,
     pub piece_count: u64,
@@ -22,7 +26,7 @@ fn error(kind: MetainfoErrorKind) -> MetainfoError {
     MetainfoError::new(kind)
 }
 
-pub(crate) fn parse_info(info: &Dict<'_>) -> Result<Info, MetainfoError> {
+pub(crate) fn parse_info<'a>(info: &Dict<'a>) -> Result<Info<'a>, MetainfoError> {
     let raw_name = info.bytes("name.utf-8").or_else(|| info.bytes("name"));
     let name = raw_name
         .and_then(clean_component)
@@ -43,12 +47,15 @@ pub(crate) fn parse_info(info: &Dict<'_>) -> Result<Info, MetainfoError> {
     if piece_count > MAX_PIECES {
         return Err(error(MetainfoErrorKind::TooManyPieces));
     }
-    if version != TorrentVersion::V2 {
-        check_v1_pieces(info, piece_count)?;
-    }
+    let v1_pieces = match version {
+        TorrentVersion::V2 => None,
+        _ => Some(v1_pieces(info, piece_count)?),
+    };
     let files = lay_out(files, &listed, &name, is_single)?;
     Ok(Info {
         name,
+        is_private: info.integer("private") == Some(1),
+        v1_pieces,
         version,
         piece_length,
         piece_count,
@@ -163,13 +170,13 @@ fn place(
     Ok((files, end))
 }
 
-fn check_v1_pieces(info: &Dict<'_>, piece_count: u64) -> Result<(), MetainfoError> {
+fn v1_pieces<'a>(info: &Dict<'a>, piece_count: u64) -> Result<&'a [u8], MetainfoError> {
     let pieces = info.bytes("pieces").unwrap_or_default();
     let expected = usize::try_from(piece_count.saturating_mul(20)).ok();
     if expected != Some(pieces.len()) {
         return Err(error(MetainfoErrorKind::InvalidPieces));
     }
-    Ok(())
+    Ok(pieces)
 }
 
 /// Gives every file that is written a place below the job's folder: the
