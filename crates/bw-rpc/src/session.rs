@@ -131,7 +131,7 @@ impl Session {
                 Ok(Value::Null)
             }
             "job.get" => commands::get(engine, params).await,
-            "job.list" => list::list(engine, params).await,
+            "job.list" => list::list(engine, params, self.config.bounds.listing).await,
             "job.counts" => counts::counts(engine).await,
             "job.checkDuplicates" => duplicates::check(engine, params).await,
             "job.probe" => jobs::probe(engine, params).await,

@@ -1627,11 +1627,23 @@ Conventions:
   has no `truncated`. The stored job is unchanged, so the engine still
   downloads the whole link; `truncated` lets a client say a text is cut
   rather than show it as whole.
+- A `job.list` page of jobs follows the listing rule too: it ends before
+  the view that would pass 4 MiB, or `limit`, whichever comes first, and
+  gives `nextCursor`, so a page of many long links holds fewer jobs and the
+  next page follows on. The engine reads such a page again for as many jobs
+  as fitted, so its cursor is the one the store gives and no job is skipped
+  or read twice; a page cut short costs one more read, and a page whose jobs
+  changed in between is measured again, each read asking for fewer. A page
+  holds at least one job, which a view's bound lets a message hold. A page
+  of ids alone (`fields: "ids"`) is never cut for its bytes: 1,000 ids are
+  under 30 KB. So a client reads every job by following `nextCursor` until
+  it is absent, never by counting a page's jobs against `limit`.
 - No message the engine writes passes the frame limit. A reply that would
-  (a `job.list` page of 1,000 jobs whose stored views are 16 KB each, say)
-  is answered with `internal` and the reason in its place, and the
-  connection stays; a notification that would is replaced by
-  `events.resync` (§9.4). The engine closes a connection that sends a
+  is answered with `internal`, `data.reason` `reply_too_large`, and
+  `data.size` `{ bytes, maxBytes }` in its place, and the connection stays;
+  as a page ends by its bytes, no read the engine answers is that large,
+  and the client that sees it asks for less. A notification that would is
+  replaced by `events.resync` (§9.4). The engine closes a connection that sends a
   larger message, as it cannot tell the call's id.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
@@ -1910,7 +1922,12 @@ Conventions:
   8 ms over 1,000,000 (the run above).
 - `job.list` with `ids` also serves the totals of a selection: its jobs
   carry state, `totalBytes`, and `completedBytes` (FEATURES §5 "Two or more
-  jobs selected"), and 1,000 ids is a call's bound.
+  jobs selected"), and 1,000 ids is a call's bound. A read by ids pages as
+  any list does: its page ends by the listing rule, a set `nextCursor`
+  means more of the named jobs follow, and the client asks again with the
+  same `ids` and that cursor. An id that is in no page of the read names no
+  job (one removed, say); the read does not list the ids it left out, as
+  the cursor already says whether any are still to come.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { method?, lastResponse?, userAgent?,
   referrerOrigin?, headerNames, cookies? { count, names }, credentials?
@@ -1967,7 +1984,10 @@ refusals apart by `code` and `data`, never by the message;
 `api/bitwire-rpc.json` describes the error under `x-error`. An
 `invalid_params` message says where the params went wrong
 (`` `options.headers[0].value` is not valid``) and names a missing field,
-but never quotes a value, as params may hold cookies and tokens.
+but never quotes a value, as params may hold cookies and tokens. An
+`internal` error (`-32603`) carries `data.reason` when a client can do
+better than say so: `reply_too_large`, with `data.size`, for a reply past
+the frame limit (§9.2).
 
 | Code | Kind                  | Meaning                                              |
 | ---- | --------------------- | ---------------------------------------------------- |

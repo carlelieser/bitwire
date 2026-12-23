@@ -23,7 +23,7 @@ pub mod select;
 pub mod settings;
 
 pub use envelope::{Id, Request, Response, RpcError};
-pub use error::{ErrorCause, ErrorData, ErrorField, ErrorKind, SizeExceeded};
+pub use error::{ErrorCause, ErrorData, ErrorField, ErrorKind, InternalReason, SizeExceeded};
 pub use frame::{FrameError, MAX_FRAME_LEN, frame_header, frame_len};
 pub use hello::{
     API_VERSION, ClientInfo, HelloParams, HelloResult, SUPPORTED_VERSIONS, Scope, select_version,

@@ -140,9 +140,22 @@ pub struct ErrorData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
     /// `invalid_input` of a link or folder longer than a job's may be
-    /// (ARCHITECTURE §9.2): how long it was, and the most it may be.
+    /// (ARCHITECTURE §9.2), and `internal` of a reply too large for a
+    /// message: how long it was, and the most it may be.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<SizeExceeded>,
+    /// `internal`: what went wrong, when a client can act on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<InternalReason>,
+}
+
+/// Why a call failed as `internal`, when a client can do better than say so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InternalReason {
+    /// The reply would pass the frame limit (`data.size`); a smaller page,
+    /// or fewer ids, fits (ARCHITECTURE §9.2).
+    ReplyTooLarge,
 }
 
 /// How many bytes a refused value held, and the most it may hold.
@@ -300,6 +313,7 @@ impl ErrorData {
             allowed: None,
             max_rows: None,
             size: None,
+            reason: None,
         }
     }
 }

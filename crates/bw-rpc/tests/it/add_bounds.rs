@@ -139,6 +139,9 @@ async fn a_reply_too_large_for_a_message_is_an_error_and_the_connection_stays() 
 
     let error = paused.error.expect("too large to send");
     assert_eq!(error.code, ErrorKind::Internal.code());
+    assert_eq!(error.data["reason"], "reply_too_large");
+    assert_eq!(error.data["size"]["maxBytes"], json!(max_message_bytes));
+    assert!(error.data["size"]["bytes"].as_u64() > Some(2_048));
     assert_eq!(job_count(&mut peer).await, json!(12));
 }
 
