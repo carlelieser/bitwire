@@ -1,7 +1,7 @@
 //! What the engine keeps of a torrent job beside its row (ARCHITECTURE
-//! §8.1, `torrents` and `torrent_progress`): the torrent, written when the
-//! job is added or its metadata arrives, and what changes as it runs,
-//! written at checkpoints.
+//! §8.1, `torrents` and `torrent_progress`): the torrent and its file
+//! priorities, written when the job is added, its metadata arrives, or its
+//! selection changes, and what changes as it runs, written at checkpoints.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,6 +53,10 @@ pub struct TorrentRecord {
     /// Kept, so a later change to how names are cleaned never moves the
     /// files of a torrent already on disk.
     pub placed: Vec<String>,
+    /// One per file of the torrent, in its order; empty before metadata.
+    /// Rewritten alone by `StateWrite::PutTorrentPriorities` when the
+    /// selection changes, never by a checkpoint.
+    pub priorities: Vec<FilePriority>,
 }
 
 impl TorrentRecord {
@@ -65,9 +69,8 @@ impl TorrentRecord {
 /// What a torrent job has done, stored at each checkpoint.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TorrentProgress {
-    /// One per file of the torrent, in its order; empty before metadata.
-    pub priorities: Vec<FilePriority>,
-    /// The pieces verified on disk.
+    /// The pieces verified on disk: a piece is put here only once
+    /// `StoragePort::flush` of its bytes has returned.
     pub have: PieceSet,
     /// Payload bytes sent and received over the job's life; they never
     /// go down.

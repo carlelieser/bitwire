@@ -515,6 +515,13 @@ Details the table leaves open.
   whose v1 and v2 file lists disagree, and a v2 piece layer that does not
   hash to its file's root, are refused. Each refusal names its reason, and
   the file it is about.
+  Text from a torrent, a tracker, or a peer that a client may show goes
+  through one rule (`bw_core::text`, the same as for text a plugin chose):
+  every character of general category Cc, Cf, Zl, or Zp is left out
+  (controls, bidi marks, embeddings, overrides, and isolates, zero-width
+  characters, the byte order mark, tag characters, and line and paragraph
+  separators), the ends are trimmed, and text cut to a length ends in
+  `…` within that length.
 - **Where files go.** A torrent's files go in a folder named after it
   inside the job's folder; a single-file torrent is that one file. Each
   path component is cleaned as a server's file name is (NFR-S5); `/`, `\`,
@@ -534,7 +541,9 @@ Details the table leaves open.
   `ws` `http` and `https` URLs, each at most 2,048 bytes, without repeats,
   256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
   given as an IP address and port, since a host name would be looked up
-  before the job runs; `so` (BEP 53) selects files by index and range.
+  before the job runs, and the swarm is given only those on a public
+  address at port 1024 or above, as for a tracker's peers; `so` (BEP 53)
+  selects files by index and range.
 - **One input per torrent.** A torrent job's input is its magnet link with
   only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
   added from a file or from a link, so one torrent added twice is a
@@ -551,7 +560,8 @@ Details the table leaves open.
   already on disk). A job seeds until its ratio reaches the limit
   (`torrent.seed_ratio`, 1.0) or it has seeded for the time limit
   (`torrent.seed_time`, none), whichever comes first; time held on a
-  metered network does not count.
+  metered network does not count. A ratio limit is at most 100; a job's
+  own larger one is kept as 100.
 - **Trackers and web seeds.** The engine announces to trackers itself,
   through the same proxy, TLS, and private-network rules as HTTP jobs
   (F-2.5, F-2.6), and hands the peers they return to the swarm; the swarm
@@ -559,7 +569,16 @@ Details the table leaves open.
   the job but not used yet. A tracker or web seed URL that holds a user
   name or password is left out, since no sign-in goes with it. A private
   torrent (BEP 27), whether read from a file or fetched from peers, gets
-  peers from its trackers only, never from DHT, PEX, or LSD.
+  peers from its trackers only, never from DHT, PEX, or LSD. A tracker's
+  `interval` and `min interval`, over HTTP or UDP, are each held from
+  5 minutes, libtorrent's documented `min_announce_interval`, to an hour,
+  Bitwire's own ceiling since BEP 3, BEP 15, and the clients checked
+  (libtorrent, Transmission) set none, so a tracker can neither make the
+  engine announce in a loop nor silence it for good. At most 200 peers are
+  asked for, over HTTP or UDP; a UDP reply longer than 200 IPv6 peers
+  is refused, the same on every system. A UDP announce carries its
+  tracker URL's path and query as URL data (BEP 41), so a passkey there
+  reaches the tracker as it would over HTTP.
 - **Metadata from peers.** The info dictionary peers send for a magnet
   link is hashed as sent and compared with every hash the link names
   before it is decoded; one that lacks a hash the link names (a v1-only
