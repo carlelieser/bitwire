@@ -1,4 +1,4 @@
--- Schema v19: installed plugins and their key-value stores
+-- Schema v20: installed plugins and their key-value stores
 -- (ARCHITECTURE §8.1, PLUGINS §8). A plugin row holds its package, so
 -- installing and removing one is a single transaction; listing plugins
 -- never reads the package column. `disabled` is NULL while enabled, or

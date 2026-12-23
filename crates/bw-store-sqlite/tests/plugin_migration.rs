@@ -12,7 +12,7 @@ mod embedded {
 }
 
 /// The schema just before plugins.
-const BEFORE_PLUGINS: i32 = 18;
+const BEFORE_PLUGINS: i32 = 19;
 
 fn before_plugins(path: &std::path::Path) {
     let mut connection = Connection::open(path).expect("raw open");
