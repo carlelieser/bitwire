@@ -104,3 +104,5 @@ mod verify_changes;
 mod verify_restart;
 mod verify_shapes;
 mod verify_stop;
+mod view_cases;
+mod view_model;
