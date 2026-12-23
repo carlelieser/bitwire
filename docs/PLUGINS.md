@@ -1260,9 +1260,11 @@ of a kind the client does not know, or malformed, is left out. `openUrl`
 and `beginSignIn` open only absolute `http` and `https` addresses; any
 other is refused, and so are `showForm` with a form that fails its check
 and `copyText` of more than 64 Ki characters. A toast without a `tone` is
-`info`. The desktop opens an address through the shell's `open_web_link`
-command, which checks it again: `http` or `https` with a host, at most
-8 KiB, else refused with the reason.
+`info`. An address opens only when it is `http` or `https` with a host,
+at most 8 KiB, and carries no user name or password (`https://github.com@evil.com/`
+goes to `evil.com`); the desktop opens it through the shell's
+`open_web_link` command, which checks all of this again and refuses with
+the reason.
 
 **Methods.** The client's side of the `plugin.*` methods; names are
 camelCase on the wire, as in every other method. Until the engine ships
