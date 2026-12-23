@@ -73,3 +73,12 @@ export function probeOf(input: string, isDiscovering = false, options?: RequestP
   const named = suggestedName === undefined ? {} : { suggestedName };
   return { hasRanges: true, mime, ...(size === undefined ? {} : { size }), ...named, ...published(input, isDiscovering) };
 }
+
+/** What the engine knows of a link it adds: it adds without probing, so a link a probe would refuse is added knowing nothing, to fail when it runs. */
+export function factsAtAdd(input: string): Partial<ProbeResult> {
+  try {
+    return probeOf(input);
+  } catch {
+    return {};
+  }
+}

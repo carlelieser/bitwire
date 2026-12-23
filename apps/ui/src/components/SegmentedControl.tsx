@@ -6,6 +6,8 @@ export interface SegmentedControlProps<Value extends string> {
   value: Value;
   options: readonly { value: Value; label: string }[];
   onChange: (value: Value) => void;
+  /** The choices' tab index; unset, Tab reaches the chosen one as for any radio group. */
+  tabIndex?: number;
 }
 
 /** One of a few choices, all visible; arrow keys move between them. */
@@ -15,7 +17,7 @@ export function SegmentedControl<Value extends string>(props: SegmentedControlPr
       <For each={props.options}>
         {(option) => (
           <Primitive.Item class="bw-segment" value={option.value}>
-            <Primitive.ItemInput class="bw-segment-input" />
+            <Primitive.ItemInput class="bw-segment-input" tabIndex={props.tabIndex} />
             <Primitive.ItemLabel class="bw-segment-label">{option.label}</Primitive.ItemLabel>
           </Primitive.Item>
         )}
