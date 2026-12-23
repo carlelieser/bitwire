@@ -6,9 +6,9 @@ use std::path::Path;
 use bw_core::api::settings::RemoteChange;
 use bw_core::filename::sanitize;
 use bw_core::ids::{ResourceId, SourceId};
-use bw_core::job::JobErrorKind;
+use bw_core::job::{JobErrorKind, State};
 use bw_core::path::{ConflictPolicy, TargetPath};
-use bw_core::ports::{AdapterFailure, JobRecord, Probe, ResourceRecord, Retry, StateWrite};
+use bw_core::ports::{AdapterFailure, DomainEvent, JobRecord, Probe, ResourceRecord, Retry, StateWrite};
 use bw_core::request::SourceRef;
 use bw_core::segment::SegmentMap;
 
@@ -226,7 +226,9 @@ impl Attempt<'_> {
         let resource = plan.resource.clone();
         let completed_bytes = plan.coverage.completed_bytes();
         let folder = plan.target.as_path().parent().map(Path::to_path_buf);
+        let mut is_renamed = false;
         let update = |job: &mut JobRecord| {
+            is_renamed = job.name != resource.name || job.is_folder_by_category;
             job.name.clone_from(&resource.name);
             job.total_bytes = resource.size;
             job.completed_bytes = completed_bytes;
@@ -236,11 +238,17 @@ impl Attempt<'_> {
             }
         };
         let writes = vec![StateWrite::PutResource(plan.resource.clone())];
-        self.shared
-            .jobs
-            .update(self.id, update, writes)
-            .await
-            .map_err(app_failure)?;
+        let jobs = &self.shared.jobs;
+        let stored = jobs.update(self.id, update, writes).await.map_err(app_failure)?;
+        // A job starting shows its name as it goes active; one paused
+        // meanwhile sends no later event.
+        if is_renamed && stored.state != State::Starting {
+            let job = self.id;
+            jobs.events.publish(DomainEvent::JobUpdated {
+                job,
+                has_moved: false,
+            });
+        }
         Ok(())
     }
 }
