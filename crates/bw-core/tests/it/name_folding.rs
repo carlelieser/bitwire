@@ -3,8 +3,8 @@
 //! the key: NTFS upper-cases each UTF-16 unit alone through its `$UpCase`
 //! table, which is Unicode's Simple_Uppercase_Mapping on the BMP and leaves
 //! each surrogate, so every supplementary character, as it is; APFS folds
-//! the decomposed name with full Unicode case folding, modelled here by
-//! lower-, upper-, then lower-casing it.
+//! the decomposed name with full Unicode case folding, taken here from
+//! `icu_casemap`.
 
 use bw_core::path::NameFolding;
 use icu_casemap::CaseMapper;
@@ -33,12 +33,7 @@ fn ntfs_form(name: &str) -> String {
 
 fn apfs_form(name: &str) -> String {
     let decomposed: String = name.nfd().collect();
-    decomposed
-        .to_lowercase()
-        .to_uppercase()
-        .to_lowercase()
-        .nfd()
-        .collect()
+    CaseMapper::new().fold_string(&decomposed).nfd().collect()
 }
 
 #[test]
@@ -87,7 +82,7 @@ fn tricky() -> impl Strategy<Value = String> {
         "\u{212b}", "\u{e5}", "a\u{30a}", "\u{1f0}", "J\u{30c}", "\u{fb00}", "\u{fb03}", "ffi", "\u{1fb7}",
         "\u{1f80}", "\u{345}", "\u{390}", "\u{1fb3}", "\u{1fbc}", ".",
     ];
-    pieces.extend(["\u{10428}", "\u{10400}"]);
+    pieces.extend(["\u{10428}", "\u{10400}", "\u{ab70}", "\u{13a0}"]);
     let pieces = prop::sample::select(pieces);
     let tricky = prop::collection::vec(pieces, 0..8).prop_map(|pieces| pieces.concat());
     prop_oneof![tricky, "\\PC{0,12}"]
