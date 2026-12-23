@@ -346,9 +346,13 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 - HTTP/1.1 and HTTP/2 (multiplexed ranges on one connection when the server prefers it).
 - Default up to 8 connections per job, 16 per host, 64 global; all configurable.
-  The per-host and global limits count every request the engine sends:
-  probes, range requests and their retries, and sidecar checksum lookups,
-  for jobs and for `job.probe` alike ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)).
+  The per-host and global limits count every request the engine sends
+  through a protocol adapter for a job or for `job.probe`: probes, range
+  requests and their retries, and sidecar checksum lookups
+  ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)). A request counts
+  against the host of the link it was sent for, redirects included.
+  BitTorrent's tracker announces and peers, and plugins' own requests, have
+  bounds of their own and do not count.
   A job that wants a connection on a host and holds none there, with or
   without a speed limit, gets the next one to come free: until it does, no
   other job takes more there, so it waits at most until a range of another
