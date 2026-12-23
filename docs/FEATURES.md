@@ -1233,25 +1233,6 @@ the code and data.
   "Searching…". Selection, select-all, **Delete**, the context menu, and the
   bulk actions therefore act on matches alone. The field's text stays across
   views and across the engine's restarts.
-- Reading: the query is read once the typing has paused for 150 ms, and at
-  the latest 1 s after the first keystroke or event of a run, so steady
-  events cannot starve it. The answer is read a page at a time and each page
-  shows as it arrives: the first rows show after one read of a page once the
-  pause is over (the UI's latency target), and until the last page is in the
-  count says "still reading", the field's icon pulses, and the grid is marked
-  busy. A query that is superseded, or a read the engine's going away cuts
-  off, stops at its next page boundary. The field's text, when it changes,
-  starts a new answer and drops what the old one read.
-- Events keep the answer current without reading all of it (ARCHITECTURE
-  §9.2). A removed job leaves the matches with no read. A job's state change
-  reads nothing: the query matches name, URL, and host only. An update (or a
-  state change that carries one) that changes a job's name or input reads
-  the second the job was added in, to see whether it matches now. An added
-  job reads the jobs added since it, which join the matches. Lost events
-  (`events.resync`), the engine's return, and more than eight renamed jobs
-  at once read the whole answer again; while that is read the rows already
-  shown stay until the last page replaces them. Progress reads nothing.
-  Rows shown stay current from events as always.
 - A read that fails shows "Bitwire couldn't search your downloads: {reason}"
   in a banner. If the query had results they stay, and the banner says "The
   list shows the results from before."; if not, the list says "Nothing is
@@ -1279,6 +1260,17 @@ the code and data.
 - A search that finds nothing shows "No results for "{query}"" with
   **Clear search**, which empties the field and puts the focus in it
   (Empty states).
+
+**Reading the list:**
+
+- The engine holds the list's order, its selection, and the selected jobs
+  that no longer match, and sends each change in order with its place
+  (ARCHITECTURE §9.2, ADR-0013). The window reads only the rows in and near
+  view.
+- The list shows the engine's order for the view, filters, search, and sort in force, and reads only the rows near view as the person scrolls; showing, scrolling, selecting, and acting never wait for the rest of the list.
+- Sorting by Progress, Speed, ETA, or Connections orders every job in the list by the value it has when the sort is chosen, and keeps that order: live values never move a row, and choosing the sort again orders the list again by the values then. Jobs that come to match while the sort holds go first.
+- Changes keep the list current where it is: rows added, removed, or moved above the first row in view leave that row where it is on screen. After lost events the list takes the engine's current order in place, without going back to the top.
+- When the engine returns after a restart or a lost connection, the list opens again with the same view, filters, search, and sort, with the job that was at the top of the view at the top if it is still in the list. The selection is cleared, except that the job the details pane showed is selected again if it is still in the list; when more than that was selected, the list says once, in an info inline alert above it, that the selection was cleared when Bitwire reconnected, until the next selection.
 
 **Filter** (the button and its popover):
 
@@ -1405,13 +1397,10 @@ the code and data.
   moves the selected rows one place. Neither works while the engine is
   disconnected. A refused move shows the toast "Bitwire couldn't move
   {the download | n downloads}: {reason}".
-- Sorting by Speed, ETA, or Progress orders rows once, when the header is
-  clicked; live values do not move rows. Clicking the header again re-sorts.
 - The engine sorts by Added, Name, Size, State, and Checksum, the values
-  it stores, and by queue position, a queue view's default order
-  (`job.list` `sort`, ARCHITECTURE §9.2). Progress, Speed, ETA, and Connections change live and only the
-  window holds them, so it orders those itself, and that order covers only
-  the rows it has loaded. Name ignores case and accents, folded as search
+  it stores, by queue position, a queue view's default order, and by
+  Progress, Speed, ETA, and Connections, the values every job has when the
+  sort is chosen (ARCHITECTURE §9.2). Name ignores case and accents, folded as search
   words are (F-3.4), then compares by code point. State goes by where the
   state comes in a job's life: Queued, Starting, Resolving, Active,
   Waiting, Paused, Verifying, Post-processing, Failed, Complete. Checksum
@@ -1422,13 +1411,6 @@ the code and data.
   cannot know the verifiers. An unknown size comes before every known one.
   Rows that tie go by id, and descending is the exact reverse of
   ascending, ties included.
-- A list read a page at a time goes on from the last row's sort key, not
-  its position: a job whose key changes between two pages (renamed, a new
-  state or size, or a reorder, which gives every job below the move point
-  a new queue position) shows where its new key falls on a later page, or
-  not at all if that place was already read, and can show twice when its
-  key moves past the cursor; the window keys rows by id, so it shows a job
-  once.
 - A row whose job leaves the current view (finishes while viewing
   Downloading) is removed, unless selected; a selected row stays, dimmed,
   until deselected.
@@ -1446,6 +1428,9 @@ the code and data.
 | `⌘/Ctrl+R` | Reveal in Finder / Show in Explorer |
 | `⌘/Ctrl+C` | Copy URL(s) |
 | `⌘/Ctrl+E` | Edit |
+
+- `Home`, `End`, `Page Up`, `Page Down`, and `⌘/Ctrl+A` act at once, however long the list. `⌘/Ctrl+A` selects every job the list holds when it is pressed; a job that comes to match afterwards is not selected. `Shift`+click and `Shift`+keys select every row between the two jobs in the list's order, so a change in between cannot shift the range.
+- An action on the selection acts at once on every job selected, the dimmed rows that no longer match among them, and waits for nothing.
 
 With two or more rows selected, the detail pane shows "{n} selected",
 combined size and progress, and buttons for every applicable action.
