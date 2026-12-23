@@ -3,6 +3,7 @@
 
 import { isAbsoluteFolder } from "../../add/model";
 import { sanitizeName } from "../../category/filename";
+import { isDeviceName } from "../../category/windowsNames";
 import type { CategoryItem } from "../../categories/list";
 
 export const MAX_USER_CATEGORIES = 64;
@@ -12,8 +13,6 @@ const MAX_EXTENSION_LENGTH = 16;
 const MAX_ID_CHARS = 64;
 
 const EXTENSION = /^[a-z0-9]+$/;
-const DEVICES: ReadonlySet<string> = new Set(["CON", "PRN", "AUX", "NUL"]);
-const NUMBERED_DEVICE = /^(COM|LPT)[1-9]$/;
 
 /** The extension a typed word stands for: without dots in front, in lower case; `undefined` when it is none. */
 export function normalizeExtension(word: string): string | undefined {
@@ -45,11 +44,6 @@ export function applyTags(next: readonly string[]): Tags {
     extensions.length = MAX_EXTENSIONS;
   }
   return problem === undefined ? { extensions } : { extensions, problem };
-}
-
-function isDeviceName(name: string): boolean {
-  const stem = (name.split(".")[0] ?? "").trimEnd().toUpperCase();
-  return DEVICES.has(stem) || NUMBERED_DEVICE.test(stem);
 }
 
 /** The name two categories may not share: how their folders are named, compared in NFC and ignoring case. */
