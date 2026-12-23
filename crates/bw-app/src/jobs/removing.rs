@@ -4,23 +4,31 @@
 //! the scheduler, the retry and host timers, and the commands all change a
 //! job through `Jobs::staged`, which refuses such a change, the commands
 //! that change more check first, and an attempt checks before it starts.
+//! A job's own task that meets a mark waits for the unmark and goes on, so
+//! a job the removal gives back is as it was (ARCHITECTURE §9.2).
 
 use std::collections::HashSet;
 use std::sync::Mutex;
 
 use bw_core::ids::JobId;
 use bw_core::job::Event;
+use tokio::sync::Notify;
 
 use super::Jobs;
 use crate::AppError;
 
 #[derive(Debug, Default)]
-pub(super) struct Removing(Mutex<HashSet<JobId>>);
+pub(super) struct Removing {
+    marked: Mutex<HashSet<JobId>>,
+    /// Told whenever marks are taken away.
+    unmarked: Notify,
+}
 
 impl Removing {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashSet<JobId>> {
-        self.0.lock().expect("removing lock")
+    fn marked(&self) -> std::sync::MutexGuard<'_, HashSet<JobId>> {
+        self.marked.lock().expect("removing lock")
     }
+
 }
 
 /// Whether a marked job refuses `event` from `command`: anything that
@@ -41,18 +49,34 @@ fn starts(event: Event) -> bool {
 impl Jobs {
     /// Marks the jobs of `ids` no other batch has marked as being removed,
     /// under the jobs lock, so a change that would start one lands before
-    /// the mark or is refused; those are the batch's to unmark.
+    /// the mark or waits; those are the batch's to unmark.
     pub async fn mark_removing(&self, ids: &[JobId]) -> Vec<JobId> {
         let _guard = self.lock.lock().await;
-        let mut removing = self.removing.lock();
-        ids.iter().copied().filter(|id| removing.insert(*id)).collect()
+        let mut marked = self.removing.marked();
+        ids.iter().copied().filter(|id| marked.insert(*id)).collect()
     }
 
-    /// Lets the jobs of `ids`, which the caller marked, start again.
+    /// Lets the jobs of `ids`, which the caller marked, start again, and
+    /// wakes their tasks that wait for it.
     pub fn unmark_removing(&self, ids: &[JobId]) {
-        let mut removing = self.removing.lock();
+        let mut marked = self.removing.marked();
         for id in ids {
-            removing.remove(id);
+            marked.remove(id);
+        }
+        drop(marked);
+        self.removing.unmarked.notify_waiters();
+    }
+
+    /// Returns once no removal has job `id` marked.
+    pub async fn until_unmarked(&self, id: JobId) {
+        loop {
+            let unmarked = self.removing.unmarked.notified();
+            let mut unmarked = std::pin::pin!(unmarked);
+            unmarked.as_mut().enable();
+            if !self.is_being_removed(id) {
+                return;
+            }
+            unmarked.await;
         }
     }
 
@@ -71,6 +95,6 @@ impl Jobs {
     }
 
     pub fn is_being_removed(&self, id: JobId) -> bool {
-        self.removing.lock().contains(&id)
+        self.removing.marked().contains(&id)
     }
 }

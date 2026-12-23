@@ -4,6 +4,7 @@
 mod connections;
 mod finish;
 mod host_wait;
+mod marks;
 mod mismatch;
 mod probe;
 mod range_checks;
@@ -54,9 +55,7 @@ impl Attempt<'_> {
     /// Runs the attempt, then lets the adapter forget what it kept for the
     /// attempt's source.
     pub async fn run(&mut self) -> Result<(), Halt> {
-        if self.shared.jobs.is_being_removed(self.id) {
-            return Err(Halt::Gone);
-        }
+        self.while_marked().await?;
         let mut job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         if job.input.has_login() {
             let moving = link_logins::move_one(self.shared, self.id);

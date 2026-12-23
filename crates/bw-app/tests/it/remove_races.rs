@@ -21,7 +21,7 @@ const KEEP: Removal = Removal {
     expect: None,
 };
 
-fn add_to(url: &str, queue: Option<QueueId>) -> AddJob {
+pub(crate) fn add_to(url: &str, queue: Option<QueueId>) -> AddJob {
     AddJob {
         input: Locator::parse(url).expect("URL"),
         directory: None,
@@ -30,7 +30,7 @@ fn add_to(url: &str, queue: Option<QueueId>) -> AddJob {
 }
 
 /// An engine storing through a gate, with a retry a minute after a failure.
-async fn gated(protocol: GatedProtocol) -> (Fixture, Arc<GatedState>) {
+pub(crate) async fn gated(protocol: GatedProtocol) -> (Fixture, Arc<GatedState>) {
     let state = Arc::new(MemoryState::default());
     let port = Arc::new(GatedState::new(Arc::clone(&state)));
     let setup = Setup {
