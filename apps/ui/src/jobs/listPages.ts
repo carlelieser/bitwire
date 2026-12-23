@@ -2,9 +2,9 @@
 // §9.2): the first page with its rows, then a page of ids at a time from the
 // cursor the last one gave, one read at a time.
 
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { JobView } from "../engine/rpc.gen";
 import type { ListParams } from "./listQuery";
-import { type IdsPage, readFirst, readIds } from "./listRead";
+import { type IdsPage, type ListSource, readFirst, readIds } from "./listRead";
 
 export type Page = IdsPage & { jobs?: JobView[] };
 
@@ -19,7 +19,7 @@ export interface Checkpoint {
 }
 
 export class IdPages {
-  private readonly api: EngineApi;
+  private readonly source: ListSource;
   /** Where the next page starts; `undefined` before the first, `null` after the last. */
   private cursor: string | null | undefined = undefined;
   private isReading = false;
@@ -28,8 +28,8 @@ export class IdPages {
   /** The last id of the latest page read, where the next page begins. */
   private lastId: string | undefined = undefined;
 
-  constructor(api: EngineApi) {
-    this.api = api;
+  constructor(source: ListSource) {
+    this.source = source;
   }
 
   /** Whether every page is in. */
@@ -81,7 +81,7 @@ export class IdPages {
   async read(params: ListParams): Promise<Page> {
     this.isReading = true;
     const cursor = this.cursor;
-    return cursor === undefined ? await readFirst(this.api, params) : await readIds(this.api, params, cursor ?? undefined);
+    return cursor === undefined ? await readFirst(this.source, params) : await readIds(this.source, params, cursor ?? undefined);
   }
 
   /** The page read answered, or failed: the next read starts after it, or where it did. */

@@ -7,9 +7,6 @@ import { IdOrder, type Meter } from "./listOrder";
 import { readRow } from "./rowUpdates";
 import type { Row } from "./tableOrder";
 
-/** The most rows held; past it, rows far from view are let go. */
-export const MAX_ROWS = 2_000;
-
 /** The ids of `order` whose index differs in `next`. */
 function relocated(order: IdOrder, next: readonly string[]): string[] {
   return next.filter((id, at) => order.has(id) && order.indexOf(id) !== at);
@@ -32,9 +29,12 @@ export class WindowRows {
   /** How many jobs the list holds in all, from the engine. */
   count: number | undefined;
   private readonly meter: Meter;
+  /** The most rows held; past it, rows far from view are let go. */
+  private readonly maxRows: number;
 
-  constructor(meter: Meter) {
+  constructor(meter: Meter, maxRows: number) {
     this.meter = meter;
+    this.maxRows = maxRows;
     this.order = new IdOrder(meter);
   }
 
@@ -161,12 +161,12 @@ export class WindowRows {
     this.arrange(order, relocated(this.order, order));
   }
 
-  /** Lets go of rows outside `keep` once more than MAX_ROWS are held; selected ones stay. */
+  /** Lets go of rows outside `keep` once more than the most rows are held; selected ones stay. */
   evict(first: number, last: number): void {
-    if (this.rows.size <= MAX_ROWS) {
+    if (this.rows.size <= this.maxRows) {
       return;
     }
-    const keep = new Set(this.order.ids().slice(Math.max(0, first - MAX_ROWS / 4), last + MAX_ROWS / 4));
+    const keep = new Set(this.order.ids().slice(Math.max(0, first - this.maxRows / 4), last + this.maxRows / 4));
     this.meter.count(keep.size + this.rows.size);
     [...this.rows.keys()].filter((id) => !keep.has(id) && !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
   }

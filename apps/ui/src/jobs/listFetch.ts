@@ -1,21 +1,18 @@
 // The rows the job list reads by id: those in and near view that it does
 // not hold, each asked for once at a time, under the list's query.
 
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { JobView } from "../engine/rpc.gen";
 import type { ListParams } from "./listQuery";
-import { PAGE, readRows } from "./listRead";
+import { type ListSource, readRows } from "./listRead";
 import type { WindowRows } from "./listRows";
 
-/** Rows read on each side of those in view. */
-const MARGIN = 50;
-
 export class RowFetch {
-  private readonly api: EngineApi;
+  private readonly source: ListSource;
   private readonly held: WindowRows;
   private readonly fetching = new Set<string>();
 
-  constructor(api: EngineApi, held: WindowRows) {
-    this.api = api;
+  constructor(source: ListSource, held: WindowRows) {
+    this.source = source;
     this.held = held;
   }
 
@@ -26,12 +23,13 @@ export class RowFetch {
 
   /** The ids in and near `range`. */
   band(range: { first: number; last: number }): string[] {
-    return this.held.ids().slice(Math.max(0, range.first - MARGIN), range.last + MARGIN + 1);
+    const margin = this.source.sizes.margin;
+    return this.held.ids().slice(Math.max(0, range.first - margin), range.last + margin + 1);
   }
 
   /** Rows near `range` the window does not hold and is not already reading. */
   missing(range: { first: number; last: number }): string[] {
-    return this.band(range).filter((id) => this.held.row(id) === undefined && !this.fetching.has(id)).slice(0, PAGE);
+    return this.band(range).filter((id) => this.held.row(id) === undefined && !this.fetching.has(id)).slice(0, this.source.sizes.page);
   }
 
   /**
@@ -42,7 +40,7 @@ export class RowFetch {
   async read(params: ListParams, ids: readonly string[], isCurrent: () => boolean): Promise<{ error: unknown } | null> {
     ids.forEach((id) => this.fetching.add(id));
     try {
-      const jobs = await readRows(this.api, params, ids);
+      const jobs = await readRows(this.source, params, ids);
       if (isCurrent()) {
         this.take(ids, jobs);
       }

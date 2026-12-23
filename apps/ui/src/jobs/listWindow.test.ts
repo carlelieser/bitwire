@@ -9,7 +9,7 @@ import { ManualScheduler } from "../testing/manualScheduler";
 import { RETRY_FIRST_MS } from "../detail/retry";
 import { listQuery } from "./listQuery";
 import { FIRST_ROWS, PAGE } from "./listRead";
-import { MAX_ROWS } from "./listRows";
+import { LIST_SIZES } from "./listSizes";
 import { ListWindow } from "./listWindow";
 import type { Sort } from "./tableOrder";
 
@@ -73,7 +73,7 @@ describe("the list window", () => {
     expect(reads.length).toBeGreaterThan(0);
     expect(reads.every((call) => call.sort?.by === "added" && (call.ids?.length ?? 0) <= PAGE)).toBe(true);
     expect(window.row(window.ids()[29_000 - 10] ?? "")).toBeDefined();
-    expect(window.rows.size).toBeLessThanOrEqual(MAX_ROWS);
+    expect(window.rows.size).toBeLessThanOrEqual(LIST_SIZES.maxRows);
   });
 
   it("never applies an answer to an earlier query, whichever order the answers come in", async () => {

@@ -3,17 +3,16 @@
 // top it was asked for, with failures tried again or stopped as
 // ReadPhase decides.
 
-import type { EngineApi } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
 import { RowFetch } from "./listFetch";
 import { type Checkpoint, IdPages, type Page } from "./listPages";
 import { ReadPhase } from "./listPhase";
 import type { ListParams } from "./listQuery";
-import { type FirstPage, readFirst } from "./listRead";
+import { type FirstPage, type ListSource, readFirst } from "./listRead";
 import type { WindowRows } from "./listRows";
 
 export interface ReaderDeps {
-  api: EngineApi;
+  source: ListSource;
   scheduler: Scheduler;
   held: WindowRows;
   /** What the window shows changed. */
@@ -50,8 +49,8 @@ export class ListReader {
 
   constructor(deps: ReaderDeps) {
     this.deps = deps;
-    this.pages = new IdPages(deps.api);
-    this.fetcher = new RowFetch(deps.api, deps.held);
+    this.pages = new IdPages(deps.source);
+    this.fetcher = new RowFetch(deps.source, deps.held);
     this.phase = new ReadPhase(deps.scheduler);
   }
 
@@ -122,7 +121,7 @@ export class ListReader {
     resumed.isReadingTop = true;
     let page: FirstPage;
     try {
-      page = await readFirst(this.deps.api, params);
+      page = await readFirst(this.deps.source, params);
     } catch (error: unknown) {
       resumed.isReadingTop = false;
       return generation === this.generation ? this.fail(error) : undefined;

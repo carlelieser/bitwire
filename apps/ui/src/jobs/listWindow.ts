@@ -9,19 +9,14 @@ import type { WindowPhase } from "./listPhase";
 import { isSameReading, type ListParams, type ListQuery } from "./listQuery";
 import type { Checkpoint } from "./listPages";
 import { ListReader } from "./listReader";
-import { PAGE, type ReadFailure } from "./listRead";
+import type { ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
+import { LIST_SIZES, type ListSizes } from "./listSizes";
 import { type Meter, NO_METER } from "./listOrder";
 import { liveOrder } from "./liveOrder";
 import type { Row } from "./tableOrder";
 
-/** Ids read past the last row in view, so scrolling seldom waits. */
-const LOOKAHEAD = 200;
-
 export type { WindowPhase } from "./listPhase";
-
-/** How far into the order a list built again looks for the job it was on. */
-const ANCHOR_SEARCH = 5 * PAGE;
 
 export interface WindowDeps {
   api: EngineApi;
@@ -32,6 +27,8 @@ export interface WindowDeps {
   onAnchor: (index: number) => void;
   /** Counts the work done on the order; none is counted by default. */
   meter?: Meter;
+  /** How much is read and held at a time; FEATURES' sizes by default. */
+  sizes?: ListSizes;
 }
 
 const NOTHING: ListQuery = { params: null, live: null };
@@ -40,6 +37,7 @@ export class ListWindow {
   private readonly deps: WindowDeps;
   private readonly held: WindowRows;
   private readonly reader: ListReader;
+  private readonly sizes: ListSizes;
   private query: ListQuery = NOTHING;
   private range = { first: 0, last: 0 };
   /** The index the order must be read through, for a key that goes to the end. */
@@ -48,10 +46,11 @@ export class ListWindow {
 
   constructor(deps: WindowDeps) {
     this.deps = deps;
-    this.held = new WindowRows(deps.meter ?? NO_METER);
+    this.sizes = deps.sizes ?? LIST_SIZES;
+    this.held = new WindowRows(deps.meter ?? NO_METER, this.sizes.maxRows);
     const more = () => (deps.onChange(), this.pump());
     const onPage = () => (this.findAnchor(), more());
-    this.reader = new ListReader({ api: deps.api, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
+    this.reader = new ListReader({ source: { api: deps.api, sizes: this.sizes }, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
   }
 
   /** The ids read so far, in the list's order. */
@@ -127,7 +126,7 @@ export class ListWindow {
   /** Reads `next` from the top and goes to the job `id`, as a list built again after the engine's return does. */
   openAt(next: ListQuery, id: string): void {
     this.query = next;
-    this.restart({ id, until: ANCHOR_SEARCH }, false);
+    this.restart({ id, until: this.sizes.anchorSearch }, false);
   }
 
   /** The rows from `first` to `last` are in view. */
@@ -163,9 +162,9 @@ export class ListWindow {
     const id = this.held.ids()[this.range.first];
     const from = this.reader.pages.checkpointAt(this.range.first, (each) => this.held.readPlace(each));
     if (id === undefined || from === undefined) {
-      return this.restart(id === undefined ? null : { id, until: this.range.last + LOOKAHEAD }, true);
+      return this.restart(id === undefined ? null : { id, until: this.range.last + this.sizes.lookahead }, true);
     }
-    this.restart({ id, until: this.range.last + LOOKAHEAD }, true, from);
+    this.restart({ id, until: this.range.last + this.sizes.lookahead }, true, from);
   }
 
   /** Reads again from the top through the row the view was on, as when the engine no longer takes a cursor or a read again lost where it began. */
@@ -201,7 +200,7 @@ export class ListWindow {
   }
 
   private pump(): void {
-    const through = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor?.until ?? -1);
+    const through = Math.max(this.range.last + this.sizes.lookahead, this.through, this.anchor?.until ?? -1);
     this.reader.pump(this.query.params, { range: this.range, through });
   }
 
