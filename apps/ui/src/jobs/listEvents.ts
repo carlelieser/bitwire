@@ -89,7 +89,9 @@ export class ListEvents {
   /** Lost events read the list again from the top through the view; the jobs touched before are checked once it is read. */
   resync(): void {
     this.cancel();
-    this.deps.window.rebuild();
+    const window = this.deps.window;
+    window.ids().filter((id) => window.rows.isOutside(id)).forEach((id) => this.touched.add(id));
+    window.rebuild();
     this.touch(null);
   }
 

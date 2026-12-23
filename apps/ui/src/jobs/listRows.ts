@@ -105,8 +105,10 @@ export class WindowRows {
   /**
    * The read from the top takes the place of the order shown: rows it did
    * not read stay, marked stale, until read again or out of reach, so the
-   * view shows them until their fresh ones come. Nothing read before it is
-   * trusted: no mark of a row that left the list stays.
+   * view shows them until their fresh ones come. Nothing else read before it
+   * is trusted, but the marked rows of selected jobs it does not list: they
+   * go to the top, still marked, as after a change of filters, and their
+   * jobs are checked again.
    */
   adopt(): void {
     const fresh = this.fresh;
@@ -114,8 +116,10 @@ export class WindowRows {
       return;
     }
     this.fresh = null;
-    this.order.replace(fresh.order.ids());
+    const marked = [...this.outside].filter((id) => this.pinned.has(id) && !fresh.order.has(id));
+    this.order.replace([...marked, ...fresh.order.ids()]);
     this.outside.clear();
+    marked.forEach((id) => this.outside.add(id));
     this.awaiting.clear();
     this.lastPage = fresh.edge;
     [...this.rows.keys()].filter((id) => !fresh.read.has(id)).forEach((id) => this.stale.add(id));
