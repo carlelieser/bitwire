@@ -70,11 +70,12 @@ describe("job.list refusals in the fake engine", () => {
 });
 
 describe("the search scenario", () => {
-  const engine = () => new FakeEngine(SCENARIOS.search, NOW);
-  const namesOf = async (query: string) => (await engine().jobList({ query, limit: 1_000 })).jobs.map((entry) => entry.name);
+  /** One engine for the queries, which only read. */
+  const search = new FakeEngine(SCENARIOS.search, NOW);
+  const namesOf = async (query: string) => (await search.jobList({ query, limit: 1_000 })).jobs.map((entry) => entry.name);
 
   it("has more reports than a page holds, so a search reads two pages", async () => {
-    const first = await engine().jobList({ query: "report", limit: 1_000 });
+    const first = await search.jobList({ query: "report", limit: 1_000 });
 
     expect(REPORTS).toBeGreaterThan(1_000);
     expect(first.jobs).toHaveLength(1_000);

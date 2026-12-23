@@ -1,5 +1,5 @@
-// The add dialog with 10,000 rows: what one change costs is counted, not
-// timed. Each row's plugin blocker is asked whenever the row is drawn or
+// The add dialog with many rows: what one change costs is counted, not
+// timed, at two sizes of paste whose counts must be in proportion. Each row's plugin blocker is asked whenever the row is drawn or
 // summed again, so how often it is asked, and for which rows, says how many
 // rows a change made the dialog work on.
 
@@ -13,8 +13,9 @@ import { EntryList } from "./EntryList";
 import { type AddForm, createAddForm } from "./form";
 import { NO_PLUGINS } from "./pluginForms";
 
-const ROWS = 10_000;
-const links = Array.from({ length: ROWS }, (_, index) => `https://files.example/f${index}-small.zip`);
+const SIZES = [100, 400];
+const linksOf = (count: number) => Array.from({ length: count }, (_, index) => `https://files.example/f${index}-small.zip`);
+const links = linksOf(SIZES[0] as number);
 
 /** A dialog whose probes wait until the test lets them answer, whose adds the engine takes without making jobs, and that notes each row its rows and sums look at. */
 async function open() {
@@ -61,16 +62,19 @@ async function open() {
   return { form: form as AddForm, held, calls, lookedAt, answerAll };
 }
 
+/** The rows a 240 px list of 37 px rows draws from its top: 7 in view and 8 beyond. */
+const DRAWN = 7 + 8;
+
 const others = (looked: readonly string[], input: string) => looked.filter((each) => each !== input);
 
 describe("the add dialog with many rows", () => {
-  it("looks at each pasted row a bounded number of times", async () => {
+  it.each(SIZES)("looks at each of %i pasted rows once", async (count) => {
     const { form, lookedAt } = await open();
 
-    const looked = await lookedAt(() => form.append(links.join("\n")));
+    const looked = await lookedAt(() => form.append(linksOf(count).join("\n")));
 
-    expect(form.entries()).toHaveLength(ROWS);
-    expect(looked.length).toBeLessThanOrEqual(2 * ROWS);
+    expect(form.entries()).toHaveLength(count);
+    expect(looked.length).toBe(count);
   });
 
   it("works on the answered row alone when one probe answers", async () => {
@@ -85,15 +89,15 @@ describe("the add dialog with many rows", () => {
     expect(others(looked, links[1] as string)).toEqual([]);
   });
 
-  it("works on each row a bounded number of times as every probe answers", async () => {
+  it.each(SIZES)("works on each of %i rows once as every probe answers, and the rows drawn once more", async (count) => {
     const { form, lookedAt, answerAll } = await open();
-    form.append(links.join("\n"));
+    form.append(linksOf(count).join("\n"));
     await settleReads();
 
     const looked = await lookedAt(answerAll);
 
     expect(form.entries().every((entry) => entry.status.kind === "ready")).toBe(true);
-    expect(looked.length).toBeLessThanOrEqual(2 * ROWS);
+    expect(looked.length).toBe(count + DRAWN);
   });
 
   it("works on the changed row alone when one is unchecked or renamed", async () => {
@@ -116,6 +120,6 @@ describe("the add dialog with many rows", () => {
 
     const adds = calls.filter(([method]) => method === "job.add");
     expect(adds).toHaveLength(1);
-    expect((adds[0]?.[1] as { inputs: unknown[] }).inputs).toHaveLength(ROWS - 1);
+    expect((adds[0]?.[1] as { inputs: unknown[] }).inputs).toHaveLength(links.length - 1);
   });
 });
