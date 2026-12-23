@@ -92,6 +92,11 @@ export class HeldRows {
     return [...this.pinned];
   }
 
+  /** The marked rows kept from before a read from the top: their jobs may be gone, so each is read again by id wherever it is. */
+  staleMarked(): string[] {
+    return [...this.outside].filter((id) => this.stale.has(id));
+  }
+
   /** Whether the row is one kept from before a read from the top, to be read again. */
   isStale(id: string): boolean {
     return this.stale.has(id);

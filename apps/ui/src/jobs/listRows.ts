@@ -26,6 +26,17 @@ export interface Moves {
  * its place whole (`adopt`). So no id needs to know whether it was moved.
  */
 export class WindowRows extends HeldRows {
+  /** A marked job the list matches again, kept from a read before: it leaves the order, unmarked, for its page to bring. */
+  unmark(id: string): void {
+    this.outside.delete(id);
+    this.order.remove(id);
+  }
+
+  /** Every marked row leaves the order: what is shown is what the read found. */
+  unmarkAll(): void {
+    [...this.outside].forEach((id) => this.unmark(id));
+  }
+
   /** Selected jobs the list no longer matches, not in the order read: they go first, marked, and are not counted; no page put them there. */
   keepOutside(ids: readonly string[]): void {
     const kept = ids.filter((id) => this.pinned.has(id) && !this.order.has(id));
@@ -55,7 +66,7 @@ export class WindowRows extends HeldRows {
     const marked = [...this.outside].filter((id) => this.pinned.has(id) && !fresh.order.has(id));
     this.order.replace([...marked, ...fresh.order.ids()]);
     this.outside.clear();
-    marked.forEach((id) => this.outside.add(id));
+    marked.forEach((id) => (this.outside.add(id), this.stale.add(id)));
     this.awaiting.clear();
     this.lastPage = fresh.edge;
     [...this.rows.keys()].filter((id) => !fresh.read.has(id)).forEach((id) => this.stale.add(id));
@@ -68,10 +79,10 @@ export class WindowRows extends HeldRows {
     [...this.rows.keys()].forEach((id) => this.stale.add(id));
   }
 
-  /** Lets go of the stale rows outside `keep`; returns those inside it, to be read again. */
+  /** Lets go of the stale rows outside `keep` but marked ones, which are read again wherever they are; returns those left, to be read again. */
   forgetStale(keep: readonly string[]): string[] {
     const kept = new Set(keep);
-    [...this.stale].filter((id) => !kept.has(id)).forEach((id) => (this.stale.delete(id), this.rows.delete(id)));
+    [...this.stale].filter((id) => !kept.has(id) && !this.outside.has(id)).forEach((id) => (this.stale.delete(id), this.rows.delete(id)));
     return [...this.stale];
   }
 
@@ -99,7 +110,7 @@ export class WindowRows extends HeldRows {
   /**
    * A page of ids, after those read, or those of the read from the top behind
    * the order shown; an id read before is shown once, where it was, unless it
-   * awaited this page.
+   * awaited this page, or was marked: a page that brings it says it matches.
    */
   append(ids: readonly string[]): void {
     this.pages += 1;
@@ -108,7 +119,7 @@ export class WindowRows extends HeldRows {
       this.fresh.edge = ids.slice(-EDGE);
       return;
     }
-    ids.filter((id) => this.awaiting.delete(id)).forEach((id) => this.order.remove(id));
+    ids.filter((id) => this.awaiting.delete(id) || this.outside.delete(id)).forEach((id) => this.order.remove(id));
     this.order.append(ids);
     this.lastPage = ids.slice(-EDGE);
   }

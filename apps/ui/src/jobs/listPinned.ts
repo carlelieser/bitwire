@@ -8,11 +8,13 @@ import type { WindowRows } from "./listRows";
 
 /**
  * Checks the selected jobs the order read does not have, a page of ids a
- * read; those that match are left to their pages. `isCurrent` says whether
- * the answers are still wanted. Returns whether any stayed, marked.
+ * read, and the marked ones kept from the read before; those that match
+ * are left to their pages, those the engine no longer has leave, and the
+ * rest stay, marked. `isCurrent` says whether the answers are still wanted.
+ * Returns whether any stayed.
  */
 export async function placePinned(api: ListApi, held: WindowRows, read: { params: ListParams; isCurrent: () => boolean }): Promise<boolean> {
-  const missing = held.pinnedIds().filter((id) => !held.isRead(id));
+  const missing = held.pinnedIds().filter((id) => !held.isRead(id) || held.isOutside(id));
   const outside: string[] = [];
   for (let start = 0; start < missing.length; start += PAGE) {
     const named = missing.slice(start, start + PAGE);
@@ -20,7 +22,14 @@ export async function placePinned(api: ListApi, held: WindowRows, read: { params
     if (!read.isCurrent()) {
       return false;
     }
-    outside.push(...named.filter((id) => !matched.has(id)));
+    named.filter((id) => matched.has(id) && held.isOutside(id)).forEach((id) => held.unmark(id));
+    const unmatched = named.filter((id) => !matched.has(id));
+    const existing = new Set(unmatched.length === 0 ? [] : await readOrder(api, { sort: read.params.sort }, unmatched));
+    if (!read.isCurrent()) {
+      return false;
+    }
+    unmatched.filter((id) => !existing.has(id)).forEach((id) => held.remove(id));
+    outside.push(...unmatched.filter((id) => existing.has(id)));
   }
   held.keepOutside(outside);
   return outside.length > 0;
@@ -87,9 +96,16 @@ export class PinCheck {
     placePinned(this.deps.api, this.deps.held, { params, isCurrent })
       .then(
         (isMarked) => isMarked && this.deps.onMarked(),
-        (error: unknown) => isCurrent() && this.deps.onFailed(error),
+        (error: unknown) => isCurrent() && this.failed(error),
       )
       .finally(() => this.settled(generation));
+  }
+
+  /** The check failed: the marks kept from the read before are unconfirmed, so they go, and the list is as the engine read it. */
+  private failed(error: unknown): void {
+    this.deps.held.unmarkAll();
+    this.deps.onMarked();
+    this.deps.onFailed(error);
   }
 
   private settled(generation: number): void {
