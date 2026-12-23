@@ -19,6 +19,10 @@ use super::gated_state::GatedState;
 use super::{Fixture, GatedProtocol, Setup, settings, within};
 
 mod jobs;
+mod reading_clock;
+mod restart;
+
+use reading_clock::ReadingClock;
 
 pub const START: i64 = 1_700_000_000;
 pub const DAY: i64 = 86_400;
@@ -30,9 +34,10 @@ pub const SEEN: &str = "history.seen";
 pub struct History {
     pub fixture: Fixture,
     pub clock: Arc<ManualClock>,
+    /// The clock as the engine has it, which counts its readings.
+    reading: Arc<ReadingClock>,
     /// The real time the machine started at, the clock's start.
     started: i64,
-    policy: Retention,
     batch: usize,
     mark: Duration,
     next: AtomicU64,
@@ -122,7 +127,16 @@ impl History {
     }
 
     pub async fn begin(begin: Begin) -> Self {
+        let history = Self::launch(begin).await;
+        history.finished_pass(Duration::ZERO).await;
+        history
+    }
+
+    /// As [`Self::begin`], returning once the engine has started, its
+    /// first pass due.
+    pub async fn launch(begin: Begin) -> Self {
         let clock = Arc::new(ManualClock::new(Timestamp(begin.started)));
+        let reading = Arc::new(ReadingClock::new(clock.clone()));
         clock.set_wall_skew(begin.skew);
         if let Some(value) = begin.seen {
             let seen = StateWrite::PutSetting {
@@ -133,7 +147,7 @@ impl History {
         }
         let unaged = jobs::store_unaged(begin.setup.state.as_ref(), &begin.unaged).await;
         let setup = Setup {
-            clock: clock.clone(),
+            clock: reading.clone(),
             settings: Settings {
                 history_retention: begin.policy,
                 retention_pace: pace(begin.batch, begin.mark),
@@ -145,57 +159,17 @@ impl History {
         let fixture = Fixture::start_over(setup, GatedProtocol::open(), port).await;
         // Subscribed before the first pass, which runs once the test yields.
         let log = Mutex::new(fixture.engine.warnings());
-        let history = Self {
+        Self {
             fixture,
             clock,
+            reading,
             started: begin.started,
-            policy: begin.policy,
             batch: begin.batch,
             mark: begin.mark,
             next: AtomicU64::new(10),
             log,
             unaged,
-        };
-        history.finished_pass(Duration::ZERO).await;
-        history
-    }
-
-    /// Stops the engine, and starts another on the same store once the
-    /// machine was off for `off`, its wall clock `skew` seconds off as it
-    /// starts. Ids the next seeds take go on from this history's.
-    pub async fn restart(self, off: Duration, skew: i64) -> Self {
-        self.fixture.engine.stop().await;
-        self.start_again(off, skew).await
-    }
-
-    /// As [`Self::restart`], with no stop: the engine ends as a crash
-    /// ends it, keeping only what it stored before.
-    pub async fn restart_after_crash(self, off: Duration, skew: i64) -> Self {
-        self.start_again(off, skew).await
-    }
-
-    async fn start_again(self, off: Duration, skew: i64) -> Self {
-        let setup = Setup {
-            state: Arc::clone(&self.fixture.state),
-            storage: Arc::clone(&self.fixture.storage),
-            ..Setup::default()
-        };
-        let begin = Begin {
-            setup,
-            batch: self.batch,
-            mark: self.mark,
-            started: self.now() + i64::try_from(off.as_secs()).expect("seconds"),
-            skew,
-            seen: None,
-            ..Begin::new(self.policy)
-        };
-        let next = self.next.load(Ordering::SeqCst);
-        let unaged = self.unaged.clone();
-        drop(self);
-        let mut restarted = Self::begin(begin).await;
-        restarted.next.store(next, Ordering::SeqCst);
-        restarted.unaged = unaged;
-        restarted
+        }
     }
 
     /// The real time now, whatever the wall clock reads.
@@ -263,6 +237,11 @@ impl History {
 
     pub fn set_skew(&self, seconds: i64) {
         self.clock.set_wall_skew(seconds);
+    }
+
+    /// How many readings of the time since boot the engine took.
+    pub fn readings(&self) -> u64 {
+        self.reading.readings()
     }
 
     pub async fn seen(&self) -> Option<String> {
