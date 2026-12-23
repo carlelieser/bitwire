@@ -10,7 +10,8 @@ import { person, settleReads } from "../testing/user";
 import { EntryList } from "./EntryList";
 import { type AddForm, createAddForm } from "./form";
 
-const ROWS = 10_000;
+/** Several windows' worth of rows, so the second problem row is outside the drawn ones. */
+const ROWS = 400;
 const link = (index: number) => `https://files.example/f${index}-small.zip`;
 
 async function open() {
@@ -34,17 +35,17 @@ describe("rows that keep Download disabled", () => {
     expect(screen.queryByRole("alert")).toBeNull();
 
     form.setChecksum(link(20), "not a checksum");
-    form.setChecksum(link(9_000), "not a checksum");
+    form.setChecksum(link(350), "not a checksum");
     await settleReads();
     expect(form.canSubmit()).toBe(false);
     expect(screen.getByRole("alert").textContent).toContain("2 rows need a change before Download.");
-    expect(document.querySelector('[aria-posinset="9001"]')).toBeNull();
+    expect(document.querySelector('[aria-posinset="351"]')).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Show next" }));
     expect(focusedPlace()).toBe("21");
     await user.click(screen.getByRole("button", { name: "Show next" }));
-    expect(focusedPlace()).toBe("9001");
-    expect(form.selected()?.input).toBe(link(9_000));
+    expect(focusedPlace()).toBe("351");
+    expect(form.selected()?.input).toBe(link(350));
     await user.click(screen.getByRole("button", { name: "Show next" }));
     expect(focusedPlace()).toBe("21");
 
