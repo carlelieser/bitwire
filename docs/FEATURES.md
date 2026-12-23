@@ -1071,6 +1071,14 @@ even if since removed, makes All read "No downloads". All shows no empty state
 until the engine has answered; if it cannot, the list's banner says
 "Bitwire couldn't load your download history: {reason}".
 
+The list reads every job a page at a time, following each page's cursor,
+on opening and again when the engine asks for a fresh read
+(`events.resync`). If a read fails, the list keeps what it shows and its
+banner says "Bitwire couldn't load your downloads: {reason}"; the read is
+tried again after 1 s, then 2 s, doubling up to 30 s, and at once when the
+engine connection returns, and the banner goes with the read that answers.
+Changes the engine reports meanwhile are applied on top of that read.
+
 #### Engine connection
 
 The window never waits on the engine to draw. States, shown in the status
