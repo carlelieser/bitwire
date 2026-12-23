@@ -8,6 +8,7 @@ mod ffi;
 mod host;
 #[cfg(feature = "libtorrent")]
 pub mod session;
+pub mod torrent_file;
 
 /// The libtorrent release the adapter is built on.
 #[cfg(feature = "libtorrent")]

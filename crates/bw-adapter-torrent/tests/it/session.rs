@@ -24,15 +24,14 @@ fn contents() -> [Vec<u8>; 2] {
     [first, second]
 }
 
-fn torrent(version: Version) -> (Vec<u8>, Metainfo) {
+fn torrent(version: Version) -> Metainfo {
     let [first, second] = contents();
     let bytes = TorrentBuilder::new("t", version)
         .piece_length(PIECE)
         .file(&["a"], first)
         .file(&["b"], second)
         .build();
-    let metainfo = Metainfo::parse(&bytes).expect("the test torrent parses");
-    (bytes, metainfo)
+    Metainfo::parse(&bytes).expect("the test torrent parses")
 }
 
 struct Side {
@@ -69,7 +68,6 @@ async fn side(torrent: &Metainfo, folder: &Path, is_full: bool) -> Side {
 
 async fn add(
     session: &Session,
-    bytes: &[u8],
     torrent: &Metainfo,
     side: &Side,
     have: &PieceSet,
@@ -79,7 +77,6 @@ async fn add(
     let storage: Arc<dyn StoragePort> = side.storage.clone();
     session
         .add(AddTorrent {
-            torrent: bytes,
             metainfo: torrent,
             parts: &side.parts,
             priorities: &priorities,
@@ -115,26 +112,17 @@ async fn finish(leecher: &Session, seeder: &Session, id: TorrentId, pieces: u32)
 }
 
 async fn moves_between_two_sessions(version: Version) {
-    let (bytes, torrent) = torrent(version);
+    let torrent = torrent(version);
     let pieces = u32::try_from(torrent.piece_count()).expect("few pieces");
     let seeder_side = side(&torrent, &PathBuf::from("/seed"), true).await;
     let leecher_side = side(&torrent, &PathBuf::from("/leech"), false).await;
     let seeder = Session::start(&Settings::loopback()).await.expect("starts");
     let leecher = Session::start(&Settings::loopback()).await.expect("starts");
-    add(
-        &seeder,
-        &bytes,
-        &torrent,
-        &seeder_side,
-        &PieceSet::full(pieces),
-        &[],
-    )
-    .await;
+    add(&seeder, &torrent, &seeder_side, &PieceSet::full(pieces), &[]).await;
     let port = seeder.listen_port().await.expect("listens");
     let peers = [SocketAddr::from(([127, 0, 0, 1], port))];
     let id = add(
         &leecher,
-        &bytes,
         &torrent,
         &leecher_side,
         &PieceSet::empty(pieces),
@@ -176,19 +164,11 @@ async fn a_hybrid_torrent_moves_between_two_sessions() {
 
 #[tokio::test]
 async fn an_ended_session_leaves_nothing_running() {
-    let (bytes, torrent) = torrent(Version::V1);
+    let torrent = torrent(Version::V1);
     let pieces = u32::try_from(torrent.piece_count()).expect("few pieces");
     let seeder_side = side(&torrent, &PathBuf::from("/seed"), true).await;
     let session = Session::start(&Settings::loopback()).await.expect("starts");
-    add(
-        &session,
-        &bytes,
-        &torrent,
-        &seeder_side,
-        &PieceSet::full(pieces),
-        &[],
-    )
-    .await;
+    add(&session, &torrent, &seeder_side, &PieceSet::full(pieces), &[]).await;
 
     session.shutdown().await;
 
@@ -200,33 +180,17 @@ async fn transfer(
     version: Version,
     leecher_side: impl FnOnce(&Side),
 ) -> (Session, Session, Side, Side, TorrentId, Metainfo) {
-    let (bytes, torrent) = torrent(version);
+    let torrent = torrent(version);
     let pieces = u32::try_from(torrent.piece_count()).expect("few pieces");
     let seeder_side = side(&torrent, &PathBuf::from("/seed"), true).await;
     let leeching = side(&torrent, &PathBuf::from("/leech"), false).await;
     leecher_side(&leeching);
     let seeder = Session::start(&Settings::loopback()).await.expect("starts");
     let leecher = Session::start(&Settings::loopback()).await.expect("starts");
-    add(
-        &seeder,
-        &bytes,
-        &torrent,
-        &seeder_side,
-        &PieceSet::full(pieces),
-        &[],
-    )
-    .await;
+    add(&seeder, &torrent, &seeder_side, &PieceSet::full(pieces), &[]).await;
     let port = seeder.listen_port().await.expect("listens");
     let peers = [SocketAddr::from(([127, 0, 0, 1], port))];
-    let id = add(
-        &leecher,
-        &bytes,
-        &torrent,
-        &leeching,
-        &PieceSet::empty(pieces),
-        &peers,
-    )
-    .await;
+    let id = add(&leecher, &torrent, &leeching, &PieceSet::empty(pieces), &peers).await;
     (seeder, leecher, seeder_side, leeching, id, torrent)
 }
 

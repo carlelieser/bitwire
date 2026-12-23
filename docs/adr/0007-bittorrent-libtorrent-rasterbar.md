@@ -212,9 +212,10 @@ file is never used.
 **Settings.** Encryption is preferred, not required (RC4 preferred over
 plaintext). uTP and TCP are on, UPnP and NAT-PMP off, and DHT and LSD as
 the caller asks. A private torrent never uses DHT, PEX, or LSD. A torrent
-gets no tracker or web seed: any in the bytes it was made from are cleared,
-and its own lists override them. Peers come only from the torrent and from
-`add_peers`. The peer id prefix is `-BW0000-` and the client name
+gets no tracker or web seed. libtorrent is given only the info dictionary
+the core checked and its v2 piece layers (`torrent_file::of`). The bridge
+clears any tracker or web seed again anyway, and overrides both lists with
+empty ones. Peers come only from `add_peers`. The peer id prefix is `-BW0000-` and the client name
 `Bitwire` (FEATURES F-2.10, "Peer identity"). `max_metadata_size` and
 libtorrent's own decode bounds are the core's (`torrent::limits`). The
 interface outgoing connections bind to is a setting no caller sets yet.

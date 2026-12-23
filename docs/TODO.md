@@ -134,6 +134,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 - [ ] Finalize by claim on network and FUSE mounts, and the `link` errors that select it on Linux and Windows volumes without hard links; it was run on exFAT (in CI and by hand) and FAT (by hand) disk images on macOS, and elsewhere only forced
 - [ ] The tray's **Speed limit** submenu and its **Custom…** window in the running desktop app on every OS: the menu's entries, checks, and actions are tested on the shell's types and its handler on Tauri's mock runtime against a real engine, and the window's page was rendered in the browser preview; the native menu (a check that follows a click, the refresh while the menu is open) and the real window (size, place, focus, in front) were not seen; the debug app started and ran, but its menu bar item could not be opened because screen control was not approved
 - [ ] The `libtorrent` feature's C++ on Windows and Linux: libtorrent and the bridge were compiled, linked, and tested on macOS (arm64, Apple clang) only; the MSVC flags, the Windows definitions and system libraries, and a GCC or Clang build on Linux were written from libtorrent's CMake build and never compiled
+- [ ] The libtorrent session against other clients: transfers were tested only between two of its own sessions on 127.0.0.1; no Transmission or qBittorrent peer was run, as neither is installed where it was built
+- [ ] The libtorrent session in a real swarm: no public torrent, DHT, LSD, or peer behind NAT was used; every test joins a swarm of local sessions with discovery off
 
 ## Needs the maintainer
 

@@ -96,11 +96,9 @@ impl Settings {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TorrentId(u32);
 
-/// What to add. `torrent` is a bencoded dictionary holding `info` and, for
-/// v2, `piece layers`, and nothing else: no tracker or web seed reaches
-/// libtorrent.
+/// What to add. libtorrent is given the torrent's info dictionary and v2
+/// piece layers alone, so no tracker or web seed reaches it.
 pub struct AddTorrent<'a> {
-    pub torrent: &'a [u8],
     pub metainfo: &'a Metainfo,
     /// The part of each file, in the torrent's order, as `SwarmJob::parts`.
     pub parts: &'a [Option<PartHandle>],
@@ -219,7 +217,7 @@ impl Session {
         let layout = Layout::of_torrent(metainfo, &targets)
             .ok_or_else(|| SessionError("a part for each file is needed".to_owned()))?;
         let request = ffi::AddTorrent {
-            torrent: torrent.torrent.to_vec(),
+            torrent: crate::torrent_file::of(metainfo),
             v1: Vec::new(),
             v2: Vec::new(),
             have: bitfield(torrent.have, metainfo.piece_count()),
