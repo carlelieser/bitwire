@@ -1,5 +1,6 @@
 use std::convert::Infallible;
 use std::ops::Range;
+use std::sync::Arc;
 
 use bytes::Bytes;
 use http::header::{
@@ -12,6 +13,7 @@ use hyper::body::Incoming;
 
 use super::body::{Body, Sending, empty, index, stream};
 use super::digest::WRONG_CONTENT;
+use super::wire::{Flushes, Wire};
 use super::{ConnectionId, Fault, Open, Recorded, Redirect, Resource, State};
 
 pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<Response<Body>, Infallible> {
@@ -29,6 +31,7 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
     if let Some(redirect) = redirect {
         return Ok(redirected(&redirect));
     }
+    let wire = wire_of(&state, &request);
     let rate = state.lock().expect("fault server lock").rate;
     if let Some(Fault::HeldHeaders(gate)) = &fault {
         gate.pass().await;
@@ -42,6 +45,7 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
                 fault,
                 rate,
                 is_digest_wrong,
+                wire,
             };
             serve(&resource, &request, sending)
         }
@@ -55,7 +59,18 @@ fn hold_until_sent(body: Body, open: Open) -> Body {
         let _open = &open;
         frame
     })
-    .boxed()
+    .boxed_unsync()
+}
+
+/// The clock the server was given, and the flushes of the request's connection.
+fn wire_of(state: &State, request: &Request<Incoming>) -> Wire {
+    let clock = Arc::clone(&state.lock().expect("fault server lock").timing.0);
+    let flushes = request
+        .extensions()
+        .get::<Flushes>()
+        .expect("the connection tracks its flushes")
+        .clone();
+    Wire { clock, flushes }
 }
 
 /// What the server has for one request.
@@ -197,13 +212,13 @@ fn serve(resource: &Resource, request: &Request<Incoming>, sending: Sending) -> 
     } else {
         Bytes::from(bytes_sent(resource, &sent, fault.as_ref()))
     };
-    let rate = sending.rate;
     let mut response = Response::new(stream(
         body,
         Sending {
             fault,
-            rate,
+            rate: sending.rate,
             is_digest_wrong: false,
+            wire: sending.wire,
         },
     ));
     response.headers_mut().extend(digests);
