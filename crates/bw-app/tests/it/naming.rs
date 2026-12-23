@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::support::served::{self, Served};
-use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, idle, within};
 use bw_app::{AddJob, AppError, NewJob};
 use bw_core::api::add::OnDuplicate;
 use bw_core::job::State;
@@ -203,10 +202,12 @@ async fn a_resumed_job_keeps_the_name_it_has() {
 
 /// An engine whose first check for `file.bin` waits for a second one, so
 /// two picks of that name that are not serialized overlap every time.
+/// Serialized picks never bring the second: [`release_when_idle`] ends the
+/// wait.
 async fn meeting_at_file_bin() -> Fixture {
     let meeting = MemoryStorage::default()
         .with_folder(folder())
-        .with_exists_rendezvous(folder().join("file.bin"), Duration::from_millis(500));
+        .with_exists_rendezvous(folder().join("file.bin"));
     let setup = Setup {
         storage: Arc::new(meeting),
         ..Setup::default()
@@ -214,11 +215,21 @@ async fn meeting_at_file_bin() -> Fixture {
     Fixture::start_with(setup, GatedProtocol::gated_at(2 * BLOCK)).await
 }
 
+/// Lets the held check go once every task waits, so no second check is coming.
+async fn release_when_idle(fixture: &Fixture) {
+    fixture.storage.rendezvous_held().await;
+    idle().await;
+    fixture.storage.release_rendezvous();
+}
+
 #[tokio::test(start_paused = true)]
 async fn jobs_planned_together_never_pick_one_name() {
     let fixture = meeting_at_file_bin().await;
 
-    let jobs = add_running(&fixture, &[url_of("a.bin"), url_of("b.bin")]).await;
+    let urls = [url_of("a.bin"), url_of("b.bin")];
+    let adding = add_running(&fixture, &urls);
+    let both = async { tokio::join!(adding, release_when_idle(&fixture)) };
+    let (jobs, ()) = within(both).await.expect("the adds end");
 
     assert_eq!(sorted_names(&jobs), ["file (1).bin", "file.bin"]);
 }
@@ -237,13 +248,11 @@ async fn an_add_during_a_plan_does_not_pick_the_planned_name() {
         })
         .await;
 
-    let added = fixture
-        .engine
-        .add(download_to(&url_of("file.bin"), None))
-        .await
-        .expect("add");
+    let adding = fixture.engine.add(download_to(&url_of("file.bin"), None));
+    let both = async { tokio::join!(adding, release_when_idle(&fixture)) };
+    let (added, ()) = within(both).await.expect("the add ends");
 
-    assert_eq!(added.name, "file (1).bin");
+    assert_eq!(added.expect("add").name, "file (1).bin");
 }
 
 #[tokio::test(start_paused = true)]

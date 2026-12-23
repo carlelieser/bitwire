@@ -27,6 +27,12 @@ describe("the select's trigger", () => {
     expect(trigger.hasAttribute("aria-describedby")).toBe(false);
     expect(trigger.hasAttribute("aria-invalid")).toBe(false);
   });
+
+  it("reads the label of a choice whose value is empty, as for none chosen yet", () => {
+    render(() => <Select label="Letter" value="" options={[{ value: "", label: "Choose…" }, ...options]} onChange={() => undefined} />);
+
+    expect(screen.getByRole("button", { name: /^Letter/ }).textContent).toBe("Choose…");
+  });
 });
 
 describe("the open list", () => {

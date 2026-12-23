@@ -48,6 +48,7 @@ export class FakeEngine implements EngineMethods {
   private readonly space: Scenario["space"];
   private readonly hadJobsAtStart: boolean;
   private now: number;
+  private readonly probeMs: number | undefined;
   private readonly pluginSignIns: ReadonlySet<string>;
 
   constructor(scenario: Scenario, now: number) {
@@ -74,6 +75,13 @@ export class FakeEngine implements EngineMethods {
     this.space = scenario.space;
     this.hadJobsAtStart = scenario.hasHadJobs;
     this.now = now;
+    this.probeMs = scenario.probeMs;
+  }
+
+  /** Waits as long as the scenario says a probe takes. */
+  private probeTime(): Promise<void> {
+    const delay = this.probeMs;
+    return delay === undefined ? Promise.resolve() : new Promise((done) => setTimeout(done, delay));
   }
 
   /** A retried job the server asks again for a sign-in fails before it runs. */
@@ -147,6 +155,7 @@ export class FakeEngine implements EngineMethods {
   jobCounts: EngineApi["jobCounts"] = async () => jobCounts(this.jobs.all());
   jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
   jobProbe: EngineApi["jobProbe"] = async (params) => {
+    await this.probeTime();
     const probe = this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
     return this.hasPlugins ? { ...probe, ...probePlugins(params.input) } : probe;
   };

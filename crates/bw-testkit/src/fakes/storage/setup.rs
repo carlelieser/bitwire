@@ -2,7 +2,6 @@
 //! the ways its disk and Trash behave.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use bw_core::path::NameFolding;
 use bw_core::ports::FreeSpace;
@@ -62,17 +61,28 @@ impl MemoryStorage {
         self.lock().is_full = false;
     }
 
-    /// Makes the first `exists` call on `path` wait up to `wait` for a
-    /// second one, so a test can hold two checks of one name in flight.
+    /// Makes the first `exists` call on `path` wait for a second one, so a
+    /// test can hold two checks of one name in flight; the test ends the
+    /// wait with [`MemoryStorage::release_rendezvous`] when none will come.
     #[must_use]
-    pub fn with_exists_rendezvous(self, path: impl Into<PathBuf>, wait: Duration) -> Self {
-        self.meeting.set(path.into(), wait);
+    pub fn with_exists_rendezvous(self, path: impl Into<PathBuf>) -> Self {
+        self.meeting.set(path.into());
         self
     }
 
     /// How many `exists` calls on the rendezvous path have started.
     pub fn rendezvous_arrivals(&self) -> usize {
         self.meeting.arrivals()
+    }
+
+    /// Completes once an `exists` call on the rendezvous path is waiting.
+    pub async fn rendezvous_held(&self) {
+        self.meeting.held().await;
+    }
+
+    /// Lets the waiting `exists` call, and every later one, go on.
+    pub fn release_rendezvous(&self) {
+        self.meeting.release();
     }
 
     /// Makes the next `operation` (`trash` or `finalize`) fail with

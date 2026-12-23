@@ -2,8 +2,11 @@
 //! exactly as sent. Time is paused, so a timed fault lasts exactly as long
 //! as it says, and its timer fires only once every task waits.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use bw_core::time::Timestamp;
+use bw_testkit::fakes::ManualClock;
 use bw_testkit::server::{Fault, FaultServer, Gate, Redirect, Resource};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -57,6 +60,13 @@ fn parse(raw: &[u8]) -> Reply {
         headers,
         body: raw[split + 4..].to_vec(),
     }
+}
+
+/// Bounds a wait in paused time: passes only once nothing else can happen.
+async fn within<T>(future: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(60 * 60), future)
+        .await
+        .expect("the server reached the wait")
 }
 
 async fn server() -> FaultServer {
@@ -115,16 +125,41 @@ async fn drop_cuts_the_body_short_once() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn stall_pauses_mid_body() {
-    let server = server().await;
+async fn stall_pauses_mid_body_until_the_clock_moves() {
+    let clock = Arc::new(ManualClock::new(Timestamp(0)));
+    let server = FaultServer::start_on(clock.clone()).await;
+    server.serve("/file", Resource::new(BODY));
     let pause = Duration::from_millis(300);
     server.inject("/file", Fault::StallAfter { bytes: 3, pause });
 
-    let started = tokio::time::Instant::now();
-    let reply = get(&server, "/file", &[]).await;
+    let release = async {
+        let stalled = clock.sleeping(|_| true).await;
+        assert_eq!(stalled.due - stalled.started, pause);
+        clock.advance(pause);
+    };
+    let (reply, ()) = tokio::join!(get(&server, "/file", &[]), within(release));
 
-    assert_eq!(started.elapsed(), pause);
     assert_eq!(reply.body, BODY);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rate_cap_paces_frames_on_the_clock() {
+    let clock = Arc::new(ManualClock::new(Timestamp(0)));
+    let server = FaultServer::start_on(clock.clone()).await;
+    let body = vec![7; 3 * 1024];
+    server.serve("/file", Resource::new(body.clone()));
+    server.limit_rate(Some(1024));
+
+    let release = async {
+        for second in 1..=2 {
+            let due = Duration::from_secs(second);
+            clock.sleeping(|sleeper| sleeper.due == due).await;
+            clock.advance_to(due);
+        }
+    };
+    let (reply, ()) = tokio::join!(get(&server, "/file", &[]), within(release));
+
+    assert_eq!(reply.body, body);
 }
 
 #[tokio::test(start_paused = true)]
