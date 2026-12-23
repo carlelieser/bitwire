@@ -10,10 +10,14 @@
 // pause and retry has run, the window is held to the engine with no
 // exception (testing/listOracle.ts). After a new query, or the engine's
 // return, every selected job that exists and no longer matches shows,
-// marked, until a change or a failed read makes that unsure.
+// marked, until a change or a failed read makes that unsure. Bulk actions
+// on the selection send exactly the commands for the selected jobs, once
+// the list has placed them, or nothing once it lets them go
+// (testing/listBulk.ts).
 
 import { afterAll, describe, expect, it } from "vitest";
 
+import { bulkAction, expectGiven, noteLetGo, waited } from "../testing/listBulk";
 import { addCoverage, expectCoverage, noCoverage } from "../testing/listCoverage";
 import { CHANGES } from "../testing/listChanges";
 import { COMMON, type ModelState, noteShown, type Operation, runStep, setInput, settle } from "../testing/listModel";
@@ -42,7 +46,7 @@ let exactOutside = 0;
 function connect(model: ModelState): void {
   const { list, scheduler } = model;
   const onAnchor = (index: number) => queueMicrotask(() => model.window.show(index, index + VIEW_ROWS - 1));
-  model.window = new ListWindow({ api: list.api, scheduler, onChange: () => noteShown(model), onAnchor, sizes: MODEL_SIZES });
+  model.window = new ListWindow({ api: list.api, scheduler, onChange: () => noteShown(model), onAnchor, onLetGo: () => noteLetGo(model), sizes: MODEL_SIZES });
   const events = new ListEvents({ api: list.api, scheduler, window: model.window, onRows: () => undefined, onAnchor, mostChecked: MOST_CHECKED });
   const ears = hearing.get(model);
   hearing.set(model, { isDeaf: ears?.isDeaf ?? false, events });
@@ -130,7 +134,7 @@ const common = COMMON.map((op, index): Operation => {
   };
 });
 
-const OPERATIONS: readonly Operation[] = [...common, ...[heardChanges, heardChanges, heardChanges, heardChanges, lostChanges, lostChanges, manyTouched].map(unsure), pause, pause, awayAndBack];
+const OPERATIONS: readonly Operation[] = [...common, ...[heardChanges, heardChanges, heardChanges, heardChanges, lostChanges, lostChanges, manyTouched, bulkAction, bulkAction].map(unsure), pause, pause, awayAndBack];
 
 const total = noCoverage();
 
@@ -151,6 +155,7 @@ describe("the list window under events, modelled", () => {
     await expectIdle(model);
     for (let step = 0; step < STEPS; step += 1) {
       await runStep(model, OPERATIONS);
+      await expectGiven(model);
       exactOutside += model.isEveryOutsideShown && model.window.rows.outsideCount > 0 ? 1 : 0;
     }
     addCoverage(total, model.coverage);
@@ -158,6 +163,7 @@ describe("the list window under events, modelled", () => {
 
   afterAll(() => {
     expect(exactOutside, "steps that held every selected job that no longer matches to show, marked").toBeGreaterThanOrEqual(400);
-    expectCoverage(total, { deepViews: 500, resyncs: 400, movesAcrossView: 100, outOfOrder: 300, refusals: 100, cursorRefusals: 300, busy: 300, liveSorts: 400, ticks: 800, ranges: 300, reorders: 300 });
+    expect(waited.ran, "bulk actions given while the list placed the selection, run once it had").toBeGreaterThanOrEqual(30);
+    expectCoverage(total, { bulkActions: 300, deepViews: 500, resyncs: 400, movesAcrossView: 100, outOfOrder: 300, refusals: 100, cursorRefusals: 300, busy: 300, liveSorts: 400, ticks: 800, ranges: 300, reorders: 300 });
   });
 });

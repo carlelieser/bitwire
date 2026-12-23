@@ -121,4 +121,15 @@ describe("an action that waits for a new query to place the selected jobs", () =
 
     expect([ran, window.isHolding, letGoCount()]).toEqual([[], false, 1]);
   });
+
+  it("runs at once on a query that lists nothing, as nothing is to place the selected jobs", async () => {
+    const { list, window, ran, drain } = await waiting();
+    const nothing = listQuery(null, { view: { kind: "queue", id: "q1" }, filters: { queue: "q2" }, query: "", sort: null });
+    window.setQuery(nothing);
+    window.whenPlaced(() => ran.push("second"));
+    list.isShut = false;
+    await drain();
+
+    expect([ran, window.isPlacing, window.isHolding]).toEqual([["second"], false, false]);
+  });
 });
