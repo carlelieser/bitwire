@@ -17,7 +17,7 @@ Platforms macOS, Windows, Linux; Network host-only; Preconditions as in
   1. Open the add dialog, type the FX-SMALL URL, type its true SHA-256 (`sha256:` prefix) in the Checksum field — wait: field message shown, bound 2 s.
      - Check 1.1 [D2]: the message under the field reads "SHA-256".
   2. **Download** — wait: Completed, bound 30 s.
-     - Check 2.1 [D1]: the Checksum column reads "Verified" (case as the column shows it, compared with the UI's documented label; UNCLEAR if the docs give only the lowercase form).
+     - Check 2.1 [D1]: the Checksum column reads exactly "Verified" (P-22).
   3. Add FX-SMALL again with **Add again** and a wrong SHA-256 (the true one with its last digit changed) — wait: state Failed, bound 30 s.
      - Check 3.1 [D1]: the Checksum column reads "Mismatch"; the failure reason names a checksum mismatch.
      - Check 3.2 [D3]: no file for this job exists at its final name (the first job's file is untouched, SHA-256 unchanged).
