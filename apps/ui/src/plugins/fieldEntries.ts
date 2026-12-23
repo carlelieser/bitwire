@@ -71,6 +71,18 @@ export function checkList(field: ListField, items: readonly string[], meter: Met
   return checkEntries({ pattern: field.pattern, isEmptyRefused: false, problemAt: (index) => ({ kind: "itemPattern", index }) }, items, meter);
 }
 
+/** The index of the first key that an earlier one already is. */
+function firstRepeated(keys: readonly string[]): number | undefined {
+  const seen = new Set<string>();
+  for (const [index, key] of keys.entries()) {
+    if (seen.has(key)) {
+      return index;
+    }
+    seen.add(key);
+  }
+  return undefined;
+}
+
 /** A map's keys and values count toward its characters; only its keys have a pattern. */
 export function checkMap(field: MapField, entries: readonly [string, string][], meter: Meter): FieldProblem | undefined {
   if (entries.length > field.maxItems) {
@@ -84,7 +96,6 @@ export function checkMap(field: MapField, entries: readonly [string, string][], 
   if (badKey !== undefined) {
     return badKey;
   }
-  const seen = new Set<string>();
-  const duplicate = keys.findIndex((key) => seen.has(key) || (seen.add(key), false));
-  return duplicate < 0 ? undefined : { kind: "duplicateKey", index: duplicate };
+  const duplicate = firstRepeated(keys);
+  return duplicate === undefined ? undefined : { kind: "duplicateKey", index: duplicate };
 }

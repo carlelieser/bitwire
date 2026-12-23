@@ -4,7 +4,7 @@
 import { checkList, checkMap, Meter } from "./fieldEntries";
 import type { FieldProblem } from "./fieldProblem";
 import { grantedPort } from "./grants";
-import type { Choice, Field, FieldValue, MapRows, NumberField, Pattern, UrlField } from "./schema";
+import type { Choice, Field, FieldValue, MapRows, MultiselectField, NumberField, Pattern, SelectField, UrlField } from "./schema";
 
 export type { FieldProblem } from "./fieldProblem";
 
@@ -59,8 +59,16 @@ function checkChoices(choices: readonly Choice[] | undefined, picked: readonly s
   return known === undefined || picked.every((value) => known.includes(value)) ? undefined : { kind: "notAChoice" };
 }
 
-/** A value that is set, checked against its field's rules; `choices` are a select's, when known. */
-function checkSet(field: Field, value: FieldValue, meter: Meter, choices?: readonly Choice[]): FieldProblem | undefined {
+/** A select's or multiselect's value that is set, against its `choices` when known. */
+function checkChosen(field: SelectField | MultiselectField, value: FieldValue, choices: readonly Choice[] | undefined): FieldProblem | undefined {
+  if (field.type === "select") {
+    return typeof value === "string" ? checkChoices(choices, [value]) : { kind: "notAChoice" };
+  }
+  return isStrings(value) ? checkChoices(choices, value) : { kind: "notAChoice" };
+}
+
+/** A value that is set, checked against the rules of a field without choices. */
+function checkSet(field: Exclude<Field, SelectField | MultiselectField>, value: FieldValue, meter: Meter): FieldProblem | undefined {
   switch (field.type) {
     case "string":
     case "text":
@@ -69,10 +77,6 @@ function checkSet(field: Field, value: FieldValue, meter: Meter, choices?: reado
       return typeof value === "number" && Number.isFinite(value) ? checkNumber(field, value) : { kind: "notANumber" };
     case "url":
       return typeof value === "string" ? checkUrl(field, value) : { kind: "notAUrl" };
-    case "select":
-      return typeof value === "string" ? checkChoices(choices, [value]) : { kind: "notAChoice" };
-    case "multiselect":
-      return isStrings(value) ? checkChoices(choices, value) : { kind: "notAChoice" };
     case "list":
       return isStrings(value) ? checkList(field, value, meter) : { kind: "pattern" };
     case "map":
@@ -92,8 +96,12 @@ export function checkValueCounted(field: Field, value: FieldValue, choices?: rea
   if (isEmpty(value)) {
     return field.isRequired ? { problem: { kind: "required" }, steps: 0 } : { steps: 0 };
   }
+  if (field.type === "select" || field.type === "multiselect") {
+    const chosen = checkChosen(field, value, choices);
+    return chosen === undefined ? { steps: 0 } : { problem: chosen, steps: 0 };
+  }
   const meter = new Meter();
-  const problem = checkSet(field, value, meter, choices);
+  const problem = checkSet(field, value, meter);
   return problem === undefined ? { steps: meter.steps } : { problem, steps: meter.steps };
 }
 
