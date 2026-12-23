@@ -15,7 +15,7 @@ use semver::Version;
 use tempfile::TempDir;
 
 use super::host::NOW;
-use super::ticks::ManualTicks;
+use super::ticks::ManualTicker;
 use super::{RESOLVER_MANIFEST, bwx};
 
 pub struct Plugins {
@@ -41,7 +41,7 @@ impl Plugins {
             net: Arc::new(FakeNetEnv::default()),
             logs: logs.clone(),
             activity: Arc::new(Activities::default()),
-            ticks: Arc::new(ManualTicks::default()),
+            ticker: Arc::new(ManualTicker::default()),
         };
         let host = PluginHost::new(HostConfig::default(), ports).expect("host starts");
         Self {

@@ -423,10 +423,13 @@ Rules:
   a table element counted at the size of a pointer; a growth past it traps
   at once); fuel caps CPU for resolver, signer, and UI calls; epoch
   interruption bounds how long a call holds one of the engine's threads
-  and ends it at its wall-time timeout. While any call is in flight the
-  engine's epoch ticks every 10 ms on a thread of its own, which is
-  started with the first call in flight and stopped with the last, so no
-  thread ticks while no plugin call runs; a guest yields to the engine's
+  and ends it at its wall-time timeout. One OS thread per plugin host
+  advances Wasmtime's epoch every 10 ms so a running guest yields; the
+  timeout itself is measured on the engine's clock. The thread only
+  ticks; it sits behind the host's epoch-ticker port (tests tick by hand),
+  is started with the first call in flight and stopped with the last or
+  when the host drops, so no thread ticks while no plugin call runs, and
+  a call made after the host dropped is refused. A guest yields to the engine's
   runtime at its first epoch check (a function entry or a loop header)
   after each tick. At each yield the call's timeout, measured on the
   engine's injected clock, is looked at before the guest runs again. A

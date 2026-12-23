@@ -43,7 +43,8 @@ fn a_write_reads_no_row_of_the_plugin_but_those_it_changes() {
 
     assert_eq!(expired.len(), 1, "{expired:?}");
     assert!(
-        expired[0].starts_with("SEARCH plugin_kv USING INDEX plugin_kv_by_expiry (plugin_id=? AND expires_at<"),
+        expired[0]
+            .starts_with("SEARCH plugin_kv USING INDEX plugin_kv_by_expiry (plugin_id=? AND expires_at<"),
         "{expired:?}"
     );
     assert_eq!(

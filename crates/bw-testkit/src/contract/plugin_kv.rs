@@ -50,7 +50,10 @@ async fn values_read_back_and_stay_apart(state: &dyn PluginStatePort) {
         set(state, write(PLUGIN, "token", &[0, 255, 7])).await,
         KvSet::Stored
     );
-    assert_eq!(get(state, &key(PLUGIN, "token"), now).await, Some(vec![0, 255, 7]));
+    assert_eq!(
+        get(state, &key(PLUGIN, "token"), now).await,
+        Some(vec![0, 255, 7])
+    );
     assert_eq!(
         get(state, &key(OTHER, "token"), now).await,
         None,

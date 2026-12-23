@@ -2,8 +2,8 @@
 //! through `wit-component`'s dummy modules, so no WebAssembly toolchain is
 //! needed.
 
-pub mod gate;
 pub mod fixture;
+pub mod gate;
 pub mod guest;
 pub mod host;
 pub mod lifecycle;

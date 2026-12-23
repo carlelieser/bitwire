@@ -20,7 +20,7 @@ mod revoke;
 mod sandbox;
 mod sandbox_guards;
 mod sandbox_imports;
-mod sandbox_ticks;
+mod sandbox_ticker;
 mod sandbox_wasi;
 mod support;
 mod wit;

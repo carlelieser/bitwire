@@ -24,10 +24,22 @@ fn refused(size: CodeSize) -> Option<PackageErrorKind> {
 #[test]
 fn code_at_every_limit_passes_and_one_past_any_is_refused() {
     let past = [
-        CodeSize { functions: MAX_FUNCTIONS + 1, ..AT_LIMITS },
-        CodeSize { largest_function: MAX_FUNCTION_BYTES + 1, ..AT_LIMITS },
-        CodeSize { most_locals: MAX_LOCALS + 1, ..AT_LIMITS },
-        CodeSize { code_bytes: MAX_CODE_BYTES + 1, ..AT_LIMITS },
+        CodeSize {
+            functions: MAX_FUNCTIONS + 1,
+            ..AT_LIMITS
+        },
+        CodeSize {
+            largest_function: MAX_FUNCTION_BYTES + 1,
+            ..AT_LIMITS
+        },
+        CodeSize {
+            most_locals: MAX_LOCALS + 1,
+            ..AT_LIMITS
+        },
+        CodeSize {
+            code_bytes: MAX_CODE_BYTES + 1,
+            ..AT_LIMITS
+        },
     ];
 
     assert_eq!(refused(AT_LIMITS), None);
@@ -58,7 +70,10 @@ fn a_component_s_functions_and_locals_are_counted() {
 fn too_much_code_is_refused_before_the_component_is_validated() {
     // Past the function limit, and invalid besides: its first function
     // returns nothing where it declares an `i32`.
-    let text = format!("(component (core module (func (result i32)){}))", " (func)".repeat(MAX_FUNCTIONS as usize));
+    let text = format!(
+        "(component (core module (func (result i32)){}))",
+        " (func)".repeat(MAX_FUNCTIONS as usize)
+    );
     let wasm = wat::parse_str(&text).expect("component text parses");
     let archive = bwx(&[
         ("bitwire-plugin.toml", RESOLVER_MANIFEST.as_bytes()),

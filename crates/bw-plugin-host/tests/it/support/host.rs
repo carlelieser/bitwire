@@ -15,7 +15,7 @@ use bw_plugin_host::package::Package;
 use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryState};
 
 use super::gate::Gate;
-use super::ticks::ManualTicks;
+use super::ticks::ManualTicker;
 use super::{RESOLVER_MANIFEST, bwx};
 
 pub const NOW: Timestamp = Timestamp(1_700_000_000);
@@ -27,8 +27,8 @@ pub struct Harness {
     pub logs: Arc<PluginLogs>,
     /// The store's gate, which every `kv.get` waits at.
     pub gate: Arc<Gate>,
-    /// The host's tick source, moved only by the test.
-    pub ticks: ManualTicks,
+    /// The host's epoch ticker, moved only by the test.
+    pub ticks: ManualTicker,
 }
 
 impl Harness {
@@ -51,14 +51,14 @@ impl Harness {
         let logs = Arc::new(PluginLogs::default());
         let gate = Arc::new(Gate::new(state.clone()));
         let port: Arc<dyn PluginStatePort> = if is_gated { gate.clone() } else { state.clone() };
-        let ticks = ManualTicks::default();
+        let ticks = ManualTicker::default();
         let ports = HostPorts {
             state: port,
             clock: clock.clone(),
             net: Arc::new(FakeNetEnv::default()),
             logs: logs.clone(),
             activity: Arc::default(),
-            ticks: Arc::new(ticks.clone()),
+            ticker: Arc::new(ticks.clone()),
         };
         let host = PluginHost::new(config, ports).expect("host starts");
         Self {

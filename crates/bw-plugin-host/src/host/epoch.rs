@@ -1,13 +1,14 @@
-//! The engine's one epoch ticker (ADR-0005): while any call is in flight
-//! a tick source moves the engine's epoch, and every store yields to the
+//! The host's epoch ticker (ADR-0005): while any call is in flight an
+//! [`EpochTicker`] moves the engine's epoch, and every store yields to the
 //! async runtime at each move, so a call's timeout fires even when its
 //! guest spends little fuel per unit of time (`memory.copy`, host
-//! imports). The source starts with the first call in flight and stops
-//! with the last; the timeout itself stays on the injected clock.
+//! imports). The ticker starts with the first call in flight and stops
+//! with the last, or when the host drops; the timeout itself is measured
+//! on the injected clock.
 //!
-//! The engine's source ticks from a thread of its own: Tokio fires its
-//! timers only when a worker parks, so a source on the runtime would stop
-//! ticking while guests hold every worker.
+//! The engine's ticker is a thread of its own: Tokio fires its timers only
+//! when a worker parks, so a ticker on the runtime would stop ticking
+//! while guests hold every worker.
 //!
 //! Wasmtime checks the epoch only at function entries and loop headers,
 //! so one instruction (a `memory.copy` of the whole memory) runs to its
@@ -21,7 +22,7 @@ use std::time::Duration;
 
 use wasmtime::Engine;
 
-/// How often the engine's tick source moves the epoch.
+/// How often the engine's ticker moves the epoch.
 pub const EPOCH_TICK: Duration = Duration::from_millis(10);
 
 /// The engine's epoch with a count of its ticks, which a store compares
@@ -55,25 +56,25 @@ impl Epoch {
     }
 }
 
-/// What moves the epoch while calls are in flight; it stops when the
-/// handle it returns drops.
-pub trait TickSource: Send + Sync {
+/// The port that moves the epoch while calls are in flight: it only
+/// ticks, and stops when the handle it returns drops.
+pub trait EpochTicker: Send + Sync {
     fn start(&self, epoch: Epoch) -> io::Result<Box<dyn Send + Sync>>;
 }
 
 /// Ticks every `interval` on a thread of its own, which exists only while
 /// a call is in flight.
-pub struct ThreadTicks {
+pub struct ThreadTicker {
     interval: Duration,
 }
 
-impl ThreadTicks {
+impl ThreadTicker {
     pub fn new(interval: Duration) -> Self {
         Self { interval }
     }
 }
 
-impl Default for ThreadTicks {
+impl Default for ThreadTicker {
     /// Every [`EPOCH_TICK`], as the engine ticks.
     fn default() -> Self {
         Self::new(EPOCH_TICK)
@@ -82,12 +83,12 @@ impl Default for ThreadTicks {
 
 /// The ticking thread; dropping it stops the thread and waits for it,
 /// which is at once, as the thread is woken from its wait.
-struct Ticking {
+struct TickThread {
     is_stopped: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
-impl Drop for Ticking {
+impl Drop for TickThread {
     fn drop(&mut self) {
         self.is_stopped.store(true, Ordering::SeqCst);
         if let Some(thread) = self.thread.take() {
@@ -98,7 +99,7 @@ impl Drop for Ticking {
     }
 }
 
-impl TickSource for ThreadTicks {
+impl EpochTicker for ThreadTicker {
     fn start(&self, epoch: Epoch) -> io::Result<Box<dyn Send + Sync>> {
         let is_stopped = Arc::new(AtomicBool::new(false));
         let stop = Arc::clone(&is_stopped);
@@ -111,7 +112,7 @@ impl TickSource for ThreadTicks {
                     epoch.tick();
                 }
             })?;
-        Ok(Box::new(Ticking {
+        Ok(Box::new(TickThread {
             is_stopped,
             thread: Some(thread),
         }))
@@ -122,31 +123,36 @@ impl TickSource for ThreadTicks {
 struct Running {
     calls: usize,
     ticking: Option<Box<dyn Send + Sync>>,
+    is_closed: bool,
 }
 
 #[derive(Clone)]
 pub struct Ticker {
     epoch: Epoch,
-    source: Arc<dyn TickSource>,
+    port: Arc<dyn EpochTicker>,
     running: Arc<Mutex<Running>>,
 }
 
 impl Ticker {
-    pub fn new(engine: Engine, source: Arc<dyn TickSource>) -> Self {
+    pub fn new(engine: Engine, port: Arc<dyn EpochTicker>) -> Self {
         Self {
             epoch: Epoch::new(engine),
-            source,
+            port,
             running: Arc::default(),
         }
     }
 
     /// Counts a call in flight until the guard drops. The first ticks at
     /// once, so its guest yields at its first check, and starts the
-    /// source; a source that cannot start refuses the call.
+    /// ticker; a ticker that cannot start, or a host that has dropped,
+    /// refuses the call.
     pub fn enter(&self) -> io::Result<InFlight> {
         let mut running = self.lock();
+        if running.is_closed {
+            return Err(io::Error::other("the plugin host has stopped"));
+        }
         if running.calls == 0 {
-            running.ticking = Some(self.source.start(self.epoch.clone())?);
+            running.ticking = Some(self.port.start(self.epoch.clone())?);
             self.epoch.tick();
         }
         running.calls += 1;
@@ -157,9 +163,17 @@ impl Ticker {
         &self.epoch
     }
 
-    /// Whether the source runs, which it does only while a call is in flight.
+    /// Whether the ticker runs, which it does only while a call is in flight.
     pub fn is_running(&self) -> bool {
         self.lock().ticking.is_some()
+    }
+
+    /// Stops the ticker for good, calls in flight or not; the host calls
+    /// it as it drops, so no tick thread outlives the host.
+    pub fn close(&self) {
+        let mut running = self.lock();
+        running.is_closed = true;
+        running.ticking = None;
     }
 
     fn lock(&self) -> MutexGuard<'_, Running> {
@@ -167,7 +181,7 @@ impl Ticker {
     }
 }
 
-/// One call in flight; the last to drop stops the source.
+/// One call in flight; the last to drop stops the ticker.
 pub struct InFlight(Ticker);
 
 impl Drop for InFlight {

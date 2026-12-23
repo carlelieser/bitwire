@@ -9,7 +9,7 @@ use wasmtime::UpdateDeadline;
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
-use super::epoch::{Epoch, TickSource};
+use super::epoch::{Epoch, EpochTicker};
 use super::limiter::Limiter;
 use super::wasi::{self, Output};
 use crate::activity::{Activities, CallRecord};
@@ -24,9 +24,9 @@ pub struct HostPorts {
     pub net: Arc<dyn NetEnvPort>,
     pub logs: Arc<PluginLogs>,
     pub activity: Arc<Activities>,
-    /// What moves the epoch during calls: [`super::ThreadTicks`] in the
-    /// engine.
-    pub ticks: Arc<dyn TickSource>,
+    /// What moves the epoch during calls: [`super::ThreadTicker`] in the
+    /// engine, a manual ticker in tests.
+    pub ticker: Arc<dyn EpochTicker>,
 }
 
 /// Resources a store's WASI and host imports may hold at once (streams,

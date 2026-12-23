@@ -32,7 +32,9 @@ impl CodeSize {
         let mut size = Self::default();
         for payload in Parser::new(0).parse_all(wasm) {
             match payload? {
-                Payload::CodeSectionStart { count, size: bytes, .. } => {
+                Payload::CodeSectionStart {
+                    count, size: bytes, ..
+                } => {
                     size.functions = size.functions.saturating_add(count);
                     size.code_bytes = size.code_bytes.saturating_add(u64::from(bytes));
                 }
@@ -59,7 +61,11 @@ impl CodeSize {
         let passed = [
             (u64::from(self.functions), u64::from(MAX_FUNCTIONS), "functions"),
             (self.largest_function, MAX_FUNCTION_BYTES, "bytes in one function"),
-            (u64::from(self.most_locals), u64::from(MAX_LOCALS), "locals in one function"),
+            (
+                u64::from(self.most_locals),
+                u64::from(MAX_LOCALS),
+                "locals in one function",
+            ),
             (self.code_bytes, MAX_CODE_BYTES, "bytes of code"),
         ];
         let Some((found, limit, what)) = passed.into_iter().find(|(found, limit, _)| found > limit) else {
