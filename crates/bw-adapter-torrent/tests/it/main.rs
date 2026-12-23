@@ -7,4 +7,5 @@ mod build;
 mod disk;
 #[cfg(feature = "libtorrent")]
 mod session;
+mod support;
 mod torrent_file;

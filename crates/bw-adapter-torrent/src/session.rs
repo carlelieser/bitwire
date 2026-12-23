@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use bw_core::path::PartHandle;
 use bw_core::ports::{StorageError, StoragePort};
@@ -13,6 +14,7 @@ use bw_core::torrent::{FilePriority, InfoHashes, Metainfo, PieceSet};
 use cxx::UniquePtr;
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
 use crate::disk::{Layout, Target};
 use crate::ffi;
@@ -36,6 +38,9 @@ pub struct Settings {
     pub alert_queue_size: u32,
     /// Bytes written but not yet on disk, above which peers wait.
     pub max_queued_disk_bytes: u32,
+    /// How often `alerts` reports a tick, whether or not libtorrent posted
+    /// anything: the pace of stats, and what bounds every wait.
+    pub tick: Duration,
 }
 
 /// What a session tells peers it is: no version, so a peer cannot pick
@@ -57,6 +62,7 @@ impl Settings {
             connections_limit: 200,
             alert_queue_size: 4096,
             max_queued_disk_bytes: 4 * 1024 * 1024,
+            tick: Duration::from_millis(100),
         }
     }
 
@@ -120,6 +126,8 @@ pub enum Alert {
     Error(TorrentId, String),
     /// Alerts were lost: what they said must be read from the state.
     Dropped,
+    /// A tick of the session's own clock (`Settings::tick`).
+    Tick,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -154,6 +162,8 @@ pub struct Session {
     host: Arc<HostState>,
     wake: Arc<Notify>,
     disks: Mutex<HashMap<TorrentId, (StorageKey, Arc<TorrentDisk>)>>,
+    tick: Duration,
+    next_tick: Mutex<Instant>,
 }
 
 fn blocking_error(error: &tokio::task::JoinError) -> SessionError {
@@ -184,6 +194,8 @@ impl Session {
             host,
             wake,
             disks: Mutex::new(HashMap::new()),
+            tick: settings.tick,
+            next_tick: Mutex::new(Instant::now() + settings.tick),
         })
     }
 
@@ -277,8 +289,7 @@ impl Session {
     }
 
     fn lock_disks(&self) -> std::sync::MutexGuard<'_, HashMap<TorrentId, (StorageKey, Arc<TorrentDisk>)>> {
-        // No change to the map is left half done by a panic.
-        self.disks.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.disks)
     }
 
     fn disk(&self, id: TorrentId) -> Option<Arc<TorrentDisk>> {
@@ -333,16 +344,24 @@ impl Session {
         self.disk(id).and_then(|disk| disk.failure())
     }
 
-    /// The alerts waiting, once there is one. Cancel-safe: a wake-up that
-    /// comes while nobody waits is kept for the next call.
+    /// The alerts waiting, once there is one, and a `Tick` whenever one is
+    /// due. Cancel-safe: a wake-up that comes while nobody waits is kept
+    /// for the next call, and so is a tick.
     pub async fn alerts(&self) -> Vec<Alert> {
         loop {
-            let alerts = self.core().0.pop_alerts();
-            let alerts: Vec<Alert> = alerts.into_iter().filter_map(alert).collect();
+            let mut alerts: Vec<Alert> = self.core().0.pop_alerts().into_iter().filter_map(alert).collect();
+            let next_tick = *lock(&self.next_tick);
+            if Instant::now() >= next_tick {
+                *lock(&self.next_tick) = Instant::now() + self.tick;
+                alerts.push(Alert::Tick);
+            }
             if !alerts.is_empty() {
                 return alerts;
             }
-            self.wake.notified().await;
+            tokio::select! {
+                () = self.wake.notified() => {}
+                () = tokio::time::sleep_until(next_tick) => {}
+            }
         }
     }
 
@@ -389,6 +408,11 @@ impl Drop for Session {
             }
         }
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    // No change behind these locks is left half done by a panic.
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn alert(record: ffi::AlertRecord) -> Option<Alert> {
