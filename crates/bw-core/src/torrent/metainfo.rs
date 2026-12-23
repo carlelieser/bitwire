@@ -117,8 +117,12 @@ impl Metainfo {
         if bytes.len() > MAX_METAINFO_BYTES {
             return Err(error(MetainfoErrorKind::TooLarge));
         }
-        let is_v1_mismatch = named.v1().is_some_and(|v1| <[u8; 20]>::from(Sha1::digest(bytes)) != v1);
-        let is_v2_mismatch = named.v2().is_some_and(|v2| <[u8; 32]>::from(Sha256::digest(bytes)) != v2);
+        let is_v1_mismatch = named
+            .v1()
+            .is_some_and(|v1| <[u8; 20]>::from(Sha1::digest(bytes)) != v1);
+        let is_v2_mismatch = named
+            .v2()
+            .is_some_and(|v2| <[u8; 32]>::from(Sha256::digest(bytes)) != v2);
         if is_v1_mismatch || is_v2_mismatch {
             return Err(error(MetainfoErrorKind::InfoHashMismatch));
         }
