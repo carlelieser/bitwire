@@ -2198,7 +2198,11 @@ when something fixes that list.
 **Plugins** (v0.2; Browse v0.3)
 
 List of installed plugins: icon, name, version, publisher with **Verified**
-badge, status, enable switch. Above it, **Install from file…** (hidden when
+badge, status, enable switch. The badge is the app's own chip with its
+icon, beside the publisher's name and never part of it: "Verified" only
+when the engine checked the package's signature against a verified
+publisher (PLUGINS §9.1; `publisher.isVerified`), and "Unverified" for
+every other sideloaded plugin (§9.2), whatever its publisher's name says. Above it, **Install from file…** (hidden when
 `plugins.allow_sideload` is false) and, from v0.3, **Installed** and
 **Browse** tabs.
 

@@ -10,7 +10,7 @@ import { Button, FieldMessage, InlineAlert, Switch } from "../../components";
 import { endSentence, reasonOf } from "../../engine/errors";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
-import { shownText } from "../text";
+import { PublisherLine } from "./PublisherBadge";
 import { statusRow } from "./rows";
 
 export interface PluginListProps {
@@ -39,7 +39,6 @@ export function createToggle(plugins: Plugins, toast: (message: string) => void)
 function Row(props: { entry: PluginEntry; toggle: ReturnType<typeof createToggle>; onOpen: () => void }) {
   const status = () => statusRow(props.entry.plugin);
   const noteId = () => `plugin-note-${props.entry.plugin.id}`;
-  const publisher = () => props.entry.plugin.publisher;
   return (
     <li class="plugin-list-row">
       <Puzzle size={20} stroke-width={1.75} aria-hidden={true} />
@@ -48,8 +47,9 @@ function Row(props: { entry: PluginEntry; toggle: ReturnType<typeof createToggle
           {props.entry.plugin.name}
         </button>
         <span class="plugin-list-meta">
-          {shownText(props.entry.plugin.version, "value")}
-          <Show when={publisher()}>{(found) => <> · {found().name}<Show when={found().isVerified}> · Verified</Show></>}</Show>
+          {props.entry.plugin.version}
+          {props.entry.plugin.publisher === undefined ? "" : " · "}
+          <PublisherLine plugin={props.entry.plugin} />
         </span>
         <Show when={status().note}>{(note) => <FieldMessage id={noteId()} severity={note().severity} text={note().text} />}</Show>
       </div>

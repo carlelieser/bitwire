@@ -13,6 +13,7 @@ import { isOpenable } from "../effects";
 import { shownText } from "../text";
 import { AboutTab, ActivityTab, PermissionsTab } from "./InfoTabs";
 import type { createToggle } from "./PluginList";
+import { PublisherLine } from "./PublisherBadge";
 import { statusRow } from "./rows";
 import { SettingsTab } from "./SettingsTab";
 
@@ -38,8 +39,9 @@ function Header(props: PluginPageProps) {
       <div class="plugin-list-text">
         <h2 class="plugin-page-name">{plugin().name}</h2>
         <span class="plugin-list-meta">
-          {shownText(plugin().version, "value")}
-          <Show when={plugin().publisher}>{(publisher) => <> · {publisher().name}<Show when={publisher().isVerified}> · Verified</Show></>}</Show>
+          {plugin().version}
+          {plugin().publisher === undefined ? "" : " · "}
+          <PublisherLine plugin={plugin()} />
         </span>
         <Show when={homepage()}>
           {(url) => (

@@ -247,6 +247,20 @@ describe("a hostile plugin", () => {
   };
   const BLOCKED: FakePlugin = { id: "blocked", name: "Blocked", document: { version: 1 }, view: { status: "blocklisted", blockReason: "<script>alert(1)</script>" } };
 
+  it("marks only a verified publisher with the app's Verified badge, and an unverified sideload as Unverified, whatever the name says", async () => {
+    const posing: FakePlugin = { id: "pose", name: "Poser", document: { version: 1 }, view: { publisher: { name: "Acme · Verified ✓", isVerified: false } } };
+    const sideload: FakePlugin = { id: "side", name: "Side", document: { version: 1 }, view: { publisher: { name: "Acme", isVerified: false }, isSideloaded: true } };
+    const real: FakePlugin = { id: "real", name: "Real", document: { version: 1 }, view: { publisher: { name: "\u202EAcme", isVerified: true } } };
+    await showSection([posing, sideload, real]);
+    const rows = [...document.querySelectorAll(".plugin-list-row")];
+    const badges = rows.map((row) => [...row.querySelectorAll(".plugin-badge")].map((badge) => badge.textContent));
+    expect(badges).toEqual([[], ["Unverified"], ["Verified"]]);
+    expect(rows[0]?.querySelector(".plugin-publisher")?.textContent).toBe("Acme · Verified ✓");
+    expect(rows[2]?.querySelector(".plugin-publisher")?.textContent).toBe("Acme");
+    await openPage("Side");
+    expect([...document.querySelectorAll(".plugin-page-header .plugin-badge")].map((badge) => badge.textContent)).toEqual(["Unverified"]);
+  });
+
   it("draws its words as text, bounds them, opens no script link, and shows no oversized form", async () => {
     await showSection([HOSTILE, BLOCKED]);
     expect(document.querySelector("img, script")).toBeNull();

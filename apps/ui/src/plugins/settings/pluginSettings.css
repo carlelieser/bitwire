@@ -125,3 +125,29 @@
   overflow-wrap: anywhere;
   font: var(--type-mono-weight) var(--type-mono-size) / var(--type-mono-line) var(--type-mono-family);
 }
+
+/* Drawn by the app beside a publisher's name; plugin text never takes this style. */
+.plugin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+  vertical-align: middle;
+}
+
+.plugin-badge-verified {
+  background: var(--accent-subtle);
+  color: var(--accent-ink);
+}
+
+.plugin-badge-unverified {
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+
+.plugin-publisher {
+  overflow-wrap: anywhere;
+}
