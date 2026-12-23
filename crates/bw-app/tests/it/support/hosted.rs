@@ -1,0 +1,135 @@
+//! An engine whose every request waits at a [`HeldHost`] until the test
+//! answers it.
+
+use std::sync::Arc;
+
+use bw_app::{AddJob, Engine, Layers, Ports, Settings};
+use bw_core::ids::JobId;
+use bw_core::job::State;
+use bw_core::locator::Locator;
+use bw_testkit::fakes::{FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, RecordingSink};
+
+use super::held_host::{Held, HeldHost};
+use super::{BLOCK, PausedClock, Watch, folder, settings};
+
+pub struct Hosted {
+    pub engine: Engine,
+    pub server: Arc<HeldHost>,
+    state: Arc<MemoryState>,
+    events: Arc<RecordingSink>,
+    clock: Arc<PausedClock>,
+}
+
+/// Two connections per job over single-block ranges, under the given caps.
+pub fn capped(per_host: usize, global: usize) -> Settings {
+    Settings {
+        connections_per_job: 2,
+        connections_per_host: per_host,
+        connections_global: global,
+        min_segment: BLOCK,
+        ..settings()
+    }
+}
+
+impl Hosted {
+    pub async fn start(settings: Settings) -> Self {
+        let state = Arc::new(MemoryState::default());
+        let server = Arc::new(HeldHost::default());
+        let events = Arc::new(RecordingSink::default());
+        let clock = Arc::new(PausedClock::default());
+        let ports = Ports {
+            state: state.clone(),
+            storage: Arc::new(MemoryStorage::default().with_folder(folder())),
+            protocols: vec![server.clone()],
+            clock: clock.clone(),
+            events: events.clone(),
+            net_env: Arc::new(FakeNetEnv::default()),
+            verifiers: vec![Arc::new(FnvVerifier::default())],
+            credentials: Arc::new(MemoryCredentials::default()),
+        };
+        let engine = Engine::start(ports, settings, Layers::default())
+            .await
+            .expect("engine starts");
+        Self {
+            engine,
+            server,
+            state,
+            events,
+            clock,
+        }
+    }
+
+    /// Adds `url` into a folder of its own.
+    pub async fn add(&self, url: &str) -> JobId {
+        let add = AddJob {
+            input: Locator::parse(url).expect("test URL"),
+            directory: Some(folder().join(url.replace(['/', ':'], "_"))),
+            queue: None,
+        };
+        self.engine.add(add).await.expect("add").id
+    }
+
+    fn watch(&self) -> Watch {
+        Watch::new(vec![
+            self.state.commits(),
+            self.events.published(),
+            self.server.changes(),
+            self.clock.woke(),
+        ])
+    }
+
+    /// Waits for the oldest held request `is_wanted` picks.
+    pub async fn held(&self, what: &str, is_wanted: impl Fn(&Held) -> bool) -> Held {
+        let look = async || {
+            let held = self.server.held();
+            let found = held.iter().find(|held| is_wanted(held)).cloned();
+            found.ok_or_else(|| format!("{held:?}"))
+        };
+        self.watch().until(what, look).await
+    }
+
+    /// Waits for the oldest held request of `url`.
+    pub async fn held_of(&self, url: &str) -> Held {
+        self.held(url, |held| held.url == url).await
+    }
+
+    pub async fn wait_for_state(&self, id: JobId, is_there: impl Fn(&State) -> bool) {
+        let look = async || {
+            let job = self.engine.job(id).await.expect("job exists");
+            if is_there(&job.state) {
+                Ok(())
+            } else {
+                Err(format!("{:?}", job.state))
+            }
+        };
+        self.watch().until("the job's state", look).await;
+    }
+
+    /// Serves every request, oldest first, until each of `ids` completes.
+    pub async fn serve_until_complete(&self, ids: &[JobId]) {
+        while let Some(id) = self.next_or_done(ids).await {
+            self.server.serve(id);
+        }
+    }
+
+    /// The oldest held request, or `None` once each of `ids` completed.
+    async fn next_or_done(&self, ids: &[JobId]) -> Option<u64> {
+        let look = async || {
+            if let Some(held) = self.server.held().first() {
+                return Ok(Some(held.id));
+            }
+            let states = self.states(ids).await;
+            let is_done = states.iter().all(|state| *state == State::Complete);
+            if is_done { Ok(None) } else { Err(format!("{states:?}")) }
+        };
+        self.watch().until("a request or every job complete", look).await
+    }
+
+    pub async fn states(&self, ids: &[JobId]) -> Vec<State> {
+        let mut states = Vec::new();
+        for id in ids {
+            states.push(self.engine.job(*id).await.expect("job exists").state);
+        }
+        states
+    }
+}
