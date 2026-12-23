@@ -1,4 +1,4 @@
-// What one probe answer costs the add dialog's plugin side among 10,000 rows
+// What one probe answer costs the add dialog's plugin side among many rows
 // (PLUGINS §7.5 "The add dialog"): the rows it reads, the rows whose blocker
 // the dialog's sums ask again, the probes it works out, and the shared
 // sections it makes, counted with a fake gateway; with no plugins, nothing.
@@ -19,9 +19,9 @@ import { createAddPlugins } from "./pluginForms";
 import { createRowStore, type RowReader } from "./rows";
 import { createTally } from "./tally";
 
-const ROWS = 10_000;
+/** Rows under the plan's page size, and past two pages of it, so a page held back or sent twice shows. */
+const SIZES = [200, 1_200];
 const link = (index: number) => `https://github.com/a/b/releases/${index}.iso`;
-const ANSWERED = link(5_000);
 
 const DOC = {
   version: 1,
@@ -46,8 +46,9 @@ function gh(): PluginEntry {
 
 const answered = (input: string) => probed(checking(input), { kind: "ready", probe: { suggestedName: input.split("/").pop() } as ProbeResult });
 
-/** 10,000 rows, all answered but one, under the plugins `list` gives, and what the plugin side does from then on. */
-function open(list: readonly PluginEntry[]) {
+/** `count` rows, all answered but one, under the plugins `list` gives, and what the plugin side does from then on. */
+function open(list: readonly PluginEntry[], count: number) {
+  const answeredInput = link(count / 2);
   const counts = { reads: [] as string[], blockers: [] as string[], probes: 0, shared: 0, planned: [] as string[] };
   const scheduler = new ManualScheduler();
   const gateway = {
@@ -58,7 +59,7 @@ function open(list: readonly PluginEntry[]) {
   const plugins = { gateway, scheduler, view: () => ({ kind: "loaded" }) as ContributionsState, entries: () => list } as unknown as Plugins;
   const store = createRoot(() => {
     const rows = createRowStore();
-    rows.replace(Array.from({ length: ROWS }, (_, index) => link(index)), (input) => (input === ANSWERED ? checking(input) : answered(input)));
+    rows.replace(Array.from({ length: count }, (_, index) => link(index)), (input) => (input === answeredInput ? checking(input) : answered(input)));
     const counted: RowReader = { order: rows.order, row: (input) => (counts.reads.push(input), rows.row(input)) };
     const added = createAddPlugins({ plugins, rows: counted, queue: () => undefined, shown: () => undefined, reprobe: () => undefined });
     createTally(rows, (entry) => (counts.blockers.push(entry.input), { blocked: added.blocker(entry) === undefined ? 0 : 1 }));
@@ -68,7 +69,7 @@ function open(list: readonly PluginEntry[]) {
   /** Lets the plan's pause pass and its answers come. */
   const settle = async () => {
     scheduler.advance(PLAN_DELAY_MS);
-    for (let page = 0; page < ROWS / 500 + 1; page++) {
+    for (let page = 0; page < count / 500 + 1; page++) {
       await flush();
     }
   };
@@ -79,32 +80,32 @@ function open(list: readonly PluginEntry[]) {
     counts.probes = 0;
     counts.shared = 0;
   };
-  return { store, counts, settle, reset };
+  return { store, counts, settle, reset, answeredInput };
 }
 
-describe("one probe answer among 10,000 rows on the add dialog's plugin side", () => {
-  it("works on the answered row alone, and makes the shared sections again at most once", async () => {
-    const { store, counts, settle, reset } = open([gh()]);
+describe("one probe answer among many rows on the add dialog's plugin side", () => {
+  it.each(SIZES)("works on the answered row alone among %i rows, and makes the shared sections again at most once", async (count) => {
+    const { store, counts, settle, reset, answeredInput } = open([gh()], count);
     await settle();
-    expect(counts.planned).toHaveLength(ROWS);
+    expect(counts.planned).toHaveLength(count);
     reset();
 
-    store.update(ANSWERED, () => answered(ANSWERED));
+    store.update(answeredInput, () => answered(answeredInput));
     await settle();
 
     expect(counts.probes).toBe(1);
-    expect(counts.planned).toEqual([ANSWERED]);
-    expect(counts.reads.filter((input) => input !== ANSWERED)).toEqual([]);
-    expect(counts.blockers.filter((input) => input !== ANSWERED)).toEqual([]);
+    expect(counts.planned).toEqual([answeredInput]);
+    expect(counts.reads.filter((input) => input !== answeredInput)).toEqual([]);
+    expect(counts.blockers.filter((input) => input !== answeredInput)).toEqual([]);
     expect(counts.shared).toBeLessThanOrEqual(1);
   });
 
   it("does no work at all while the engine has no plugins", async () => {
-    const { store, counts, settle, reset } = open([]);
+    const { store, counts, settle, reset, answeredInput } = open([], SIZES[0] as number);
     await settle();
     reset();
 
-    store.update(ANSWERED, () => answered(ANSWERED));
+    store.update(answeredInput, () => answered(answeredInput));
     await settle();
 
     expect(counts.probes).toBe(0);
