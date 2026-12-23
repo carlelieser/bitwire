@@ -17,7 +17,7 @@ import { type GrantedAddress, newPlaces, type Place } from "./grants";
 import { holds, isShownFor, type JobFacts, type PredicateScope, type PredicateSettings } from "./evaluate";
 import { compilePattern, matches } from "./patternMatch";
 import { parsePredicate } from "./predicate";
-import { placeOf } from "./runner";
+import { placeOf } from "./signIns";
 import type { Description, FieldValue } from "./schema";
 import { predicateSettings, startForm } from "./form";
 import { contributors } from "./surfaces";

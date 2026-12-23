@@ -132,13 +132,26 @@ export function columnValue(column: PluginColumn, fields: JobPluginFields): stri
   return value === undefined ? undefined : shownText(value, "value");
 }
 
-/** A pause a plugin caused, and what fixes it (FEATURES §5 "Overview"). */
-export type PluginPause = { kind: "answer"; pluginId: string; pluginName: string; form: unknown } | { kind: "turnOn"; pluginId: string; pluginName: string };
+/** A pause or a sign-in failure a plugin caused, and what fixes it (FEATURES §5 "Overview"). */
+export type PluginPause =
+  | { kind: "answer"; pluginId: string; pluginName: string; form: unknown }
+  | { kind: "turnOn"; pluginId: string; pluginName: string }
+  | { kind: "signIn"; pluginId: string; pluginName: string; actionId: string };
 
-export function pluginPause(job: JobView, fields: JobPluginFields): PluginPause | undefined {
+/** An `auth_required` failure the job's plugin reported, which its `signInAction` answers while it runs. */
+function signInFailure(job: JobView, plugin: { id: string; name: string }, running: readonly Contributor[]): PluginPause | undefined {
+  const actionId = running.find((each) => each.id === plugin.id)?.description.signInAction;
+  const isFixable = job.state === "failed" && job.error?.kind === "auth_required" && actionId !== undefined;
+  return isFixable ? { kind: "signIn", pluginId: plugin.id, pluginName: plugin.name, actionId } : undefined;
+}
+
+export function pluginPause(job: JobView, fields: JobPluginFields, running: readonly Contributor[] = []): PluginPause | undefined {
   const plugin = fields.plugin === undefined ? undefined : cleanJobPlugin(fields.plugin);
-  if (job.state !== "paused" || plugin === undefined) {
+  if (plugin === undefined) {
     return undefined;
+  }
+  if (job.state !== "paused") {
+    return signInFailure(job, plugin, running);
   }
   if (job.pausedReason === "input_required" && fields.inputForm !== undefined) {
     return { kind: "answer", pluginId: plugin.id, pluginName: plugin.name, form: fields.inputForm };
