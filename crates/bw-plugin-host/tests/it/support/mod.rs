@@ -2,8 +2,10 @@
 //! through `wit-component`'s dummy modules, so no WebAssembly toolchain is
 //! needed.
 
+pub mod gate;
 pub mod guest;
 pub mod host;
+pub mod ticks;
 
 use std::io::{Cursor, Write};
 use std::path::PathBuf;
@@ -93,17 +95,49 @@ fn encode(world: &str, mut module: Vec<u8>) -> Vec<u8> {
 }
 
 /// A resolver component that also imports an interface outside the WIT.
+/// `component` printed as text, changed by `edit`, and parsed again.
+pub fn edited(component: &[u8], edit: impl FnOnce(String) -> String) -> Vec<u8> {
+    let text = wasmprinter::print_bytes(component).expect("the component prints");
+    wat::parse_str(edit(text)).expect("the edited component parses")
+}
+
+/// `component` with `items` added after its last item, so no index of
+/// its own items moves.
+pub fn with_items(component: &[u8], items: &str) -> Vec<u8> {
+    edited(component, |text| {
+        let at = text.rfind(')').expect("the component closes");
+        format!("{}{items}\n{}", &text[..at], &text[at..])
+    })
+}
+
 pub fn component_with_extra_import() -> Vec<u8> {
     let (mut resolve, _) = resolve();
     let extra = "package test:evil;\ninterface ambient { touch: func(); }\n\
                  world evil { include bitwire:plugin/resolver-plugin@1.0.0-rc.1; import ambient; }\n";
     let package = resolve.push_str("evil.wit", extra).expect("extra WIT resolves");
+    dummy_component(&resolve, package, "evil")
+}
+
+/// A resolver component whose `resolve` export has its name but takes
+/// nothing and returns nothing.
+pub fn component_with_mistyped_resolve() -> Vec<u8> {
+    let (mut resolve, package) = resolve();
+    let resolver = resolve.packages[package].interfaces["resolver"];
+    let function = resolve.interfaces[resolver]
+        .functions
+        .get_mut("resolve")
+        .expect("resolver exports resolve");
+    function.params.clear();
+    function.result = None;
+    dummy_component(&resolve, package, "resolver-plugin")
+}
+
+fn dummy_component(resolve: &Resolve, package: PackageId, world: &str) -> Vec<u8> {
     let id = resolve
-        .select_world(&[package], Some("evil"))
+        .select_world(&[package], Some(world))
         .expect("world exists");
-    let mut module = dummy_module(&resolve, id, ManglingAndAbi::Standard32);
-    embed_component_metadata(&mut module, &resolve, id, StringEncoding::UTF8, false)
-        .expect("metadata embeds");
+    let mut module = dummy_module(resolve, id, ManglingAndAbi::Standard32);
+    embed_component_metadata(&mut module, resolve, id, StringEncoding::UTF8, false).expect("metadata embeds");
     ComponentEncoder::default()
         .module(&module)
         .expect("module is accepted")

@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 use bw_core::plugin::PluginId;
 use bw_core::ports::{ClockPort, NetEnvPort, PluginStatePort};
+use wasmtime::UpdateDeadline;
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
+use super::epoch::{Epoch, TickSource};
 use super::limiter::Limiter;
 use super::wasi::{self, Output};
 use crate::broker::Broker;
@@ -20,6 +22,24 @@ pub struct HostPorts {
     pub clock: Arc<dyn ClockPort>,
     pub net: Arc<dyn NetEnvPort>,
     pub logs: Arc<PluginLogs>,
+    /// What moves the epoch during calls: [`super::ClockTicks`] on the
+    /// engine's clock.
+    pub ticks: Arc<dyn TickSource>,
+}
+
+/// Resources a store's WASI and host imports may hold at once (streams,
+/// pollables, processes); one more is refused.
+pub const MAX_RESOURCES: usize = 1024;
+/// Fuel each host import costs on top of what the guest spent calling it.
+pub const FUEL_PER_HOST_CALL: u64 = 1_000;
+
+/// Who an instance runs as and what its store may hold.
+pub struct Sandbox {
+    pub plugin: PluginId,
+    pub broker: Broker,
+    /// Bytes of linear memory and tables together.
+    pub memory: u64,
+    pub epoch: Epoch,
 }
 
 pub struct HostState {
@@ -28,29 +48,59 @@ pub struct HostState {
     pub(super) ports: HostPorts,
     pub(super) limiter: Limiter,
     pub(super) log: CallLog,
+    /// Fuel the call's host work cost so far, charged against its budget.
+    pub(super) charged: u64,
+    epoch: Epoch,
+    /// The epoch's tick count when the guest last yielded.
+    yielded_at: u64,
     output: Output,
     wasi: WasiCtx,
     table: ResourceTable,
 }
 
 impl HostState {
-    pub fn new(plugin: PluginId, broker: Broker, ports: HostPorts, memory: u64) -> Self {
+    pub fn new(sandbox: Sandbox, ports: HostPorts) -> Self {
         let output = Output::default();
+        let mut table = ResourceTable::new();
+        table.set_max_capacity(MAX_RESOURCES);
         Self {
-            log: CallLog::new(plugin.clone(), "lifecycle"),
+            log: CallLog::new(sandbox.plugin.clone(), "lifecycle"),
             wasi: wasi::context(&ports.clock, &output),
-            plugin,
-            broker,
+            plugin: sandbox.plugin,
+            broker: sandbox.broker,
             ports,
-            limiter: Limiter::new(memory),
+            limiter: Limiter::new(sandbox.memory),
+            charged: 0,
+            yielded_at: sandbox.epoch.ticks(),
+            epoch: sandbox.epoch,
             output,
-            table: ResourceTable::new(),
+            table,
         }
     }
 
-    /// Starts a call to `source`: its log lines count afresh.
+    /// Starts a call to `source`: its log lines and host work count afresh.
     pub(super) fn begin_call(&mut self, source: &str) {
         self.log = CallLog::new(self.plugin.clone(), source);
+        self.charged = 0;
+        self.yielded_at = self.epoch.ticks();
+    }
+
+    /// At an epoch deadline: yields once per tick since the last yield,
+    /// with a deadline that has passed at resume, so the guest's first
+    /// check after it looks again; with no new tick, runs to the next.
+    pub(super) fn at_epoch_deadline(&mut self) -> UpdateDeadline {
+        let ticks = self.epoch.ticks();
+        if ticks == self.yielded_at {
+            return UpdateDeadline::Continue(1);
+        }
+        self.yielded_at = ticks;
+        UpdateDeadline::Yield(0)
+    }
+
+    /// Charges host work on `bytes` against the call's fuel, a unit a byte.
+    pub(super) fn charge(&mut self, bytes: usize) {
+        let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
+        self.charged = self.charged.saturating_add(bytes);
     }
 
     /// Writes one line to the plugin log through the call's bounds.

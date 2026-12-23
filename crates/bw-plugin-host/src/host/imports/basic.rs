@@ -24,6 +24,7 @@ impl log::Host for HostState {
             WitLevel::Warn => Level::Warn,
             WitLevel::Error => Level::Error,
         };
+        self.charge(message.len());
         self.write_log(level, cut(&message, MAX_MESSAGE_BYTES));
         Ok(())
     }

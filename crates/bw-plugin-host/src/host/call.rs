@@ -5,16 +5,17 @@ use std::future::Future;
 use std::time::Duration;
 
 use bw_core::ports::ClockPort;
-use wasmtime::Store;
+use wasmtime::{AsContext, CallHook, Store, StoreHookState, Trap};
 
+use super::epoch::Ticker;
 use super::fault::{Fault, FaultKind};
-use super::state::HostState;
+use super::state::{FUEL_PER_HOST_CALL, HostState};
 
 /// The instance's store, or none once a fault discarded it.
 pub type Slot = Option<Store<HostState>>;
 
-/// Readies the store for a call to `source`: its fuel refilled and its
-/// log count reset.
+/// Readies the store for a call to `source`: its fuel refilled, its epoch
+/// deadline one tick away, and its log and host work counted afresh.
 pub fn prepare<'a>(slot: &'a mut Slot, source: &str, fuel: u64) -> Result<&'a mut Store<HostState>, Fault> {
     let store = slot
         .as_mut()
@@ -22,8 +23,28 @@ pub fn prepare<'a>(slot: &'a mut Slot, source: &str, fuel: u64) -> Result<&'a mu
     store
         .set_fuel(fuel)
         .map_err(|error| Fault::new(FaultKind::Trap, format!("{error:#}")))?;
+    store.set_epoch_deadline(1);
     store.data_mut().begin_call(source);
     Ok(store)
+}
+
+/// Charges each host import, and the bytes its host work handled, against
+/// the call's fuel: a call is out of fuel once the guest's spending and
+/// the host's together pass its budget.
+pub fn charge_host_work(mut state: StoreHookState<'_, HostState>, hook: CallHook) -> wasmtime::Result<()> {
+    match hook {
+        CallHook::CallingHost => {
+            let charged = &mut state.data_mut().charged;
+            *charged = charged.saturating_add(FUEL_PER_HOST_CALL);
+        }
+        CallHook::ReturningFromHost => {}
+        _ => return Ok(()),
+    }
+    let left = state.as_context().get_fuel()?;
+    if state.data().charged > left {
+        return Err(wasmtime::Error::new(Trap::OutOfFuel));
+    }
+    Ok(())
 }
 
 /// What a call came to before its store is looked at again.
@@ -32,14 +53,15 @@ pub enum Outcome<T> {
     TimedOut(Duration),
 }
 
-/// Runs `call` until it returns or `timeout` passes on `clock`. A guest
-/// that never returns still yields every few instructions of fuel, which
-/// lets the timeout fire.
+/// Runs `call` until it returns or `timeout` passes on `clock`. The guest
+/// yields at every epoch tick, which `ticker` moves while the call is in
+/// flight, and each yield lets the timeout be seen.
 pub async fn race<T>(
-    clock: &dyn ClockPort,
+    (clock, ticker): (&dyn ClockPort, &Ticker),
     timeout: Duration,
     call: impl Future<Output = wasmtime::Result<T>>,
 ) -> Outcome<T> {
+    let _in_flight = ticker.enter();
     tokio::select! {
         biased;
         returned = call => Outcome::Returned(returned),

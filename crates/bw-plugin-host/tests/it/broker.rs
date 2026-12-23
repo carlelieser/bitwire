@@ -40,7 +40,8 @@ fn kv_set(guest: &Guest, len: u32) -> String {
     )
 }
 
-async fn answer(harness: &Harness, guest: Guest, tail: &str, grants: &[Capability]) -> Result<(), u32> {
+/// `guest` started under the resolver manifest plus `tail`, with `grants`.
+async fn answer(harness: &Harness, guest: Guest, (tail, grants): (&str, &[Capability])) -> Result<(), u32> {
     let mut instance = harness.start(&guest.build(), tail, grants).await.expect("starts");
     match instance.resolve(&request()).await.expect("no fault") {
         Ok(_) => Ok(()),
@@ -70,8 +71,7 @@ async fn kv_works_with_storage_granted() {
     let answer = answer(
         &harness,
         kv_guest(3),
-        "[capabilities]\nstorage = {}",
-        &[Capability::Storage],
+        ("[capabilities]\nstorage = {}", &[Capability::Storage]),
     )
     .await;
 
@@ -83,7 +83,7 @@ async fn kv_works_with_storage_granted() {
 async fn kv_is_denied_when_requested_but_not_granted() {
     let harness = Harness::new();
 
-    let answer = answer(&harness, kv_guest(3), "[capabilities]\nstorage = {}", &[]).await;
+    let answer = answer(&harness, kv_guest(3), ("[capabilities]\nstorage = {}", &[])).await;
 
     assert_eq!(answer, Err(DENIED));
     assert_eq!(stored(&harness).await, None, "a denied call stores nothing");
@@ -93,7 +93,7 @@ async fn kv_is_denied_when_requested_but_not_granted() {
 async fn a_grant_the_manifest_does_not_request_is_ignored() {
     let harness = Harness::new();
 
-    let answer = answer(&harness, kv_guest(3), "", &[Capability::Storage]).await;
+    let answer = answer(&harness, kv_guest(3), ("", &[Capability::Storage])).await;
 
     assert_eq!(answer, Err(DENIED));
 }
@@ -103,7 +103,7 @@ async fn kv_refuses_writes_past_the_quota() {
     let harness = Harness::new();
     let tail = "[capabilities]\nstorage = { quota = \"32B\" }";
 
-    let answer = answer(&harness, kv_guest(64), tail, &[Capability::Storage]).await;
+    let answer = answer(&harness, kv_guest(64), (tail, &[Capability::Storage])).await;
 
     assert_eq!(answer, Err(QUOTA_EXCEEDED));
     assert_eq!(stored(&harness).await, None);
@@ -123,8 +123,8 @@ async fn a_granted_capability_this_host_lacks_is_unsupported() {
     let harness = Harness::new();
     let tail = "[capabilities]\ncredentials = { keys = [\"token\"], purpose = \"Sign in\" }";
 
-    let granted = answer(&harness, credentials_guest(), tail, &[Capability::Credentials]).await;
-    let ungranted = answer(&harness, credentials_guest(), tail, &[]).await;
+    let granted = answer(&harness, credentials_guest(), (tail, &[Capability::Credentials])).await;
+    let ungranted = answer(&harness, credentials_guest(), (tail, &[])).await;
 
     assert_eq!(granted, Err(UNSUPPORTED));
     assert_eq!(ungranted, Err(DENIED));
@@ -213,6 +213,19 @@ async fn a_component_importing_outside_the_wit_is_refused_when_compiled() {
     assert!(matches!(refused, LoadError::Link(_)), "{refused}");
 }
 
+/// Wasmtime checks an exported interface's functions by name when the
+/// component links and by type when it is instantiated, before any of its
+/// functions is called.
+#[tokio::test]
+async fn an_export_of_the_right_name_and_the_wrong_type_does_not_start() {
+    let harness = Harness::new();
+    let component = support::component_with_mistyped_resolve();
+
+    let refused = harness.start(&component, "", &[]).await.err().expect("refused");
+
+    assert_eq!(refused.kind, FaultKind::Instantiate, "{}", refused.message);
+}
+
 #[test]
 fn the_broker_denies_ungranted_and_refuses_unprovided_capabilities() {
     let manifest = bw_plugin_host::manifest::Manifest::parse(&format!(
@@ -220,7 +233,10 @@ fn the_broker_denies_ungranted_and_refuses_unprovided_capabilities() {
         support::RESOLVER_MANIFEST
     ))
     .expect("manifest parses");
-    let broker = bw_plugin_host::broker::Broker::new(&manifest, &[Capability::Storage, Capability::Notify]);
+    let broker = bw_plugin_host::broker::Broker::new(
+        &manifest,
+        &bw_plugin_host::broker::Grants::new(&[Capability::Storage, Capability::Notify]),
+    );
     let refused = |capability| broker.check(capability).map_err(|denial| denial.kind);
 
     assert_eq!(refused(Capability::Storage), Ok(()));

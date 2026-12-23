@@ -44,6 +44,9 @@ impl Host for HostState {
             Err(error) => return Ok(Err(error)),
         };
         let read = self.ports.state.kv_get(&key, self.ports.clock.wall()).await;
+        if let Ok(Some(value)) = &read {
+            self.charge(value.len());
+        }
         Ok(read.map_err(|error| Self::failed(&error)))
     }
 
@@ -52,6 +55,7 @@ impl Host for HostState {
             Ok(key) => key,
             Err(error) => return Ok(Err(error)),
         };
+        self.charge(key.key.len().saturating_add(value.len()));
         let entry = KvEntry {
             key,
             value,

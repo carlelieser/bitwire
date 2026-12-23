@@ -15,6 +15,8 @@ use wasmtime_wasi::{HostMonotonicClock, HostWallClock, WasiCtx, WasiCtxBuilder};
 
 /// Bytes of stdout and stderr kept between drains; more is dropped.
 pub const OUTPUT_BYTES: usize = 16 * 1024;
+/// The most bytes one `get-random-bytes` call may ask for; more traps.
+pub const MAX_RANDOM_BYTES: u64 = 64 * 1024;
 
 /// What the guest wrote to stdout and stderr since the last drain.
 #[derive(Clone, Debug, Default)]
@@ -78,6 +80,7 @@ pub fn context(clock: &Arc<dyn ClockPort>, output: &Output) -> WasiCtx {
     builder
         .stdout(AsyncStdoutStream::new(OUTPUT_BYTES, output.clone()))
         .stderr(AsyncStdoutStream::new(OUTPUT_BYTES, output.clone()))
+        .max_random_size(MAX_RANDOM_BYTES)
         .allow_tcp(false)
         .allow_udp(false)
         .allow_ip_name_lookup(false)

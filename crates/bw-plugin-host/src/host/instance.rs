@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_core::plugin::{Capability, PluginId};
+use bw_core::plugin::PluginId;
 use bw_core::ports::ClockPort;
 use wasmtime::Store;
 
@@ -12,10 +12,11 @@ use super::bindings::ResolverPlugin;
 use super::bindings::bitwire::plugin::types::PluginError;
 use super::bindings::exports::bitwire::plugin::resolver::{Resolution, ResolveRequest};
 use super::call::{self, Outcome, Slot};
+use super::epoch::Ticker;
 use super::fault::{Fault, FaultKind};
-use super::state::HostState;
+use super::state::{HostState, Sandbox};
 use super::{Compiled, PluginHost, timeout};
-use crate::broker::Broker;
+use crate::broker::{Broker, Grants};
 
 /// Lifecycle calls (PLUGINS §3.2): 10 s, at most 60 s.
 const LIFECYCLE_TIMEOUT: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(60));
@@ -23,10 +24,11 @@ const LIFECYCLE_TIMEOUT: (Duration, Duration) = (Duration::from_secs(10), Durati
 const RESOLVE_TIMEOUT: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(60));
 
 /// Who the instance runs as: the plugin, the user's grants, its settings.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct PluginSetup {
     pub id: PluginId,
-    pub grants: Vec<Capability>,
+    /// Shared with the plugin's other instances; a revoke reaches them all.
+    pub grants: Grants,
     /// The settings object passed to `lifecycle.init`, as JSON.
     pub settings: String,
 }
@@ -35,6 +37,7 @@ pub struct ResolverInstance {
     slot: Slot,
     bindings: ResolverPlugin,
     clock: Arc<dyn ClockPort>,
+    ticker: Ticker,
     fuel: u64,
     timeouts: [Duration; 2],
 }
@@ -44,33 +47,42 @@ impl ResolverInstance {
     /// refusal leaves no instance behind.
     pub async fn start(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Result<Self, Fault> {
         let manifest = compiled.manifest();
-        let broker = Broker::new(manifest, &setup.grants);
-        let state = HostState::new(
-            setup.id.clone(),
-            broker,
-            host.ports().clone(),
-            manifest.limits.memory,
-        );
-        let mut store = Store::new(host.engine(), state);
-        store.limiter(|state| &mut state.limiter);
-        store
-            .fuel_async_yield_interval(Some(host.config().yield_interval))
-            .map_err(|error| Fault::new(FaultKind::Instantiate, format!("{error:#}")))?;
         let lifecycle = timeout(manifest, LIFECYCLE_TIMEOUT.0, LIFECYCLE_TIMEOUT.1);
         let clock = Arc::clone(&host.ports().clock);
-        let mut slot = Some(store);
+        let mut slot = Some(Self::store(host, compiled, setup)?);
         let store = call::prepare(&mut slot, "lifecycle", host.config().fuel_per_call)?;
-        let outcome = call::race(clock.as_ref(), lifecycle, compiled.pre.instantiate_async(store)).await;
+        let guards = (clock.as_ref(), host.ticker());
+        let outcome = call::race(guards, lifecycle, compiled.pre.instantiate_async(store)).await;
         let bindings = call::settle(&mut slot, outcome).map_err(Self::not_started)?;
         let mut instance = Self {
             slot,
             bindings,
             clock,
+            ticker: host.ticker().clone(),
             fuel: host.config().fuel_per_call,
             timeouts: [lifecycle, timeout(manifest, RESOLVE_TIMEOUT.0, RESOLVE_TIMEOUT.1)],
         };
         instance.init(&setup.settings).await?;
         Ok(instance)
+    }
+
+    /// A store for one instance, with its limits and guards in place.
+    fn store(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Result<Store<HostState>, Fault> {
+        let manifest = compiled.manifest();
+        let sandbox = Sandbox {
+            plugin: setup.id.clone(),
+            broker: Broker::new(manifest, &setup.grants),
+            memory: manifest.limits.memory,
+            epoch: host.ticker().epoch().clone(),
+        };
+        let mut store = Store::new(host.engine(), HostState::new(sandbox, host.ports().clone()));
+        store.limiter(|state| &mut state.limiter);
+        store.call_hook(call::charge_host_work);
+        store.epoch_deadline_callback(|mut state| Ok(state.data_mut().at_epoch_deadline()));
+        store
+            .fuel_async_yield_interval(Some(host.config().yield_interval))
+            .map_err(|error| Fault::new(FaultKind::Instantiate, format!("{error:#}")))?;
+        Ok(store)
     }
 
     /// A trap while instantiating is the component's start failing.
@@ -87,7 +99,7 @@ impl ResolverInstance {
             .bindings
             .bitwire_plugin_lifecycle()
             .call_init(store, settings);
-        let outcome = call::race(self.clock.as_ref(), self.timeouts[0], call).await;
+        let outcome = call::race((self.clock.as_ref(), &self.ticker), self.timeouts[0], call).await;
         let refused = call::settle(&mut self.slot, outcome)?;
         refused.map_err(|message| {
             self.slot = None;
@@ -106,7 +118,8 @@ impl ResolverInstance {
             .bindings
             .bitwire_plugin_resolver()
             .call_resolve(store, request);
-        let outcome: Outcome<_> = call::race(self.clock.as_ref(), self.timeouts[1], call).await;
+        let guards = (self.clock.as_ref(), &self.ticker);
+        let outcome: Outcome<_> = call::race(guards, self.timeouts[1], call).await;
         call::settle(&mut self.slot, outcome)
     }
 

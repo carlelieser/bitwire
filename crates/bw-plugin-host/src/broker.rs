@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::sync::{Arc, RwLock};
 
 use bw_core::plugin::Capability;
 
@@ -40,20 +41,40 @@ impl fmt::Display for Denial {
 
 impl std::error::Error for Denial {}
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The capabilities the user granted one plugin, shared by its running
+/// instances: a revoke is seen by the next import, even one made by a
+/// call already in flight.
+#[derive(Clone, Debug, Default)]
+pub struct Grants(Arc<RwLock<BTreeSet<Capability>>>);
+
+impl Grants {
+    pub fn new(granted: &[Capability]) -> Self {
+        Self(Arc::new(RwLock::new(granted.iter().copied().collect())))
+    }
+
+    pub fn revoke(&self, capability: Capability) {
+        self.0.write().expect("grants lock").remove(&capability);
+    }
+
+    pub fn contains(&self, capability: Capability) -> bool {
+        self.0.read().expect("grants lock").contains(&capability)
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Broker {
-    granted: BTreeSet<Capability>,
+    requested: BTreeSet<Capability>,
+    grants: Grants,
     provided: BTreeSet<Capability>,
     kv_quota: u64,
 }
 
 impl Broker {
-    /// The broker for one plugin: `grants` the user gave, kept only where
-    /// the manifest requests them.
-    pub fn new(manifest: &Manifest, grants: &[Capability]) -> Self {
-        let granted = grants
-            .iter()
-            .copied()
+    /// The broker for one plugin: `grants` the user gave, which count only
+    /// where the manifest requests them.
+    pub fn new(manifest: &Manifest, grants: &Grants) -> Self {
+        let requested = Capability::ALL
+            .into_iter()
             .filter(|capability| manifest.request(*capability).is_some())
             .collect();
         let kv_quota = manifest
@@ -64,7 +85,8 @@ impl Broker {
             })
             .unwrap_or(DEFAULT_KV_QUOTA);
         Self {
-            granted,
+            requested,
+            grants: grants.clone(),
             provided: PROVIDED.into_iter().collect(),
             kv_quota,
         }
@@ -72,7 +94,7 @@ impl Broker {
 
     /// Refuses `capability` unless it is granted and provided.
     pub fn check(&self, capability: Capability) -> Result<(), Denial> {
-        if !self.granted.contains(&capability) {
+        if !self.is_granted(capability) {
             return Err(Denial {
                 kind: DenialKind::Denied,
                 capability,
@@ -90,9 +112,7 @@ impl Broker {
     /// Passes when any of `capabilities` is granted, as `net` needs either
     /// `network` or `sockets`; refuses with the first otherwise.
     pub fn check_granted_any(&self, capabilities: &[Capability]) -> Result<(), Denial> {
-        let is_granted = capabilities
-            .iter()
-            .any(|capability| self.granted.contains(capability));
+        let is_granted = capabilities.iter().any(|capability| self.is_granted(*capability));
         match (is_granted, capabilities.first()) {
             (true, _) => Ok(()),
             (false, Some(&capability)) => Err(Denial {
@@ -101,6 +121,10 @@ impl Broker {
             }),
             (false, None) => Ok(()),
         }
+    }
+
+    fn is_granted(&self, capability: Capability) -> bool {
+        self.requested.contains(&capability) && self.grants.contains(capability)
     }
 
     /// The most bytes the plugin's kv store may hold.
