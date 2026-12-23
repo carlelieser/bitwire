@@ -16,6 +16,7 @@ pub mod locator;
 pub mod log;
 pub mod path;
 pub mod paths;
+pub mod plugin;
 pub mod ports;
 pub mod request;
 pub mod request_rules;
