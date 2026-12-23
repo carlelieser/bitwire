@@ -12,7 +12,7 @@ use flate2::read::GzDecoder;
 use sha2::{Digest as _, Sha256};
 use tar::EntryType;
 
-use super::{Source, VendorError};
+use super::{Mismatch, Source, VendorError};
 
 /// An archive whose bytes are the pinned ones, held open as a private copy.
 pub struct Verified {
@@ -39,11 +39,11 @@ pub fn verify(source: &Source, archive: &Path, private: &Path) -> Result<Verifie
     };
     check_size(source, copied)?;
     if actual != source.sha256 {
-        return Err(VendorError::Checksum {
+        return Err(VendorError::Checksum(Mismatch {
             source: source.name.clone(),
             expected: source.sha256.clone(),
             actual,
-        });
+        }));
     }
     Ok(verified)
 }
@@ -75,11 +75,11 @@ fn check_size(source: &Source, actual: u64) -> Result<(), VendorError> {
     if actual == source.bytes {
         return Ok(());
     }
-    Err(VendorError::Size {
+    Err(VendorError::Size(Mismatch {
         source: source.name.clone(),
         expected: source.bytes,
         actual,
-    })
+    }))
 }
 
 fn create_private(path: &Path) -> Result<File, VendorError> {

@@ -45,6 +45,18 @@ pub fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The kept files of `plain()`, as the manifest lists them.
+pub fn plain_manifest() -> String {
+    let copying = b"license\n";
+    let header = b"int demo();\n";
+    format!(
+        "{} 8 COPYING\n{} 12 include/demo.hpp\n",
+        sha256(copying),
+        sha256(header)
+    )
+}
+
+/// A pin for `bytes` whose kept tree is `plain()`'s.
 pub fn source(bytes: &[u8]) -> Source {
     Source {
         name: "demo".to_owned(),
@@ -53,6 +65,7 @@ pub fn source(bytes: &[u8]) -> Source {
         url: "https://github.com/arvidn/libtorrent/releases/download/v1.0/demo-1.0.tar.gz".to_owned(),
         bytes: bytes.len() as u64,
         sha256: sha256(bytes),
+        tree_sha256: sha256(plain_manifest().as_bytes()),
         root: "demo-1.0".to_owned(),
         keep: vec!["include".to_owned(), "COPYING".to_owned()],
     }
@@ -69,8 +82,16 @@ impl Folders {
         self.downloads.join("demo-1.0.tar.gz")
     }
 
+    pub fn tree(&self) -> PathBuf {
+        self.vendor.join("demo")
+    }
+
+    pub fn manifest(&self) -> PathBuf {
+        self.vendor.join("demo.manifest")
+    }
+
     pub fn is_unpacked(&self) -> bool {
-        self.vendor.join("demo").exists() || self.vendor.join("demo.sha256").exists()
+        self.tree().exists() || self.manifest().exists()
     }
 }
 

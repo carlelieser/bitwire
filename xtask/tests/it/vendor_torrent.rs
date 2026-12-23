@@ -2,25 +2,41 @@ use std::fs;
 
 use xtask::vendor::{self, Outcome, VendorError};
 
-use crate::support::vendor::{Entry, archive, folders, plain, run, sha256, source};
+use crate::support::vendor::{Entry, archive, folders, plain, plain_manifest, run, sha256, source};
 
 #[test]
-fn only_the_kept_parts_are_unpacked_and_the_sum_is_recorded() {
+fn only_the_kept_parts_are_unpacked_and_the_manifest_is_recorded() {
     let bytes = plain();
     let folders = folders(&bytes);
     let source = source(&bytes);
 
     assert_eq!(run(&source, &folders), Ok(Outcome::Unpacked));
 
-    let unpacked = folders.vendor.join("demo");
+    let unpacked = folders.tree();
     let header = fs::read(unpacked.join("include/demo.hpp")).expect("the kept header");
     assert_eq!(header, b"int demo();\n");
     assert!(unpacked.join("COPYING").is_file());
     assert!(!unpacked.join("src").exists(), "a folder that is not kept");
     assert!(!unpacked.join("configure").exists(), "a file that is not kept");
-    let stamp = fs::read_to_string(folders.vendor.join("demo.sha256")).expect("the stamp");
-    assert_eq!(stamp.trim(), source.sha256);
+    let manifest = fs::read_to_string(folders.manifest()).expect("the manifest");
+    assert_eq!(manifest, plain_manifest());
     assert_eq!(run(&source, &folders), Ok(Outcome::Current));
+}
+
+#[test]
+fn a_tree_that_is_not_the_pinned_one_is_not_put_in_place() {
+    let bytes = plain();
+    let folders = folders(&bytes);
+    let mut source = source(&bytes);
+    source.tree_sha256 = sha256(b"another tree");
+
+    let refused = run(&source, &folders);
+
+    assert!(
+        matches!(refused, Err(VendorError::TreeChecksum(_))),
+        "{refused:?}"
+    );
+    assert!(!folders.is_unpacked());
 }
 
 #[test]
@@ -51,10 +67,7 @@ fn an_archive_with_another_sum_is_not_unpacked() {
 
     let refused = run(&source, &folders);
 
-    assert!(
-        matches!(refused, Err(VendorError::Checksum { .. })),
-        "{refused:?}"
-    );
+    assert!(matches!(refused, Err(VendorError::Checksum(_))), "{refused:?}");
     assert!(!folders.is_unpacked());
 }
 
@@ -67,7 +80,7 @@ fn an_archive_of_another_size_is_not_unpacked() {
 
     let refused = run(&source, &folders);
 
-    assert!(matches!(refused, Err(VendorError::Size { .. })), "{refused:?}");
+    assert!(matches!(refused, Err(VendorError::Size(_))), "{refused:?}");
     assert!(!folders.is_unpacked());
 }
 

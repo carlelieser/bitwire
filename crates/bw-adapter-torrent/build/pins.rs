@@ -1,9 +1,12 @@
-//! The pinned sources, and whether the vendored folder holds them.
+//! The pinned sources, and whether the vendored folder holds exactly
+//! their trees.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+
+use crate::tree;
 
 #[derive(Deserialize)]
 struct Pins {
@@ -14,7 +17,7 @@ struct Pins {
 pub struct Pin {
     pub name: String,
     pub version: String,
-    pub sha256: String,
+    pub tree_sha256: String,
 }
 
 /// The vendored sources: `BITWIRE_TORRENT_VENDOR`, else the repository's
@@ -37,29 +40,26 @@ pub fn load(manifest: &Path) -> Vec<Pin> {
     pins.source
 }
 
-/// Fails the build unless every pinned source was unpacked into `vendor`
-/// from the pinned archive, naming the command that unpacks it.
+/// Fails the build unless every pinned source's tree in `vendor` is the
+/// one whose manifest is pinned, naming the first file that differs and
+/// the command that unpacks it again. The trees are listed and hashed each
+/// time this runs, which is whenever a file in them changes.
 pub fn check(pins: &[Pin], vendor: &Path) {
     for pin in pins {
-        let stamp = vendor.join(format!("{}.sha256", pin.name));
-        println!("cargo::rerun-if-changed={}", stamp.display());
-        let recorded = fs::read_to_string(&stamp).ok();
-        let recorded = recorded.as_deref().map(str::trim);
-        let is_folder = vendor.join(&pin.name).is_dir();
-        if recorded == Some(pin.sha256.as_str()) && is_folder {
+        let folder = vendor.join(&pin.name);
+        let recorded = vendor.join(format!("{}.manifest", pin.name));
+        println!("cargo::rerun-if-changed={}", folder.display());
+        println!("cargo::rerun-if-changed={}", recorded.display());
+        let Err(error) = tree::check(&folder, &recorded, &pin.tree_sha256) else {
             continue;
-        }
-        let found = match recorded {
-            Some(sum) => format!("sources unpacked from an archive with SHA-256 {sum}"),
-            None => "no sources".to_owned(),
         };
         panic!(
-            "the libtorrent feature compiles {} {} from {}, which has {found}. \
+            "the libtorrent feature compiles {} {} from {}, which is not the pinned tree: {error}. \
              Run `cargo xtask vendor-torrent` (or `cargo xtask vendor-torrent --from <folder>` \
              with the archives already downloaded) and build again.",
             pin.name,
             pin.version,
-            vendor.join(&pin.name).display(),
+            folder.display(),
         );
     }
 }

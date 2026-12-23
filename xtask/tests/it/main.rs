@@ -7,3 +7,4 @@ mod feed;
 mod support;
 mod vendor_fetch;
 mod vendor_torrent;
+mod vendor_tree;

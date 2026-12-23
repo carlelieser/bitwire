@@ -6,15 +6,17 @@
 mod archive;
 mod error;
 mod fetch;
+pub mod tree;
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use sha2::{Digest as _, Sha256};
 
 pub use archive::{Verified, verify};
-pub use error::VendorError;
+pub use error::{Mismatch, VendorError};
 pub use fetch::check_upstream;
 
 /// Where the pins are, from the repository's root.
@@ -31,6 +33,8 @@ pub struct Source {
     pub url: String,
     pub bytes: u64,
     pub sha256: String,
+    /// The SHA-256 of the unpacked tree's manifest (`tree`).
+    pub tree_sha256: String,
     /// The archive's top folder.
     pub root: String,
     /// What of `root` is unpacked: folders and files, by relative path.
@@ -79,7 +83,19 @@ pub fn load(path: &Path) -> Result<Vec<Source>, VendorError> {
             reason: format!("source name {:?} is not a plain name", bad.name),
         });
     }
+    if let Some(bad) = pins.source.iter().find(|source| !has_sums(source)) {
+        return Err(VendorError::Pins {
+            path: path.to_path_buf(),
+            reason: format!("{}: a pinned SHA-256 is not 64 lowercase hex digits", bad.name),
+        });
+    }
     Ok(pins.source)
+}
+
+fn has_sums(source: &Source) -> bool {
+    let is_sum =
+        |sum: &str| sum.len() == 64 && sum.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+    is_sum(&source.sha256) && is_sum(&source.tree_sha256)
 }
 
 fn is_plain_name(name: &str) -> bool {
@@ -88,7 +104,8 @@ fn is_plain_name(name: &str) -> bool {
 }
 
 /// Unpacks `source` into `vendor/<name>` from `origin`, unless the pinned
-/// archive already is; records its sum in `vendor/<name>.sha256` last.
+/// tree already is there; records the tree's manifest in
+/// `vendor/<name>.manifest` last.
 pub fn vendor(source: &Source, vendor: &Path, origin: Origin<'_>) -> Result<Outcome, VendorError> {
     if is_current(source, vendor) {
         return Ok(Outcome::Current);
@@ -101,23 +118,50 @@ pub fn vendor(source: &Source, vendor: &Path, origin: Origin<'_>) -> Result<Outc
     let private = vendor.join(format!(".{}.archive", source.name));
     let verified = archive::verify(source, &archive, &private)?;
     install(source, verified, vendor)?;
-    let stamp = stamp_path(source, vendor);
-    fs::write(&stamp, format!("{}\n", source.sha256))
-        .map_err(|error| VendorError::io("write", &stamp, &error))?;
     Ok(Outcome::Unpacked)
 }
 
 /// Unpacks a verified archive beside `vendor/<name>`, and puts it in its
-/// place once every entry is out.
+/// place only when its tree is the pinned one.
 fn install(source: &Source, verified: Verified, vendor: &Path) -> Result<(), VendorError> {
     let staging = vendor.join(format!(".unpacking-{}", source.name));
     remove_folder(&staging)?;
     fs::create_dir_all(&staging).map_err(|error| VendorError::io("create", &staging, &error))?;
     verified.unpack(source, &staging)?;
-    archive::remove_file(&stamp_path(source, vendor))?;
+    let manifest = tree::Manifest::of(&staging).map_err(|error| VendorError::Tree {
+        source: source.name.clone(),
+        error,
+    })?;
+    if manifest.sha256() != source.tree_sha256 {
+        return Err(VendorError::TreeChecksum(Mismatch {
+            source: source.name.clone(),
+            expected: source.tree_sha256.clone(),
+            actual: manifest.sha256(),
+        }));
+    }
+    let recorded = manifest_path(source, vendor);
+    archive::remove_file(&recorded)?;
     let target = vendor.join(&source.name);
     remove_folder(&target)?;
-    fs::rename(&staging, &target).map_err(|error| VendorError::io("rename", &staging, &error))
+    fs::rename(&staging, &target).map_err(|error| VendorError::io("rename", &staging, &error))?;
+    fs::write(&recorded, manifest.text()).map_err(|error| VendorError::io("write", &recorded, &error))
+}
+
+/// Where the manifest of the tree `vendor/<name>` is recorded.
+pub fn manifest_path(source: &Source, vendor: &Path) -> PathBuf {
+    vendor.join(format!("{}.manifest", source.name))
+}
+
+/// Whether the tree and its recorded manifest are both the pinned ones.
+fn is_current(source: &Source, vendor: &Path) -> bool {
+    let folder = vendor.join(&source.name);
+    let recorded = manifest_path(source, vendor);
+    let is_recorded = fs::read(&recorded).is_ok_and(|text| hex(&Sha256::digest(text)) == source.tree_sha256);
+    is_recorded && tree::check(&folder, &recorded, &source.tree_sha256).is_ok()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn remove_folder(folder: &Path) -> Result<(), VendorError> {
@@ -127,14 +171,4 @@ fn remove_folder(folder: &Path) -> Result<(), VendorError> {
         }
         _ => Ok(()),
     }
-}
-
-/// Where the sum of the archive `vendor/<name>` came from is recorded.
-pub fn stamp_path(source: &Source, vendor: &Path) -> PathBuf {
-    vendor.join(format!("{}.sha256", source.name))
-}
-
-fn is_current(source: &Source, vendor: &Path) -> bool {
-    let recorded = fs::read_to_string(stamp_path(source, vendor)).unwrap_or_default();
-    recorded.trim() == source.sha256 && vendor.join(&source.name).is_dir()
 }
