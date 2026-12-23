@@ -1,9 +1,11 @@
-// What the job list's window holds: the ids read so far in the list's
-// order, the rows of some of them, the count, and the selected jobs kept on
-// screen after they left the list (FEATURES §5 "Sorting and order").
+// How what the job list's window holds changes: pages of ids, rows read,
+// reads from the top, checks of what events touched, and the selected jobs
+// kept on screen after they left the list (FEATURES §5 "Sorting and order").
+// What it holds is HeldRows (listHeld.ts).
 
 import type { JobView } from "../engine/rpc.gen";
-import { IdOrder, type Meter } from "./listOrder";
+import { HeldRows } from "./listHeld";
+import { IdOrder } from "./listOrder";
 import { readRow } from "./rowUpdates";
 import type { Row } from "./tableOrder";
 
@@ -23,83 +25,7 @@ export interface Moves {
  * is read from the top behind the order shown (`beginFresh`), which takes
  * its place whole (`adopt`). So no id needs to know whether it was moved.
  */
-export class WindowRows {
-  private readonly order: IdOrder;
-  private readonly rows = new Map<string, Row>();
-  private readonly outside = new Set<string>();
-  private pinned: ReadonlySet<string> = new Set();
-  private readonly awaiting = new Set<string>();
-  /** Jobs the engine said are gone since the selection last let go of them. */
-  private readonly gone = new Set<string>();
-  private pages = 0;
-  private lastPage: readonly string[] = [];
-  /** While a read from the top comes in behind the order shown: its ids, and the jobs whose rows it read. */
-  private fresh: { order: IdOrder; read: Set<string>; count: number | undefined; edge: readonly string[] } | null = null;
-  /** Rows kept from before a read from the top: shown until read again, and let go once out of reach. */
-  private readonly stale = new Set<string>();
-  /** How many jobs the list holds in all, from the engine. */
-  count: number | undefined;
-  /** How many times the engine has given the count. */
-  private reads = 0;
-  private readonly meter: Meter;
-  /** The most rows held; past it, rows far from view are let go. */
-  private readonly maxRows: number;
-
-  constructor(meter: Meter, maxRows: number) {
-    this.meter = meter;
-    this.maxRows = maxRows;
-    this.order = new IdOrder(meter);
-  }
-
-  ids(): readonly string[] {
-    return this.order.ids();
-  }
-
-  /** The job's index in the order read; -1 when it is not in it. */
-  indexOf(id: string): number {
-    return this.order.indexOf(id);
-  }
-
-  /** How many ids are read. */
-  get length(): number {
-    return this.order.length;
-  }
-
-  row(id: string): Row | undefined {
-    return this.rows.get(id);
-  }
-
-  get size(): number {
-    return this.rows.size;
-  }
-
-  /** Whether the job's id is in the order read. */
-  isRead(id: string): boolean {
-    return this.order.has(id);
-  }
-
-  /** The last ids of the latest page read, where the order read ends in the list's own order. */
-  get edge(): readonly string[] {
-    return this.lastPage;
-  }
-
-  isOutside(id: string): boolean {
-    return this.outside.has(id);
-  }
-
-  /** How many rows are marked as no longer matching: in the order, but not in the count. */
-  get outsideCount(): number {
-    return this.outside.size;
-  }
-
-  isPinned(id: string): boolean {
-    return this.pinned.has(id);
-  }
-
-  pinnedIds(): string[] {
-    return [...this.pinned];
-  }
-
+export class WindowRows extends HeldRows {
   /** Selected jobs the list no longer matches, not in the order read: they go first, marked, and are not counted; no page put them there. */
   keepOutside(ids: readonly string[]): void {
     const kept = ids.filter((id) => this.pinned.has(id) && !this.order.has(id));
@@ -107,19 +33,9 @@ export class WindowRows {
     this.order.replace([...kept, ...this.order.ids()]);
   }
 
-  /** Whether the row is one kept from before a read from the top, to be read again. */
-  isStale(id: string): boolean {
-    return this.stale.has(id);
-  }
-
   /** A read from the top begins behind the order shown, which stays until `adopt`. */
   beginFresh(): void {
     this.fresh = { order: new IdOrder(this.meter), read: new Set(), count: undefined, edge: [] };
-  }
-
-  /** How many ids the read from the top behind the order shown has; `undefined` when there is none. */
-  get freshLength(): number | undefined {
-    return this.fresh?.order.length;
   }
 
   /**
@@ -202,16 +118,6 @@ export class WindowRows {
     this.awaiting.add(id);
   }
 
-  /** How many pages of ids have come, so a check can tell whether the order grew under it. */
-  get pageCount(): number {
-    return this.pages;
-  }
-
-  /** Bumps each time the engine gives the list's count: its first page, and each check of what events touched. */
-  get countReads(): number {
-    return this.reads;
-  }
-
   take(jobs: readonly JobView[]): void {
     jobs.forEach((job) => this.rows.set(job.id, readRow(job, this.rows.get(job.id))));
     jobs.forEach((job) => (this.stale.delete(job.id), this.fresh?.read.add(job.id)));
@@ -238,11 +144,6 @@ export class WindowRows {
     }
     this.drop(id);
     this.gone.add(id);
-  }
-
-  /** Whether the job is in the order read or its row is held. */
-  knows(id: string): boolean {
-    return this.order.has(id) || this.rows.has(id);
   }
 
   /** The jobs gone since the last call, for the selection to let go of. */
@@ -300,11 +201,6 @@ export class WindowRows {
     moves.matched.forEach((id) => this.outside.delete(id));
     [...moves.out].filter((id) => !this.order.has(id)).forEach((id) => (this.outside.delete(id), this.pinned.has(id) ? undefined : this.rows.delete(id)));
     this.counted(count);
-  }
-
-  /** The order sorted anew, as a live sort does. */
-  reorder(order: readonly string[]): void {
-    this.order.replace(order);
   }
 
   /**
