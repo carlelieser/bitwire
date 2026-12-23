@@ -221,6 +221,13 @@ Keys per kind:
 | `exec.run` captured output per stream   | 1 MiB          | 1 MiB        |
 | `exec.spawn` output                     | streamed, unbounded | —       |
 | UI schema document / form document      | 64 KiB         | 64 KiB       |
+| CPU (fuel) per call                     | 5 × 10⁹ units  | 5 × 10⁹ units |
+| Log line / lines per call / lines kept  | 2 KiB / 100 (then one "dropped" line) / 1,000 per plugin | same |
+| stdout and stderr between drains        | 16 KiB, then dropped | 16 KiB |
+
+Log lines are redacted before they are kept: a URL is cut to its scheme,
+host, and port, as in the job log, and control characters become spaces.
+The guest's stdout and stderr are drained into the log after every call.
 
 ## 4. Capabilities
 
@@ -314,8 +321,19 @@ Rules:
   opaque `state` blobs the host carries ([§5.2](#52-resolution-and-sources)),
   and resources a call returned (`transfer`, `hasher`, `process`), which pin
   their instance until dropped. `lifecycle.init` runs once per new instance.
-- **Limits**: memory cap per store; epoch interruption enforces wall-time
-  timeouts; fuel caps CPU for resolver, signer, and UI calls.
+- **Limits**: memory cap per store (all its memories together; a growth
+  past it traps at once); fuel caps CPU per call, and the guest yields to
+  the engine every 100,000 units of fuel, so a call that never returns
+  still lets its timeout fire. Timeouts run on the engine's injected clock,
+  raced against the call, rather than on epochs, so tests drive them
+  without real time. A component may create at most 64 instances, 64
+  tables of 2²⁰ elements, and 16 memories.
+- **Linking**: a component is linked when it is compiled, so one that
+  imports anything outside WASI 0.2 and `bitwire:plugin` is refused before
+  it runs. An import whose capability is missing returns
+  `host-error.denied`, or `host-error.unsupported` when granted but not
+  provided by this host; `net`, which has no error to return, traps, and
+  the call ends as `capability_denied`.
 - **Cancellation**: when a job is paused or removed, or the engine stops,
   during a call, `progress.is-cancelled` turns true and blocking host imports
   return `host-error.cancelled`; after the grace period the call is

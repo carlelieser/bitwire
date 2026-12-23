@@ -4,6 +4,9 @@
 
 #![allow(dead_code)]
 
+pub mod guest;
+pub mod host;
+
 use std::io::{Cursor, Write};
 use std::path::PathBuf;
 
@@ -39,11 +42,55 @@ pub fn resolve() -> (Resolve, PackageId) {
 /// A component of `world` whose exports trap when called.
 pub fn component(world: &str) -> Vec<u8> {
     let (resolve, package) = resolve();
-    let world = resolve
+    let id = resolve
         .select_world(&[package], Some(world))
         .expect("world exists");
-    let mut module = dummy_module(&resolve, world, ManglingAndAbi::Standard32);
-    embed_component_metadata(&mut module, &resolve, world, StringEncoding::UTF8, false)
+    let module = dummy_module(&resolve, id, ManglingAndAbi::Standard32);
+    encode(world, module)
+}
+
+/// The core module `component(world)` wraps, as text, for a fixture to
+/// change.
+pub fn dummy_text(world: &str) -> String {
+    let (resolve, package) = resolve();
+    let id = resolve
+        .select_world(&[package], Some(world))
+        .expect("world exists");
+    let module = dummy_module(&resolve, id, ManglingAndAbi::Standard32);
+    wasmprinter::print_bytes(&module).expect("dummy module prints")
+}
+
+/// A component of `world` around the core module `text`.
+pub fn encode_text(world: &str, text: &str) -> Vec<u8> {
+    encode(world, wat::parse_str(text).expect("fixture module parses"))
+}
+
+fn encode(world: &str, mut module: Vec<u8>) -> Vec<u8> {
+    let (resolve, package) = resolve();
+    let id = resolve
+        .select_world(&[package], Some(world))
+        .expect("world exists");
+    embed_component_metadata(&mut module, &resolve, id, StringEncoding::UTF8, false)
+        .expect("metadata embeds");
+    ComponentEncoder::default()
+        .module(&module)
+        .expect("module is accepted")
+        .validate(true)
+        .encode()
+        .expect("component encodes")
+}
+
+/// A resolver component that also imports an interface outside the WIT.
+pub fn component_with_extra_import() -> Vec<u8> {
+    let (mut resolve, _) = resolve();
+    let extra = "package test:evil;\ninterface ambient { touch: func(); }\n\
+                 world evil { include bitwire:plugin/resolver-plugin@1.0.0-rc.1; import ambient; }\n";
+    let package = resolve.push_str("evil.wit", extra).expect("extra WIT resolves");
+    let id = resolve
+        .select_world(&[package], Some("evil"))
+        .expect("world exists");
+    let mut module = dummy_module(&resolve, id, ManglingAndAbi::Standard32);
+    embed_component_metadata(&mut module, &resolve, id, StringEncoding::UTF8, false)
         .expect("metadata embeds");
     ComponentEncoder::default()
         .module(&module)

@@ -1,0 +1,60 @@
+//! Plugin log lines (PLUGINS §3.2): redacted, cut to size, and bounded
+//! per call and per plugin.
+
+mod support;
+
+use bw_plugin_host::logs::{LINES_PER_CALL, MAX_LINE_BYTES, redacted};
+use support::guest::{DATA, Guest, RESULT};
+use support::host::{Harness, request};
+
+#[test]
+fn urls_are_cut_to_their_origin() {
+    let line =
+        redacted("GET https://user:secret@example.com:8443/a/b?token=x failed (see \"http://x.test/p\")");
+
+    assert_eq!(line, "GET https://example.com:8443 failed (see http://x.test");
+}
+
+#[test]
+fn control_characters_become_spaces_and_long_lines_are_cut() {
+    assert_eq!(redacted("a\nb\u{1b}[31mc"), "a b [31mc");
+    let long = "é".repeat(MAX_LINE_BYTES);
+    let cut = redacted(&long);
+    assert!(cut.len() <= MAX_LINE_BYTES);
+    assert!(cut.chars().all(|c| c == 'é'), "cut on a character boundary");
+}
+
+#[tokio::test]
+async fn a_call_keeps_its_share_of_lines_then_says_how_many_it_dropped() {
+    let harness = Harness::new();
+    let message = "fetching https://example.com/private?token=1";
+    let guest = Guest::new().data(DATA, message);
+    let write = guest.import("bitwire:plugin/log", "write");
+    let len = message.len();
+    let body = format!(
+        "(local i32)\n(loop (call {write} (i32.const 2) (i32.const {DATA}) (i32.const {len}))\n \
+         (local.set 1 (i32.add (local.get 1) (i32.const 1)))\n (br_if 0 (i32.lt_u (local.get 1) (i32.const 150))))\n \
+         i32.const {RESULT}"
+    );
+    let guest = guest.body("resolver@1.0.0-rc.1|resolve", &body);
+    let mut instance = harness.start(&guest.build(), "", &[]).await.expect("starts");
+
+    instance
+        .resolve(&request())
+        .await
+        .expect("no fault")
+        .expect("resolved");
+
+    let lines = harness.log();
+    assert_eq!(lines.len(), LINES_PER_CALL + 1);
+    assert!(
+        lines[..LINES_PER_CALL]
+            .iter()
+            .all(|line| line.message == "fetching https://example.com")
+    );
+    assert_eq!(
+        lines[LINES_PER_CALL].message,
+        "further lines of this call dropped after 100"
+    );
+    assert!(lines.iter().all(|line| line.source == "releases"));
+}
