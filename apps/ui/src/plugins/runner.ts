@@ -39,6 +39,8 @@ export interface OpenForm {
   jobIds: readonly string[];
   /** The action a sent form's effects came from, for their words; `answer` for a job's question. */
   actionId: string;
+  /** Shown by an action run from a download the plugin failed for want of a sign-in, so a sign-in its effects begin retries it too. */
+  isFromFailedJob?: boolean;
   send: (values: Record<string, unknown>) => Promise<unknown[] | undefined>;
 }
 
@@ -122,7 +124,7 @@ export class PluginRunner {
   }
 
   /** The effects a sent form or a pressed button answered with. */
-  perform(effects: readonly Effect[], call: Pick<ActionCall, "pluginId" | "pluginName" | "jobIds" | "actionId">): Promise<void> {
+  perform(effects: readonly Effect[], call: Pick<ActionCall, "pluginId" | "pluginName" | "jobIds" | "actionId" | "isFromFailedJob">): Promise<void> {
     return performAll(effects, this.portsFor(call), { pluginName: call.pluginName, actionId: call.actionId });
   }
 
@@ -161,9 +163,9 @@ export class PluginRunner {
     this.links.ask({ pluginName: signIn.pluginName, url, place: placeOf(url), signIn });
   }
 
-  /** **Cancel** on the sign-in sheet. */
-  closeSignIn(): void {
-    this.links.closeSignIn();
+  /** **Cancel** on a sign-in's sheet. */
+  closeSignIn(signInId: string): void {
+    this.links.closeSignIn(signInId);
   }
 
   /** What `plugin.changed` does to the links and sign-ins under way. */

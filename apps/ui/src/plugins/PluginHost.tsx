@@ -68,7 +68,7 @@ export function PluginHost(props: { plugins: Plugins; runner: PluginRunner }) {
         {(open) => <FormHost plugins={props.plugins} runner={props.runner} open={open} />}
       </Show>
       <Show when={signIn()} keyed>
-        {(open) => <SignInSheet signIn={open} onCancel={() => props.runner.closeSignIn()} />}
+        {(open) => <SignInSheet signIn={open} onCancel={() => props.runner.closeSignIn(open.signInId)} />}
       </Show>
       <Show when={link()} keyed>
         {(asked) => <LinkQuestion link={asked} onOpen={() => props.runner.confirmLink()} onCancel={() => props.runner.cancelLink()} />}

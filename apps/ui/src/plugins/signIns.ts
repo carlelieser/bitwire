@@ -53,33 +53,39 @@ export interface PluginLinksDeps {
   signedIn: (signIn: OpenSignIn, effects: unknown[]) => void;
 }
 
+/**
+ * Questions are asked one at a time, in the order they came: a sign-in
+ * waits its turn, while a plain link that comes as another question waits
+ * is dropped, so the question can't change under the person's pointer.
+ * Each sign-in is kept by its id from **Open** until the engine ends it, so
+ * its outcome finds it whichever is on screen; the sheet shows the oldest.
+ */
 export class PluginLinks {
-  private askedLink: AskedLink | undefined;
-  private openSignIn: OpenSignIn | undefined;
+  private questions: AskedLink[] = [];
+  private readonly pending = new Map<string, OpenSignIn>();
 
   constructor(private readonly deps: PluginLinksDeps) {}
 
   get link(): AskedLink | undefined {
-    return this.askedLink;
+    return this.questions[0];
   }
 
   get signIn(): OpenSignIn | undefined {
-    return this.openSignIn;
+    return this.pending.values().next().value;
   }
 
-  /** While one link waits for an answer, another is dropped, so the question can't change under the person's pointer. */
   ask(link: AskedLink): void {
-    if (this.askedLink !== undefined) {
+    if (link.signIn === undefined && this.questions.length > 0) {
       return;
     }
-    this.askedLink = link;
+    this.questions = [...this.questions, link];
     this.deps.changed();
   }
 
   /** **Open**: the link opens, or the sign-in starts; a failure says why in a toast. */
   confirm(): void {
-    const link = this.askedLink;
-    this.askedLink = undefined;
+    const [link, ...rest] = this.questions;
+    this.questions = rest;
     this.deps.changed();
     if (link?.signIn !== undefined) {
       this.startSignIn(link.signIn, link.url);
@@ -90,36 +96,45 @@ export class PluginLinks {
 
   /** **Cancel**: nothing opens, and a sign-in is not started. */
   cancel(): void {
-    this.askedLink = undefined;
+    this.questions = this.questions.slice(1);
     this.deps.changed();
   }
 
   private startSignIn(signIn: OpenSignIn, url: string): void {
-    this.openSignIn = signIn;
+    this.pending.set(signIn.signInId, signIn);
     this.deps.changed();
     this.deps.openWebLink(url).catch((error: unknown) => {
-      this.closeSignIn();
+      this.closeSignIn(signIn.signInId);
       this.deps.toast(`Bitwire couldn't open the sign-in: ${endSentence(reasonOf(error))}`);
     });
   }
 
-  /** **Cancel** closes the sheet; the engine ends the flow itself. */
-  closeSignIn(): void {
-    this.openSignIn = undefined;
+  /** **Cancel** closes the sign-in's sheet; the engine ends the flow itself. */
+  closeSignIn(signInId: string): void {
+    this.pending.delete(signInId);
     this.deps.changed();
   }
 
-  /** A sign-in that ended closes its sheet; one that finished performs its effects. A plugin that went ends its sign-in. */
+  /** The sign-in the engine ended, opened or still asked about; it is no longer waited for. */
+  private take(signInId: string): OpenSignIn | undefined {
+    const open = this.pending.get(signInId);
+    const asked = this.questions.find((question) => question.signIn?.signInId === signInId);
+    this.pending.delete(signInId);
+    this.questions = this.questions.filter((question) => question !== asked);
+    return open ?? asked?.signIn;
+  }
+
+  /** A sign-in that ended closes; one that finished performs its effects. A plugin that went ends its sign-ins. */
   heard(event: PluginChangedEvent): void {
     if (event.change === "disabled" || event.change === "uninstalled") {
       this.pluginGone(event.id, PLUGIN_GONE[event.change]);
       return;
     }
-    const signIn = this.openSignIn;
-    if (event.signIn === undefined || signIn?.signInId !== event.signIn.signInId) {
+    const signIn = event.signIn === undefined ? undefined : this.take(event.signIn.signInId);
+    if (signIn === undefined || event.signIn === undefined) {
       return;
     }
-    this.closeSignIn();
+    this.deps.changed();
     const outcome = event.signIn.outcome;
     if (outcome === "done") {
       this.deps.signedIn(signIn, event.signIn.effects);
@@ -129,15 +144,14 @@ export class PluginLinks {
   }
 
   private pluginGone(pluginId: string, words: (plugin: string) => string): void {
-    const asked = this.askedLink?.signIn?.pluginId === pluginId ? this.askedLink : undefined;
-    const open = this.openSignIn?.pluginId === pluginId ? this.openSignIn : undefined;
-    const ended = open ?? asked?.signIn;
-    if (ended === undefined) {
+    const isOfPlugin = (signIn: OpenSignIn | undefined) => signIn?.pluginId === pluginId;
+    const ended = [...this.pending.values(), ...this.questions.map((question) => question.signIn)].filter(isOfPlugin);
+    if (ended.length === 0) {
       return;
     }
-    this.askedLink = asked === undefined ? this.askedLink : undefined;
-    this.openSignIn = open === undefined ? this.openSignIn : undefined;
+    this.questions = this.questions.filter((question) => !isOfPlugin(question.signIn));
+    [...this.pending.values()].filter(isOfPlugin).forEach((signIn) => this.pending.delete(signIn.signInId));
     this.deps.changed();
-    this.deps.toast(words(ended.pluginName));
+    this.deps.toast(words(ended[0]?.pluginName ?? ""));
   }
 }

@@ -2321,7 +2321,16 @@ retried and nothing is said. A refused retry shows "Signed in to {plugin},
 but Bitwire couldn't retry its downloads: {reason}". A plugin turned off or
 uninstalled while its sign-in is asked about or open ends it: the question
 or the sheet closes, "Signing in to {plugin} stopped: it was turned off."
-(or "…: it was uninstalled.") shows, and nothing is retried. The sign-in sheet is titled "Sign in to {plugin}";
+(or "…: it was uninstalled.") shows, and nothing is retried. Sign-ins are
+kept apart by their id: a second one's question waits until the one asked
+before it is answered, the questions coming one at a time in the order
+they came, and each sign-in opened waits for its own end, which closes it,
+performs its effects, and retries what it was begun for, whichever sheet
+is showing; the sheet shows the oldest still open, and **Cancel** closes
+only that one. A sign-in begun from a form the sign-in action showed is
+begun from the download as the action was. A plain link a plugin asks to
+open while a question is asked is dropped, so the question can't change
+under the pointer. The sign-in sheet is titled "Sign in to {plugin}";
 **Cancel** only closes it (the engine ends the flow), a failed sign-in
 shows "Signing in to {plugin} didn't finish.", an expired one "Signing in
 to {plugin} stopped after 10 minutes.", and a browser that can't be
