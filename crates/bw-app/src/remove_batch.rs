@@ -135,11 +135,10 @@ impl Engine {
         let belongings = shared.jobs.state.belongings(&ids).await?;
         let frees_slot = kept.iter().any(|job| holds_slot(job.state));
         let (records, taken) = self.records(kept, belongings, removing.removal.data)?;
-        let count = records.len();
         shared.removals.add(undo, records);
         let deletes = ids.iter().map(|id| StateWrite::DeleteJob(*id)).collect();
         if let Err(error) = held.commit(deletes).await {
-            shared.removals.settle_last(undo, count, |_| false);
+            shared.removals.settle(undo, &ids.iter().copied().collect(), |_| false);
             return Err(error);
         }
         drop(held);
@@ -203,7 +202,8 @@ impl Engine {
             }
         }
         let removals = &self.core.shared.removals;
-        removals.settle_last(undo, taken.len(), |removed| match dealt.remove(&removed.job.id) {
+        let ids = taken.iter().map(|(id, _)| *id).collect();
+        removals.settle(undo, &ids, |removed| match dealt.remove(&removed.job.id) {
             Some(Dealt::Final) => false,
             Some(Dealt::Restorable(trashed)) => {
                 removed.trashed = trashed;

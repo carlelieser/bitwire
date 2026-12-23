@@ -1822,9 +1822,14 @@ Conventions:
   final at once, and so is every forgotten job; `undo` is absent when no
   removed job can come back. One `undo` covers every job of the call,
   however many: the engine holds each job's row, files, maps, and log
-  until the window closes, and `job.restore` stores them all again in one
-  transaction under the jobs lock, so they come back together or not at
-  all.
+  until the window closes. `job.restore` stores them again in batches of
+  1,000, each in one transaction under the jobs lock. A removal stays open
+  while anything uses it, the call that removes, each of its batches, or a
+  restore, whatever its window; its 60 s start again when the last of them
+  ends and it still holds jobs, so a restore that stops early leaves the
+  rest a full window. A restore that stops after its first batch answers
+  what came back, `remainingCount` (what the removal still holds), and
+  `error`; one that brings nothing back fails with the error.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query` (FEATURES F-3.4), and filters that each narrow the page: `states`
   (any of them, at least one), `queue` and `category` (an unknown one is

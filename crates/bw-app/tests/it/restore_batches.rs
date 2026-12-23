@@ -3,6 +3,7 @@
 //! removal with their names, and calls may add to one removal.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::support::gated_state::GatedState;
 use crate::support::{Fixture, GatedProtocol, Setup, URL, active_job};
@@ -131,4 +132,45 @@ async fn calls_that_add_to_one_removal_come_back_with_one_undo() {
     assert_eq!(second.undo, Some(undo));
     let restored = fixture.engine.restore(undo).await.expect("restore");
     assert_eq!(restored.jobs.len(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restore_keeps_its_removal_open_past_the_window() {
+    let (fixture, port) = gated().await;
+    let queue = fixture.engine.default_queue();
+    let ids = seeded(&fixture, queue, 2 * BATCH as u64).await;
+    let removed = fixture.engine.remove_jobs(&ids, KEEP).await.expect("remove");
+    let undo = removed.undo.expect("undo");
+    port.hold_next_queues_read();
+    let engine = fixture.engine.clone();
+    let restoring = tokio::spawn(async move { engine.restore(undo).await });
+    port.read_held().await;
+
+    tokio::time::advance(Duration::from_secs(61)).await;
+    port.release();
+    let restored = restoring.await.expect("restore task").expect("restore");
+
+    assert_eq!((restored.jobs.len(), restored.remaining), (2 * BATCH, 0));
+    assert_eq!(fixture.engine.jobs().await.expect("jobs").len(), 2 * BATCH);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restore_that_stops_early_starts_the_window_again() {
+    let (fixture, port) = gated().await;
+    let queue = fixture.engine.default_queue();
+    let ids = seeded(&fixture, queue, 2 * BATCH as u64).await;
+    let removed = fixture.engine.remove_jobs(&ids, KEEP).await.expect("remove");
+    let undo = removed.undo.expect("undo");
+    let second = ids[BATCH];
+    port.refuse_batches_with(move |write| matches!(write, StateWrite::PutJob(job) if job.id == second));
+    tokio::time::advance(Duration::from_secs(50)).await;
+
+    let partly = fixture.engine.restore(undo).await.expect("one batch came back");
+    port.accept_batches();
+    tokio::time::advance(Duration::from_secs(50)).await;
+    let rest = fixture.engine.restore(undo).await.expect("the window started again");
+
+    assert!(partly.failure.is_some(), "an early stop said nothing");
+    assert_eq!(partly.remaining, BATCH);
+    assert_eq!((rest.jobs.len(), rest.remaining), (BATCH, 0));
 }

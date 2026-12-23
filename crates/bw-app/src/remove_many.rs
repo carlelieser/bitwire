@@ -67,7 +67,7 @@ impl Engine {
         into: Option<RemovalId>,
     ) -> Result<RemovedJobs, AppError> {
         let undo = match into {
-            Some(id) => self.reopen_undo(id)?,
+            Some(id) => self.use_undo(id)?,
             None => self.open_undo(false),
         };
         let removing = Removing {

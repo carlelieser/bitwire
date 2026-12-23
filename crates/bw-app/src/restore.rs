@@ -21,15 +21,15 @@ impl Engine {
     /// then their files from the Trash. A job that was running queues again;
     /// one whose queue is gone joins the default queue. When a batch after
     /// the first fails, what came back is returned with the failure and
-    /// what remains.
+    /// what remains. The removal stays open while the call runs, and its
+    /// window starts again as it ends with jobs left.
     pub async fn restore(&self, id: RemovalId) -> Result<Restored, AppError> {
+        let using = self.use_undo(id)?;
         let mut restored = Restored::default();
         loop {
             match self.put_back(id).await {
-                Ok(None) if restored.jobs.is_empty() => return Err(AppError::UnknownRemoval(id)),
                 Ok(None) => break,
                 Ok(Some(batch)) => self.untrash_all(batch, &mut restored).await,
-                Err(error) if restored.jobs.is_empty() => return Err(error),
                 Err(error) => {
                     restored.failure = Some(error);
                     break;
@@ -37,8 +37,13 @@ impl Engine {
             }
         }
         restored.remaining = self.core.shared.removals.left(id);
+        drop(using);
         self.core.kick();
-        Ok(restored)
+        match restored.failure.take() {
+            Some(error) if restored.jobs.is_empty() => Err(error),
+            None if restored.jobs.is_empty() => Err(AppError::UnknownRemoval(id)),
+            failure => Ok(Restored { failure, ..restored }),
+        }
     }
 
     /// Stores the first batch removal `id` still holds again, in one
@@ -50,11 +55,8 @@ impl Engine {
         let jobs = &shared.jobs;
         let queues: HashSet<QueueId> = jobs.state.queues().await?.iter().map(|queue| queue.id).collect();
         let held = jobs.hold().await;
-        let now = jobs.clock.now();
-        let returning = |records: &[Removed]| self.returned(records, &queues);
-        let Some((returned, writes)) = shared.removals.peek(id, BATCH, now, returning) else {
-            return Ok(None);
-        };
+        let returning = |records: &mut [Removed]| self.returned(records, &queues);
+        let (returned, writes) = shared.removals.peek(id, BATCH, returning);
         if returned.is_empty() {
             return Ok(None);
         }

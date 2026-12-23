@@ -51,6 +51,7 @@ mod space;
 mod startup;
 mod transfer;
 mod unbound;
+mod removals;
 mod undo;
 mod untouched;
 mod verify;
