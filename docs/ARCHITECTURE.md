@@ -1962,7 +1962,8 @@ asked: not their link's, or `http` without `allowUnencrypted`),
 `proxy_sign_in_needed` (a `407`), and `challenge { origin, schemes,
 realm? }` says how the server asked: the origin that asked, `basic`,
 `digest`, `bearer` in its order, and its realm as text to show, at most
-128 characters. The job stores both with
+128 characters, cleaned by the rule for invisible characters (§12.3)
+before and after that cut (`AuthChallenge::shown_realm`). The job stores both with
 its failure.
 
 ### 9.4 Events

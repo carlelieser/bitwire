@@ -4,6 +4,7 @@
 //! subdivision id (UTS #35 `unicode_subdivision_id`).
 
 use bw_core::filename::sanitize;
+use bw_core::ports::AuthChallenge;
 use bw_core::text::{self, invisible};
 use icu_properties::props::{
     CanonicalCombiningClass, ExtendedPictographic, GeneralCategory, GraphemeClusterBreak, JoiningType,
@@ -206,5 +207,7 @@ proptest! {
         prop_assert_eq!(text::shown(&shown), shown.clone());
         let cut = text::shown_within(&raw, 9);
         prop_assert_eq!(text::shown_within(&cut, 9), cut.clone());
+        let realm = AuthChallenge::shown_realm(&raw.repeat(4));
+        prop_assert_eq!(realm.as_deref().and_then(AuthChallenge::shown_realm), realm.clone());
     }
 }

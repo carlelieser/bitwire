@@ -2,6 +2,7 @@
 //! (`invisible` in `api/plugin-ui-cases.json`), shown text, and file names.
 
 use bw_core::filename::sanitize;
+use bw_core::ports::AuthChallenge;
 use bw_core::text::{self, invisible};
 use serde_json::Value;
 
@@ -111,4 +112,23 @@ fn a_joiner_counts_toward_the_byte_cap() {
     let word = "\u{645}\u{6cc}\u{200c}\u{62e}";
     let cleaned = sanitize(&word.repeat(30));
     assert_eq!(cleaned, format!("{}\u{645}", word.repeat(28)));
+}
+
+#[test]
+fn a_realm_follows_the_rule_before_and_after_its_cut() {
+    let shown = AuthChallenge::shown_realm;
+    assert_eq!(
+        shown("\u{202e}Files\u{200b} of ann ").as_deref(),
+        Some("Files of ann")
+    );
+    assert_eq!(
+        shown("\u{1f469}\u{200d}\u{1f4bb} lab").as_deref(),
+        Some("\u{1f469}\u{200d}\u{1f4bb} lab")
+    );
+    let hidden = format!("{}Files", "\u{200b}".repeat(200));
+    assert_eq!(shown(&hidden).as_deref(), Some("Files"));
+    let stem = "a".repeat(AuthChallenge::MAX_REALM_CHARS - 2);
+    let parted = format!("{stem}\u{1f469}\u{200d}\u{1f4bb}");
+    assert_eq!(shown(&parted), Some(format!("{stem}\u{1f469}")));
+    assert_eq!(shown("\u{200b} \u{2028}"), None);
 }

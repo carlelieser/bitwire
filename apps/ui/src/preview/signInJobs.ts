@@ -3,6 +3,7 @@
 // `wrong` is refused by the fake server, any other is taken.
 
 import type { AuthChallenge, FailureDetail } from "../engine/rpc.gen";
+import { shownRealm } from "../signin/ask";
 import { build, type SampleJobs, type Seed } from "./jobs";
 
 const GB = 1_000_000_000;
@@ -21,7 +22,11 @@ function failure(name: string, detail: FailureDetail, challenge?: AuthChallenge)
   return { name, input: `${SITE}/${name}`, state: "failed", totalBytes: GB, completedBytes: GB / 10, error };
 }
 
-const asked = (schemes: AuthChallenge["schemes"], realm?: string, origin = SITE): AuthChallenge => ({ origin, schemes, ...(realm === undefined ? {} : { realm }) });
+/** A server's challenge as the engine reports it, its realm cleaned by the same rule as the sheet's. */
+function asked(schemes: AuthChallenge["schemes"], sent?: string, origin = SITE): AuthChallenge {
+  const realm = shownRealm(sent);
+  return { origin, schemes, ...(realm === undefined ? {} : { realm }) };
+}
 
 export const SIGN_IN_NAMES = {
   needed: "needed-password.iso",

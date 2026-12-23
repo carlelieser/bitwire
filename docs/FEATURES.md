@@ -449,8 +449,10 @@ Bearer), TLS insecure opt-out (explicit, per host).
   not be sent either; one that refuses the credentials sent, with
   `sign_in_rejected`. Each carries `challenge { origin, schemes, realm?
   }`: the origin that asked, the schemes offered that Bitwire answers,
-  and the server's realm, its own text cut to 128 characters without
-  control characters, shown and never acted on. A `407` comes
+  and the server's realm, its own text cleaned by the rule for invisible
+  characters (ARCHITECTURE §12.3), cut to 128 characters, cleaned again so
+  the cut parts no joiner from what it joins, and trimmed; shown and never
+  acted on. A `407` comes
   from a proxy, which the job's credentials never go to:
   `proxy_sign_in_needed`, for the proxy settings (F-2.5). After
   `job.update` gives new credentials, `job.retry` resumes from the part.
