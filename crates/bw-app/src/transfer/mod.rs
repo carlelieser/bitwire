@@ -4,6 +4,7 @@
 mod connections;
 mod finish;
 mod host_wait;
+mod mismatch;
 mod probe;
 mod range_checks;
 mod remote;
