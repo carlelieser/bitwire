@@ -10,6 +10,10 @@ use bw_plugin_host::package::code::{
 };
 use bw_plugin_host::package::{PackageError, PackageErrorKind};
 
+use bw_plugin_host::host::LoadError;
+
+use crate::support::guest::Guest;
+use crate::support::host::Harness;
 use crate::support::{self, RESOLVER_MANIFEST, bwx};
 
 const AT_LIMITS: CodeSize = CodeSize {
@@ -154,4 +158,19 @@ fn a_component_past_the_function_limit_only_through_lowerings_is_refused() {
     assert_eq!(size.functions, within * LOWER_WEIGHT);
     assert!(size.check().is_ok(), "{size:?}");
     assert_eq!(error.kind, PackageErrorKind::CodeTooLarge, "{}", error.reason);
+}
+
+#[test]
+fn the_host_holds_a_component_to_the_code_limits_however_its_package_was_made() {
+    let harness = Harness::new();
+    let archive = bwx(&[
+        ("bitwire-plugin.toml", RESOLVER_MANIFEST.as_bytes()),
+        ("plugin.wasm", &Guest::new().build()),
+    ]);
+    let mut package = support::read(&archive).expect("the package reads");
+    package.component = wat::parse_str(lowering(MAX_FUNCTIONS)).expect("component text parses");
+
+    let refused = harness.host.compile(&package).err().expect("refused");
+
+    assert!(matches!(&refused, LoadError::Compile(reason) if reason.contains("past the limit")), "{refused}");
 }

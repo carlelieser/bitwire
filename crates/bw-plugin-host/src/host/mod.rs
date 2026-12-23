@@ -34,6 +34,7 @@ use state::HostState;
 
 use crate::manifest::Manifest;
 use crate::package::Package;
+use crate::package::code::CodeSize;
 
 /// Fuel one call may burn, about a few seconds of CPU on a desktop core.
 pub const DEFAULT_FUEL: u64 = 5_000_000_000;
@@ -121,7 +122,12 @@ impl PluginHost {
 
     /// Compiles and links a package's component; slow, so callers run it
     /// off the async threads. The component must target the resolver world.
+    /// Its code is held to the package's code limits here as well, so no
+    /// component reaches Cranelift past them however its package was made.
     pub fn compile(&self, package: &Package) -> Result<Compiled, LoadError> {
+        let size = CodeSize::of(&package.component).map_err(|error| LoadError::Compile(error.to_string()))?;
+        size.check()
+            .map_err(|error| LoadError::Compile(error.reason))?;
         let component = Component::new(&self.engine, &package.component)
             .map_err(|error| LoadError::Compile(format!("{error:#}")))?;
         let pre = self
