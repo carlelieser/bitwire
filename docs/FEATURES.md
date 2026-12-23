@@ -515,6 +515,13 @@ Details the table leaves open.
   whose v1 and v2 file lists disagree, and a v2 piece layer that does not
   hash to its file's root, are refused. Each refusal names its reason, and
   the file it is about.
+  Text from a torrent, a tracker, or a peer that a client may show goes
+  through one rule (`bw_core::text`, the same as for text a plugin chose):
+  every character of general category Cc, Cf, Zl, or Zp is left out
+  (controls, bidi marks, embeddings, overrides, and isolates, zero-width
+  characters, the byte order mark, tag characters, and line and paragraph
+  separators), the ends are trimmed, and text cut to a length ends in
+  `…` within that length.
 - **Where files go.** A torrent's files go in a folder named after it
   inside the job's folder; a single-file torrent is that one file. Each
   path component is cleaned as a server's file name is (NFR-S5); `/`, `\`,
@@ -534,7 +541,9 @@ Details the table leaves open.
   `ws` `http` and `https` URLs, each at most 2,048 bytes, without repeats,
   256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
   given as an IP address and port, since a host name would be looked up
-  before the job runs; `so` (BEP 53) selects files by index and range.
+  before the job runs, and the swarm is given only those on a public
+  address at port 1024 or above, as for a tracker's peers; `so` (BEP 53)
+  selects files by index and range.
 - **One input per torrent.** A torrent job's input is its magnet link with
   only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
   added from a file or from a link, so one torrent added twice is a
@@ -543,7 +552,13 @@ Details the table leaves open.
   info dictionary, so two links that share one name one torrent. The
   trackers and peers it was given with are kept with the job. The job is
   named after the torrent, else the link's `dn`, else its hash in hex,
-  and numbered like any job's name; its files go below that name.
+  and numbered like any job's name; its files go below that name. A
+  duplicate is settled as F-1.1 settles any, and the existing job stays
+  as it is: nothing of the new input is merged into it, neither a hash it
+  adds (a hybrid `.torrent` added after a v1 link of it), nor trackers,
+  peers, or web seeds. A link that takes one hash from each of two
+  torrents other jobs have is refused whatever the add does with
+  duplicates, so no add skips for, or replaces, both.
 - **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
   or **High**; at least one file must download. A magnet link's `so`
   selects its files at Normal and skips the rest.
@@ -555,42 +570,66 @@ Details the table leaves open.
   already on disk). A job seeds until its ratio reaches the limit
   (`torrent.seed_ratio`, 1.0) or it has seeded for the time limit
   (`torrent.seed_time`, none), whichever comes first; time held on a
-  metered network does not count.
-- **Trackers and web seeds.** The engine announces to trackers itself,
-  through the same proxy, TLS, and private-network rules as HTTP jobs
-  (F-2.5, F-2.6), and hands the peers they return to the swarm; the swarm
-  library makes no request of its own (ADR-0007). Web seeds are kept with
-  the job but not used yet. A tracker or web seed URL that holds a user
+  metered network does not count. A ratio limit is at most 100; a job's
+  own larger one is kept as 100.
+- **Trackers and web seeds.** The engine announces to trackers itself
+  and hands the peers they return to the swarm; the swarm library makes
+  no request of its own (ADR-0007): libtorrent is built with its own
+  hashing and peer encryption and without OpenSSL, so it could not make
+  an HTTPS request if it tried. Trackers have a stricter reach rule
+  than HTTP jobs (below: public addresses only) and ignore
+  `tls.insecure_hosts`, so their certificates are always checked; they
+  go through the proxy as HTTP jobs do once F-2.5 exists. Web seeds are
+  kept with the job but not used yet: they are to be fetched by the
+  engine's HTTP adapter under the same rules, and no part of the engine
+  fetches them until that is built. A tracker or web seed URL that holds a user
   name or password is left out, since no sign-in goes with it. A private
   torrent (BEP 27), whether read from a file or fetched from peers, gets
-  peers from its trackers only, never from DHT, PEX, or LSD.
+  peers from its trackers only, never from DHT, PEX, or LSD. A tracker's
+  `interval` and `min interval`, over HTTP or UDP, are each held from
+  5 minutes, libtorrent's documented `min_announce_interval`, to an hour,
+  Bitwire's own ceiling since BEP 3, BEP 15, and the clients checked
+  (libtorrent, Transmission) set none, so a tracker can neither make the
+  engine announce in a loop nor silence it for good. At most 200 peers are
+  asked for, over HTTP or UDP; a UDP reply longer than 200 IPv6 peers
+  is refused, the same on every system. A UDP announce carries its
+  tracker URL's path and query as URL data (BEP 41), so a passkey there
+  reaches the tracker as it would over HTTP.
 - **Metadata from peers.** The info dictionary peers send for a magnet
   link is hashed as sent and compared with every hash the link names
   before it is decoded; one that lacks a hash the link names (a v1-only
   dictionary for a hybrid link) is refused.
 - **Announces.** HTTP(S) announces (BEP 3, BEP 23) add their parameters
   after the tracker's own query, so a passkey stays where the torrent put
-  it, and ask for compact peers; certificates are always checked, since a
-  tracker is never on a job's insecure-host list. A reply is read only up
-  to 256 KiB within 30 s, and at most 3 redirects are followed. UDP
-  announces (BEP 15) send each datagram up to 4 times, waiting 15, 30, 60,
-  then 120 s, and reuse a connection id for its 60 s. A v2 torrent
+  it, and ask for compact peers; certificates are always checked, whatever
+  `tls.insecure_hosts` lists. A reply is read only up to 256 KiB within
+  30 s, at most 3 redirects are followed, and a redirect from HTTPS to
+  HTTP is refused, since it would send the info hash, the peer id, and any
+  passkey in the clear. UDP announces (BEP 15) send each datagram up to
+  4 times, waiting 15, 30, 60, then 120 s, all within one 225 s deadline
+  that the name lookup counts against too, and reuse a tracker's
+  connection id for its 60 s across announces. At most 4 tracker name
+  lookups run at once, so slow DNS for many trackers cannot take the
+  threads file I/O runs on. A v2 torrent
   announces its v2 hash cut to 20 bytes, and a hybrid announces both
   hashes. A magnet link whose metadata has not arrived announces 16 KiB
   left, so trackers count it as downloading.
 - **Where a torrent may reach.** Trackers must be on the public internet:
   an address on this computer, on a private, shared (CGNAT), or
   link-local network, or a reserved, documentation, or multicast one is
-  refused, checked on every name lookup and every redirect, so a torrent
-  cannot make the engine reach a router, a printer, or the engine's own
-  RPC. Peers from trackers or magnet links may be on the local network,
-  where other clients often are, but not on this computer, and need a
-  port; at most 200 are kept from one reply.
+  refused, checked on every name lookup, redirect, and connection, so a
+  torrent cannot make the engine reach a router, a printer, or the
+  engine's own RPC. LAN trackers (a home lab's, or one on a CGNAT or
+  Tailscale address) are not supported. Peers named by a tracker or a
+  magnet link's `x.pe` must be on a public address too, at port 1024 or
+  above, so a tracker cannot aim the engine at the person's own network
+  or a service's port; peers on the local network are found by LSD
+  instead. At most 200 are kept from one reply.
 - **Logs.** A tracker's URL is logged as its origin alone, since a private
   tracker's path or query holds the user's passkey; peer addresses are
-  never logged. A tracker's failure reason or warning is shown cleaned
-  (no control or bidi characters) and cut to 200 characters, and an error
-  about a tracker never holds its URL.
+  never logged. A tracker's failure reason or warning is shown by the one
+  rule for text from someone else ("Untrusted metadata", above), cut to
+  200 characters, and an error about a tracker never holds its URL.
 
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the
@@ -2855,7 +2894,8 @@ is deleted.
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
-| Change "When a file already exists" to Overwrite | "Overwrite existing files?" | "Overwrite moves an existing file with the same name to the Trash when a download completes. This applies to every download you add, including suggested names, quick add, and clipboard adds." | — | **Cancel** (the value stays as it was) / **Use Overwrite** |
+| Uninstall a plugin (PLUGINS §7.5) | "Uninstall {plugin}?" | "{plugin} and the data it keeps are removed from this device." | "Keep saved credentials" (off) | **Keep plugin** / **Uninstall** |
+| Change "When a file already exists" to Overwrite | "Overwrite existing files?" | "Overwrite moves an existing file with the same name to the Trash when a download completes. This applies to every download you add, including suggested names, quick add, and clipboard adds." | — | **Keep current setting** (the value stays as it was) / **Use Overwrite** |
 
 A finished download whose file another download replaced (`fileReplaced`) has
 no file of its own to trash: the engine leaves the new file alone. When every

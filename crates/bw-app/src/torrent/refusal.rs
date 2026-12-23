@@ -16,6 +16,9 @@ pub enum TorrentRefusal {
     Priorities,
     /// Every file is skipped; at least one must download.
     NothingSelected,
+    /// The link's hashes name two torrents other jobs have, one by each
+    /// hash, as no torrent's own link does.
+    TwoTorrents,
 }
 
 impl fmt::Display for TorrentRefusal {
@@ -25,6 +28,7 @@ impl fmt::Display for TorrentRefusal {
             Self::Magnet(kind) => formatter.write_str(kind.reason()),
             Self::Priorities => formatter.write_str("the priorities do not fit the torrent's files"),
             Self::NothingSelected => formatter.write_str("at least one file of the torrent must download"),
+            Self::TwoTorrents => formatter.write_str("the link's hashes name two different torrents"),
         }
     }
 }

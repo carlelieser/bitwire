@@ -207,6 +207,18 @@ describe("a plugin's page", () => {
     expect(document.getElementById(topic.getAttribute("aria-describedby")?.split(" ")[0] ?? "")?.textContent).toContain("That topic is taken.");
   });
 
+  it("offers Keep plugin, not Cancel, and uninstalls nothing when it is chosen", async () => {
+    const { plugins } = await showSection([NTFY]);
+    await openPage("ntfy");
+    const user = person();
+    await user.click(screen.getByRole("button", { name: "Uninstall…" }));
+    const question = screen.getByRole("alertdialog");
+    expect(within(question).queryByRole("button", { name: "Cancel" })).toBeNull();
+    await user.click(within(question).getByRole("button", { name: "Keep plugin" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(plugins.waiting("uninstall")).toEqual([]);
+  });
+
   it("uninstalls keeping saved credentials when asked, then goes back to the list", async () => {
     const { plugins } = await showSection([NTFY]);
     await openPage("ntfy");

@@ -10,7 +10,7 @@ use bw_core::ports::JobRecord;
 use bw_core::request_rules;
 use bw_core::torrent::InfoHashes;
 
-use crate::torrent::{hashes_of, is_same_input};
+use crate::torrent::{TorrentRefusal, hashes_of, is_same_input};
 use crate::{AppError, Data, Engine};
 
 /// What an add that does not repeat inputs (`OnDuplicate::Skip`, `Replace`,
@@ -32,10 +32,10 @@ pub enum Duplicate {
 /// magnet links share a hash.
 fn earlier_rows<'a>(inputs: impl IntoIterator<Item = &'a Locator>) -> Vec<Option<usize>> {
     let mut first: HashMap<&Locator, usize> = HashMap::new();
-    let mut torrents: Vec<(InfoHashes, usize)> = Vec::new();
+    let mut torrents = SeenTorrents::default();
     let rows = inputs.into_iter().enumerate();
     rows.map(|(position, input)| match hashes_of(input) {
-        Some(hashes) => earlier_torrent(&mut torrents, hashes, position),
+        Some(hashes) => torrents.earlier(hashes, position),
         None => {
             let earlier = *first.entry(input).or_insert(position);
             (earlier != position).then_some(earlier)
@@ -44,17 +44,35 @@ fn earlier_rows<'a>(inputs: impl IntoIterator<Item = &'a Locator>) -> Vec<Option
     .collect()
 }
 
-fn earlier_torrent(
-    seen: &mut Vec<(InfoHashes, usize)>,
-    hashes: InfoHashes,
-    position: usize,
-) -> Option<usize> {
-    let earlier = seen.iter().find(|(held, _)| held.shares_a_hash(&hashes));
-    if let Some((_, earlier)) = earlier {
-        return Some(*earlier);
+/// The first row of each hash an add's torrents have.
+#[derive(Default)]
+struct SeenTorrents {
+    v1: HashMap<[u8; 20], usize>,
+    v2: HashMap<[u8; 32], usize>,
+}
+
+impl SeenTorrents {
+    /// The first earlier row that shares a hash with `hashes`; otherwise
+    /// `position` becomes the first row of each of its hashes.
+    fn earlier(&mut self, hashes: InfoHashes, position: usize) -> Option<usize> {
+        let by_v1 = hashes.v1().and_then(|hash| self.v1.get(&hash).copied());
+        let by_v2 = hashes.v2().and_then(|hash| self.v2.get(&hash).copied());
+        let earlier = by_v1.into_iter().chain(by_v2).min();
+        if earlier.is_none() {
+            self.v1.extend(hashes.v1().map(|hash| (hash, position)));
+            self.v2.extend(hashes.v2().map(|hash| (hash, position)));
+        }
+        earlier
     }
-    seen.push((hashes, position));
-    None
+}
+
+/// Whether two of `jobs`, all found for one input, are of different
+/// torrents: their links share no hash, as a link that took one hash from
+/// each of two torrents finds both.
+fn are_two_torrents(jobs: &[JobRecord]) -> bool {
+    let hashes: Vec<InfoHashes> = jobs.iter().filter_map(|job| hashes_of(&job.input)).collect();
+    let is_apart = |one: &InfoHashes| hashes.iter().any(|other| !one.shares_a_hash(other));
+    hashes.iter().any(is_apart)
 }
 
 impl Engine {
@@ -81,8 +99,10 @@ impl Engine {
     }
 
     /// The jobs that have each of `inputs`, in the store's order. A
-    /// torrent's are found among every job, as a magnet link of one of its
-    /// hashes is not the input of a job added with both.
+    /// torrent's are found by the store's index of hashes, as a magnet link
+    /// of one of its hashes is not the input of a job added with both; a
+    /// link whose hashes find jobs of two torrents is refused, so no add
+    /// skips for or replaces both.
     async fn jobs_with_inputs(
         &self,
         inputs: &[Locator],
@@ -101,10 +121,14 @@ impl Engine {
         if torrents.is_empty() {
             return Ok(existing);
         }
-        for job in state.jobs(None).await? {
+        let hashes: Vec<InfoHashes> = torrents.iter().filter_map(|input| hashes_of(input)).collect();
+        for job in state.jobs_sharing_hashes(&hashes).await? {
             for input in torrents.iter().filter(|input| is_same_input(input, &job.input)) {
                 existing.entry((*input).clone()).or_default().push(job.clone());
             }
+        }
+        if existing.values().any(|jobs| are_two_torrents(jobs)) {
+            return Err(AppError::Torrent(TorrentRefusal::TwoTorrents));
         }
         Ok(existing)
     }

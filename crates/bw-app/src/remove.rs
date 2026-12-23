@@ -86,7 +86,8 @@ impl Engine {
     }
 
     /// The writes that put back what the job keeps beside its row: segment
-    /// maps, request context, last response, and a torrent's rows.
+    /// maps, request context, last response, and a torrent job's torrent
+    /// and progress.
     async fn stored_writes(
         &self,
         job: JobId,
@@ -109,12 +110,16 @@ impl Engine {
             stored.push(StateWrite::PutLastResponse { job, response });
         }
         if let Some(torrent) = state.torrent(job).await? {
-            let torrent = Box::new(torrent);
-            stored.push(StateWrite::PutTorrent { job, torrent });
+            stored.push(StateWrite::PutTorrent {
+                job,
+                torrent: Box::new(torrent),
+            });
         }
         if let Some(progress) = state.torrent_progress(job).await? {
-            let progress = Box::new(progress);
-            stored.push(StateWrite::PutTorrentProgress { job, progress });
+            stored.push(StateWrite::PutTorrentProgress {
+                job,
+                progress: Box::new(progress),
+            });
         }
         Ok(stored)
     }

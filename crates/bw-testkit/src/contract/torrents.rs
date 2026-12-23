@@ -1,7 +1,8 @@
 //! `StatePort` torrent jobs: a torrent and its progress read back exactly,
 //! each needs its job, a later one replaces it, a job write leaves them
-//! alone, they leave with the job, and a torrent job's own options and
-//! seeding read back with its row.
+//! alone, priorities change alone and only by their own write, they leave
+//! with the job, and a torrent job's own options and seeding read back
+//! with its row.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,8 +38,17 @@ pub async fn run(state: &dyn StatePort) {
         (None, None),
         "a job starts without either"
     );
+    let unstored = state
+        .commit(vec![put_priorities(owner.id, vec![FilePriority::High])])
+        .await;
+    assert_eq!(
+        unstored.map_err(|error| error.kind),
+        Err(StateErrorKind::MissingParent),
+        "priorities need the job's torrent"
+    );
     read_back_and_replaced(state, owner.id).await;
     kept_by_job_writes(state, &owner).await;
+    priorities_change_alone(state, owner.id).await;
     commit(state, vec![StateWrite::DeleteJob(owner.id)]).await;
     assert_eq!(
         read(state, owner.id).await,
@@ -53,6 +63,7 @@ async fn read_back_and_replaced(state: &dyn StatePort, id: JobId) {
         metainfo: None,
         magnet: Some(format!("{MAGNET}&tr=udp%3A%2F%2Ftracker.example%3A80")),
         placed: Vec::new(),
+        priorities: Vec::new(),
     };
     commit(
         state,
@@ -68,6 +79,7 @@ async fn read_back_and_replaced(state: &dyn StatePort, id: JobId) {
         metainfo: Some(StoredMetainfo::Info(Arc::new(b"d4:name1:ae".to_vec()))),
         magnet: None,
         placed: vec![String::new()],
+        priorities: vec![FilePriority::Normal],
     };
     commit(state, vec![put(id, info.clone()), put_progress(id, progress(13))]).await;
     assert_eq!(
@@ -90,6 +102,28 @@ async fn kept_by_job_writes(state: &dyn StatePort, owner: &JobRecord) {
         read(state, owner.id).await.1,
         Some(progress(13)),
         "a job write leaves them alone"
+    );
+}
+
+async fn priorities_change_alone(state: &dyn StatePort, id: JobId) {
+    let stored = read(state, id).await;
+    let selected = vec![FilePriority::Normal, FilePriority::Skip, FilePriority::High];
+    commit(state, vec![put_priorities(id, selected.clone())]).await;
+    let expected = TorrentRecord {
+        priorities: selected.clone(),
+        ..stored.0.clone().expect("a stored torrent")
+    };
+    assert_eq!(
+        read(state, id).await,
+        (Some(expected), stored.1.clone()),
+        "a selection change rewrites the priorities and nothing else"
+    );
+    commit(state, vec![put_progress(id, progress(5))]).await;
+    let priorities = read(state, id).await.0.map(|torrent| torrent.priorities);
+    assert_eq!(
+        priorities,
+        Some(selected),
+        "a checkpoint leaves the priorities alone"
     );
 }
 
@@ -134,6 +168,7 @@ fn torrent(bytes: &[u8]) -> TorrentRecord {
         metainfo: Some(StoredMetainfo::Torrent(Arc::new(bytes.to_vec()))),
         magnet: None,
         placed: vec!["a/b c.iso".to_owned(), String::new(), "a/Ünï (1).txt".to_owned()],
+        priorities: vec![FilePriority::Skip, FilePriority::High, FilePriority::Low],
     }
 }
 
@@ -144,7 +179,6 @@ fn progress(held: u32) -> TorrentProgress {
         have.insert(piece);
     });
     TorrentProgress {
-        priorities: vec![FilePriority::Skip, FilePriority::High, FilePriority::Low],
         have,
         uploaded: 5 << 33,
         downloaded: u64::from(held) * 16_384,
@@ -164,6 +198,10 @@ fn put_progress(job: JobId, progress: TorrentProgress) -> StateWrite {
         job,
         progress: Box::new(progress),
     }
+}
+
+fn put_priorities(job: JobId, priorities: Vec<FilePriority>) -> StateWrite {
+    StateWrite::PutTorrentPriorities { job, priorities }
 }
 
 async fn read(state: &dyn StatePort, job: JobId) -> (Option<TorrentRecord>, Option<TorrentProgress>) {

@@ -100,6 +100,7 @@ mod tuning;
 mod unchecked;
 mod undigested;
 mod undo;
+mod undo_torrent;
 mod unread_warnings;
 mod verify;
 mod verify_changes;
