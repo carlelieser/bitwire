@@ -1,6 +1,7 @@
 //! What the tray shows, from the engine events it receives.
 
 mod failures;
+mod plugin_text;
 mod plugins;
 mod support;
 

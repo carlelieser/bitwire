@@ -17,8 +17,6 @@ pub const MAX_ITEMS: usize = 32;
 pub const MAX_TEXT: usize = 80;
 /// Bytes of the token an item carries back.
 const MAX_TOKEN: usize = 24;
-/// A text is cut before it is read past this, so a huge one costs no more than a long one.
-const SCAN: usize = MAX_TEXT * 4;
 const ELLIPSIS: char = '…';
 /// Bytes of the list the window sends, read before any of it is parsed. The
 /// window sends at most 32 actions, each a token (at most 24 bytes), a label
@@ -133,27 +131,24 @@ pub fn is_token(text: &str) -> bool {
             .is_some_and(|(generation, index)| is_number(generation) && is_number(index))
 }
 
-/// One line of shown characters: controls and invisible formatting (which can
-/// reorder what follows) are gone, breaks and runs of spaces are one space, and
-/// a text over the bound ends with an ellipsis.
+/// A label as the window shows it (`shownText` there; both read the cases of
+/// `texts` in api/plugin-ui-cases.json): without controls, invisible
+/// formatting, and line and paragraph separators, trimmed, and cut after the
+/// cleaning, at `MAX_TEXT` characters, with an ellipsis. A text is never more
+/// than the body it came in, which `MAX_BODY` bounds.
 fn plain(raw: &str) -> String {
-    let mut scanned = raw.chars();
-    let head: String = scanned
-        .by_ref()
-        .take(SCAN)
-        .filter(|letter| letter.is_whitespace() || !is_unshown(*letter))
-        .collect();
-    let text = head.split_whitespace().collect::<Vec<_>>().join(" ");
-    let letters: Vec<char> = text.chars().collect();
-    if scanned.next().is_none() && letters.len() <= MAX_TEXT {
-        return text;
+    let shown: String = raw.chars().filter(|letter| !is_unshown(*letter)).collect();
+    let text = shown.trim();
+    if text.chars().nth(MAX_TEXT).is_none() {
+        return text.to_owned();
     }
-    let kept: String = letters.iter().take(MAX_TEXT - 1).collect();
-    format!("{}{ELLIPSIS}", kept.trim_end())
+    let kept: String = text.chars().take(MAX_TEXT - 1).collect();
+    format!("{kept}{ELLIPSIS}")
 }
 
-/// Controls, and the formatting characters (general category Cf) a menu draws
-/// as nothing: the bidirectional marks and isolates among them.
+/// Controls, line and paragraph separators, and the formatting characters
+/// (general category Cf) a menu draws as nothing: the bidirectional marks and
+/// isolates among them.
 fn is_unshown(letter: char) -> bool {
     const FORMAT: &[(u32, u32)] = &[
         (0x00AD, 0x00AD),
@@ -165,11 +160,15 @@ fn is_unshown(letter: char) -> bool {
         (0x08E2, 0x08E2),
         (0x180E, 0x180E),
         (0x200B, 0x200F),
-        (0x202A, 0x202E),
+        (0x2028, 0x202E),
         (0x2060, 0x2064),
         (0x2066, 0x206F),
         (0xFEFF, 0xFEFF),
         (0xFFF9, 0xFFFB),
+        (0x110BD, 0x110BD),
+        (0x110CD, 0x110CD),
+        (0x13430, 0x1343F),
+        (0x1BCA0, 0x1BCA3),
         (0x1D173, 0x1D17A),
         (0xE0001, 0xE0001),
         (0xE0020, 0xE007F),

@@ -3,11 +3,11 @@
 use bitwire_desktop::tray::face::{Action, Entry, Face, Link, face};
 use bitwire_desktop::tray::jobs::Jobs;
 use bitwire_desktop::tray::limits::Limits;
-use bitwire_desktop::tray::plugins::{Group, Item, Listed, MAX_ITEMS, MAX_TEXT, submenu};
+use bitwire_desktop::tray::plugins::{Group, Item, Listed, MAX_ITEMS, submenu};
 
 use crate::support::{NOW, lines, shown, with_plugins};
 
-fn group(name: &str, items: &[(&str, &str)]) -> Group {
+pub fn group(name: &str, items: &[(&str, &str)]) -> Group {
     Group {
         name: name.to_owned(),
         items: items
@@ -21,7 +21,7 @@ fn group(name: &str, items: &[(&str, &str)]) -> Group {
 }
 
 /// The text of each line of the submenu, "-" for separators, "x" before what can't be chosen.
-fn submenu_lines(sent: Vec<Group>) -> Vec<String> {
+pub fn submenu_lines(sent: Vec<Group>) -> Vec<String> {
     let Some(Entry::Submenu { entries, .. }) = submenu(&Listed::clean(sent), true) else {
         return Vec::new();
     };
@@ -41,7 +41,7 @@ fn face_of(listed: &Listed, link: Link) -> Face {
     face(&Jobs::default(), &with_plugins(link, &limits, listed), NOW)
 }
 
-fn one(label: &str) -> Vec<String> {
+pub fn one(label: &str) -> Vec<String> {
     submenu_lines(vec![group("Plug", &[("1.0", label)])])
 }
 
@@ -118,49 +118,6 @@ fn is_hidden_while_the_engine_is_away() {
         let face = face_of(&listed, link);
         assert!(!lines(&face).contains(&"Plugins >".to_owned()), "{link:?}");
     }
-}
-
-#[test]
-fn cleans_a_label_to_one_line_of_shown_characters() {
-    let table: [(&str, &str); 9] = [
-        ("\u{202E}gnp.exe\u{202C}", "gnp.exe"),
-        ("a\u{2066}b\u{2069}c\u{200B}d\u{FEFF}e\u{061C}f", "abcdef"),
-        ("two\nlines\r\nhere", "two lines here"),
-        ("tab\tand\u{2028}separator\u{2029}x", "tab and separator x"),
-        ("nul\u{0}esc\u{1b}[31mred", "nulesc[31mred"),
-        ("  padded   spaces  ", "padded spaces"),
-        ("Fish & Chips && more", "Fish & Chips && more"),
-        ("", ""),
-        ("\u{202E}\n\u{200B}  ", ""),
-    ];
-    for (sent, shown) in table {
-        let expected = if shown.is_empty() {
-            Vec::new()
-        } else {
-            vec!["x Plug".to_owned(), shown.to_owned()]
-        };
-        assert_eq!(one(sent), expected, "{sent:?}");
-    }
-}
-
-#[test]
-fn cuts_a_long_label_at_the_bound_with_an_ellipsis() {
-    let exact = "é".repeat(MAX_TEXT);
-    assert_eq!(one(&exact)[1], exact);
-
-    let cut = one(&"é".repeat(MAX_TEXT + 1))[1].clone();
-    assert_eq!(cut.chars().count(), MAX_TEXT);
-    assert!(cut.ends_with('…'));
-}
-
-#[test]
-fn reads_no_more_of_a_huge_label_than_it_shows() {
-    let huge = format!("{}{}", "x".repeat(100 * 1024), "tail");
-
-    let shown = one(&huge)[1].clone();
-
-    assert_eq!(shown.chars().count(), MAX_TEXT);
-    assert!(shown.ends_with('…') && !shown.contains("tail"));
 }
 
 #[test]
