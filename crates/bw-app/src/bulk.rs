@@ -7,6 +7,7 @@
 use std::future::Future;
 
 use bw_core::ids::JobId;
+use tokio::sync::broadcast;
 
 use crate::AppError;
 
@@ -23,8 +24,29 @@ pub enum Skip {
     NotAllowed,
     /// The job is no longer in the state group the client confirmed.
     StateChanged,
-    /// The store or the disk refused; the job is as it was.
-    Failed,
+    /// The batch that held the job failed, and the job is as it was.
+    Failed(Refused),
+}
+
+/// What refused a failed batch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// The state store.
+    Store,
+    /// The disk.
+    Disk,
+    /// The engine, which is stopping, say.
+    Engine,
+}
+
+impl Refused {
+    fn of(error: &AppError) -> Self {
+        match error {
+            AppError::State(_) => Self::Store,
+            AppError::Storage(_) => Self::Disk,
+            _ => Self::Engine,
+        }
+    }
 }
 
 /// A job a command skipped, and why.
@@ -67,7 +89,7 @@ impl Skip {
 pub(crate) trait Batches: Default {
     fn extend(&mut self, other: Self);
     /// Skips `ids`, which a failed batch left as they were, as `Failed`.
-    fn skip_failed(&mut self, ids: &[JobId]);
+    fn skip_failed(&mut self, ids: &[JobId], refused: Refused);
 }
 
 impl<T> Bulk<T> {
@@ -92,15 +114,19 @@ impl<T> Batches for Bulk<T> {
         self.skipped.extend(other.skipped);
     }
 
-    fn skip_failed(&mut self, ids: &[JobId]) {
-        ids.iter().for_each(|job| self.skip(*job, Skip::Failed));
+    fn skip_failed(&mut self, ids: &[JobId], refused: Refused) {
+        ids.iter().for_each(|job| self.skip(*job, Skip::Failed(refused)));
     }
 }
 
 /// Runs `batch` over `ids` a batch at a time. When a batch fails, it
-/// and every later id are skipped as `Failed`; when it is the first,
-/// nothing changed, and its error is returned.
-pub(crate) async fn run<'a, A, F, Fut>(ids: &'a [JobId], mut batch: F) -> Result<A, AppError>
+/// and every later id are skipped as `Failed`, and `warnings` hears it
+/// once; when it is the first, nothing changed, and its error is returned.
+pub(crate) async fn run<'a, A, F, Fut>(
+    ids: &'a [JobId],
+    warnings: &broadcast::Sender<String>,
+    mut batch: F,
+) -> Result<A, AppError>
 where
     A: Batches,
     F: FnMut(&'a [JobId]) -> Fut,
@@ -111,8 +137,13 @@ where
         match batch(chunk).await {
             Ok(one) => all.extend(one),
             Err(error) if index == 0 => return Err(error),
-            Err(_) => {
-                all.skip_failed(&ids[index * BATCH..]);
+            Err(error) => {
+                let rest = &ids[index * BATCH..];
+                let refused = Refused::of(&error);
+                // Only the kind: the message may name a file.
+                let warning = format!("{} jobs skipped: their batch failed ({refused:?})", rest.len());
+                let _ = warnings.send(warning);
+                all.skip_failed(rest, refused);
                 break;
             }
         }

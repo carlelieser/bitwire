@@ -65,14 +65,30 @@ pub enum SkipReason {
     NotAllowed,
     /// The job is no longer in the state group the call's `expect` names.
     StateChanged,
-    /// The store or the disk refused; the job is as it was.
+    /// The batch that held the job failed, and the job is as it was;
+    /// `refused` says what refused it.
     Failed,
+}
+
+/// What refused the batch of a `failed` job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusedBy {
+    /// The state store.
+    Store,
+    /// The disk.
+    Disk,
+    /// The engine, as when it is stopping.
+    Engine,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SkippedJob {
     pub id: String,
     pub reason: SkipReason,
+    /// With `failed` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<RefusedBy>,
 }
 
 /// The jobs named in `ids` that a command left as they were. A command

@@ -44,7 +44,7 @@ impl Engine {
     /// skips the rest (§9.2).
     pub async fn retry_jobs(&self, ids: &[JobId], is_restart: bool) -> Result<Bulk<JobRecord>, AppError> {
         let shared = &self.core.shared;
-        let retried = bulk::run(ids, |batch| async move {
+        let retried = bulk::run(ids, &self.core.warnings, |batch| async move {
             let mut changes = Vec::with_capacity(batch.len());
             for id in batch {
                 let extra = if is_restart {

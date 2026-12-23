@@ -69,7 +69,7 @@ impl Engine {
         command: &'static str,
     ) -> Result<Bulk<JobRecord>, AppError> {
         let jobs = &self.core.shared.jobs;
-        let paused = bulk::run(ids, |batch| async move {
+        let paused = bulk::run(ids, &self.core.warnings, |batch| async move {
             let paused = jobs
                 .apply_many(changes(batch, Event::Pause(reason), command))
                 .await?;
@@ -92,7 +92,7 @@ impl Engine {
     ) -> Result<Bulk<JobRecord>, AppError> {
         let jobs = &self.core.shared.jobs;
         let resume = |batch| jobs.apply_many(changes(batch, Event::Resume(scope), command));
-        let resumed = bulk::run(ids, resume).await?;
+        let resumed = bulk::run(ids, &self.core.warnings, resume).await?;
         self.core.kick();
         Ok(resumed)
     }

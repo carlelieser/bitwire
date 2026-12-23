@@ -6,7 +6,7 @@ mod support;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use bw_app::{AddJob, BATCH, Data, Group, NewQueue, Removal, Skip, Skipped};
+use bw_app::{AddJob, BATCH, Data, Group, NewQueue, Refused, Removal, Skip, Skipped};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
@@ -206,6 +206,7 @@ async fn a_refused_batch_fails_the_call_only_when_nothing_changed() {
     };
 
     let refused = fixture.engine.remove_jobs(&ids[BATCH..], removal).await;
+    let mut warnings = fixture.engine.warnings();
     let removed = fixture.engine.remove_jobs(&ids, removal).await.expect("remove");
 
     assert!(
@@ -213,8 +214,14 @@ async fn a_refused_batch_fails_the_call_only_when_nothing_changed() {
         "nothing changed, so the call fails: {refused:?}"
     );
     assert_eq!(removed.jobs.done, ids[..BATCH]);
-    assert_eq!(removed.jobs.skipped, [skipped(last, Skip::Failed)]);
+    assert_eq!(
+        removed.jobs.skipped,
+        [skipped(last, Skip::Failed(Refused::Store))]
+    );
     assert!(removed.undo.is_some(), "what was removed can come back");
+    let warning = warnings.try_recv().expect("the failure is logged");
+    assert_eq!(warning, "1 jobs skipped: their batch failed (Store)");
+    assert!(warnings.try_recv().is_err(), "once per call");
 }
 
 #[tokio::test(start_paused = true)]

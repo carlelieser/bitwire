@@ -4,7 +4,7 @@
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::ports::StorageErrorKind;
 
-use crate::bulk::{self, Batches, Bulk};
+use crate::bulk::{self, Batches, Bulk, Refused};
 use crate::remove::Removal;
 use crate::remove_batch::{BatchRemoved, Removing};
 use crate::{AppError, Data, Engine};
@@ -30,8 +30,8 @@ impl Batches for RemovedJobs {
         self.data_kept.extend(other.data_kept);
     }
 
-    fn skip_failed(&mut self, ids: &[JobId]) {
-        self.jobs.skip_failed(ids);
+    fn skip_failed(&mut self, ids: &[JobId], refused: Refused) {
+        self.jobs.skip_failed(ids, refused);
     }
 }
 
@@ -58,7 +58,7 @@ impl Engine {
             removal,
             undo: undo.id,
         };
-        let mut removed: RemovedJobs = bulk::run(ids, |batch| {
+        let mut removed: RemovedJobs = bulk::run(ids, &self.core.warnings, |batch| {
             self.remove_whole(batch, removing)
         })
         .await?;
@@ -77,7 +77,7 @@ impl Engine {
             },
             undo: undo.id,
         };
-        let removed: RemovedJobs = bulk::run(ids, |batch| {
+        let removed: RemovedJobs = bulk::run(ids, &self.core.warnings, |batch| {
             self.remove_whole(batch, removing)
         })
         .await?;

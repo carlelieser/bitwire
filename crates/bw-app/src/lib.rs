@@ -72,7 +72,7 @@ use bw_core::ports::{
 use bw_core::request::RequestOptions;
 
 pub use add::{AddJob, Added, NewJob, PreviewRow};
-pub use bulk::{BATCH, Bulk, Skip, Skipped};
+pub use bulk::{BATCH, Bulk, Refused, Skip, Skipped};
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use engine::Engine;

@@ -2,10 +2,10 @@
 
 use std::collections::HashSet;
 
-use bw_app::{Engine, Skip, Skipped};
+use bw_app::{Engine, Refused, Skip, Skipped};
 use bw_core::api::job::JobState;
 use bw_core::api::select::{
-    JobFilter, MAX_COMMAND_IDS, MAX_LISTED, Selection, SkipReason, SkippedJob, Skips,
+    JobFilter, MAX_COMMAND_IDS, MAX_LISTED, RefusedBy, Selection, SkipReason, SkippedJob, Skips,
 };
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::ids::{JobId, QueueId};
@@ -48,6 +48,7 @@ impl Selected {
         let listed = skipped.iter().take(MAX_LISTED).map(|skip| SkippedJob {
             id: skip.job.to_string(),
             reason: reason(skip.reason),
+            refused: refused(skip.reason),
         });
         Skips {
             skipped_count: count(skipped.len()),
@@ -66,7 +67,16 @@ fn reason(skip: Skip) -> SkipReason {
         Skip::Gone => SkipReason::Gone,
         Skip::NotAllowed => SkipReason::NotAllowed,
         Skip::StateChanged => SkipReason::StateChanged,
-        Skip::Failed => SkipReason::Failed,
+        Skip::Failed(_) => SkipReason::Failed,
+    }
+}
+
+fn refused(skip: Skip) -> Option<RefusedBy> {
+    match skip {
+        Skip::Failed(Refused::Store) => Some(RefusedBy::Store),
+        Skip::Failed(Refused::Disk) => Some(RefusedBy::Disk),
+        Skip::Failed(Refused::Engine) => Some(RefusedBy::Engine),
+        _ => None,
     }
 }
 
