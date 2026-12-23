@@ -95,7 +95,7 @@
 //! | M8 | keep a stored watch's time across a start behind it | 17, 29, 31, 33, 108 (16 seeds) | a start behind a stored watch, a run behind the last, a clock stuck ahead, 1 more |
 //! | M9 | do not follow a corrected clock down: keep the trusted time | 22, 34, 51, 76, 91 (19 seeds) | a clock believed ahead and set right |
 //! | M10 | never hold the clock again after one wrong reading | 1, 5, 8, 9, 15 (98 seeds) | a clock behind then set right |
-//! | M11 | take the stamp without the `history.highest` limit: no refusal behind it, no raise to it | 5, 30, 55, 80, 105 (20 seeds) | a clock behind then set right, downloads on a wrong clock |
+//! | M11 | take the stamp without the `history.highest` limit: no refusal behind it, no raise to it | 5, 30, 55, 80, 105 (20 seeds) | a clock behind then set right, downloads on a wrong clock, and the floor itself: a clock behind held stamps no download before the highest time believed, a clock behind after a short first run (the latter only by the bound across runs) |
 
 mod allowance;
 mod bar;

@@ -50,8 +50,7 @@ async fn a_lost_highest_never_lets_a_clock_behind_make_its_downloads_look_old() 
     let history = history.restart_after_crash(EVERY, -3 * DAY).await;
 
     let mark = history.mark(HIGHEST).await;
-    assert_eq!(mark, Some(ages_from.0.to_string()), "the latest ageing start");
-    assert_eq!(rebuilt(&history.warnings()).len(), 1, "reported once");
+    let reports = rebuilt(&history.warnings()).len();
     history.passes_until(2 * HOUR).await;
     let behind = history.download().await;
     assert_eq!(behind.ages_from, None, "behind the highest time believed");
@@ -61,6 +60,8 @@ async fn a_lost_highest_never_lets_a_clock_behind_make_its_downloads_look_old() 
         history.is_listed(behind.id).await,
         "hours old by the real time, not days"
     );
+    assert_eq!(mark, Some(ages_from.0.to_string()), "the latest ageing start");
+    assert_eq!(reports, 1, "reported once");
 }
 
 /// With no job ageing and no ageing start owed, the floor is
