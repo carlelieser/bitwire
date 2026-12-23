@@ -36,6 +36,8 @@ export interface Shell {
   onShowSection(listener: (section: string) => void): () => void;
   /** Asks for a folder, starting in `current`; `null` when cancelled. */
   chooseFolder(current: string): Promise<string | null>;
+  /** Asks for a plugin package (`.bwx`) to install; `null` when cancelled. */
+  choosePluginPackage(): Promise<string | null>;
   /** Tells every window that client settings changed. */
   announceClientSettings(): void;
   onClientSettings(listener: () => void): () => void;
@@ -45,6 +47,8 @@ export interface Shell {
   openJobFile(id: string): Promise<void>;
   /** Shows a finished job's file in the file manager; rejects with the reason when it can't. */
   revealJobFile(id: string): Promise<void>;
+  /** Opens an `http` or `https` address in the default browser; the shell refuses any other, with the reason. */
+  openWebLink(url: string): Promise<void>;
   /** Whether the desktop shows tray icons. */
   hasTray(): Promise<boolean>;
   /** Something outside the window asked for the add dialog: the tray menu, or links dropped on the Dock icon. */
@@ -104,11 +108,13 @@ export const tauriShell: Shell = {
   openSettings: (section) => invoke("open_settings", { section }),
   onShowSection: (listener) => subscribe("show-section", listener),
   chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),
+  choosePluginPackage: () => invoke<string | null>("choose_plugin_package"),
   announceClientSettings: () => void emit(CLIENT_SETTINGS),
   onClientSettings: (listener) => subscribe(CLIENT_SETTINGS, listener),
   applySettings: (settings) => void invoke("apply_shell_settings", { settings: shellSettings(settings) }),
   openJobFile: (id) => invoke("open_job_file", { id }),
   revealJobFile: (id) => invoke("reveal_job_file", { id }),
+  openWebLink: (url) => invoke("open_web_link", { url }),
   hasTray: () => invoke<boolean>("has_tray"),
   onAddDownload: (listener) => subscribe("add-download", listener),
   takeAddText: () => invoke<string>("take_add_text"),

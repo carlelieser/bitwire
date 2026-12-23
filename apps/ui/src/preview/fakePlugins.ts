@@ -1,0 +1,235 @@
+// A plugin gateway over the preview's plugins: answers after a short delay
+// as the engine would, keeps what the person changes, and says so on
+// `plugin.changed`. Nothing here reaches the production build.
+
+import type { ErrorData, JobView } from "../engine/rpc.gen";
+import { EngineError } from "../engine/errors";
+import type { PluginGateway } from "../plugins/gateway";
+import { type GrantedAddress, newPlaces, type Place } from "../plugins/grants";
+import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInvokeParams, PluginOptionsParams, PluginView } from "../plugins/wire";
+import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, HOSTILE, hostileDoc, MEDIA, MIRROR_QUESTION, MIRRORS, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
+import { ACTION_EFFECTS, pluginViews, sampleLogs } from "./pluginList";
+import { PACKAGES } from "./pluginPackages";
+
+const ANSWER_MS = 250;
+/** The preview plugins' secret fields. */
+const SECRETS: ReadonlySet<string> = new Set(["token"]);
+const SIGN_IN_MS = 3_000;
+
+const DOCUMENTS: Readonly<Record<string, () => unknown>> = { [GITHUB]: () => GITHUB_DOC, [NTFY]: () => NTFY_DOC, [MIRRORS]: () => MIRRORS_DOC, [MEDIA]: () => ({ version: 1 }), [HOSTILE]: hostileDoc, [BROKEN]: () => BROKEN_DOC };
+
+/** What the preview's plugin jobs carry, by job name. */
+export const PLUGIN_JOB_FIELDS: Readonly<Record<string, JobPluginFields>> = {
+  "bitwire-2.3.0-universal.dmg": { pluginMeta: { [GITHUB]: { release: "v2.3.0", publishedAt: "1765000000", releaseUrl: "https://github.com/bitwire/bitwire/releases/tag/v2.3.0", assetBytes: "48213004" } } },
+  "bitwire-2.3.0-x86_64.AppImage": { pluginMeta: { [GITHUB]: { release: "v2.3.0", assetBytes: "61002113" } } },
+  "paused-needs-input.bin": { plugin: { id: MIRRORS, name: "Mirror Finder" }, inputForm: MIRROR_QUESTION },
+  "paused-downloader-off.bin": { plugin: { id: MEDIA, name: "Media Info" }, adapter: "mediainfo" },
+};
+
+/** The preview's `url` fields with a grant: ntfy's `server` (network) and Mirror Finder's `relay` (sockets). */
+function urlFields(values: Record<string, unknown>): GrantedAddress[] {
+  const server = typeof values["server"] === "string" ? [{ grant: "network" as const, url: values["server"] }] : [];
+  const relay = typeof values["relay"] === "string" ? [{ grant: "sockets" as const, url: values["relay"] }] : [];
+  return [...server, ...relay];
+}
+
+const wait = <T>(value: () => T): Promise<T> => new Promise((resolve, reject) => setTimeout(() => {
+  try {
+    resolve(value());
+  } catch (error: unknown) {
+    reject(error);
+  }
+}, ANSWER_MS));
+
+type Refusal = { kind: "plugin"; pluginId?: string } | { kind: "capability_denied"; pluginId: string; capability: CapabilityName };
+
+const refusal = (message: string, data: Refusal) => new EngineError({ code: data.kind === "capability_denied" ? 1402 : 1401, message, data: data as unknown as ErrorData });
+
+export class FakePlugins implements PluginGateway {
+  readonly isAvailable = true;
+  private plugins: PluginView[] = pluginViews();
+  private readonly settings: Record<string, Record<string, unknown>> = { [GITHUB]: { owner: "bitwire", token: false }, [NTFY]: { topic: "bitwire-downloads", token: true } };
+  private readonly listeners = new Set<(event: PluginChangedEvent) => void>();
+  private seq = 0;
+  private optionsAsked = 0;
+  private testsSent = 0;
+
+  constructor(private readonly canSideload = true) {}
+
+  list() {
+    return wait(() => ({ plugins: structuredClone(this.plugins), canSideload: this.canSideload }));
+  }
+
+  ui(id: string) {
+    return wait(() => ({ id, document: DOCUMENTS[id]?.() ?? { version: 1 } }));
+  }
+
+  /** The first question fails, as a rate-limited API would, so **Retry** can be seen. */
+  options(params: PluginOptionsParams) {
+    this.optionsAsked += 1;
+    const owner = typeof params.settings["owner"] === "string" ? params.settings["owner"] : "bitwire";
+    return wait(() => {
+      if (this.optionsAsked === 1) {
+        throw refusal("GitHub is rate limiting requests; try again in a minute", { kind: "plugin", pluginId: params.id });
+      }
+      return { choices: ["bitwire", "plugin-github", "docs", "homebrew-tap"].map((repo) => ({ value: `${owner}/${repo}`, label: `${owner}/${repo}` })) };
+    });
+  }
+
+  invoke(params: PluginInvokeParams) {
+    return wait(() => this.effectsOf(params));
+  }
+
+  private effectsOf(params: PluginInvokeParams): { effects: unknown[] } {
+    const key = `${params.id}/${params.actionId}`;
+    if (key === `${GITHUB}/release-notes`) {
+      return { effects: [{ kind: "showForm", form: RELEASE_NOTES }] };
+    }
+    if (key === `${GITHUB}/sign-in`) {
+      setTimeout(() => this.signedIn(params.id), SIGN_IN_MS);
+      return { effects: [{ kind: "beginSignIn", signInId: "preview-sign-in", url: "https://github.com/login/oauth/authorize?client_id=preview" }] };
+    }
+    if (key === `${GITHUB}/show-latest`) {
+      return { effects: [{ kind: "revealJob", jobId: "gh1" }] };
+    }
+    if (key === `${NTFY}/test`) {
+      this.testsSent += 1;
+      if (this.testsSent === 1) {
+        throw refusal("The server answered 401: the access token was not accepted", { kind: "plugin", pluginId: params.id });
+      }
+    }
+    if (key === `${NTFY}/send-now` && this.capabilityState(NTFY, "engine.jobs") !== "granted") {
+      throw refusal("ntfy may not read your downloads", { kind: "capability_denied", pluginId: NTFY, capability: "engine.jobs" });
+    }
+    return { effects: [...(ACTION_EFFECTS[key] ?? [{ kind: "showToast", tone: "info", message: "Done." }])] };
+  }
+
+  private signedIn(id: string): void {
+    this.settings[id] = { ...this.settings[id], token: true };
+    this.emit(id, "signIn", { signInId: "preview-sign-in", outcome: "done", effects: [{ kind: "showToast", tone: "success", message: "Signed in to GitHub as preview-user." }] });
+  }
+
+  getSettings(id: string) {
+    return wait(() => ({ values: { ...this.settings[id] } }));
+  }
+
+  /** A topic of `taken` is refused under its field, as the plugin's own check would. A secret is kept as saved, never as its text. */
+  setSettings(id: string, values: Record<string, unknown>) {
+    return wait(() => {
+      if (values["topic"] === "taken") {
+        throw new EngineError({ code: 1104, message: "That topic is someone else's; choose another.", data: { kind: "invalid_input", path: "values.topic" } });
+      }
+      const kept = Object.entries(values).map(([key, value]) => [key, SECRETS.has(key) && typeof value === "string" ? true : value] as const);
+      this.settings[id] = { ...this.settings[id], ...Object.fromEntries(kept) };
+      for (const place of newPlaces(urlFields(values), [])) {
+        this.replaceFieldHost(id, place.grant === "sockets" ? "relay" : "server", place);
+      }
+      this.emit(id, "settings");
+    });
+  }
+
+  enable(id: string) {
+    return this.change(id, "enabled", (plugin) => ({ ...plugin, status: "enabled" }));
+  }
+
+  disable(id: string) {
+    return this.change(id, "disabled", (plugin) => ({ ...plugin, status: "disabled" }));
+  }
+
+  uninstall(id: string) {
+    return wait(() => {
+      this.plugins = this.plugins.filter((plugin) => plugin.id !== id);
+      this.emit(id, "uninstalled");
+    });
+  }
+
+  grant(id: string, capability: CapabilityName) {
+    return this.capability(id, capability, "granted");
+  }
+
+  revoke(id: string, capability: CapabilityName) {
+    return this.capability(id, capability, "revoked");
+  }
+
+  update(id: string) {
+    return this.change(id, "updated", (plugin) => {
+      const { update, ...rest } = plugin;
+      return { ...rest, version: update?.version ?? rest.version, status: rest.status === "faulted" ? "enabled" : rest.status };
+    });
+  }
+
+  /** The preview's packages read as the engine would; any other file is refused. */
+  inspect(path: string) {
+    return wait(() => {
+      const found = PACKAGES.get(path);
+      if (found === undefined) {
+        throw refusal(`${path} is not a Bitwire plugin package`, { kind: "plugin" });
+      }
+      return structuredClone(found);
+    });
+  }
+
+  /** Installs a reviewed package, off until turned on; one whose hash changed since the review is refused. */
+  install(path: string, packageHash: string) {
+    return wait(() => {
+      const found = PACKAGES.get(path);
+      if (found?.packageHash !== packageHash) {
+        throw refusal("The package changed after it was reviewed; review it again", { kind: "plugin" });
+      }
+      this.plugins = [...this.plugins.filter((plugin) => plugin.id !== found.plugin.id), structuredClone(found.plugin)];
+      this.emit(found.plugin.id, "installed");
+    });
+  }
+
+  logs() {
+    return wait(() => ({ entries: sampleLogs(Math.floor(Date.now() / 1000)), calls: 1_284, faults: 1, peakMemoryBytes: 14_200_000, droppedEvents: 0, tasks: [{ name: "check", lastRunAt: Math.floor(Date.now() / 1000) - 600, nextRunAt: Math.floor(Date.now() / 1000) + 3_000 }] }));
+  }
+
+  run() {
+    return wait(() => undefined);
+  }
+
+  answer() {
+    return wait(() => undefined);
+  }
+
+  jobFields(job: JobView): JobPluginFields {
+    return PLUGIN_JOB_FIELDS[job.name] ?? {};
+  }
+
+  listen(listener: (event: PluginChangedEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private capabilityState(id: string, name: CapabilityName) {
+    return this.plugins.find((plugin) => plugin.id === id)?.capabilities.find((capability) => capability.name === name)?.state;
+  }
+
+  /** A `url` field with `grant` holds one place in its grant; saving another replaces it (PLUGINS §4). */
+  private replaceFieldHost(id: string, fieldId: string, place: Place): void {
+    const entry = { fieldId, host: place.host, ...(place.port === undefined ? {} : { port: place.port }) };
+    const withHost = (capability: PluginView["capabilities"][number]) => {
+      const others = (capability.scope.fieldHosts ?? []).filter((each) => each.fieldId !== fieldId);
+      return capability.name === place.grant ? { ...capability, scope: { ...capability.scope, fieldHosts: [...others, entry] } } : capability;
+    };
+    this.plugins = this.plugins.map((plugin) => (plugin.id === id ? { ...plugin, capabilities: plugin.capabilities.map(withHost) } : plugin));
+  }
+
+  private capability(id: string, name: CapabilityName, state: "granted" | "revoked") {
+    return this.change(id, "settings", (plugin) => ({ ...plugin, capabilities: plugin.capabilities.map((capability) => (capability.name === name ? { ...capability, state } : capability)) }));
+  }
+
+  private change(id: string, change: PluginChangedEvent["change"], next: (plugin: PluginView) => PluginView) {
+    return wait(() => {
+      this.plugins = this.plugins.map((plugin) => (plugin.id === id ? next(plugin) : plugin));
+      this.emit(id, change);
+    });
+  }
+
+  private emit(id: string, change: PluginChangedEvent["change"], signIn?: PluginChangedEvent["signIn"]): void {
+    this.seq += 1;
+    const event: PluginChangedEvent = { seq: this.seq, id, change, ...(signIn === undefined ? {} : { signIn }) };
+    this.listeners.forEach((listener) => listener(event));
+  }
+}
