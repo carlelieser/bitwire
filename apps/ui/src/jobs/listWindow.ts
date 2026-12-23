@@ -13,6 +13,7 @@ import { PAGE, type ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
 import { type Meter, NO_METER } from "./listOrder";
 import { liveOrder } from "./liveOrder";
+import { type Anchor, ViewAnchor } from "./listAnchor";
 import { PinCheck } from "./listPinned";
 import { ReadWaits } from "./listWaits";
 import type { Row } from "./tableOrder";
@@ -46,7 +47,7 @@ export class ListWindow {
   private range = { first: 0, last: 0 };
   /** The index the order must be read through, for a key that goes to the end. */
   private through = -1;
-  private anchor: { id: string; until: number } | null = null;
+  private readonly anchor = new ViewAnchor();
   /** The engine is away: nothing is read until it is back. */
   private isAwayNow = false;
   private readonly pinCheck: PinCheck;
@@ -251,11 +252,11 @@ export class ListWindow {
   }
 
   /** `keep`: the rows shown stay until the first page comes, as a new sort or filter of the same search reads. */
-  private restart(anchor: ListWindow["anchor"], keep: boolean, from?: Checkpoint): void {
+  private restart(anchor: Anchor | null, keep: boolean, from?: Checkpoint): void {
     this.reader.restart(this.query.params, keep, from);
     this.pinCheck.begin(this.reader.generation);
     this.through = -1;
-    this.anchor = anchor;
+    this.anchor.set(anchor);
     this.deps.onChange();
     this.pump();
   }
@@ -264,19 +265,14 @@ export class ListWindow {
     if (this.isAwayNow) {
       return;
     }
-    const through = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor?.until ?? -1);
+    const through = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor.until);
     this.reader.pump(this.query.params, { range: this.range, through });
   }
 
   private findAnchor(): void {
-    if (this.anchor === null || this.reader.isResuming) {
-      return;
-    }
-    const index = this.held.indexOf(this.anchor.id);
-    const isOver = this.isComplete || this.held.length > this.anchor.until;
-    if (index >= 0 || isOver) {
-      this.anchor = null;
-      this.deps.onAnchor(Math.max(0, index));
+    const index = this.reader.isResuming ? null : this.anchor.found(this.held, this.isComplete);
+    if (index !== null) {
+      this.deps.onAnchor(index);
     }
   }
 
