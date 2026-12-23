@@ -98,7 +98,7 @@ export function PluginFormSheet(props: PluginFormSheetProps) {
   };
   const footer = <SheetFooter view={view()} submitLabel={props.submitLabel} onSubmit={submit} onClose={props.onClose} />;
   return (
-    <Sheet title={props.title} isOpen={true} onClose={() => props.onClose()} footer={footer}>
+    <Sheet title={props.title} fromPlugin={props.pluginName} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <div ref={body} class="plugin-sheet-body">
         <Show when={props.message}>
           {(text) => (

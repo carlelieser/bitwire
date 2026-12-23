@@ -1162,6 +1162,12 @@ entries) and each task name at 80; a job's `plugin.name` at 80; and the
 message of a refusal the plugin may have written (1401, 1402, a field's
 1104) at 500.
 
+**Attribution.** Whatever a plugin writes is shown as the plugin's. Every
+sheet, form, and dialog with a plugin's content starts its title area with
+a line the client draws, "From {plugin}" (the name as `plugin.list` gives
+it), which the document cannot remove, restyle, or come before; the
+document's title follows it as plain text.
+
 **Predicates.** A predicate longer than 256 characters, or one that does
 not follow the grammar of §7.3, never holds; the document keeps it. Literals
 are single-quoted strings (`\` escapes the next character), numbers

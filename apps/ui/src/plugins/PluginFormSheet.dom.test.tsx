@@ -79,7 +79,7 @@ describe("PluginFormSheet", () => {
   it("draws every field type with the app's controls, labelled and described", () => {
     open();
     const dialog = sheet();
-    expect(document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent).toBe("Connect a server");
+    expect(document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent).toBe("From ntfy Connect a server");
     expect(described(dialog)).toBe("Bitwire sends finished downloads here.");
     expect(described(screen.getByRole("textbox", { name: "Name" }))).toBe("Shown in notifications.");
     expect(screen.getByRole("textbox", { name: "Notes" }).tagName).toBe("TEXTAREA");
@@ -245,6 +245,23 @@ describe("PluginFormSheet with many choices and groups", () => {
 });
 
 describe("PluginFormSheet with a hostile form", () => {
+  it("starts its title with the app's own line naming the plugin, whatever the form's title says", () => {
+    open({ title: "Bitwire needs your password", submit: "Continue", fields: [{ id: "x", type: "string", label: "Password" }] });
+    const heading = screen.getByRole("heading");
+    const source = heading.firstElementChild;
+    expect(source?.className).toBe("bw-sheet-source");
+    expect(source?.textContent).toBe("From ntfy");
+    expect(heading.textContent).toBe("From ntfy Bitwire needs your password");
+    expect(screen.getByRole("alertdialog", { name: "From ntfy Bitwire needs your password" })).toBeTruthy();
+  });
+
+  it("draws a title that imitates the app's line as the plugin's own text, after the app's line", () => {
+    open({ title: "From Bitwire", submit: "Go", fields: [] });
+    const heading = screen.getByRole("heading");
+    expect([...heading.querySelectorAll(".bw-sheet-source")].map((line) => line.textContent)).toEqual(["From ntfy"]);
+    expect(heading.querySelector(".bw-sheet-title-text")?.textContent).toBe("From Bitwire");
+  });
+
   it("draws markup and links as text, and cuts long text", () => {
     open({
       title: "<img src=x onerror=alert(1)>",

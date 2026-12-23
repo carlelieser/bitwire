@@ -2243,7 +2243,11 @@ plugin rejects shows its message in an inline alert, error, atop the
 Settings tab; the value reverts. Plugin columns appear in the job list
 column picker under the plugin's name. Plugin forms (`show-form`,
 `needs-input`) open as a sheet with the form's title, message, fields,
-**Cancel**, and the submit label. A sign-in opens the browser and shows a
+**Cancel**, and the submit label. Every sheet, form, and dialog that shows a
+plugin's content starts its title with a line the app draws, "From
+{plugin}" with the plugin icon, in a style no plugin text takes; the
+plugin's own title follows it, so a form titled "Bitwire needs your
+password" reads as the plugin's. A sign-in opens the browser and shows a
 sheet "Finish signing in to {plugin} in your browser." with **Cancel**; it
 closes on success or after 10 minutes.
 
