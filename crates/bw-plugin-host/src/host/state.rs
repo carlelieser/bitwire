@@ -22,8 +22,8 @@ pub struct HostPorts {
     pub clock: Arc<dyn ClockPort>,
     pub net: Arc<dyn NetEnvPort>,
     pub logs: Arc<PluginLogs>,
-    /// What moves the epoch during calls: [`super::ClockTicks`] on the
-    /// engine's clock.
+    /// What moves the epoch during calls: [`super::ThreadTicks`] in the
+    /// engine.
     pub ticks: Arc<dyn TickSource>,
 }
 

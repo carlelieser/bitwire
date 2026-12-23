@@ -6,6 +6,7 @@ pub mod gate;
 pub mod guest;
 pub mod host;
 pub mod ticks;
+pub mod timing;
 
 use std::io::{Cursor, Write};
 use std::path::PathBuf;

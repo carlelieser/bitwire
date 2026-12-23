@@ -31,6 +31,9 @@ pub enum FaultKind {
     InitFailed,
     /// An earlier fault discarded the instance.
     Discarded,
+    /// The host could not start the epoch ticker that guards a call, so
+    /// the call was not made; the instance is kept.
+    Unguarded,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
