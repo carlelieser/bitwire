@@ -81,3 +81,8 @@ fn recording_sink_meets_the_contract() {
 async fn memory_state_meets_the_contract() {
     contract::state::run(&bw_testkit::fakes::MemoryState::default()).await;
 }
+
+#[tokio::test]
+async fn memory_plugin_state_meets_the_contract() {
+    contract::plugins::run(&bw_testkit::fakes::MemoryState::default()).await;
+}
