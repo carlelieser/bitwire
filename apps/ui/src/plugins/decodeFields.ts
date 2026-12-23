@@ -23,12 +23,13 @@ const SCHEME = /^[a-z][a-z0-9+.-]{0,31}$/;
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.length <= FIELD_BOUNDS.items && value.every(isString);
 const isStringMap = (value: unknown): value is Record<string, string> => isObject(value) && Object.values(value).every(isString);
 
-function patternAt(read: JsonReader, key: string): Pattern | undefined {
+/** A pattern compiled for texts of up to `maxLength`; a list entry or map key is at most 4,096 (PLUGINS §7.5). */
+function patternAt(read: JsonReader, key: string, maxLength: number = TEXT_BOUNDS.input): Pattern | undefined {
   const source = read.optional(key, isString);
   if (source === undefined) {
     return undefined;
   }
-  const matcher = compilePattern(source);
+  const matcher = compilePattern(source, maxLength);
   if (matcher === undefined) {
     throw new Malformed(`${read.path}.${key}`);
   }
@@ -70,7 +71,10 @@ const itemsOf = (read: JsonReader) => read.count("maxItems", FIELD_BOUNDS.items)
 
 /** What each type adds to the common properties. */
 const EXTRAS: Readonly<Record<FieldType, (read: JsonReader) => object>> = {
-  string: (read) => defined({ default: read.optional("default", isString), pattern: patternAt(read, "pattern"), minLength: read.count("minLength", TEXT_BOUNDS.input), maxLength: lengthOf(read) }),
+  string: (read) => {
+    const maxLength = lengthOf(read);
+    return defined({ default: read.optional("default", isString), pattern: patternAt(read, "pattern", maxLength), minLength: read.count("minLength", TEXT_BOUNDS.input), maxLength });
+  },
   text: (read) => defined({ default: read.optional("default", isString), maxLength: lengthOf(read) }),
   number: (read) => defined({ default: read.optional("default", isNumber), min: read.optional("min", isNumber), max: read.optional("max", isNumber), step: read.optional("step", isNumber) }),
   bool: (read) => defined({ default: read.optional("default", isBoolean) }),
