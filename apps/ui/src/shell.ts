@@ -36,6 +36,8 @@ export interface Shell {
   onShowSection(listener: (section: string) => void): () => void;
   /** Asks for a folder, starting in `current`; `null` when cancelled. */
   chooseFolder(current: string): Promise<string | null>;
+  /** Asks for a plugin package (`.bwx`) to install; `null` when cancelled. */
+  choosePluginPackage(): Promise<string | null>;
   /** Tells every window that client settings changed. */
   announceClientSettings(): void;
   onClientSettings(listener: () => void): () => void;
@@ -106,6 +108,7 @@ export const tauriShell: Shell = {
   openSettings: (section) => invoke("open_settings", { section }),
   onShowSection: (listener) => subscribe("show-section", listener),
   chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),
+  choosePluginPackage: () => invoke<string | null>("choose_plugin_package"),
   announceClientSettings: () => void emit(CLIENT_SETTINGS),
   onClientSettings: (listener) => subscribe(CLIENT_SETTINGS, listener),
   applySettings: (settings) => void invoke("apply_shell_settings", { settings: shellSettings(settings) }),
