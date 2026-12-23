@@ -4,7 +4,7 @@
 use bw_core::checksum::{ChecksumOrigin, with_added, with_found};
 use bw_core::ids::JobId;
 use bw_core::job::Event;
-use bw_core::ports::{JobRecord, Probe, ProtocolError, StateWrite};
+use bw_core::ports::{DomainEvent, JobRecord, Probe, ProtocolError, StateWrite};
 use bw_core::response::ProbeResponse;
 
 use super::Attempt;
@@ -26,6 +26,7 @@ impl Attempt<'_> {
         let is_resumed = plan.coverage.completed_bytes() > 0;
         let redirected = probe.redirected_to.as_ref().and_then(log::redirected);
         let settings = &self.shared.settings;
+        let mut has_moved = false;
         let change = Change {
             event: Event::ProbeSucceeded,
             command: "probe",
@@ -35,7 +36,9 @@ impl Attempt<'_> {
                 // probe came before.
                 if job.has_ranges.is_none() {
                     let media_type = job.mime.clone();
+                    let was_in = job.category.clone();
                     category::assign(job, &settings.get().categories, media_type.as_deref());
+                    has_moved = job.category != was_in;
                 }
                 job.has_ranges = Some(probe.has_ranges);
                 job.checksums = if job.mismatch_restarts > 0 {
@@ -51,7 +54,14 @@ impl Attempt<'_> {
             notes: redirected.into_iter().collect(),
         };
         let jobs = &self.shared.jobs;
-        jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)
+        let stored = jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)?;
+        if has_moved {
+            jobs.events.publish(DomainEvent::JobUpdated {
+                job: self.id,
+                has_moved,
+            });
+        }
+        Ok(stored)
     }
 
     /// Probes once the host's quiet period is over, waiting in `Waiting`

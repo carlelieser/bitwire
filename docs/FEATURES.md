@@ -1000,14 +1000,35 @@ Order and contents, top to bottom:
    | Items | Every category, empty or not, each with its count: the built-in ones in the order `categories.builtin` holds them (F-3.3's table until the person changes it: Documents, Archives, Audio, Video, Images, Programs, Disk images, Other), then the person's in their order in `categories.user`. Until the settings have been read the built-in ones show as the table words them |
    | Names | The name each category's setting holds, a built-in one's too: the folder is named after it (F-3.3). One list, read from the settings, gives the sidebar, the Filter popover's Category control, the palette's **Go to** rows, and the list's title their names, so a rename shows in all four at once. Rows are told apart by id, so a person's category may take the name a built-in one had |
    | Icons | One icon for each built-in category (DESIGN "Iconography"), and a folder for each of the person's |
-   | Counts | The client counts the jobs it holds by their `category`, as it counts states and queues; a job whose category was removed counts in none until the engine hands it the category the rules give |
+   | Counts | The engine counts the jobs by their `category` (**Counts**, below); a job whose category was removed counts in no item until the engine hands it the category the rules give |
    | Selection | A category's view is `category:{id}` and holds the jobs of that category; the query and the filters narrow it as they narrow a state or queue view, except that the view is the category, so choosing it clears a category filter and the Filter popover has no Category control there. The group has no menu, no **+**, and no drag, as the person's categories are managed in Settings; it does not collapse, as no group does |
    | Keys | As the other groups: `↑`/`↓`, `Home` and `End` move focus through every item, and the arrow after the last queue goes to the first category; `Enter` or `Space` chooses |
    | Live | The categories are read from `settings.get` (`categories.builtin` and `categories.user`), follow `settings.changed`, are read again on `events.resync`, and after a failed read in 1 s, then 2 s, doubling up to 30 s, as the Log tab does, so an added, renamed, reordered, or removed category shows at once. A read that began before a change never replaces it, and a change no newer than the last one seen is ignored. A selected category that is removed falls back to All, as a removed queue's view does; a built-in category cannot be removed |
 5. **Tags** — from v1.
 
 Each item shows a live count, and its name as a tooltip, as a long name is cut
-short with an ellipsis. The selection at launch is the last view
+short with an ellipsis.
+
+**Counts:** the numbers are the engine's, from one `job.counts` read
+(ARCHITECTURE §9.2) that gives every count at once: **All** is every job,
+history included; a state's is the jobs in the engine states of its group
+(the table above), so each job counts once in a state; a queue's and a
+category's are the jobs in it, a queue or category with none showing 0. They
+count every job whatever the search or the filters say, so a search changes
+the count beside the view's name ("12 of 1,284") and no sidebar number. They
+are read when the window opens, and again after the events that change
+one (ARCHITECTURE §9.4): `job.added` and `job.removed`; `job.updated` only
+when its `hasMoved` is true, as it is not for a reorder or a rename that
+keeps the category, and is when the first probe's media type or suggested
+name sorts the job into another category; `job.state` only when the sidebar group of its
+`previous` is not the group of the job's state now, as a job going from
+Starting to Active stays in Downloading; and `events.resync` and the
+engine's return. The read waits until those events pause for 150 ms, and
+at the latest 1 s after the first of them; until
+the first read comes an item shows no number, and a read that fails shows
+the last numbers and is tried again after 1 s, then 2 s, doubling up to
+30 s. A count the engine gives for a queue or category the window does not
+list counts in no item. The selection at launch is the last view
 used; on first launch it is **All**. With nothing selected in the job list,
 the detail pane is hidden.
 
@@ -1748,7 +1769,23 @@ tried again after 1 s, then 2 s, doubling up to 30 s, as the Log tab does.
 
 **Two or more jobs selected**: no tabs; "{n} selected", combined size,
 "{done} of {total}" with a combined progress bar, a count per sidebar
-state, and one button per applicable action in context-menu order.
+state, and one button per applicable action in context-menu order. The
+window holds only some of the jobs, so the totals are read from the engine
+(`job.list` with `ids`, 1,000 at a time, which brings each job's state,
+`totalBytes`, and `completedBytes`) and added up as the pages come; they
+say what has been read until the last page is in. {total} and the combined
+size are the sum of the sizes that are known, and a job of unknown size adds
+its downloaded bytes to neither {done} nor {total}
+(`api/selection-totals-cases.json` holds the rule's cases). Once a job has
+been read, {done} and {total} follow `job.progress`, which carries its
+`completedBytes` and `totalBytes`: each event takes the numbers it gives in
+place of the job's last ones, so the totals move as the jobs download
+without a read. The engine is read again, by the `ids` of the selected jobs,
+only after `job.state`, `job.updated`, or `job.removed` for a selected job,
+once those events pause for 150 ms and at the latest 1 s after the first;
+`job.progress` never starts a read, as a downloading job sends one every
+250 ms and the totals would never settle. A job that stops existing or
+changes state while the totals are read is counted as the read found it.
 
 **Protocol tabs**, after Integrity: **Files** (v0.2, multi-resource jobs:
 select which resources download) and **Peers**, **Trackers** (v0.3,
@@ -2591,17 +2628,27 @@ After confirming:
 | Keyboard | `↑/↓` move, `Enter` runs and closes, `Esc` closes |
 | Focus | Closing it, by `Esc` or by running an item, returns focus to the control that had it when it opened; the item runs after that, so a sheet it opens returns focus to the same control |
 | Accessibility | ARIA combobox with listbox; result count announced |
-| Matching | Fuzzy over labels and aliases ("speed" finds "Set speed limit") |
+| Matching | Commands (Selection, Go to, Commands, Plugin actions): fuzzy over labels and aliases ("speed" finds "Set speed limit"). The **Downloads** group is the exception: the engine's search (F-3.4), by the words of a job's name, URL, and host, each word of the query matching the start of a word, and the newest five matches first |
 
 Groups, in order: **Selection** (context-menu actions for the selected
-jobs, when any); **Downloads** (up to 5 jobs matching by name; choosing one
-selects it and opens the detail pane); **Go to** (every sidebar view and
+jobs, when any); **Downloads** (up to 5 jobs; choosing one
+selects it and opens the detail pane; the engine finds them, not the
+window's fuzzy match: `job.list` with the trimmed query, `limit` 5, and the
+sort `added` descending, so the newest five matches show, whatever the
+window holds, by F-3.4's word-prefix search of name, URL, and host); **Go to** (every sidebar view and
 Settings section); **Commands** (Add download, Pause all or Resume all, Set
 speed limit to Unlimited or each preset, Theme System/Light/Dark, Density,
 Restart engine, Check for updates); **Plugin actions** (v0.2: plugin
 global actions with placement `palette`, each prefixed by the plugin's
 name). Global actions with placement `tray` appear in a **Plugins** submenu
 of the tray menu.
+
+Moving the Downloads group to the engine changes what a person sees, which
+the slice of the window that does it states in its notes: a query of some of
+a name's letters, such as "ubnt", no longer finds ubuntu.iso (a word of the
+query must start a word of the job, so "ubu" and "ubuntu" still do), and a
+host matches the jobs from that host ("example.com" lists them). The
+commands keep their fuzzy match.
 
 | Input | Top result |
 | --- | --- |
@@ -2881,6 +2928,29 @@ referrer.
   The standalone add window has no toast: it closes, and the same sentence
   is the body of its "Added" notification, or its title when no job was added.
 
+The duplicate status comes from `job.checkDuplicates` (ARCHITECTURE §9.2),
+asked with the links of the checked rows alone, as they are parsed, once
+typing has settled for 300 ms, as for the name preview; it asks again when a
+row's link changes and when a row is checked or unchecked, because a row's
+answer depends on the checked rows above it. An unchecked row is not asked
+about, as the add does not take it. Its `existing` answer gives the job's
+state for the status text. A `repeat` answer is two checked rows the dialog
+lists apart that the engine takes for one link (they differ only in the
+login or the way the URL is written): the later row shows the info line
+"Same link as an earlier row" in the place of the duplicate line, has no
+choice, and is left out of the add, which keeps the first. Unchecking the
+first of them leaves the other a row of its own, which the next answer then
+shows as it is, fresh or a duplicate of a job. A repeat row's own login,
+typed in its link or in its Sign-in field, and its other Advanced options go
+with it: the add reports its place in `requestOptionsNotApplied`, so the row
+says "Its options won't be applied while it repeats an earlier row." and the
+toast "Options not applied to {names}: already in downloads." follows the
+add, as for a skipped duplicate. A login that should be used goes with the
+row that is kept, or the earlier row is unchecked. The call is `read` scope,
+so the answer shows once the engine is reached; until then the row shows no
+status and the add decides, as it always does. The choice **Skip**, **Add again**, or
+**Replace** is sent as `onDuplicate`.
+
 All checked rows go in one `job.add`, each row's Advanced values as its
 entry's own options (ARCHITECTURE §9.2), so the rows are added together or
 not at all. Rows set to **Add again** or **Replace** cannot share that call,
@@ -2975,7 +3045,7 @@ by the name `/Volumes` lists.
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
-| Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
+| Duplicate of an existing job (the engine decides, `job.checkDuplicates`: links are compared as it stores them, without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
 | Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known); not shown while the row's name line says the name is numbered around another download's or a folder has it, since nothing is then replaced | — | — |
 | Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced."; not shown while the row's name line says the name is numbered or a folder has it | — | — |
@@ -2995,8 +3065,9 @@ by the name `/Volumes` lists.
 | The key for cookies and headers can't be read (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read." | **Retry** | Dialog stays open; input kept |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
-| Added, a skipped duplicate's options not applied (`requestOptionsNotApplied`) | Toast | Bottom-center of the main window | "Options not applied to {names}: already in downloads." | — | Dialog closes |
+| Added, the options of a skipped duplicate or of a repeat row not applied (`requestOptionsNotApplied`) | Toast | Bottom-center of the main window | "Options not applied to {names}: already in downloads." | — | Dialog closes |
 | Duplicate set to Skip with options typed | Row status, info | Third line under the name | "Its options won't be applied while it is skipped." | — | — |
+| Repeat of an earlier checked row, with options typed (a login included) | Row status, info | Third line under the name | "Its options won't be applied while it repeats an earlier row." | — | — |
 | Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads", with "Options not applied to {names}: already in downloads." as its body when a skipped duplicate's options were not applied (its title when no job was added, with no button) | **Show** (opens the window with the jobs selected) | — |
 | Quick add | Toast | Bottom-center | "Added {name}" | **Undo** (removes the job) | — |
 

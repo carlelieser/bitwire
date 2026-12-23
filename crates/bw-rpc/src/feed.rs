@@ -7,7 +7,8 @@ use std::time::Duration;
 use bw_app::Engine;
 use bw_core::api::Request;
 use bw_core::api::events::{
-    JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, LimitsEvent, ProgressEvent, ResyncEvent,
+    JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, JobUpdatedEvent, LimitsEvent, ProgressEvent,
+    ResyncEvent,
 };
 use bw_core::api::job::JobView;
 use bw_core::api::queue::QueueChangedEvent;
@@ -87,7 +88,7 @@ impl Delivery {
                 Ok(())
             }
             DomainEvent::JobAdded { job, .. } => self.send_job("job.added", job).await,
-            DomainEvent::JobUpdated { job } => self.send_job("job.updated", job).await,
+            DomainEvent::JobUpdated { job, has_moved } => self.send_updated(job, has_moved).await,
             DomainEvent::JobRemoved { job } => {
                 self.progress.remove(&job);
                 let id = job.to_string();
@@ -148,6 +149,18 @@ impl Delivery {
             return Ok(());
         };
         self.send(method, |seq| JobEvent { seq, job: view }).await
+    }
+
+    async fn send_updated(&mut self, job: JobId, has_moved: bool) -> Result<(), Closed> {
+        let Some(view) = self.view(job).await else {
+            return Ok(());
+        };
+        let event = |seq| JobUpdatedEvent {
+            seq,
+            job: view,
+            has_moved,
+        };
+        self.send("job.updated", event).await
     }
 
     /// The job as it is now; `None` once it is gone.
