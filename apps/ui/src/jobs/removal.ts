@@ -102,11 +102,11 @@ export interface RemovalRequest {
   params: JobRemoveParams;
 }
 
-/** One call for each kind, since the engine takes one choice per call. */
+/** One call for each kind, since the engine takes one choice per call; each names the group the person confirmed, so a job that changed group since stays. */
 export function removalRequests(plan: RemovalPlan, checked: ReadonlySet<string>): RemovalRequest[] {
   const request = (rows: readonly Row[], isFinished: boolean): RemovalRequest => ({
     isFinished,
-    params: { ids: rows.map((row) => row.job.id), deleteData: checked.has(isFinished ? TRASH_CHECK : DATA_CHECK) },
+    params: { ids: rows.map((row) => row.job.id), deleteData: checked.has(isFinished ? TRASH_CHECK : DATA_CHECK), expect: isFinished ? "finished" : "unfinished" },
   });
   return [request(plan.unfinished, false), request(plan.finished, true)].filter((one) => (one.params.ids ?? []).length > 0);
 }

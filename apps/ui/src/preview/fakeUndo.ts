@@ -2,6 +2,7 @@
 // dialogs"), going the way the scenario says.
 
 import type { JobRemoveParams, JobRestoreParams, RemoveResult, RestoreResult } from "../engine/rpc.gen";
+import { isInGroup, removeResult, type SkipOf } from "./fakeBulk";
 import type { FakeJobs } from "./fakeJobs";
 import type { Taken } from "./fakeJobTypes";
 import { refused } from "./refusals";
@@ -23,17 +24,25 @@ export class FakeUndo {
     private readonly plan: UndoPlan,
   ) {}
 
-  /** As the engine: a job whose unfinished data was deleted cannot come back. */
+  /** As the engine: a job outside the group `expect` names stays, and one whose unfinished data was deleted cannot come back. */
   remove(params: JobRemoveParams): RemoveResult {
-    const taken = this.jobs.take(this.jobs.select(params).map((entry) => entry.id));
+    const selected = this.jobs.select(params);
+    const fitting = selected.filter((entry) => isInGroup(entry.state, params.expect));
+    const taken = this.jobs.take(fitting.map((entry) => entry.id));
     const removed = taken.map(({ entry }) => entry.id);
+    const removedIds = new Set(removed);
+    const selectedIds = new Set(selected.map((entry) => entry.id));
+    const skipOf: SkipOf = (id) => (removedIds.has(id) ? undefined : selectedIds.has(id) ? "state_changed" : "gone");
+    const isTrashed = params.deleteData === true;
+    const trashedCount = isTrashed ? taken.filter(({ entry }) => entry.state === "complete" && entry.fileReplaced !== true).length : 0;
+    const result = { ...removeResult(params, removed, skipOf), trashedCount };
     const kept = taken.filter(({ entry }) => entry.state === "complete" || params.deleteData === false);
     if (kept.length === 0) {
-      return { removed };
+      return result;
     }
     const undo = `undo-${this.next++}`;
-    this.held.set(undo, { taken: kept, isTrashed: params.deleteData === true });
-    return { removed, undo };
+    this.held.set(undo, { taken: kept, isTrashed });
+    return { ...result, undo };
   }
 
   restore({ undo }: JobRestoreParams): RestoreResult {
@@ -44,6 +53,7 @@ export class FakeUndo {
     this.held.delete(undo);
     const jobs = this.jobs.putBack(held.taken);
     const isGone = held.isTrashed && this.plan === "filesGone";
-    return { jobs, filesNotRestored: isGone ? jobs.filter((entry) => entry.state === "complete").map((entry) => entry.id) : [] };
+    const filesNotRestored = isGone ? jobs.filter((entry) => entry.state === "complete").map((entry) => entry.id) : [];
+    return { jobs, restoredCount: jobs.length, filesNotRestored, filesNotRestoredCount: filesNotRestored.length };
   }
 }

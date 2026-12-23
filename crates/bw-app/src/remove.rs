@@ -8,6 +8,7 @@ use bw_core::ports::{
 };
 
 use crate::actor::Stop;
+use crate::bulk::{Bulk, Skip};
 use crate::undo::Removed;
 use crate::{AppError, Engine};
 
@@ -24,34 +25,126 @@ pub enum Data {
     Delete,
 }
 
+/// The state group a client confirmed a job in (`job.remove`'s `expect`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    /// Complete.
+    Finished,
+    /// In any other state.
+    Unfinished,
+}
+
+impl Group {
+    pub fn of(state: State) -> Self {
+        if state == State::Complete {
+            Self::Finished
+        } else {
+            Self::Unfinished
+        }
+    }
+}
+
+/// How to remove jobs: what happens to their data, and the group the
+/// client confirmed each was in, when it says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Removal {
+    pub data: Data,
+    pub expect: Option<Group>,
+}
+
+/// A job ready to leave the list: stopped, its file in the Trash or its
+/// part deleted as asked, and what Undo needs, unless that removal is final.
+pub(crate) struct Prepared {
+    /// As it was once stopped; a job in another state by the commit stays.
+    pub job: JobRecord,
+    pub removed: Option<Removed>,
+}
+
 impl Engine {
     /// Removes the job. When its file cannot go to the Trash, the job stays.
     /// Returns what [`Engine::keep_for_undo`] needs to bring it back, unless
     /// its unfinished part was deleted, which makes the removal final.
     pub async fn remove(&self, id: JobId, data: Data) -> Result<Option<Removed>, AppError> {
-        self.job(id).await?;
-        let stop = if data == Data::Keep {
-            Stop::Pause
-        } else {
-            Stop::Remove
+        let removal = Removal { data, expect: None };
+        let prepared = self.prepare(id, removal).await?.map_err(|_| AppError::UnknownJob(id))?;
+        let state = prepared.job.state;
+        let one = Bulk {
+            done: vec![prepared],
+            skipped: Vec::new(),
         };
+        let mut committed = self.commit_removals(one).await?;
+        match committed.done.pop() {
+            Some((_, removed)) => Ok(removed),
+            None if committed.skipped.iter().any(|skip| skip.reason == Skip::Gone) => Err(AppError::UnknownJob(id)),
+            None => Err(AppError::NotAllowed {
+                job: id,
+                state,
+                command: "job.remove",
+            }),
+        }
+    }
+
+    /// Stops the job and deals with its data as `removal` asks, outside
+    /// the jobs lock; the job is skipped when it is gone or no longer in
+    /// the group the client confirmed. A file that cannot go to the
+    /// Trash fails it with the storage error.
+    pub(crate) async fn prepare(&self, id: JobId, removal: Removal) -> Result<Result<Prepared, Skip>, AppError> {
+        let is_kept = |job: &JobRecord| removal.expect.is_none_or(|group| group == Group::of(job.state));
+        let Some(job) = self.core.shared.jobs.state.job(id).await? else {
+            return Ok(Err(Skip::Gone));
+        };
+        if !is_kept(&job) {
+            return Ok(Err(Skip::StateChanged));
+        }
+        let data = removal.data;
+        let stop = if data == Data::Keep { Stop::Pause } else { Stop::Remove };
         self.core.halt(id, stop).await;
         // Read once stopped: a job that just finished has a file, not a part.
-        let job = self.job(id).await?;
-        let is_part_kept = data == Data::Keep;
-        let removed = if job.state == State::Complete || is_part_kept {
-            Some(self.removed(job, data).await?)
+        let Some(job) = self.core.shared.jobs.state.job(id).await? else {
+            return Ok(Err(Skip::Gone));
+        };
+        if !is_kept(&job) {
+            return Ok(Err(Skip::StateChanged));
+        }
+        let removed = if job.state == State::Complete || data == Data::Keep {
+            Some(self.removed(job.clone(), data).await?)
         } else {
             // A transfer deletes the part it has open; a job that was waiting
             // to retry had closed its own.
             self.discard_part(&job).await?;
             None
         };
+        Ok(Ok(Prepared { job, removed }))
+    }
+
+    /// Deletes the prepared jobs in one batch under the jobs lock, each
+    /// still in the state it was prepared in; the others are skipped.
+    pub(crate) async fn commit_removals(
+        &self,
+        prepared: Bulk<Prepared>,
+    ) -> Result<Bulk<(JobId, Option<Removed>)>, AppError> {
         let jobs = &self.core.shared.jobs;
-        jobs.commit(vec![StateWrite::DeleteJob(id)]).await?;
-        jobs.events.publish(DomainEvent::JobRemoved { job: id });
+        let held = jobs.hold().await;
+        let mut committed = Bulk {
+            done: Vec::with_capacity(prepared.done.len()),
+            skipped: prepared.skipped,
+        };
+        for one in prepared.done {
+            let id = one.job.id;
+            match jobs.state.job(id).await? {
+                None => committed.skip(id, Skip::Gone),
+                Some(now) if now.state != one.job.state => committed.skip(id, Skip::StateChanged),
+                Some(_) => committed.done.push((id, one.removed)),
+            }
+        }
+        let deletes = committed.done.iter().map(|(id, _)| StateWrite::DeleteJob(*id));
+        held.commit(deletes.collect()).await?;
+        drop(held);
+        for (job, _) in &committed.done {
+            jobs.events.publish(DomainEvent::JobRemoved { job: *job });
+        }
         self.core.kick();
-        Ok(removed)
+        Ok(committed)
     }
 
     /// What brings the job back, once its finished file is in the Trash

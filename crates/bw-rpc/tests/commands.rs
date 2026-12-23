@@ -165,7 +165,6 @@ async fn bad_commands_are_refused_with_their_kind() {
     let mut peer = Peer::ready().await;
     let running = add(&mut peer, HANGING).await;
     let cases = [
-        ("job.retry", json!({ "ids": [running] }), ErrorKind::InvalidState),
         (
             "job.move",
             json!({ "ids": [running], "to": "top", "before": running }),
@@ -187,4 +186,7 @@ async fn bad_commands_are_refused_with_their_kind() {
         let refused = peer.call(method, params.clone()).await;
         assert_eq!(kind(&refused), Some(expected), "{method} {params}");
     }
+    let retried = peer.ok("job.retry", json!({ "ids": [running] })).await;
+    let not_failed = json!([{ "id": running, "reason": "not_allowed" }]);
+    assert_eq!(retried["skipped"], not_failed, "a job a command does not fit is skipped");
 }

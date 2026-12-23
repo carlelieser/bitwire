@@ -9,6 +9,7 @@ use bw_core::ports::{JobRecord, StateWrite};
 use bw_core::request_rules;
 use bw_core::segment::SegmentMap;
 
+use crate::bulk::Bulk;
 use crate::jobs::{self, Change};
 use crate::{AppError, Data, Engine};
 
@@ -37,6 +38,36 @@ impl Engine {
         self.core.shared.caps.waive_quiet(id);
         self.core.kick();
         Ok(job)
+    }
+
+    /// Retries the jobs of `ids` that failed, as [`Engine::retry`] does;
+    /// skips the rest (§9.2).
+    pub async fn retry_jobs(&self, ids: &[JobId], is_restart: bool) -> Result<Bulk<JobRecord>, AppError> {
+        let shared = &self.core.shared;
+        let retried = Bulk::run(ids, |batch| async move {
+            let mut changes = Vec::with_capacity(batch.len());
+            for id in batch {
+                let extra = if is_restart {
+                    self.empty_maps(*id).await?
+                } else {
+                    Vec::new()
+                };
+                let change = Change {
+                    event: Event::Retry,
+                    command: "job.retry",
+                    edit: move |job: &mut JobRecord| retried(job, is_restart),
+                    extra,
+                    notes: Vec::new(),
+                };
+                changes.push((*id, change));
+            }
+            let retried = shared.jobs.apply_many(changes).await?;
+            retried.done.iter().for_each(|job| shared.caps.waive_quiet(job.id));
+            Ok(retried)
+        });
+        let retried = retried.await?;
+        self.core.kick();
+        Ok(retried)
     }
 
     /// Replaces a failed job's link and queues it again; its progress stays

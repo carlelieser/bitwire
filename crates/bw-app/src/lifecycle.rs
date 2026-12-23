@@ -1,54 +1,82 @@
-//! Commands on every job at once: `engine.pauseAll`, `engine.resumeAll`,
-//! and stopping the engine (ARCHITECTURE §6.2, §14).
+//! Pausing and resuming jobs named by id, commands on every job at once
+//! (`engine.pauseAll`, `engine.resumeAll`), and stopping the engine
+//! (ARCHITECTURE §6.2, §9.2, §14).
 
 use std::sync::atomic::Ordering;
 
+use bw_core::ids::JobId;
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
 use bw_core::log::LogEvent;
 use bw_core::ports::JobRecord;
 use bw_core::scheduler::holds_slot;
 
 use crate::actor::Stop;
-use crate::jobs::Jobs;
+use crate::bulk::Bulk;
+use crate::jobs::{Change, Jobs};
 use crate::{AppError, Engine, log};
 
 impl Engine {
+    /// Pauses the jobs of `ids` that can pause; skips the rest (§9.2).
+    pub async fn pause_jobs(&self, ids: &[JobId]) -> Result<Bulk<JobRecord>, AppError> {
+        self.pause_many(ids, PauseReason::User, "job.pause").await
+    }
+
+    /// Queues again the jobs of `ids` that are paused; skips the rest.
+    pub async fn resume_jobs(&self, ids: &[JobId]) -> Result<Bulk<JobRecord>, AppError> {
+        self.resume_many(ids, ResumeScope::Job, "job.resume").await
+    }
+
     /// Pauses every unfinished job that is not paused already; returns them.
     pub async fn pause_all(&self) -> Result<Vec<JobRecord>, AppError> {
-        let shared = &self.core.shared;
-        let mut paused = Vec::new();
-        for job in shared.jobs.state.jobs(None).await? {
-            if job.state.is_terminal() || matches!(job.state, State::Paused { .. }) {
-                continue;
-            }
-            let pause = Event::Pause(PauseReason::All);
-            // A job that finished meanwhile stays as it is.
-            if let Ok(job) = shared.jobs.apply(job.id, pause, "engine.pauseAll").await {
-                self.core.stop(job.id, Stop::Pause);
-                paused.push(job);
-            }
-        }
-        self.core.kick();
-        Ok(paused)
+        let jobs = self.core.shared.jobs.state.jobs(None).await?;
+        let is_running = |job: &JobRecord| !job.state.is_terminal() && !matches!(job.state, State::Paused { .. });
+        let ids: Vec<JobId> = jobs.iter().filter(|job| is_running(job)).map(|job| job.id).collect();
+        // A job that finished meanwhile stays as it is.
+        Ok(self.pause_many(&ids, PauseReason::All, "engine.pauseAll").await?.done)
     }
 
     /// Queues again the jobs `pause_all` paused; returns them.
     pub async fn resume_all(&self) -> Result<Vec<JobRecord>, AppError> {
-        let shared = &self.core.shared;
-        let mut resumed = Vec::new();
-        for job in shared.jobs.state.jobs(None).await? {
-            let resume = Event::Resume(ResumeScope::All);
-            let is_held = matches!(
+        let jobs = self.core.shared.jobs.state.jobs(None).await?;
+        let is_held = |job: &JobRecord| {
+            matches!(
                 job.state,
                 State::Paused {
                     reason: PauseReason::All,
                     ..
                 }
-            );
-            if is_held && let Ok(job) = shared.jobs.apply(job.id, resume, "engine.resumeAll").await {
-                resumed.push(job);
-            }
-        }
+            )
+        };
+        let ids: Vec<JobId> = jobs.iter().filter(|job| is_held(job)).map(|job| job.id).collect();
+        Ok(self.resume_many(&ids, ResumeScope::All, "engine.resumeAll").await?.done)
+    }
+
+    async fn pause_many(
+        &self,
+        ids: &[JobId],
+        reason: PauseReason,
+        command: &'static str,
+    ) -> Result<Bulk<JobRecord>, AppError> {
+        let jobs = &self.core.shared.jobs;
+        let paused = Bulk::run(ids, |batch| async move {
+            let paused = jobs.apply_many(changes(batch, Event::Pause(reason), command)).await?;
+            paused.done.iter().for_each(|job| self.core.stop(job.id, Stop::Pause));
+            Ok(paused)
+        });
+        let paused = paused.await?;
+        self.core.kick();
+        Ok(paused)
+    }
+
+    async fn resume_many(
+        &self,
+        ids: &[JobId],
+        scope: ResumeScope,
+        command: &'static str,
+    ) -> Result<Bulk<JobRecord>, AppError> {
+        let jobs = &self.core.shared.jobs;
+        let resume = |batch| jobs.apply_many(changes(batch, Event::Resume(scope), command));
+        let resumed = Bulk::run(ids, resume).await?;
         self.core.kick();
         Ok(resumed)
     }
@@ -75,6 +103,21 @@ impl Engine {
         // next start, which is what a crash leaves.
         drop(log_stopped(&self.core.shared.jobs).await);
     }
+}
+
+/// The same event for each job of `batch`, with nothing else changed.
+fn changes(batch: &[JobId], event: Event, command: &'static str) -> Vec<(JobId, Change<fn(&mut JobRecord)>)> {
+    let change = |id: &JobId| {
+        let change = Change {
+            event,
+            command,
+            edit: (|_| {}) as fn(&mut JobRecord),
+            extra: Vec::new(),
+            notes: Vec::new(),
+        };
+        (*id, change)
+    };
+    batch.iter().map(change).collect()
 }
 
 /// Logs `stopped` for each job left holding a slot.

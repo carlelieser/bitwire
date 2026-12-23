@@ -1432,6 +1432,56 @@ Conventions:
   `state` and `queue`: alone it picks that category's jobs, and an id that
   names no category, the empty one included, is refused before any job is
   changed, never read as every job. The tag filter comes with tags.
+- The commands that take `ids` are `job.pause`, `job.resume`, `job.retry`
+  (and Re-download, `isRestart`), `job.move`, `job.remove`, and
+  `job.forget`; `job.update` and `job.refreshSource` take one `id`. They
+  share one rule (`bw_app::Bulk`): `ids` holds at most 250,000 ids (more,
+  or a malformed one, is `invalid_params` with `data.field` `ids`, and
+  nothing changes; 250,000 ids are about 7 MB, under the frame limit), and
+  each id is decided once. A job that is gone (`gone`: no such job, or
+  removed before its turn), whose state the command does not take
+  (`not_allowed`), that left the state group `expect` names
+  (`state_changed`), or that the store or the disk refused (`failed`: its
+  file could not go to the Trash, say) is skipped and left as it was; the
+  others change. FEATURES §5 "Action failed for some of the selection"
+  tells the person "N of M". The result says so as `skippedCount` and
+  `skipped[]`, the first 1,000 as `{ id, reason }`; a `filter` passes over
+  such jobs and lists none. A command never returns an error once it has
+  changed a job, and `job.remove` always returns `undo` for the jobs it
+  removed that can come back. The ids are taken in batches of 1,000, each
+  decided and stored in one transaction under the jobs lock, which other
+  changes and the transfers take between batches; so a job another call
+  changes before its batch is judged as it is then, and an engine that
+  stops during a call keeps the batches already stored (their Undo goes,
+  as every Undo does when the engine stops). A batch the store refuses is
+  `failed` with every id after it, or the call's error when it is the
+  first. `job.move` is the exception: it renumbers every job, so it is one
+  transaction whatever its size, and skips only `gone`. `job.remove`
+  stops each job and moves its file to the Trash or deletes its part
+  outside the lock, then deletes the batch's rows in one transaction, each
+  still in the state it was stopped in (another state is `state_changed`),
+  so 100,000 jobs take 100 commits. `job.forget` overwrites what the store
+  kept once per call. `engine.pauseAll` and `engine.resumeAll` use the same
+  batches.
+- `job.remove` takes `expect`, `finished` (complete) or `unfinished` (any
+  other state): the group the person confirmed every job in. A job in the
+  other group by its turn, such as one that finished while the dialog was
+  open, stays (`state_changed`), so `deleteData` never trashes a file
+  nobody was asked about; without `expect` each job is removed as it is
+  then. A client that removes finished and unfinished jobs with different
+  choices sends one call for each, each with its `expect`.
+- A bulk result lists at most 1,000 entries of each kind: `jobs` (the
+  changed jobs) and `removed` (their ids) are empty past 1,000, and
+  `changedCount` and `removedCount` say how many in all; `job.remove` also
+  says `trashedCount`, the files that went to the Trash. `job.restore`
+  does the same with `jobs` and `restoredCount`, and lists the first
+  1,000 `filesNotRestored` with `filesNotRestoredCount`. The events carry
+  every change (`job.state`, `job.updated`, `job.removed`, `job.added`), so a client
+  that changed more than 1,000 jobs learns each from them, or from
+  `events.resync` and `job.list` when its buffer fills (§9.4). So a
+  result's size does not grow with the number of jobs past 1,000: 1,000
+  job views came to 343 KB in the 100,000-job test, and a reply with
+  none, to under 1 KB.
 - `engine.setLimits { download? }` sets `limits.download` in bytes per
   second, `null` for unlimited, as `settings.patch` would; an absent field
   leaves its limit as it is. It answers the limits in effect, absent being
@@ -1678,7 +1728,11 @@ Conventions:
   memory only, for 60 s on its clock, so a restart makes every removal final
   and leaves nothing to recover. A job whose partial data was deleted is
   final at once, and so is every forgotten job; `undo` is absent when no
-  removed job can come back.
+  removed job can come back. One `undo` covers every job of the call,
+  however many: the engine holds each job's row, files, maps, and log
+  until the window closes, and `job.restore` stores them all again in one
+  transaction under the jobs lock, so they come back together or not at
+  all.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query` (FEATURES F-3.4), and filters that each narrow the page: `states`
   (any of them, at least one), `queue` and `category` (an unknown one is

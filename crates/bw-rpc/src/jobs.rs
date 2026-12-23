@@ -2,10 +2,11 @@
 
 use std::path::Path;
 
-use bw_app::{AppError, Data, Engine};
+use bw_app::{AppError, Bulk, Data, Engine, Group, Removal};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{JobView, ProbeParams, ProbeResult, PublishedChecksum};
-use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
+use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult, StateGroup};
+use bw_core::api::select::MAX_LISTED;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::JobId;
@@ -19,7 +20,7 @@ use serde_json::Value;
 use crate::commands::jobs_result;
 use crate::errors::{app_error, invalid_params};
 use crate::request::{app_error_within, refused, request_context};
-use crate::select::Selected;
+use crate::select::{Selected, count};
 use crate::{Outcome, parse, reply};
 
 /// Where a call's shared options are in its params.
@@ -64,20 +65,14 @@ pub async fn probe(engine: &Engine, params: Value) -> Outcome {
 
 pub async fn pause(engine: &Engine, params: Value) -> Outcome {
     let selected = Selected::find(engine, &parse(params)?).await?;
-    let mut changed = Vec::new();
-    for id in &selected.ids {
-        changed.extend(selected.outcome(engine.pause(*id).await)?);
-    }
-    jobs_result(engine, &changed)
+    let paused = engine.pause_jobs(&selected.ids).await.map_err(app_error)?;
+    jobs_result(engine, &paused.done, selected.skips(&paused.skipped))
 }
 
 pub async fn resume(engine: &Engine, params: Value) -> Outcome {
     let selected = Selected::find(engine, &parse(params)?).await?;
-    let mut changed = Vec::new();
-    for id in &selected.ids {
-        changed.extend(selected.outcome(engine.resume(*id).await)?);
-    }
-    jobs_result(engine, &changed)
+    let resumed = engine.resume_jobs(&selected.ids).await.map_err(app_error)?;
+    jobs_result(engine, &resumed.done, selected.skips(&resumed.skipped))
 }
 
 pub async fn remove(engine: &Engine, params: Value) -> Outcome {
@@ -87,17 +82,37 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
         Some(true) => Data::Delete,
         Some(false) => Data::Keep,
     };
+    let expect = params.expect.map(|group| match group {
+        StateGroup::Finished => Group::Finished,
+        StateGroup::Unfinished => Group::Unfinished,
+    });
     let selected = Selected::find(engine, &params.jobs).await?;
-    let (mut removed, mut held) = (Vec::new(), Vec::new());
-    for id in &selected.ids {
-        let Some(outcome) = selected.outcome(engine.remove(*id, data).await)? else {
-            continue;
-        };
-        removed.push(id.to_string());
-        held.extend(outcome);
+    let removed = engine
+        .remove_jobs(&selected.ids, Removal { data, expect })
+        .await
+        .map_err(app_error)?;
+    reply(&RemoveResult {
+        undo: removed.undo.map(|removal| removal.to_string()),
+        trashed_count: count(removed.trashed),
+        ..removed_result(&selected, &removed.jobs)
+    })
+}
+
+/// The ids a removal took off the list, when no more than
+/// [`MAX_LISTED`], their count, and the jobs it skipped.
+pub fn removed_result(selected: &Selected, removed: &Bulk<JobId>) -> RemoveResult {
+    let listed = if removed.done.len() <= MAX_LISTED {
+        &removed.done[..]
+    } else {
+        &[]
+    };
+    RemoveResult {
+        removed: listed.iter().map(ToString::to_string).collect(),
+        removed_count: count(removed.done.len()),
+        trashed_count: 0,
+        skips: selected.skips(&removed.skipped),
+        undo: None,
     }
-    let undo = engine.keep_for_undo(held).map(|removal| removal.to_string());
-    reply(&RemoveResult { removed, undo })
 }
 
 pub async fn restore(engine: &Engine, params: Value) -> Outcome {
@@ -107,13 +122,17 @@ pub async fn restore(engine: &Engine, params: Value) -> Outcome {
         .parse()
         .map_err(|_| invalid_params(format!("{:?} is not an undo id", params.undo)))?;
     let restored = engine.restore(removal).await.map_err(app_error)?;
+    let jobs = if restored.jobs.len() <= MAX_LISTED {
+        &restored.jobs[..]
+    } else {
+        &[]
+    };
+    let not_restored = restored.files_not_restored.iter().take(MAX_LISTED);
     reply(&RestoreResult {
-        jobs: restored.jobs.iter().map(|job| job_view(engine, job)).collect(),
-        files_not_restored: restored
-            .files_not_restored
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
+        jobs: jobs.iter().map(|job| job_view(engine, job)).collect(),
+        restored_count: count(restored.jobs.len()),
+        files_not_restored: not_restored.map(ToString::to_string).collect(),
+        files_not_restored_count: count(restored.files_not_restored.len()),
     })
 }
 

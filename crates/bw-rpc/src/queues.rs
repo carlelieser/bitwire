@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use bw_app::{Engine, NewQueue, Placement, QueueChange, QueuePlacement};
 use bw_core::api::commands::Edge;
-use bw_core::api::job::{JobsResult, MoveParams};
+use bw_core::api::job::MoveParams;
 use bw_core::api::queue::{
     QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
 };
@@ -14,7 +14,8 @@ use bw_core::ports::QueueRecord;
 use serde_json::Value;
 
 use crate::errors::{app_error, invalid_params};
-use crate::jobs::{job_id, job_view};
+use crate::commands::jobs_result;
+use crate::jobs::job_id;
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
@@ -135,20 +136,19 @@ async fn resume(engine: &Engine, params: Value) -> Outcome {
 /// `job.move`.
 pub async fn move_jobs(engine: &Engine, params: Value) -> Outcome {
     let params: MoveParams = parse(params)?;
-    let ids = Selected::find(engine, &params.jobs).await?.ids;
+    let selected = Selected::find(engine, &params.jobs).await?;
+    let ids = &selected.ids;
     let placement = placement(params.to, params.before.as_deref())?;
     let moved = match (params.queue.as_deref().map(queue_id).transpose()?, placement) {
         (Some(queue), placement) => {
             let placement = placement.unwrap_or(Placement::Bottom);
-            engine.move_jobs(&ids, queue, placement).await
+            engine.move_jobs(ids, queue, placement).await
         }
-        (None, Some(placement)) => engine.reorder(&ids, placement).await,
+        (None, Some(placement)) => engine.reorder(ids, placement).await,
         (None, None) => return Err(invalid_params("give queue, to, or before")),
     }
     .map_err(app_error)?;
-    reply(&JobsResult {
-        jobs: moved.iter().map(|job| job_view(engine, job)).collect(),
-    })
+    jobs_result(engine, &moved.done, selected.skips(&moved.skipped))
 }
 
 /// Where `to` or `before` puts jobs; `None` when neither is given.

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{JobState, JobView};
 use crate::api::commands::Edge;
 use crate::api::request::RequestParams;
-use crate::api::select::Selection;
+use crate::api::select::{Selection, Skips};
 use crate::ports::Probe;
 use crate::sidecar::Published;
 
@@ -37,8 +37,15 @@ pub struct MoveParams {
 /// Results that list jobs: `job.pause`, `job.resume`, `job.move`,
 /// `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct JobsResult {
+    /// The changed jobs, when no more than 1,000 changed; empty past
+    /// that, as the events carry each change.
     pub jobs: Vec<JobView>,
+    /// How many jobs changed.
+    pub changed_count: u64,
+    #[serde(flatten)]
+    pub skips: Skips,
 }
 
 /// `job.list`'s order: by `by`, then by id, both in `direction`.

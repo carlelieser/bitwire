@@ -77,5 +77,7 @@ export async function submit(api: EngineApi, submission: Submission): Promise<Ad
     return { jobs, notApplied, notAdded };
   }
   const paused = await api.jobPause({ ids: jobs.map((job) => job.id) });
-  return { jobs: paused.jobs, notApplied, notAdded };
+  // A job the pause skipped, and every job past the 1,000 a result lists, is as the add left it; events bring the rest.
+  const pausedById = new Map(paused.jobs.map((job) => [job.id, job]));
+  return { jobs: jobs.map((job) => pausedById.get(job.id) ?? job), notApplied, notAdded };
 }

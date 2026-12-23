@@ -55,6 +55,9 @@ pub struct Peer {
     pub credentials: Arc<MemoryCredentials>,
     /// What `engine.shutdown` sets.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
+    /// The engine's store, for a test that puts many jobs there at once.
+    pub state: Arc<MemoryState>,
+    config: Arc<ServerConfig>,
 }
 
 pub fn folder() -> PathBuf {
@@ -76,18 +79,19 @@ pub async fn server_with(
     storage: Arc<MemoryStorage>,
     credentials: Arc<MemoryCredentials>,
 ) -> Arc<ServerConfig> {
-    boot(protocol, storage, (credentials, Layers::default())).await
+    boot(protocol, storage, (credentials, Layers::default(), Arc::default())).await
 }
 
-/// `server_with` for an engine that also reads `layers` over the default settings.
+/// `server_with` for an engine that also reads `layers` over the default
+/// settings and keeps its jobs in `state`.
 async fn boot(
     protocol: Arc<Example>,
     storage: Arc<MemoryStorage>,
-    (credentials, layers): (Arc<MemoryCredentials>, Layers),
+    (credentials, layers, state): (Arc<MemoryCredentials>, Layers, Arc<MemoryState>),
 ) -> Arc<ServerConfig> {
     let (sender, _) = broadcast::channel(1_024);
     let ports = Ports {
-        state: Arc::new(MemoryState::default()),
+        state,
         storage,
         protocols: vec![protocol],
         clock: Arc::new(PausedClock::default()),
@@ -121,10 +125,12 @@ impl Peer {
         let protocol = Arc::new(Example::default());
         let storage = Arc::new(storage);
         let credentials = Arc::new(MemoryCredentials::default());
-        let config = boot(protocol.clone(), storage.clone(), (credentials.clone(), layers)).await;
+        let state = Arc::new(MemoryState::default());
+        let backing = (credentials.clone(), layers, Arc::clone(&state));
+        let config = boot(protocol.clone(), storage.clone(), backing).await;
         let shutdown = config.shutdown.subscribe();
         let (client, server) = tokio::io::duplex(64 * 1024);
-        tokio::spawn(serve_connection(server, config));
+        tokio::spawn(serve_connection(server, Arc::clone(&config)));
         Self {
             stream: client,
             next_id: 0,
@@ -133,7 +139,29 @@ impl Peer {
             storage,
             credentials,
             shutdown,
+            state,
+            config,
         }
+    }
+
+    /// Another connection to the same engine, which has said hello.
+    pub async fn another(&self) -> Self {
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(serve_connection(server, Arc::clone(&self.config)));
+        let mut peer = Self {
+            stream: client,
+            next_id: 0,
+            notifications: VecDeque::new(),
+            protocol: Arc::clone(&self.protocol),
+            storage: Arc::clone(&self.storage),
+            credentials: Arc::clone(&self.credentials),
+            shutdown: self.config.shutdown.subscribe(),
+            state: Arc::clone(&self.state),
+            config: Arc::clone(&self.config),
+        };
+        let hello = peer.call("api.hello", hello(TOKEN, &[1])).await;
+        assert!(hello.error.is_none(), "hello failed: {hello:?}");
+        peer
     }
 
     /// A peer that has already said hello.

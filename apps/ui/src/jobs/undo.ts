@@ -16,9 +16,9 @@ export function notBroughtBack(count: number): string {
 /** Brings back what one removal took; a toast tells what could not be done. */
 export async function undoRemoval(api: EngineApi, undo: string, queue: ToastQueue = toasts): Promise<void> {
   try {
-    const { filesNotRestored } = await api.jobRestore({ undo });
-    if (filesNotRestored.length > 0) {
-      queue.show({ message: notBroughtBack(filesNotRestored.length) });
+    const { filesNotRestoredCount } = await api.jobRestore({ undo });
+    if (filesNotRestoredCount > 0) {
+      queue.show({ message: notBroughtBack(filesNotRestoredCount) });
     }
   } catch (error) {
     queue.show({ message: `Bitwire couldn't undo: ${reasonOf(error)}` });

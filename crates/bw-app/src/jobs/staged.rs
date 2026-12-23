@@ -18,6 +18,13 @@ pub(super) struct Staged {
     waiting: Waiting,
 }
 
+impl Staged {
+    /// Gives back the log entries the change took, as it is not stored.
+    pub fn give_back(self) {
+        self.waiting.restore();
+    }
+}
+
 impl Jobs {
     /// `change` applied to `job`, with the writes that store it, not
     /// stored yet; the caller holds the lock.

@@ -7,6 +7,7 @@ import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
 import { EventBus } from "./events";
+import { jobsResult, removeResult } from "./fakeBulk";
 import { FakeJobs } from "./fakeJobs";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
 import { FakeLogs } from "./fakeLog";
@@ -88,8 +89,8 @@ export class FakeEngine implements EngineMethods {
     return { hasHadJobs: this.hadJobsAtStart || this.jobs.hasAdded() || states.length > 0, pausedJobs: count("paused"), queuedJobs: count("queued"), runningJobs: count("active"), version: VERSION };
   };
 
-  enginePauseAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.pause({}) });
-  engineResumeAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.resume({}, this.queues.isPaused.bind(this.queues)) });
+  enginePauseAll = async (): Promise<JobsResult> => jobsResult({}, this.jobs.pause({}), this.existing());
+  engineResumeAll = async (): Promise<JobsResult> => jobsResult({}, this.jobs.resume({}, this.queues.isPaused.bind(this.queues)), this.existing());
   engineShutdown = async (): Promise<null> => null;
   engineSetLimits: EngineApi["engineSetLimits"] = async (params = {}) => {
     if (params.download !== undefined) {
@@ -142,8 +143,8 @@ export class FakeEngine implements EngineMethods {
     const folderOf = (row: PreviewInput) => params.options?.directory ?? this.previewFolder(params.options?.queue ?? this.jobs.defaultQueue, row);
     return previewNames(this.jobs.all(), params, { policy: this.settings.get()["storage.conflict"], folderOf });
   };
-  jobPause: EngineApi["jobPause"] = async (params = {}) => ({ jobs: this.jobs.pause(params) });
-  jobResume: EngineApi["jobResume"] = async (params = {}) => ({ jobs: this.jobs.resume(params, (queue) => this.queues.isPaused(queue)) });
+  jobPause: EngineApi["jobPause"] = async (params = {}) => jobsResult(params, this.jobs.pause(params), this.existing());
+  jobResume: EngineApi["jobResume"] = async (params = {}) => jobsResult(params, this.jobs.resume(params, (queue) => this.queues.isPaused(queue)), this.existing());
   jobRemove: EngineApi["jobRemove"] = async (params = {}) => this.undo.remove(params);
   jobRestore: EngineApi["jobRestore"] = async (params) => this.undo.restore(params);
   jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => {
@@ -156,7 +157,7 @@ export class FakeEngine implements EngineMethods {
     for (const entry of this.jobs.select(params).filter((each) => each.state === "failed" && isSignInRequest(each.error))) {
       this.signIns.attempt(entry.id, entry.error as JobErrorView, entry.input);
     }
-    return { jobs: this.jobs.retry(params, params.isRestart === true) };
+    return jobsResult(params, this.jobs.retry(params, params.isRestart === true), this.existing());
   };
   /** A link on another origin is refused while the job holds secrets, as the engine refuses it. */
   jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => {
@@ -164,8 +165,17 @@ export class FakeEngine implements EngineMethods {
     checkMoved(job.request, job.input, input);
     return this.jobs.update(id, { input });
   };
-  jobForget: EngineApi["jobForget"] = async (params = {}) => ({ removed: this.jobs.remove(this.jobs.select(params).map((entry) => entry.id)) });
-  jobMove: EngineApi["jobMove"] = async (params = {}) => ({ jobs: this.jobs.move(params) });
+  jobForget: EngineApi["jobForget"] = async (params = {}) => {
+    const removed = this.jobs.remove(this.jobs.select(params).map((entry) => entry.id));
+    const ids = new Set(removed);
+    return removeResult(params, removed, (id) => (ids.has(id) ? undefined : "gone"));
+  };
+  jobMove: EngineApi["jobMove"] = async (params = {}) => jobsResult(params, this.jobs.move(params), this.existing());
+  /** Whether a job has the id, as the jobs are now. */
+  private existing(): (id: string) => boolean {
+    const ids = new Set(this.jobs.all().map((entry) => entry.id));
+    return (id) => ids.has(id);
+  }
 
   fsFreeSpace: EngineApi["fsFreeSpace"] = async () => this.freeSpace();
 

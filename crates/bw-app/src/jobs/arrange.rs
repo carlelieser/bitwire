@@ -36,15 +36,15 @@ pub enum Placement {
 impl Jobs {
     /// Moves `ids`, keeping their order, to `placement`, and into `queue`
     /// when given; numbers every job's position afresh. Returns the jobs
-    /// whose record changed; changes none when an id is unknown.
+    /// whose record changed, and the ids of no job, which stay out.
     pub async fn arrange(
         &self,
         ids: &[JobId],
         placement: Placement,
         queue: Option<QueueId>,
-    ) -> Result<Vec<Changed>, AppError> {
+    ) -> Result<(Vec<Changed>, Vec<JobId>), AppError> {
         let _guard = self.lock.lock().await;
-        let changed = self.arranged(ids, placement, queue).await?;
+        let (changed, missing) = self.arranged(ids, placement, queue).await?;
         let puts = changed
             .iter()
             .map(|changed| StateWrite::put_job(changed.job.clone()));
@@ -52,7 +52,7 @@ impl Jobs {
         changed
             .iter()
             .for_each(|changed| self.bandwidth.follow(&changed.job));
-        Ok(changed)
+        Ok((changed, missing))
     }
 
     /// Applies `change` to job `id` in one batch. Returns every job whose
@@ -64,7 +64,7 @@ impl Jobs {
     ) -> Result<Vec<Changed>, AppError> {
         let _guard = self.lock.lock().await;
         let mut changed = match change.queue {
-            Some(queue) => self.arranged(&[id], Placement::Bottom, Some(queue)).await?,
+            Some(queue) => self.arranged(&[id], Placement::Bottom, Some(queue)).await?.0,
             None => vec![Changed {
                 job: self.get(id).await?,
                 has_moved: false,
@@ -87,13 +87,13 @@ impl Jobs {
     }
 
     /// The jobs whose record [`Jobs::arrange`] changes, as it changes
-    /// them, not stored yet; the caller holds the lock.
+    /// them, not stored yet, and the ids of no job; the caller holds the lock.
     async fn arranged(
         &self,
         ids: &[JobId],
         placement: Placement,
         queue: Option<QueueId>,
-    ) -> Result<Vec<Changed>, AppError> {
+    ) -> Result<(Vec<Changed>, Vec<JobId>), AppError> {
         let chosen: HashSet<JobId> = ids.iter().copied().collect();
         let (mut moved, mut rest): (Vec<JobRecord>, Vec<JobRecord>) = self
             .state
@@ -101,9 +101,8 @@ impl Jobs {
             .await?
             .into_iter()
             .partition(|job| chosen.contains(&job.id));
-        if let Some(missing) = ids.iter().find(|id| !moved.iter().any(|job| job.id == **id)) {
-            return Err(AppError::UnknownJob(*missing));
-        }
+        let found: HashSet<JobId> = moved.iter().map(|job| job.id).collect();
+        let missing = ids.iter().filter(|id| !found.contains(id)).copied().collect();
         let at = slot(&rest, placement, &chosen)?;
         let was_in: HashMap<JobId, QueueId> = moved.iter().map(|job| (job.id, job.queue)).collect();
         for job in &mut moved {
@@ -112,13 +111,11 @@ impl Jobs {
         rest.splice(at..at, moved);
         let has_moved = |job: &JobRecord| was_in.get(&job.id).is_some_and(|was| *was != job.queue);
         let changed = renumber(rest, &chosen);
-        Ok(changed
-            .into_iter()
-            .map(|job| Changed {
-                has_moved: has_moved(&job),
-                job,
-            })
-            .collect())
+        let changed = changed.into_iter().map(|job| Changed {
+            has_moved: has_moved(&job),
+            job,
+        });
+        Ok((changed.collect(), missing))
     }
 }
 

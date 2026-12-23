@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::job::JobView;
-use super::select::Selection;
+use super::select::{Selection, Skips};
 
 /// `job.remove`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -18,11 +18,35 @@ pub struct RemoveParams {
     /// data, which nothing else can open, is deleted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete_data: Option<bool>,
+    /// The state group the person confirmed every job in. A job in the
+    /// other group by the time it is removed stays, skipped as
+    /// `state_changed`, so `deleteData` never trashes a file nobody was
+    /// asked about. Without it, each job is removed as it is then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect: Option<StateGroup>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StateGroup {
+    /// Complete.
+    Finished,
+    /// In any other state.
+    Unfinished,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct RemoveResult {
+    /// The removed jobs' ids, when no more than 1,000 were removed; empty
+    /// past that.
     pub removed: Vec<String>,
+    /// How many jobs were removed.
+    pub removed_count: u64,
+    /// How many of their files went to the Trash.
+    pub trashed_count: u64,
+    #[serde(flatten)]
+    pub skips: Skips,
     /// For `job.restore`, which can bring the removed jobs back for 60 s
     /// and until the engine stops. Absent when none can come back: jobs
     /// whose unfinished data was deleted, and every forgotten job.
@@ -41,9 +65,15 @@ pub struct RestoreParams {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreResult {
+    /// The restored jobs, when no more than 1,000 came back; empty past
+    /// that, as each is announced with `job.added`.
     pub jobs: Vec<JobView>,
+    /// How many jobs came back.
+    pub restored_count: u64,
     /// Ids of restored jobs whose files did not come back: a file has the
     /// name now, so the file stays in the Trash, or the Trash no longer holds
-    /// it.
+    /// it. The first 1,000.
     pub files_not_restored: Vec<String>,
+    /// How many files did not come back.
+    pub files_not_restored_count: u64,
 }
