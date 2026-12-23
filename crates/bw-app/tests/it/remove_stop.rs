@@ -40,6 +40,15 @@ async fn gated() -> (Fixture, Arc<GatedState>) {
     (fixture, port)
 }
 
+async fn rename(fixture: &Fixture, id: JobId, name: &str) {
+    let renamed = JobRecord {
+        name: name.to_owned(),
+        ..fixture.engine.job(id).await.expect("job")
+    };
+    let writes = vec![StateWrite::put_job(renamed)];
+    fixture.state.commit(writes).await.expect("name");
+}
+
 fn file(n: usize) -> std::path::PathBuf {
     folder().join(format!("file-{n}.bin"))
 }
@@ -94,15 +103,7 @@ async fn a_name_a_removal_took_stays_its_own_until_undo_can_no_longer_bring_it_b
         resume_step: None,
     };
     let ids = seeded(&fixture, queue, BATCH as u64 + 1, paused).await;
-    let renamed = JobRecord {
-        name: "file.bin".to_owned(),
-        ..fixture.engine.job(ids[0]).await.expect("job")
-    };
-    fixture
-        .state
-        .commit(vec![StateWrite::put_job(renamed)])
-        .await
-        .expect("name");
+    rename(&fixture, ids[0], "file.bin").await;
     let engine = fixture.engine.clone();
     let removal = Removal {
         data: Data::Keep,
