@@ -21,6 +21,8 @@ export interface Placement {
   queue: string;
   checksums: ChecksumView[];
   directory: string | undefined;
+  /** Stored paused, in the add's own write, as `options.start: "paused"` asks. */
+  isPaused: boolean;
 }
 
 /** What `job.add` needs of the fake's jobs. */
@@ -62,7 +64,8 @@ interface Outcome {
 }
 
 function answer({ added, skipped, notApplied, notAdded }: Outcome): AddResult {
-  const skips = skipped.length === 0 ? {} : { skipped: listed(skipped), skippedCount: skipped.length };
+  // As the engine: the count always, the list only when it has a job.
+  const skips = { ...(skipped.length === 0 ? {} : { skipped: listed(skipped) }), skippedCount: skipped.length };
   const notes = { ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }), ...(notAdded.length === 0 ? {} : { notAdded }) };
   return { jobs: listed(added), addedCount: added.length, ids: added.map((job) => job.id), ...skips, ...notes };
 }
@@ -91,6 +94,7 @@ export function addJobs(host: AddHost, params: JobAddParams, conflict: ConflictP
   const outcome: Outcome = { added: [], skipped: [], notApplied: [], notAdded: [] };
   const policy = params.onDuplicate ?? "error";
   const queue = params.options?.queue ?? host.defaultQueue;
+  const placed = (entry: AddEntry): Placement => ({ queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory, isPaused: params.options?.start === "paused" });
   const plans = planAdd(params.inputs, params.options);
   checkKeychainAdd(entries.map((entry) => entry.input));
   const existing = byInput(host.all());
@@ -100,13 +104,13 @@ export function addJobs(host: AddHost, params: JobAddParams, conflict: ConflictP
     if (plan.conflict === "skip" && hasFile(host.all(), entry.name, params.options?.directory)) {
       outcome.notAdded.push({ index, reason: "file_exists" });
     } else if (found === undefined || policy === "add") {
-      outcome.added.push(host.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
+      outcome.added.push(host.create(entry, placed(entry), plan));
     } else if (policy === "skip") {
       outcome.skipped.push(found);
       outcome.notApplied.push(...(plan.request === undefined ? [] : [index]));
     } else if (policy === "replace") {
       host.remove([found.id]);
-      outcome.added.push(host.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
+      outcome.added.push(host.create(entry, placed(entry), plan));
     } else {
       throw refused({ kind: "duplicate", jobId: found.id }, `job ${found.id} already downloads this`);
     }

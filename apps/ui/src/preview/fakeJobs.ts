@@ -260,7 +260,8 @@ export class FakeJobs {
     const sorted = categoryFields(given.category, { name, mime: probe.mime }, this.categories());
     const directory = placement.directory ?? this.folderFor(queue, sorted.category);
     const conflict = plan.conflict ?? "rename";
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.jobs.size, conflict, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
+    const begun = placement.isPaused ? { state: "paused" as const, pausedReason: "user" as const } : { state: "queued" as const };
+    const entry: JobView = { id, queue, name, input, ...begun, completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.jobs.size, conflict, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);

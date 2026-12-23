@@ -35,4 +35,26 @@ describe("the fake engine's job.add bounds", () => {
     expect(again.skippedCount).toBe(1_500);
     expect(again.skipped).toHaveLength(1_000);
   });
+
+  it("always sends the count of skipped duplicates, 0 included, and the list only when it has one, as the engine does", async () => {
+    const fake = new FakeEngine(SCENARIOS.empty, NOW);
+
+    const added = await fake.jobAdd({ inputs: links(2) });
+
+    expect(added.skippedCount).toBe(0);
+    expect("skipped" in added).toBe(false);
+  });
+
+  it("stores the jobs of an add paused when it asks, and only then", async () => {
+    const fake = new FakeEngine(SCENARIOS.empty, NOW);
+
+    const paused = await fake.jobAdd({ inputs: links(2), options: { start: "paused" } });
+    const queued = await fake.jobAdd({ inputs: links(1, 2) });
+
+    expect(paused.jobs.map((job) => [job.state, job.pausedReason])).toEqual([
+      ["paused", "user"],
+      ["paused", "user"],
+    ]);
+    expect(queued.jobs.map((job) => job.state)).toEqual(["queued"]);
+  });
 });
