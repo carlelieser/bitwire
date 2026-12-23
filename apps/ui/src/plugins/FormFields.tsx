@@ -6,7 +6,7 @@ import { createMemo, For, Show } from "solid-js";
 
 import type { FormView } from "./session";
 import { PluginField } from "./PluginField";
-import { fieldMessages } from "./problemText";
+import { fieldMessages, fieldNotes } from "./problemText";
 import type { Field, FieldValue, Group } from "./schema";
 import { shownFields } from "./form";
 
@@ -35,6 +35,7 @@ function fieldsIn(fields: readonly Field[], groups: readonly Group[], group: Gro
 
 export function FormFields(props: FormFieldsProps) {
   const messages = createMemo(() => fieldMessages(props.view.form, props.view.options));
+  const notes = createMemo(() => fieldNotes(props.view.form));
   const shown = createMemo(() => shownFields(props.view.form));
   const fieldsOf = (group: Group | undefined) => fieldsIn(shown(), props.groups, group);
   const isLocked = () => props.view.pending.kind !== "none" || props.view.availability !== "open";
@@ -44,6 +45,7 @@ export function FormFields(props: FormFieldsProps) {
       value={props.view.form.values.get(each.id)}
       inputId={`${props.idPrefix}-${each.id}`}
       message={messages().get(each.id)}
+      note={notes().get(each.id)}
       isDisabled={isLocked()}
       isSaved={props.view.form.savedSecrets.has(each.id)}
       isBusy={props.view.pending.kind === "button" && props.view.pending.fieldId === each.id}

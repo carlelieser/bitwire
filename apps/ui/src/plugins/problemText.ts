@@ -1,7 +1,7 @@
 // The words under a plugin field whose value fails its check (FEATURES §5
 // "Plugins"). The engine's refusal of a value is shown in its own words.
 
-import { type FormState, shownFields, shownProblems } from "./form";
+import { type FormState, isAsSaved, shownFields, shownProblems } from "./form";
 import type { OptionsState } from "./options";
 import type { Field } from "./schema";
 import type { FieldProblem } from "./validate";
@@ -47,11 +47,32 @@ export function problemText(problem: FieldProblem, field: Field): string {
       return `Key ${problem.index + 1} is empty or isn't in the form the plugin expects.`;
     case "duplicateKey":
       return `Key ${problem.index + 1} is used twice.`;
+    case "itemTooLong":
+      return `Entry ${problem.index + 1} is longer than ${number(problem.max)} characters.`;
+    case "keyTooLong":
+      return `Key ${problem.index + 1} is longer than ${number(problem.max)} characters.`;
+    case "valueTooLong":
+      return `The value of key ${problem.index + 1} is longer than ${number(problem.max)} characters.`;
+    case "tooMuchWork":
+      return `Checking these entries against the plugin's pattern takes more than ${number(problem.steps)} steps, the most Bitwire spends on one field. Use fewer or shorter entries.`;
     case "notAUrl":
       return "Enter a full address, such as https://example.com.";
     case "scheme":
       return `Use an address that starts with ${schemes(problem.schemes)}.`;
+    case "userInfo":
+      return "Take the user name and password out of the address. Enter them in the plugin's password or token field instead.";
+    case "portRequired":
+      return "Add the port to the address, such as example.com:7000.";
+    case "portZero":
+      return "Use a port from 1 to 65,535.";
   }
+}
+
+const USER_INFO_REMOVED = "Bitwire took the user name and password out of this address. Enter them in the plugin's password or token field.";
+
+/** A note under a field that is no problem: a saved address the engine cleaned, until the field is edited. */
+export function fieldNotes(form: FormState): Map<string, string> {
+  return new Map(shownFields(form).flatMap((field) => (form.userInfoRemoved.has(field.id) && isAsSaved(form, field.id) ? [[field.id, USER_INFO_REMOVED] as const] : [])));
 }
 
 /** What shows under each shown field, by field id: the engine's refusal first, else the client's own problem. */
