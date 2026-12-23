@@ -68,6 +68,8 @@ impl Engine {
         jobs.mark_removing(&ids).await;
         let removed = self.remove_marked(&ids, removing).await;
         jobs.unmark_removing(&ids);
+        // Whatever happened, a job passed over while marked may start now.
+        self.core.kick();
         removed
     }
 
@@ -133,7 +135,6 @@ impl Engine {
         let kept = removing.removal.judged(candidates, found, skips);
         let ids: Vec<JobId> = kept.iter().map(|job| job.id).collect();
         let belongings = shared.jobs.state.belongings(&ids).await?;
-        let frees_slot = kept.iter().any(|job| holds_slot(job.state));
         let (records, taken) = self.records(kept, belongings, removing.removal.data)?;
         shared.removals.add(undo, records);
         let deletes = ids.iter().map(|id| StateWrite::DeleteJob(*id)).collect();
@@ -144,9 +145,6 @@ impl Engine {
         drop(held);
         for id in &ids {
             shared.jobs.events.publish(DomainEvent::JobRemoved { job: *id });
-        }
-        if frees_slot {
-            self.core.kick();
         }
         Ok(taken)
     }

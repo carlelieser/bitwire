@@ -15,6 +15,11 @@ use bw_core::ports::{AdapterFailure, DomainEvent, Retry, StateWrite};
 use bw_testkit::fakes::MemoryState;
 
 const OTHER: &str = "https://example.com/files/other.bin";
+const THIRD: &str = "https://example.com/files/third.bin";
+const KEEP: Removal = Removal {
+    data: Data::Keep,
+    expect: None,
+};
 
 fn add_to(url: &str, queue: Option<QueueId>) -> AddJob {
     AddJob {
@@ -191,4 +196,45 @@ async fn a_refused_commit_moves_no_file_to_the_trash() {
         fixture.engine.job(id).await.map(|job| job.state),
         Ok(State::Complete)
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slot_that_frees_while_a_queued_job_is_removed_goes_to_the_next() {
+    let (fixture, port) = gated(GatedProtocol::held()).await;
+    let (running, marked) = one_slot_taken(&fixture).await;
+    let queue = fixture.engine.job(running).await.expect("job").queue;
+    let next = fixture.engine.add(add_to(THIRD, Some(queue))).await.expect("add").id;
+    let engine = fixture.engine.clone();
+
+    port.hold_next_read_of(marked);
+    let removing = tokio::spawn(async move { engine.remove_jobs(&[marked], KEEP).await });
+    port.read_held().await;
+    fixture.engine.pause(running).await.expect("pause");
+
+    fixture.wait_for_state(next, State::Active).await;
+    port.release();
+    let removed = removing.await.expect("task").expect("remove");
+    assert_eq!(removed.jobs.done, [marked]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_a_batch_gives_back_starts_in_the_slot_that_freed_meanwhile() {
+    let (fixture, port) = gated(GatedProtocol::held()).await;
+    let (running, kept) = one_slot_taken(&fixture).await;
+    let engine = fixture.engine.clone();
+    let finished_only = Removal {
+        data: Data::Keep,
+        expect: Some(Group::Finished),
+    };
+
+    port.hold_next_read_of(kept);
+    let removing = tokio::spawn(async move { engine.remove_jobs(&[kept], finished_only).await });
+    port.read_held().await;
+    fixture.engine.pause(running).await.expect("pause");
+    idle().await;
+    port.release();
+    let removed = removing.await.expect("task").expect("remove");
+
+    assert_eq!(removed.jobs.skipped.len(), 1, "the unfinished job stayed");
+    fixture.wait_for_state(kept, State::Active).await;
 }
