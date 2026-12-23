@@ -243,10 +243,33 @@ fn counts(jobs: u64) -> Vec<(&'static str, JobMatch)> {
     ]
 }
 
+/// The sidebar's counts in one read, and the jobs of one link and of 500
+/// links spread over the history, as the add dialog's duplicate check asks.
+fn measure_sidebar(runtime: &Runtime, store: &SqliteStore, jobs: u64, iterations: u32) {
+    let size = jobs / 1_000;
+    bench::per_iteration(&format!("store/job_counts_{size}k"), iterations, || {
+        runtime.block_on(store.job_counts()).expect("counts");
+    });
+    for rows in [1, 500] {
+        let inputs: Vec<_> = (0..rows)
+            .map(|row| job(row * (jobs / rows), jobs).input)
+            .collect();
+        bench::per_iteration(
+            &format!("store/jobs_with_inputs_{rows}_{size}k"),
+            iterations,
+            || {
+                runtime
+                    .block_on(store.jobs_with_inputs(&inputs))
+                    .expect("jobs with inputs");
+            },
+        );
+    }
+}
+
 fn measure(runtime: &Runtime, jobs: u64, iterations: u32) {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = SqliteStore::open(&dir.path().join("bench.db")).expect("open");
-    fill(&store, runtime, jobs);
+    fill(&store, runtime, jobs, |job| job);
     let size = jobs / 1_000;
     let named = lookups(jobs)
         .into_iter()
@@ -268,6 +291,7 @@ fn measure(runtime: &Runtime, jobs: u64, iterations: u32) {
             runtime.block_on(store.count_jobs(&filter)).expect("count");
         });
     }
+    measure_sidebar(runtime, &store, jobs, iterations);
 }
 
 fn main() {
