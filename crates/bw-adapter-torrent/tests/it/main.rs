@@ -10,7 +10,11 @@ mod addresses;
 mod alerts;
 #[cfg(feature = "libtorrent")]
 mod build;
+#[cfg(feature = "libtorrent")]
+mod discovery;
 mod disk;
+#[cfg(feature = "libtorrent")]
+mod disk_queue;
 mod identity;
 #[cfg(feature = "libtorrent")]
 mod magnet;
@@ -20,5 +24,9 @@ mod rates;
 mod session;
 #[cfg(feature = "libtorrent")]
 mod shutdown;
+#[cfg(feature = "libtorrent")]
+mod stats;
 mod support;
 mod torrent_file;
+#[cfg(feature = "libtorrent")]
+mod trackers;

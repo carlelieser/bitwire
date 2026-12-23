@@ -30,6 +30,12 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A storage that opened for a torrent added by its info hashes.
+pub struct Fetched {
+    pub key: StorageKey,
+    pub disk: Arc<TorrentDisk>,
+}
+
 /// Shared by the session's `Host` and the adapter.
 pub struct HostState {
     runtime: Handle,
@@ -37,9 +43,11 @@ pub struct HostState {
     core: Mutex<Option<SharedPtr<DiskCore>>>,
     expected: Mutex<HashMap<StorageKey, Arc<TorrentDisk>>>,
     attached: Mutex<HashMap<u32, Arc<TorrentDisk>>>,
-    /// Torrents added by info hashes whose storage opened: libtorrent does
-    /// so once their metadata arrived, whether or not its alert was kept.
-    fetched: Mutex<Vec<StorageKey>>,
+    /// The disks of torrents added by info hashes whose storage opened:
+    /// libtorrent does so once their metadata arrived, whether or not its
+    /// alert was kept. By disk, not key, so that a signal still waiting
+    /// when its torrent is removed never names a later add of that hash.
+    fetched: Mutex<Vec<Fetched>>,
 }
 
 impl HostState {
@@ -74,19 +82,22 @@ impl HostState {
         }
     }
 
-    /// The torrents whose metadata arrived since the last call, by key.
-    pub fn take_fetched(&self) -> Vec<StorageKey> {
+    /// The torrents whose metadata arrived since the last call.
+    pub fn take_fetched(&self) -> Vec<Fetched> {
         std::mem::take(&mut *lock(&self.fetched))
     }
 
-    /// Whether `key` is still expected, as a torrent being added or added.
-    pub fn is_expected(&self, key: &StorageKey) -> bool {
-        lock(&self.expected).contains_key(key)
+    /// Whether `fetched`'s disk is still the one expected for its key: its
+    /// add has not returned yet, or it is added.
+    pub fn is_expected(&self, fetched: &Fetched) -> bool {
+        let expected = lock(&self.expected);
+        let known = expected.get(&fetched.key);
+        known.is_some_and(|known| Arc::ptr_eq(known, &fetched.disk))
     }
 
-    /// Keeps `key` for the next [`HostState::take_fetched`].
-    pub fn keep_fetched(&self, key: StorageKey) {
-        lock(&self.fetched).push(key);
+    /// Keeps `fetched` for the next [`HostState::take_fetched`].
+    pub fn keep_fetched(&self, fetched: Fetched) {
+        lock(&self.fetched).push(fetched);
     }
 
     fn storage(&self, storage: u32) -> Option<Arc<TorrentDisk>> {
@@ -111,7 +122,8 @@ impl Host {
         };
         let core = lock(&self.0.core).clone();
         if disk.layout.is_none() {
-            self.0.keep_fetched(key);
+            let disk = Arc::clone(&disk);
+            self.0.keep_fetched(Fetched { key, disk });
             self.0.wake.notify_one();
         }
         if let (Some(layout), Some(core)) = (disk.layout.clone(), core) {

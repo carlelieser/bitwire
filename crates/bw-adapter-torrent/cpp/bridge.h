@@ -41,8 +41,9 @@ class Session {
   void set_priorities(std::uint32_t id, rust::Slice<std::uint8_t const> priorities) const noexcept;
   void connect_peers(std::uint32_t id, rust::Slice<Endpoint const> peers) const noexcept;
   void set_local_peers(std::uint32_t id, bool is_allowed) const noexcept;
+  bool allow_discovery(std::uint32_t id) const noexcept;
   void post_updates() const noexcept;
-  void pause_torrent(std::uint32_t id) const noexcept;
+  bool pause_torrent(std::uint32_t id) const noexcept;
   rust::Vec<AlertRecord> pop_alerts() const noexcept;
   rust::Vec<std::uint8_t> have_pieces(std::uint32_t id) const noexcept;
   rust::Vec<std::uint8_t> metadata(std::uint32_t id) const noexcept;

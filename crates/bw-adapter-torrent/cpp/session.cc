@@ -70,11 +70,26 @@ lt::settings_pack settings_of(SessionConfig const& c) {
   return pack;
 }
 
-// The IPv4 addresses that are not public (F-2.10 "Peer addresses").
+// The IPv4 addresses that are not public (F-2.10 "Peer addresses"):
+// this network, private, shared, loopback, link-local, documentation,
+// benchmarking, multicast, and reserved.
 constexpr char const* kLocalV4[][2] = {
-    {"0.0.0.0", "0.255.255.255"},     {"10.0.0.0", "10.255.255.255"},   {"100.64.0.0", "100.127.255.255"},
-    {"127.0.0.0", "127.255.255.255"}, {"169.254.0.0", "169.254.255.255"}, {"172.16.0.0", "172.31.255.255"},
-    {"192.168.0.0", "192.168.255.255"}, {"224.0.0.0", "255.255.255.255"},
+    {"0.0.0.0", "0.255.255.255"},       {"10.0.0.0", "10.255.255.255"},     {"100.64.0.0", "100.127.255.255"},
+    {"127.0.0.0", "127.255.255.255"},   {"169.254.0.0", "169.254.255.255"}, {"172.16.0.0", "172.31.255.255"},
+    {"192.0.2.0", "192.0.2.255"},       {"192.168.0.0", "192.168.255.255"}, {"198.18.0.0", "198.19.255.255"},
+    {"198.51.100.0", "198.51.100.255"}, {"203.0.113.0", "203.0.113.255"},   {"224.0.0.0", "255.255.255.255"},
+};
+
+// The IPv6 addresses that are not public: IPv4-compatible (with the
+// unspecified and loopback addresses), local-use NAT64, documentation,
+// unique local, link-local, site-local, and multicast.
+constexpr char const* kLocalV6[][2] = {
+    {"::", "::ffff:ffff"},
+    {"64:ff9b:1::", "64:ff9b:1:ffff:ffff:ffff:ffff:ffff"},
+    {"2001:db8::", "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff"},
+    {"fc00::", "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
+    {"fe80::", "feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
+    {"ff00::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
 };
 
 // Refuses every address that is not public. libtorrent filters IPv4 and
@@ -94,10 +109,7 @@ lt::ip_filter public_only() {
     block(first, last);
     block(mapped(first), mapped(last));
   }
-  block(lt::make_address("::"), lt::make_address("::1"));
-  block(lt::make_address("fc00::"), lt::make_address("fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"));
-  block(lt::make_address("fe80::"), lt::make_address("febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff"));
-  block(lt::make_address("ff00::"), lt::make_address("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"));
+  for (auto const& range : kLocalV6) block(lt::make_address(range[0]), lt::make_address(range[1]));
   return filter;
 }
 

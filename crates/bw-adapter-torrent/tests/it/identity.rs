@@ -51,7 +51,7 @@ mod wire {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
-    use crate::support::session::{Side, torrent, within_ticks};
+    use crate::support::session::{Side, clock, torrent, within_ticks};
 
     const PROTOCOL: &[u8] = b"\x13BitTorrent protocol";
     /// The reserved bit of BEP 10's extension protocol.
@@ -91,7 +91,9 @@ mod wire {
     async fn greet(metainfo: Metainfo) -> Greeting {
         let info_hash = metainfo.info_hashes().v1().expect("a v1 hash");
         let seeding = Side::new(metainfo, "/seed", true).await;
-        let session = Session::start(&Settings::loopback()).await.expect("starts");
+        let session = Session::start(&Settings::loopback(), clock())
+            .await
+            .expect("starts");
         seeding.add(&session, &[]).await;
         let port = session.listen_port().await.expect("listens");
         let address = SocketAddr::from(([127, 0, 0, 1], port));

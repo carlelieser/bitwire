@@ -7,13 +7,14 @@ mod alert;
 mod fetched;
 mod request;
 mod settings;
+mod stats;
 mod torrents;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use bw_core::ports::StorageError;
+use bw_core::ports::{ClockPort, StorageError};
 use cxx::UniquePtr;
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, watch};
@@ -21,7 +22,7 @@ use tokio::time::Instant;
 
 pub use alert::{Alert, Stats};
 pub use settings::Settings;
-pub use torrents::AddTorrent;
+pub use torrents::{AddMagnet, AddTorrent};
 
 use crate::ffi;
 use crate::host::{Host, HostState, StorageKey, TorrentDisk};
@@ -77,6 +78,7 @@ pub struct Session {
     next_tick: Mutex<Instant>,
     ended: Arc<watch::Sender<bool>>,
     reported: Mutex<fetched::Reported>,
+    stats: stats::Repeat,
 }
 
 pub(super) fn blocking_error(error: &tokio::task::JoinError) -> SessionError {
@@ -84,8 +86,9 @@ pub(super) fn blocking_error(error: &tokio::task::JoinError) -> SessionError {
 }
 
 impl Session {
-    /// Starts a session and binds its listen sockets.
-    pub async fn start(settings: &Settings) -> Result<Self, SessionError> {
+    /// Starts a session and binds its listen sockets; `clock` paces each
+    /// torrent's `Stats`.
+    pub async fn start(settings: &Settings, clock: Arc<dyn ClockPort>) -> Result<Self, SessionError> {
         let runtime = Handle::current();
         let wake = Arc::new(Notify::new());
         let host = HostState::new(runtime, Arc::clone(&wake));
@@ -117,6 +120,7 @@ impl Session {
             next_tick: Mutex::new(Instant::now() + settings.tick),
             ended,
             reported: Mutex::default(),
+            stats: stats::Repeat::new(clock),
         })
     }
 
@@ -156,20 +160,17 @@ impl Session {
         self.lock_disks().get(&id).map(|(_, disk)| Arc::clone(disk))
     }
 
-    /// Asks for a `Stats` alert per torrent whose counts changed.
-    pub fn post_updates(&self) {
-        self.core().session.post_updates();
-    }
-
     /// The first write or read through `id`'s storage that failed.
     pub fn storage_failure(&self, id: TorrentId) -> Option<StorageError> {
         self.disk(id).and_then(|disk| disk.failure())
     }
 
-    /// The alerts waiting, once there is one, and a `Tick` whenever one is
-    /// due. A torrent added by its info hashes is paused when its metadata
-    /// arrives, and reported once, even if libtorrent's alert was lost. Cancel-safe: a wake-up that comes while nobody waits is kept
-    /// for the next call, and so is a tick.
+    /// The alerts waiting, once there is one; every torrent's `Stats` once
+    /// a second on the clock; and a `Tick` whenever one is due. A torrent
+    /// added by its info hashes is paused when its metadata arrives, and
+    /// reported once, even if libtorrent's alert was lost. Cancel-safe: a
+    /// wake-up that comes while nobody waits is kept for the next call,
+    /// and so is a tick.
     pub async fn alerts(&self) -> Vec<Alert> {
         loop {
             let mut alerts: Vec<Alert> = self
@@ -180,6 +181,7 @@ impl Session {
                 .filter_map(alert)
                 .collect();
             self.report_metadata(&mut alerts);
+            self.stats_round(&mut alerts);
             let next_tick = *lock(&self.next_tick);
             if Instant::now() >= next_tick {
                 *lock(&self.next_tick) = Instant::now() + self.tick;
@@ -191,7 +193,22 @@ impl Session {
             tokio::select! {
                 () = self.wake.notified() => {}
                 () = tokio::time::sleep_until(next_tick) => {}
+                () = self.stats.due() => {}
             }
+        }
+    }
+
+    /// Keeps libtorrent's `Stats` as each torrent's last totals, and once a
+    /// second adds every torrent's, asking libtorrent for the next.
+    fn stats_round(&self, alerts: &mut Vec<Alert>) {
+        let ids: Vec<TorrentId> = {
+            let disks = self.lock_disks();
+            self.stats.keep(alerts, |id| disks.contains_key(&id));
+            disks.keys().copied().collect()
+        };
+        if let Some(round) = self.stats.round(ids) {
+            self.core().session.post_updates();
+            alerts.extend(round);
         }
     }
 
@@ -213,18 +230,23 @@ impl Session {
             .await
     }
 
-    /// Ends the session: each torrent is removed, its jobs done and its
-    /// parts flushed, then every peer is disconnected; this returns once
-    /// libtorrent's network thread has ended.
-    pub async fn shutdown(mut self) {
+    /// Ends the session: each torrent is left as by `remove`, its jobs
+    /// done and its parts flushed, then every peer is disconnected; this
+    /// returns once libtorrent's network thread has ended, with each flush
+    /// that failed.
+    pub async fn shutdown(mut self) -> Vec<(TorrentId, StorageError)> {
         let ids: Vec<_> = self.lock_disks().keys().copied().collect();
+        let mut failures = Vec::new();
         for id in ids {
-            self.remove(id).await;
+            if let Err(error) = self.remove(id).await {
+                failures.push((id, error));
+            }
         }
         let mut ended = self.ended();
         drop(self.core.take());
         // The sender lives in `self`, so the wait ends only by the value.
         let _ = ended.wait_for(|is_ended| *is_ended).await;
+        failures
     }
 }
 

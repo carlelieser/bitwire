@@ -9,7 +9,7 @@ use std::task::Poll;
 use bw_adapter_torrent::session::{Alert, Session, Settings};
 use bw_testkit::torrent::Version;
 
-use crate::support::session::{Side, Transfer, tick, torrent};
+use crate::support::session::{Side, Transfer, clock, tick, torrent};
 
 /// Ticks an abandoned add is watched for a piece; a torrent left behind
 /// moves the whole test torrent in far fewer.
@@ -37,8 +37,12 @@ async fn a_second_add_of_one_torrent_is_refused() {
 async fn an_abandoned_add_leaves_no_torrent() {
     let seeding = Side::new(torrent(Version::V1), "/seed", true).await;
     let leeching = Side::new(torrent(Version::V1), "/leech", false).await;
-    let seeder = Session::start(&Settings::loopback()).await.expect("starts");
-    let leecher = Session::start(&Settings::loopback()).await.expect("starts");
+    let seeder = Session::start(&Settings::loopback(), clock())
+        .await
+        .expect("starts");
+    let leecher = Session::start(&Settings::loopback(), clock())
+        .await
+        .expect("starts");
     seeding.add(&seeder, &[]).await;
     let port = seeder.listen_port().await.expect("listens");
     let peers = [SocketAddr::from(([127, 0, 0, 1], port))];

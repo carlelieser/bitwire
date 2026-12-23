@@ -24,6 +24,10 @@ lt::tcp::endpoint endpoint_of(Endpoint const& e) {
 
 namespace {
 
+// What a torrent uses to find peers beyond its trackers and the engine's.
+constexpr auto kDiscovery =
+    lt::torrent_flags::disable_dht | lt::torrent_flags::disable_lsd | lt::torrent_flags::disable_pex;
+
 std::vector<std::uint8_t> bitfield_bytes(lt::typed_bitfield<lt::piece_index_t> const& have) {
   std::vector<std::uint8_t> out(static_cast<std::size_t>((have.size() + 7) / 8), 0);
   for (int i = 0; i < have.size(); ++i) {
@@ -132,9 +136,8 @@ AddResult Session::add_torrent(AddTorrent const& t) const noexcept {
     p.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
     // A second add of one torrent is refused, never merged into the first.
     p.flags |= lt::torrent_flags::duplicate_is_error;
-    if (t.is_private) {
-      p.flags |= lt::torrent_flags::disable_dht | lt::torrent_flags::disable_lsd | lt::torrent_flags::disable_pex;
-    }
+    torrent.is_private = t.is_private;
+    if (t.is_private || !t.is_discovery_allowed) p.flags |= kDiscovery;
     for (auto const& e : t.peers) p.peers.push_back(endpoint_of(e));
     lt::error_code ec;
     auto handle = state->session->add_torrent(std::move(p), ec);
@@ -208,11 +211,26 @@ void Session::set_local_peers(std::uint32_t id, bool is_allowed) const noexcept 
   }
 }
 
-void Session::pause_torrent(std::uint32_t id) const noexcept {
+bool Session::allow_discovery(std::uint32_t id) const noexcept {
+  try {
+    auto const torrent = state->torrent(id);
+    if (torrent.handle.is_valid() && !torrent.is_private) torrent.handle.unset_flags(kDiscovery);
+    return true;
+  } catch (...) {
+    // `unset_flags` only posts, so only allocation fails.
+    return false;
+  }
+}
+
+bool Session::pause_torrent(std::uint32_t id) const noexcept {
   try {
     auto handle = state->find(id);
     if (handle.is_valid()) handle.pause();
+    return true;
   } catch (...) {
+    // `pause` only posts to the network thread, so only allocation fails;
+    // the caller asks again.
+    return false;
   }
 }
 

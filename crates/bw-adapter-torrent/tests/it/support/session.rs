@@ -9,9 +9,10 @@ use std::sync::Arc;
 
 use bw_adapter_torrent::session::{AddTorrent, Alert, Session, Settings, TorrentId};
 use bw_core::path::{PartHandle, TargetPath};
-use bw_core::ports::{Preallocate, StoragePort};
+use bw_core::ports::{ClockPort, Preallocate, StoragePort};
+use bw_core::time::Timestamp;
 use bw_core::torrent::{FilePriority, Metainfo, PieceSet};
-use bw_testkit::fakes::{MemoryStorage, WatchedStorage};
+use bw_testkit::fakes::{ManualClock, MemoryStorage, WatchedStorage};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 use bytes::Bytes;
 
@@ -34,6 +35,27 @@ pub fn torrent(version: Version) -> Metainfo {
         .file(&["b"], second)
         .build();
     Metainfo::parse(&bytes).expect("the test torrent parses")
+}
+
+/// A torrent of one file in `pieces` pieces, and the file's bytes.
+pub fn large_torrent(pieces: u64) -> (Metainfo, Vec<u8>) {
+    let data: Vec<u8> = (0..pieces * PIECE).map(|index| (index % 241) as u8).collect();
+    let bytes = TorrentBuilder::new("large", Version::V1)
+        .piece_length(PIECE)
+        .file(&["a"], data.clone())
+        .build();
+    (Metainfo::parse(&bytes).expect("the test torrent parses"), data)
+}
+
+/// A clock that stands still: no torrent's `Stats` comes from a session
+/// on it.
+pub fn clock() -> Arc<dyn ClockPort> {
+    manual_clock()
+}
+
+/// A clock the test moves.
+pub fn manual_clock() -> Arc<ManualClock> {
+    Arc::new(ManualClock::new(Timestamp(0)))
 }
 
 /// Counts a tick of a wait for `what`; past [`MAX_TICKS`] the test fails.
@@ -59,13 +81,15 @@ pub async fn until<T>(session: &Session, what: &str, mut found: impl FnMut(&Aler
 /// Waits for `event`, within [`MAX_TICKS`] ticks of a session of its own:
 /// for what no session under test can count, such as its own end.
 pub async fn within_ticks<T>(what: &str, event: impl Future<Output = T>) -> T {
-    let clock = Session::start(&Settings::loopback()).await.expect("starts");
+    let ticker = Session::start(&Settings::loopback(), clock())
+        .await
+        .expect("starts");
     let mut ticks = 0;
     tokio::pin!(event);
     loop {
         tokio::select! {
             value = &mut event => break value,
-            alerts = clock.alerts() => {
+            alerts = ticker.alerts() => {
                 for _ in alerts.iter().filter(|alert| **alert == Alert::Tick) {
                     tick(&mut ticks, what);
                 }
@@ -84,14 +108,24 @@ pub struct Side {
     pub parts: Vec<Option<PartHandle>>,
     pub have: PieceSet,
     pub priorities: Vec<FilePriority>,
+    /// Whether DHT, PEX and LSD may be used from the start.
+    pub is_discovery_allowed: bool,
 }
 
 impl Side {
-    /// Parts under `folder`, holding every byte when `is_full`.
+    /// Parts under `folder` for the test torrent, holding every byte when
+    /// `is_full`.
     pub async fn new(torrent: Metainfo, folder: &str, is_full: bool) -> Self {
+        Self::holding(torrent, folder, is_full.then(|| contents().to_vec())).await
+    }
+
+    /// Parts under `folder`, holding `contents`, one per written file, if
+    /// given.
+    pub async fn holding(torrent: Metainfo, folder: &str, contents: Option<Vec<Vec<u8>>>) -> Self {
         let storage = Arc::new(MemoryStorage::default().with_folder(folder));
+        let is_full = contents.is_some();
         let mut parts = Vec::new();
-        let mut written = contents().into_iter();
+        let mut written = contents.unwrap_or_default().into_iter();
         for (index, file) in torrent.files().iter().enumerate() {
             if !file.is_written() {
                 parts.push(None);
@@ -101,8 +135,7 @@ impl Side {
                 TargetPath::new(PathBuf::from(folder).join(torrent.path(index).join("_"))).expect("absolute");
             let part = storage.prepare(&target, Some(file.size), Preallocate::None).await;
             let part = part.expect("prepare");
-            let data = written.next().expect("a content per written file");
-            if is_full {
+            if let Some(data) = written.next() {
                 let written = storage.write_at(&part, 0, Bytes::from(data)).await;
                 written.expect("the seeder's bytes are written");
             }
@@ -116,6 +149,7 @@ impl Side {
         let priorities = vec![FilePriority::Normal; torrent.files().len()];
         Self {
             priorities,
+            is_discovery_allowed: true,
             torrent,
             watched: WatchedStorage::new(storage.clone()),
             storage,
@@ -134,6 +168,7 @@ impl Side {
         let storage: Arc<dyn StoragePort> = self.watched.clone();
         AddTorrent {
             metainfo: &self.torrent,
+            is_discovery_allowed: self.is_discovery_allowed,
             parts: &self.parts,
             priorities: &self.priorities,
             have: &self.have,
@@ -157,6 +192,10 @@ pub struct Transfer {
     pub leeching: Side,
     /// The torrent in the leecher.
     pub id: TorrentId,
+    /// The torrent in the seeder.
+    pub seeded: TorrentId,
+    /// Both sessions' clock, which stands until the test moves it.
+    pub clock: Arc<ManualClock>,
 }
 
 impl Transfer {
@@ -165,9 +204,18 @@ impl Transfer {
         let seeding = Side::new(torrent(version), "/seed", true).await;
         let leeching = Side::new(torrent(version), "/leech", false).await;
         prepare(&leeching);
-        let seeder = Session::start(&Settings::loopback()).await.expect("starts");
-        let leecher = Session::start(&Settings::loopback()).await.expect("starts");
-        seeding.add(&seeder, &[]).await;
+        Self::join(seeding, leeching, &Settings::loopback()).await
+    }
+
+    /// Starts `seeding` in a seeder and `leeching` in a leecher with
+    /// `settings`, given the seeder's address.
+    pub async fn join(seeding: Side, leeching: Side, settings: &Settings) -> Self {
+        let clock = manual_clock();
+        let seeder = Session::start(&Settings::loopback(), clock.clone())
+            .await
+            .expect("starts");
+        let leecher = Session::start(settings, clock.clone()).await.expect("starts");
+        let seeded = seeding.add(&seeder, &[]).await;
         let port = seeder.listen_port().await.expect("listens");
         let id = leeching
             .add(&leecher, &[SocketAddr::from(([127, 0, 0, 1], port))])
@@ -178,6 +226,32 @@ impl Transfer {
             seeding,
             leeching,
             id,
+            seeded,
+            clock,
+        }
+    }
+
+    /// Waits for the leecher's first finished piece.
+    pub async fn first_piece(&self) {
+        let id = self.id;
+        until(&self.leecher, "finished piece", |alert| match alert {
+            Alert::PieceFinished(torrent, _) if *torrent == id => Some(()),
+            _ => None,
+        })
+        .await;
+    }
+
+    /// Holds the leecher's writes, and waits until one is waiting.
+    pub async fn hold_a_write(&self) {
+        let watched = &self.leeching.watched;
+        watched.hold();
+        let mut ticks = 0;
+        while watched.waiting() == 0 {
+            for alert in self.leecher.alerts().await {
+                if alert == Alert::Tick {
+                    tick(&mut ticks, "held write");
+                }
+            }
         }
     }
 

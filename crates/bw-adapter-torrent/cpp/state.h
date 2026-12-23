@@ -137,6 +137,7 @@ struct SessionState {
     // the torrent has only its info hashes.
     std::vector<lt::file_index_t> files;
     int file_count = 0;
+    bool is_private = false;
   };
   std::map<std::uint32_t, Torrent> torrents;
   int max_torrent_bytes = 0;

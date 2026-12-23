@@ -8,7 +8,7 @@ use bw_adapter_torrent::session::{Alert, Session, Settings, TorrentId};
 use bw_core::torrent::{FilePriority, PieceSet};
 use bw_testkit::torrent::Version;
 
-use crate::support::session::{Side, tick, torrent, within_ticks};
+use crate::support::session::{Side, clock, tick, torrent, within_ticks};
 
 /// Ticks a stopped direction is watched; the whole test torrent moves in
 /// far fewer.
@@ -29,8 +29,10 @@ impl Pair {
         let seeding = Side::new(torrent(Version::V1), "/seed", true).await;
         let mut leeching = Side::new(torrent(Version::V1), "/leech", false).await;
         leeching.priorities = priorities.to_vec();
-        let seeder = Session::start(seeder).await.expect("starts");
-        let leecher = Session::start(&Settings::loopback()).await.expect("starts");
+        let seeder = Session::start(seeder, clock()).await.expect("starts");
+        let leecher = Session::start(&Settings::loopback(), clock())
+            .await
+            .expect("starts");
         let seeded = seeding.add(&seeder, &[]).await;
         let id = leeching.add(&leecher, &[]).await;
         let port = seeder.listen_port().await.expect("listens");
@@ -132,7 +134,9 @@ async fn a_stopped_upload_holds_no_more_reads_than_its_limit() {
     let mut others = Vec::new();
     for folder in ["/second", "/third"] {
         let side = Side::new(torrent(Version::V1), folder, false).await;
-        let session = Session::start(&Settings::loopback()).await.expect("starts");
+        let session = Session::start(&Settings::loopback(), clock())
+            .await
+            .expect("starts");
         side.add(&session, &[pair.peer]).await;
         others.push((session, side));
     }

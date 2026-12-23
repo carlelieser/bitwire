@@ -96,9 +96,10 @@ impl TorrentDisk {
         }
     }
 
-    /// Lets the worker go, and waits until its jobs are done and its parts
-    /// flushed.
-    pub async fn close(&self) {
+    /// Lets the worker go, and waits until every job it was given is done:
+    /// from then on no job of this torrent reaches its storage, as any
+    /// later one is refused.
+    pub async fn drain(&self) {
         let worker = {
             let mut io = lock(&self.io);
             io.stop();
@@ -108,6 +109,23 @@ impl TorrentDisk {
             // A worker that panicked has nothing left to finish.
             let _ = worker.await;
         }
+    }
+
+    /// Drains the worker, then flushes every part, the rest still after
+    /// one fails; the first failure is the torrent's storage failure, and
+    /// the outcome.
+    pub async fn close(&self) -> Result<(), StorageError> {
+        self.drain().await;
+        let parts = self.layout.as_ref().map(Layout::parts).unwrap_or_default();
+        let mut outcome = Ok(());
+        for part in parts {
+            let flushed = self.storage.flush(&part).await;
+            if let (Ok(()), Err(error)) = (&outcome, flushed) {
+                self.failed(&error);
+                outcome = Err(error);
+            }
+        }
+        outcome
     }
 
     /// Fails every job at once, the one in progress included, without

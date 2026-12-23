@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use bw_core::path::PartHandle;
-use bw_core::ports::StoragePort;
+use bw_core::ports::{StorageError, StoragePort};
 use bw_core::torrent::{FilePriority, InfoHashes, Metainfo, PieceSet};
 
 use super::adding::Adding;
@@ -19,12 +19,24 @@ use crate::host::{StorageKey, TorrentDisk};
 /// piece layers alone, so no tracker or web seed reaches it.
 pub struct AddTorrent<'a> {
     pub metainfo: &'a Metainfo,
+    /// Whether DHT, PEX and LSD may be used from the start (A-42); a private
+    /// torrent never uses them.
+    pub is_discovery_allowed: bool,
     /// The part of each file, in the torrent's order, as `SwarmJob::parts`.
     pub parts: &'a [Option<PartHandle>],
     pub priorities: &'a [FilePriority],
     pub have: &'a PieceSet,
     pub peers: &'a [SocketAddr],
     pub storage: Arc<dyn StoragePort>,
+}
+
+/// What to join for metadata.
+pub struct AddMagnet<'a> {
+    pub info_hashes: InfoHashes,
+    pub peers: &'a [SocketAddr],
+    pub storage: Arc<dyn StoragePort>,
+    /// As [`AddTorrent::is_discovery_allowed`].
+    pub is_discovery_allowed: bool,
 }
 
 impl Session {
@@ -44,6 +56,7 @@ impl Session {
             shape: shape(metainfo),
             peers: endpoints(torrent.peers),
             is_private: metainfo.is_private(),
+            is_discovery_allowed: torrent.is_discovery_allowed,
         };
         let disk = TorrentDisk::new(Some(layout), torrent.storage, Arc::clone(&self.wake))
             .with_held_reads(self.max_held_reads);
@@ -51,14 +64,16 @@ impl Session {
             .await
     }
 
-    /// Joins the swarm of `info_hashes` for its metadata only: no piece is
-    /// fetched, and the torrent pauses once it has it (`Alert::Metadata`).
-    pub async fn add_magnet(
-        &self,
-        info_hashes: InfoHashes,
-        peers: &[SocketAddr],
-        storage: Arc<dyn StoragePort>,
-    ) -> Result<TorrentId, SessionError> {
+    /// Joins the swarm of `magnet.info_hashes` for its metadata only: no
+    /// piece is fetched, and the torrent pauses once it has it
+    /// (`Alert::Metadata`), whatever its privacy.
+    pub async fn add_magnet(&self, magnet: AddMagnet<'_>) -> Result<TorrentId, SessionError> {
+        let AddMagnet {
+            info_hashes,
+            peers,
+            storage,
+            is_discovery_allowed,
+        } = magnet;
         let request = ffi::AddTorrent {
             torrent: Vec::new(),
             v1: info_hashes.v1().map(|v1| v1.to_vec()).unwrap_or_default(),
@@ -72,6 +87,7 @@ impl Session {
             },
             peers: endpoints(peers),
             is_private: false,
+            is_discovery_allowed,
         };
         let disk = TorrentDisk::new(None, storage, Arc::clone(&self.wake));
         self.add_request(storage_key(info_hashes), disk, request).await
@@ -93,16 +109,35 @@ impl Session {
         adding.run(request).await
     }
 
-    /// Removes a torrent and waits until its disk jobs are done and its
-    /// parts flushed.
-    pub async fn remove(&self, id: TorrentId) {
-        let removed = self.lock_disks().remove(&id);
-        super::lock(&self.reported).remove(&id);
-        self.core().session.remove_torrent(id.0);
-        if let Some((key, disk)) = removed {
-            self.host.forget(&key, &disk);
-            disk.close().await;
+    /// Leaves a torrent: removes it, waits until its disk jobs are done,
+    /// and flushes its parts. A flush that fails is the torrent's storage
+    /// failure, and the outcome.
+    pub async fn remove(&self, id: TorrentId) -> Result<(), StorageError> {
+        match self.detach(id) {
+            Some(disk) => disk.close().await,
+            None => Ok(()),
         }
+    }
+
+    /// Removes a torrent whose parts the core deletes next: waits until no
+    /// job of it can reach its storage any more, so no write still queued
+    /// lands after a part is deleted, and flushes nothing.
+    pub async fn remove_for_deletion(&self, id: TorrentId) {
+        if let Some(disk) = self.detach(id) {
+            disk.drain().await;
+        }
+    }
+
+    /// Takes the torrent out of the session and libtorrent; its disk, if it
+    /// was added.
+    fn detach(&self, id: TorrentId) -> Option<Arc<TorrentDisk>> {
+        let removed = self.lock_disks().remove(&id);
+        super::lock(&self.reported).forget(id);
+        self.stats.forget(id);
+        self.core().session.remove_torrent(id.0);
+        let (key, disk) = removed?;
+        self.host.forget(&key, &disk);
+        Some(disk)
     }
 
     /// Rates in bytes per second; `None` is unlimited and `Some(0)` stops
@@ -138,6 +173,15 @@ impl Session {
     /// "Peer addresses"), whatever the session's settings say.
     pub fn set_local_peers(&self, id: TorrentId, is_allowed: bool) {
         self.core().session.set_local_peers(id.0, is_allowed);
+    }
+
+    /// Lets a torrent that is not private use DHT, PEX and LSD from now on
+    /// (A-42); nothing takes it back.
+    pub fn allow_discovery(&self, id: TorrentId) -> Result<(), SessionError> {
+        match self.core().session.allow_discovery(id.0) {
+            true => Ok(()),
+            false => Err(SessionError("discovery could not be allowed".to_owned())),
+        }
     }
 
     /// Connects to peers the engine found (bounded by the caller).

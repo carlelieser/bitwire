@@ -5,32 +5,16 @@
 
 use std::sync::Arc;
 
-use bw_adapter_torrent::session::Alert;
 use bw_testkit::fakes::MemoryStorage;
 use bw_testkit::torrent::Version;
 use tokio::sync::{oneshot, watch};
 
-use crate::support::session::{Transfer, tick, until, within_ticks};
+use crate::support::session::{Transfer, within_ticks};
 
 /// What the test keeps of a transfer its task holds.
 struct Kept {
     ended: [watch::Receiver<bool>; 2],
     storages: [Arc<MemoryStorage>; 2],
-}
-
-/// Holds the leecher's writes, and waits until one is waiting.
-async fn hold_a_write(transfer: &Transfer) {
-    let watched = &transfer.leeching.watched;
-    watched.hold();
-    let before = watched.calls();
-    let mut ticks = 0;
-    while watched.calls() == before {
-        for alert in transfer.leecher.alerts().await {
-            if alert == Alert::Tick {
-                tick(&mut ticks, "held write");
-            }
-        }
-    }
 }
 
 /// Starts a transfer in a task that holds it forever, and hands back what
@@ -39,13 +23,8 @@ async fn hold_a_transfer() -> Kept {
     let (sender, kept) = oneshot::channel();
     tokio::spawn(async move {
         let transfer = Transfer::start(Version::Hybrid, |_| {}).await;
-        let id = transfer.id;
-        until(&transfer.leecher, "finished piece", |alert| match alert {
-            Alert::PieceFinished(torrent, _) if *torrent == id => Some(()),
-            _ => None,
-        })
-        .await;
-        hold_a_write(&transfer).await;
+        transfer.first_piece().await;
+        transfer.hold_a_write().await;
         let ended = [transfer.leecher.ended(), transfer.seeder.ended()];
         let storages = [
             Arc::clone(&transfer.leeching.storage),

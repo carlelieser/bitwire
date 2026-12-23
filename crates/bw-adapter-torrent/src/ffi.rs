@@ -73,6 +73,9 @@ mod bridge {
         shape: TorrentShape,
         peers: Vec<Endpoint>,
         is_private: bool,
+        /// Whether DHT, PEX and LSD may be used from the start; never for a
+        /// private torrent.
+        is_discovery_allowed: bool,
     }
 
     /// Where a torrent's pieces and files lie, as the core read them; for
@@ -217,9 +220,14 @@ mod bridge {
         /// Lets local addresses through the session's filter for one
         /// torrent, or not.
         fn set_local_peers(self: &Session, id: u32, is_allowed: bool);
-        /// Stops a torrent's traffic; it stays added.
-        fn pause_torrent(self: &Session, id: u32);
-        /// Asks for a `Stats` alert per torrent whose counts changed.
+        /// Lets a torrent that is not private use DHT, PEX and LSD from now
+        /// on. `false` when it could not be asked, for want of memory.
+        fn allow_discovery(self: &Session, id: u32) -> bool;
+        /// Stops a torrent's traffic; it stays added. `false` when it could
+        /// not be asked, for want of memory.
+        fn pause_torrent(self: &Session, id: u32) -> bool;
+        /// Asks for a `Stats` alert per torrent whose counts changed since
+        /// the last call.
         fn post_updates(self: &Session);
         fn pop_alerts(self: &Session) -> Vec<AlertRecord>;
         /// The BEP 3 bitfield of the pieces libtorrent holds; waits for the
