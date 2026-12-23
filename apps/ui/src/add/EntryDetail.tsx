@@ -135,9 +135,10 @@ export function EntryAdvanced(props: EntryFieldProps & { state: AdvancedState; f
   return <AdvancedSection form={props.form} entry={props.entry} state={props.state} fallback={props.fallback} />;
 }
 
-export function EntryDetail(props: EntryNameProps & { categories: Accessor<LiveCategories>; state: AdvancedState; fallback: number | undefined; plugins?: JSX.Element }) {
+export function EntryDetail(props: EntryNameProps & { categories: Accessor<LiveCategories>; state: AdvancedState; fallback: number | undefined; plugins?: JSX.Element; hasPlugins?: boolean }) {
+  const label = () => (props.hasPlugins === true ? "Name, category, checksum, and plugin options" : "Name, category, and checksum");
   return (
-    <div class="add-detail" role="group" aria-label={`Name, category, and checksum of ${suggestedName(props.entry)}`}>
+    <div class="add-detail" role="group" aria-label={`${label()} of ${suggestedName(props.entry)}`}>
       <EntryName form={props.form} entry={props.entry} destination={props.destination} names={props.names} />
       <EntryCategory form={props.form} entry={props.entry} categories={props.categories} />
       <EntryChecksum form={props.form} entry={props.entry} />

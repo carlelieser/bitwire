@@ -1,5 +1,5 @@
 import { RotateCw } from "lucide-solid";
-import { For, Index, Match, Show, Switch } from "solid-js";
+import { Index, Match, Show, Switch } from "solid-js";
 
 import { SegmentedControl } from "../components";
 import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/format";
@@ -10,6 +10,7 @@ import { linkWithoutLogin } from "../request/signIn";
 import { type NameState, previewOf } from "./namePreview";
 import { clashLine, isReplaceRuledOut } from "./nameClash";
 import type { PluginBlocker } from "./pluginForms";
+import { PluginNotes } from "./PluginSections";
 import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
@@ -86,7 +87,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; name
       <Show when={props.form.entries().length > 1 && isOverwritten(props.entry) && !isReplaceRuledOut(preview())}>
         <div class="add-entry-note">{`Overwrite is on: an existing ${name()} is replaced.`}</div>
       </Show>
-      <For each={props.form.plugins.rowOff(props.entry.input)}>{(plugin) => <div class="add-entry-note">{`${plugin} is turned off, so its options aren't used.`}</div>}</For>
+      <PluginNotes notes={props.form.plugins.notes(props.entry)} />
       <Show when={props.entry.duplicate?.choice === "skip" && entryOptions(props.entry.request) !== undefined}>
         <div class="add-entry-note">Its options won't be applied while it is skipped.</div>
       </Show>

@@ -1,32 +1,48 @@
 // The add dialog's plugin sections and their values (PLUGINS §7.5 "The add
-// dialog"): which sections each row shows from what its probe said, one
-// form per row's section and one per `batch` step, their option sources,
-// what each row sends with `job.add`, and the engine's refusals of them.
-// Nothing is kept once the dialog closes.
+// dialog"): a form per row's section and per batch's shared step, what each
+// row and each call send with `job.add`, what holds Download back, and the
+// engine's refusals of them. Nothing is kept once the dialog closes, and a
+// row's values go when its link leaves the list.
 
-import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 
-import { entryPluginFields, type RowPlugins, rowFacts, rowSections, refusedValue, type Section } from "../plugins/addFields";
-import { pluginValueRefusal } from "../plugins/addPath";
+import { entryPluginFields, rowFacts, type Section, valuesByExtension } from "../plugins/addFields";
+import { addValues } from "../plugins/addValues";
 import type { Plugins } from "../plugins/context";
-import { carryOver, edit as editForm, type FormState, pluginValues, problemsOf, refused, shownFields, startForm } from "../plugins/form";
-import { OptionsLoader, type OptionsState } from "../plugins/options";
+import { carryOver, edit as editForm, type FormState, problemsOf, shownProblems, startForm } from "../plugins/form";
+import type { OptionsState } from "../plugins/options";
 import type { FieldValue } from "../plugins/schema";
 import type { FormView } from "../plugins/session";
-import type { AddEntryPluginFields } from "../plugins/wire";
-import { displayName, type Entry, toAdd } from "./model";
-import { AddFailure } from "./submit";
+import type { AddEntryPluginFields, ExtensionValues } from "../plugins/wire";
+import { type Entry, toAdd, typedName } from "./model";
+import { createPlan } from "./plan";
+import { type Asked, createSectionOptions } from "./pluginOptions";
+import { type Batch, createRowPlugins, probeOf } from "./pluginRows";
+import { sharedSections } from "./pluginShared";
+import { createRefusals } from "./pluginRefusal";
+import { createWaiting } from "./pluginWait";
+import { optionRow, rowLabel, sharedLabel } from "./pluginWords";
 
-/** A section as the dialog draws it, with its form and what the engine said of it as a whole. */
+/** A section as the dialog draws it. */
 export interface SectionView {
   section: Section;
-  /** Names the form among the dialog's: a row's, or the one a `batch` step shares. */
+  /** Names the form among the dialog's: a row's own, or one a batch shares. */
   target: string;
   view: FormView;
-  /** The engine's refusal of the section as a whole, until it is edited. */
+  /** The engine's refusal of the section as a whole, until the row is probed and planned again. */
   refusal?: string;
   /** Unique on the page, for the fields' ids. */
   idPrefix: string;
+  /** The section's accessible name. */
+  label: string;
+}
+
+/** A batch step's section, and the rows of its batch that run it. */
+export interface SharedView extends SectionView {
+  rows: number;
+  batch: Batch;
+  /** Whether rows of an earlier call run the same step, so these are said to be apart. */
+  isLater: boolean;
 }
 
 /** Why a row can't be added yet, and whose section holds the reason. */
@@ -35,55 +51,26 @@ export interface PluginBlocker {
   plugin: string;
 }
 
-export interface AddPlugins {
-  rowSections: (input: string) => SectionView[];
-  /** Plugins the row's probe named that are turned off. */
-  rowOff: (input: string) => string[];
-  /** Each `batch` step's section, with how many rows to be added run it. */
-  shared: () => (SectionView & { rows: number })[];
-  edit: (target: string, fieldId: string, value: FieldValue) => void;
-  retryOptions: (target: string, fieldId: string) => void;
-  /** What the row's `job.add` entry carries. */
-  fieldsOf: (entry: Entry) => AddEntryPluginFields;
-  blocker: (entry: Entry) => PluginBlocker | undefined;
-  blocksShared: () => boolean;
-  /** Puts a refusal of plugin values where it belongs; false for any other refusal. */
-  refuse: (error: unknown) => boolean;
+/** The plugins a row names whose fields it doesn't show, by why. */
+export interface RowNotes {
+  off: string[];
+  undescribed: string[];
+  /** Their descriptions didn't come in time for the last Download. */
+  stalled: string[];
 }
 
-/** No plugins: the dialog is as it is without them. */
-export const NO_PLUGINS: AddPlugins = {
-  rowSections: () => [],
-  rowOff: () => [],
-  shared: () => [],
-  edit: () => undefined,
-  retryOptions: () => undefined,
-  fieldsOf: () => ({}),
-  blocker: () => undefined,
-  blocksShared: () => false,
-  refuse: () => false,
-};
-
-const NONE: RowPlugins = { sections: [], off: [] };
-const rowTarget = (input: string, key: string) => `${input}\n${key}`;
-const sharedTarget = (key: string) => `\n${key}`;
-
-function probeOf(entry: Entry) {
-  return entry.status.kind === "ready" || entry.status.kind === "refused" ? entry.status.probe : undefined;
+export interface AddPluginsDeps {
+  plugins: Plugins;
+  entries: () => readonly Entry[];
+  queue: () => string | undefined;
+  /** The row whose own sections are drawn: the only one, or the one picked. */
+  shown: () => Entry | undefined;
+  /** Probes a row again, as after a refusal that says its probe is out of date. */
+  reprobe: (input: string) => void;
 }
 
-/** Each row's sections; a row being probed again keeps the ones it had until the answer comes. */
-function createLayout(plugins: Plugins, entries: () => readonly Entry[]) {
-  return createMemo<ReadonlyMap<string, RowPlugins>>((previous) => {
-    const all = plugins.entries();
-    const rows = entries().map((entry) => {
-      const probe = probeOf(entry);
-      const kept = entry.status.kind === "checking" ? previous.get(entry.input) : undefined;
-      return [entry.input, probe === undefined ? (kept ?? NONE) : rowSections(all, plugins.gateway.probeFields(probe))] as const;
-    });
-    return new Map(rows);
-  }, new Map());
-}
+const rowTarget = (input: string, key: string) => `row\n${input}\n${key}`;
+const sharedTarget = (batch: Batch, key: string) => `batch\n${batch}\n${key}`;
 
 /** The form a section has now: as edited, carried over to a plugin's new fields, else at its defaults. */
 function formOf(stored: FormState | undefined, section: Section): FormState {
@@ -93,144 +80,143 @@ function formOf(stored: FormState | undefined, section: Section): FormState {
   return stored.fields === section.fields ? stored : carryOver(stored, section.fields);
 }
 
-/** The options of the forms shown, each asked of its plugin's source as its values settle. */
-function createOptions(plugins: Plugins, shown: () => readonly SectionView[]) {
-  const [states, setStates] = createSignal<ReadonlyMap<string, ReadonlyMap<string, OptionsState>>>(new Map());
-  const loaders = new Map<string, OptionsLoader>();
-  const loaderOf = (target: string, pluginId: string) => {
-    const found = loaders.get(target) ?? new OptionsLoader({ gateway: plugins.gateway, scheduler: plugins.scheduler, pluginId, onChange: (fieldId, state) => setStates((all) => new Map([...all, [target, new Map([...(all.get(target) ?? []), [fieldId, state]])]])) });
-    loaders.set(target, found);
-    return found;
-  };
-  createEffect(() => {
-    const views = shown();
-    for (const [target, loader] of loaders) {
-      if (!views.some((each) => each.target === target)) {
-        loader.stop();
-        loaders.delete(target);
-      }
-    }
-    for (const each of views) {
-      const sources = shownFields(each.view.form).filter((field) => "options" in field && field.options.kind === "source").map((field) => field.id);
-      if (sources.length > 0 || loaders.has(each.target)) {
-        loaderOf(each.target, each.section.pluginId).show(sources, pluginValues(each.view.form));
-      }
-    }
-  });
-  onCleanup(() => loaders.forEach((loader) => loader.stop()));
-  return { of: (target: string) => states().get(target) ?? new Map<string, OptionsState>(), retry: (target: string, fieldId: string) => loaders.get(target)?.retry(fieldId) };
-}
-
 const loadedOf = (options: ReadonlyMap<string, OptionsState>) => new Map([...options].flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices] as const] : [])));
 
-/** Whether what a section would send passes the client's checks and the engine's. */
-function isValid(each: SectionView): boolean {
-  return problemsOf(each.view.form, loadedOf(each.view.options)).size === 0 && refusedValue(each.section.fields, pluginValues(each.view.form)) === undefined;
-}
-
-const isRefused = (each: SectionView) => each.refusal !== undefined || each.view.form.refusals.size > 0;
-
 function blockerOf(views: readonly SectionView[]): PluginBlocker | undefined {
-  const refusedOne = views.find(isRefused);
-  if (refusedOne !== undefined) {
-    return { text: "Options refused", plugin: refusedOne.section.pluginName };
+  const refused = views.find((each) => each.refusal !== undefined || each.view.form.refusals.size > 0);
+  if (refused !== undefined) {
+    return { text: "Options refused", plugin: refused.section.pluginName };
   }
-  const invalid = views.find((each) => !isValid(each));
+  const invalid = views.find((each) => shownProblems(each.view.form, loadedOf(each.view.options)).size > 0);
   return invalid === undefined ? undefined : { text: "Options not valid", plugin: invalid.section.pluginName };
 }
 
-export interface AddPluginsDeps {
-  plugins: Plugins;
-  entries: () => readonly Entry[];
-  queue: () => string | undefined;
+const hasProblems = (views: readonly SectionView[]) => views.some((each) => problemsOf(each.view.form, loadedOf(each.view.options)).size > 0);
+
+/** The forms behind the sections, kept by target until their row leaves the list. */
+function createForms(entries: () => readonly Entry[], forget: (kept: (input: string) => boolean) => void) {
+  const [forms, setForms] = createSignal<ReadonlyMap<string, FormState>>(new Map());
+  const [isAttempted, setAttempted] = createSignal(false);
+  createEffect(() => {
+    const inputs = new Set(entries().map((entry) => entry.input));
+    forget((input) => inputs.has(input));
+    const gone = [...forms().keys()].filter((target) => target.startsWith("row\n") && !inputs.has(target.split("\n")[1] ?? ""));
+    if (gone.length > 0) {
+      setForms((all) => new Map([...all].filter(([target]) => !gone.includes(target))));
+    }
+  });
+  const put = (target: string, form: FormState) => setForms((all) => new Map([...all, [target, form]]));
+  return { forms, put, isAttempted, attempt: () => setAttempted(true) };
 }
 
-/** The forms behind the sections, and the views drawn from them. */
-function createSections(deps: AddPluginsDeps) {
-  const layout = createLayout(deps.plugins, deps.entries);
-  const [forms, setForms] = createSignal<ReadonlyMap<string, FormState>>(new Map());
-  const [wholes, setWholes] = createSignal<ReadonlyMap<string, string>>(new Map());
-  const options = createOptions(deps.plugins, () => allViews());
+/** The views of the sections: each row's own, and each call's shared ones. */
+function createViews(deps: AddPluginsDeps) {
+  const plan = createPlan({ gateway: deps.plugins.gateway, scheduler: deps.plugins.scheduler, entries: deps.entries, queue: deps.queue, isWanted: () => rows.hasPlugins() });
+  const rows = createRowPlugins({ plugins: deps.plugins, stepsOf: plan.stepsOf });
+  const store = createForms(deps.entries, rows.forget);
+  const refusals = createRefusals({ plan, reprobe: deps.reprobe });
   const ids = new Map<string, number>();
   const idOf = (target: string) => ids.get(target) ?? (ids.set(target, ids.size).get(target) as number);
-  const viewOf = (target: string, section: Section, job: FormState["job"]): SectionView => {
-    const form = { ...formOf(forms().get(target), section), isSubmitted: true, ...(job === undefined ? {} : { job }) };
-    const whole = wholes().get(target);
-    return { section, target, idPrefix: `add-plugin-${idOf(target)}`, view: { form, options: options.of(target), pending: { kind: "none" }, availability: "open" }, ...(whole === undefined ? {} : { refusal: whole }) };
+  const viewOf = (target: string, section: Section, job: FormState["job"]) => {
+    const form = { ...formOf(store.forms().get(target), section), ...(store.isAttempted() ? { isSubmitted: true } : {}), ...(job === undefined ? {} : { job }) };
+    const view: FormView = { form, options: options.of(target), pending: { kind: "none" }, availability: "open" };
+    return { section, target, idPrefix: `add-plugin-${idOf(target)}`, view };
   };
   const factsOf = (entry: Entry) => {
     const probe = probeOf(entry);
-    return rowFacts({ input: entry.input, name: displayName(entry), mime: probe?.mime, size: probe?.size, queue: deps.queue() });
+    return rowFacts({ input: entry.input, name: typedName(entry), suggestedName: probe?.suggestedName, mime: probe?.mime, size: probe?.size, queue: deps.queue() });
   };
-  const sectionsOf = (entry: Entry) => (layout().get(entry.input) ?? NONE).sections;
-  const ownViews = (entry: Entry) => sectionsOf(entry).filter((section) => !section.isShared).map((section) => viewOf(rowTarget(entry.input, section.key), section, factsOf(entry)));
-  const sharedOf = (entry: Entry) => sectionsOf(entry).filter((section) => section.isShared);
-  const shared = createMemo(() => sharedViews(toAdd(deps.entries()), sharedOf, viewOf));
-  const allViews = () => [...deps.entries().flatMap(ownViews), ...shared()];
-  const rowsOf = (key: string) => toAdd(deps.entries()).filter((entry) => sharedOf(entry).some((section) => section.key === key));
-  const edit = (target: string, fieldId: string, value: FieldValue) => {
-    const view = allViews().find((each) => each.target === target);
-    if (view !== undefined) {
-      setForms((all) => new Map([...all, [target, editForm(formOf(all.get(target), view.section), fieldId, value)]]));
-      setWholes((all) => new Map([...all].filter(([key]) => key !== target)));
-    }
-  };
-  const findView = (target: string) => allViews().find((each) => each.target === target);
-  return { layout, options, ownViews, sharedOf, shared, rowsOf, edit, refuse: (error: unknown) => refuseWith(error, { layout, viewOf: findView, setForms, setWholes }) };
+  const ownViews = (entry: Entry): SectionView[] =>
+    rows.of(entry).sections.filter((section) => !section.isShared).map((section) => {
+      const target = rowTarget(entry.input, section.key);
+      const refusal = refusals.wholeFor(target, probeOf(entry));
+      return { ...viewOf(target, section, factsOf(entry)), label: rowLabel(section, entry), ...(refusal === undefined ? {} : { refusal }) };
+    });
+  const shared = createMemo(() => sharedSections(toAdd(deps.entries()), (entry) => rows.of(entry).sections.filter((section) => section.isShared)));
+  const sharedViews = createMemo((): SharedView[] =>
+    shared().map((each) => {
+      const target = sharedTarget(each.batch, each.section.key);
+      const refusal = refusals.wholeFor(target, undefined);
+      return { ...viewOf(target, each.section, undefined), ...each, label: sharedLabel(each), ...(refusal === undefined ? {} : { refusal }) };
+    }),
+  );
+  const options = createSectionOptions(deps.plugins, () => drawn(deps.shown(), ownViews, sharedViews()));
+  return { rows, store, refusals, ownViews, sharedViews, options };
 }
+
+/** The sections whose option sources are asked: the shown row's own, and the shared ones. */
+function drawn(entry: Entry | undefined, ownViews: (entry: Entry) => SectionView[], shared: readonly SharedView[]): Asked[] {
+  const own = entry === undefined ? [] : ownViews(entry).map((each) => ({ target: each.target, section: each.section, form: each.view.form, row: optionRow(each.section, entry) }));
+  return [...own, ...shared.map((each) => ({ target: each.target, section: each.section, form: each.view.form }))];
+}
+
+const probedFacts = (entry: Entry) => {
+  const probe = probeOf(entry);
+  return { ...(probe?.mime === undefined ? {} : { mime: probe.mime }), ...(probe?.suggestedName === undefined ? {} : { suggestedName: probe.suggestedName }), ...(probe?.size === undefined ? {} : { size: probe.size }) };
+};
+
+const sentOf = (views: readonly SectionView[]) => views.map((each) => ({ section: each.section, values: addValues(each.view.form) }));
 
 export function createAddPlugins(deps: AddPluginsDeps): AddPlugins {
-  const state = createSections(deps);
-  const sentBy = (entry: Entry) => [...state.ownViews(entry), ...state.shared().filter((each) => state.sharedOf(entry).some((section) => section.key === each.section.key))];
+  const views = createViews(deps);
+  const waiting = createWaiting({ scheduler: deps.plugins.scheduler, loading: (entry) => views.rows.of(entry).loading });
+  const shownViews = () => [...(deps.shown() === undefined ? [] : views.ownViews(deps.shown() as Entry)), ...views.sharedViews()];
   return {
-    rowSections: (input) => {
-      const entry = deps.entries().find((each) => each.input === input);
-      return entry === undefined ? [] : state.ownViews(entry);
+    rowSections: views.ownViews,
+    notes: (entry) => ({ off: views.rows.of(entry).off, undescribed: views.rows.of(entry).undescribed, stalled: waiting.stalledFor(entry) }),
+    shared: views.sharedViews,
+    edit: (target, fieldId, value) => {
+      const view = shownViews().find((each) => each.target === target);
+      if (view !== undefined) {
+        views.store.put(target, editForm(formOf(views.store.forms().get(target), view.section), fieldId, value));
+      }
     },
-    rowOff: (input) => (state.layout().get(input) ?? NONE).off,
-    shared: () => state.shared().map((each) => ({ ...each, rows: state.rowsOf(each.section.key).length })),
-    edit: state.edit,
-    retryOptions: (target, fieldId) => state.options.retry(target, fieldId),
-    fieldsOf: (entry) => entryPluginFields(sentBy(entry).map((each) => ({ section: each.section, values: pluginValues(each.view.form) }))),
-    blocker: (entry) => (toAdd([entry]).length === 0 ? undefined : blockerOf(state.ownViews(entry))),
-    blocksShared: () => blockerOf(state.shared().filter((each) => state.rowsOf(each.section.key).length > 0)) !== undefined,
-    refuse: state.refuse,
+    retryOptions: (target, fieldId) => views.options.retry(target, fieldId),
+    fieldsOf: (entry) => entryPluginFields(sentOf(views.ownViews(entry)), probedFacts(entry)),
+    callFields: (batch) => {
+      const stepOptions: ExtensionValues = valuesByExtension(sentOf(views.sharedViews().filter((each) => each.batch === batch)));
+      return Object.keys(stepOptions).length === 0 ? {} : { stepOptions };
+    },
+    blocker: (entry) => (toAdd([entry]).length > 0 ? blockerOf(views.ownViews(entry)) : undefined),
+    blocksShared: () => blockerOf(views.sharedViews()) !== undefined,
+    prepare: async (added) => {
+      const isReady = await waiting.until(added);
+      views.store.attempt();
+      return isReady && !hasProblems([...added.flatMap(views.ownViews), ...views.sharedViews()]);
+    },
+    refuse: (error) => views.refusals.refuse(error, { ownViews: views.ownViews, sharedViews: views.sharedViews, put: views.store.put }),
   };
 }
 
-/** One view per `batch` step any row to be added runs, in the order rows name them. */
-function sharedViews(rows: readonly Entry[], sharedOf: (entry: Entry) => Section[], viewOf: (target: string, section: Section, job: undefined) => SectionView): SectionView[] {
-  const byKey = new Map<string, Section>();
-  rows.flatMap(sharedOf).forEach((section) => byKey.has(section.key) || byKey.set(section.key, section));
-  return [...byKey.values()].map((section) => viewOf(sharedTarget(section.key), section, undefined));
+export interface AddPlugins {
+  rowSections: (entry: Entry) => SectionView[];
+  notes: (entry: Entry) => RowNotes;
+  shared: () => SharedView[];
+  edit: (target: string, fieldId: string, value: FieldValue) => void;
+  retryOptions: (target: string, fieldId: string) => void;
+  /** What the row's `job.add` entry carries. */
+  fieldsOf: (entry: Entry) => AddEntryPluginFields;
+  /** What one call's options carry: the values of the steps its batch shares. */
+  callFields: (batch: Batch) => { stepOptions?: ExtensionValues };
+  blocker: (entry: Entry) => PluginBlocker | undefined;
+  blocksShared: () => boolean;
+  /** Before an add: waits for descriptions still coming, then shows every problem; whether to go on. */
+  prepare: (added: readonly Entry[]) => Promise<boolean>;
+  /** Puts a refusal of plugin values where it belongs; false for any other refusal. */
+  refuse: (error: unknown) => boolean;
 }
 
-interface RefuseDeps {
-  layout: () => ReadonlyMap<string, RowPlugins>;
-  viewOf: (target: string) => SectionView | undefined;
-  setForms: (change: (all: ReadonlyMap<string, FormState>) => ReadonlyMap<string, FormState>) => void;
-  setWholes: (change: (all: ReadonlyMap<string, string>) => ReadonlyMap<string, string>) => void;
-}
-
-/** A refused value shows under its field; a refusal of the whole set at the top of its section. */
-function refuseWith(error: unknown, deps: RefuseDeps): boolean {
-  const failed = error instanceof AddFailure ? error.failed : [];
-  const found = pluginValueRefusal(error instanceof AddFailure ? error.cause : error);
-  const row = found === undefined ? undefined : failed[found.entry];
-  if (found === undefined || row === undefined) {
-    return false;
-  }
-  const key = found.field === "answers" ? `answers:${found.key}` : found.key;
-  const section = deps.layout().get(row.input)?.sections.find((each) => each.key === key);
-  const view = section === undefined ? undefined : deps.viewOf(section.isShared ? sharedTarget(key) : rowTarget(row.input, key));
-  if (view === undefined) {
-    return false;
-  }
-  const isField = found.fieldId !== undefined && view.section.fields.some((field) => field.id === found.fieldId);
-  if (isField) {
-    deps.setForms((all) => new Map([...all, [view.target, refused(view.view.form, new Map([[found.fieldId as string, found.message]]))]]));
-  } else {
-    deps.setWholes((all) => new Map([...all, [view.target, found.message]]));
-  }
-  return true;
-}
+/** No plugins: the dialog is as it is without them. */
+export const NO_PLUGINS: AddPlugins = {
+  rowSections: () => [],
+  notes: () => ({ off: [], undescribed: [], stalled: [] }),
+  shared: () => [],
+  edit: () => undefined,
+  retryOptions: () => undefined,
+  fieldsOf: () => ({}),
+  callFields: () => ({}),
+  blocker: () => undefined,
+  blocksShared: () => false,
+  prepare: async () => true,
+  refuse: () => false,
+};

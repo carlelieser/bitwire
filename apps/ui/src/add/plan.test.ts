@@ -1,0 +1,55 @@
+// Asking `job.planSteps` for the add dialog's rows: what a row is sent as,
+// the pause before asking, pages of at most 500 rows, and no question
+// without plugins.
+
+import { createRoot, createSignal } from "solid-js";
+import { describe, expect, it } from "vitest";
+
+import type { ProbeResult } from "../engine/rpc.gen";
+import type { PlanStepsParams } from "../plugins/wire";
+import { ManualScheduler } from "../testing/manualScheduler";
+import { flush } from "../testing/gatedPlugins";
+import { checking, type Entry, probed } from "./model";
+import { createPlan, PLAN_DELAY_MS, planInput } from "./plan";
+
+const LINK = "https://files.example/a.iso";
+
+function setup(count: number, isWanted = true) {
+  const asked: PlanStepsParams[] = [];
+  const scheduler = new ManualScheduler();
+  const entries = Array.from({ length: count }, (_, index) => checking(`https://files.example/${index}`));
+  const gateway = { planSteps: async (params: PlanStepsParams) => (asked.push(params), { rows: params.inputs.map(() => ({ steps: [] })) }) };
+  const [queue] = createSignal<string | undefined>("q1");
+  createRoot(() => createPlan({ gateway, scheduler, entries: () => entries, queue, isWanted: () => isWanted }));
+  return { asked, scheduler };
+}
+
+describe("a row as the plan is asked about it", () => {
+  it("is its link, typed name, category, and what its probe found", () => {
+    const entry: Entry = { ...probed(checking(LINK), { kind: "ready", probe: { suggestedName: "a.iso", mime: "application/x-iso9660-image", size: 7 } as ProbeResult }), name: " disc.iso ", category: "software" };
+    expect(planInput(entry)).toEqual({ input: LINK, name: "disc.iso", suggestedName: "a.iso", mime: "application/x-iso9660-image", size: 7, category: "software" });
+  });
+});
+
+describe("the plan's questions", () => {
+  it("wait for the pause, then go in pages of at most 500 rows, one after another, with the queue", async () => {
+    const { asked, scheduler } = setup(1_200);
+    scheduler.advance(PLAN_DELAY_MS - 1);
+    await flush();
+    expect(asked).toHaveLength(0);
+    scheduler.advance(1);
+    await flush();
+    expect(asked.map((params) => [params.inputs.length, params.options?.queue])).toEqual([
+      [500, "q1"],
+      [500, "q1"],
+      [200, "q1"],
+    ]);
+  });
+
+  it("are never asked without plugins", async () => {
+    const { asked, scheduler } = setup(3, false);
+    scheduler.advance(PLAN_DELAY_MS);
+    await flush();
+    expect(asked).toHaveLength(0);
+  });
+});
