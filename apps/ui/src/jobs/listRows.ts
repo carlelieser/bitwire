@@ -274,9 +274,10 @@ export class WindowRows {
     this.count = count;
   }
 
-  /** The order sorted anew, as a live sort does. */
+  /** The order sorted anew, as a live sort does: every row it orders keeps its place, so none waits for a page any more. */
   reorder(order: readonly string[]): void {
     this.order.replace(order);
+    this.awaiting.clear();
   }
 
   /** Lets go of rows outside `keep` once more than the most rows are held; selected ones stay. */

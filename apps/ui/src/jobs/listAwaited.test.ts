@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest";
 import type { JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
 import { GatedList } from "../testing/gatedList";
-import { expectEngineOrder, watched } from "../testing/watchedList";
+import { BY_NAME, expectEngineOrder, watched } from "../testing/watchedList";
+import { ALL } from "../sidebar/views";
+import { listQuery } from "./listQuery";
 
 const name = (index: number) => `n${String(index).padStart(5, "0")}.iso`;
 
@@ -65,5 +67,22 @@ describe("a selected job moved past the rows read with the last of them", () => 
 
     expect(window.ids(), "it leaves at once, as no row waits out of place").not.toContain("j5");
     await expectEngineOrder(list, window, drain);
+  });
+
+  it("keeps the place a live sort gave it when its page comes", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list);
+    window.pin(new Set(["j5"]));
+    await list.engine.jobUpdate({ id: "j5", name: "zz-past.iso" });
+    await settle();
+    const byName = listQuery(null, { view: ALL, filters: {}, query: "", sort: BY_NAME });
+    window.setQuery(listQuery(byName, { view: ALL, filters: {}, query: "", sort: { key: "speed", direction: "descending" } }));
+    await drain();
+    const at = window.ids().indexOf("j5");
+
+    window.reach(Number.MAX_SAFE_INTEGER);
+    await drain();
+
+    expect(window.ids().indexOf("j5"), "no row moves under a live sort").toBe(at);
   });
 });
