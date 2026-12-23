@@ -56,10 +56,14 @@
 //! The body's stricter limit (`highest.rs`): no ageing start is seen
 //! written more than SLACK before a time the script knows the engine
 //! believed by the moment before: `history.seen` as the script stored it,
-//! and that plus the first run's running time to each reading that feeds
-//! the belief in its first hour, before any hold can come. So a clock
-//! behind that the bar holds never stamps a job with what it reads once a
-//! later time was believed.
+//! and that plus the running time, in every run, to each reading that
+//! feeds the belief before an hour of it has passed in all, as no hold can
+//! come sooner; each run goes on from the running time the run before
+//! stored, and the bound never falls across restarts, as
+//! `history.highest` does not. So a clock behind that the bar holds never
+//! stamps a job with what it reads once a later time was believed. Each
+//! sequence checks it once it has run, so a named scenario can assert the
+//! floor itself.
 //!
 //! The oracle asserts after every moment: in days, no job goes earlier
 //! than its allowance permits, nor later than the bound above where it
@@ -108,6 +112,7 @@ mod steps;
 mod wall;
 
 use coverage::Coverage;
+use highest::Floored;
 use machine::Machine;
 use steps::Sequence;
 
@@ -122,16 +127,26 @@ pub struct Removal {
     pub at: i64,
 }
 
-/// What a sequence reached, and the jobs the engine removed.
+/// What a sequence reached, the jobs the engine removed, and the ageing
+/// starts it wrote.
 #[derive(Debug)]
 struct Outcome {
     coverage: Coverage,
     removals: Vec<Removal>,
+    stamps: Vec<Floored>,
+}
+
+/// Runs `sequence` under the oracle, and checks every ageing start it
+/// wrote against the floor on `history.highest`; says what it reached.
+fn check(sequence: &Sequence) -> Result<Outcome, String> {
+    let outcome = run(sequence)?;
+    highest::check(&outcome.stamps)?;
+    Ok(outcome)
 }
 
 /// Runs `sequence` on a runtime of its own, so nothing of one outlives it;
 /// says what it reached.
-fn check(sequence: &Sequence) -> Result<Outcome, String> {
+fn run(sequence: &Sequence) -> Result<Outcome, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .start_paused(true)
@@ -151,6 +166,7 @@ fn check(sequence: &Sequence) -> Result<Outcome, String> {
         Ok(Outcome {
             coverage: machine.tally.finish(machine.bar.is_excepted()),
             removals: machine.removals,
+            stamps: machine.highest.into_stamps(),
         })
     })
 }

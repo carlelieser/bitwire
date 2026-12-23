@@ -6,6 +6,7 @@ use std::time::Duration;
 use bw_core::retention::Retention;
 
 use super::Removal;
+use super::highest::Floored;
 use super::steps::{Boot, Ending, Sequence, Set, Step};
 use crate::support::history::DAY;
 
@@ -83,6 +84,16 @@ fn correct() -> Step {
 fn passes(sequence: &Sequence) -> Vec<Removal> {
     match super::check(sequence) {
         Ok(outcome) => outcome.removals,
+        Err(failure) => panic!("{failure}\n{sequence}"),
+    }
+}
+
+/// The ageing starts the engine wrote under `sequence`, each with the
+/// floor on `history.highest` the oracle knew as it was first seen; fails
+/// with any other finding of the oracle.
+fn stamps(sequence: &Sequence) -> Vec<Floored> {
+    match super::run(sequence) {
+        Ok(outcome) => outcome.stamps,
         Err(failure) => panic!("{failure}\n{sequence}"),
     }
 }

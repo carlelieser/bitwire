@@ -95,7 +95,7 @@ impl Machine {
 
     /// The tracked jobs the history no longer lists, taken off the
     /// tracking; notes the true time each kept job's ageing start is
-    /// first seen written at, and checks it against `highest`, a time the
+    /// first seen written at, and notes it against `highest`, a time the
     /// engine surely believed before this moment.
     async fn removed(&mut self, highest: Option<i64>) -> Result<Vec<Tracked>, String> {
         let jobs = self.history().fixture.state.jobs(None).await.expect("jobs");
@@ -110,7 +110,7 @@ impl Machine {
         self.jobs = kept;
         for job in self.jobs.iter_mut().filter(|job| job.stamped.is_none()) {
             if let Some(ages_from) = listed[&job.id] {
-                check_highest(job.place, ages_from, highest)?;
+                self.highest.stamped(job.place, ages_from, highest);
                 job.stamped = Some(Stamp {
                     seen_at: now,
                     ages_from,
@@ -234,17 +234,5 @@ impl Machine {
                 job.place, job.origin
             ))
         })
-    }
-}
-
-/// The body's limit (F-3.4): no job starts to age before the highest time
-/// the engine believed, so a clock behind, believed for a while and then
-/// set right, never makes the jobs that completed meanwhile look old.
-fn check_highest(place: u64, ages_from: i64, highest: Option<i64>) -> Result<(), String> {
-    match highest {
-        Some(highest) if ages_from < highest - SLACK => Err(format!(
-            "job at place {place} ages from {ages_from}, before {highest}, a time the engine believed"
-        )),
-        _ => Ok(()),
     }
 }

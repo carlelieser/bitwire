@@ -178,3 +178,59 @@ fn a_clock_behind_then_set_right_never_makes_its_downloads_look_old() {
         "the download made behind went {after}s after it completed"
     );
 }
+
+/// M11's path, checked on the floor itself, whatever the seeds draw: a
+/// right clock held, then set three days back and held behind an hour
+/// later. The download made behind starts to age, if at all, no earlier
+/// than the time the script shows the engine believed before it.
+#[test]
+fn a_clock_behind_held_stamps_no_download_before_the_highest_time_believed() {
+    let sequence = begin(
+        days(1),
+        vec![
+            hours(2),
+            Step::Download,
+            step_clock(-3 * DAY),
+            hours(2),
+            Step::Download,
+            hours(2),
+        ],
+    );
+    let stamps = stamps(&sequence);
+    assert!(
+        stamps.iter().any(|stamp| stamp.place == 1),
+        "the download on the right clock ages: {stamps:?}"
+    );
+    let early: Vec<&Floored> = stamps.iter().filter(|stamp| stamp.is_early()).collect();
+    assert!(
+        early.is_empty(),
+        "ageing starts before the highest time believed: {early:?}"
+    );
+}
+
+/// The floor across runs: a first run of 40 minutes, the next going on
+/// with its watch, held 20 minutes in and in step an hour later, then set
+/// back 2 hours 36 minutes and held behind. The download made behind
+/// would start to age 50 minutes after the first run began, after what
+/// the first run believed but before the 59 minutes the two runs did.
+#[test]
+fn a_clock_behind_after_a_short_first_run_stamps_nothing_before_the_highest_time() {
+    let sequence = begin(
+        days(1),
+        vec![
+            minutes(40),
+            off(0, Boot::Kept),
+            minutes(91),
+            step_clock(-156 * MINUTE),
+            minutes(75),
+            Step::Download,
+            minutes(30),
+        ],
+    );
+    let stamps = stamps(&sequence);
+    let early: Vec<&Floored> = stamps.iter().filter(|stamp| stamp.is_early()).collect();
+    assert!(
+        early.is_empty(),
+        "ageing starts before the highest time believed: {early:?}"
+    );
+}
