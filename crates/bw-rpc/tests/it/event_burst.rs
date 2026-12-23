@@ -1,15 +1,15 @@
 //! A burst of `job.added` that a subscriber does not read: the engine
 //! keeps a bounded buffer for it and tells it to resync (ARCHITECTURE
 //! §9.4), however many jobs one call added; and an event too large for a
-//! message, sent as a resync, with the message bound set small.
+//! message, sent as a resync. The buffers and the message bound are set
+//! small, so each is passed with a few jobs.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_core::api::events::SUBSCRIBER_BUFFER;
 use bw_core::api::listing::Listing;
 use bw_core::api::{frame_header, frame_len};
-use bw_rpc::{Bounds, OUTBOUND_BUFFER, ServerConfig, serve_connection};
+use bw_rpc::{Bounds, ServerConfig, serve_connection};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
@@ -19,6 +19,14 @@ use crate::support::{Setup, TOKEN, boot, hello};
 /// once nothing but time is left to happen.
 const PATIENCE: Duration = Duration::from_secs(2 * 60 * 60);
 
+/// The bytes the pipe between client and server holds: about two
+/// messages, so a client that does not read soon holds the server's writes.
+const PIPE_BYTES: usize = 2 * 1024;
+/// The events each subscriber's buffer holds here.
+const SUBSCRIBER_EVENTS: usize = 8;
+/// The messages each connection holds here while its client does not read.
+const OUTBOUND_MESSAGES: usize = 2;
+
 /// A connection that reads only when told to.
 struct Connection {
     stream: DuplexStream,
@@ -27,7 +35,7 @@ struct Connection {
 
 impl Connection {
     async fn open(config: &Arc<ServerConfig>) -> Self {
-        let (client, server) = tokio::io::duplex(64 * 1024);
+        let (client, server) = tokio::io::duplex(PIPE_BYTES);
         tokio::spawn(serve_connection(server, Arc::clone(config)));
         let mut connection = Self {
             stream: client,
@@ -68,7 +76,11 @@ impl Connection {
 /// add to, on a server with `bounds`.
 async fn watched(bounds: Bounds) -> (Connection, Connection, Value) {
     let setup = Setup {
-        bounds,
+        bounds: Bounds {
+            outbound_messages: OUTBOUND_MESSAGES,
+            ..bounds
+        },
+        subscriber_buffer: Some(SUBSCRIBER_EVENTS),
         ..Setup::default()
     };
     let config = boot(Arc::default(), Arc::default(), setup).await;
@@ -88,7 +100,7 @@ async fn watched(bounds: Bounds) -> (Connection, Connection, Value) {
 async fn a_subscriber_that_does_not_read_a_burst_is_told_to_resync() {
     let (mut watcher, mut adder, held) = watched(Bounds::default()).await;
     // More than the subscriber's buffer and the connection's queue hold together.
-    let burst = 2 * (SUBSCRIBER_BUFFER + OUTBOUND_BUFFER);
+    let burst = 2 * (SUBSCRIBER_EVENTS + OUTBOUND_MESSAGES);
     let inputs: Vec<String> = (0..burst)
         .map(|index| format!("https://example.com/{index}.bin"))
         .collect();
@@ -112,7 +124,7 @@ async fn a_subscriber_that_does_not_read_a_burst_is_told_to_resync() {
         announced += 1;
     }
     assert!(
-        announced < SUBSCRIBER_BUFFER,
+        announced < SUBSCRIBER_EVENTS,
         "{announced} announced before the resync"
     );
 }
@@ -144,4 +156,11 @@ async fn a_job_whose_event_would_not_fit_a_message_is_announced_as_a_resync() {
     assert_eq!(added["ids"].as_array().map(Vec::len), Some(1));
     assert_eq!(added["jobs"], json!([]));
     assert_eq!(watcher.read().await["method"], "events.resync");
+}
+
+#[test]
+fn the_engines_buffers_are_the_documented_ones() {
+    assert_eq!(bw_core::api::events::SUBSCRIBER_BUFFER, 1_024);
+    assert_eq!(Bounds::default().outbound_messages, bw_rpc::OUTBOUND_BUFFER);
+    assert_eq!(bw_rpc::OUTBOUND_BUFFER, 256);
 }

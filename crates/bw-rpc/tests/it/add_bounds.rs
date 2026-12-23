@@ -164,6 +164,7 @@ fn the_engines_bounds_keep_the_largest_add_result_within_a_message() {
                 ..Listing::default()
             },
             max_message_bytes: MAX_FRAME_LEN,
+            outbound_messages: bw_rpc::OUTBOUND_BUFFER,
         }
     );
     let views = 2 * MAX_LISTED_BYTES;
