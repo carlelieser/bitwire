@@ -5,3 +5,4 @@ mod contracts;
 mod fault_server;
 mod fuzz_smoke;
 mod manual_clock;
+mod support;
