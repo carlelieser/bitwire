@@ -111,13 +111,14 @@ mod tests {
     /// Where the confirmation says a link goes: the host, and its port when the address gives one.
     fn place_of(link: &Url) -> String {
         let host = link.host_str().unwrap_or_default();
-        link.port().map_or_else(|| host.to_owned(), |port| format!("{host}:{port}"))
+        link.port()
+            .map_or_else(|| host.to_owned(), |port| format!("{host}:{port}"))
     }
 
     #[test]
     fn links_open_as_the_shared_cases_say() {
-        let cases: Cases =
-            serde_json::from_str(include_str!("../../../api/plugin-ui-cases.json")).expect("the shared cases are JSON");
+        let cases: Cases = serde_json::from_str(include_str!("../../../api/plugin-ui-cases.json"))
+            .expect("the shared cases are JSON");
         assert!(!cases.links.is_empty());
         for case in cases.links {
             let opened = web_link(&case.url);
