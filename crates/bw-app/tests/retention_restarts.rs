@@ -133,7 +133,9 @@ async fn a_clock_stepped_back_after_the_first_minute_waits_for_an_hour_after_it(
         ..Begin::new(Retention::Days(7))
     })
     .await;
-    let due = history.seed(State::Complete, Some(START - 7 * DAY + 3 * DAY)).await;
+    let due = history
+        .seed(State::Complete, Some(START - 7 * DAY + 3 * DAY))
+        .await;
     let young = history.seed(State::Complete, Some(START - 3 * DAY)).await;
     for day in 1..=4 {
         if day > 1 {
@@ -144,7 +146,10 @@ async fn a_clock_stepped_back_after_the_first_minute_waits_for_an_hour_after_it(
         history.set_skew(0);
         history.pass_after(EVERY - MINUTE).await;
         history.pass_after(EVERY).await;
-        assert!(history.is_listed(due).await, "day {day}: due a day ago, never held");
+        assert!(
+            history.is_listed(due).await,
+            "day {day}: due a day ago, never held"
+        );
     }
     history.passes_until(MINUTE + HOUR).await;
     assert!(history.is_listed(due).await, "an hour since the step is not up");
