@@ -2203,7 +2203,8 @@ icon, beside the publisher's name and never part of it: "Verified" only
 when the engine checked the package's signature against a verified
 publisher (PLUGINS §9.1; `publisher.isVerified`), and "Unverified" for
 every other sideloaded plugin (§9.2), whatever its publisher's name says. Above it, **Install from file…** (hidden when
-`plugins.allow_sideload` is false) and, from v0.3, **Installed** and
+`plugins.allow_sideload` is false, when the engine refuses every package
+from no registry, signed or not) and, from v0.3, **Installed** and
 **Browse** tabs.
 
 | Status | Row | Switch |
@@ -2270,7 +2271,7 @@ port, the scheme's default when the address gives none); **Allow**
 | `list` | Editable list with **Add** and a remove button per row |
 | `map` | Key/value table with **Add** and a remove button per row |
 | `secret` | Password field reading "Saved" once set |
-| `url` | URL field; with `grant`, saving a new host asks "Allow {plugin} to connect to {host}?" (**Cancel**, **Allow**) |
+| `url` | URL field; with `grant`, saving a new place asks "Allow {plugin} to connect to {places}?" (**Cancel**, **Allow**) |
 | `path` | Path and **Choose…**; the choice is the `files.fs` grant |
 | `button` | Secondary button running the action; its effects apply (PLUGINS §7.4) |
 | `info` | Read-only text |
@@ -2284,9 +2285,10 @@ column picker under the plugin's name. Plugin forms (`show-form`,
 plugin's content starts its title with a line the app draws, "From
 {plugin}" with the plugin icon, in a style no plugin text takes; the
 plugin's own title follows it, so a form titled "Bitwire needs your
-password" reads as the plugin's. A sign-in opens the browser and shows a
-sheet "Finish signing in to {plugin} in your browser." with **Cancel**; it
-closes on success or after 10 minutes.
+password" reads as the plugin's. A sign-in first asks "Sign in to
+{plugin}?" as any link from a plugin does (below); **Open** opens the
+browser and shows a sheet "Finish signing in to {plugin} in your browser."
+with **Cancel**; it closes on success or after 10 minutes.
 
 **Plugin surfaces in the main window.** A plugin's context actions are
 listed, with the labels it gives, when their `when` holds for every
@@ -2313,11 +2315,29 @@ option." for a select, "Choose a folder." for a path), "This isn't in the
 form the plugin expects.", "Use at least {n} characters.", "Use at most {n}
 characters.", "Enter a number.", "Enter {min} or more.", "Enter {max} or
 less.", "Enter a value in steps of {step}.", "Choose one of the options.",
-"Use at most {n} entries.", "Entry {n} isn't in the form the plugin
-expects.", "Key {n} is empty or isn't in the form the plugin expects.",
-"Key {n} is used twice.", "Enter a full address, such as
-https://example.com.", "Use an address that starts with {schemes}." A value
+"Use at most {n} entries.", "Checking these entries against the plugin's
+pattern takes more than {n} steps, the most Bitwire spends on one field. Use
+fewer or shorter entries." (PLUGINS §7.5),
+"Entry {n} isn't in the form the plugin expects.", "Key {n} is empty or isn't in the form the plugin expects.",
+"Key {n} is used twice.", "Entry {n} is longer than {max} characters.",
+"Key {n} is longer than {max} characters.", "The value of key {n} is
+longer than {max} characters." (each at most 4,096 characters, PLUGINS
+§7.5), "Enter a full address, such as
+https://example.com.", "Use an address that starts with {schemes}.",
+"Take the user name and password out of the address. Enter them in the
+plugin's password or token field instead." (a `url` field's address with
+either, which only a secret field holds, PLUGINS §7.5), "Add
+the port to the address, such as example.com:7000." (a `sockets` field's
+address whose scheme has no default port, PLUGINS §4), "Use a port from 1
+to 65,535." (port 0). A value
 the engine refuses shows its words under the field until the field changes.
+A saved value that breaks a rule added after it was saved shows its message
+from the start, and while it is left as it is **Save** sends the other
+fields and the engine keeps it; a saved address that held a user name or
+password shows without them, with the note "Bitwire took the user name and
+password out of this address. Enter them in the plugin's password or token
+field." until the field is edited (PLUGINS §7.5 "Saved values under later
+rules").
 An option source that is loading reads "Loading choices…"; one that failed
 reads "Couldn't load the choices: {reason}" with **Retry**. A select with
 nothing chosen reads its placeholder, else "Choose…". A form whose plugin is
@@ -2398,7 +2418,13 @@ permissions. Until you approve them, {plugin} {current version} keeps
 running.", which lists only the new capabilities (`update.newCapabilities`),
 each as in the install review, with the same high-risk alert and "I
 understand…" checkbox, and **Keep current version** and **Approve and
-update** (primary), which the checkbox gates and which updates. Auto-disable after 5 faults
+update** (primary), which the checkbox gates and which updates to the
+version the sheet named (`plugin.update { id, version }`), even when
+another was offered since. An offer that says it adds capabilities
+(`addsCapabilities`) but lists none, or lists some but says it adds none,
+also opens the sheet, with the inline alert, error, "Bitwire can't tell
+which permissions {plugin} {version} asks for, so it can't update it." in
+place of the list, and **Approve and update** off. Auto-disable after 5 faults
 in 10 minutes posts an OS notification; the plugin page shows an inline
 alert with **Turn on again** and **View activity**.
 

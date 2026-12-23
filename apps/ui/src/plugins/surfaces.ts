@@ -8,8 +8,10 @@ import { type PluginEntry, RUNNING } from "./contributions";
 import { isOpenable } from "./effects";
 import { holds, isShownFor, type PredicateSettings } from "./evaluate";
 import { jobFacts, ownMeta } from "./facts";
+import { savedValue } from "./form";
 import { cleanJobPlugin } from "./pluginText";
 import { shownText } from "./text";
+import { urlOrigin } from "./urlOrigin";
 import type { Column, ContextAction, Description, Field, Format, GlobalAction, JobPanel } from "./schema";
 import type { JobPluginFields } from "./wire";
 
@@ -23,12 +25,15 @@ export interface Contributor {
   settings: PredicateSettings;
 }
 
-/** A secret reads `saved` or `''`, never its text (PLUGINS §7.5). */
+/** A secret reads `saved` or `''`, never its text, and a `url` its origin, whatever the client's scope (PLUGINS §7.5). */
 function predicateSettings(fields: readonly Field[], saved: Readonly<Record<string, unknown>>): PredicateSettings {
   const read = (field: Field): [string, string | number | boolean][] => {
-    const value = saved[field.id];
+    const value = savedValue(saved, field.id);
     if (field.type === "secret") {
       return [[field.id, value === true ? "saved" : ""]];
+    }
+    if (field.type === "url") {
+      return typeof value === "string" ? [[field.id, urlOrigin(value)]] : [];
     }
     const isScalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
     return isScalar ? [[field.id, value]] : [];
