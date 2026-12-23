@@ -1565,17 +1565,26 @@ Conventions:
   import, ten times over.
 - `job.add`'s result does not grow with the jobs past what it lists:
   `addedCount`, `ids` (every added job's id, in the order of `inputs`,
-  about 30 bytes each), and `jobs`, the views of the first added jobs, at
-  most 1,000 (as a bulk command lists) and at most 4 MiB of views, so a
-  few very long links list fewer; `skipped` and `skippedCount` say the
-  same of the jobs `onDuplicate: "skip"` left in place, and
-  `requestOptionsNotApplied` and `notAdded` hold indices. So the largest
-  result is under 9 MiB, and a client that needs the views past the
-  listed ones reads them by id (`job.list` with `ids`) or from
-  `job.added`. The fields are new in API version 1 and each has a
-  default: an older client ignores them and, reading `jobs` alone, sees at
-  most the first 1,000 jobs of a larger add; an older engine sends none of
-  them, and a client then reads `jobs` as every added job.
+  about 30 bytes each), and `jobs`, the views of the first added jobs;
+  `skipped` and `skippedCount` say the same of the jobs `onDuplicate:
+  "skip"` left in place, and `requestOptionsNotApplied` and `notAdded`
+  hold indices. So the largest result is under 9 MiB, and a client that
+  needs the views past the listed ones reads them by id (`job.list` with
+  `ids`) or from `job.added`. The fields are new in API version 1 and
+  each has a default: an older client ignores them and, reading `jobs`
+  alone, sees at most the first 1,000 jobs of a larger add; an older
+  engine sends none of them, and a client then reads `jobs` as every
+  added job.
+- **Listing.** Every result that lists what a call added, changed, or
+  left out follows one rule (`api::listing`): the first entries, at most
+  1,000 (`MAX_LISTED`) and at most 4 MiB of them as JSON
+  (`MAX_LISTED_BYTES`), each encoded once, with a count of them all
+  beside the list. A list stops before the entry that would pass either
+  bound, so a few very long links list fewer than 1,000. The names say
+  what an entry is: `jobs` and `skipped` list job views (`skipped`: the
+  existing jobs an add left in place), and a command's jobs that it left
+  as they were are listed as `unchanged`, each `{ id, reason }`, with
+  `unchangedCount`; no method uses one name for both.
 - No message the engine writes passes the frame limit. A reply that would
   (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
   is answered with `internal` and the reason in its place, and the

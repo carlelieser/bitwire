@@ -13,12 +13,6 @@ use crate::request::Secret;
 
 /// The most inputs one `job.add` takes (ARCHITECTURE §9.2).
 pub const MAX_ADD_ROWS: usize = 10_000;
-/// The most jobs of each kind, added and skipped, that `job.add`'s result
-/// lists as views, as a bulk command lists at most 1,000.
-pub const MAX_ADD_LISTED: usize = 1_000;
-/// The most bytes of views of each kind that `job.add`'s result lists, so
-/// the result fits one message however long the links are.
-pub const MAX_ADD_LISTED_BYTES: usize = 4 * 1024 * 1024;
 
 /// `job.add`. The whole call is one message, at most 16 MiB.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -136,8 +130,9 @@ pub enum OnDuplicate {
 /// views it lists: about 30 bytes an added job, for `ids`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AddResult {
-    /// The first added jobs, in the order of `inputs`: at most 1,000, and
-    /// fewer when their views would pass 4 MiB.
+    /// The first added jobs, in the order of `inputs`, as every result
+    /// lists ([`listing`](super::listing)): at most 1,000, and fewer when
+    /// their views would pass 4 MiB.
     pub jobs: Vec<JobView>,
     /// How many jobs were added.
     #[serde(rename = "addedCount", default)]

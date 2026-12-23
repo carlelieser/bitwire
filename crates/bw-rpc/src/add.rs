@@ -4,6 +4,7 @@
 use bw_app::{AddJob, Engine, NewJob, check_connections};
 use bw_core::api::RpcError;
 use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, MAX_ADD_ROWS};
+use bw_core::api::listing::Listing;
 use bw_core::api::request::OptionsChange;
 use bw_core::checksum::Checksum;
 use bw_core::limit_rules::{LimitField, LimitRefusal, check_limit};
@@ -17,7 +18,7 @@ use crate::jobs::{OPTIONS, published_checksum, user_checksum};
 use crate::names::too_many_rows;
 use crate::queues::queue_id;
 use crate::request::{limit_refused, refused, request_change, request_context, within};
-use crate::{Outcome, parse, reply};
+use crate::{Outcome, parse};
 
 mod result;
 mod rows;
@@ -65,7 +66,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         .add_all(adds, params.on_duplicate)
         .await
         .map_err(|error| add_refused(error, &params.inputs))?;
-    reply(&add_result(engine, &added))
+    add_result(engine, &added, Listing::default())
 }
 
 /// The checksum the user gave and the one `job.probe` found published.

@@ -3,7 +3,8 @@
 //! are; and a reply too large for a message answered with an error.
 
 use bw_core::api::ErrorKind;
-use bw_core::api::add::{MAX_ADD_LISTED, MAX_ADD_LISTED_BYTES, MAX_ADD_ROWS};
+use bw_core::api::add::MAX_ADD_ROWS;
+use bw_core::api::listing::{MAX_LISTED as MAX_ADD_LISTED, MAX_LISTED_BYTES as MAX_ADD_LISTED_BYTES};
 use serde_json::{Value, json};
 
 use crate::support::Peer;
