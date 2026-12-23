@@ -27,4 +27,5 @@ pub mod sort;
 pub mod sort_cases;
 pub mod state;
 pub mod storage;
+pub mod swarm;
 pub mod verify;

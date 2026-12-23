@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod contracts;
+mod fake_swarm;
 mod fault_server;
 mod fuzz_smoke;
 mod manual_clock;
