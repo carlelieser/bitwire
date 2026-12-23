@@ -1,0 +1,11 @@
+//! BitTorrent on libtorrent-rasterbar 2.0, through a narrow C++ bridge
+//! (ADR-0007). The C++ builds only with the `libtorrent` feature.
+
+#[cfg(feature = "libtorrent")]
+mod ffi;
+
+/// The libtorrent release the adapter is built on.
+#[cfg(feature = "libtorrent")]
+pub fn libtorrent_version() -> String {
+    ffi::libtorrent_version()
+}

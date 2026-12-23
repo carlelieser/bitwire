@@ -1,0 +1,25 @@
+# The C++ sources the `libtorrent` feature compiles (ADR-0007 addendum).
+# `cargo xtask vendor-torrent` fetches each archive from `url`, checks
+# `bytes` and `sha256` before unpacking it, and unpacks only `keep` from its
+# `root` folder into `.vendor/torrent/<name>`. The build script compiles
+# only sources whose recorded sum is the one pinned here.
+
+[[source]]
+name = "libtorrent"
+version = "2.0.16"
+license = "BSD-3-Clause"
+url = "https://github.com/arvidn/libtorrent/releases/download/v2.0.16/libtorrent-rasterbar-2.0.16.tar.gz"
+bytes = 4797821
+sha256 = "8463b8d786141c3923dbf54ab34e5c3312af9913b591239cb0e30f66ead34b9b"
+root = "libtorrent-rasterbar-2.0.16"
+keep = ["include", "src", "deps/try_signal", "COPYING", "LICENSE"]
+
+[[source]]
+name = "boost"
+version = "1.93.0"
+license = "BSL-1.0"
+url = "https://github.com/boostorg/boost/releases/download/boost-1.93.0/boost-1.93.0-b2-nodocs.tar.gz"
+bytes = 75910393
+sha256 = "cf649f7bb8113fcafbe5741727e70b39101c231247d20155a180de6c8f4ddb1d"
+root = "boost-1.93.0"
+keep = ["boost", "LICENSE_1_0.txt"]

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use xtask::bench::{self, Results};
+use xtask::vendor::{self, Origin, Outcome};
 use xtask::{feed, test_time};
 
 const USAGE: &str = "usage:
@@ -12,7 +13,8 @@ const USAGE: &str = "usage:
   cargo xtask check-test-time
   cargo xtask bench [--record <machine>] [--compare <machine>]
   cargo xtask fuzz [<target>] [--seconds <n>]
-  cargo xtask update-feed <packages> <output> [--url <base>]";
+  cargo xtask update-feed <packages> <output> [--url <base>]
+  cargo xtask vendor-torrent [--from <folder>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -22,6 +24,7 @@ fn main() -> ExitCode {
         Some((task, rest)) if task == "bench" => run_bench(rest),
         Some((task, rest)) if task == "fuzz" => run_fuzz(rest),
         Some((task, rest)) if task == "update-feed" => run_update_feed(rest),
+        Some((task, rest)) if task == "vendor-torrent" => run_vendor_torrent(rest),
         _ => Err(Failure::Usage),
     };
     match result {
@@ -78,6 +81,31 @@ fn run_check_test_time() -> Result<(), Failure> {
         return Err(format!("check-test-time: {} finding(s)", findings.len()).into());
     }
     println!("check-test-time: ok");
+    Ok(())
+}
+
+/// Unpacks the torrent adapter's pinned C++ sources into `.vendor/torrent`,
+/// or `BITWIRE_TORRENT_VENDOR`, from their upstreams or from `--from`.
+fn run_vendor_torrent(args: &[String]) -> Result<(), Failure> {
+    let from = match args {
+        [] => None,
+        [flag, folder] if flag == "--from" => Some(PathBuf::from(folder)),
+        _ => return Err(Failure::Usage),
+    };
+    let root = repo_root();
+    let failed = |error: vendor::VendorError| format!("vendor-torrent: {error}");
+    let sources = vendor::load(&root.join(vendor::SOURCES)).map_err(failed)?;
+    let destination =
+        std::env::var_os("BITWIRE_TORRENT_VENDOR").map_or_else(|| root.join(vendor::VENDOR), PathBuf::from);
+    let origin = from.as_deref().map_or(Origin::Upstream, Origin::Folder);
+    for source in &sources {
+        let outcome = vendor::vendor(source, &destination, origin).map_err(failed)?;
+        let done = match outcome {
+            Outcome::Unpacked => "unpacked",
+            Outcome::Current => "already unpacked",
+        };
+        println!("vendor-torrent: {} {} {done}", source.name, source.version);
+    }
     Ok(())
 }
 

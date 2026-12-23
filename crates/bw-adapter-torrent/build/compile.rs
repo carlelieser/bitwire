@@ -1,0 +1,163 @@
+//! The C++ build: libtorrent from the folders its CMake build compiles,
+//! with the definitions below, and the bridge with the same public ones.
+//! Every flag is fixed here rather than taken from the profile, so a debug
+//! and a release build compile the same objects and sccache serves both.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::pins;
+
+/// The folders whose every `.cpp` file is libtorrent: its sources, the DHT,
+/// and the DHT's ed25519 signatures.
+const FOLDERS: &[&str] = &["src", "src/kademlia", "src/ed25519"];
+/// The signal-to-error shim libtorrent's file reads use.
+const EXTRA: &[&str] = &[
+    "deps/try_signal/try_signal.cpp",
+    "deps/try_signal/signal_error_code.cpp",
+];
+
+type Define = (&'static str, Option<&'static str>);
+
+/// For libtorrent and every file that includes its headers: CMake's public
+/// definitions, without the parts Bitwire leaves out (deprecated calls,
+/// I2P, logging alerts, torrents that share files with other torrents).
+const PUBLIC: &[Define] = &[
+    ("BOOST_ASIO_ENABLE_CANCELIO", None),
+    ("BOOST_ASIO_NO_DEPRECATED", None),
+    ("TORRENT_NO_DEPRECATE", None),
+    ("TORRENT_USE_I2P", Some("0")),
+    ("TORRENT_DISABLE_LOGGING", None),
+    ("TORRENT_DISABLE_MUTABLE_TORRENTS", None),
+    ("NDEBUG", None),
+];
+/// CMake's definitions for Windows, Windows 10 and later.
+const WINDOWS: &[Define] = &[
+    ("_WIN32_WINNT", Some("0x0A00")),
+    ("WIN32_LEAN_AND_MEAN", None),
+    ("BOOST_ALL_NO_LIB", None),
+    ("_SCL_SECURE_NO_DEPRECATE", None),
+    ("_CRT_SECURE_NO_DEPRECATE", None),
+];
+/// CMake's private definitions, for libtorrent's own files only.
+const LIBRARY: &[Define] = &[
+    ("TORRENT_BUILDING_LIBRARY", None),
+    ("BOOST_EXCEPTION_DISABLE", None),
+    ("BOOST_ASIO_HAS_STD_CHRONO", None),
+];
+const MSVC_FLAGS: &[&str] = &["/bigobj", "/permissive-", "/utf-8", "/Zc:__cplusplus", "/EHsc"];
+/// What libtorrent links against, by target OS, as its CMake build does.
+const SYSTEM_LIBRARIES: &[(&str, &[&str])] = &[
+    (
+        "macos",
+        &["framework=CoreFoundation", "framework=SystemConfiguration"],
+    ),
+    ("windows", &["bcrypt", "mswsock", "ws2_32", "iphlpapi", "crypt32"]),
+];
+
+struct Target {
+    os: String,
+    is_msvc: bool,
+}
+
+pub fn run() {
+    let manifest =
+        PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets the manifest folder"));
+    let vendor = pins::vendor_folder(&manifest);
+    pins::check(&pins::load(&manifest), &vendor);
+    let target = Target {
+        os: std::env::var("CARGO_CFG_TARGET_OS").expect("cargo sets the target OS"),
+        is_msvc: std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc"),
+    };
+    compile_bridge(&manifest, &target, &vendor);
+    compile_libtorrent(&target, &vendor);
+    let libraries = SYSTEM_LIBRARIES.iter().filter(|(os, _)| *os == target.os);
+    for library in libraries.flat_map(|(_, libraries)| libraries.iter()) {
+        println!("cargo::rustc-link-lib={library}");
+    }
+}
+
+/// The bridge, warnings as errors: it is Bitwire's own code.
+fn compile_bridge(manifest: &Path, target: &Target, vendor: &Path) {
+    let mut build = cxx_build::bridge(manifest.join("src/ffi.rs"));
+    configure(&mut build, target, vendor);
+    build
+        .include(manifest.join("cpp"))
+        .warnings(true)
+        .warnings_into_errors(true);
+    for file in cpp_files(&manifest.join("cpp")) {
+        println!("cargo::rerun-if-changed={}", file.display());
+        build.file(file);
+    }
+    println!(
+        "cargo::rerun-if-changed={}",
+        manifest.join("src/ffi.rs").display()
+    );
+    build.compile("bw_torrent_bridge");
+}
+
+/// libtorrent itself, with its own warnings silenced: they are upstream's.
+fn compile_libtorrent(target: &Target, vendor: &Path) {
+    let root = vendor.join("libtorrent");
+    let mut build = cc::Build::new();
+    configure(&mut build, target, vendor);
+    build.include(root.join("deps/try_signal")).warnings(false);
+    for (name, value) in LIBRARY {
+        build.define(name, *value);
+    }
+    if target.os != "windows" {
+        build.define("_FILE_OFFSET_BITS", Some("64"));
+    }
+    let folders = FOLDERS.iter().flat_map(|folder| cpp_files(&root.join(folder)));
+    build
+        .files(folders)
+        .files(EXTRA.iter().map(|file| root.join(file)));
+    build.compile("torrent_rasterbar");
+}
+
+fn configure(build: &mut cc::Build, target: &Target, vendor: &Path) {
+    build
+        .cpp(true)
+        .std("c++17")
+        .opt_level(2)
+        .debug(false)
+        .include(vendor.join("libtorrent/include"))
+        .include(vendor.join("boost"));
+    for (name, value) in PUBLIC {
+        build.define(name, *value);
+    }
+    if target.os == "windows" {
+        for (name, value) in WINDOWS {
+            build.define(name, *value);
+        }
+    }
+    if target.is_msvc {
+        MSVC_FLAGS.iter().for_each(|flag| {
+            build.flag(flag);
+        });
+        return;
+    }
+    build
+        .flag("-fvisibility=hidden")
+        .flag("-fvisibility-inlines-hidden");
+    build.flag_if_supported(format!("-ffile-prefix-map={}=/vendor", vendor.display()));
+}
+
+/// The `.cpp` and `.cc` files of `folder`, sorted, so every build lists
+/// them in one order.
+fn cpp_files(folder: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(folder).unwrap_or_else(|error| panic!("list {}: {error}", folder.display()));
+    let mut files: Vec<PathBuf> = entries
+        .map(|entry| {
+            entry
+                .unwrap_or_else(|error| panic!("list {}: {error}", folder.display()))
+                .path()
+        })
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "cpp" || extension == "cc")
+        })
+        .collect();
+    files.sort();
+    files
+}
