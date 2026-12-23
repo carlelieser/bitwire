@@ -114,6 +114,14 @@ describe("plugin surfaces", () => {
     expect([...(pause?.pluginName ?? "")]).toHaveLength(80);
   });
 
+  it("keep a url row's whole address to open while it shows the value cut", () => {
+    const linked = described({ version: 1, jobPanels: [{ id: "p", label: "P", fields: [{ label: "Notes", metaKey: "notes", format: "url" }, { label: "Bad", metaKey: "bad", format: "url" }] }] });
+    const address = `https://example.com/${"a".repeat(300)}`;
+    const [panel] = panelsFor(contributors([{ plugin: view("a"), description: linked, settings: {} }]), iso, { pluginMeta: { a: { notes: address, bad: "javascript:alert(1)" } } });
+    expect(panel?.rows.map((row) => row.link)).toEqual([address, undefined]);
+    expect([...(panel?.rows[0]?.value ?? "")]).toHaveLength(200);
+  });
+
   it("tell a question and a turned-off plugin apart, and nothing without the plugin", () => {
     const plugin = { id: "m", name: "Mirror Finder" };
     expect(pluginPause(job("j", { state: "paused", pausedReason: "input_required" }), { plugin, inputForm: { title: "Q" } })).toEqual({ kind: "answer", pluginId: "m", pluginName: "Mirror Finder", form: { title: "Q" } });

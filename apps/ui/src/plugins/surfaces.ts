@@ -5,6 +5,7 @@
 
 import type { JobView } from "../engine/rpc.gen";
 import { type PluginEntry, RUNNING } from "./contributions";
+import { isOpenable } from "./effects";
 import { holds, isShownFor, type PredicateSettings } from "./evaluate";
 import { jobFacts, ownMeta } from "./facts";
 import { cleanJobPlugin } from "./pluginText";
@@ -71,11 +72,18 @@ export function paletteItems(plugins: readonly Contributor[]): GlobalItem[] {
   return plugins.flatMap((plugin) => plugin.description.globalActions.filter((action) => action.placement === "palette").map((action) => ({ pluginId: plugin.id, pluginName: plugin.name, action })));
 }
 
-/** A panel row's value as the job carries it; a row the job has no value for is left out. */
+/** A panel row's value, cleaned and cut as a value; a row the job has no value for is left out. */
 export interface PanelRowValue {
   label: string;
   value: string;
   format: Format;
+  /** A `url` row's whole address, when it is one the client opens. */
+  link?: string;
+}
+
+function rowValue(row: JobPanel["rows"][number], value: string): PanelRowValue {
+  const shown = { label: row.label, value: shownText(value, "value"), format: row.format };
+  return row.format === "url" && isOpenable(value) ? { ...shown, link: value } : shown;
 }
 
 export interface PanelView {
@@ -94,7 +102,7 @@ export function panelsFor(plugins: readonly Contributor[], job: JobView, fields:
     return shown.flatMap((panel) => {
       const rows = panel.rows.flatMap((row) => {
         const value = meta[row.metaKey];
-        return value === undefined ? [] : [{ label: row.label, value: shownText(value, "value"), format: row.format }];
+        return value === undefined ? [] : [rowValue(row, value)];
       });
       return rows.length === 0 ? [] : [{ key: `${plugin.id}/${panel.id}`, pluginName: plugin.name, panel, rows }];
     });
