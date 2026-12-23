@@ -26,3 +26,40 @@ export async function placePinned(api: EngineApi, held: WindowRows, read: { para
   held.keepOutside(outside);
   return outside.length > 0;
 }
+
+interface PinCheckDeps {
+  api: EngineApi;
+  held: WindowRows;
+  /** Selected jobs stayed on screen, marked. */
+  onMarked: () => void;
+  /** The check failed for the read still current. */
+  onFailed: (error: unknown) => void;
+}
+
+/** The check of the selected jobs a read from the top lacks, once its first page is in: one for each read. */
+export class PinCheck {
+  private readonly deps: PinCheckDeps;
+  /** The read from the top whose first page is to check. */
+  private due: number | null = null;
+
+  constructor(deps: PinCheckDeps) {
+    this.deps = deps;
+  }
+
+  /** The read from the top `generation` began. */
+  begin(generation: number): void {
+    this.due = generation;
+  }
+
+  /** The first page of the read `generation` is in; `isCurrent` says whether that read still is. */
+  run(generation: number, params: ListParams | null, isCurrent: () => boolean): void {
+    if (this.due !== generation || params === null) {
+      return;
+    }
+    this.due = null;
+    placePinned(this.deps.api, this.deps.held, { params, isCurrent }).then(
+      (isMarked) => isMarked && this.deps.onMarked(),
+      (error: unknown) => isCurrent() && this.deps.onFailed(error),
+    );
+  }
+}
