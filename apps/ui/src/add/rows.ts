@@ -107,3 +107,13 @@ export function forEachRowWhile(rows: RowReader, isWanted: () => boolean, watch:
     }
   });
 }
+
+/** The first row after `after`, in the list's order and round to its start, that `isWanted` keeps; read without tracking. */
+export function nextWhere(rows: RowReader, after: string | undefined, isWanted: (entry: Entry) => boolean): string | undefined {
+  const order = untrack(rows.order);
+  const start = after === undefined ? 0 : order.indexOf(after) + 1;
+  return [...order.slice(start), ...order.slice(0, start)].find((input) => untrack(() => {
+    const entry = rows.row(input);
+    return entry !== undefined && isWanted(entry);
+  }));
+}

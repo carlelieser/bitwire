@@ -124,7 +124,13 @@ export function createEntryWindow(deps: EntryWindowDeps) {
     return current !== undefined && (shown().includes(current) || current === pinned()) ? current : shown()[0];
   });
   const elements = createElements(layout.measure);
-  /** Left and Right move among the focused row's controls; the other keys move to the row they name: select it, scroll it into view, and focus its checkbox. */
+  /** Selects the row, scrolls it into view, and focuses its checkbox. */
+  const moveTo = (input: string) => {
+    deps.select(input);
+    view.reveal(untrack(deps.rows.order).indexOf(input));
+    elements.get(input)?.querySelector<HTMLInputElement>("input[type=checkbox]")?.focus();
+  };
+  /** Left and Right move among the focused row's controls; the other keys move to the row they name. */
   const onKeyDown = (event: KeyboardEvent) => {
     const input = isControl(event.target) ? elements.inputOf(event.target) : undefined;
     if (input === undefined || moveSideways(event, elements.get(input))) {
@@ -134,17 +140,14 @@ export function createEntryWindow(deps: EntryWindowDeps) {
     const index = order.indexOf(input);
     const next = index < 0 ? undefined : rowStep(event.key, { index, count: order.length, page: untrack(view.pageRows) });
     const target = next === undefined ? undefined : order[next];
-    if (target === undefined) {
-      return;
+    if (target !== undefined) {
+      event.preventDefault();
+      moveTo(target);
     }
-    event.preventDefault();
-    deps.select(target);
-    view.reveal(next as number);
-    elements.get(target)?.querySelector<HTMLInputElement>("input[type=checkbox]")?.focus();
   };
   const onFocusIn = (event: FocusEvent) => setFocused(elements.inputOf(event.target));
   const onFocusOut = (event: FocusEvent) => elements.inputOf(event.relatedTarget) === undefined && setFocused(undefined);
-  return { layout, view, drawn, isSelected, isTabStop, attach: elements.attach, onKeyDown, onFocusIn, onFocusOut };
+  return { layout, view, drawn, isSelected, isTabStop, attach: elements.attach, moveTo, onKeyDown, onFocusIn, onFocusOut };
 }
 
 export type EntryWindow = ReturnType<typeof createEntryWindow>;
