@@ -44,7 +44,7 @@ async fn a_torrent_file_is_stored_under_the_magnet_link_of_its_hashes() {
         .await
         .unwrap()
         .expect("progress stored");
-    let normal = progress
+    let normal = torrent
         .priorities
         .iter()
         .filter(|priority| **priority == FilePriority::Normal);
