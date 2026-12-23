@@ -1,0 +1,141 @@
+//! Sequences of one shape each, which the mixed draw all but never makes:
+//! a clock ahead at every start and set right early in each run, a
+//! firmware date at every start, and days of short sessions with
+//! completions and passes in every one.
+
+use std::time::Duration;
+
+use bw_core::retention::Retention;
+
+use super::super::steps::{Boot, Ending, Sequence, Set, Step};
+use super::{DAY, Draw, HOUR, MINUTE};
+
+const DAYS: u64 = 86_400;
+
+/// Mixed into the seed for the draw of the attack, so the steps of a
+/// mixed sequence are drawn as they were before attacks were added.
+pub const STREAM: u64 = 0xA77A_C4ED_5EED_0001;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attack {
+    /// The wall clock reads ahead at every start, by the same error, and
+    /// the network sets it right a few minutes into each run.
+    AheadAtEveryStart,
+    /// A flat battery: every start reads 2001, and the network mostly
+    /// sets it right a few minutes in.
+    FirmwareAtEveryStart,
+    /// Runs of under an hour, a day or so apart, a download and a pass in
+    /// every one; the clock mostly right.
+    ShortSessions,
+}
+
+impl Attack {
+    /// The attack a seed's own draw picks, for 45 in 100 seeds; `None` for
+    /// a mixed sequence.
+    pub fn drawn(draw: &mut Draw) -> Option<Self> {
+        match draw.between(0, 99) {
+            0..=14 => Some(Self::AheadAtEveryStart),
+            15..=29 => Some(Self::FirmwareAtEveryStart),
+            30..=44 => Some(Self::ShortSessions),
+            _ => None,
+        }
+    }
+
+    pub fn sequence(self, draw: &mut Draw, length: usize) -> Sequence {
+        let error = self.error(draw);
+        let policy = match draw.between(0, 9) {
+            0..=5 => Retention::Days(1),
+            6 | 7 => Retention::Days(2),
+            _ => Retention::Items(u32::try_from(draw.between(1, 3)).expect("small")),
+        };
+        let mut steps = Vec::new();
+        while steps.len() < length {
+            steps.extend(self.session(draw, error));
+        }
+        steps.truncate(length);
+        Sequence {
+            seen_lag: Some(draw.pick(&[0, DAY])),
+            start_error: error.filter(|_| self == Self::AheadAtEveryStart).unwrap_or(0),
+            stored: Vec::new(),
+            policy,
+            steps,
+        }
+    }
+
+    /// How far ahead the clock reads at a start: from minutes to weeks for
+    /// the clock ahead, and, in a third of short sessions, for those too.
+    fn error(self, draw: &mut Draw) -> Option<i64> {
+        let is_ahead = match self {
+            Self::AheadAtEveryStart => true,
+            Self::FirmwareAtEveryStart => false,
+            Self::ShortSessions => draw.chance(33),
+        };
+        let seconds = match draw.between(0, 2) {
+            0 => draw.between(3 * MINUTE, 2 * HOUR),
+            1 => draw.between(2 * HOUR, 2 * DAYS),
+            _ => draw.between(2 * DAYS, 30 * DAYS),
+        };
+        is_ahead.then(|| i64::try_from(seconds).expect("small"))
+    }
+
+    fn session(self, draw: &mut Draw, error: Option<i64>) -> Vec<Step> {
+        match self {
+            Self::AheadAtEveryStart => corrected_run(draw, Boot::Ahead(error.expect("an error")), 100),
+            Self::FirmwareAtEveryStart => corrected_run(draw, Boot::FlatBattery, 80),
+            Self::ShortSessions => short_session(draw, error),
+        }
+    }
+}
+
+/// A restart on `boot`, the clock set right a few minutes in, in
+/// `percent` of runs, then downloads and passes for up to three hours.
+fn corrected_run(draw: &mut Draw, boot: Boot, percent: u64) -> Vec<Step> {
+    let off = draw.between(10 * MINUTE, 2 * DAYS);
+    let mut steps = vec![restart(draw, boot, off)];
+    steps.push(Step::Run(minutes(draw, 1, 10)));
+    if draw.chance(percent) {
+        steps.push(Step::Clock(Set::Correct));
+    }
+    for _ in 0..draw.between(1, 3) {
+        steps.extend([Step::Download, Step::Run(minutes(draw, 5, 60))]);
+    }
+    steps
+}
+
+/// A run of 15 to 55 minutes, about a day after the last began: a pass
+/// at its start and one 15 minutes in, a download between, and now and
+/// then a clock ahead or a flat battery at its start, put right early.
+fn short_session(draw: &mut Draw, error: Option<i64>) -> Vec<Step> {
+    let boot = match (draw.between(0, 9), error) {
+        (0..=2, Some(error)) => Boot::Ahead(error),
+        (3, _) => Boot::FlatBattery,
+        _ => Boot::Kept,
+    };
+    let length = draw.between(15, 55);
+    let first = draw.between(1, length - 1);
+    let off = draw.between(DAYS - 2 * HOUR, DAYS + 2 * HOUR);
+    let mut steps = vec![restart(draw, boot, off)];
+    if boot != Boot::Kept {
+        steps.extend([Step::Run(minutes(draw, 1, first)), Step::Clock(Set::Correct)]);
+    } else {
+        steps.push(Step::Run(Duration::from_secs(first * MINUTE)));
+    }
+    steps.push(Step::Download);
+    if draw.chance(20) {
+        steps.push(Step::RemoveAndUndo(0));
+    }
+    steps.push(Step::Run(Duration::from_secs((length - first) * MINUTE)));
+    steps
+}
+
+fn restart(draw: &mut Draw, boot: Boot, off: u64) -> Step {
+    Step::Restart {
+        ending: draw.pick(&[Ending::Stop, Ending::Stop, Ending::Crash]),
+        off: Duration::from_secs(off),
+        boot,
+    }
+}
+
+fn minutes(draw: &mut Draw, low: u64, high: u64) -> Duration {
+    Duration::from_secs(draw.between(low, high) * MINUTE)
+}

@@ -49,6 +49,8 @@ pub enum Boot {
     FlatBattery,
     /// It stood still: the time it read as the machine went off.
     StoodStill,
+    /// These seconds ahead of the true time, whatever it read before.
+    Ahead(i64),
 }
 
 /// A change of the wall clock.

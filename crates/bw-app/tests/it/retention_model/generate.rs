@@ -8,6 +8,8 @@ use bw_core::retention::Retention;
 use super::steps::{Boot, Ending, Sequence, Set, Step};
 use crate::support::history::DAY;
 
+mod attacks;
+
 const MINUTE: u64 = 60;
 const HOUR: u64 = 3_600;
 
@@ -48,9 +50,19 @@ impl Draw {
     }
 }
 
-/// The sequence `seed` names: `length` steps; the wall clock correct
-/// throughout in about a third of them.
+/// The sequence `seed` names: `length` steps. Most mix every kind of step,
+/// the wall clock correct throughout in about a third of those; the rest
+/// follow one of the attacks of [`attacks`], drawn on a stream of its own,
+/// so a mixed seed names the same sequence as before they were added.
 pub fn sequence(seed: u64, length: usize) -> Sequence {
+    let mut choice = Draw::new(seed ^ attacks::STREAM);
+    match attacks::Attack::drawn(&mut choice) {
+        Some(attack) => attack.sequence(&mut Draw::new(seed), length),
+        None => mixed(seed, length),
+    }
+}
+
+fn mixed(seed: u64, length: usize) -> Sequence {
     let mut draw = Draw::new(seed);
     let is_correct = draw.chance(35);
     let seen_lag = match draw.between(0, 3) {

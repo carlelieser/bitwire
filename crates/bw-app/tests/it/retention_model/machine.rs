@@ -219,6 +219,7 @@ impl Machine {
             Boot::Kept => self.wall,
             Boot::FlatBattery => self.wall.restored(booted, FIRMWARE),
             Boot::StoodStill => self.wall.restored(booted, shutdown),
+            Boot::Ahead(seconds) => self.wall.restored(booted, booted + seconds),
         };
         if let (Some(live), Some(last)) = (self.live.as_ref(), self.last) {
             self.live = Some(live.restarted(last));
