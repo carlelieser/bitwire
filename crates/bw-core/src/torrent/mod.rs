@@ -19,7 +19,7 @@ mod trackers;
 pub use error::{MetainfoError, MetainfoErrorKind};
 pub use files::Attributes;
 pub use info_hash::{InfoHashes, TorrentVersion, parse_v1, parse_v2};
-pub use layout::{Layout, clean_component};
+pub use layout::{Folder, Folders, Layout, Placed, clean_component};
 pub use metainfo::{Metainfo, TorrentFile};
 pub use pieces::FileSpan;
 pub use trackers::{Sources, Trackers};

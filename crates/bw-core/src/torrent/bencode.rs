@@ -4,10 +4,26 @@
 //! spelling (a leading zero, `-0`, a repeated dictionary key), and keeps
 //! where each dictionary lies in the input so its bytes can be hashed as
 //! they were sent.
+//!
+//! A decode reads the input twice. The first pass checks it and counts
+//! each list's and dictionary's members, taking nothing but four bytes per
+//! container for the count; the second builds each container at exactly
+//! its size. A value is 32 bytes and a dictionary entry 48 (its key is a
+//! value too), and every value takes at least two input bytes, so what a
+//! decode holds is at most 36 bytes per value counted: at most 18 bytes
+//! per input byte, and never more than `max_values` times 36. A dictionary
+//! sent out of key order also holds a list of its keys, 16 bytes each,
+//! while it is checked for a repeated key.
 
-use std::collections::HashSet;
 use std::fmt;
 use std::ops::Range;
+
+mod build;
+mod cursor;
+mod encode;
+mod scan;
+
+pub use encode::encode;
 
 /// The most a decode may build; past either, the input is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,21 +39,24 @@ pub struct DecodeLimits {
 pub enum Value<'a> {
     Integer(i64),
     Bytes(&'a [u8]),
-    List(Vec<Value<'a>>),
+    List(Box<[Value<'a>]>),
     Dict(Dict<'a>),
 }
 
 /// A dictionary in the order it was sent, with no key twice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dict<'a> {
-    entries: Vec<(&'a [u8], Value<'a>)>,
-    span: Range<usize>,
+    entries: Box<[(&'a [u8], Value<'a>)]>,
+    span: Range<u32>,
 }
 
 impl<'a> Dict<'a> {
     /// A dictionary built in code rather than decoded; its span is empty.
     pub fn from_entries(entries: Vec<(&'a [u8], Value<'a>)>) -> Self {
-        Self { entries, span: 0..0 }
+        Self {
+            entries: entries.into_boxed_slice(),
+            span: 0..0,
+        }
     }
 
     pub fn get(&self, key: &str) -> Option<&Value<'a>> {
@@ -53,7 +72,13 @@ impl<'a> Dict<'a> {
 
     /// Where the dictionary lies in the input, from its `d` to its `e`.
     pub fn span(&self) -> Range<usize> {
-        self.span.clone()
+        self.span.start as usize..self.span.end as usize
+    }
+
+    /// Whether the keys came in the order BEP 3 asks: by their bytes, each
+    /// after the one before.
+    pub fn is_sorted(&self) -> bool {
+        self.entries.windows(2).all(|pair| pair[0].0 < pair[1].0)
     }
 
     pub fn integer(&self, key: &str) -> Option<i64> {
@@ -105,6 +130,8 @@ pub enum DecodeErrorKind {
     TooManyValues,
     /// Bytes after the one top-level value.
     TrailingData,
+    /// An input of 4 GiB or more, past where a span can point.
+    InputTooLong,
 }
 
 impl fmt::Display for DecodeError {
@@ -121,200 +148,12 @@ impl std::error::Error for DecodeError {}
 
 /// Decodes exactly one value that spans all of `input`.
 pub fn decode(input: &[u8], limits: DecodeLimits) -> Result<Value<'_>, DecodeError> {
-    let mut decoder = Decoder {
-        input,
-        at: 0,
-        values: 0,
-        limits,
-    };
-    let value = decoder.value(0)?;
-    if decoder.at != input.len() {
-        return Err(decoder.error(DecodeErrorKind::TrailingData));
+    if u32::try_from(input.len()).is_err() {
+        return Err(DecodeError {
+            kind: DecodeErrorKind::InputTooLong,
+            offset: 0,
+        });
     }
-    Ok(value)
-}
-
-struct Decoder<'a> {
-    input: &'a [u8],
-    at: usize,
-    values: usize,
-    limits: DecodeLimits,
-}
-
-impl<'a> Decoder<'a> {
-    fn error(&self, kind: DecodeErrorKind) -> DecodeError {
-        DecodeError {
-            kind,
-            offset: self.at,
-        }
-    }
-
-    fn peek(&self) -> Result<u8, DecodeError> {
-        self.input
-            .get(self.at)
-            .copied()
-            .ok_or_else(|| self.error(DecodeErrorKind::UnexpectedEnd))
-    }
-
-    fn count(&mut self) -> Result<(), DecodeError> {
-        self.values += 1;
-        if self.values > self.limits.max_values {
-            return Err(self.error(DecodeErrorKind::TooManyValues));
-        }
-        Ok(())
-    }
-
-    fn value(&mut self, depth: usize) -> Result<Value<'a>, DecodeError> {
-        self.count()?;
-        match self.peek()? {
-            b'i' => self.integer().map(Value::Integer),
-            b'0'..=b'9' => self.bytes().map(Value::Bytes),
-            b'l' | b'd' if depth >= self.limits.max_depth => Err(self.error(DecodeErrorKind::TooDeep)),
-            b'l' => self.list(depth + 1).map(Value::List),
-            b'd' => self.dict(depth + 1).map(Value::Dict),
-            _ => Err(self.error(DecodeErrorKind::UnexpectedByte)),
-        }
-    }
-
-    fn integer(&mut self) -> Result<i64, DecodeError> {
-        self.at += 1;
-        let digits = self.until(b'e')?;
-        let number = canonical_integer(digits).ok_or_else(|| self.error(DecodeErrorKind::InvalidInteger))?;
-        self.at += digits.len() + 1;
-        Ok(number)
-    }
-
-    fn bytes(&mut self) -> Result<&'a [u8], DecodeError> {
-        let digits = self.until(b':')?;
-        let length = canonical_integer(digits)
-            .and_then(|length| usize::try_from(length).ok())
-            .ok_or_else(|| self.error(DecodeErrorKind::InvalidLength))?;
-        let start = self.at + digits.len() + 1;
-        let end = start
-            .checked_add(length)
-            .filter(|&end| end <= self.input.len())
-            .ok_or_else(|| self.error(DecodeErrorKind::UnexpectedEnd))?;
-        self.at = end;
-        Ok(&self.input[start..end])
-    }
-
-    /// The bytes from here to the next `stop`, at most 20, as an `i64`
-    /// has at most 19 digits and a sign.
-    fn until(&self, stop: u8) -> Result<&'a [u8], DecodeError> {
-        let rest = &self.input[self.at..];
-        let window = &rest[..rest.len().min(21)];
-        match window.iter().position(|&byte| byte == stop) {
-            Some(end) => Ok(&rest[..end]),
-            None if window.len() < 21 => Err(self.error(DecodeErrorKind::UnexpectedEnd)),
-            None => Err(self.error(DecodeErrorKind::InvalidInteger)),
-        }
-    }
-
-    fn list(&mut self, depth: usize) -> Result<Vec<Value<'a>>, DecodeError> {
-        self.at += 1;
-        let mut items = Vec::new();
-        while self.peek()? != b'e' {
-            items.push(self.value(depth)?);
-        }
-        self.at += 1;
-        Ok(items)
-    }
-
-    fn dict(&mut self, depth: usize) -> Result<Dict<'a>, DecodeError> {
-        let start = self.at;
-        self.at += 1;
-        let mut entries: Vec<(&'a [u8], Value<'a>)> = Vec::new();
-        let mut keys = KeySet::default();
-        while self.peek()? != b'e' {
-            let key = self.key()?;
-            if !keys.insert(key, &entries) {
-                return Err(self.error(DecodeErrorKind::DuplicateKey));
-            }
-            let value = self.value(depth)?;
-            entries.push((key, value));
-        }
-        self.at += 1;
-        Ok(Dict {
-            entries,
-            span: start..self.at,
-        })
-    }
-
-    fn key(&mut self) -> Result<&'a [u8], DecodeError> {
-        self.count()?;
-        if !self.peek()?.is_ascii_digit() {
-            return Err(self.error(DecodeErrorKind::KeyNotBytes));
-        }
-        self.bytes()
-    }
-}
-
-/// The keys of one dictionary. Keys sent in order, as BEP 3 asks, cannot
-/// repeat, so only a dictionary that breaks the order pays for a set.
-#[derive(Default)]
-struct KeySet<'a> {
-    unsorted: Option<HashSet<&'a [u8]>>,
-}
-
-impl<'a> KeySet<'a> {
-    /// Whether `key` is new to the dictionary whose entries so far are `entries`.
-    fn insert(&mut self, key: &'a [u8], entries: &[(&'a [u8], Value<'a>)]) -> bool {
-        if let Some(set) = &mut self.unsorted {
-            return set.insert(key);
-        }
-        match entries.last() {
-            Some((last, _)) if key <= *last => {
-                let mut set: HashSet<&'a [u8]> = entries.iter().map(|(name, _)| *name).collect();
-                let is_new = set.insert(key);
-                self.unsorted = Some(set);
-                is_new
-            }
-            _ => true,
-        }
-    }
-}
-
-/// A decimal number with no `+`, no leading zero, and no `-0`.
-fn canonical_integer(digits: &[u8]) -> Option<i64> {
-    let unsigned = digits.strip_prefix(b"-").unwrap_or(digits);
-    let is_digits = !unsigned.is_empty() && unsigned.iter().all(u8::is_ascii_digit);
-    let has_leading_zero = unsigned.len() > 1 && unsigned[0] == b'0';
-    let is_negative_zero = unsigned == b"0" && unsigned.len() < digits.len();
-    if !is_digits || has_leading_zero || is_negative_zero {
-        return None;
-    }
-    std::str::from_utf8(digits).ok()?.parse().ok()
-}
-
-/// The bencode of `value`, dictionary entries in their given order.
-pub fn encode(value: &Value<'_>) -> Vec<u8> {
-    let mut output = Vec::new();
-    write_value(value, &mut output);
-    output
-}
-
-fn write_value(value: &Value<'_>, output: &mut Vec<u8>) {
-    match value {
-        Value::Integer(number) => output.extend_from_slice(format!("i{number}e").as_bytes()),
-        Value::Bytes(bytes) => write_bytes(bytes, output),
-        Value::List(items) => {
-            output.push(b'l');
-            items.iter().for_each(|item| write_value(item, output));
-            output.push(b'e');
-        }
-        Value::Dict(dict) => {
-            output.push(b'd');
-            for (key, item) in dict.entries() {
-                write_bytes(key, output);
-                write_value(item, output);
-            }
-            output.push(b'e');
-        }
-    }
-}
-
-fn write_bytes(bytes: &[u8], output: &mut Vec<u8>) {
-    output.extend_from_slice(bytes.len().to_string().as_bytes());
-    output.push(b':');
-    output.extend_from_slice(bytes);
+    let members = scan::members(input, limits)?;
+    build::value(input, &members)
 }

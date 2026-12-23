@@ -502,13 +502,17 @@ segmented FTP where the server allows parallel sessions.
 | Binding                  | Optional bind to a network interface (e.g. VPN) with kill switch |
 
 - No DHT, tracker, or peer traffic occurs unless a torrent job is active or seeding.
+- No port mapping: Bitwire asks no router to forward a port (no UPnP, no
+  NAT-PMP); a person who wants incoming connections through a router
+  forwards the listen port there.
 
 Details the table leaves open.
 
 - **Untrusted metadata.** A `.torrent` file, and the info dictionary peers
   send for a magnet link, is at most 32 MiB; a larger one, or a peer
   announcing one, is refused before it is read. Bencode is read strictly:
-  nesting of at most 64, at most 8,000,000 values, and no form with a
+  nesting of at most 64, at most 3,000,000 values (libtorrent's own
+  default), and no form with a
   second spelling (a leading zero, `-0`, a key twice in one dictionary).
   A torrent has at most 500,000 files, 64 folders above any file, and
   2,097,152 pieces of a power-of-two size from 16 KiB to 512 MiB; a hybrid

@@ -99,3 +99,18 @@ proptest! {
         prop_assert_eq!(APFS.key(&name), APFS.key(&apfs_form(&name)));
     }
 }
+
+#[test]
+fn an_ascii_name_folds_as_any_other() {
+    for folding in [IGNORES_CASE, APFS, NameFolding::default()] {
+        for name in ["Report.PDF", "a-Z_0", ""] {
+            let widened = format!("{name}\u{e9}");
+            let key = folding.key(&widened);
+            assert_eq!(
+                format!("{}{}", folding.key(name), folding.key("\u{e9}")),
+                key,
+                "{name:?}"
+            );
+        }
+    }
+}

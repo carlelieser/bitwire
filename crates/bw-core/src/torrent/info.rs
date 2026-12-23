@@ -204,7 +204,13 @@ fn lay_out(
             }
             path.extend(cleaned);
         }
-        file.path = layout.place(&path);
+        let placed = layout.place(&path);
+        file.path = layout
+            .folders()
+            .path(&placed)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
     }
     Ok(files)
 }
