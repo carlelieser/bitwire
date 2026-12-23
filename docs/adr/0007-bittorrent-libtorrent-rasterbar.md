@@ -159,8 +159,8 @@ distribution (SPEC §9).
 
 ## Addendum: the bridge and the session
 
-Built in `bw-adapter-torrent` (`src/ffi.rs`, `cpp/bridge.cc`,
-`src/host.rs`, `src/session.rs`, `src/disk`).
+Built in `bw-adapter-torrent` (`src/ffi.rs`, `cpp`, `src/host`,
+`src/session`, `src/disk`).
 
 **A narrow bridge.** Only plain records cross it: a session's settings,
 a torrent to add (its bencoded info dictionary and piece layers, the

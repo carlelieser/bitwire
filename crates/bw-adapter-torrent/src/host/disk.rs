@@ -1,0 +1,116 @@
+//! One torrent's disk as the session sees it: its worker's queue, the
+//! reads held while uploading is off, and the first storage failure.
+
+use std::sync::{Arc, Mutex};
+
+use bw_core::ports::{StorageError, StoragePort};
+use tokio::sync::Notify;
+use tokio::task::JoinHandle;
+
+use super::forward::Forward;
+use super::lock;
+use crate::disk::{self, Completions as _, DiskJob, DiskQueue, Layout};
+
+/// One torrent's disk, from before libtorrent opens its storage until the
+/// session leaves.
+pub struct TorrentDisk {
+    /// `None` while only the metadata is fetched: every job then fails.
+    pub(super) layout: Option<Layout>,
+    pub(super) storage: Arc<dyn StoragePort>,
+    failure: Mutex<Option<StorageError>>,
+    pub(super) io: Mutex<Io>,
+    wake: Arc<Notify>,
+}
+
+#[derive(Default)]
+pub(super) struct Io {
+    pub(super) queue: Option<DiskQueue>,
+    pub(super) worker: Option<JoinHandle<()>>,
+    pub(super) completions: Option<Arc<Forward>>,
+    /// Reads wait here while uploading is off: no byte is sent for them.
+    held: Option<Vec<DiskJob>>,
+}
+
+impl Io {
+    /// Lets the worker go; reads still held complete as failures, as
+    /// libtorrent waits for every job before its session can end.
+    pub(super) fn stop(&mut self) {
+        self.queue = None;
+        let held = self.held.take().unwrap_or_default();
+        if let Some(completions) = &self.completions {
+            for job in held {
+                completions.complete(disk::stopped(job));
+            }
+        }
+    }
+}
+
+impl Drop for Io {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+impl TorrentDisk {
+    pub fn new(layout: Option<Layout>, storage: Arc<dyn StoragePort>, wake: Arc<Notify>) -> Self {
+        Self {
+            layout,
+            storage,
+            failure: Mutex::new(None),
+            io: Mutex::new(Io::default()),
+            wake,
+        }
+    }
+
+    /// The first write or read that failed, which stopped the torrent.
+    pub fn failure(&self) -> Option<StorageError> {
+        lock(&self.failure).clone()
+    }
+
+    /// Whether reads for peers are served; when off they wait.
+    pub fn set_uploading(&self, is_on: bool) {
+        let mut io = lock(&self.io);
+        if !is_on {
+            io.held.get_or_insert_with(Vec::new);
+            return;
+        }
+        let held = io.held.take().unwrap_or_default();
+        if let Some(queue) = &io.queue {
+            for job in held {
+                queue.submit(job);
+            }
+        }
+    }
+
+    /// Lets the worker go, and waits until its jobs are done and its parts
+    /// flushed.
+    pub async fn close(&self) {
+        let worker = {
+            let mut io = lock(&self.io);
+            io.stop();
+            io.worker.take()
+        };
+        if let Some(worker) = worker {
+            // A worker that panicked has nothing left to finish.
+            let _ = worker.await;
+        }
+    }
+
+    pub(super) fn submit(&self, job: DiskJob) -> bool {
+        let mut io = lock(&self.io);
+        if let (DiskJob::Read { .. }, Some(held)) = (&job, io.held.as_mut()) {
+            held.push(job);
+            return true;
+        }
+        io.queue.as_ref().is_some_and(|queue| queue.submit(job))
+    }
+
+    pub(super) fn failed(&self, error: &StorageError) {
+        let mut failure = lock(&self.failure);
+        if failure.is_none() {
+            *failure = Some(error.clone());
+        }
+        drop(failure);
+        self.wake.notify_one();
+    }
+}

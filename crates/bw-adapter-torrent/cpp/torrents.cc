@@ -1,0 +1,195 @@
+// A session's torrents: adding and removing them, and what the engine
+// changes or asks of each.
+
+#include "bw-adapter-torrent/cpp/state.h"
+
+#include <algorithm>
+#include <exception>
+
+#include <libtorrent/torrent_info.hpp>
+#include <libtorrent/torrent_status.hpp>
+
+namespace bitwire {
+
+lt::tcp::endpoint endpoint_of(Endpoint const& e) {
+  if (e.is_v4) {
+    lt::address_v4::bytes_type b;
+    std::copy(e.address.begin(), e.address.begin() + 4, b.begin());
+    return lt::tcp::endpoint(lt::address_v4(b), e.port);
+  }
+  lt::address_v6::bytes_type b;
+  std::copy(e.address.begin(), e.address.end(), b.begin());
+  return lt::tcp::endpoint(lt::address_v6(b), e.port);
+}
+
+namespace {
+
+std::vector<std::uint8_t> bitfield_bytes(lt::typed_bitfield<lt::piece_index_t> const& have) {
+  std::vector<std::uint8_t> out(static_cast<std::size_t>((have.size() + 7) / 8), 0);
+  for (int i = 0; i < have.size(); ++i) {
+    if (have.get_bit(lt::piece_index_t(i))) out[static_cast<std::size_t>(i / 8)] |= std::uint8_t(0x80u >> (i % 8));
+  }
+  return out;
+}
+
+rust::Vec<std::uint8_t> to_vec(char const* data, std::size_t len) {
+  rust::Vec<std::uint8_t> out;
+  out.reserve(len);
+  for (std::size_t i = 0; i < len; ++i) out.push_back(static_cast<std::uint8_t>(data[i]));
+  return out;
+}
+
+void set_file_priorities(lt::add_torrent_params& p, lt::file_storage const& files,
+                         rust::Slice<std::uint8_t const> priorities) {
+  p.file_priorities.assign(static_cast<std::size_t>(files.num_files()), lt::dont_download);
+  std::size_t next = 0;
+  for (auto const f : files.file_range()) {
+    if (files.pad_file_at(f)) continue;
+    if (next < priorities.size()) p.file_priorities[static_cast<std::size_t>(static_cast<int>(f))] =
+        lt::download_priority_t(priorities[next]);
+    ++next;
+  }
+}
+
+}  // namespace
+
+AddResult Session::add_torrent(AddTorrent const& t) const noexcept {
+  try {
+    lt::add_torrent_params p;
+    if (!t.torrent.empty()) {
+      lt::load_torrent_limits limits;
+      // The core's bounds, which it checked already.
+      limits.max_buffer_size = state->max_torrent_bytes;
+      limits.max_pieces = state->max_pieces;
+      limits.max_decode_depth = state->max_decode_depth;
+      limits.max_decode_tokens = state->max_decode_tokens;
+      auto ti = std::make_shared<lt::torrent_info>(
+          lt::span<char const>(reinterpret_cast<char const*>(t.torrent.data()),
+                               static_cast<std::ptrdiff_t>(t.torrent.size())),
+          limits, lt::from_span);
+      ti->clear_trackers();
+      ti->set_web_seeds({});
+      set_file_priorities(p, ti->files(), rust::Slice<std::uint8_t const>(t.priorities.data(), t.priorities.size()));
+      int const pieces = ti->num_pieces();
+      p.have_pieces.resize(pieces, false);
+      for (int i = 0; i < pieces; ++i) {
+        auto const byte = static_cast<std::size_t>(i / 8);
+        if (byte < t.have.size() && (t.have[byte] & (0x80u >> (i % 8)))) p.have_pieces.set_bit(lt::piece_index_t(i));
+      }
+      p.ti = std::move(ti);
+    } else {
+      if (t.v1.size() == lt::sha1_hash::size()) {
+        p.info_hashes.v1 = lt::sha1_hash(reinterpret_cast<char const*>(t.v1.data()));
+      }
+      if (t.v2.size() == lt::sha256_hash::size()) {
+        p.info_hashes.v2 = lt::sha256_hash(reinterpret_cast<char const*>(t.v2.data()));
+      }
+      // Only the metadata is wanted: no piece is requested, and the torrent
+      // pauses once it has it.
+      p.flags |= lt::torrent_flags::upload_mode | lt::torrent_flags::stop_when_ready;
+    }
+    p.save_path = ".";
+    p.trackers.clear();
+    p.url_seeds.clear();
+    p.flags |= lt::torrent_flags::override_trackers | lt::torrent_flags::override_web_seeds;
+    p.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused |
+                 lt::torrent_flags::duplicate_is_error);
+    if (t.is_private) {
+      p.flags |= lt::torrent_flags::disable_dht | lt::torrent_flags::disable_lsd | lt::torrent_flags::disable_pex;
+    }
+    for (auto const& e : t.peers) p.peers.push_back(endpoint_of(e));
+    lt::error_code ec;
+    auto handle = state->session->add_torrent(std::move(p), ec);
+    if (ec) return AddResult{0, text(ec.message())};
+    auto const id = handle.id();
+    {
+      std::lock_guard<std::mutex> lock(state->mutex);
+      state->torrents[id] = handle;
+    }
+    return AddResult{id, rust::String()};
+  } catch (std::exception const& e) {
+    return AddResult{0, text(e.what())};
+  } catch (...) {
+    return AddResult{0, rust::String("the torrent could not be added")};
+  }
+}
+
+void Session::remove_torrent(std::uint32_t id) const noexcept {
+  try {
+    lt::torrent_handle handle;
+    {
+      std::lock_guard<std::mutex> lock(state->mutex);
+      auto it = state->torrents.find(id);
+      if (it == state->torrents.end()) return;
+      handle = it->second;
+      state->torrents.erase(it);
+    }
+    state->session->remove_torrent(handle);
+  } catch (...) {
+  }
+}
+
+void Session::set_limits(std::uint32_t id, Limits const& limits) const noexcept {
+  try {
+    auto handle = state->find(id);
+    if (!handle.is_valid()) return;
+    handle.set_download_limit(limits.download);
+    handle.set_upload_limit(limits.upload);
+    if (limits.is_download_off) {
+      handle.set_flags(lt::torrent_flags::upload_mode);
+    } else if (handle.torrent_file()) {
+      handle.unset_flags(lt::torrent_flags::upload_mode);
+    }
+  } catch (...) {
+  }
+}
+
+void Session::set_priorities(std::uint32_t id, rust::Slice<std::uint8_t const> priorities) const noexcept {
+  try {
+    auto handle = state->find(id);
+    auto ti = handle.is_valid() ? handle.torrent_file() : nullptr;
+    if (!ti) return;
+    lt::add_torrent_params p;
+    set_file_priorities(p, ti->files(), priorities);
+    handle.prioritize_files(p.file_priorities);
+  } catch (...) {
+  }
+}
+
+void Session::connect_peers(std::uint32_t id, rust::Slice<Endpoint const> peers) const noexcept {
+  try {
+    auto handle = state->find(id);
+    if (!handle.is_valid()) return;
+    for (auto const& e : peers) handle.connect_peer(endpoint_of(e));
+  } catch (...) {
+  }
+}
+
+rust::Vec<std::uint8_t> Session::have_pieces(std::uint32_t id) const noexcept {
+  try {
+    auto handle = state->find(id);
+    if (!handle.is_valid()) return {};
+    auto const st = handle.status(lt::torrent_handle::query_pieces);
+    auto const bytes = bitfield_bytes(st.pieces);
+    rust::Vec<std::uint8_t> out;
+    out.reserve(bytes.size());
+    for (auto b : bytes) out.push_back(b);
+    return out;
+  } catch (...) {
+    return {};
+  }
+}
+
+rust::Vec<std::uint8_t> Session::metadata(std::uint32_t id) const noexcept {
+  try {
+    auto handle = state->find(id);
+    auto ti = handle.is_valid() ? handle.torrent_file() : nullptr;
+    if (!ti) return {};
+    auto const info = ti->info_section();
+    return to_vec(info.data(), static_cast<std::size_t>(info.size()));
+  } catch (...) {
+    return {};
+  }
+}
+
+}  // namespace bitwire

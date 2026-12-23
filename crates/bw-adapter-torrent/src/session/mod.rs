@@ -1,0 +1,203 @@
+//! One libtorrent session, over the bridge. Calls that wait for libtorrent's
+//! network thread run on the blocking pool, so none holds up the engine's
+//! runtime; ending a session waits for that thread to end.
+
+mod alert;
+mod request;
+mod settings;
+mod torrents;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use bw_core::ports::StorageError;
+use cxx::UniquePtr;
+use tokio::runtime::Handle;
+use tokio::sync::Notify;
+use tokio::time::Instant;
+
+pub use alert::{Alert, Stats};
+pub use settings::{PEER_FINGERPRINT, Settings, USER_AGENT};
+pub use torrents::AddTorrent;
+
+use crate::ffi;
+use crate::host::{Host, HostState, StorageKey, TorrentDisk};
+use alert::alert;
+
+/// A torrent's id in its session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TorrentId(pub(super) u32);
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct SessionError(pub String);
+
+pub(super) struct Core(pub(super) UniquePtr<ffi::Session>);
+
+impl Drop for Core {
+    /// Stops the session and waits for its network thread, which may take
+    /// as long as libtorrent's own shutdown: run it on the blocking pool.
+    fn drop(&mut self) {
+        let session = std::mem::replace(&mut self.0, UniquePtr::null());
+        if !session.is_null() {
+            drop(ffi::shutdown(session));
+        }
+    }
+}
+
+/// Each torrent's disk, and the key libtorrent opens its storage by.
+type Disks = HashMap<TorrentId, (StorageKey, Arc<TorrentDisk>)>;
+
+/// A started libtorrent session.
+pub struct Session {
+    core: Option<Arc<Core>>,
+    host: Arc<HostState>,
+    wake: Arc<Notify>,
+    disks: Mutex<Disks>,
+    tick: Duration,
+    next_tick: Mutex<Instant>,
+}
+
+fn blocking_error(error: &tokio::task::JoinError) -> SessionError {
+    SessionError(format!("the session's call did not finish: {error}"))
+}
+
+impl Session {
+    /// Starts a session and binds its listen sockets.
+    pub async fn start(settings: &Settings) -> Result<Self, SessionError> {
+        let runtime = Handle::current();
+        let wake = Arc::new(Notify::new());
+        let host = HostState::new(runtime, Arc::clone(&wake));
+        let config = settings.config();
+        let shared = Arc::clone(&host);
+        let core = tokio::task::spawn_blocking(move || {
+            let mut error = String::new();
+            let session = ffi::start_session(&config, Box::new(Host(shared)), &mut error);
+            if session.is_null() {
+                Err(SessionError(error))
+            } else {
+                Ok(Core(session))
+            }
+        })
+        .await
+        .map_err(|error| blocking_error(&error))??;
+        Ok(Self {
+            core: Some(Arc::new(core)),
+            host,
+            wake,
+            disks: Mutex::new(HashMap::new()),
+            tick: settings.tick,
+            next_tick: Mutex::new(Instant::now() + settings.tick),
+        })
+    }
+
+    pub(super) fn core(&self) -> &Arc<Core> {
+        // Only `shutdown` and `drop` take it, and both own `self`.
+        self.core
+            .as_ref()
+            .unwrap_or_else(|| unreachable!("a session has its core until it ends"))
+    }
+
+    pub(super) async fn blocking<T: Send + 'static>(
+        &self,
+        call: impl FnOnce(&ffi::Session) -> T + Send + 'static,
+    ) -> Result<T, SessionError> {
+        let core = Arc::clone(self.core());
+        tokio::task::spawn_blocking(move || call(&core.0))
+            .await
+            .map_err(|error| blocking_error(&error))
+    }
+
+    /// Where the session listens, once bound.
+    pub async fn listen_port(&self) -> Result<u16, SessionError> {
+        self.blocking(ffi::Session::listen_port).await
+    }
+
+    pub(super) fn lock_disks(&self) -> std::sync::MutexGuard<'_, Disks> {
+        lock(&self.disks)
+    }
+
+    pub(super) fn disk(&self, id: TorrentId) -> Option<Arc<TorrentDisk>> {
+        self.lock_disks().get(&id).map(|(_, disk)| Arc::clone(disk))
+    }
+
+    /// Asks for a `Stats` alert per torrent whose counts changed.
+    pub fn post_updates(&self) {
+        self.core().0.post_updates();
+    }
+
+    /// The first write or read through `id`'s storage that failed.
+    pub fn storage_failure(&self, id: TorrentId) -> Option<StorageError> {
+        self.disk(id).and_then(|disk| disk.failure())
+    }
+
+    /// The alerts waiting, once there is one, and a `Tick` whenever one is
+    /// due. Cancel-safe: a wake-up that comes while nobody waits is kept
+    /// for the next call, and so is a tick.
+    pub async fn alerts(&self) -> Vec<Alert> {
+        loop {
+            let mut alerts: Vec<Alert> = self.core().0.pop_alerts().into_iter().filter_map(alert).collect();
+            let next_tick = *lock(&self.next_tick);
+            if Instant::now() >= next_tick {
+                *lock(&self.next_tick) = Instant::now() + self.tick;
+                alerts.push(Alert::Tick);
+            }
+            if !alerts.is_empty() {
+                return alerts;
+            }
+            tokio::select! {
+                () = self.wake.notified() => {}
+                () = tokio::time::sleep_until(next_tick) => {}
+            }
+        }
+    }
+
+    /// Whether a storage failure came in; alerts and failures share the
+    /// wake-up `alerts` waits on.
+    pub async fn woken(&self) {
+        self.wake.notified().await;
+    }
+
+    /// The pieces libtorrent holds, as a BEP 3 bitfield.
+    pub async fn have_pieces(&self, id: TorrentId) -> Result<Vec<u8>, SessionError> {
+        self.blocking(move |session| session.have_pieces(id.0).into_iter().collect())
+            .await
+    }
+
+    /// The info dictionary, once known.
+    pub async fn metadata(&self, id: TorrentId) -> Result<Vec<u8>, SessionError> {
+        self.blocking(move |session| session.metadata(id.0).into_iter().collect())
+            .await
+    }
+
+    /// Ends the session: every peer is disconnected, and this returns once
+    /// libtorrent's network thread and every disk worker have ended.
+    pub async fn shutdown(mut self) {
+        let disks: Vec<_> = self.lock_disks().drain().map(|(_, (_, disk))| disk).collect();
+        if let Some(core) = self.core.take() {
+            // The network thread is joined in `Core`'s drop.
+            let _ = tokio::task::spawn_blocking(move || drop(core)).await;
+        }
+        for disk in disks {
+            disk.close().await;
+        }
+    }
+}
+
+impl Drop for Session {
+    /// A session dropped without `shutdown` still stops: libtorrent is
+    /// told to stop at once, and its thread is joined on the blocking pool.
+    fn drop(&mut self) {
+        if let Some(core) = self.core.take() {
+            match Handle::try_current() {
+                Ok(runtime) => drop(runtime.spawn_blocking(move || drop(core))),
+                Err(_) => drop(core),
+            }
+        }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    // No change behind these locks is left half done by a panic.
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
