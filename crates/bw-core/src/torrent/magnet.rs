@@ -10,7 +10,7 @@ use super::info_hash::{InfoHashes, parse_v1, parse_v2};
 use super::layout::clean_component;
 use super::limits::{MAX_MAGNET_BYTES, MAX_MAGNET_PEERS};
 use super::selection::SelectedFiles;
-use super::trackers::{Trackers, add_web_seed};
+use super::trackers::{Origins, Trackers, add_web_seed};
 
 /// Why text is not a magnet link the engine accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,8 +45,10 @@ impl fmt::Display for MagnetErrorKind {
 
 impl std::error::Error for MagnetErrorKind {}
 
-/// A checked magnet link.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A checked magnet link. Its `Debug` names trackers and web seeds by
+/// their origins and counts its peers, so a log line never holds a key
+/// in a URL or where a person's peers are.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Magnet {
     pub info_hashes: InfoHashes,
     /// `dn`, cleaned as a file name is.
@@ -61,6 +63,21 @@ pub struct Magnet {
     pub selected_files: Option<SelectedFiles>,
     /// `xl`: the size the link says the torrent has.
     pub exact_length: Option<u64>,
+}
+
+impl fmt::Debug for Magnet {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Magnet")
+            .field("info_hashes", &self.info_hashes)
+            .field("display_name", &self.display_name)
+            .field("trackers", &self.trackers)
+            .field("web_seeds", &Origins(&self.web_seeds))
+            .field("peers", &self.peers.len())
+            .field("selected_files", &self.selected_files)
+            .field("exact_length", &self.exact_length)
+            .finish()
+    }
 }
 
 #[derive(Default)]

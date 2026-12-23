@@ -129,3 +129,20 @@ fn many_trackers_and_peers_stop_at_their_bounds() {
     assert_eq!(link.trackers.tiers().iter().map(Vec::len).sum::<usize>(), 256);
     assert_eq!(link.peers.len(), 64);
 }
+
+#[test]
+fn debug_output_names_urls_by_origin_and_only_counts_peers() {
+    let query = format!(
+        "xt=urn:btih:{HEX}&tr=https%3A%2F%2Ft.example%2Fannounce%3Fpasskey%3Dsecret\
+         &ws=https%3A%2F%2Fseed.example%2Fprivate%2Ftoken&x.pe=10.9.8.7:6881"
+    );
+    let shown = format!("{:?}", magnet(&query).expect("parses"));
+    assert!(
+        shown.contains("https://t.example") && shown.contains("https://seed.example"),
+        "{shown}"
+    );
+    for hidden in ["passkey", "secret", "private", "token", "10.9.8.7"] {
+        assert!(!shown.contains(hidden), "{hidden} in {shown}");
+    }
+    assert!(shown.contains("peers: 1"), "{shown}");
+}
