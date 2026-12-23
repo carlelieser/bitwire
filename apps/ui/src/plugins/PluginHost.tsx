@@ -7,7 +7,8 @@ import { Button, ConfirmDialog, Sheet } from "../components";
 import { startForm } from "./form";
 import type { Plugins } from "./context";
 import { PluginFormSheet } from "./PluginFormSheet";
-import type { AskedLink, OpenForm, OpenSignIn, PluginRunner } from "./runner";
+import type { OpenForm, PluginRunner } from "./runner";
+import type { AskedLink, OpenSignIn } from "./signIns";
 import { FormSession } from "./session";
 
 const FORM_CHANGES: ReadonlySet<string> = new Set(["enabled", "disabled", "uninstalled"]);

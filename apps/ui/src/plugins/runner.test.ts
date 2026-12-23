@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
 import { flush, GatedPlugins } from "../testing/gatedPlugins";
-import { placeOf, PluginRunner } from "./runner";
+import { PluginRunner } from "./runner";
+import { placeOf } from "./signIns";
 
 function setup(isOpenRefused = false) {
   const plugins = new GatedPlugins();
