@@ -14,20 +14,31 @@ use super::machine::{Machine, Tracked};
 use crate::support::history::{DAY, EVERY};
 use crate::support::idle;
 
+/// What the engine did at the moment a settle follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// Its timers fired, or it stopped: what it read feeds its belief.
+    Timer,
+    /// A pass surely ran: a start, or a change of the policy.
+    Pass,
+    /// A person acted: a download, an Undo, or a count. What it read
+    /// there feeds no belief, so only the bar takes it in.
+    Act,
+}
+
 impl Machine {
-    /// Lets the engine do all it does now, takes in the reading it took,
-    /// and checks what it removed; `is_pass` when a pass surely ran. Says
-    /// how many jobs it removed.
-    pub async fn settle(&mut self, is_pass: bool) -> Result<usize, String> {
+    /// Lets the engine do all it does now, takes in every reading it
+    /// took, and checks what it removed. Says how many jobs it removed.
+    pub async fn settle(&mut self, moment: Moment) -> Result<usize, String> {
         self.quiet().await?;
         let readings = self.history().readings();
         if readings > self.readings {
             let reading = self.reading_now();
-            self.take(reading);
+            self.take(reading, moment);
         }
         self.readings = readings;
         let removed = self.removed().await;
-        self.check_removed(&removed, is_pass)?;
+        self.check_removed(&removed, moment == Moment::Pass)?;
         self.check_live()?;
         Ok(removed.len())
     }
@@ -45,8 +56,11 @@ impl Machine {
         Err("the engine's timers did not settle".to_owned())
     }
 
-    fn take(&mut self, reading: Reading) {
+    fn take(&mut self, reading: Reading, moment: Moment) {
         self.bar.take(reading);
+        if moment == Moment::Act {
+            return;
+        }
         let place = self.place;
         self.live.iter_mut().for_each(|live| live.take(reading, place));
         self.last = Some(reading);

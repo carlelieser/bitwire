@@ -10,6 +10,7 @@ use bw_core::ports::ClockPort;
 use bw_core::retention::Retention;
 
 use super::bar::{Bar, Reading};
+use super::checks::Moment;
 use super::live::Live;
 use super::steps::{Boot, Ending, Sequence, Set, Step};
 use super::wall::Wall;
@@ -81,7 +82,7 @@ impl Machine {
             last: None,
             due: Vec::new(),
         };
-        machine.settle(true).await?;
+        machine.settle(Moment::Pass).await?;
         Ok(machine)
     }
 
@@ -145,7 +146,7 @@ impl Machine {
             let truth = self.truth() + i64::try_from((at - clock.elapsed()).as_secs()).expect("seconds");
             self.history().set_skew(self.wall.error(truth));
             clock.advance_to(at);
-            self.settle(false).await?;
+            self.settle(Moment::Timer).await?;
             if next.is_none() {
                 return Ok(());
             }
@@ -154,12 +155,11 @@ impl Machine {
 
     async fn download(&mut self) -> Result<(), String> {
         let record = self.history().download().await;
-        self.readings = self.history().readings();
         self.place += 1;
         let origin = self.truth();
         let completed_at = record.completed_at.expect("complete").0;
         self.completed(record.id, origin, completed_at);
-        self.settle(false).await.map(|_| ())
+        self.settle(Moment::Act).await.map(|_| ())
     }
 
     fn completed(&mut self, id: JobId, origin: i64, completed_at: i64) {
@@ -189,18 +189,17 @@ impl Machine {
             .await
             .map_err(|error| format!("undo: {error}"))?;
         let back = restored.jobs.first().ok_or("nothing came back")?;
-        self.readings = self.history().readings();
         self.live.iter_mut().for_each(|live| live.removed(job.place));
         self.place += 1;
         let completed_at = back.completed_at.expect("complete").0;
         self.completed(back.id, self.truth(), completed_at);
-        self.settle(false).await.map(|_| ())
+        self.settle(Moment::Act).await.map(|_| ())
     }
 
     async fn restart(&mut self, ending: Ending, off: Duration, boot: Boot) -> Result<(), String> {
         if ending == Ending::Stop {
             self.history().fixture.engine.stop().await;
-            self.settle(false).await?;
+            self.settle(Moment::Timer).await?;
         }
         let shutdown = self.wall.reads(self.truth());
         let booted = self.truth() + i64::try_from(off.as_secs()).expect("seconds");
@@ -216,7 +215,7 @@ impl Machine {
         self.history = Some(history.relaunch(off, self.wall.error(booted)).await);
         self.run += 1;
         self.readings = 0;
-        self.settle(true).await.map(|_| ())
+        self.settle(Moment::Pass).await.map(|_| ())
     }
 
     async fn set_policy(&mut self, policy: Retention) -> Result<(), String> {
@@ -229,11 +228,10 @@ impl Machine {
             .count_expired(&text)
             .await
             .map_err(|error| format!("count: {error}"))?;
-        self.readings = self.history().readings();
         self.history().patch(&text).await;
         self.policy = policy;
         self.due.clear();
-        let removed = self.settle(true).await?;
+        let removed = self.settle(Moment::Pass).await?;
         let counted = usize::try_from(counted.count).expect("a count");
         (removed == counted)
             .then_some(())
