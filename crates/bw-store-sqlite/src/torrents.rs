@@ -19,18 +19,19 @@ pub fn put(transaction: &Transaction<'_>, job: JobId, torrent: &TorrentRecord) -
         Some(StoredMetainfo::Info(bytes)) => (Some(INFO), Some(bytes.as_slice())),
         None => (None, None),
     };
+    let placed: String = torrent.placed.iter().map(|path| format!("{path}\0")).collect();
     transaction.execute(
-        "INSERT INTO torrents (job_id, kind, metainfo, magnet) VALUES (?1, ?2, ?3, ?4)
+        "INSERT INTO torrents (job_id, kind, metainfo, magnet, placed) VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT (job_id) DO UPDATE SET kind = excluded.kind, metainfo = excluded.metainfo,
-             magnet = excluded.magnet",
-        params![job.to_string(), kind, bytes, torrent.magnet],
+             magnet = excluded.magnet, placed = excluded.placed",
+        params![job.to_string(), kind, bytes, torrent.magnet, placed.as_bytes()],
     )
 }
 
 pub fn get(connection: &mut Connection, job: JobId) -> rusqlite::Result<Option<TorrentRecord>> {
     connection
         .query_row(
-            "SELECT kind, metainfo, magnet FROM torrents WHERE job_id = ?1",
+            "SELECT kind, metainfo, magnet, placed FROM torrents WHERE job_id = ?1",
             [job.to_string()],
             torrent_from_row,
         )
@@ -46,9 +47,13 @@ fn torrent_from_row(row: &Row<'_>) -> rusqlite::Result<TorrentRecord> {
         (None, None) => None,
         (kind, _) => return Err(corrupt(0, "torrent kind", kind.unwrap_or_default())),
     };
+    let placed: Vec<u8> = row.get(3)?;
+    let placed =
+        String::from_utf8(placed).map_err(|_| corrupt(3, "placed paths", "bytes that are not text"))?;
     Ok(TorrentRecord {
         metainfo,
         magnet: row.get(2)?,
+        placed: split_placed(&placed),
     })
 }
 
@@ -105,6 +110,13 @@ fn progress_from_row(row: &Row<'_>) -> rusqlite::Result<TorrentProgress> {
         downloaded: from_sql_int(row.get(4)?),
         seeded_for: Duration::from_millis(from_sql_int(row.get(5)?)),
     })
+}
+
+/// The paths, each ended by a NUL, which no cleaned path holds.
+fn split_placed(joined: &str) -> Vec<String> {
+    let mut paths: Vec<String> = joined.split('\0').map(str::to_owned).collect();
+    paths.pop();
+    paths
 }
 
 fn rank(priority: FilePriority) -> u8 {

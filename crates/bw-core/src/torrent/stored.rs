@@ -47,6 +47,12 @@ pub struct TorrentRecord {
     /// included; the job's input keeps its hashes alone (FEATURES F-2.10,
     /// "One input per torrent").
     pub magnet: Option<String>,
+    /// Where each file of the torrent was placed below the job's folder,
+    /// in the torrent's order, its components joined by `/`; empty for a
+    /// file that is never written, and none until the files are laid out.
+    /// Kept, so a later change to how names are cleaned never moves the
+    /// files of a torrent already on disk.
+    pub placed: Vec<String>,
 }
 
 impl TorrentRecord {

@@ -52,6 +52,7 @@ async fn read_back_and_replaced(state: &dyn StatePort, id: JobId) {
     let waiting = TorrentRecord {
         metainfo: None,
         magnet: Some(format!("{MAGNET}&tr=udp%3A%2F%2Ftracker.example%3A80")),
+        placed: Vec::new(),
     };
     commit(
         state,
@@ -66,6 +67,7 @@ async fn read_back_and_replaced(state: &dyn StatePort, id: JobId) {
     let info = TorrentRecord {
         metainfo: Some(StoredMetainfo::Info(Arc::new(b"d4:name1:ae".to_vec()))),
         magnet: None,
+        placed: vec![String::new()],
     };
     commit(state, vec![put(id, info.clone()), put_progress(id, progress(13))]).await;
     assert_eq!(
@@ -131,6 +133,7 @@ fn torrent(bytes: &[u8]) -> TorrentRecord {
     TorrentRecord {
         metainfo: Some(StoredMetainfo::Torrent(Arc::new(bytes.to_vec()))),
         magnet: None,
+        placed: vec!["a/b c.iso".to_owned(), String::new(), "a/Ünï (1).txt".to_owned()],
     }
 }
 
