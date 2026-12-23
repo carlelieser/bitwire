@@ -1,15 +1,13 @@
-mod support;
-
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 use bw_app::{AddJob, AppError, Data, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{AdapterFailure, Preallocate, Retry, StoragePort};
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 
 fn path() -> PathBuf {
     folder().join("file.bin")

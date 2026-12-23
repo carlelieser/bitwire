@@ -43,7 +43,7 @@ fn a_lost_connection_and_a_bad_reply_are_told_apart() {
 #[test]
 fn the_shell_words_each_failure_as_the_window_does() {
     let cases: Vec<serde_json::Value> =
-        serde_json::from_str(include_str!("fixtures/call_failures.json")).expect("fixture");
+        serde_json::from_str(include_str!("../fixtures/call_failures.json")).expect("fixture");
 
     for case in cases {
         let failure: CallFailure = serde_json::from_value(case["failure"].clone()).expect("a failure");
@@ -56,7 +56,7 @@ fn the_shell_words_each_failure_as_the_window_does() {
 #[test]
 fn a_refused_change_of_a_locked_setting_is_worded_from_its_layer_not_the_engines_message() {
     let cases: Vec<serde_json::Value> =
-        serde_json::from_str(include_str!("fixtures/locked_failures.json")).expect("fixture");
+        serde_json::from_str(include_str!("../fixtures/locked_failures.json")).expect("fixture");
 
     for case in cases {
         let failure: CallFailure = serde_json::from_value(case["failure"].clone()).expect("a failure");

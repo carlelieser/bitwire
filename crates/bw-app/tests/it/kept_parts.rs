@@ -2,8 +2,7 @@
 //! mid-download (ARCHITECTURE §7.5). The gate holds the transfer while the
 //! file appears, so no order is left to chance.
 
-mod support;
-
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 use bw_app::{AddJob, Data, NewJob, Settings};
 use bw_core::checksum::{Checksum, ChecksumOrigin, ChecksumScope};
 use bw_core::job::{Failure, JobErrorKind, State};
@@ -12,7 +11,6 @@ use bw_core::path::{ConflictPolicy, TargetPath};
 use bw_core::ports::{JobRecord, Preallocate, StoragePort, VerifyPort};
 use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
 use bytes::Bytes;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 
 const THEIRS: &[u8] = b"someone else's file";
 

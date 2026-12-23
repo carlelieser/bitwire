@@ -1,16 +1,14 @@
 //! Every state × event pair checked against the transition table in ARCHITECTURE §5.1.
 
-mod support;
-
 use std::collections::HashMap;
 
+use crate::support::{
+    LATER_STEP, REASONS, SCOPES, STEP_FAILURE, TRANSFER_FAILURE, all_events, all_states, paused,
+    post_processing,
+};
 use bw_core::job::{
     Effect, Event, Failure, JobErrorKind, PauseReason, ResumeScope, State, StepIndex, removal_effects,
     transition,
-};
-use support::{
-    LATER_STEP, REASONS, SCOPES, STEP_FAILURE, TRANSFER_FAILURE, all_events, all_states, paused,
-    post_processing,
 };
 
 type Row = (State, Event, State);

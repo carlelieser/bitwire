@@ -7,7 +7,7 @@ use bitwire_desktop::tray::rate;
 use serde_json::Value;
 
 const MB: u64 = 1_000_000;
-const TABLE: &str = include_str!("../../ui/src/limits/rateLabels.json");
+const TABLE: &str = include_str!("../../../ui/src/limits/rateLabels.json");
 
 fn limits(current: Option<u64>) -> Limits {
     Limits {

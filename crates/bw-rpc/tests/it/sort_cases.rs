@@ -3,13 +3,11 @@
 //! the page starts, and a malformed one, or one of another order, is
 //! refused with its field, as is a malformed list of ids.
 
-mod support;
-
+use crate::support::Peer;
 use bw_core::api::ErrorKind;
 use serde_json::{Value, json};
-use support::Peer;
 
-const CASES: &str = include_str!("../../../api/sort-cases.json");
+const CASES: &str = include_str!("../../../../api/sort-cases.json");
 
 /// A peer whose engine holds the cases' cursor jobs, added in order, and
 /// the jobs' names by id.

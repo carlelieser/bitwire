@@ -1,12 +1,10 @@
-mod support;
-
+use crate::support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 use bw_app::{AddJob, AppError};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, Retry};
-use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 
 fn expired() -> AdapterFailure {
     AdapterFailure::new(JobErrorKind::LinkExpired, Retry::Fatal, "403")

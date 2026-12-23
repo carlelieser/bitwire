@@ -1,13 +1,11 @@
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
 use bw_app::AddJob;
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{DiskFull, JobRecord};
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
 
 const AVAILABLE: u64 = 100_000;
 

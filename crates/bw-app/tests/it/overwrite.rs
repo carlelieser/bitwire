@@ -2,17 +2,15 @@
 //! download takes its name (ARCHITECTURE §7.5). Each failure is set up in
 //! the fake storage before the job starts, so no order is left to chance.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 use bw_app::{AddJob, Data, Settings};
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::path::{ConflictPolicy, TargetPath};
 use bw_core::ports::{FailureDetail, JobRecord, Preallocate, StoragePort};
 use bw_testkit::fakes::MemoryStorage;
-use support::{Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 
 const THEIRS: &[u8] = b"someone else's file";
 

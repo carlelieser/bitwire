@@ -2,16 +2,14 @@
 //! stored settings (ARCHITECTURE §12.4): a variable or flag writes the list
 //! as JSON, and the managed policy fixes and locks it like any key.
 
-mod support;
-
 use std::ffi::OsString;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup};
 use bw_app::{AddJob, AppError, Layers};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::locator::Locator;
 use bw_core::ports::ManagedPolicy;
 use serde_json::{Value, json};
-use support::{BLOCK, Fixture, GatedProtocol, Setup};
 
 const ISOS: &str = r#"[{ "id": "isos", "name": "ISOs", "extensions": ["iso"] }]"#;
 const POLICY: &str = "/etc/bitwire/policy.toml";

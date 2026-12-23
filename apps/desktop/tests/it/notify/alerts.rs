@@ -5,7 +5,7 @@ use bitwire_desktop::notify::content::Kind;
 use bw_core::api::Request;
 use serde_json::json;
 
-use crate::job;
+use super::job;
 
 fn event(method: &str, previous: &str, state: &str) -> Request {
     let job = job("disk.iso", state);

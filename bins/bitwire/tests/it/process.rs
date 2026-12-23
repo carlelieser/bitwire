@@ -1,9 +1,7 @@
 //! The program itself: exit statuses.
 
-mod support;
-
+use crate::support::{Running, Setup, Unreachable, run_with};
 use std::process::Command;
-use support::{Running, Setup, Unreachable, run_with};
 
 fn bitwire() -> Command {
     Command::new(env!("CARGO_BIN_EXE_bitwire"))

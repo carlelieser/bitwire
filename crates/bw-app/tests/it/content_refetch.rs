@@ -3,15 +3,15 @@
 //! splits first, so the second check covers the bytes of the first and
 //! failing it with other bytes fails the job, whichever connection is free.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{
+    Dropping, EndGates, Fixture, Served, Setup, UNIT, body, both_orders, checksum, fnv,
+};
+use crate::support::{idle, within};
 use bw_core::checksum::ChecksumScope;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
-use support::served::{Dropping, EndGates, Fixture, Served, Setup, UNIT, body, both_orders, checksum, fnv};
-use support::{idle, within};
 use tokio::sync::watch;
 
 fn mismatch() -> State {

@@ -2,15 +2,13 @@
 //! runs under it: after a pause, after a retry, and after the engine
 //! starts again.
 
-mod support;
-
+use crate::support::flowing::Flowing;
+use crate::support::limited::{Limited, assert_rate, settings};
 use bw_app::{AddJob, NewJob};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, Retry};
-use support::flowing::Flowing;
-use support::limited::{Limited, assert_rate, settings};
 use tokio::time::Instant;
 
 const A: &str = "https://example.com/a.bin";

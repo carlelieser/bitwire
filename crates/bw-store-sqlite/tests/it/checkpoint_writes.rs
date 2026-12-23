@@ -2,7 +2,7 @@
 //! trigger reads, so its write sets none of those columns: SQLite
 //! rewrites every index whose columns an UPDATE sets, changed or not.
 
-mod support;
+use crate::support;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};

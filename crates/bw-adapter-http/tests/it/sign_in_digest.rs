@@ -4,12 +4,12 @@
 //! test's requests run one after another on one task, so the server sees
 //! them in the order they are sent.
 
-mod support;
+use crate::support;
 
 use bw_core::ports::{FailureDetail, ProtocolPort};
 use bw_testkit::server::{Scheme, SignIn};
 
-use support::{BODY, password, plain};
+use crate::support::{BODY, password, plain};
 
 /// Signs in to a server offering `sign_in` with a probe and two ranges.
 async fn three_requests(sign_in: SignIn) -> Vec<String> {

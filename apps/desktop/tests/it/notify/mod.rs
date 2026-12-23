@@ -2,9 +2,6 @@
 //! notifications the shell remembers until they are answered (FEATURES
 //! F-1.2, §5 "Job list", "Add dialog" and "Settings").
 
-#[path = "../stop/clock.rs"]
-mod clock;
-
 mod activation;
 mod alerts;
 mod carried;

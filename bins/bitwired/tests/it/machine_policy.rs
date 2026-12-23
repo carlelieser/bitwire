@@ -1,7 +1,7 @@
 //! The tests that start the real `bitwired` do not run on a machine that has
 //! a managed policy, which the binary would read.
 
-mod support;
+use crate::support;
 
 use bw_engine::{NoPolicy, TomlPolicy};
 

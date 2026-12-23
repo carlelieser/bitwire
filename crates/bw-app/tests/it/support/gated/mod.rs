@@ -14,7 +14,6 @@ use tokio::sync::watch;
 
 mod port;
 
-use super::body;
 use super::streams::Streams;
 
 const OCTETS: &str = "application/octet-stream";

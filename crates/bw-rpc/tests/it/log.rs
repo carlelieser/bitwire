@@ -1,13 +1,13 @@
 //! `job.get` with `include: ["log"]`: what a job's life records, in order,
 //! with levels, without secrets, and a page at a time with `logAfter`.
 
-mod support;
+use crate::support;
 
+use crate::support::{HANGING, MOVED, Peer, URL};
 use bw_core::api::ErrorKind;
 use bw_core::ports::VerifyPort;
 use bw_testkit::fakes::{FNV1A_64, FnvVerifier, MemoryStorage};
 use serde_json::{Value, json};
-use support::{HANGING, MOVED, Peer, URL};
 
 const BODY: &[u8] = b"twelve bytes";
 

@@ -2,10 +2,10 @@
 //! a response under a content check is not hashed before it passes
 //! (ARCHITECTURE §7.6).
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
+use crate::support::{idle, within};
 use async_trait::async_trait;
 use bw_core::checksum::{Algorithm, Digest};
 use bw_core::ids::AdapterId;
@@ -13,8 +13,6 @@ use bw_core::job::State;
 use bw_core::ports::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64, FnvVerifier};
 use bytes::Bytes;
-use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
-use support::{idle, within};
 use tokio::sync::watch;
 
 /// Serves `len` bytes whose streams give an FNV-1a 32 content digest, and

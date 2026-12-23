@@ -1,14 +1,12 @@
-mod support;
-
 use std::ops::Range;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 use bw_app::AddJob;
 use bw_core::api::settings::{RemoteChange, SettingsPatch};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::validator::Validator;
-use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 
 fn add() -> AddJob {
     AddJob {

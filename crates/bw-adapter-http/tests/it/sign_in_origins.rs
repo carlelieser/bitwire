@@ -4,13 +4,13 @@
 //! Each test's requests run one after another on one task, so each
 //! server sees them in the order they are sent.
 
-mod support;
+use crate::support;
 
 use bw_core::ports::{FailureDetail, ProtocolPort};
 use bw_core::request::RequestContext;
 use bw_testkit::server::{FaultServer, Redirect, Scheme, SignIn};
 
-use support::{BODY, PATH, Signed, authorizations, password, serving};
+use crate::support::{BODY, PATH, Signed, authorizations, password, serving};
 
 fn ann() -> SignIn {
     SignIn::new(&[Scheme::Basic], "ann", "right")

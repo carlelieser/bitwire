@@ -3,15 +3,15 @@
 //! and categories, links several jobs share, and jobs changed or deleted
 //! after they were added.
 
-mod support;
+use crate::support;
 
+use crate::support::Draw;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StatePort, StateWrite};
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::MemoryState;
-use support::Draw;
 
 const QUEUES: [QueueId; 3] = [
     QueueId::from_parts(1, 1),

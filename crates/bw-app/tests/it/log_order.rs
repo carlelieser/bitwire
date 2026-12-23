@@ -1,17 +1,15 @@
 //! A connection's failure, waiting for the next checkpoint, is logged
 //! ahead of the change that follows it.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::splitting::{CHUNK, MIDWAY, add, reset, splitting_setup};
+use crate::support::{BLOCK, Break, Fixture, GatedProtocol, URL};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, PauseReason, State};
 use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, Retry};
 use bw_testkit::fakes::MemoryState;
-use support::splitting::{CHUNK, MIDWAY, add, reset, splitting_setup};
-use support::{BLOCK, Break, Fixture, GatedProtocol, URL};
 
 /// A job whose connection failed, with the failure not yet stored.
 async fn failed_a_connection() -> (Fixture, JobId) {

@@ -7,8 +7,9 @@ use rusqlite::{Connection, params};
 /// A database at schema 1 holding one job named `name`.
 fn schema_one_with_job(path: &std::path::Path, job: JobId, name: &str) {
     let mut connection = Connection::open(path).expect("raw open");
-    let first = refinery::Migration::unapplied("V1__initial", include_str!("../migrations/V1__initial.sql"))
-        .expect("migration");
+    let first =
+        refinery::Migration::unapplied("V1__initial", include_str!("../../migrations/V1__initial.sql"))
+            .expect("migration");
     refinery::Runner::new(&[first])
         .run(&mut connection)
         .expect("schema 1");

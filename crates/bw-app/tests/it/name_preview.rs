@@ -3,14 +3,12 @@
 //! one rule (ARCHITECTURE §9.2). Every file is set up in the fake storage
 //! before the add starts, so no order is left to chance.
 
-mod support;
-
+use crate::support::names::{
+    CASE_BLIND, POLICIES, Scene, done_to, named, numbered, replace, row, save, start, will_fail,
+};
 use bw_core::api::add::OnDuplicate;
 use bw_core::api::names::NamePreview;
 use bw_core::path::ConflictPolicy;
-use support::names::{
-    CASE_BLIND, POLICIES, Scene, done_to, named, numbered, replace, row, save, start, will_fail,
-};
 
 /// One kind of clash, and what the last row's name becomes under each policy.
 struct Clash {

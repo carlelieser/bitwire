@@ -4,15 +4,13 @@
 //! server here sends no whole-file digest, so nothing later would catch a
 //! bad byte that slipped through.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{Fixture, Served, Setup, UNIT, body, stopped_at};
+use crate::support::{idle, within};
 use bw_core::checksum::ChecksumScope;
 use bw_core::job::State;
 use bw_testkit::fakes::FNV1A_32;
-use support::served::{Fixture, Served, Setup, UNIT, body, stopped_at};
-use support::{idle, within};
 
 /// Serves `len` bytes whose streams give an FNV-1a 32 content digest of
 /// the right bytes, and whose first download from byte 0 flips that byte.

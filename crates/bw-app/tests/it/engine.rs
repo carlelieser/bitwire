@@ -1,5 +1,4 @@
-mod support;
-
+use crate::support::{BLOCK, Fixture, GatedProtocol, URL, active_job, body, folder, idle};
 use bw_app::{AddJob, Data};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
@@ -11,7 +10,6 @@ use bw_core::ports::{
 use bw_core::request::RequestContext;
 use bw_testkit::fakes::MemoryState;
 use std::sync::Arc;
-use support::{BLOCK, Fixture, GatedProtocol, URL, active_job, body, folder, idle};
 
 fn add() -> AddJob {
     AddJob {

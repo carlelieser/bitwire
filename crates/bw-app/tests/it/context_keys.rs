@@ -5,10 +5,10 @@
 //! holds but cannot hand back is unreadable, and a database that fails
 //! while the key is looked up is the engine's failure, not the keychain's.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::faulty_state::FaultyState;
+use crate::support::{Fixture, GatedProtocol, Setup, URL};
 use bw_app::{AddJob, AppError, Data, NewJob, Removed};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
@@ -16,8 +16,6 @@ use bw_core::locator::Locator;
 use bw_core::ports::{FailureDetail, JobRecord, StatePort, StateWrite};
 use bw_core::request::{RequestContext, Secret};
 use bw_testkit::fakes::{MemoryCredentials, MemoryState};
-use support::faulty_state::FaultyState;
-use support::{Fixture, GatedProtocol, Setup, URL};
 
 fn with_cookies() -> NewJob {
     let job = AddJob {

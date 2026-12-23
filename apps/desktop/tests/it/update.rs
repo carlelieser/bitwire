@@ -1,12 +1,10 @@
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::{Release, UpdateServer};
 use bitwire_desktop::update::progress::Progress;
 use bitwire_desktop::update::release::{self, Package};
 use bitwire_desktop::update::{Check, is_due};
 use bw_core::api::settings::UpdateChannel::{self, Beta, Stable};
-use support::{Release, UpdateServer};
 use tauri::App;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
 
@@ -249,7 +247,7 @@ fn checks_daily_sooner_after_a_failure_and_at_once_for_another_channel() {
 
 #[test]
 fn the_app_reads_its_channel_over_https_and_insists_on_signed_versions() {
-    let config = include_str!("../tauri.conf.json");
+    let config = include_str!("../../tauri.conf.json");
     let config: serde_json::Value = serde_json::from_str(config).expect("JSON");
     let updater = &config["plugins"]["updater"];
 

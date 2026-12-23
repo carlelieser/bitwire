@@ -1,15 +1,13 @@
 //! F-2.4: limits change while downloads run, a paused download resumes
 //! under its limit, and the lowest limit starves no one.
 
-mod support;
-
 use std::time::Duration;
 
+use crate::support::flowing::Flowing;
+use crate::support::limited::{Limited, assert_rate, settings};
 use bw_app::{ConnectionStatus, NewQueue, Placement, QueueChange};
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use support::flowing::Flowing;
-use support::limited::{Limited, assert_rate, settings};
 use tokio::time::Instant;
 
 const A: &str = "https://example.com/a.bin";

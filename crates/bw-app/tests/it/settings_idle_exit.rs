@@ -1,12 +1,10 @@
 //! `engine.idle_exit`: 10 minutes unless set, 1 minute to 24 hours, or
 //! `never`.
 
-mod support;
-
+use crate::support::{Fixture, GatedProtocol, Setup, settings};
 use bw_app::AppError;
 use bw_core::api::settings::SettingsPatch;
 use serde_json::Value;
-use support::{Fixture, GatedProtocol, Setup, settings};
 
 async fn engine() -> Fixture {
     let setup = Setup {

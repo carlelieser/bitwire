@@ -2,14 +2,12 @@
 //! its share keeps receiving, its own limit included, and gets its count
 //! back once the limit ends.
 
-mod support;
-
 use std::time::Duration;
 
+use crate::support::flowing::Flowing;
+use crate::support::limited::{Limited, settings};
 use bw_app::{AddJob, ConnectionStatus, JobChange, NewJob, NewQueue, Settings};
 use bw_core::locator::Locator;
-use support::flowing::Flowing;
-use support::limited::{Limited, settings};
 
 const BLOCK: u64 = 64 * 1024;
 /// What [`Flowing`] sends at a time.

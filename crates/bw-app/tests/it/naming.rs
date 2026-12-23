@@ -1,9 +1,9 @@
-mod support;
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::served::{self, Served};
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 use bw_app::{AddJob, AppError, NewJob};
 use bw_core::api::add::OnDuplicate;
 use bw_core::job::State;
@@ -11,8 +11,6 @@ use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobRecord, StoragePort};
 use bw_testkit::fakes::MemoryStorage;
-use support::served::{self, Served};
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 
 const THREE: [&str; 3] = ["file.bin", "file (1).bin", "file (2).bin"];
 

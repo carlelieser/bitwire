@@ -4,10 +4,8 @@
 //! `job.update` replaces and clears them; refusals name where they are and
 //! no result, event, or error shows a user name, password, or token.
 
-mod support;
-
+use crate::support::{Peer, URL, options_only};
 use serde_json::{Value, json};
-use support::{Peer, URL, options_only};
 
 const BODY: &[u8] = b"twelve bytes";
 const SECRETS: [&str; 3] = ["ann-us3r", "pa55-s3cret", "t0ken-s3cret"];

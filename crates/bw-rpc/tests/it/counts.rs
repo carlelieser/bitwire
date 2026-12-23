@@ -2,16 +2,14 @@
 //! the same as `job.list` totals them, following the jobs, and what a
 //! selection's totals read (`job.list` with `ids`).
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{Peer, UNSIZED, URL};
 use serde_json::{Value, json};
-use support::{Peer, UNSIZED, URL};
 
 const DISK_IMAGE: &str = "https://example.com/a.iso";
 const VIDEO: &str = "https://example.com/b.mp4";
-const TOTALS_CASES: &str = include_str!("../../../api/selection-totals-cases.json");
+const TOTALS_CASES: &str = include_str!("../../../../api/selection-totals-cases.json");
 
 async fn queue(peer: &mut Peer, name: &str, is_paused: bool) -> Value {
     let queue = peer

@@ -2,14 +2,12 @@
 //! the two holds, a change applies to the running download at once, and
 //! the job keeps its limit when it moves.
 
-mod support;
-
+use crate::support::flowing::Flowing;
+use crate::support::limited::{Limited, assert_rate, settings};
 use bw_app::{AddJob, AppError, JobChange, NewJob, NewQueue, Placement, QueueChange};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule};
 use bw_core::locator::Locator;
-use support::flowing::Flowing;
-use support::limited::{Limited, assert_rate, settings};
 use tokio::time::Instant;
 
 const A: &str = "https://example.com/a.bin";

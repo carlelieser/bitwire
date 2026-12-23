@@ -1,10 +1,8 @@
 //! `bitwire config show` and `get`.
 
-mod support;
-
+use crate::support::{Running, Setup, pairs, schema};
 use bw_core::api::settings::{ABSENT_WHEN_UNLIMITED, SETTING_KINDS};
 use serde_json::{Value, json};
-use support::{Running, Setup, pairs, schema};
 
 #[tokio::test]
 async fn the_engine_answers_every_key_of_the_kinds_table_and_no_other() {

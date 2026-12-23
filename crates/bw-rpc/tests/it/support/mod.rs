@@ -1,5 +1,4 @@
 //! A server connection over an in-memory pipe, backed by an engine on fakes.
-#![allow(dead_code, unused_imports, reason = "each test file uses a different part")]
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -18,8 +17,7 @@ use tokio::sync::broadcast;
 
 mod example;
 
-#[allow(unused_imports, reason = "each test file uses a different part")]
-pub use example::{ANSWER, BAD, Example, HANGING, MOVED, MOVED_TO, SLOW, UNSIZED};
+pub use example::{BAD, Example, HANGING, MOVED, SLOW, UNSIZED};
 
 pub const TOKEN: &str = "0123456789abcdef";
 pub const URL: &str = "https://example.com/file.bin";

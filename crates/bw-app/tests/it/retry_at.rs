@@ -1,8 +1,7 @@
-mod support;
-
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::{Fixture, GatedProtocol, PausedClock, Setup, URL, settings};
 use bw_app::{AddJob, Settings};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{JobErrorKind, State};
@@ -10,7 +9,6 @@ use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, JobRecord, QueueRecord, Retry, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
-use support::{Fixture, GatedProtocol, PausedClock, Setup, URL, settings};
 
 const NOW: i64 = 5_000;
 

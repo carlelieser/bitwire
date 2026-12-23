@@ -2,10 +2,8 @@
 //! and the status and redacted headers of the job's last probe, once it
 //! was probed.
 
-mod support;
-
+use crate::support::{Peer, URL};
 use serde_json::{Value, json};
-use support::{Peer, URL};
 
 const SECRET: &str = "c00k1e-s3cret";
 

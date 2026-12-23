@@ -1,17 +1,17 @@
 //! `config.toml`, stored settings, `BITWIRE_*` variables, and `--set`
 //! flags over the defaults, later wins (ARCHITECTURE §12.4).
 
-mod support;
+use crate::support;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup};
 use bw_app::{AppError, ConfigFile, Layers};
 use bw_core::api::settings::{SettingLayer, SettingsPatch, SettingsView};
 use bw_core::ports::{StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 use serde_json::{Value, json};
-use support::{Fixture, GatedProtocol, Setup};
 
 /// One key's value in each layer, lowest first: file, stored, variable, flag.
 struct Ladder {

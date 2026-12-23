@@ -4,7 +4,7 @@
 use bw_core::category::{Categories, builtin_defaults, builtin_media_types};
 use serde::Deserialize;
 
-const TABLE: &str = include_str!("../../../api/builtin-categories.json");
+const TABLE: &str = include_str!("../../../../api/builtin-categories.json");
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

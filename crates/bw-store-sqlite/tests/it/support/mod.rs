@@ -1,7 +1,6 @@
 //! What the store's tests share: a seeded generator, so the tests that
 //! hold the SQLite store to the memory fake check the same cases every
 //! run, and jobs.
-#![allow(dead_code, reason = "each test file uses a different part")]
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;

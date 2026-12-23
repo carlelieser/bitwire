@@ -9,7 +9,7 @@ use bitwire_desktop::notify::toast::{
 use bitwire_desktop::notify::wording::{copied_links, failed, finished};
 use bw_core::api::job::JobView;
 
-use crate::job;
+use super::job;
 
 const ID: &str = "bitwire-0123456789abcdef0123456789abcdef";
 const JOB: &str = "01J9ZQ3W4X5Y6Z7A8B9C0D1E2F";

@@ -2,13 +2,11 @@
 //! (F-7.2) and its file vault are built: secrets would still go to the OS
 //! keychain, outside the folder (ARCHITECTURE §8.2, §12.3).
 
-mod support;
-
 use std::process::{Command, Stdio};
 
+use crate::support::{Daemon, require_unmanaged};
 use bw_core::paths;
 use bw_engine::OsPolicy;
-use support::{Daemon, require_unmanaged};
 
 #[test]
 fn a_portable_flag_beside_the_program_changes_nothing() {

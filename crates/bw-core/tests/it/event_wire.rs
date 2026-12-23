@@ -1,10 +1,8 @@
-mod support;
-
+use crate::support::records::record;
 use bw_core::api::events::JobUpdatedEvent;
 use bw_core::api::job::JobView;
 use bw_core::job::State;
 use serde_json::json;
-use support::records::record;
 
 #[test]
 fn an_update_from_an_engine_without_has_moved_decodes_as_not_moved() {

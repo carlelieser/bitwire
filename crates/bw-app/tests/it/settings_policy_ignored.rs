@@ -1,15 +1,13 @@
 //! A policy key this build has no setting for is skipped and reported,
 //! never a reason not to start (ARCHITECTURE §12.4).
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup};
 use bw_app::Layers;
 use bw_core::api::settings::{IgnoredReason, IgnoredSetting, SettingLayer};
 use bw_core::ports::ManagedPolicy;
 use serde_json::{Value, json};
-use support::{Fixture, GatedProtocol, Setup};
 
 const ORIGIN: &str = "/etc/bitwire/policy.toml";
 

@@ -2,15 +2,13 @@
 //! the job's request context (ARCHITECTURE §9.2), so neither its secrets'
 //! origin nor the keychain decides the refusal.
 
-mod support;
-
+use crate::support::{Fixture, GatedProtocol, Setup, URL};
 use bw_app::{AddJob, AppError, NewJob};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::StatePort;
 use bw_core::request::{RequestContext, Secret};
-use support::{Fixture, GatedProtocol, Setup, URL};
 
 const SAME_SITE: &str = "https://example.com/files/renewed.bin";
 const OTHER_SITE: &str = "https://mirror.example.net/file.bin";

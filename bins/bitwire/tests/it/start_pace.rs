@@ -2,13 +2,13 @@
 //! it again, in paused time (ARCHITECTURE §2), by the rule the desktop
 //! follows too (`bw_rpc_client::start::Wait`).
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 
+use crate::support::launcher::{Counted, DEADLINES, Scripted, get};
 use bitwire::{Exited, Start};
 use bw_rpc_client::start::Pace;
-use support::launcher::{Counted, DEADLINES, Scripted, get};
 use tokio::time::Instant;
 
 /// Far past the wait, so a run that would wait for ever fails instead; in

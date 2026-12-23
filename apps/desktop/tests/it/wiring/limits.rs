@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tauri::Manager;
 use tauri::test::MockRuntime;
 
-use crate::support::{FakeDesk, app, connect, engine};
+use super::support::{FakeDesk, app, connect, engine};
 
 async fn limit_in_effect(app: &tauri::AppHandle<MockRuntime>) -> Option<String> {
     let settings = session::request(app, "settings.get", Value::Null)

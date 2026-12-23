@@ -2,16 +2,14 @@
 //! with its layer reported, and carried by each request as it was when the
 //! attempt began.
 
-mod support;
-
 use std::path::PathBuf;
 
+use crate::support::{Fixture, GatedProtocol, Setup, URL};
 use bw_app::{AddJob, AppError, ConfigFile, Layers};
 use bw_core::api::settings::{SettingLayer, SettingSource, SettingsPatch, SettingsView};
 use bw_core::locator::Locator;
 use bw_core::request::RequestOptions;
 use serde_json::{Map, json};
-use support::{Fixture, GatedProtocol, Setup, URL};
 
 const KEY: &str = "tls.insecure_hosts";
 const VARIABLE: &str = "BITWIRE_TLS_INSECURE_HOSTS";

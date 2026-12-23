@@ -2,21 +2,21 @@
 //! **Retry** starts a job at once whatever its host's quiet period
 //! (FEATURES F-2.3). Time is paused, so it moves only when every task waits.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::quiet_host::{
+    GATE, SAME_HOST, add, at, busy_for, complete, failure, requests_to, settings, start_with,
+};
+use crate::support::served::{BUSY_FOR, EndGates, Fixture, Served, Setup, UNIT, body, storage};
+use crate::support::{BLOCK, GatedProtocol, PausedClock, URL, idle, within};
 use bw_app::Settings;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, Retry};
 use bw_testkit::fakes::{FNV1A_32, MemoryState, MemoryStorage};
-use support::quiet_host::{
-    GATE, SAME_HOST, add, at, busy_for, complete, failure, requests_to, settings, start_with,
-};
-use support::served::{BUSY_FOR, EndGates, Fixture, Served, Setup, UNIT, body, storage};
-use support::{BLOCK, GatedProtocol, PausedClock, URL, idle, within};
 use tokio::sync::watch;
 
 fn probes_of_second_file(breaking: &support::Breaking) -> Vec<tokio::time::Instant> {

@@ -1,8 +1,6 @@
-mod support;
-
+use crate::support::Peer;
 use bw_core::api::ErrorKind;
 use serde_json::{Value, json};
-use support::Peer;
 
 const INPUTS: [&str; 3] = [
     "https://example.com/sort/beta.iso",

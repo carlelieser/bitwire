@@ -1,11 +1,9 @@
 //! Invariants that hold across arbitrary sequences of events.
 
-mod support;
-
+use crate::support::{LATER_STEP, REASONS, all_events, all_states};
 use bw_core::job::{Effect, Event, State, transition};
 use proptest::prelude::*;
 use proptest::sample::select;
-use support::{LATER_STEP, REASONS, all_events, all_states};
 
 /// Events that move a job toward `Complete`.
 const FORWARD: [Event; 9] = [

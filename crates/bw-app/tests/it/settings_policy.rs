@@ -1,16 +1,16 @@
 //! The managed policy locks the keys it sets, above every other layer
 //! (ARCHITECTURE §12.4).
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup};
 use bw_app::{AppError, ConfigFile, Layers};
 use bw_core::api::settings::{SettingLayer, SettingsPatch, SettingsView};
 use bw_core::ports::{ManagedPolicy, StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 use serde_json::{Value, json};
-use support::{Fixture, GatedProtocol, Setup};
 
 const ORIGIN: &str = "/etc/bitwire/policy.toml";
 

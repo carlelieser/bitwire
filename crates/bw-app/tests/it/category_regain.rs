@@ -2,11 +2,10 @@
 //! handed back to the rules, and only a change that drops a category
 //! looks for such jobs.
 
-mod support;
-
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle};
 use bw_app::{AddJob, Data, Layers};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::ids::JobId;
@@ -14,7 +13,6 @@ use bw_core::locator::Locator;
 use bw_core::ports::ManagedPolicy;
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
 use serde_json::json;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle};
 
 const UBUNTU: &str = "https://example.com/ubuntu.iso";
 

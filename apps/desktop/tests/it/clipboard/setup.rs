@@ -5,8 +5,8 @@ use std::sync::Arc;
 use bitwire_desktop::clipboard::monitor::{Monitor, Way};
 use bw_core::ports::ClockPort;
 
+use super::fakes::{FakeBoard, FakeDesk};
 use crate::clock::ManualClock;
-use crate::fakes::{FakeBoard, FakeDesk};
 
 pub const LINK: &str = "https://mirror.example/disk.iso";
 

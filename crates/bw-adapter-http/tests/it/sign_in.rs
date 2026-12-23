@@ -4,15 +4,13 @@
 //! and never retries. Each test's requests run one after another on one
 //! task, so the server sees them in the order they are sent.
 
-mod support;
-
 use bw_core::job::JobErrorKind;
 use bw_core::ports::ProtocolPort;
 use bw_core::ports::{AuthChallenge, AuthScheme, FailureDetail, Retry};
 use bw_core::request::{RequestContext, RequestOptions, Secret};
 use bw_testkit::server::{Fault, Scheme, SignIn};
 
-use support::{BODY, PATH, bearer, password, plain};
+use crate::support::{BODY, PATH, bearer, password, plain};
 
 #[tokio::test]
 async fn a_sign_in_the_job_cannot_give_fails_it_for_good() {

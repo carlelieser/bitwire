@@ -1,10 +1,10 @@
 //! Starts the real `bitwired` binary and talks to it over local IPC.
 
-mod support;
+use crate::support;
 
+use crate::support::{client_info, command, connect, exit, spawn};
 use bw_core::api::{ErrorKind, Scope};
 use bw_rpc_client::{ClientError, read_token};
-use support::{client_info, command, connect, exit, spawn};
 
 #[tokio::test]
 async fn bitwired_answers_hello_with_its_token() {

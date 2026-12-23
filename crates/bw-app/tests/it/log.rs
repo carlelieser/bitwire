@@ -2,12 +2,13 @@
 //! stored with the next checkpoint and kept across a restart, and the log
 //! leaving and coming back with its job.
 
-mod support;
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::support::faulty_state::FaultyState;
+use crate::support::splitting::{CHUNK, MIDWAY, add, reset, splitting_setup};
+use crate::support::{BLOCK, Fixture, GatedProtocol, PausedClock, Setup, idle, settings};
 use async_trait::async_trait;
 use bw_app::{AppError, Data, Settings};
 use bw_core::ids::JobId;
@@ -16,9 +17,6 @@ use bw_core::log::{LogEvent, LogLevel};
 use bw_core::ports::{AdapterFailure, ClockPort, Retry, StatePort};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
-use support::faulty_state::FaultyState;
-use support::splitting::{CHUNK, MIDWAY, add, reset, splitting_setup};
-use support::{BLOCK, Fixture, GatedProtocol, PausedClock, Setup, idle, settings};
 
 const NOW: i64 = 5_000;
 fn busy() -> AdapterFailure {

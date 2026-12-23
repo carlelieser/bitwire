@@ -2,13 +2,11 @@
 //! a response gives reach the check through the stream the limit paces
 //! (ARCHITECTURE §7.6).
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
 use bw_core::job::State;
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
-use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
 
 #[tokio::test(start_paused = true)]
 async fn a_range_failing_its_content_digest_under_a_limit_is_fetched_again() {

@@ -2,10 +2,8 @@
 //! the refusals it shares with `job.add`, its bound, and that it adds
 //! nothing.
 
-mod support;
-
+use crate::support::{Peer, URL};
 use serde_json::json;
-use support::{Peer, URL};
 
 const MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
 const OTHER: &str = "https://example.com/other.bin";

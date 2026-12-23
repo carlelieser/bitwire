@@ -3,15 +3,13 @@
 //! connection whether or not its headers have come, even when its probe
 //! gives a digest of the whole file.
 
-mod support;
-
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::idle;
+use crate::support::served::{BUSY_FOR, Dropping, Fixture, Served, Setup, UNIT, body, checksum, fnv};
 use bw_core::job::State;
 use bw_testkit::fakes::FNV1A_64;
-use support::idle;
-use support::served::{BUSY_FOR, Dropping, Fixture, Served, Setup, UNIT, body, checksum, fnv};
 
 fn placed(fixture: &Fixture) -> Option<Vec<u8>> {
     fixture.storage.file(&fixture.target())

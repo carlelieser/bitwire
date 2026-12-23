@@ -1,5 +1,4 @@
 //! Runs the real `bitwired` binary in a temporary folder.
-#![allow(dead_code, reason = "each test file uses a different part")]
 
 use std::io::Read;
 use std::path::Path;

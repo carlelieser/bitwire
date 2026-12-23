@@ -1,6 +1,5 @@
 //! `bitwire` run in-process against a real engine on a temporary data
 //! folder, one connection per command, as a real run opens one.
-#![allow(dead_code, reason = "each test file uses a different part")]
 
 use std::sync::Arc;
 

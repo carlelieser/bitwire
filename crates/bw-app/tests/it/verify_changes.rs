@@ -1,17 +1,15 @@
 //! A checksum changed with `job.update` while the job runs applies to the
 //! verification that follows (ARCHITECTURE §7.6), whenever it comes.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{Counting, Fixture, Served, Setup, UNIT, body, checksum, fnv};
 use bw_app::JobChange;
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, Digest};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::ports::VerifyPort;
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64, FnvVerifier};
-use support::served::{Counting, Fixture, Served, Setup, UNIT, body, checksum, fnv};
 
 async fn digest(algorithm: &Algorithm, bytes: &[u8]) -> Digest {
     let mut hasher = FnvVerifier::default().hasher(algorithm).await.expect("fnv");

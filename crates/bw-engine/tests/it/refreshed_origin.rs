@@ -5,16 +5,14 @@
 //! none of them. The first link is never served, so the job fails before
 //! the refresh.
 
-mod support;
-
+use crate::support::stored::{
+    AGENT, COOKIE, EXPIRED, FRESH, Stored, TOKEN, asked, carries_no_secret, carries_secrets, secrets,
+};
 use bw_app::{AppError, JobChange, RequestChange};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::request_rules::RequestField;
 use bw_testkit::server::{FaultServer, Resource};
-use support::stored::{
-    AGENT, COOKIE, EXPIRED, FRESH, Stored, TOKEN, asked, carries_no_secret, carries_secrets, secrets,
-};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_link_on_the_same_origin_keeps_the_secrets() {

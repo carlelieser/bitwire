@@ -1,9 +1,9 @@
-mod support;
+use crate::support;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 use bw_app::{AddJob, Settings};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 
 fn add() -> AddJob {
     AddJob {

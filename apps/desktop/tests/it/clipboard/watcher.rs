@@ -5,8 +5,8 @@ use std::time::Duration;
 use bitwire_desktop::clipboard::watcher::{Display, FIRST_RETRY, LONGEST_RETRY, Restarting, display_of};
 use bw_core::ports::ClockPort;
 
+use super::setup::block_on;
 use crate::clock::ManualClock;
-use crate::setup::block_on;
 
 #[test]
 fn wayland_is_watched_wherever_it_runs_and_x11_only_without_it() {

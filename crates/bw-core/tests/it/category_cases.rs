@@ -5,7 +5,7 @@ use bw_core::category::{Categories, Category};
 use bw_core::filename::sanitize;
 use serde::Deserialize;
 
-const CASES: &str = include_str!("../../../api/category-cases.json");
+const CASES: &str = include_str!("../../../../api/category-cases.json");
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

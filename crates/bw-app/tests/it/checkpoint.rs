@@ -1,10 +1,9 @@
 // Expected missing ranges are lists that sometimes hold one range.
 #![allow(clippy::single_range_in_vec_init)]
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 use bw_app::AddJob;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
@@ -17,7 +16,6 @@ use bw_core::segment::SegmentMap;
 use bw_core::time::Timestamp;
 use bw_core::validator::Validator;
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 
 const RESOURCE: ResourceId = ResourceId::from_parts(1, 3);
 

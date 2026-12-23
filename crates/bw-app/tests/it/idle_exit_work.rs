@@ -1,18 +1,16 @@
 //! Idle exit waits out every kind of work the engine does without a
 //! client: the grace counts from the moment the last of it ends.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::gated_state::GatedState;
+use crate::support::idle::{GRACE, IdleWait, add_of, idle_settings};
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup};
 use bw_app::{NewQueue, QueueChange, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::ports::{AdapterFailure, Retry, StateWrite};
 use bw_testkit::fakes::MemoryState;
-use support::gated_state::GatedState;
-use support::idle::{GRACE, IdleWait, add_of, idle_settings};
-use support::{BLOCK, Fixture, GatedProtocol, Setup};
 use tokio::time::{Instant, sleep};
 
 const FIRST: &str = "https://example.com/files/first.bin";

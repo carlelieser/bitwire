@@ -1,10 +1,8 @@
 //! Where the CLI looks for the engine: as `bitwired` and the desktop app do.
 
-mod support;
-
 use std::process::Command;
 
-use support::{Running, Setup};
+use crate::support::{Running, Setup};
 
 #[tokio::test]
 async fn an_engine_listening_where_this_process_would_not_look_is_found_by_its_record() {

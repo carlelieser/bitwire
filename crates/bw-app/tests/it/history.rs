@@ -1,13 +1,11 @@
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, URL};
 use bw_app::{AddJob, Data};
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::ports::{StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
-use support::{Fixture, GatedProtocol, URL};
 
 async fn added(fixture: &Fixture) -> JobId {
     let add = AddJob {

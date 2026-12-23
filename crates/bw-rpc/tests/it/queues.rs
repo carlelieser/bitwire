@@ -1,8 +1,6 @@
-mod support;
-
+use crate::support::{Peer, URL, folder};
 use bw_core::api::ErrorKind;
 use serde_json::{Value, json};
-use support::{Peer, URL, folder};
 
 fn error_kind(response: &bw_core::api::Response) -> Option<ErrorKind> {
     response.error.as_ref().and_then(|error| error.kind())

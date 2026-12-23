@@ -4,13 +4,11 @@
 //! all match. A `Content-MD5` the same bytes fail twice is wrong itself,
 //! and stops being checked.
 
-mod support;
-
+use crate::support::{Download, PATH, SIZE, sha256_hex, until};
 use bw_app::{Settings, Tuning};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope};
 use bw_core::job::State;
 use bw_testkit::server::DigestField;
-use support::{Download, PATH, SIZE, sha256_hex, until};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wrong_content_digest_is_fetched_again_before_the_file_is_placed() {

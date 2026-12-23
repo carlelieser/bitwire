@@ -1,14 +1,14 @@
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
 use bw_app::{AddJob, AppError, Settings};
 use bw_core::api::settings::{RemoteChange, SettingsPatch, UpdateChannel};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StateWrite};
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
 
 fn patch() -> SettingsPatch {
     SettingsPatch::default()

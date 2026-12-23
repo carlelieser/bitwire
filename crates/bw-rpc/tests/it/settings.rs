@@ -1,11 +1,11 @@
-mod support;
+use crate::support;
 
+use crate::support::Peer;
 use bw_app::Layers;
 use bw_core::api::ErrorKind;
 use bw_core::ports::ManagedPolicy;
 use bw_testkit::fakes::MemoryStorage;
 use serde_json::{Value, json};
-use support::Peer;
 
 fn error_kind(response: &bw_core::api::Response) -> Option<ErrorKind> {
     response.error.as_ref().and_then(|error| error.kind())

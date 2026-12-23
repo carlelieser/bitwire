@@ -3,7 +3,7 @@
 //! search reads before it walks the order's index, so the store tests the
 //! search on each named job rather than reading its matches.
 
-mod support;
+use crate::support;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{Direction, JobMatch, JobOrder, JobQuery, JobRecord, SortBy, StatePort};

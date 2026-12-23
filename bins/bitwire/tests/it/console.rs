@@ -1,6 +1,6 @@
 //! A result that cannot be written, as to a closed pipe, fails the run.
 
-mod support;
+use crate::support;
 
 use std::io::{self, Write};
 

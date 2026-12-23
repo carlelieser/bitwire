@@ -2,16 +2,14 @@
 //! with the place of a refused value, locked by the managed policy like
 //! any key, and a category taken away hands its jobs back to the rules.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, folder};
 use bw_app::{AddJob, AppError, NewJob};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::category::{CategoryField, builtin_defaults};
 use bw_core::locator::Locator;
 use bw_testkit::fakes::MemoryStorage;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, folder};
 
 const UBUNTU: &str = "https://example.com/ubuntu.iso";
 

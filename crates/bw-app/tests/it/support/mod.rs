@@ -1,9 +1,4 @@
 //! An engine on paused time, wired to fakes and the gated protocol.
-#![allow(
-    dead_code,
-    unused_imports,
-    reason = "each test binary uses part of the shared support"
-)]
 
 mod breaking;
 mod counting;

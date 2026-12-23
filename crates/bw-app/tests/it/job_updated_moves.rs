@@ -2,15 +2,13 @@
 //! category (ARCHITECTURE §9.4), so a client reads the sidebar's counts
 //! again only then.
 
-mod support;
-
+use crate::support::{BLOCK, Fixture, GatedProtocol, URL, idle};
 use bw_app::{AddJob, Data, JobChange, NewQueue, Placement};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::DomainEvent;
-use support::{BLOCK, Fixture, GatedProtocol, URL, idle};
 
 const UBUNTU: &str = "https://example.com/ubuntu.iso";
 

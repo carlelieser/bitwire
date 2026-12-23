@@ -2,10 +2,8 @@
 //! with the option they are about, or where they went wrong, without
 //! quoting a secret.
 
-mod support;
-
+use crate::support::{Peer, URL};
 use serde_json::{Value, json};
-use support::{Peer, URL};
 
 const BODY: &[u8] = b"twelve bytes";
 const COOKIE: &str = "session=c00k1e-s3cret";

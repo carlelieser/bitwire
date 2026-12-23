@@ -2,14 +2,12 @@
 //! number or a list, are read as the text of a variable is (ARCHITECTURE
 //! §12.4).
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup};
 use bw_app::{AppError, Layers};
 use bw_core::api::settings::{IgnoredReason, SettingLayer};
 use bw_core::ports::ManagedPolicy;
-use support::{Fixture, GatedProtocol, Setup};
 
 const ORIGIN: &str = r"HKEY_LOCAL_MACHINE\Software\Policies\Bitwire";
 

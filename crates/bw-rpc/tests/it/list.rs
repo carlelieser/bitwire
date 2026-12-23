@@ -1,8 +1,6 @@
-mod support;
-
+use crate::support::{Peer, URL};
 use bw_core::api::ErrorKind;
 use serde_json::{Value, json};
-use support::{Peer, URL};
 
 const ALPHA: &str = "https://example.com/hang/alpha.iso";
 const BETA: &str = "https://example.com/hang/beta.iso";

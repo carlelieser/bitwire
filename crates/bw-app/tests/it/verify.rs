@@ -2,10 +2,10 @@
 //! when its digests match; a mismatch downloads it again once, then fails
 //! the job and keeps the part.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{Counting, Fixture, Served, Setup, UNIT, body, checksum, fnv, storage};
+use crate::support::{idle, within};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, Digest};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
@@ -13,8 +13,6 @@ use bw_core::log::LogEvent;
 use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StoragePort};
 use bw_testkit::fakes::{FNV1A_64, MemoryState};
-use support::served::{Counting, Fixture, Served, Setup, UNIT, body, checksum, fnv, storage};
-use support::{idle, within};
 
 #[tokio::test(start_paused = true)]
 async fn a_segmented_download_matching_its_digest_is_placed_and_marked_verified() {

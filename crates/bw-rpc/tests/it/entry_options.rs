@@ -4,10 +4,8 @@
 //! not applied. Which origins the shared secrets reach is in
 //! `shared_origins`.
 
-mod support;
-
+use crate::support::{Peer, URL, options_only};
 use serde_json::{Value, json};
-use support::{Peer, URL, options_only};
 
 const BODY: &[u8] = b"twelve bytes";
 const SAME_SITE: &str = "https://example.com/other.bin";

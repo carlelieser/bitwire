@@ -2,10 +2,8 @@
 //! entry) and `job.update`, a `job.list` and command filter, the settings
 //! that hold them, and refusals that name the field and where it is.
 
-mod support;
-
+use crate::support::{Peer, URL};
 use serde_json::{Value, json};
-use support::{Peer, URL};
 
 const FILM: &str = "https://example.com/film.mkv";
 const BOOK: &str = "https://example.com/book.epub";

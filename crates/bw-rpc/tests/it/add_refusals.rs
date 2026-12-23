@@ -2,10 +2,8 @@
 //! §9.2): the call's options, then every row's own options in row order,
 //! then the engine's checks of each row in row order.
 
-mod support;
-
+use crate::support::{Peer, URL};
 use serde_json::{Value, json};
-use support::{Peer, URL};
 
 const MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
 const PLAIN: &str = "http://example.com/file.bin";

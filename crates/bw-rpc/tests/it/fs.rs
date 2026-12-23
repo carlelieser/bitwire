@@ -1,9 +1,7 @@
-mod support;
-
+use crate::support::{Peer, folder};
 use bw_core::api::ErrorKind;
 use bw_testkit::fakes::MemoryStorage;
 use serde_json::json;
-use support::{Peer, folder};
 
 const GIB: u64 = 1 << 30;
 

@@ -1,8 +1,6 @@
-mod support;
-
+use crate::support::{Peer, TOKEN, hello};
 use bw_core::api::{ErrorKind, Id, Response};
 use serde_json::{Value, json};
-use support::{Peer, TOKEN, hello};
 
 fn error_kind(response: &Response) -> Option<ErrorKind> {
     response.error.as_ref().and_then(|error| error.kind())

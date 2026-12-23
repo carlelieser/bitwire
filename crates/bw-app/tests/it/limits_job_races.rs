@@ -3,18 +3,16 @@
 //! transfer's read of the job once read, the change is made, and only
 //! then does the transfer go on with what it read.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::flowing::Flowing;
+use crate::support::gated_state::GatedState;
+use crate::support::idle;
+use crate::support::limited::{Limited, settings};
 use bw_app::{AddJob, Engine, JobChange, NewJob, NewQueue, Placement};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_testkit::fakes::MemoryState;
-use support::flowing::Flowing;
-use support::gated_state::GatedState;
-use support::idle;
-use support::limited::{Limited, settings};
 use tokio::time::Instant;
 
 const A: &str = "https://example.com/a.bin";

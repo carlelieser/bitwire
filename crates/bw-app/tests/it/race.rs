@@ -1,17 +1,17 @@
 //! The endgame race (ARCHITECTURE §7.2) when the raced connection claims
 //! the last bytes before its racer starts.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 
+use crate::support::held::{HeldStorage, TickClock};
+use crate::support::{BLOCK, GatedProtocol, URL, Watch, body, folder};
 use bw_app::{AddJob, Engine, Layers, Ports, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, RecordingSink};
-use support::held::{HeldStorage, TickClock};
-use support::{BLOCK, GatedProtocol, URL, Watch, body, folder};
 
 const LAST_CHUNK: u64 = 4 * BLOCK - 4096;
 

@@ -2,14 +2,12 @@
 //! only while `checksum.sidecar_discovery` is on, within a deadline on the
 //! engine's clock, and only over a connection the host's limits allow.
 
-mod support;
-
 use std::time::Duration;
 
+use crate::support::{Download, PATH, paths, sha256_hex, until};
 use bw_app::{AddJob, NewJob, SIDECAR_DEADLINE, Settings};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin};
 use bw_testkit::server::{Fault, Gate, Redirect, Resource};
-use support::{Download, PATH, paths, sha256_hex, until};
 
 const SIDECAR: &str = "/files/data.bin.sha256";
 const OTHER: &str = "/files/other.bin";

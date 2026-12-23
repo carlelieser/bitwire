@@ -3,15 +3,13 @@
 //! again; and `job.update` finds or makes its key as `job.add` does, never
 //! under the name of one that other rows need.
 
-mod support;
-
+use crate::support::{Fixture, GatedProtocol, Setup, URL};
 use bw_app::{AddJob, AppError, JobChange, NewJob, RequestChange};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{FailureDetail, SealedContext, StatePort, StateWrite};
 use bw_core::request::{RequestContext, Secret};
-use support::{Fixture, GatedProtocol, Setup, URL};
 
 const OTHER: &str = "https://example.com/files/other.bin";
 

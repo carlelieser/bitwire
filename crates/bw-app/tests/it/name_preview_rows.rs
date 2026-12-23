@@ -1,14 +1,12 @@
 //! `preview_names` for rows beyond a typed name: one the probe names, one
 //! with no name to try, and that a preview leaves nothing behind.
 
-mod support;
-
+use crate::support::URL;
+use crate::support::names::{Scene, done_to, named, numbered, row, save, start, will_fail};
 use bw_app::{AddJob, Added, NewJob, PreviewRow};
 use bw_core::api::names::NamePreview;
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
-use support::URL;
-use support::names::{Scene, done_to, named, numbered, row, save, start, will_fail};
 
 #[tokio::test(start_paused = true)]
 async fn a_preview_reserves_nothing_and_changes_nothing() {

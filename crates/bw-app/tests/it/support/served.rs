@@ -1,7 +1,6 @@
 //! A server that serves one body with chosen digests, and the helpers
 //! verification tests build their bodies and checksums with.
 
-use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -10,9 +9,7 @@ use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Dige
 use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{
-    AdapterFailure, ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort, Retry, VerifyPort,
-};
+use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry, VerifyPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
@@ -24,7 +21,7 @@ pub use super::served_ends::{EndGates, both_orders};
 pub use super::served_faults::BUSY_FOR;
 pub use super::served_stream::Dropping;
 use super::served_stream::Stream;
-pub use super::verifying::{Events, Fixture, Setup, stopped_at, storage};
+pub use super::verifying::{Fixture, Setup, stopped_at, storage};
 
 /// What these tests measure sizes in: one segment-map block, the smallest
 /// segment, and a quarter of what verification hashes at a time.

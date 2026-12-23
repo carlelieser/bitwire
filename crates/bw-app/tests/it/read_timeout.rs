@@ -1,15 +1,13 @@
 //! The engine owns the read timeout: every probe and range request carries
 //! `connections.read_timeout` as it was when the attempt began.
 
-mod support;
-
 use std::time::Duration;
 
+use crate::support::{Fixture, GatedProtocol, URL};
 use bw_app::AddJob;
 use bw_core::api::settings::SettingsPatch;
 use bw_core::locator::Locator;
 use bw_core::request::RequestOptions;
-use support::{Fixture, GatedProtocol, URL};
 
 fn read_timeouts(requests: &[RequestOptions]) -> Vec<Option<Duration>> {
     requests.iter().map(|options| options.read_timeout).collect()

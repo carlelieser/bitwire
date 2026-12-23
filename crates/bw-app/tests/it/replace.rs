@@ -5,19 +5,19 @@
 //! chunk and the first far more, so the second is retired and its range,
 //! cut mid-block, goes to a third connection.
 
-mod support;
+use crate::support;
 
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::held::{HeldStorage, TickClock};
+use crate::support::{BLOCK, GatedProtocol, URL, Watch, body, folder};
 use bw_app::{AddJob, Engine, Layers, Ports, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, RecordingSink};
-use support::held::{HeldStorage, TickClock};
-use support::{BLOCK, GatedProtocol, URL, Watch, body, folder};
 
 const CUT: u64 = 2 * BLOCK + 4096;
 

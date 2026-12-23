@@ -1,12 +1,12 @@
 //! `bitwired` with `config.toml`, a `BITWIRE_*` variable, and a `--set`
 //! flag, read back over RPC.
 
-mod support;
+use crate::support;
 
+use crate::support::{Daemon, client_info, command, connect, exit};
 use bw_core::api::ErrorKind;
 use bw_core::api::settings::{SettingsPatch, UpdateChannel};
 use bw_rpc_client::ClientError;
-use support::{Daemon, client_info, command, connect, exit};
 
 const CONFIG: &str = r#"
 [connections]

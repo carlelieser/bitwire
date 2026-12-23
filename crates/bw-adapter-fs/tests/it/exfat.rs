@@ -3,13 +3,11 @@
 
 #![cfg(target_os = "macos")]
 
-mod support;
-
+use crate::support::Volume;
 use bw_adapter_fs::FsStorage;
 use bw_core::path::{ConflictPolicy, TargetPath};
 use bw_core::ports::{Preallocate, StoragePort};
 use bytes::Bytes;
-use support::Volume;
 
 #[tokio::test]
 async fn finalize_works_on_exfat() {

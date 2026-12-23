@@ -8,52 +8,55 @@ use rusqlite::Connection;
 use rusqlite::functions::FunctionFlags;
 
 const BEFORE_CATEGORIES: [(&str, &str); 14] = [
-    ("V1__initial", include_str!("../migrations/V1__initial.sql")),
+    ("V1__initial", include_str!("../../migrations/V1__initial.sql")),
     (
         "V2__job_position",
-        include_str!("../migrations/V2__job_position.sql"),
+        include_str!("../../migrations/V2__job_position.sql"),
     ),
     (
         "V3__job_error_message",
-        include_str!("../migrations/V3__job_error_message.sql"),
+        include_str!("../../migrations/V3__job_error_message.sql"),
     ),
-    ("V4__job_probe", include_str!("../migrations/V4__job_probe.sql")),
+    (
+        "V4__job_probe",
+        include_str!("../../migrations/V4__job_probe.sql"),
+    ),
     (
         "V5__job_elapsed",
-        include_str!("../migrations/V5__job_elapsed.sql"),
+        include_str!("../../migrations/V5__job_elapsed.sql"),
     ),
     (
         "V6__job_disk_full",
-        include_str!("../migrations/V6__job_disk_full.sql"),
+        include_str!("../../migrations/V6__job_disk_full.sql"),
     ),
     (
         "V7__job_retry_at",
-        include_str!("../migrations/V7__job_retry_at.sql"),
+        include_str!("../../migrations/V7__job_retry_at.sql"),
     ),
     (
         "V8__queue_position",
-        include_str!("../migrations/V8__queue_position.sql"),
+        include_str!("../../migrations/V8__queue_position.sql"),
     ),
     (
         "V9__job_checksums",
-        include_str!("../migrations/V9__job_checksums.sql"),
+        include_str!("../../migrations/V9__job_checksums.sql"),
     ),
-    ("V10__job_log", include_str!("../migrations/V10__job_log.sql")),
+    ("V10__job_log", include_str!("../../migrations/V10__job_log.sql")),
     (
         "V11__job_content_digest",
-        include_str!("../migrations/V11__job_content_digest.sql"),
+        include_str!("../../migrations/V11__job_content_digest.sql"),
     ),
     (
         "V12__job_seen_content_digest",
-        include_str!("../migrations/V12__job_seen_content_digest.sql"),
+        include_str!("../../migrations/V12__job_seen_content_digest.sql"),
     ),
     (
         "V13__job_error_detail",
-        include_str!("../migrations/V13__job_error_detail.sql"),
+        include_str!("../../migrations/V13__job_error_detail.sql"),
     ),
     (
         "V14__jobs_search_words",
-        include_str!("../migrations/V14__jobs_search_words.sql"),
+        include_str!("../../migrations/V14__jobs_search_words.sql"),
     ),
 ];
 

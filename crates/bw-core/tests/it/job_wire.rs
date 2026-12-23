@@ -1,5 +1,4 @@
-mod support;
-
+use crate::support::records::record;
 use bw_core::api::commands::{ConnectionStatus, ConnectionView};
 use bw_core::api::job::{JobState, JobView, ListParams};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
@@ -7,7 +6,6 @@ use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::ports::{DiskFull, FailureDetail, JobRecord};
 use bw_core::time::Timestamp;
 use serde_json::json;
-use support::records::record;
 
 /// The view an engine that computes every algorithm shows.
 fn view(job: &JobRecord) -> JobView {

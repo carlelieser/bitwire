@@ -1,14 +1,14 @@
-mod support;
+use crate::support;
 
 use std::path::PathBuf;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
 use bw_app::{AddJob, AppError, NewQueue, Placement, QueueChange, Settings};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, JobRecord};
 use bw_core::scheduler::holds_slot;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
 
 /// One connection per job, so a gated job stops after its first block.
 async fn start(protocol: GatedProtocol) -> Fixture {

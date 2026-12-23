@@ -4,8 +4,8 @@
 use bitwire_desktop::clipboard::Access;
 use bitwire_desktop::clipboard::guard::{Copied, Skip};
 
-use crate::fakes::FakeDesk;
-use crate::setup::{LINK, Setup, look, setup, toast};
+use super::fakes::FakeDesk;
+use super::setup::{LINK, Setup, look, setup, toast};
 
 #[test]
 fn the_clipboard_is_not_looked_at_while_the_system_refuses_access() {

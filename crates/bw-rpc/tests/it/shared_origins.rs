@@ -4,10 +4,8 @@
 //! secrets go only to its own input; the user agent and referrer go
 //! anywhere.
 
-mod support;
-
+use crate::support::{Peer, URL};
 use serde_json::{Value, json};
-use support::{Peer, URL};
 
 const BODY: &[u8] = b"twelve bytes";
 const COOKIE: &str = "session=c00k1e-s3cret";

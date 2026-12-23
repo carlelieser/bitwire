@@ -2,14 +2,12 @@
 //! piece (ARCHITECTURE §7.6): a drop costs at most that piece, and every
 //! piece that passes its check counts at once.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{Dropping, Fixture, Served, Setup, UNIT, body};
+use crate::support::{idle, within};
 use bw_core::job::State;
 use bw_testkit::fakes::FNV1A_32;
-use support::served::{Dropping, Fixture, Served, Setup, UNIT, body};
-use support::{idle, within};
 
 fn digesting(len: u64) -> Served {
     Served {

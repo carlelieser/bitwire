@@ -2,8 +2,9 @@
 //! them and is sealed again under a fresh nonce, a refused one changes
 //! nothing, and a sealed row opens only under its own job's id.
 
-mod support;
+use crate::support;
 
+use crate::support::{Fixture, GatedProtocol, URL};
 use bw_app::{AddJob, AppError, JobChange, NewJob, RequestChange};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
@@ -11,7 +12,6 @@ use bw_core::locator::Locator;
 use bw_core::ports::{FailureDetail, SealedContext, StatePort, StateWrite};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::RequestField;
-use support::{Fixture, GatedProtocol, URL};
 
 const OTHER: &str = "https://example.com/files/other.bin";
 

@@ -4,11 +4,11 @@
 //! a new link or a moved login clears it, and one that no longer decodes
 //! reads as absent.
 
-mod support;
-
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::faulty_state::FaultyState;
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, settings};
 use bw_app::{AddJob, Data, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
@@ -16,8 +16,6 @@ use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, JobMatch, JobOrder, JobQuery, Retry, StatePort, StateWrite};
 use bw_core::response::ProbeResponse;
 use bw_testkit::fakes::MemoryState;
-use support::faulty_state::FaultyState;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, settings};
 
 fn add() -> AddJob {
     AddJob {

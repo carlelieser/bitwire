@@ -1,15 +1,15 @@
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 use bw_app::{AddJob, AppError, Settings, Tuning};
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, DomainEvent, HostProfile, Retry, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 
 const HOST: &str = "https://example.com:443";
 

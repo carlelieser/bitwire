@@ -3,14 +3,12 @@
 //! minutes by default), serving stops as `engine.shutdown` stops it and no
 //! connection is accepted after.
 
-mod support;
-
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::server;
 use bw_rpc::{Accept, Connection, serve};
-use support::server;
 use tokio::io::{AsyncReadExt, DuplexStream};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;

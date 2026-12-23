@@ -3,10 +3,9 @@
 //! without the keychain, brought back by Undo with its job, and sealed
 //! under its data folder's own key.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup, URL};
 use bw_app::{AddJob, AppError, Data, NewJob};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
@@ -16,7 +15,6 @@ use bw_core::ports::{FailureDetail, JobRecord, StatePort};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::RequestField;
 use bw_testkit::fakes::MemoryCredentials;
-use support::{Fixture, GatedProtocol, Setup, URL};
 
 const KEY_NAME: &str = "request-context-key-";
 

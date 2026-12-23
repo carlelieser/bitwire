@@ -1,13 +1,13 @@
-mod support;
+use crate::support;
 
 use std::time::Duration;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL};
 use bw_app::{AddJob, AppError, Segments, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::DomainEvent;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL};
 
 /// Two connections over two-block halves, sampled often, never replaced.
 async fn start(protocol: GatedProtocol) -> Fixture {

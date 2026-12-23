@@ -1,16 +1,14 @@
 //! Idle exit (ARCHITECTURE §2): with no client and no work for
 //! `engine.idle_exit`, the engine's idle wait ends; a client starts it over.
 
-mod support;
-
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::gated_state::GatedState;
+use crate::support::idle::{GRACE, IdleWait, idle_settings};
+use crate::support::{Fixture, GatedProtocol, Setup};
 use bw_app::Settings;
 use bw_testkit::fakes::MemoryState;
-use support::gated_state::GatedState;
-use support::idle::{GRACE, IdleWait, idle_settings};
-use support::{Fixture, GatedProtocol, Setup};
 use tokio::sync::broadcast;
 use tokio::time::{Instant, sleep};
 

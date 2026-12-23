@@ -2,15 +2,13 @@
 //! folder chosen for it, else its queue's, else `storage.default_dir`, and
 //! a name the server suggests later leaves that folder as it is.
 
-mod support;
-
 use std::path::PathBuf;
 
+use crate::support::{Fixture, GatedProtocol, URL, folder};
 use bw_app::{AddJob, NewQueue};
 use bw_core::ids::QueueId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use support::{Fixture, GatedProtocol, URL, folder};
 
 async fn queue_with_folder(fixture: &Fixture, directory: Option<PathBuf>) -> QueueId {
     let new = NewQueue {

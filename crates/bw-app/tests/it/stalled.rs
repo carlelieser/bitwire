@@ -3,19 +3,17 @@
 //! a manual clock: each check reads the speed sample taken at an exact
 //! moment the test moves to.
 
-mod support;
-
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL};
 use bw_app::{AddJob, ConnectionStatus};
 use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::ManualClock;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL};
 
 const SECOND: Duration = Duration::from_secs(1);
 

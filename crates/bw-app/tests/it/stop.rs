@@ -1,16 +1,14 @@
 //! A clean stop logs each job it leaves running as stopped, so the next
 //! start queues them again without calling them interrupted.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL};
 use bw_app::AddJob;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::log::{LogEvent, LogLevel};
 use bw_testkit::fakes::MemoryState;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL};
 
 #[tokio::test(start_paused = true)]
 async fn a_job_running_at_a_clean_stop_is_logged_as_stopped_not_interrupted() {

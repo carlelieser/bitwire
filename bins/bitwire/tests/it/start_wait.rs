@@ -1,13 +1,13 @@
 //! Waiting for an engine this run started, in paused time: the poll, the
 //! tries, and the deadlines, and how an engine that ended is told.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use support::Ran;
-use support::launcher::{DEADLINES, Scripted, get, get_verbose, start};
+use crate::support::Ran;
+use crate::support::launcher::{DEADLINES, Scripted, get, get_verbose, start};
 use tokio::time::Instant;
 
 /// Far past every deadline and poll here, so a run that would wait for

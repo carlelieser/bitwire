@@ -4,14 +4,12 @@
 //! tries. The same bytes hashing alike twice show the digest is wrong: the
 //! job stops checking `Content-Digest` and keeps its whole-file checks.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{EndGates, Fixture, Served, Setup, UNIT, body, both_orders, checksum, fnv};
 use bw_core::checksum::{ChecksumScope, Digest};
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
-use support::served::{EndGates, Fixture, Served, Setup, UNIT, body, both_orders, checksum, fnv};
 
 fn mismatch() -> State {
     State::Failed(Failure {

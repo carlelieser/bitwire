@@ -2,18 +2,16 @@
 //! the process ends right after it.
 #![cfg(unix)]
 
-mod support;
-
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
+use crate::support::{TOKEN, hello, server};
 use bw_core::api::frame_header;
 use bw_core::paths::Endpoint;
 use bw_rpc::{Listener, serve};
 use serde_json::{Value, json};
-use support::{TOKEN, hello, server};
 
 /// Serves `socket` until a client stops it, then keeps the frozen runtime
 /// until `checked`, so nothing a connection still owes can go out late.

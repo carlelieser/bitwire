@@ -2,17 +2,15 @@
 //! are heard however far hashing is behind, and verifying reports how far
 //! it got from where it starts.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv, stopped_at, storage};
+use crate::support::{idle, within};
 use bw_app::Data;
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_testkit::fakes::FNV1A_64;
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
-use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv, stopped_at, storage};
-use support::{idle, within};
 
 /// A 12-unit job that a first engine stopped at 8 units, resumed by a second
 /// engine whose reads of the part from 4 units on wait for the test. The

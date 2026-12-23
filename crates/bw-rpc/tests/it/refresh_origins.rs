@@ -3,10 +3,8 @@
 //! option to clear, never a value, and changes nothing; once `job.update`
 //! clears them the link moves.
 
-mod support;
-
+use crate::support::{Peer, URL};
 use serde_json::{Value, json};
-use support::{Peer, URL};
 
 const COOKIE: &str = "session=c00k1e-s3cret";
 const TOKEN: &str = "Bearer t0ken-s3cret";

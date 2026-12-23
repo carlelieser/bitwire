@@ -3,10 +3,8 @@
 //! clears them, `job.probe` and `job.update` refuse with the option's
 //! field, and no result, event, or error shows a secret.
 
-mod support;
-
+use crate::support::{Peer, URL, options_only};
 use serde_json::{Value, json};
-use support::{Peer, URL, options_only};
 
 const BODY: &[u8] = b"twelve bytes";
 const SECRETS: [&str; 4] = ["c00k1e-s3cret", "t0ken-s3cret", "n3w-s3cret", "pr1vate-page"];

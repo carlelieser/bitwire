@@ -1,12 +1,10 @@
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol};
 use bw_app::{AppError, Engine, NewQueue, QueuePlacement};
 use bw_core::ids::QueueId;
 use bw_core::ports::{DomainEvent, QueueRecord};
 use bw_testkit::fakes::MemoryState;
-use support::{Fixture, GatedProtocol};
 
 async fn create(engine: &Engine, name: &str) -> QueueRecord {
     let new = NewQueue {

@@ -2,9 +2,9 @@
 //! engines that are ready when tried. What decides each order is said
 //! where it matters.
 
-mod support;
+use crate::support;
 
-use support::launcher::{HeldOnce, InProcess, Scripted, get, start_now};
+use crate::support::launcher::{HeldOnce, InProcess, Scripted, get, start_now};
 
 #[tokio::test]
 async fn an_engine_the_launcher_starts_is_connected() {

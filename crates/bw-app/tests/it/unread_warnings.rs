@@ -3,18 +3,16 @@
 //! the engine's warnings, which the process running it writes as it can,
 //! so reading one in a process whose stderr nobody reads answers as usual.
 
-mod support;
-
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
+use crate::support::faulty_state::FaultyState;
+use crate::support::{Fixture, GatedProtocol, Setup, URL, within};
 use bw_app::AddJob;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::response::ProbeResponse;
 use bw_testkit::fakes::MemoryState;
-use support::faulty_state::FaultyState;
-use support::{Fixture, GatedProtocol, Setup, URL, within};
 
 #[tokio::test(start_paused = true)]
 #[ignore = "run by the test below as a process of its own"]

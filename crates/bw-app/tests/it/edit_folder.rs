@@ -1,17 +1,15 @@
 //! `job.update` checks that the new folder can be written to before it
 //! changes the job, whether or not the job has a file on disk yet.
 
-mod support;
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup, URL, folder};
 use bw_app::{AddJob, AppError, JobChange, NewQueue};
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::ports::StorageErrorKind;
 use bw_testkit::fakes::MemoryStorage;
-use support::{Fixture, GatedProtocol, Setup, URL, folder};
 
 fn locked() -> PathBuf {
     folder().join("locked")

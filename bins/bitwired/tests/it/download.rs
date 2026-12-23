@@ -1,14 +1,12 @@
 //! A download through the real daemon: RPC in, HTTP from a local server,
 //! bytes on disk.
 
-mod support;
-
+use crate::support::{client_info, config_in, connect, spawn};
 use bw_core::api::add::{AddInput, AddOptions, AddParams, OnDuplicate};
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::JobState;
 use bw_rpc_client::{Client, Event};
 use bw_testkit::server::{FaultServer, Resource};
-use support::{client_info, config_in, connect, spawn};
 
 #[tokio::test]
 async fn bitwired_downloads_an_added_url_to_disk() {

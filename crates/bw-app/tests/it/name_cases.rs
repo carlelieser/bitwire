@@ -3,19 +3,17 @@
 //! run too, so its numbering keeps to the engine's. Every file and job is
 //! in place before the preview.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::names::{named, row};
+use crate::support::{Fixture, GatedProtocol, Setup, folder, settings};
 use bw_app::Settings;
 use bw_core::api::names::NamePreview;
 use bw_core::path::ConflictPolicy;
 use bw_testkit::fakes::MemoryStorage;
 use serde::Deserialize;
-use support::names::{named, row};
-use support::{Fixture, GatedProtocol, Setup, folder, settings};
 
-const CASES: &str = include_str!("../../../api/name-cases.json");
+const CASES: &str = include_str!("../../../../api/name-cases.json");
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

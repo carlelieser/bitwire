@@ -2,15 +2,13 @@
 //! file against another's part, under every conflict policy (ARCHITECTURE
 //! §7.5). The first job waits at the gate, so it holds its name throughout.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder, settings};
 use bw_app::{AddJob, NewJob, Settings};
 use bw_core::locator::Locator;
 use bw_core::path::{ConflictPolicy, NameFolding};
 use bw_testkit::fakes::MemoryStorage;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder, settings};
 
 const POLICIES: [ConflictPolicy; 4] = [
     ConflictPolicy::Rename,

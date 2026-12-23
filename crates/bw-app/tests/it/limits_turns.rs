@@ -2,11 +2,9 @@
 //! their chunk sizes, and none is replaced or raced because the limit held
 //! it back.
 
-mod support;
-
+use crate::support::flowing::Flowing;
+use crate::support::limited::{Limited, settings};
 use bw_app::{Settings, Tuning};
-use support::flowing::Flowing;
-use support::limited::{Limited, settings};
 
 const A: &str = "https://example.com/a.bin";
 const BLOCK: u64 = 64 * 1024;

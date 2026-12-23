@@ -1,9 +1,9 @@
 //! `bitwire config set` and `reset`, and what the CLI says of a refusal.
 
-mod support;
+use crate::support;
 
+use crate::support::{Running, Setup, schema};
 use serde_json::{Value, json};
-use support::{Running, Setup, schema};
 
 fn refusal(key_and_value: (&str, &str), ran: &support::Ran) -> String {
     let (key, value) = key_and_value;

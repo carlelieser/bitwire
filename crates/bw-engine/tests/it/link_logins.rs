@@ -7,7 +7,7 @@
 //! each server sees one job's requests one after another, as a single
 //! connection sends them.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 use std::sync::Arc;

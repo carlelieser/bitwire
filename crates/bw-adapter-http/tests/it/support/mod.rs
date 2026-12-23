@@ -1,7 +1,5 @@
 //! One source on a test server and one adapter that remembers its sign-ins.
 
-#![allow(dead_code)]
-
 use std::sync::Arc;
 
 use bw_adapter_http::{CertificateDer, HttpProtocol};

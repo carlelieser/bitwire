@@ -2,15 +2,13 @@
 //! counted on the job, so later probes and engine restarts do not grant
 //! another, and a digest the first file failed stays enforced.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{Fixture, Served, Setup, UNIT, body, checksum, stopped_at};
+use crate::support::within;
 use bw_core::checksum::Digest;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_testkit::fakes::FNV1A_64;
-use support::served::{Fixture, Served, Setup, UNIT, body, checksum, stopped_at};
-use support::within;
 
 fn wrong(byte: u8) -> Digest {
     Digest::from_bytes(vec![byte; 8])

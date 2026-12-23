@@ -98,8 +98,9 @@ fn reopening_at_the_latest_schema_writes_no_backup() {
 /// A database at schema 1 holding three jobs added in the order `ids` lists.
 fn schema_one_with_jobs(path: &std::path::Path, ids: &[JobId]) {
     let mut connection = Connection::open(path).expect("raw open");
-    let first = refinery::Migration::unapplied("V1__initial", include_str!("../migrations/V1__initial.sql"))
-        .expect("migration");
+    let first =
+        refinery::Migration::unapplied("V1__initial", include_str!("../../migrations/V1__initial.sql"))
+            .expect("migration");
     refinery::Runner::new(&[first])
         .run(&mut connection)
         .expect("schema 1");
@@ -137,34 +138,39 @@ async fn migrating_to_schema_two_keeps_the_order_jobs_were_added_in() {
     assert_eq!(order, vec![(added[0], 0), (added[1], 1), (added[2], 2)]);
 }
 
+/// The migrations up to schema 7.
+const SCHEMA_SEVEN: [(&str, &str); 7] = [
+    ("V1__initial", include_str!("../../migrations/V1__initial.sql")),
+    (
+        "V2__job_position",
+        include_str!("../../migrations/V2__job_position.sql"),
+    ),
+    (
+        "V3__job_error_message",
+        include_str!("../../migrations/V3__job_error_message.sql"),
+    ),
+    (
+        "V4__job_probe",
+        include_str!("../../migrations/V4__job_probe.sql"),
+    ),
+    (
+        "V5__job_elapsed",
+        include_str!("../../migrations/V5__job_elapsed.sql"),
+    ),
+    (
+        "V6__job_disk_full",
+        include_str!("../../migrations/V6__job_disk_full.sql"),
+    ),
+    (
+        "V7__job_retry_at",
+        include_str!("../../migrations/V7__job_retry_at.sql"),
+    ),
+];
+
 /// A database at schema 7 holding queues made in the order `ids` lists.
 fn schema_seven_with_queues(path: &std::path::Path, ids: &[QueueId]) {
     let mut connection = Connection::open(path).expect("raw open");
-    let sources = [
-        ("V1__initial", include_str!("../migrations/V1__initial.sql")),
-        (
-            "V2__job_position",
-            include_str!("../migrations/V2__job_position.sql"),
-        ),
-        (
-            "V3__job_error_message",
-            include_str!("../migrations/V3__job_error_message.sql"),
-        ),
-        ("V4__job_probe", include_str!("../migrations/V4__job_probe.sql")),
-        (
-            "V5__job_elapsed",
-            include_str!("../migrations/V5__job_elapsed.sql"),
-        ),
-        (
-            "V6__job_disk_full",
-            include_str!("../migrations/V6__job_disk_full.sql"),
-        ),
-        (
-            "V7__job_retry_at",
-            include_str!("../migrations/V7__job_retry_at.sql"),
-        ),
-    ];
-    let migrations: Vec<refinery::Migration> = sources
+    let migrations: Vec<refinery::Migration> = SCHEMA_SEVEN
         .iter()
         .map(|(name, sql)| refinery::Migration::unapplied(name, sql).expect("migration"))
         .collect();

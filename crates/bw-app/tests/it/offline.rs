@@ -2,17 +2,15 @@
 //! retries (FEATURES F-2.3). Time is paused, so a minute-long outage
 //! takes no time.
 
-mod support;
-
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::quiet_host::{GATE, add, at, complete, requests_to, settings, start_with};
+use crate::support::{BLOCK, Fixture, GatedProtocol, PausedClock, URL};
 use bw_app::Settings;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, DomainEvent, Retry};
-use support::quiet_host::{GATE, add, at, complete, requests_to, settings, start_with};
-use support::{BLOCK, Fixture, GatedProtocol, PausedClock, URL};
 
 const OUTAGE: Duration = Duration::from_secs(60);
 

@@ -1,12 +1,10 @@
-mod support;
-
+use crate::support::{BLOCK, Fixture, GatedProtocol, URL, folder};
 use bw_app::{AddJob, AppError, JobChange, NewQueue};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{AdapterFailure, Retry, StoragePort};
-use support::{BLOCK, Fixture, GatedProtocol, URL, folder};
 
 async fn add(fixture: &Fixture, queue: Option<bw_core::ids::QueueId>) -> JobId {
     let add = AddJob {

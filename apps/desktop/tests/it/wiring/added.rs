@@ -10,7 +10,7 @@ use bitwire_desktop::notify::wording::AddedJob;
 use tauri::App;
 use tauri::test::MockRuntime;
 
-use crate::support::{FakeDesk, app};
+use super::support::{FakeDesk, app};
 
 const NOTICE: &str = "Skipped a.iso: a file has this name.";
 

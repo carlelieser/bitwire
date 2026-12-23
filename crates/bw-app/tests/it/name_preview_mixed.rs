@@ -5,13 +5,11 @@
 //! to the name it ends with. No two rows a probe names clash with each
 //! other, so the order the probes finish in decides nothing.
 
-mod support;
-
+use crate::support::names::{POLICIES, Scene, done_to, from_link, named, numbered, save, start};
 use bw_app::{NewJob, PreviewRow};
 use bw_core::api::add::OnDuplicate;
 use bw_core::api::names::NamePreview;
 use bw_core::path::ConflictPolicy;
-use support::names::{POLICIES, Scene, done_to, from_link, named, numbered, save, start};
 
 /// A row: its link, and its typed name or the name its probe gives.
 #[derive(Clone, Copy)]

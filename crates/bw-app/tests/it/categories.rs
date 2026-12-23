@@ -3,15 +3,13 @@
 //! sets it; with sorting on, a job no one chose a folder for goes to its
 //! category's.
 
-mod support;
-
 use std::path::PathBuf;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder, settings};
 use bw_app::{AddJob, AppError, JobChange, NewJob, Settings};
 use bw_core::category::CategoryField;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder, settings};
 
 const FILM: &str = "https://example.com/films/film.mkv";
 

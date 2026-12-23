@@ -6,7 +6,7 @@ use bitwire_desktop::notify::wording::{AddedJob, added, copied_links, failed, fi
 use bw_core::api::job::JobErrorView;
 use serde_json::json;
 
-use crate::job;
+use super::job;
 
 fn link(name: &str, host: &str) -> CopiedLink {
     CopiedLink {
@@ -74,7 +74,7 @@ fn a_failure_says_why_in_the_words_of_the_state_column() {
 #[test]
 fn every_error_kind_reads_as_the_job_list_words_it() {
     let words: HashMap<String, String> =
-        serde_json::from_str(include_str!("../../../ui/src/jobs/errorDetails.json")).expect("a map");
+        serde_json::from_str(include_str!("../../../../ui/src/jobs/errorDetails.json")).expect("a map");
 
     assert!(words.len() >= 9);
     for (kind, detail) in words {
@@ -85,7 +85,7 @@ fn every_error_kind_reads_as_the_job_list_words_it() {
 #[test]
 fn a_failure_with_a_detail_reads_as_its_detail_rather_than_its_kind() {
     let words: HashMap<String, String> =
-        serde_json::from_str(include_str!("../../../ui/src/jobs/failureDetails.json")).expect("a map");
+        serde_json::from_str(include_str!("../../../../ui/src/jobs/failureDetails.json")).expect("a map");
     let mut job = job("a.iso", "failed");
 
     assert_eq!(words.len(), 9);

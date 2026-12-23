@@ -1,14 +1,12 @@
 //! F-2.4: downloads under the engine's and queues' limits hold the rate,
 //! the tightest limit wins, and jobs and connections share a limit evenly.
 
-mod support;
-
 use std::time::Duration;
 
+use crate::support::flowing::Flowing;
+use crate::support::limited::{Limited, assert_rate, settings};
 use bw_app::NewQueue;
 use bw_core::ids::QueueId;
-use support::flowing::Flowing;
-use support::limited::{Limited, assert_rate, settings};
 use tokio::time::Instant;
 
 const A: &str = "https://example.com/a.bin";

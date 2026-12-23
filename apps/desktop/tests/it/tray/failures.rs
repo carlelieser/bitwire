@@ -4,7 +4,7 @@ use bitwire_desktop::tray::face::{Mood, Progress};
 use bitwire_desktop::tray::jobs::Applied;
 use serde_json::json;
 
-use crate::support::{job, jobs, lines, send, shown, state, views};
+use super::support::{job, jobs, lines, send, shown, state, views};
 
 #[test]
 fn counts_failures_until_they_are_seen() {

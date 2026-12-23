@@ -1,7 +1,6 @@
 //! An engine over the real HTTP adapter, file storage, and SHA-256
 //! verifier, serving one file from a [`FaultServer`]. Its clock moves only
 //! when the test moves it.
-#![allow(dead_code, reason = "each test file uses a different part")]
 
 pub mod stored;
 

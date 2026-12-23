@@ -1,15 +1,15 @@
 //! The SQLite store and the memory fake find the same jobs for generated
 //! names, inputs, and queries.
 
-mod support;
+use crate::support;
 
+use crate::support::Draw;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, StatePort};
 use bw_core::search::SearchText;
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::MemoryState;
-use support::Draw;
 use unicode_normalization::UnicodeNormalization;
 
 const QUEUE: QueueId = QueueId::from_parts(1, 1);

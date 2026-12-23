@@ -4,16 +4,16 @@
 //! that fails again with other bytes fails the job with
 //! `checksum_mismatch`, and no file takes the final name.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::served::{
+    EndGates, Fixture, Served, Setup, UNIT, body, both_orders, checksum, fnv, storage,
+};
+use crate::support::within;
 use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
-use support::served::{EndGates, Fixture, Served, Setup, UNIT, body, both_orders, checksum, fnv, storage};
-use support::within;
 
 fn mismatch() -> State {
     State::Failed(Failure {

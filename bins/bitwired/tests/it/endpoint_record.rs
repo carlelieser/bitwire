@@ -1,11 +1,11 @@
 //! Where `bitwired` records that it listens, so a client whose environment
 //! is not the engine's (an ssh session without `XDG_RUNTIME_DIR`) finds it.
 
-mod support;
+use crate::support;
 
+use crate::support::{Daemon, client_info, command};
 use bw_core::paths::{self, Endpoint};
 use bw_rpc_client::{Client, location, read_token};
-use support::{Daemon, client_info, command};
 
 #[tokio::test]
 async fn a_client_without_the_engines_runtime_folder_finds_it_by_the_record() {

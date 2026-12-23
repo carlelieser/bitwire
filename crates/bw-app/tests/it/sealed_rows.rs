@@ -4,8 +4,7 @@
 //! was added still opens. Rows sealed here by hand follow the layout §5
 //! gives.
 
-mod support;
-
+use crate::support::{Fixture, GatedProtocol, Setup, URL, within};
 use bw_app::{AddJob, NewJob};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
@@ -14,7 +13,6 @@ use bw_core::ports::{FailureDetail, JobRecord, SealedContext, StatePort, StateWr
 use bw_core::request::{RequestContext, Secret};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
-use support::{Fixture, GatedProtocol, Setup, URL, within};
 
 /// The format version, the key id, and the revision, big-endian.
 const HEADER_LEN: usize = 21;

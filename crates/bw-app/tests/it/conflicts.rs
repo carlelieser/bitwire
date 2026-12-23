@@ -1,10 +1,8 @@
-mod support;
-
+use crate::support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 use bw_app::AddJob;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
-use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 
 const THEIRS: &[u8] = b"someone else's file";
 

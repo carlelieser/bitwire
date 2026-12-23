@@ -1,11 +1,9 @@
 //! A job's conflict policy over the wire: shared by a `job.add`, replaced by
 //! an entry's own options or by `job.update`, and the `file_exists` failure.
 
-mod support;
-
+use crate::support::{Peer, URL, folder};
 use bw_testkit::fakes::MemoryStorage;
 use serde_json::{Value, json};
-use support::{Peer, URL, folder};
 
 const BODY: &[u8] = b"twelve bytes";
 

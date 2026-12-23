@@ -1,17 +1,15 @@
 //! A job whose folder follows its category (FEATURES F-3.3) never takes
 //! the name another job holds in the folder it moves to.
 
-mod support;
-
 use std::path::{Path, PathBuf};
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 use bw_app::{AddJob, NewJob, NewQueue, Settings};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::category::builtin_defaults;
 use bw_core::ids::QueueId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 
 const REPORT: &str = "report.pdf";
 

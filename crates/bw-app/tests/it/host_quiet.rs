@@ -3,20 +3,18 @@
 //! it moves only when every task waits and a request a job may send is
 //! sent before the clock passes it.
 
-mod support;
-
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::quiet_host::{
+    CHUNK, GATE, OTHER_HOST, SAME_HOST, add, at, busy_for, complete, failure, requests_to, reset,
+    sent_between, start, start_on, start_with_clock,
+};
+use crate::support::{BLOCK, GatedProtocol, PausedClock, URL};
 use bw_app::Data;
 use bw_core::job::{PauseReason, State};
 use bw_core::ports::{ClockPort, JobRecord};
 use bw_core::time::Timestamp;
-use support::quiet_host::{
-    CHUNK, GATE, OTHER_HOST, SAME_HOST, add, at, busy_for, complete, failure, requests_to, reset,
-    sent_between, start, start_on, start_with_clock,
-};
-use support::{BLOCK, GatedProtocol, PausedClock, URL};
 use tokio::time::Instant;
 
 /// The running job's first stream stalls, so it keeps one connection open

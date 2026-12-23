@@ -1,12 +1,10 @@
 //! F-2.4: what a download reserved under a limit and never used goes back
 //! to the limit, when its attempt ends or a read waiting for it is dropped.
 
-mod support;
-
+use crate::support::flowing::Flowing;
+use crate::support::limited::{Limited, assert_rate, settings};
 use bw_app::NewQueue;
 use bw_core::job::State;
-use support::flowing::Flowing;
-use support::limited::{Limited, assert_rate, settings};
 use tokio::time::Instant;
 
 const LIMIT: u64 = 4_000;

@@ -1,12 +1,10 @@
 //! A job view always carries its category (FEATURES F-3.3), so a client
 //! never has to guess one.
 
-mod support;
-
+use crate::support::records::record;
 use bw_core::api::job::JobView;
 use bw_core::job::State;
 use serde_json::json;
-use support::records::record;
 
 #[test]
 fn a_job_view_always_names_its_category_and_whether_it_was_chosen() {

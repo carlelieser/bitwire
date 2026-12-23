@@ -3,8 +3,8 @@ use bitwire_desktop::clipboard::ledger::REOFFER;
 use bitwire_desktop::clipboard::monitor::{POLL, Way};
 use bw_core::ports::ClockPort;
 
-use crate::fakes::FakeDesk;
-use crate::setup::{LINK, Setup, block_on, look, setup, toast};
+use super::fakes::FakeDesk;
+use super::setup::{LINK, Setup, block_on, look, setup, toast};
 
 #[test]
 fn a_link_copied_while_it_watches_is_offered_as_a_toast_while_the_window_is_looked_at() {

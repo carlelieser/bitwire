@@ -4,15 +4,13 @@
 //! byte covers only the rest, and a good file completes, checked against
 //! the first body's digest.
 
-mod support;
-
 use std::sync::{Arc, Mutex};
 
+use crate::support::served::{Fixture, Served, Setup, UNIT, body};
+use crate::support::within;
 use bw_core::checksum::ChecksumScope;
 use bw_core::job::State;
 use bw_testkit::fakes::FNV1A_32;
-use support::served::{Fixture, Served, Setup, UNIT, body};
-use support::within;
 
 /// `len` bytes of unknown size that the server still sends from any byte,
 /// each body with the digest of its content to the end.

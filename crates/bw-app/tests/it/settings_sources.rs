@@ -1,11 +1,11 @@
 //! `settings.get` says which layer each value comes from (ARCHITECTURE §12.4).
 
-mod support;
+use crate::support;
 
+use crate::support::{Fixture, GatedProtocol, Setup};
 use bw_app::{ConfigFile, Layers};
 use bw_core::api::settings::{SettingLayer, SettingSource, SettingsPatch, SettingsView};
 use serde_json::{Value, json};
-use support::{Fixture, GatedProtocol, Setup};
 
 const FILE_KEY: &str = "retry.cap";
 const STORED_KEY: &str = "connections.per_host";

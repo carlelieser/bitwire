@@ -1,14 +1,14 @@
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, idle};
 use bw_app::{AddJob, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::scheduler::holds_slot;
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, idle};
 
 fn one_connection(state: Arc<MemoryState>, storage: Arc<MemoryStorage>) -> Setup {
     Setup {

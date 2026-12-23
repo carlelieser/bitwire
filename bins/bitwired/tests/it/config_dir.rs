@@ -1,12 +1,12 @@
 //! `bitwired --config-dir`: where `config.toml` is read from.
 
-mod support;
+use crate::support;
 
 use std::io::Read;
 use std::path::Path;
 
+use crate::support::{Daemon, client_info, command, connect};
 use bw_engine::EngineConfig;
-use support::{Daemon, client_info, command, connect};
 
 fn write_config(folder: &Path, per_job: u16) {
     std::fs::create_dir_all(folder).expect("create folder");

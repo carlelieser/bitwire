@@ -1,19 +1,17 @@
 //! FEATURES, Job editor: one `job.update` that changes several parts of a
 //! job applies them all, or none when one fails.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::flowing::Flowing;
+use crate::support::gated_state::GatedState;
+use crate::support::limited::{Limited, assert_rate, settings};
 use bw_app::{AddJob, AppError, Engine, JobChange, NewJob, NewQueue, RequestChange};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, StatePort, StateWrite};
 use bw_core::request::{Credentials, Login, Secret};
 use bw_testkit::fakes::MemoryState;
-use support::flowing::Flowing;
-use support::gated_state::GatedState;
-use support::limited::{Limited, assert_rate, settings};
 use tokio::time::Instant;
 
 const A: &str = "https://example.com/a.bin";

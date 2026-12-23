@@ -1,11 +1,11 @@
-mod support;
+use crate::support;
 
+use crate::support::{Fixture, GatedProtocol, Setup, URL, folder};
 use bw_app::{AddJob, AppError, NewQueue, Placement, Settings};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::scheduler::holds_slot;
-use support::{Fixture, GatedProtocol, Setup, URL, folder};
 
 /// An engine with a paused one-job queue holding four queued jobs.
 async fn four_held() -> (Fixture, QueueId, Vec<JobId>) {

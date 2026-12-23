@@ -5,8 +5,9 @@
 //! checksums in every status, jobs renamed, given checksums, and deleted
 //! after they were added, and lists of ids with one of no job.
 
-mod support;
+use crate::support;
 
+use crate::support::Draw;
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State, StepIndex};
@@ -18,7 +19,6 @@ use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::MemoryState;
-use support::Draw;
 
 const QUEUES: [QueueId; 2] = [QueueId::from_parts(1, 1), QueueId::from_parts(1, 2)];
 const JOBS: u64 = 300;

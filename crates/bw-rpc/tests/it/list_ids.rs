@@ -1,11 +1,9 @@
 //! `job.list` with `fields: "ids"` and with an `ids` filter: the ids of a
 //! page in its order, paged by the same cursor, and only the jobs named.
 
-mod support;
-
+use crate::support::Peer;
 use bw_core::api::ErrorKind;
 use serde_json::{Value, json};
-use support::Peer;
 
 const INPUTS: [&str; 3] = [
     "https://example.com/ids/beta.iso",

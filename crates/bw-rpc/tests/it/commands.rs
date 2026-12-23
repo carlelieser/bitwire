@@ -1,8 +1,6 @@
-mod support;
-
+use crate::support::{HANGING, Peer, URL};
 use bw_core::api::ErrorKind;
 use serde_json::{Value, json};
-use support::{HANGING, Peer, URL};
 
 const OTHER: &str = "https://example.com/other.bin";
 

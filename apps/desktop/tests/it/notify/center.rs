@@ -13,8 +13,8 @@ use bitwire_desktop::notify::notifier::ANSWERABLE;
 use bitwire_desktop::notify::wording::{BUTTON_SETS, added, copied_links, failed, finished};
 use bw_core::api::job::JobView;
 
-use crate::job;
-use crate::notifier::notifier;
+use super::job;
+use super::notifier::notifier;
 
 const ID: &str = "bitwire-0123456789abcdef0123456789abcdef";
 const OTHER: &str = "bitwire-ffffffffffffffffffffffffffffffff";

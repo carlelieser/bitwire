@@ -1,7 +1,6 @@
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup, folder};
 use bw_app::{AddJob, AppError, Settings};
 use bw_core::api::settings::{
     CategorySetting, RemoteChange, SettingLayer, SettingSource, SettingsPatch, SettingsView, UpdateChannel,
@@ -11,7 +10,6 @@ use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{Preallocate, StatePort};
 use bw_testkit::fakes::MemoryState;
-use support::{Fixture, GatedProtocol, Setup, folder};
 
 fn patch() -> SettingsPatch {
     SettingsPatch::default()

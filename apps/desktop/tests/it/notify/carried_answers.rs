@@ -4,7 +4,7 @@
 use bitwire_desktop::notify::content::{Kind, Response};
 use bitwire_desktop::notify::notifier::MAX_WAITING;
 
-use crate::notifier::{button, carrying, done, heard, notifier, open};
+use super::notifier::{button, carrying, done, heard, notifier, open};
 
 const EARLIER_RUN: &str = "bitwire-0123456789abcdef0123456789abcdef";
 

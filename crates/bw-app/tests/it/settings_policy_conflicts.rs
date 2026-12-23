@@ -2,16 +2,16 @@
 //! policy fixes: the policy wins and the engine starts, unless the policy
 //! disagrees with itself (ARCHITECTURE §12.4).
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup};
 use bw_app::{AppError, ConfigFile, Layers};
 use bw_core::api::settings::{IgnoredReason, IgnoredSetting, SettingLayer, SettingsPatch};
 use bw_core::ports::{ManagedPolicy, StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 use serde_json::{Value, json};
-use support::{Fixture, GatedProtocol, Setup};
 
 const ORIGIN: &str = "/etc/bitwire/policy.toml";
 /// `retry.base` of the engine the test support starts.

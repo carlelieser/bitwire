@@ -1,14 +1,12 @@
 //! `job.previewNames` over the wire: the typed answers, the refusals it
 //! shares with `job.add`, and that it adds nothing.
 
-mod support;
-
 use std::time::Duration;
 
+use crate::support::{Peer, URL, folder};
 use bw_core::api::{Id, Request};
 use bw_testkit::fakes::MemoryStorage;
 use serde_json::json;
-use support::{Peer, URL, folder};
 
 const MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
 

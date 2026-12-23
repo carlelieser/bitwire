@@ -2,13 +2,11 @@
 //! already has the job's name (FEATURES F-4.2). The file is written before
 //! the job is added, so no order is left to chance.
 
-mod support;
-
+use crate::support::{Download, PATH, until};
 use bw_app::{AddJob, Data, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::path::ConflictPolicy;
-use support::{Download, PATH, until};
 
 const THEIRS: &[u8] = b"someone else's file";
 

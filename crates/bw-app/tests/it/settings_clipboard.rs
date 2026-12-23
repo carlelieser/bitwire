@@ -1,14 +1,12 @@
 //! `clipboard.enabled` and `clipboard.extensions` (ARCHITECTURE §12.4).
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup, folder};
 use bw_app::{AppError, ConfigFile, Layers, Settings};
 use bw_core::api::settings::SettingsPatch;
 use bw_testkit::fakes::MemoryState;
 use serde_json::{Value, json};
-use support::{Fixture, GatedProtocol, Setup, folder};
 
 fn extensions(list: &[&str]) -> SettingsPatch {
     SettingsPatch {

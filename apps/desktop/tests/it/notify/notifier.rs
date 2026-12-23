@@ -7,8 +7,8 @@ use bitwire_desktop::notify::notifier::{ANSWERABLE, MAX_WAITING, Notifier};
 use bitwire_desktop::notify::wording::{added, finished};
 use bw_core::ports::ClockPort;
 
+use super::job;
 use crate::clock::ManualClock;
-use crate::job;
 
 pub fn done(name: &str) -> Content {
     finished(&job(name, "complete"))

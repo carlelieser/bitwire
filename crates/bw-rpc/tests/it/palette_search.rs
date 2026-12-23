@@ -3,10 +3,8 @@
 //! "Command palette"): the newest five matches of the engine's search,
 //! whatever the window holds.
 
-mod support;
-
+use crate::support::Peer;
 use serde_json::{Value, json};
-use support::Peer;
 
 const FILMS: usize = 8;
 

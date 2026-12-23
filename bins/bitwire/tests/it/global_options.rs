@@ -1,8 +1,6 @@
 //! The options every command takes: `-q`, `-v`, and `--color`.
 
-mod support;
-
-use support::{Running, Setup};
+use crate::support::{Running, Setup};
 
 #[tokio::test]
 async fn quiet_prints_errors_only() {

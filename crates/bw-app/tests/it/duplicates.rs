@@ -1,11 +1,9 @@
-mod support;
-
+use crate::support::{BLOCK, Fixture, GatedProtocol, URL};
 use bw_app::{AddJob, Added, AppError};
 use bw_core::api::add::OnDuplicate;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
-use support::{BLOCK, Fixture, GatedProtocol, URL};
 
 const OTHER: &str = "https://example.com/files/other.bin";
 

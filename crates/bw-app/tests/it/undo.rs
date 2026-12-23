@@ -2,12 +2,11 @@
 //! Time is paused, so the undo window closes at the moment the test moves
 //! the clock to.
 
-mod support;
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 use bw_app::{AddJob, AppError, Data, NewQueue, Settings};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
@@ -16,7 +15,6 @@ use bw_core::path::{ConflictPolicy, TargetPath};
 use bw_core::ports::{Preallocate, StoragePort};
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
 use bytes::Bytes;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 
 const WINDOW: Duration = Duration::from_secs(60);
 

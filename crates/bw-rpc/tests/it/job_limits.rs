@@ -2,10 +2,8 @@
 //! changed and cleared with `job.update`, shown in the job's view, and
 //! refused out of range with the rule and where it is.
 
-mod support;
-
+use crate::support::{Peer, URL};
 use serde_json::{Value, json};
-use support::{Peer, URL};
 
 const BODY: &[u8] = b"twelve bytes";
 const OTHER: &str = "https://example.com/other.bin";

@@ -3,14 +3,12 @@
 //! extension a category knows, so the preview looks for clashes in that
 //! folder; a queue with a folder of its own is not sorted.
 
-mod support;
-
+use crate::support::folder;
+use crate::support::names::{Scene, done_to, from_link, named, numbered, start};
 use bw_app::{NewJob, NewQueue, PreviewRow};
 use bw_core::api::add::OnDuplicate;
 use bw_core::api::names::NamePreview;
 use bw_core::path::ConflictPolicy;
-use support::folder;
-use support::names::{Scene, done_to, from_link, named, numbered, start};
 
 const LINK: &str = "https://example.com/files/download?id=3";
 const PDF: &str = "application/pdf";

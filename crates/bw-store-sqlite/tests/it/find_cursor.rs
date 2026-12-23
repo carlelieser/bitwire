@@ -3,7 +3,7 @@
 //! fold, as after a change to `sort_name` that shipped without a refill:
 //! a found page's, and a listed page's of jobs and of ids alone.
 
-mod support;
+use crate::support;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SortBy, StatePort};

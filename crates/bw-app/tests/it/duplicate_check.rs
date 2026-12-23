@@ -4,17 +4,15 @@
 //! too, so its rule keeps to the engine's: both settle duplicates with one
 //! rule (ARCHITECTURE §9.2).
 
-mod support;
-
+use crate::support::{BLOCK, Fixture, GatedProtocol};
 use bw_app::{AddJob, AppError, Data, Duplicate};
 use bw_core::api::add::OnDuplicate;
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::ports::{StatePort, StateWrite};
 use serde::Deserialize;
-use support::{BLOCK, Fixture, GatedProtocol};
 
-const CASES: &str = include_str!("../../../api/duplicate-cases.json");
+const CASES: &str = include_str!("../../../../api/duplicate-cases.json");
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -1,11 +1,11 @@
-mod support;
+use crate::support;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle};
 use bw_app::{AddJob, Data, Settings};
 use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle};
 
 const FIRST: &str = "https://example.com/first/file.bin";
 const SECOND: &str = "https://example.com/second/file.bin";

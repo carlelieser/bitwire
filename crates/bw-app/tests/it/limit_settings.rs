@@ -2,10 +2,9 @@
 //! `limits.presets`, the engine's limit set through them, and queue limits
 //! kept with the queue.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Fixture, GatedProtocol, Setup};
 use bw_app::{AppError, Layers, NewQueue, QueueChange};
 use bw_core::api::settings::{SettingLayer, SettingsPatch};
 use bw_core::ids::QueueId;
@@ -13,7 +12,6 @@ use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule};
 use bw_core::ports::StatePort;
 use bw_testkit::fakes::MemoryState;
 use serde_json::{Value, json};
-use support::{Fixture, GatedProtocol, Setup};
 
 fn refusal(field: LimitField, rule: LimitRule) -> Result<(), AppError> {
     Err(AppError::Limit(LimitRefusal { field, rule }))

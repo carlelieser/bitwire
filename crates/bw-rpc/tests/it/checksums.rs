@@ -1,10 +1,8 @@
-mod support;
-
+use crate::support::{BAD, HANGING, Peer, SLOW, URL};
 use bw_core::api::ErrorKind;
 use bw_core::ports::VerifyPort;
 use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
 use serde_json::{Value, json};
-use support::{BAD, HANGING, Peer, SLOW, URL};
 
 const BODY: &[u8] = b"twelve bytes";
 const OTHER: &str = "https://example.com/other.bin";

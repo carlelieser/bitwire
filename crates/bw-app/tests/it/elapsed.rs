@@ -1,14 +1,12 @@
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, PausedClock, Setup, URL};
 use bw_app::AddJob;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
-use support::{BLOCK, Fixture, GatedProtocol, PausedClock, Setup, URL};
 
 fn add() -> AddJob {
     AddJob {

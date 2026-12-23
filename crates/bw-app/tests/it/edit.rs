@@ -1,7 +1,6 @@
-mod support;
-
 use std::path::PathBuf;
 
+use crate::support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 use bw_app::{AddJob, AppError, JobChange, NewQueue};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
@@ -9,7 +8,6 @@ use bw_core::locator::Locator;
 use bw_core::path::{ConflictPolicy, TargetPath};
 use bw_core::ports::JobRecord;
 use bw_core::ports::{Preallocate, StoragePort};
-use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 
 fn place(name: &str) -> PathBuf {
     folder().join("edit").join(name)

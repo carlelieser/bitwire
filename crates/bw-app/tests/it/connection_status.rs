@@ -1,11 +1,11 @@
-mod support;
+use crate::support;
 
 use std::time::Duration;
 
+use crate::support::{BLOCK, Break, Fixture, GatedProtocol, Setup, URL};
 use bw_app::{AddJob, ConnectionStatus, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
-use support::{BLOCK, Break, Fixture, GatedProtocol, Setup, URL};
 
 const CHUNK: u64 = 4 * 1024;
 

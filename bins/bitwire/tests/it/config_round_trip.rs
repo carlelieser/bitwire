@@ -1,9 +1,7 @@
 //! What `config get` prints, `config set` takes back unchanged, for each
 //! way a value is written; and the policy's left-out entries in words.
 
-mod support;
-
-use support::{Running, Setup};
+use crate::support::{Running, Setup};
 
 /// One key of each kind: a number, a switch, text, a list, a speed,
 /// no speed limit, and a list of tables.

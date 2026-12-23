@@ -1,15 +1,15 @@
-mod support;
+use crate::support;
 
 use std::ops::Range;
 use std::time::Duration;
 
+use crate::support::{BLOCK, Break, Fixture, GatedProtocol, Setup, URL, body, folder};
 use bw_app::{AddJob, Data, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{AdapterFailure, DomainEvent, JobRecord, Preallocate, Retry, StoragePort};
-use support::{BLOCK, Break, Fixture, GatedProtocol, Setup, URL, body, folder};
 
 /// The gated protocol's chunk size.
 const CHUNK: u64 = 4 * 1024;

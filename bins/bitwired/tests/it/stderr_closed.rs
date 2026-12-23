@@ -4,11 +4,11 @@
 //! runs make it write to a pipe nobody reads and see the engine end as it
 //! would have anyway, not by a panic.
 
-mod support;
+use crate::support;
 
 use std::process::Command;
 
-use support::command;
+use crate::support::command;
 
 /// Runs `bitwired` with a stderr whose reading end is closed.
 fn exit_code_unread(bitwired: &mut Command) -> Option<i32> {

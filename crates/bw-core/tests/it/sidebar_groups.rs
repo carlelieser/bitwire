@@ -5,7 +5,7 @@
 use bw_core::job::JobState;
 use serde::Deserialize;
 
-const GROUPS: &str = include_str!("../../../api/sidebar-groups.json");
+const GROUPS: &str = include_str!("../../../../api/sidebar-groups.json");
 
 #[derive(Deserialize)]
 struct Group {
