@@ -2138,7 +2138,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 | Threat                                  | Mitigation                                                                 |
 | --------------------------------------- | -------------------------------------------------------------------------- |
-| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and bidi-override characters, reserved names (`CON`, `NUL`, `COM1`…), trailing dots/spaces; NFC-normalize; cap at 255 bytes |
+| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and bidi-override characters, Windows device names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension), trailing dots/spaces; NFC-normalize; cap at 255 bytes |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
 | Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |

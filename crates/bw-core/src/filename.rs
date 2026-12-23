@@ -5,8 +5,18 @@ use unicode_normalization::UnicodeNormalization;
 const FALLBACK: &str = "download";
 /// The longest file name, in bytes, that fits every supported file system.
 pub const MAX_NAME_BYTES: usize = 255;
-const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+/// Names Windows opens as devices, with or without an extension: the list
+/// in "Naming Files, Paths, and Namespaces"
+/// (<https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file>);
+/// `COM0` and `LPT0`, as the same page shows `COM0` as a device link; and
+/// the console's `CONIN$` and `CONOUT$` (`CreateFile`, "Consoles").
+const DEVICES: [&str; 6] = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
 const NUMBERED_DEVICES: [&str; 2] = ["COM", "LPT"];
+/// The digits Windows reserves after `COM` and `LPT`: superscript one, two,
+/// and three count as digits.
+const DEVICE_DIGITS: [char; 13] = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '\u{b9}', '\u{b2}', '\u{b3}',
+];
 
 /// A safe file name for `suggested`: its last path component, NFC-normalized,
 /// without control or bidi-override characters or trailing dots and spaces,
@@ -59,8 +69,9 @@ fn is_device_name(name: &str) -> bool {
 
 fn is_numbered_device(stem: &str) -> bool {
     NUMBERED_DEVICES.iter().any(|prefix| {
-        stem.strip_prefix(prefix)
-            .is_some_and(|digit| matches!(digit.as_bytes(), [b'1'..=b'9']))
+        let mut digits = stem.strip_prefix(prefix).unwrap_or_default().chars();
+        let is_one_digit = digits.next().is_some_and(|digit| DEVICE_DIGITS.contains(&digit));
+        is_one_digit && digits.next().is_none()
     })
 }
 
