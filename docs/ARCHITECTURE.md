@@ -1832,7 +1832,15 @@ Conventions:
   removed job can come back. One `undo` covers every job of the call,
   however many: the engine holds each job's row, files, maps, and log
   until the window closes. `job.restore` stores them again in batches of
-  1,000, each in one transaction under the jobs lock. A removal stays open
+  1,000. A restore batch runs like a remove batch: once begun it runs to
+  its end even when the call is dropped, `engine.stop` waits for it and
+  begins no other, and it wakes the scheduler as it ends. Within a batch
+  the files come back from the Trash first, and only then are the jobs
+  stored again, in one transaction under the jobs lock: a crash between
+  the two leaves files in their folders and no listed job without its
+  file, where the other order would list jobs whose files are still in
+  the Trash. A file back in its folder stays there if the commit fails,
+  and a later restore stores its job without moving it again. A removal stays open
   while anything uses it, the call that removes, each of its batches, or a
   restore, whatever its window; its 60 s start again when the last of them
   ends and it still holds jobs, so a restore that stops early leaves the

@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::path::TargetPath;
+use bw_core::ports::Trashed;
 
 use crate::undo::Removed;
 
@@ -142,6 +143,11 @@ impl Removals {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<RemovalId, Held>> {
         self.open.lock().expect("removals lock")
     }
+}
+
+/// Where a record's file is, for a restore to bring it back first.
+pub(crate) fn file_of(removed: &Removed) -> (JobId, TargetPath, Option<Trashed>) {
+    (removed.job.id, removed.target.clone(), removed.trashed.clone())
 }
 
 fn close_by(open: &mut HashMap<RemovalId, Held>, now: Instant) {

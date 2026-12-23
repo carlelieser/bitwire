@@ -79,6 +79,7 @@ mod replace;
 mod request_context;
 mod request_update;
 mod restore_batches;
+mod restore_whole;
 mod resume;
 mod retry_after;
 mod retry_at;
