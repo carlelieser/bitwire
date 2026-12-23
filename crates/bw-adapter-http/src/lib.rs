@@ -1,4 +1,5 @@
-//! ProtocolPort adapter for HTTP/1.1 and HTTP/2 (ARCHITECTURE §7).
+//! ProtocolPort adapter for HTTP/1.1 and HTTP/2 (ARCHITECTURE §7), and the
+//! tracker client torrents announce through (`TrackerPort`).
 //!
 //! Requests send `Accept-Encoding: identity` so ranges and digests refer to
 //! file bytes, and resumed ranges carry `If-Range` with the stored validator.
@@ -14,6 +15,7 @@ mod probe;
 mod request;
 mod resolver;
 mod stream;
+mod tracker;
 mod unchecked;
 
 use std::fmt;
@@ -29,6 +31,7 @@ use bw_core::ports::{AdapterFailure, ByteStream, ClockPort, Probe, ProtocolError
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 
 pub use client::SetupError;
+pub use tracker::{Reach, TrackerClient};
 
 use crate::auth::Sessions;
 use crate::client::{HttpClient, build_client, fetch};

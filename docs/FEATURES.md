@@ -564,9 +564,29 @@ Details the table leaves open.
   link is hashed as sent and compared with every hash the link names
   before it is decoded; one that lacks a hash the link names (a v1-only
   dictionary for a hybrid link) is refused.
+- **Announces.** HTTP(S) announces (BEP 3, BEP 23) add their parameters
+  after the tracker's own query, so a passkey stays where the torrent put
+  it, and ask for compact peers; certificates are always checked, since a
+  tracker is never on a job's insecure-host list. A reply is read only up
+  to 256 KiB within 30 s, and at most 3 redirects are followed. UDP
+  announces (BEP 15) send each datagram up to 4 times, waiting 15, 30, 60,
+  then 120 s, and reuse a connection id for its 60 s. A v2 torrent
+  announces its v2 hash cut to 20 bytes, and a hybrid announces both
+  hashes. A magnet link whose metadata has not arrived announces 16 KiB
+  left, so trackers count it as downloading.
+- **Where a torrent may reach.** Trackers must be on the public internet:
+  an address on this computer, on a private, shared (CGNAT), or
+  link-local network, or a reserved, documentation, or multicast one is
+  refused, checked on every name lookup and every redirect, so a torrent
+  cannot make the engine reach a router, a printer, or the engine's own
+  RPC. Peers from trackers or magnet links may be on the local network,
+  where other clients often are, but not on this computer, and need a
+  port; at most 200 are kept from one reply.
 - **Logs.** A tracker's URL is logged as its origin alone, since a private
   tracker's path or query holds the user's passkey; peer addresses are
-  never logged.
+  never logged. A tracker's failure reason or warning is shown cleaned
+  (no control or bidi characters) and cut to 200 characters, and an error
+  about a tracker never holds its URL.
 
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the

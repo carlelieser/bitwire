@@ -402,6 +402,7 @@ allocation is negligible at chunk granularity (≥ 16 KiB).
 | `VerifyPort`      | Compute checksum algorithms; check signature schemes            | `digest` (MD5, SHA-1, SHA-256, SHA-512, BLAKE3), `openpgp`, `minisign`, `sigstore` |
 | `PostProcessPort` | Run a step on a finalized resource, a whole job, or a batch     | `move`, `extract`, `exec`, `notify`, `scan`, `merge` |
 | `NotifyPort`      | User notifications                                              | `os`, `none`                           |
+| `TrackerPort`     | Announce a torrent to an HTTP(S) or UDP tracker on the public internet; the engine hands the peers to the swarm (ADR-0007) | `http` (it shares that adapter's TLS stack and name lookup, as adapters do not depend on one another) |
 | `NetEnvPort`      | Whether the machine is online; proxy resolution (incl. PAC), network change, metered state | `os`                  |
 | `PowerPort`       | Inhibit sleep during transfers; battery state; completion actions | `os`                                 |
 | `ClockPort`       | Monotonic and wall time, timers                                 | `tokio`, `fake` (tests)                |

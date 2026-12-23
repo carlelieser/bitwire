@@ -30,7 +30,7 @@ use crate::unchecked::UncheckedChain;
 
 const MAX_REDIRECTS: usize = 10;
 
-type Pool = Client<HttpsConnector<HttpConnector<Resolver>>, Empty<Bytes>>;
+pub(crate) type Pool = Client<HttpsConnector<HttpConnector<Resolver>>, Empty<Bytes>>;
 
 /// Two clients with a connection pool each, so a connection made without
 /// checking the certificate never carries a request to a host that is not
@@ -75,19 +75,34 @@ pub(crate) fn build_client(extra_roots: Vec<CertificateDer<'static>>) -> Result<
     let verifier = Verifier::new_with_extra_roots(extra_roots, Arc::clone(&provider)).map_err(setup)?;
     let unchecked = UncheckedChain::new(&provider);
     Ok(HttpClient {
-        verified: pool(Arc::clone(&provider), Arc::new(verifier))?,
-        unchecked: pool(provider, Arc::new(unchecked))?,
+        verified: pool(Arc::clone(&provider), Arc::new(verifier), Resolver::new())?,
+        unchecked: pool(provider, Arc::new(unchecked), Resolver::new())?,
     })
 }
 
-fn pool(provider: Arc<CryptoProvider>, verifier: Arc<dyn ServerCertVerifier>) -> Result<Pool, SetupError> {
+/// One client that always checks certificates, against the OS trust store
+/// and `extra_roots`, and looks names up through `resolver`.
+pub(crate) fn build_checked(
+    extra_roots: Vec<CertificateDer<'static>>,
+    resolver: Resolver,
+) -> Result<Pool, SetupError> {
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let verifier = Verifier::new_with_extra_roots(extra_roots, Arc::clone(&provider)).map_err(setup)?;
+    pool(provider, Arc::new(verifier), resolver)
+}
+
+fn pool(
+    provider: Arc<CryptoProvider>,
+    verifier: Arc<dyn ServerCertVerifier>,
+    resolver: Resolver,
+) -> Result<Pool, SetupError> {
     let tls = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(setup)?
         .dangerous()
         .with_custom_certificate_verifier(verifier)
         .with_no_client_auth();
-    let mut http = HttpConnector::new_with_resolver(Resolver::new());
+    let mut http = HttpConnector::new_with_resolver(resolver);
     http.enforce_http(false);
     let connector = hyper_rustls::HttpsConnectorBuilder::new()
         .with_tls_config(tls)

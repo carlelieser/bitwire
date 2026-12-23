@@ -35,6 +35,7 @@ has decided yet.
 | Demote the source of a chunk that fails its `Content-Digest` | Multi-source jobs (F-2.2) | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
+| Send tracker announces through the configured proxy (HTTP(S) announces as HTTP jobs do; UDP announces through SOCKS5 `UDP ASSOCIATE`, or skipped behind an HTTP proxy); until then they go direct, as HTTP jobs do | Proxies (F-2.5) | v0.2 |
 | Tell a metered connection from the system, so seeding pauses on one (F-2.10); until then `NetEnvPort::is_metered` is false on every system and seeding never pauses for it | Network awareness (F-2.12), which reads metered state on Windows, macOS, and NetworkManager | v1 |
 | Portable mode (F-7.2): read `portable.flag` beside the program to put every folder in `<binary dir>/data` (ARCHITECTURE §8.2); until then the flag changes nothing, as secrets would still go to the OS keychain | The file vault (`credentials.backend = "vault"`, ARCHITECTURE §12.3) | v1 |
 

@@ -64,6 +64,8 @@ pub struct Recorded {
     pub method: String,
     pub version: http::Version,
     pub path: String,
+    /// The query after `?`, as sent; `None` without one.
+    pub query: Option<String>,
     pub range: Option<String>,
     pub if_range: Option<String>,
     /// Every request header as received, names in lower case.

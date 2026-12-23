@@ -3,6 +3,7 @@
 
 mod digests;
 mod http;
+mod http_trackers;
 mod insecure_hosts;
 mod insecure_redirects;
 mod invalid_headers;
@@ -16,3 +17,4 @@ mod sign_in_origins;
 mod silence;
 mod support;
 mod transport;
+mod udp_trackers;
