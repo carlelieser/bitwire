@@ -784,9 +784,14 @@ User-editable.
   once the run has added time, it must keep step, except that a wall
   clock stepped back from it while still more than 2 minutes ahead of the
   lower bound (below), as the network steps a clock that read ahead at the
-  start, goes on from its new reading with the time watched before and
-  the reading first watched lowered by the step, so a step back only ever
-  lowers what is believed. A wall clock that reads behind the reading
+  start, is watched from its new reading from nothing, keeping the place
+  in the completion order the watch began at: no running time before the
+  step was watched on the reading stepped to. A clock ahead at every start
+  and set right early in each run so is held only in a run that keeps step
+  for an hour after it was set right; until then the history ages by the
+  lower bound, which falls behind the real time by the time the engine was
+  off since the last hold, and the downloads of those runs start to age at
+  that hold: late by up to all of that time, never early. A wall clock that reads behind the reading
   beyond that drops it, as one that starts before it syncs or on a
   firmware date does, and the next reading ahead is watched from nothing. Once a reading
   has kept step for an hour of running time in all, over as many runs as

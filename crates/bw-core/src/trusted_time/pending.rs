@@ -102,24 +102,16 @@ impl Pending {
         }
     }
 
-    /// Goes on from `now`, behind `anchor` beyond the slack, with the time
-    /// watched so far and the first reading lowered by the step, unless
-    /// `now` is not ahead of `floor` beyond the slack: a clock the network
-    /// steps back after a start that read ahead keeps its watch, and a
-    /// step back only ever lowers what the watch believes.
+    /// Watches `now`, behind `anchor` beyond the slack, afresh from no
+    /// running time, keeping the place in the completion order the watch
+    /// began at, unless `now` is not ahead of `floor` beyond the slack: a
+    /// clock the network steps back after a start that read ahead keeps
+    /// its watch, and an hour must pass on the reading stepped to, as no
+    /// running time before the step was watched on it.
     fn step_back(self, anchor: Reading, now: Reading, floor: Option<Timestamp>) -> Option<Self> {
         let step = anchor.drift(now).saturating_neg();
         let is_above_floor = floor.is_none_or(|floor| now.wall.0 > floor.0.saturating_add(slack_seconds()));
-        let anchor = Anchor::Read {
-            reading: now,
-            resumed_from: None,
-        };
-        (step > 0 && is_above_floor).then_some(Self {
-            first: Timestamp(self.first.0.saturating_sub(step)),
-            anchor,
-            watched: self.watched(now.at),
-            ..self
-        })
+        (step > 0 && is_above_floor).then(|| Self::begin(now, self.completions))
     }
 
     /// Goes on from `now` with the time watched before, unless `now` is

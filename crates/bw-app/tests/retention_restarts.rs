@@ -13,6 +13,7 @@ use support::history::{Begin, DAY, EVERY, History, START};
 
 const YEAR: i64 = 365 * DAY;
 const MINUTE: Duration = Duration::from_secs(60);
+const HOUR: Duration = Duration::from_secs(3_600);
 const HIGHEST: &str = "history.highest";
 
 /// A session that ends with its pass, 15 minutes in.
@@ -78,10 +79,10 @@ async fn a_start_a_year_ahead_does_not_inherit_the_time_watched_before_it() {
 
 /// A dual-boot machine whose hardware clock keeps local time: each start
 /// reads two hours ahead until the clock is stepped back a minute in, in
-/// sessions of 30 minutes. On the first day the watch goes on from the
-/// step, its first reading lowered by it; on the next, the step comes
-/// before the run added running time, so the watch goes on from the
-/// corrected reading with the time watched before.
+/// sessions of 30 minutes. On the first day the watch is begun anew from
+/// the step, 15 minutes in; on the next, the step comes before the run
+/// added running time, so the watch goes on from the corrected reading
+/// with the time watched before, and the hour is reached on the fourth.
 #[tokio::test(start_paused = true)]
 async fn a_clock_stepped_back_early_in_each_run_is_still_believed() {
     let mut history = History::begin(Begin {
@@ -93,7 +94,7 @@ async fn a_clock_stepped_back_early_in_each_run_is_still_believed() {
     let due = history.seed(State::Complete, Some(START - 7 * DAY + 1_800)).await;
     let near = history.seed(State::Complete, Some(START - 4 * DAY + 3_600)).await;
     let young = history.seed(State::Complete, Some(START - 3 * DAY)).await;
-    for day in 1..=3 {
+    for day in 1..=4 {
         if day > 1 {
             let off = Duration::from_secs(DAY as u64) - 2 * EVERY;
             history = history.restart(off, 2 * 3_600).await;
@@ -102,13 +103,13 @@ async fn a_clock_stepped_back_early_in_each_run_is_still_believed() {
         history.set_skew(0);
         history.pass_after(EVERY - MINUTE).await;
         history.pass_after(EVERY).await;
-        assert_eq!(history.is_listed(due).await, day < 3, "day {day}");
+        assert_eq!(history.is_listed(due).await, day < 4, "day {day}");
     }
 
     assert_eq!(
-        mark_time(&history, "history.seen").await,
-        START + 3_600,
-        "the first reading lowered by the step, and the hour watched since"
+        mark_time(&history, "history.highest").await,
+        START + 900 + 3_600,
+        "the reading stepped to, and the hour watched since"
     );
     assert!(
         history.is_listed(near).await,
@@ -118,11 +119,13 @@ async fn a_clock_stepped_back_early_in_each_run_is_still_believed() {
 }
 
 /// As above, with the belief stored every minute: each run adds a minute
-/// before the clock is stepped back. The watch goes on from the stepped
-/// reading with its first reading lowered by the step, so the second day
-/// holds a belief, two hours behind the one the right clock gives.
+/// before the clock is stepped back, so each step begins the watch anew
+/// and no 30-minute run holds it. The history ages by the lower bound,
+/// which runs only with the engine, so a download due by the real time is
+/// kept until a run keeps step for an hour after the step: late by the
+/// days the engine was off, never early.
 #[tokio::test(start_paused = true)]
-async fn a_clock_stepped_back_after_the_first_minute_keeps_its_watch() {
+async fn a_clock_stepped_back_after_the_first_minute_waits_for_an_hour_after_it() {
     let mut history = History::begin(Begin {
         seen: Some((START - DAY).to_string()),
         skew: 2 * 3_600,
@@ -130,9 +133,9 @@ async fn a_clock_stepped_back_after_the_first_minute_keeps_its_watch() {
         ..Begin::new(Retention::Days(7))
     })
     .await;
-    let due = history.seed(State::Complete, Some(START - 7 * DAY - 7_200)).await;
+    let due = history.seed(State::Complete, Some(START - 7 * DAY + 3 * DAY)).await;
     let young = history.seed(State::Complete, Some(START - 3 * DAY)).await;
-    for day in 1..=3 {
+    for day in 1..=4 {
         if day > 1 {
             let off = Duration::from_secs(DAY as u64) - 2 * EVERY;
             history = history.restart(off, 2 * 3_600).await;
@@ -141,7 +144,11 @@ async fn a_clock_stepped_back_after_the_first_minute_keeps_its_watch() {
         history.set_skew(0);
         history.pass_after(EVERY - MINUTE).await;
         history.pass_after(EVERY).await;
-        assert_eq!(history.is_listed(due).await, day < 2, "day {day}");
+        assert!(history.is_listed(due).await, "day {day}: due a day ago, never held");
     }
+    history.passes_until(MINUTE + HOUR).await;
+    assert!(history.is_listed(due).await, "an hour since the step is not up");
+    history.passes_until(2 * MINUTE + HOUR + EVERY).await;
+    assert!(!history.is_listed(due).await, "held an hour after the step");
     assert!(history.is_listed(young).await);
 }

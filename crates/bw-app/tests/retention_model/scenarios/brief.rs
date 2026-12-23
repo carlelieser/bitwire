@@ -37,3 +37,42 @@ fn w2_a_clock_gaining_in_small_steps_does_not_take_the_trusted_time_ahead() {
         ],
     ));
 }
+
+/// W3: a start reads ten days ahead and is watched; 59 minutes in the
+/// clock is stepped back to five days ahead. The time watched on the first
+/// reading must not count for the second.
+#[test]
+fn w3_a_step_back_restarts_the_time_watched() {
+    passes(&begin(
+        days(1),
+        vec![
+            hours(1),
+            Step::Download,
+            step_clock(10 * DAY),
+            off(MINUTE, Boot::Kept),
+            minutes(59),
+            step_clock(-5 * DAY),
+            minutes(5),
+        ],
+    ));
+}
+
+/// The lateness W3's fix allows: a clock two hours ahead at every start,
+/// stepped back a minute into each 30-minute run, is never held, and the
+/// history ages by the lower bound alone.
+#[test]
+fn a_clock_ahead_at_every_start_and_set_right_early_is_late_never_early() {
+    let mut steps = vec![step_clock(2 * HOUR)];
+    for _ in 0..4 {
+        steps.extend([
+            off(DAY - 30 * MINUTE, Boot::Kept),
+            minutes(1),
+            correct(),
+            minutes(28),
+            Step::Download,
+            minutes(1),
+            step_clock(2 * HOUR),
+        ]);
+    }
+    passes(&begin(days(1), steps));
+}
