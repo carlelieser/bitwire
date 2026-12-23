@@ -249,7 +249,7 @@ impl Bar {
         };
         let is_same_run = now.run == last.run;
         let is_behind_start = !is_same_run && now.wall < last.wall - SLACK;
-        let is_unbroken = (now.error() - last.error()).abs() <= SLACK;
-        is_behind_start || (is_same_run && self.is_last_excluded && is_unbroken)
+        let is_carried = self.is_last_excluded && (now.error() - last.error()).abs() <= SLACK;
+        is_behind_start || (is_same_run && is_carried)
     }
 }
