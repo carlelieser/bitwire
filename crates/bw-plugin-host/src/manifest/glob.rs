@@ -1,20 +1,28 @@
 //! URL globs (`match`) and host globs (capability `hosts`). A `*` in a URL
 //! glob's path matches any run of characters, `/` included; a host pattern
-//! is a host name, `*.` before a host name for its subdomains, or `*` for
-//! every host.
+//! is a host in canonical form, `*.` before a domain of two or more labels
+//! for its subdomains, or `*` for every host (PLUGINS §4).
 
 use std::fmt;
 
 use bw_core::locator::Handles;
 use url::{Position, Url};
 
+use super::host::{Host, HostKind};
+
+/// The longest DNS label and name, in bytes.
+const MAX_LABEL_BYTES: usize = 63;
+const MAX_NAME_BYTES: usize = 253;
+/// The fewest labels after `*.`, so `*.com` covers no top-level domain.
+const MIN_WILDCARD_LABELS: usize = 2;
+
 /// Which hosts a pattern covers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HostGlob {
     Any,
-    /// The host's subdomains, not the host itself.
-    Subdomains(String),
-    Exact(String),
+    /// The domain's subdomains, not the domain itself.
+    Subdomains(Host),
+    Exact(Host),
 }
 
 impl HostGlob {
@@ -23,29 +31,47 @@ impl HostGlob {
             return Some(Self::Any);
         }
         if let Some(rest) = text.strip_prefix("*.") {
-            return is_host_name(rest).then(|| Self::Subdomains(rest.to_owned()));
+            let base = canonical(rest).filter(|base| base.kind() == HostKind::Domain)?;
+            let is_wide = rest.split('.').count() >= MIN_WILDCARD_LABELS;
+            return is_wide.then_some(Self::Subdomains(base));
         }
-        is_host_name(text).then(|| Self::Exact(text.to_owned()))
+        canonical(text).map(Self::Exact)
     }
 
-    pub fn covers(&self, host: &str) -> bool {
-        let host = host.trim_end_matches('.').to_ascii_lowercase();
+    pub fn covers(&self, host: &Host) -> bool {
         match self {
             Self::Any => true,
-            Self::Exact(name) => host == *name,
-            Self::Subdomains(name) => host
-                .strip_suffix(name.as_str())
-                .is_some_and(|prefix| prefix.len() > 1 && prefix.ends_with('.')),
+            Self::Exact(name) => host == name,
+            Self::Subdomains(base) => {
+                host.kind() == HostKind::Domain && is_below(host.as_str(), base.as_str())
+            }
         }
     }
+}
+
+fn is_below(host: &str, base: &str) -> bool {
+    host.strip_suffix(base)
+        .is_some_and(|prefix| prefix.len() > 1 && prefix.ends_with('.'))
+}
+
+/// `text` when it is a domain or dotted IPv4 address written as PLUGINS §4
+/// reads it, so `0x7f.1`, `Example.com`, or `a..b` is no pattern.
+fn canonical(text: &str) -> Option<Host> {
+    let is_charset = text
+        .bytes()
+        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-.".contains(&byte));
+    let is_sized =
+        text.len() <= MAX_NAME_BYTES && text.split('.').all(|label| label.len() <= MAX_LABEL_BYTES);
+    let host = Host::parse(text).filter(|host| host.as_str() == text)?;
+    (is_charset && is_sized).then_some(host)
 }
 
 impl fmt::Display for HostGlob {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Any => formatter.write_str("*"),
-            Self::Subdomains(name) => write!(formatter, "*.{name}"),
-            Self::Exact(name) => formatter.write_str(name),
+            Self::Subdomains(base) => write!(formatter, "*.{base}"),
+            Self::Exact(host) => write!(formatter, "{host}"),
         }
     }
 }
@@ -98,8 +124,9 @@ impl UrlGlob {
     }
 
     pub fn is_match(&self, url: &Url) -> bool {
+        let is_host = Host::of_url(url).is_some_and(|host| self.host.covers(&host));
         let is_origin = url.scheme() == self.scheme
-            && url.host_str().is_some_and(|host| self.host.covers(host))
+            && is_host
             && self
                 .port
                 .is_none_or(|port| url.port_or_known_default() == Some(port));
@@ -125,14 +152,6 @@ fn is_scheme(text: &str) -> bool {
     let is_rest_valid =
         bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"+.-".contains(&byte));
     is_first_letter && is_rest_valid
-}
-
-fn is_host_name(text: &str) -> bool {
-    let is_charset = text
-        .bytes()
-        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-.".contains(&byte));
-    let has_empty_label = text.split('.').any(str::is_empty);
-    is_charset && !has_empty_label && !text.is_empty()
 }
 
 /// Whether `text` matches `pattern`, where `*` matches any run of bytes.

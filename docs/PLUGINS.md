@@ -191,8 +191,9 @@ Keys per kind:
   (e.g. `[".nzb"]`) matches local files and URL paths; `magnet = true`
   receives magnet links.
 - A `match` glob is `<scheme>://<host>[:<port>][<path>]`. The host is a
-  name, `*.` and a name (its subdomains, not the name itself), or `*` (any
-  host: a scheme-only glob). In the path, `*` matches any run of
+  host pattern of [§4](#4-capabilities) ("Host patterns"): a name, `*.` and
+  a name (its subdomains, not the name itself), or `*` (any host: a
+  scheme-only glob). In the path, `*` matches any run of
   characters, `/` included, against the path and query; a glob without a
   path matches every path.
 - An `extensions` entry is `.` and up to 16 letters, digits, and dots,
@@ -299,6 +300,17 @@ Rules:
   covers it (not for `sockets`), or when a field added it before; a
   capability the device lacks reaches nothing. Client and engine read this
   the same way (`grants` in `api/plugin-ui-cases.json`).
+- **Host patterns.** A `hosts` entry, and a `match` glob's host, is `*`; a
+  host written as the rule above reads it (a name in lower-case Punycode,
+  or a dotted IPv4 address, so never `0x7f.1`, `2130706433`, `Example.com`,
+  or a trailing dot); or `*.` and a name of at least two labels
+  (`*.example.com`, never `*.com`). Labels hold at most 63 bytes and a
+  name at most 253. Anything else refuses the manifest (`invalidGlob`).
+  `*.<name>` covers names under it and never an IP address, so `*.1` and
+  `*.0.1` are no patterns. The host a pattern is compared with is read by
+  the rule above first, so `good.com.` is `good.com` and `good.com..` is no
+  host, reached by no pattern; a client given a pattern it would refuse
+  reads it as covering nothing.
 - `sockets` traffic does not pass through the engine's HTTP stack or proxy;
   the install dialog says so. `net.proxy-for` tells a plugin which proxy
   applies so it can tunnel itself; proxy credentials are never exposed.

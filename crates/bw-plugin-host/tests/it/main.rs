@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod fuzz_smoke;
+mod host_globs;
 mod manifest;
 mod manifest_refusals;
 mod package;

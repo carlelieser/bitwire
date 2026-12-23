@@ -70,13 +70,35 @@ export function placeOf(address: GrantedAddress): Place | undefined {
   return port === undefined ? undefined : { grant: "sockets", host, port };
 }
 
-/** `*` is any host; `*.example.com` any host under it, not `example.com` itself. */
+/** The longest DNS label and name. */
+const MAX_LABEL = 63;
+const MAX_NAME = 253;
+/** The fewest labels after `*.`, so `*.com` covers no top-level domain. */
+const MIN_WILDCARD_LABELS = 2;
+
+/** `text` when it is a host as a grant names it (lower case, Punycode, dotted IPv4) within DNS lengths; `undefined` for `0x7f.1`, `Example.com`, or `a..b`. */
+function patternHost(text: string): string | undefined {
+  const asWeb = `http://${text}/`;
+  const host = /^[a-z0-9.-]+$/.test(text) && URL.canParse(asWeb) ? new URL(asWeb).hostname : undefined;
+  const labels = text.split(".");
+  const isSized = text.length <= MAX_NAME && labels.every((label) => label.length > 0 && label.length <= MAX_LABEL);
+  return host === text && isSized ? host : undefined;
+}
+
+/** A dotted IPv4 address or a bracketed IPv6 one; every other host is a domain. */
+const isAddress = (host: string) => /^[0-9.]+$/.test(host) || host.startsWith("[");
+
+/** `*` is any host; `*.example.com` any domain under it, not `example.com` itself and never an address; any other pattern is one host. A pattern the engine would refuse covers nothing (PLUGINS §4). */
 export function hostMatches(pattern: string, host: string): boolean {
-  const wanted = pattern.toLowerCase();
-  if (wanted === "*") {
+  if (pattern === "*") {
     return true;
   }
-  return wanted.startsWith("*.") ? host.endsWith(wanted.slice(1)) : wanted === host;
+  if (!pattern.startsWith("*.")) {
+    return patternHost(pattern) === host;
+  }
+  const base = patternHost(pattern.slice(2));
+  const isWildcard = base !== undefined && !isAddress(base) && base.split(".").length >= MIN_WILDCARD_LABELS;
+  return isWildcard && !isAddress(host) && host.endsWith(`.${base}`);
 }
 
 function isPortGranted(ports: readonly number[] | undefined, port: number | undefined): boolean {
