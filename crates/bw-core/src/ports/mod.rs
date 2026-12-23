@@ -15,6 +15,7 @@ mod job_query;
 mod net_env;
 mod policy;
 mod protocol;
+mod records;
 mod resolver;
 mod state;
 mod state_error;
@@ -36,9 +37,8 @@ pub use net_env::NetEnvPort;
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
-pub use state::{
-    DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StatePort, StateWrite,
-};
+pub use records::{DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord};
+pub use state::{SealedContext, StatePort, StateWrite};
 pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
     FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,
