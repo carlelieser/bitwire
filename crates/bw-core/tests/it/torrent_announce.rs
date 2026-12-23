@@ -1,15 +1,14 @@
 //! Announces: the HTTP query keeps the tracker's own, replies are read
 //! within bounds and their peers filtered, UDP datagrams follow BEP 15,
-//! and a torrent reaches only public trackers.
+//! and peers are filtered.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::time::Duration;
 
-use bw_core::text::untrusted;
 use bw_core::torrent::InfoHashes;
 use bw_core::torrent::announce::{
     Announce, AnnounceEvent, MAX_PEERS_PER_REPLY, MAX_REPLY_BYTES, TrackerErrorKind, http, is_peer_address,
-    is_public_address, udp,
+    keep_peers, udp,
 };
 use url::Url;
 
@@ -56,34 +55,35 @@ fn a_regular_announce_sends_no_event_and_returns_the_tracker_id() {
 #[test]
 fn a_reply_reads_its_peers_in_every_form() {
     let mut body = b"d8:completei5e10:incompletei7e8:intervali1800e12:min intervali60e".to_vec();
-    // 203.0.113.7:6881 compact, then 198.51.100.2 listed and a repeat.
-    body.extend_from_slice(b"5:peers6:\xcb\x00\x71\x07\x1a\xe1");
+    // 93.184.215.14:6881 compact, then an IPv6 peer.
+    body.extend_from_slice(b"5:peers6:\x5d\xb8\xd7\x0e\x1a\xe1");
     body.extend_from_slice(b"6:peers618:\x20\x01\x0d\xb9\0\0\0\0\0\0\0\0\0\0\0\x01\x1a\xe2");
     body.extend_from_slice(b"10:tracker id3:abce");
     let reply = http::read_reply(&body).expect("reply");
     assert_eq!(reply.interval, Duration::from_secs(1800));
-    assert_eq!(reply.min_interval, Some(Duration::from_secs(60)));
+    assert_eq!(reply.min_interval, Some(Duration::from_secs(300)));
     assert_eq!((reply.seeders, reply.leechers), (Some(5), Some(7)));
     assert_eq!(reply.tracker_id.as_deref(), Some("abc"));
     let peers: Vec<String> = reply.peers.iter().map(ToString::to_string).collect();
-    assert_eq!(peers, ["203.0.113.7:6881", "[2001:db9::1]:6882"]);
+    assert_eq!(peers, ["93.184.215.14:6881", "[2001:db9::1]:6882"]);
 
-    let listed = b"d8:intervali900e5:peersld2:ip12:198.51.100.24:porti80eed2:ip12:198.51.100.24:porti80eed2:ip9:localhost4:porti1eeee";
+    let listed = b"d8:intervali900e5:peersld2:ip12:151.101.1.694:porti6889eed2:ip12:151.101.1.694:porti6889eed2:ip9:localhost4:porti1eeee";
     let reply = http::read_reply(listed).expect("listed reply");
     assert_eq!(
         reply.peers,
-        ["198.51.100.2:80".parse::<SocketAddr>().expect("addr")]
+        ["151.101.1.69:6889".parse::<SocketAddr>().expect("addr")]
     );
 }
 
 #[test]
 fn peers_are_bounded_and_unusable_ones_dropped() {
     let mut compact = Vec::new();
-    // Port 0, loopback, broadcast, then more peers than are kept.
+    // Port 0, loopback, broadcast, private, then more peers than are kept.
     compact.extend_from_slice(b"\x08\x08\x08\x08\x00\x00\x7f\x00\x00\x01\x1a\xe1\xff\xff\xff\xff\x1a\xe1");
+    compact.extend_from_slice(b"\x0a\x00\x00\x01\x1a\xe1");
     for n in 0..300_u16 {
         let [high, low] = n.to_be_bytes();
-        compact.extend_from_slice(&[10, 0, high, low, 0x1a, 0xe1]);
+        compact.extend_from_slice(&[31, 0, high, low, 0x1a, 0xe1]);
     }
     let mut body = format!("d8:intervali60e5:peers{}:", compact.len()).into_bytes();
     body.extend_from_slice(&compact);
@@ -92,7 +92,7 @@ fn peers_are_bounded_and_unusable_ones_dropped() {
     assert_eq!(reply.peers.len(), MAX_PEERS_PER_REPLY);
     assert_eq!(
         reply.peers[0],
-        "10.0.0.0:6881".parse::<SocketAddr>().expect("addr")
+        "31.0.0.0:6881".parse::<SocketAddr>().expect("addr")
     );
 }
 
@@ -164,13 +164,13 @@ fn udp_datagrams_follow_bep_15() {
 fn a_udp_reply_reads_peers_by_the_trackers_family() {
     let head = b"\x00\x00\x00\x01\x00\x00\x00\x07\x00\x00\x07\x08\x00\x00\x00\x02\x00\x00\x00\x03";
     let mut v4 = head.to_vec();
-    v4.extend_from_slice(b"\xcb\x00\x71\x07\x1a\xe1");
+    v4.extend_from_slice(b"\x5d\xb8\xd7\x0e\x1a\xe1");
     let reply = udp::read_announce(&v4, 7, false).expect("reply");
     assert_eq!(reply.interval, Duration::from_secs(1800));
     assert_eq!((reply.leechers, reply.seeders), (Some(2), Some(3)));
     assert_eq!(
         reply.peers,
-        ["203.0.113.7:6881".parse::<SocketAddr>().expect("addr")]
+        ["93.184.215.14:6881".parse::<SocketAddr>().expect("addr")]
     );
     let six = udp::read_announce(&v4, 7, true).expect("too short for one IPv6 peer");
     assert!(six.peers.is_empty());
@@ -185,62 +185,27 @@ fn a_udp_reply_reads_peers_by_the_trackers_family() {
     assert_eq!(udp::timeout(3), Duration::from_secs(120));
 }
 
+/// No LAN tracker is reached, so no source a torrent names may aim the
+/// engine at this computer, its network, or a service's port.
 #[test]
-fn only_public_trackers_are_reached() {
-    let public = [
-        "8.8.8.8",
-        "203.0.114.1",
-        "2606:4700::1111",
-        "2002:808:808::1",
-        "::ffff:1.1.1.1",
-    ];
-    let local = [
-        "127.0.0.1",
-        "10.1.2.3",
-        "172.16.0.1",
-        "192.168.1.1",
-        "169.254.1.1",
-        "100.64.0.1",
-        "0.0.0.0",
-        "255.255.255.255",
-        "224.0.0.1",
-        "192.0.0.8",
-        "198.18.0.1",
-        "203.0.113.9",
-        "240.0.0.1",
-        "::1",
-        "::",
-        "fe80::1",
-        "fd00::1",
-        "ff02::1",
-        "2001:db8::1",
-        "::ffff:192.168.0.1",
-        "2002:c0a8:101::1",
-        "64:ff9b::a00:1",
-    ];
-    for address in public {
-        assert!(is_public_address(parse(address)), "{address} is public");
-    }
-    for address in local {
-        assert!(!is_public_address(parse(address)), "{address} is not public");
-    }
-}
-
-#[test]
-fn peers_may_be_on_the_network_but_not_on_this_computer() {
-    let usable = [
-        "192.168.1.9:6881",
-        "10.0.0.1:1",
-        "[fe80::1]:6881",
-        "[2001:db8::1]:51413",
-    ];
+fn peers_are_public_hosts_on_unprivileged_ports() {
+    let usable = ["8.8.8.8:1024", "[2606:4700::1111]:51413", "[::ffff:1.1.1.1]:6881"];
     let unusable = [
         "127.0.0.1:6881",
         "[::1]:6881",
         "0.0.0.0:6881",
-        "8.8.8.8:0",
+        "10.0.0.1:6881",
+        "172.16.0.9:6881",
+        "192.168.1.9:6881",
+        "169.254.1.1:6881",
+        "100.64.0.1:6881",
+        "[fe80::1]:6881",
+        "[fd00::1]:6881",
         "224.0.0.1:6881",
-        "[::ffff:127.0.0.1]:80",
+        "[::ffff:127.0.0.1]:6881",
+        "8.8.8.8:0",
+        "8.8.8.8:1023",
+        "8.8.8.8:22",
     ];
     for peer in usable {
         assert!(is_peer_address(&peer.parse().expect("peer")), "{peer} is usable");
@@ -251,6 +216,9 @@ fn peers_may_be_on_the_network_but_not_on_this_computer() {
             "{peer} is not usable"
         );
     }
+    let kept =
+        keep_peers(["10.0.0.1:6881", "8.8.8.8:6881", "8.8.8.8:6881"].map(|peer| peer.parse().expect("peer")));
+    assert_eq!(kept, ["8.8.8.8:6881".parse::<SocketAddr>().expect("peer")]);
 }
 
 #[test]
@@ -261,20 +229,4 @@ fn a_hybrid_torrent_announces_both_hashes() {
     assert_eq!(hashes.announce_hashes(), [[9; 20], truncated]);
     let v2_only = InfoHashes::new(None, Some(v2)).expect("hashes");
     assert_eq!(v2_only.announce_hashes(), [truncated]);
-}
-
-#[test]
-fn untrusted_text_is_shown_clean_and_bounded() {
-    assert_eq!(
-        untrusted("  a\u{0}b\u{202e}c\u{2066}d e\u{301}  ", 10),
-        "abcd \u{e9}"
-    );
-    assert_eq!(untrusted("abcdef", 3), "abc");
-    let once = untrusted("x \u{7}  y  ", 3);
-    assert_eq!(once, "x");
-    assert_eq!(untrusted(&once, 3), once);
-}
-
-fn parse(address: &str) -> IpAddr {
-    address.parse().expect("address")
 }

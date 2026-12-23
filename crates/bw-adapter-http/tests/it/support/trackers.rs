@@ -1,26 +1,36 @@
-//! A tracker client and the announce it sends in the tracker tests.
+//! A tracker client over a fake network, the announce it sends, and how a
+//! test steps an announce one poll at a time.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 
-use bw_adapter_http::{CertificateDer, Reach, TrackerClient};
-use bw_core::ports::ClockPort;
+use bw_adapter_http::{CertificateDer, TrackerClient};
+use bw_core::time::Timestamp;
 use bw_core::torrent::announce::{Announce, AnnounceEvent};
-use bw_runtime::TokioClock;
+use bw_testkit::fakes::ManualClock;
 
-pub fn client(reach: Reach) -> TrackerClient {
-    on_clock(reach, Arc::new(TokioClock))
-}
+use super::network::FakeNetwork;
 
-pub fn on_clock(reach: Reach, clock: Arc<dyn ClockPort>) -> TrackerClient {
-    trusting(Vec::new(), reach, clock)
+/// A client over `network` on a clock that moves only when the test says.
+pub fn on(network: &Arc<FakeNetwork>) -> (TrackerClient, Arc<ManualClock>) {
+    trusting(network, Vec::new())
 }
 
 pub fn trusting(
+    network: &Arc<FakeNetwork>,
     roots: Vec<CertificateDer<'static>>,
-    reach: Reach,
-    clock: Arc<dyn ClockPort>,
-) -> TrackerClient {
-    TrackerClient::trusting(roots, clock, reach).expect("client builds")
+) -> (TrackerClient, Arc<ManualClock>) {
+    let clock = Arc::new(ManualClock::new(Timestamp(0)));
+    let client = TrackerClient::over(network.clone(), roots, clock.clone()).expect("client builds");
+    (client, clock)
+}
+
+/// Polls `future` once. Over the in-memory network every step that can
+/// go on does, so a pending announce is one waiting on the clock.
+pub fn step<F: Future + ?Sized>(future: Pin<&mut F>) -> Poll<F::Output> {
+    future.poll(&mut Context::from_waker(Waker::noop()))
 }
 
 pub fn started() -> Announce {

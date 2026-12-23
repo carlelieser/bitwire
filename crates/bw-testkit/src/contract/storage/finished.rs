@@ -1,5 +1,6 @@
-//! `open_finished` reads a finished file as a seeding torrent does, and
-//! its handle never writes, moves, or deletes the file.
+//! `open_finished` reads a finished file below a job's folder as a
+//! seeding torrent does, says how large it is, takes only a path below the
+//! folder, and its handle never writes, moves, or deletes the file.
 
 use std::path::Path;
 
@@ -10,28 +11,37 @@ use bytes::Bytes;
 use super::{part_with, target};
 
 pub(super) async fn run(storage: &dyn StoragePort, root: &Path) {
-    let file = target(root, "seeded.iso");
+    let file = target(root, "seeded/disc/one.iso");
     let part = part_with(storage, &file, b"SEEDED").await;
     storage
         .finalize(part, ConflictPolicy::Fail)
         .await
         .expect("finalize");
-    a_finished_file_reads_back(storage, &file).await;
-    its_handle_only_reads(storage, &file).await;
+    a_finished_file_reads_back(storage, root, &file).await;
+    its_handle_only_reads(storage, root, &file).await;
     only_a_finished_file_opens(storage, root).await;
 }
 
-async fn a_finished_file_reads_back(storage: &dyn StoragePort, file: &TargetPath) {
-    let handle = storage.open_finished(file).await.expect("open_finished");
-    let read = storage.read_at(&handle, 1..5).await.expect("read_at");
+async fn a_finished_file_reads_back(storage: &dyn StoragePort, root: &Path, file: &TargetPath) {
+    let opened = storage
+        .open_finished(root, "seeded/disc/one.iso")
+        .await
+        .expect("open_finished");
+    assert_eq!(opened.size, 6, "the size as opened");
+    let again = storage.open_finished(root, "seeded/disc/one.iso").await;
+    let again = again.expect("open_finished again");
+    assert_eq!(again.modified, opened.modified, "an unchanged file changed time");
+    storage.close(again.handle).await.expect("close");
+    let read = storage.read_at(&opened.handle, 1..5).await.expect("read_at");
     assert_eq!(&read[..], b"EEDE", "a finished file read other bytes");
-    storage.flush(&handle).await.expect("flush");
-    storage.close(handle).await.expect("close");
+    storage.flush(&opened.handle).await.expect("flush");
+    storage.close(opened.handle).await.expect("close");
     assert_eq!(storage.exists(file).await, Ok(true), "closing took the file away");
 }
 
-async fn its_handle_only_reads(storage: &dyn StoragePort, file: &TargetPath) {
-    let handle = storage.open_finished(file).await.expect("open_finished");
+async fn its_handle_only_reads(storage: &dyn StoragePort, root: &Path, file: &TargetPath) {
+    let opened = storage.open_finished(root, "seeded/disc/one.iso").await;
+    let handle = opened.expect("open_finished").handle;
     let write = storage.write_at(&handle, 0, Bytes::from_static(b"X")).await;
     assert_eq!(
         write.map_err(|error| error.kind),
@@ -65,20 +75,20 @@ async fn its_handle_only_reads(storage: &dyn StoragePort, file: &TargetPath) {
 async fn only_a_finished_file_opens(storage: &dyn StoragePort, root: &Path) {
     let part = part_with(storage, &target(root, "unfinished.iso"), b"PART").await;
     let cases = [
-        (target(root, "unfinished.iso"), StorageErrorKind::NotFound),
-        (target(root, "never-there.iso"), StorageErrorKind::NotFound),
-        (
-            TargetPath::new(root.to_owned()).expect("contract root must be absolute"),
-            StorageErrorKind::IsFolder,
-        ),
+        ("unfinished.iso", StorageErrorKind::NotFound),
+        ("never-there.iso", StorageErrorKind::NotFound),
+        ("seeded/disc", StorageErrorKind::IsFolder),
+        ("seeded/../seeded/disc/one.iso", StorageErrorKind::NotFound),
+        ("seeded//disc/one.iso", StorageErrorKind::NotFound),
+        ("./seeded/disc/one.iso", StorageErrorKind::NotFound),
+        ("", StorageErrorKind::NotFound),
     ];
-    for (file, kind) in cases {
-        let opened = storage.open_finished(&file).await;
+    for (placed, kind) in cases {
+        let opened = storage.open_finished(root, placed).await;
         assert_eq!(
             opened.map(drop).map_err(|error| error.kind),
             Err(kind),
-            "{} opened as a finished file",
-            file.as_path().display()
+            "{placed:?} opened as a finished file"
         );
     }
     storage.discard(part).await.expect("discard");

@@ -5,12 +5,14 @@
 use std::sync::Arc;
 
 use bw_core::ports::SwarmStats;
-use bw_core::torrent::{Metainfo, TorrentProgress};
+use bw_core::torrent::{FilePriority, Metainfo, TorrentProgress};
 
 pub(crate) struct Tally {
     pub torrent: Arc<Metainfo>,
-    /// As stored: priorities, the pieces flushed, and the totals.
+    /// As stored: the pieces flushed, and the totals.
     pub progress: TorrentProgress,
+    /// One per file, as stored with the torrent.
+    pub priorities: Vec<FilePriority>,
     /// Pieces the session verified whose bytes are not flushed yet; a
     /// piece is recorded only once they are.
     pub pending: Vec<u32>,
@@ -25,12 +27,13 @@ pub(crate) struct Tally {
 }
 
 impl Tally {
-    pub fn new(torrent: Arc<Metainfo>, progress: TorrentProgress) -> Self {
+    pub fn new(torrent: Arc<Metainfo>, progress: TorrentProgress, priorities: Vec<FilePriority>) -> Self {
         let base = (progress.downloaded, progress.uploaded);
         let have_count = progress.have.count();
         Self {
             torrent,
             progress,
+            priorities,
             pending: Vec::new(),
             base,
             stats: SwarmStats::default(),
@@ -106,7 +109,7 @@ impl Tally {
     }
 
     pub fn is_selected(&self, file: usize) -> bool {
-        let priority = self.progress.priorities.get(file);
+        let priority = self.priorities.get(file);
         let is_written = self
             .torrent
             .files()

@@ -49,7 +49,7 @@ impl TrackerOutcome {
 
 /// A tracker's text through the one cleaning rule for untrusted text.
 fn shown(text: &str) -> String {
-    bw_core::text::untrusted(text, MAX_MESSAGE_CHARS)
+    bw_core::text::shown_within(text, MAX_MESSAGE_CHARS)
 }
 
 /// `scheme://host[:port]` of `url`, without its user, path, or query.

@@ -9,7 +9,7 @@ use bw_core::api::add::OnDuplicate;
 use bw_core::locator::Locator;
 use bw_core::ports::StatePort;
 use bw_core::torrent::{FilePriority, InfoHashes, StoredMetainfo};
-use bw_testkit::torrent::Version;
+use bw_testkit::torrent::{TorrentBuilder, Version};
 
 use crate::support::swarm::{SwarmFixture, two_files};
 
@@ -44,7 +44,7 @@ async fn a_torrent_file_is_stored_under_the_magnet_link_of_its_hashes() {
         .await
         .unwrap()
         .expect("progress stored");
-    let normal = progress
+    let normal = torrent
         .priorities
         .iter()
         .filter(|priority| **priority == FilePriority::Normal);
@@ -189,4 +189,52 @@ async fn undo_brings_a_removed_torrent_back_with_its_rows() {
 
     assert_eq!(fixture.state.torrent(job.id).await.unwrap(), torrent);
     assert_eq!(fixture.state.torrent_progress(job.id).await.unwrap(), progress);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_that_takes_a_hash_from_each_of_two_torrents_is_refused_and_replaces_neither() {
+    let fixture = SwarmFixture::start().await;
+    fixture.hold_queue().await;
+    let (album, _) = two_files(Version::Hybrid);
+    let other = TorrentBuilder::new("other", Version::Hybrid).file(&["c.bin"], vec![7; 1_000]);
+    let first = fixture.add(TorrentSource::File(Arc::new(album.build()))).await;
+    let second = fixture.add(TorrentSource::File(Arc::new(other.build()))).await;
+    let crafted = InfoHashes::new(Some(album.info_hashes().0), Some(other.info_hashes().1)).unwrap();
+
+    let again = NewTorrent::new(TorrentSource::Magnet(crafted.magnet()));
+    let added = fixture
+        .engine
+        .add_torrents(vec![again], OnDuplicate::Replace)
+        .await;
+
+    assert_eq!(added, Err(AppError::Torrent(TorrentRefusal::TwoTorrents)));
+    let left: Vec<_> = fixture
+        .engine
+        .jobs()
+        .await
+        .unwrap()
+        .iter()
+        .map(|job| job.id)
+        .collect();
+    assert_eq!(left, vec![first.id, second.id]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_torrent_added_again_is_found_without_reading_every_job() {
+    let fixture = SwarmFixture::start().await;
+    fixture.hold_queue().await;
+    let (builder, _) = two_files(Version::Hybrid);
+    let first = fixture.add(TorrentSource::File(Arc::new(builder.build()))).await;
+    let reads = fixture.state.job_list_reads();
+
+    let v1_only = InfoHashes::new(Some(builder.info_hashes().0), None).unwrap();
+    let again = NewTorrent::new(TorrentSource::Magnet(v1_only.magnet()));
+    let added = fixture.engine.add_torrents(vec![again], OnDuplicate::Error).await;
+
+    assert_eq!(added, Err(AppError::Duplicate(first.id)));
+    assert_eq!(
+        fixture.state.job_list_reads(),
+        reads,
+        "the jobs were read one by one"
+    );
 }

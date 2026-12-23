@@ -12,9 +12,8 @@ use bw_core::torrent::announce::{
     Announce, AnnounceReply, MAX_REPLY_BYTES, TrackerError, TrackerErrorKind, http,
 };
 
-use super::guard::not_public;
+use super::guard::{Unreached, check};
 use super::{TrackerClient, unreachable};
-use crate::resolver::Unresolved;
 
 /// Redirects followed; a tracker moving to HTTPS needs one.
 const MAX_REDIRECTS: usize = 3;
@@ -27,9 +26,9 @@ pub(super) async fn announce(
 ) -> Result<AnnounceReply, TrackerError> {
     let mut url = http::announce_url(tracker, announce);
     for _ in 0..=MAX_REDIRECTS {
-        client.reach.check_literal(&url)?;
+        check(&url)?;
         let response = send(client, &url).await?;
-        if let Some(next) = redirect_target(&url, &response) {
+        if let Some(next) = redirect_target(&url, &response)? {
             url = next;
             continue;
         }
@@ -73,19 +72,28 @@ async fn body(response: Response<Incoming>) -> Result<Bytes, TrackerError> {
 }
 
 fn transport(error: &(dyn Error + 'static)) -> TrackerError {
-    match crate::failure::find::<Unresolved>(error) {
-        Some(Unresolved::NotAllowed) => not_public(),
-        Some(Unresolved::Lookup(_)) => unreachable("the tracker's name did not resolve"),
-        None => unreachable("the tracker could not be reached"),
-    }
+    crate::failure::find::<Unreached>(error).map_or_else(
+        || unreachable("the tracker could not be reached"),
+        TrackerError::from,
+    )
 }
 
-/// Where a redirect points, when it stays on HTTP(S).
-fn redirect_target(current: &Url, response: &Response<Incoming>) -> Option<Url> {
+/// Where a redirect points, when it stays on HTTP(S); a redirect from
+/// HTTPS to HTTP is refused, since it would send the info hash, the peer
+/// id, and any passkey in the clear.
+fn redirect_target(current: &Url, response: &Response<Incoming>) -> Result<Option<Url>, TrackerError> {
     if !response.status().is_redirection() {
-        return None;
+        return Ok(None);
     }
-    let location = response.headers().get(header::LOCATION)?.to_str().ok()?;
-    let next = current.join(location).ok()?;
-    matches!(next.scheme(), "http" | "https").then_some(next)
+    let location = response
+        .headers()
+        .get(header::LOCATION)
+        .and_then(|value| value.to_str().ok());
+    let Some(next) = location.and_then(|location| current.join(location).ok()) else {
+        return Ok(None);
+    };
+    if current.scheme() == "https" && next.scheme() == "http" {
+        return Err(unreachable("the tracker redirected from HTTPS to HTTP"));
+    }
+    Ok(matches!(next.scheme(), "http" | "https").then_some(next))
 }

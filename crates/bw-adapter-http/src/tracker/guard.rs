@@ -1,52 +1,119 @@
-//! Which addresses a tracker may be reached at.
+//! Which addresses a tracker may be reached at: public ones only
+//! (`bw_core::net`), checked on every lookup, redirect, and connection, so
+//! a name that later resolves to this computer or its network (DNS
+//! rebinding) is still refused. Lookups run a few at a time.
 
+use std::fmt;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 
-use bw_core::torrent::announce::{TrackerError, TrackerErrorKind, is_public_address};
+use bw_core::net::is_public_address;
+use bw_core::torrent::announce::{TrackerError, TrackerErrorKind};
+use tokio::sync::Semaphore;
 use url::{Host, Url};
 
-/// Where trackers may be.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reach {
-    /// The public internet only, as for every torrent.
-    Public,
-    /// Anywhere, this computer included: only for tests of this adapter,
-    /// which serve their trackers on loopback.
-    Anywhere,
+use super::network::{LookupPermit, TrackerNetwork};
+use super::unreachable;
+
+/// Name lookups trackers may have running at once, so slow DNS for many
+/// trackers cannot take the blocking pool file I/O also runs on.
+const MAX_LOOKUPS: usize = 4;
+
+/// The network trackers are reached over, and the lookups it may run.
+#[derive(Clone)]
+pub(super) struct Guard {
+    network: Arc<dyn TrackerNetwork>,
+    lookups: Arc<Semaphore>,
 }
 
-impl Reach {
-    fn allows(self, address: IpAddr) -> bool {
-        self == Self::Anywhere || is_public_address(address)
+/// Why no connection to a tracker was made.
+#[derive(Debug)]
+pub(super) enum Unreached {
+    Lookup,
+    NotPublic,
+    Connect,
+}
+
+impl Guard {
+    pub(super) fn new(network: Arc<dyn TrackerNetwork>) -> Self {
+        Self {
+            network,
+            lookups: Arc::new(Semaphore::new(MAX_LOOKUPS)),
+        }
     }
 
-    /// The addresses in `found` that `self` allows; `None` when none is.
-    pub(crate) fn allowed(self, found: Vec<SocketAddr>) -> Option<std::vec::IntoIter<SocketAddr>> {
+    pub(super) fn network(&self) -> &dyn TrackerNetwork {
+        self.network.as_ref()
+    }
+
+    /// The public addresses of `host`, an address or a name; none is an error.
+    pub(super) async fn addresses(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, Unreached> {
+        let found = match host.parse::<IpAddr>() {
+            Ok(address) => vec![SocketAddr::new(address, port)],
+            Err(_) => {
+                let slot = Arc::clone(&self.lookups).acquire_owned().await;
+                let permit = LookupPermit::new(slot.map_err(|_| Unreached::Lookup)?);
+                let found = self.network.lookup(host, port, permit).await;
+                found.map_err(|_| Unreached::Lookup)?
+            }
+        };
         let kept: Vec<SocketAddr> = found
             .into_iter()
-            .filter(|address| self.allows(address.ip()))
+            .filter(|address| is_public_address(address.ip()))
             .collect();
-        (!kept.is_empty()).then(|| kept.into_iter())
-    }
-
-    /// Refuses `url` when its host is an address `self` does not allow; a
-    /// name is checked when it resolves.
-    pub(crate) fn check_literal(self, url: &Url) -> Result<(), TrackerError> {
-        let address = match url.host() {
-            Some(Host::Ipv4(v4)) => IpAddr::V4(v4),
-            Some(Host::Ipv6(v6)) => IpAddr::V6(v6),
-            _ => return Ok(()),
-        };
-        if self.allows(address) {
-            return Ok(());
+        if kept.is_empty() {
+            return Err(Unreached::NotPublic);
         }
-        Err(not_public())
+        Ok(kept)
     }
 }
 
-pub(crate) fn not_public() -> TrackerError {
+/// Refuses `url` when it holds a user name or password, which no sign-in
+/// goes with, or its host is an address that is not public; a name is
+/// checked when it is looked up.
+pub(super) fn check(url: &Url) -> Result<(), TrackerError> {
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(TrackerError::new(
+            TrackerErrorKind::Unsupported,
+            "a tracker URL may not hold a user name or password",
+        ));
+    }
+    let address = match url.host() {
+        Some(Host::Ipv4(v4)) => IpAddr::V4(v4),
+        Some(Host::Ipv6(v6)) => IpAddr::V6(v6),
+        _ => return Ok(()),
+    };
+    if is_public_address(address) {
+        return Ok(());
+    }
+    Err(not_public())
+}
+
+fn not_public() -> TrackerError {
     TrackerError::new(
         TrackerErrorKind::NotPublic,
         "the tracker is on this computer or its network",
     )
 }
+
+impl From<&Unreached> for TrackerError {
+    fn from(reason: &Unreached) -> Self {
+        match reason {
+            Unreached::Lookup => unreachable("the tracker's name did not resolve"),
+            Unreached::NotPublic => not_public(),
+            Unreached::Connect => unreachable("the tracker could not be reached"),
+        }
+    }
+}
+
+impl fmt::Display for Unreached {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Lookup => "the name did not resolve",
+            Self::NotPublic => "every address is on this computer or its network",
+            Self::Connect => "no address could be connected to",
+        })
+    }
+}
+
+impl std::error::Error for Unreached {}

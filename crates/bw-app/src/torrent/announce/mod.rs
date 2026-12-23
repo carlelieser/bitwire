@@ -23,7 +23,9 @@ use std::time::{Duration, Instant};
 
 use bw_core::ids::JobId;
 use bw_core::ports::ClockPort;
-use bw_core::torrent::announce::{Announce, AnnounceEvent, AnnounceReply, TrackerError};
+use bw_core::torrent::announce::{
+    Announce, AnnounceEvent, AnnounceReply, MAX_INTERVAL, MIN_INTERVAL, TrackerError,
+};
 use url::Url;
 
 pub(crate) use engine_wide::Announcing;
@@ -32,10 +34,6 @@ pub(crate) use sources::{AnnounceSources, parse_stored};
 use tiers::{FIRST_BACKOFF, Seat, Tiers};
 pub use view::{TrackerOutcome, TrackerView};
 
-/// The shortest and longest wait between two regular announces, whatever
-/// a tracker asks for.
-pub(crate) const MIN_INTERVAL: Duration = Duration::from_secs(60);
-pub(crate) const MAX_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often a torrent looks again for a port to announce while the swarm
 /// listens on none.
 pub(crate) const NO_LISTENER_RECHECK: Duration = Duration::from_secs(60);
@@ -258,7 +256,8 @@ impl Announcer {
     }
 }
 
-/// The tracker's wait, no shorter than its minimum, within the bounds.
+/// The tracker's wait, no shorter than its minimum, within the bounds the
+/// codecs hold replies to, whichever `TrackerPort` answered.
 fn clamped(reply: &AnnounceReply) -> Duration {
     let wanted = reply.interval.max(reply.min_interval.unwrap_or_default());
     wanted.clamp(MIN_INTERVAL, MAX_INTERVAL)

@@ -84,7 +84,7 @@ async fn announces_again_on_the_interval_never_sooner_than_the_minimum_and_withi
     let bytes = fixture.seed(&builder.private().tracker(TRACKER), &contents, Script::default());
     let tracker = url(TRACKER);
     let replies = [
-        (Duration::from_secs(100), Some(Duration::from_secs(300))),
+        (Duration::from_secs(400), Some(Duration::from_secs(1000))),
         (Duration::ZERO, None),
         (Duration::from_secs(30 * 24 * 60 * 60), None),
     ];
@@ -100,20 +100,20 @@ async fn announces_again_on_the_interval_never_sooner_than_the_minimum_and_withi
 
     let announced = fixture.announces(3).await;
     let at: Vec<_> = announced.iter().map(|sent| sent.at.expect("timed")).collect();
-    assert_eq!(at[1] - at[0], Duration::from_secs(300));
+    assert_eq!(at[1] - at[0], Duration::from_secs(1000));
     assert_eq!(
         at[2] - at[1],
-        Duration::from_secs(60),
+        Duration::from_secs(5 * 60),
         "an interval of 0 is raised"
     );
-    tokio::time::sleep(Duration::from_secs(24 * 60 * 60 - 1)).await;
+    tokio::time::sleep(Duration::from_secs(60 * 60 - 1)).await;
     assert_eq!(fixture.tracker.announced().len(), 3);
     let announced = fixture.announces(4).await;
     let last = announced[3].at.expect("timed");
     assert_eq!(
         last - at[2],
-        Duration::from_secs(24 * 60 * 60),
-        "30 days is cut to one"
+        Duration::from_secs(60 * 60),
+        "30 days is cut to an hour"
     );
     assert_eq!(announced[3].announce.event, AnnounceEvent::Regular);
     let job = fixture.engine.job(job.id).await.unwrap();

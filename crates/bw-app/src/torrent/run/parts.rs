@@ -189,15 +189,11 @@ pub(crate) async fn finished_files(
     let Some(torrent) = state.torrent(job.id).await? else {
         return Ok(None);
     };
-    let priorities = state
-        .torrent_progress(job.id)
-        .await?
-        .map(|progress| progress.priorities);
     let folder = job
         .directory
         .clone()
         .unwrap_or_else(|| shared.settings.get().default_dir.clone());
-    let selected = torrent.placed.iter().zip(priorities.unwrap_or_default());
+    let selected = torrent.placed.iter().zip(torrent.priorities.iter().copied());
     let mut files = Vec::new();
     for (placed, priority) in selected {
         if priority.is_selected() && !placed.is_empty() {

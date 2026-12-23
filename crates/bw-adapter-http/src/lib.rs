@@ -31,7 +31,7 @@ use bw_core::ports::{AdapterFailure, ByteStream, ClockPort, Probe, ProtocolError
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 
 pub use client::SetupError;
-pub use tracker::{Reach, TrackerClient};
+pub use tracker::{LookupPermit, SystemNetwork, TrackerClient, TrackerNetwork, TrackerSocket};
 
 use crate::auth::Sessions;
 use crate::client::{HttpClient, build_client, fetch};

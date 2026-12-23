@@ -5,7 +5,9 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
+use bw_core::ports::{
+    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+};
 use bytes::Bytes;
 
 mod finished;
@@ -244,8 +246,8 @@ impl StoragePort for MemoryStorage {
         Ok(())
     }
 
-    async fn open_finished(&self, file: &TargetPath) -> Result<PartHandle, StorageError> {
-        self.lock().open_finished(file.as_path())
+    async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
+        self.lock().open_finished(folder, placed)
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

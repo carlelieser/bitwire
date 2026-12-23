@@ -11,7 +11,7 @@ use std::fmt;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-pub use address::{is_peer_address, is_public_address};
+pub use address::{MIN_PEER_PORT, is_peer_address};
 
 /// The most peers kept from one reply; the rest are dropped.
 pub const MAX_PEERS_PER_REPLY: usize = 200;
@@ -24,6 +24,16 @@ pub const MAX_MESSAGE_CHARS: usize = 200;
 
 /// The longest tracker id kept; a longer one is not sent back.
 pub const MAX_TRACKER_ID_BYTES: usize = 64;
+
+/// The shortest announce interval kept from a reply, so a tracker cannot
+/// make the engine announce in a loop: libtorrent's documented
+/// `min_announce_interval`, five minutes.
+pub const MIN_INTERVAL: Duration = Duration::from_secs(300);
+
+/// The longest announce interval kept from a reply, so a tracker cannot
+/// silence announces for good: an hour. BEP 3 and the clients it was
+/// checked against (libtorrent, Transmission) document no ceiling.
+pub const MAX_INTERVAL: Duration = Duration::from_secs(3600);
 
 /// What a torrent of unknown size (a magnet link without its metadata)
 /// says it has left: one block, so trackers count it as downloading.
@@ -78,9 +88,10 @@ impl fmt::Debug for Announce {
 /// What a tracker answered, bounded and cleaned.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AnnounceReply {
-    /// When to announce next.
+    /// When to announce next, from [`MIN_INTERVAL`] to [`MAX_INTERVAL`].
     pub interval: Duration,
-    /// Never announce sooner than this, when the tracker says.
+    /// Never announce sooner than this, when the tracker says; within the
+    /// same bounds.
     pub min_interval: Option<Duration>,
     /// At most [`MAX_PEERS_PER_REPLY`], each a usable peer address.
     pub peers: Vec<SocketAddr>,
@@ -152,14 +163,28 @@ impl fmt::Display for TrackerError {
 
 impl std::error::Error for TrackerError {}
 
-/// The tracker's text as it may be shown: control and bidi characters
-/// dropped, at most [`MAX_MESSAGE_CHARS`].
-pub(crate) fn shown(raw: &[u8]) -> String {
-    crate::text::untrusted(&String::from_utf8_lossy(raw), MAX_MESSAGE_CHARS)
+/// The tracker's text as it may be shown, through the one rule for text
+/// from someone else ([`crate::text::shown_within`]), at most
+/// [`MAX_MESSAGE_CHARS`].
+pub(crate) fn message(raw: &[u8]) -> String {
+    crate::text::shown_within(&String::from_utf8_lossy(raw), MAX_MESSAGE_CHARS)
 }
 
-/// Keeps the first [`MAX_PEERS_PER_REPLY`] usable peers, without repeats.
-pub(crate) fn keep_peers(found: impl IntoIterator<Item = SocketAddr>) -> Vec<SocketAddr> {
+/// `seconds` held within [`MIN_INTERVAL`] and [`MAX_INTERVAL`].
+pub(crate) fn interval(seconds: u64) -> Duration {
+    Duration::from_secs(seconds).clamp(MIN_INTERVAL, MAX_INTERVAL)
+}
+
+/// How many peers to ask for: `wanted`, at most [`MAX_PEERS_PER_REPLY`],
+/// so an answering tracker's reply fits what is read of it.
+pub(crate) fn asked(wanted: u32) -> u32 {
+    wanted.min(u32::try_from(MAX_PEERS_PER_REPLY).unwrap_or(u32::MAX))
+}
+
+/// Keeps the first [`MAX_PEERS_PER_REPLY`] peers that may be dialed
+/// ([`is_peer_address`]), without repeats: a tracker's, and a magnet
+/// link's `x.pe` before the swarm gets them.
+pub fn keep_peers(found: impl IntoIterator<Item = SocketAddr>) -> Vec<SocketAddr> {
     let mut peers: Vec<SocketAddr> = Vec::new();
     for peer in found.into_iter().filter(is_peer_address) {
         if peers.len() == MAX_PEERS_PER_REPLY {

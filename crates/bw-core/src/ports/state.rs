@@ -11,7 +11,7 @@ use crate::ids::{JobId, QueueId, ResourceId};
 use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::response::ProbeResponse;
-use crate::torrent::{TorrentProgress, TorrentRecord};
+use crate::torrent::{FilePriority, InfoHashes, TorrentProgress, TorrentRecord};
 
 /// Engine state: queues, jobs, resources, segment maps, settings
 /// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
@@ -71,6 +71,11 @@ pub trait StatePort: Send + Sync {
     /// their checksums.
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError>;
 
+    /// The jobs whose input is a magnet link that shares a hash with one
+    /// of `hashes`, by position, then id, with their checksums; found by
+    /// an index of the hashes, never by reading every job.
+    async fn jobs_sharing_hashes(&self, hashes: &[InfoHashes]) -> Result<Vec<JobRecord>, StateError>;
+
     /// The log of a job that exists, oldest first; with `after`, only
     /// entries after that `seq`.
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError>;
@@ -83,8 +88,9 @@ pub trait StatePort: Send + Sync {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError>;
 
-    /// A torrent job's torrent, as [`StateWrite::PutTorrent`] stored it;
-    /// `None` for a job that is not a torrent's.
+    /// A torrent job's torrent, as [`StateWrite::PutTorrent`] stored it
+    /// with any later [`StateWrite::PutTorrentPriorities`]; `None` for a
+    /// job that is not a torrent's.
     async fn torrent(&self, job: JobId) -> Result<Option<TorrentRecord>, StateError>;
 
     /// What a torrent job has done, as [`StateWrite::PutTorrentProgress`]
@@ -148,10 +154,19 @@ pub enum StateWrite {
         job: JobId,
         torrent: Box<TorrentRecord>,
     },
-    /// Inserts or replaces what a torrent job has done; the job must exist.
+    /// Inserts or replaces what a torrent job has done, at a checkpoint;
+    /// the job must exist. It records a piece as verified only after
+    /// `StoragePort::flush` of the piece's bytes has returned, so a crash
+    /// never leaves a piece counted whose bytes are not on disk.
     PutTorrentProgress {
         job: JobId,
         progress: Box<TorrentProgress>,
+    },
+    /// Replaces a torrent job's file priorities, and nothing else of its
+    /// torrent, when its selection changes; its torrent must be stored.
+    PutTorrentPriorities {
+        job: JobId,
+        priorities: Vec<FilePriority>,
     },
     /// Inserts or replaces a resource; its job must exist.
     PutResource(ResourceRecord),

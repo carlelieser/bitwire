@@ -1,130 +1,121 @@
-//! One announce to a UDP tracker (BEP 15): connect, then announce, each
-//! sent again with a longer wait when nothing comes back.
+//! One announce to a UDP tracker (BEP 15): connect unless a connection id
+//! from the last minute is kept, then announce, each sent again with a
+//! longer wait when nothing comes back, all within one deadline.
 
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::time::Instant;
+use std::net::SocketAddr;
+use std::time::Duration;
 
 use bw_core::torrent::announce::{Announce, AnnounceReply, TrackerError, TrackerErrorKind, udp};
-use tokio::net::UdpSocket;
 use url::{Host, Url};
 
-use super::guard::{Reach, not_public};
+use super::network::TrackerSocket;
 use super::{TrackerClient, unreachable};
+
+/// The whole announce, lookup included: every try's wait.
+pub(super) fn deadline() -> Duration {
+    (0..udp::MAX_TRIES).map(udp::timeout).sum()
+}
+
+#[derive(Clone, Copy)]
+struct Attempt {
+    transaction: u32,
+    wait: Duration,
+}
+
+struct Exchange<'a> {
+    client: &'a TrackerClient,
+    socket: Box<dyn TrackerSocket>,
+    tracker: SocketAddr,
+}
 
 pub(super) async fn announce(
     client: &TrackerClient,
     tracker: &Url,
     announce: &Announce,
 ) -> Result<AnnounceReply, TrackerError> {
-    let address = resolve(tracker, client.reach).await?;
-    let socket = bind(address).await?;
-    let mut connection: Option<(u64, Instant)> = None;
+    let address = address(client, tracker).await?;
+    let socket = client.guard.network().bind(address).await;
+    let socket = socket.map_err(|_| unreachable("no socket for the tracker"))?;
+    let exchange = Exchange {
+        client,
+        socket,
+        tracker: address,
+    };
+    let options = udp::url_data(tracker);
     let mut tries = 0;
     while tries < udp::MAX_TRIES {
-        let wait = udp::timeout(tries);
-        let now = client.clock.now();
-        let live = connection.filter(|&(_, since)| now.duration_since(since) < udp::CONNECTION_LIFETIME);
-        let transaction = transaction_id()?;
-        let answer = match live {
-            None => {
-                exchange(
-                    client,
-                    &socket,
-                    &udp::connect_request(transaction),
-                    transaction,
-                    wait,
-                )
-                .await?
-            }
-            Some((id, _)) => {
-                let request = udp::announce_request(id, transaction, announce);
-                exchange(client, &socket, &request, transaction, wait).await?
-            }
+        let attempt = Attempt {
+            transaction: transaction_id()?,
+            wait: udp::timeout(tries),
         };
-        match (answer, live) {
-            (None, _) => tries += 1,
-            (Some(datagram), None) => connection = Some((udp::read_connect(&datagram, transaction)?, now)),
-            (Some(datagram), Some(_)) => {
-                return udp::read_announce(&datagram, transaction, address.is_ipv6());
+        let Some(id) = client.connection(address) else {
+            match exchange
+                .ask(&udp::connect_request(attempt.transaction), attempt)
+                .await?
+            {
+                Some(answer) => {
+                    client.keep_connection(address, udp::read_connect(&answer, attempt.transaction)?)
+                }
+                None => tries += 1,
             }
+            continue;
+        };
+        let mut request = udp::announce_request(id, attempt.transaction, announce).to_vec();
+        request.extend_from_slice(&options);
+        if let Some(answer) = exchange.ask(&request, attempt).await? {
+            return udp::read_announce(&answer, attempt.transaction, address.is_ipv6());
         }
+        tries += 1;
     }
     Err(unreachable("the tracker sent nothing in time"))
 }
 
-/// The first address of the tracker that `reach` allows.
-async fn resolve(tracker: &Url, reach: Reach) -> Result<SocketAddr, TrackerError> {
+/// The tracker's first public address.
+async fn address(client: &TrackerClient, tracker: &Url) -> Result<SocketAddr, TrackerError> {
+    let unsupported = |message| TrackerError::new(TrackerErrorKind::Unsupported, message);
     let port = tracker
         .port()
-        .ok_or_else(|| TrackerError::new(TrackerErrorKind::Unsupported, "a udp tracker needs a port"))?;
-    let found: Vec<SocketAddr> = match tracker.host() {
-        Some(Host::Ipv4(v4)) => vec![SocketAddr::from((v4, port))],
-        Some(Host::Ipv6(v6)) => vec![SocketAddr::from((v6, port))],
-        Some(Host::Domain(name)) => tokio::net::lookup_host((name, port))
-            .await
-            .map_err(|_| unreachable("the tracker's name did not resolve"))?
-            .collect(),
-        None => {
-            return Err(TrackerError::new(
-                TrackerErrorKind::Unsupported,
-                "a udp tracker needs a host",
-            ));
+        .ok_or_else(|| unsupported("a udp tracker needs a port"))?;
+    let host = match tracker.host() {
+        Some(Host::Ipv4(v4)) => v4.to_string(),
+        Some(Host::Ipv6(v6)) => v6.to_string(),
+        Some(Host::Domain(name)) => name.to_owned(),
+        None => return Err(unsupported("a udp tracker needs a host")),
+    };
+    let found = client.guard.addresses(&host, port).await;
+    let found = found.map_err(|reason| TrackerError::from(&reason))?;
+    found
+        .first()
+        .copied()
+        .ok_or_else(|| unreachable("the tracker has no address"))
+}
+
+impl Exchange<'_> {
+    /// Sends `request` and waits the attempt's time for its answer; `None`
+    /// when it does not come.
+    async fn ask(&self, request: &[u8], attempt: Attempt) -> Result<Option<Vec<u8>>, TrackerError> {
+        let sent = self.socket.send(request).await;
+        sent.map_err(|_| unreachable("the tracker could not be reached"))?;
+        tokio::select! {
+            biased;
+            answer = self.answer(attempt.transaction) => answer.map(Some),
+            () = self.client.clock.sleep(attempt.wait) => Ok(None),
         }
-    };
-    reach
-        .allowed(found)
-        .and_then(|mut kept| kept.next())
-        .ok_or_else(not_public)
-}
-
-async fn bind(tracker: SocketAddr) -> Result<UdpSocket, TrackerError> {
-    let local = if tracker.is_ipv6() {
-        SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0))
-    } else {
-        SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))
-    };
-    let socket = UdpSocket::bind(local)
-        .await
-        .map_err(|_| unreachable("no socket for the tracker"))?;
-    // Only the tracker's datagrams arrive on a connected socket.
-    socket
-        .connect(tracker)
-        .await
-        .map_err(|_| unreachable("the tracker could not be reached"))?;
-    Ok(socket)
-}
-
-/// Sends `request` and waits `wait` for the answer to `transaction`;
-/// `None` when it does not come. Datagrams for other transactions are
-/// passed over.
-async fn exchange(
-    client: &TrackerClient,
-    socket: &UdpSocket,
-    request: &[u8],
-    transaction: u32,
-    wait: std::time::Duration,
-) -> Result<Option<Vec<u8>>, TrackerError> {
-    socket
-        .send(request)
-        .await
-        .map_err(|_| unreachable("the tracker could not be reached"))?;
-    tokio::select! {
-        biased;
-        answer = answer_to(socket, transaction) => answer.map(Some),
-        () = client.clock.sleep(wait) => Ok(None),
     }
-}
 
-async fn answer_to(socket: &UdpSocket, transaction: u32) -> Result<Vec<u8>, TrackerError> {
-    let mut buffer = vec![0; udp::MAX_DATAGRAM_BYTES];
-    loop {
-        let length = socket
-            .recv(&mut buffer)
-            .await
-            .map_err(|_| unreachable("the tracker refused the datagram"))?;
-        let datagram = &buffer[..length];
-        if datagram.get(4..8) == Some(&transaction.to_be_bytes()[..]) {
-            return Ok(datagram.to_vec());
+    /// The first datagram from the tracker for `transaction`; others are
+    /// passed over. One longer than any reply is kept a byte too long, for
+    /// the reply's reader to refuse.
+    async fn answer(&self, transaction: u32) -> Result<Vec<u8>, TrackerError> {
+        let mut buffer = vec![0; udp::MAX_DATAGRAM_BYTES + 1];
+        loop {
+            let received = self.socket.recv(&mut buffer).await;
+            let (length, from) = received.map_err(|_| unreachable("the tracker refused the datagram"))?;
+            let datagram = &buffer[..length.min(buffer.len())];
+            let is_for_us = datagram.get(4..8) == Some(&transaction.to_be_bytes()[..]);
+            if from == self.tracker && is_for_us {
+                return Ok(datagram.to_vec());
+            }
         }
     }
 }

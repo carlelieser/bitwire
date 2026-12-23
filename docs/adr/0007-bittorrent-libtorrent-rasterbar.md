@@ -133,8 +133,12 @@ depend on one another (`xtask check-layers`), and an HTTP(S) announce
 needs that adapter's TLS stack and name lookup, so the client sits beside
 them, with the same certificate checks. It also builds in every engine,
 with or without the torrent feature, and its tests run with the ordinary
-workspace run. `bw-adapter-torrent` keeps the storage bridge, the
-settings map, and the `cxx` bridge; it makes no tracker request.
+workspace run. `bw-adapter-torrent` is not on this branch: it is built
+by its own pull requests (the vendoring and build, the disk jobs over
+`StoragePort`, and the session bridge), and the plan for it is to keep
+the storage bridge, the settings map, and the `cxx` bridge, and to make
+no tracker request. What exists here is the engine side: `SwarmPort`,
+`TrackerPort`, and `TrackerClient` in `bw-adapter-http`.
 
 ## Alternatives considered
 
