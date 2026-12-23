@@ -220,19 +220,15 @@ impl Bar {
         }
     }
 
-    /// Whether `now`'s error began at a start that read behind the last
-    /// reading of a run whose clock was right: a stale time restored at boot.
+    /// Whether `now`'s error began at a run's first reading behind the
+    /// last reading of the run before, whatever that run read, and has not
+    /// changed beyond the slack since.
     fn is_excluded(&self, now: Reading) -> bool {
         let Some(last) = self.last else {
             return false;
         };
-        let is_wrong = now.error().abs() > SLACK;
-        let is_unbroken = (now.error() - last.error()).abs() <= SLACK;
-        if is_wrong && is_unbroken && self.is_last_excluded {
-            return true;
-        }
-        let is_last_right = last.error().abs() <= SLACK;
-        let is_behind = now.run != last.run && now.wall < last.wall - SLACK;
-        is_wrong && is_behind && is_last_right
+        let is_behind_start = now.run != last.run && now.wall < last.wall - SLACK;
+        let is_carried = self.is_last_excluded && (now.error() - last.error()).abs() <= SLACK;
+        is_behind_start || is_carried
     }
 }

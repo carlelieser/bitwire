@@ -17,10 +17,11 @@
 //! more than SLACK before the wall time the window expected at the last
 //! reading of the run before; until a reading of that run has kept step,
 //! one off the run's first is checked against that time the same way. A
-//! window's error is its first reading's. A window is *excluded* when its
-//! error began at a run's first reading more than SLACK before the last
-//! reading of a run whose clock was right, a stale time restored at boot,
-//! with no change of the error beyond SLACK since. A window is *qualifying* once it kept step
+//! window's error is its first reading's. A *behind start* is a run's
+//! first reading more than SLACK before the last reading of the run
+//! before, whatever that run read. A window is *excluded* when its first
+//! reading is a behind start, or follows an excluded reading with an
+//! error within SLACK of it. A window is *qualifying* once it kept step
 //! for HOLD of running time in all and is not excluded. It is *in force*
 //! from the true time of its first reading through that of the last
 //! reading that kept step with it, and on until the true time of the

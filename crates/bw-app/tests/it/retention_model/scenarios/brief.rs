@@ -155,3 +155,19 @@ fn a_clock_put_right_before_a_download_allows_it_nothing() {
     ));
 }
 
+/// A flat battery's date at a start behind a run whose clock was a day
+/// ahead is never excused, whatever the run before read.
+#[test]
+fn a_firmware_date_after_a_wrong_clock_allows_nothing() {
+    passes(&begin(
+        days(1),
+        vec![
+            step_clock(DAY),
+            off(MINUTE, Boot::FlatBattery),
+            hours(2),
+            Step::Download,
+            correct(),
+            minutes(16),
+        ],
+    ));
+}
