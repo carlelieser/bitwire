@@ -2,12 +2,15 @@
 //! answers it.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bw_app::{AddJob, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_testkit::fakes::{FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, RecordingSink};
+use bw_testkit::fakes::{
+    FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, RecordingSink,
+};
 
 use super::held_host::{Held, HeldHost};
 use super::{BLOCK, PausedClock, Watch, folder, settings};
@@ -21,8 +24,11 @@ pub struct Hosted {
 }
 
 /// Two connections per job over single-block ranges, under the given caps.
+/// Checkpoints a second apart leave a stuck engine idle, so its test's
+/// wait runs out of paused time at once.
 pub fn capped(per_host: usize, global: usize) -> Settings {
     Settings {
+        checkpoint_interval: Duration::from_secs(1),
         connections_per_job: 2,
         connections_per_host: per_host,
         connections_global: global,
@@ -120,7 +126,11 @@ impl Hosted {
             }
             let states = self.states(ids).await;
             let is_done = states.iter().all(|state| *state == State::Complete);
-            if is_done { Ok(None) } else { Err(format!("{states:?}")) }
+            if is_done {
+                Ok(None)
+            } else {
+                Err(format!("{states:?}"))
+            }
         };
         self.watch().until("a request or every job complete", look).await
     }

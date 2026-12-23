@@ -98,7 +98,9 @@ async fn a_waiting_job_takes_the_connections_another_lets_go_of() {
             .until("the cap taken", || fixture.protocol.live(FIRST) == 2)
             .await;
         let waiter = add(&fixture, SECOND).await;
-        fixture.wait_for_state(waiter, State::Active).await;
+        // Its probe waits in line for a connection too.
+        fixture.wait_for_state(waiter, State::Starting).await;
+        idle().await;
 
         end(&fixture, holder, ending).await;
         fixture.protocol.release();

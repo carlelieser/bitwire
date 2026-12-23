@@ -33,13 +33,16 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
     }
     let wire = wire_of(&state, &request);
     let rate = state.lock().expect("fault server lock").rate;
-    if let Some(Fault::HeldHeaders(gate)) = &fault {
+    if let Some(Fault::HeldHeaders(gate) | Fault::HeldTooManyRequests { gate, .. }) = &fault {
         gate.pass().await;
     }
     let response = match (fault, resource) {
         (_, None) => empty(StatusCode::NOT_FOUND),
         (Some(Fault::Status(code)), _) => empty(StatusCode::from_u16(code).expect("valid injected status")),
-        (Some(Fault::TooManyRequests { retry_after }), _) => too_many(retry_after.as_secs()),
+        (
+            Some(Fault::TooManyRequests { retry_after } | Fault::HeldTooManyRequests { retry_after, .. }),
+            _,
+        ) => too_many(retry_after.as_secs()),
         (fault, Some(resource)) => {
             let sending = Sending {
                 fault,

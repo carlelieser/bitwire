@@ -36,7 +36,9 @@ impl Gateway {
         self.0.release(source);
     }
 
-    pub async fn probe(&self, probing: Probing<'_>) -> Result<Probe, ProtocolError> {
+    /// Probes under `permit`, which the caller keeps until this returns.
+    pub async fn probe(&self, permit: &Permit, probing: Probing<'_>) -> Result<Probe, ProtocolError> {
+        let _ = permit;
         self.0
             .probe(probing.source, probing.context, probing.options)
             .await
