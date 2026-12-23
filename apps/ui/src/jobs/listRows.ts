@@ -222,12 +222,18 @@ export class WindowRows {
     this.drop(id);
   }
 
-  /** Selected jobs; returns whether a marked row left with its selection. */
+  /**
+   * Selected jobs; returns whether a row left with its selection: a marked
+   * row, or one that sorts past the rows read and waited for its page,
+   * which now leaves for that page to bring.
+   */
   pin(ids: ReadonlySet<string>): boolean {
     this.pinned = ids;
     const released = [...this.outside].filter((id) => !ids.has(id));
     released.forEach((id) => this.drop(id));
-    return released.length > 0;
+    const unawaited = [...this.awaiting].filter((id) => !ids.has(id));
+    unawaited.forEach((id) => (this.awaiting.delete(id), this.order.remove(id)));
+    return released.length + unawaited.length > 0;
   }
 
   /**
