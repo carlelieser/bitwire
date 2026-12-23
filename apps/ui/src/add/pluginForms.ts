@@ -15,7 +15,7 @@ import type { FieldValue } from "../plugins/schema";
 import type { FormView } from "../plugins/session";
 import type { AddEntryPluginFields, ExtensionValues } from "../plugins/wire";
 import { type Entry, toAdd, typedName } from "./model";
-import { createPlan } from "./plan";
+import { createPlan, plannedFacts } from "./plan";
 import { type Asked, createSectionOptions } from "./pluginOptions";
 import { type Batch, createRowPlugins, probeOf } from "./pluginRows";
 import { sharedSections } from "./pluginShared";
@@ -150,11 +150,6 @@ function drawn(entry: Entry | undefined, ownViews: (entry: Entry) => SectionView
   return [...own, ...shared.map((each) => ({ target: each.target, section: each.section, form: each.view.form }))];
 }
 
-const probedFacts = (entry: Entry) => {
-  const probe = probeOf(entry);
-  return { ...(probe?.mime === undefined ? {} : { mime: probe.mime }), ...(probe?.suggestedName === undefined ? {} : { suggestedName: probe.suggestedName }), ...(probe?.size === undefined ? {} : { size: probe.size }) };
-};
-
 const sentOf = (views: readonly SectionView[]) => views.map((each) => ({ section: each.section, values: addValues(each.view.form) }));
 
 export function createAddPlugins(deps: AddPluginsDeps): AddPlugins {
@@ -172,7 +167,7 @@ export function createAddPlugins(deps: AddPluginsDeps): AddPlugins {
       }
     },
     retryOptions: (target, fieldId) => views.options.retry(target, fieldId),
-    fieldsOf: (entry) => entryPluginFields(sentOf(views.ownViews(entry)), views.rows.hasPlugins() ? probedFacts(entry) : {}),
+    fieldsOf: (entry) => entryPluginFields(sentOf(views.ownViews(entry)), views.rows.hasPlugins() ? plannedFacts(entry) : {}),
     callFields: (batch) => {
       const stepOptions: ExtensionValues = valuesByExtension(sentOf(views.sharedViews().filter((each) => each.batch === batch)));
       return Object.keys(stepOptions).length === 0 ? {} : { stepOptions };

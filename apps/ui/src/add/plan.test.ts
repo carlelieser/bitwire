@@ -29,6 +29,11 @@ describe("a row as the plan is asked about it", () => {
     const entry: Entry = { ...probed(checking(LINK), { kind: "ready", probe: { suggestedName: "a.iso", mime: "application/x-iso9660-image", size: 7 } as ProbeResult }), name: " disc.iso ", category: "software" };
     expect(planInput(entry)).toEqual({ input: LINK, name: "disc.iso", suggestedName: "a.iso", mime: "application/x-iso9660-image", size: 7, category: "software" });
   });
+
+  it("keeps what its probe found while the engine refuses one of its options, as its sections do", () => {
+    const entry: Entry = { ...checking(LINK), status: { kind: "refused", probe: { suggestedName: "a.iso", mime: "application/x-iso9660-image", size: 7 } as ProbeResult } };
+    expect(planInput(entry)).toEqual({ input: LINK, suggestedName: "a.iso", mime: "application/x-iso9660-image", size: 7 });
+  });
 });
 
 describe("the plan's questions", () => {

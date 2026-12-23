@@ -12,22 +12,30 @@ import { MAX_PLAN_ROWS, plannedRows } from "../plugins/addPlan";
 import type { PluginGateway } from "../plugins/gateway";
 import type { PlanInput, PlannedStep, PlanStepsParams } from "../plugins/wire";
 import { type Entry, toAdd } from "./model";
+import { probeOf } from "./pluginRows";
 
 /** Changes settle this long before the dialog asks again, as for the name preview. */
 export const PLAN_DELAY_MS = 300;
 
 const NO_STEPS: readonly PlannedStep[] = [];
 
-/** The row as `job.planSteps` takes it: as `job.add` will be sent it, with what its probe found. */
-export function planInput(entry: Entry): PlanInput {
-  const name = (entry.name ?? "").trim();
-  const probe = entry.status.kind === "ready" ? entry.status.probe : undefined;
+/** What the row's probe found, as the plan is asked with it and the add entry carries it. */
+export function plannedFacts(entry: Entry): Pick<PlanInput, "suggestedName" | "mime" | "size"> {
+  const probe = probeOf(entry);
   return {
-    input: entry.input,
-    ...(name === "" ? {} : { name }),
     ...(probe?.suggestedName === undefined ? {} : { suggestedName: probe.suggestedName }),
     ...(probe?.mime === undefined ? {} : { mime: probe.mime }),
     ...(probe?.size === undefined ? {} : { size: probe.size }),
+  };
+}
+
+/** The row as `job.planSteps` takes it: as `job.add` will be sent it, with what its probe found. */
+export function planInput(entry: Entry): PlanInput {
+  const name = (entry.name ?? "").trim();
+  return {
+    input: entry.input,
+    ...(name === "" ? {} : { name }),
+    ...plannedFacts(entry),
     ...(entry.category === undefined ? {} : { category: entry.category }),
   };
 }
