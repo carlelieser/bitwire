@@ -12,7 +12,7 @@ use bw_core::api::events::{
 use bw_core::api::job::JobView;
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
-use bw_core::api::{MAX_FRAME_LEN, Request};
+use bw_core::api::Request;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::ports::DomainEvent;
@@ -32,6 +32,8 @@ pub struct Feed {
     /// Event names to deliver; every one when `None`.
     pub kinds: Option<HashSet<String>>,
     pub outbound: mpsc::Sender<Vec<u8>>,
+    /// A notification past it is sent as `events.resync`.
+    pub max_message_bytes: usize,
 }
 
 struct Delivery {
@@ -196,7 +198,7 @@ impl Delivery {
         self.seq += 1;
         let params = serde_json::to_value(event(self.seq)).map_err(|_| Closed)?;
         let mut bytes = notification(method, params)?;
-        if bytes.len() > MAX_FRAME_LEN {
+        if bytes.len() > self.feed.max_message_bytes {
             self.progress.clear();
             let resync = serde_json::to_value(ResyncEvent { seq: self.seq }).map_err(|_| Closed)?;
             bytes = notification("events.resync", resync)?;

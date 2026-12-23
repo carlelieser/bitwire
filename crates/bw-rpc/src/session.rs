@@ -43,6 +43,10 @@ impl Session {
         }
     }
 
+    pub fn bounds(&self) -> &crate::Bounds {
+        &self.config.bounds
+    }
+
     /// Set once the engine is asked to stop.
     pub fn shutdown(&self) -> watch::Receiver<bool> {
         self.config.shutdown.subscribe()
@@ -131,7 +135,7 @@ impl Session {
             "job.counts" => counts::counts(engine).await,
             "job.checkDuplicates" => duplicates::check(engine, params).await,
             "job.probe" => jobs::probe(engine, params).await,
-            "job.add" => add::add(engine, params).await,
+            "job.add" => add::add(engine, params, &self.config.bounds).await,
             "job.pause" => jobs::pause(engine, params).await,
             "job.resume" => jobs::resume(engine, params).await,
             "job.remove" => jobs::remove(engine, params).await,
@@ -172,6 +176,7 @@ impl Session {
             engine: self.config.engine.clone(),
             kinds,
             outbound: self.outbound.clone(),
+            max_message_bytes: self.config.bounds.max_message_bytes,
         };
         self.next_subscription += 1;
         let task = tokio::spawn(feed.run((self.config.events)()));

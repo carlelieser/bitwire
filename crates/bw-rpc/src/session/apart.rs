@@ -26,7 +26,8 @@ impl Replies {
     async fn answer(&self, request: Request) {
         let outcome = names::preview(&self.config.engine, request.params).await;
         let Some(id) = request.id else { return };
-        if let Ok(bytes) = crate::frame::response_bytes(&respond(id, outcome)) {
+        let max_bytes = self.config.bounds.max_message_bytes;
+        if let Ok(bytes) = crate::frame::response_bytes(&respond(id, outcome), max_bytes) {
             drop(self.outbound.send(bytes).await);
         }
     }

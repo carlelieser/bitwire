@@ -1,23 +1,33 @@
 //! `job.add`'s bounds: how many inputs one call takes, and an answer that
-//! fits one message however many jobs it added or how long their links
-//! are; and a reply too large for a message answered with an error.
+//! lists the first views and every id; and a reply too large for a
+//! message answered with an error. The bounds are set small, so each is
+//! reached with a few jobs; the engine's own are checked by arithmetic.
 
-use bw_core::api::ErrorKind;
 use bw_core::api::add::MAX_ADD_ROWS;
-use bw_core::api::listing::{MAX_LISTED as MAX_ADD_LISTED, MAX_LISTED_BYTES as MAX_ADD_LISTED_BYTES};
+use bw_core::api::listing::{Listing, MAX_LISTED, MAX_LISTED_BYTES, encoded_len};
+use bw_core::api::{ErrorKind, MAX_FRAME_LEN};
+use bw_rpc::Bounds;
+use bw_testkit::fakes::MemoryStorage;
 use serde_json::{Value, json};
 
-use crate::support::Peer;
+use crate::support::{Peer, Setup};
 
-/// A link of `len` bytes, its padding in the query so its name stays short.
-fn link(index: usize, len: usize) -> String {
-    let base = format!("https://example.com/file-{index}.bin?sig=");
-    let pad = "s".repeat(len.saturating_sub(base.len()));
-    format!("{base}{pad}")
+fn links(count: usize) -> Vec<String> {
+    (0..count)
+        .map(|index| format!("https://example.com/file-{index}.bin"))
+        .collect()
 }
 
-fn links(count: usize, len: usize) -> Vec<String> {
-    (0..count).map(|index| link(index, len)).collect()
+/// A peer of a server with `bounds`.
+async fn bounded(bounds: Bounds) -> Peer {
+    Peer::ready_in(MemoryStorage::default(), Setup { bounds, ..Setup::default() }).await
+}
+
+fn listing(max_entries: usize, max_bytes: usize) -> Bounds {
+    Bounds {
+        listing: Listing { max_entries, max_bytes },
+        ..Bounds::default()
+    }
 }
 
 /// A queue that starts nothing, so the jobs added to it stay as they are.
@@ -29,37 +39,66 @@ async fn held_queue(peer: &mut Peer) -> Value {
     held["id"].clone()
 }
 
+async fn add_held(peer: &mut Peer, count: usize) -> Value {
+    let queue = held_queue(peer).await;
+    peer.ok(
+        "job.add",
+        json!({ "inputs": links(count), "options": { "queue": queue } }),
+    )
+    .await
+}
+
 async fn job_count(peer: &mut Peer) -> Value {
     peer.ok("job.counts", json!({})).await["all"].clone()
 }
 
 #[tokio::test(start_paused = true)]
-async fn ten_thousand_long_links_are_added_with_an_answer_that_fits() {
-    let mut peer = Peer::ready().await;
-    let queue = held_queue(&mut peer).await;
-    let inputs = links(MAX_ADD_ROWS, 1_500);
+async fn an_add_lists_the_first_views_and_gives_every_id_in_order() {
+    let mut peer = bounded(listing(3, MAX_LISTED_BYTES)).await;
 
-    let added = peer
-        .ok(
-            "job.add",
-            json!({ "inputs": inputs, "options": { "queue": queue } }),
-        )
-        .await;
+    let added = add_held(&mut peer, 8).await;
 
-    assert_eq!(added["addedCount"], json!(MAX_ADD_ROWS));
+    assert_eq!(added["addedCount"], json!(8));
     let ids = added["ids"].as_array().expect("ids");
-    assert_eq!(ids.len(), MAX_ADD_ROWS);
+    assert_eq!(ids.len(), 8);
+    let listed: Vec<(Value, Value)> = added["jobs"]
+        .as_array()
+        .expect("jobs")
+        .iter()
+        .map(|job| (job["id"].clone(), job["input"].clone()))
+        .collect();
+    let first: Vec<(Value, Value)> = ids
+        .iter()
+        .zip(links(8))
+        .take(3)
+        .map(|(id, link)| (id.clone(), json!(link)))
+        .collect();
+    assert_eq!(listed, first);
+    assert_eq!(job_count(&mut peer).await, json!(8));
+}
+
+#[tokio::test(start_paused = true)]
+async fn views_stop_before_the_one_that_would_pass_the_listed_bytes() {
+    let max_bytes = 900;
+    let mut peer = bounded(listing(MAX_LISTED, max_bytes)).await;
+
+    let added = add_held(&mut peer, 6).await;
+
     let jobs = added["jobs"].as_array().expect("jobs");
-    assert_eq!(jobs.len(), MAX_ADD_LISTED);
-    let listed: Vec<&Value> = jobs.iter().map(|job| &job["id"]).collect();
-    assert_eq!(listed, ids.iter().take(MAX_ADD_LISTED).collect::<Vec<_>>());
-    assert_eq!(job_count(&mut peer).await, json!(MAX_ADD_ROWS));
+    assert!(!jobs.is_empty() && jobs.len() < 6, "{} views listed", jobs.len());
+    assert!(encoded_len(jobs) <= max_bytes, "{} bytes of views", encoded_len(jobs));
+    let next = peer.ok("job.get", json!({ "id": added["ids"][jobs.len()] })).await;
+    let mut one_more = jobs.clone();
+    one_more.push(next);
+    assert!(encoded_len(&one_more) > max_bytes);
+    assert_eq!(added["ids"].as_array().map(Vec::len), Some(6));
+    assert_eq!(added["addedCount"], json!(6));
 }
 
 #[tokio::test(start_paused = true)]
 async fn more_inputs_than_a_call_takes_are_refused_and_add_nothing() {
     let mut peer = Peer::ready().await;
-    let inputs = links(MAX_ADD_ROWS + 1, 0);
+    let inputs = vec![""; MAX_ADD_ROWS + 1];
 
     let refused = peer.call("job.add", json!({ "inputs": inputs })).await;
 
@@ -70,46 +109,45 @@ async fn more_inputs_than_a_call_takes_are_refused_and_add_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn views_of_very_long_links_stop_at_the_listed_bytes_and_every_id_is_given() {
-    let mut peer = Peer::ready().await;
-    let queue = held_queue(&mut peer).await;
-    let inputs = links(300, 27_000);
+async fn a_reply_too_large_for_a_message_is_an_error_and_the_connection_stays() {
+    let max_message_bytes = 2_048;
+    let mut peer = bounded(Bounds {
+        max_message_bytes,
+        ..listing(1, MAX_LISTED_BYTES)
+    })
+    .await;
+    let added = add_held(&mut peer, 12).await;
 
-    let added = peer
-        .ok(
-            "job.add",
-            json!({ "inputs": inputs, "options": { "queue": queue } }),
-        )
-        .await;
+    // `job.pause` answers with the view of every job it paused.
+    let paused = peer.call("job.pause", json!({ "ids": added["ids"] })).await;
 
-    let jobs = added["jobs"].as_array().expect("jobs");
-    assert!(
-        !jobs.is_empty() && jobs.len() < 300,
-        "{} views listed",
-        jobs.len()
-    );
-    let bytes = serde_json::to_vec(jobs).expect("views").len();
-    assert!(bytes <= MAX_ADD_LISTED_BYTES, "{bytes} bytes of views");
-    assert_eq!(added["ids"].as_array().map(Vec::len), Some(300));
-    assert_eq!(added["addedCount"], json!(300));
+    let error = paused.error.expect("too large to send");
+    assert_eq!(error.code, ErrorKind::Internal.code());
+    assert_eq!(job_count(&mut peer).await, json!(12));
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_reply_too_large_for_a_message_is_an_error_and_the_connection_stays() {
-    let mut peer = Peer::ready().await;
-    let queue = held_queue(&mut peer).await;
-    for half in 0..2 {
-        let inputs: Vec<String> = (0..500).map(|index| link(half * 500 + index, 17_000)).collect();
-        peer.ok(
-            "job.add",
-            json!({ "inputs": inputs, "options": { "queue": queue } }),
-        )
-        .await;
-    }
+/// The longest id a result gives, with its quotes and the comma after it.
+const LISTED_ID_BYTES: usize = "\"01JZ0000000000000000000000\",".len();
+/// `requestOptionsNotApplied` and `notAdded` at their longest: an index of
+/// five digits, and `{"index":…,"reason":"file_exists"},`.
+const INDICES_BYTES: usize = MAX_ADD_ROWS * ("12345,".len() + "{\"index\":12345,\"reason\":\"file_exists\"},".len());
+/// The counts, the field names, and the response around the result.
+const ENVELOPE_BYTES: usize = 4 * 1024;
 
-    let listed = peer.call("job.list", json!({ "limit": 1_000 })).await;
-
-    let error = listed.error.expect("too large to send");
-    assert_eq!(error.code, ErrorKind::Internal.code());
-    assert_eq!(job_count(&mut peer).await, json!(1_000));
+#[test]
+fn the_engines_bounds_keep_the_largest_add_result_within_a_message() {
+    assert_eq!(
+        Bounds::default(),
+        Bounds {
+            max_add_rows: MAX_ADD_ROWS,
+            listing: Listing {
+                max_entries: MAX_LISTED,
+                max_bytes: MAX_LISTED_BYTES,
+            },
+            max_message_bytes: MAX_FRAME_LEN,
+        }
+    );
+    let views = 2 * MAX_LISTED_BYTES;
+    let largest = views + MAX_ADD_ROWS * LISTED_ID_BYTES + INDICES_BYTES + ENVELOPE_BYTES;
+    assert!(largest < MAX_FRAME_LEN, "{largest} bytes");
 }

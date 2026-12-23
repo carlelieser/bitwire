@@ -4,6 +4,7 @@
 //! token and negotiates the API version before any other call is served.
 
 mod add;
+mod bounds;
 mod catalog;
 mod commands;
 mod counts;
@@ -37,6 +38,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinSet;
 
+pub use bounds::Bounds;
 pub use listener::{Accept, Connection, Listener};
 pub use openrpc::document as openrpc_document;
 
@@ -45,7 +47,7 @@ pub type Subscribe = Arc<dyn Fn() -> broadcast::Receiver<DomainEvent> + Send + S
 
 /// Responses and notifications waiting for the writer; a subscriber that
 /// fills it falls behind and is told to resync.
-const OUTBOUND_BUFFER: usize = 256;
+pub const OUTBOUND_BUFFER: usize = 256;
 
 /// How long a stopping server waits for calls in progress and for clients
 /// to take their answers.
@@ -65,6 +67,7 @@ pub struct ServerConfig {
     /// started the server watches it and must then stop the engine, which
     /// releases `engine.lock`.
     pub shutdown: watch::Sender<bool>,
+    pub bounds: Bounds,
 }
 
 impl std::fmt::Debug for ServerConfig {
@@ -118,7 +121,7 @@ async fn read_requests<R: AsyncRead + Unpin>(
         let Some(response) = session.handle(&message).await else {
             continue;
         };
-        let bytes = frame::response_bytes(&response)?;
+        let bytes = frame::response_bytes(&response, session.bounds().max_message_bytes)?;
         if outbound.send(bytes).await.is_err() {
             return Ok(());
         }

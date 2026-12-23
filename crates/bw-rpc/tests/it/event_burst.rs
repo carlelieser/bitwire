@@ -1,21 +1,19 @@
 //! A burst of `job.added` that a subscriber does not read: the engine
 //! keeps a bounded buffer for it and tells it to resync (ARCHITECTURE
 //! §9.4), however many jobs one call added; and an event too large for a
-//! message, sent as a resync.
+//! message, sent as a resync, with the message bound set small.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_core::api::add::MAX_ADD_ROWS;
-use bw_core::api::{MAX_FRAME_LEN, frame_header, frame_len};
-use bw_rpc::{ServerConfig, serve_connection};
+use bw_core::api::events::SUBSCRIBER_BUFFER;
+use bw_core::api::listing::Listing;
+use bw_core::api::{frame_header, frame_len};
+use bw_rpc::{Bounds, OUTBOUND_BUFFER, ServerConfig, serve_connection};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
-use crate::support::{TOKEN, hello, server};
-
-/// The engine's buffer of events for each subscriber.
-const SUBSCRIBER_BUFFER: usize = 1_024;
+use crate::support::{Setup, TOKEN, boot, hello};
 
 /// Longer than anything here waits for; time is paused, so it passes only
 /// once nothing but time is left to happen.
@@ -66,9 +64,14 @@ impl Connection {
     }
 }
 
-/// A subscriber to `job.added`, and a connection with a paused queue to add to.
-async fn watched() -> (Connection, Connection, Value) {
-    let config = server(Arc::default(), Arc::default()).await;
+/// A subscriber to `job.added`, and a connection with a paused queue to
+/// add to, on a server with `bounds`.
+async fn watched(bounds: Bounds) -> (Connection, Connection, Value) {
+    let setup = Setup {
+        bounds,
+        ..Setup::default()
+    };
+    let config = boot(Arc::default(), Arc::default(), setup).await;
     let mut watcher = Connection::open(&config).await;
     watcher
         .call("events.subscribe", json!({ "kinds": ["job.added"] }))
@@ -83,8 +86,10 @@ async fn watched() -> (Connection, Connection, Value) {
 
 #[tokio::test(start_paused = true)]
 async fn a_subscriber_that_does_not_read_a_burst_is_told_to_resync() {
-    let (mut watcher, mut adder, held) = watched().await;
-    let inputs: Vec<String> = (0..MAX_ADD_ROWS)
+    let (mut watcher, mut adder, held) = watched(Bounds::default()).await;
+    // More than the subscriber's buffer and the connection's queue hold together.
+    let burst = 2 * (SUBSCRIBER_BUFFER + OUTBOUND_BUFFER);
+    let inputs: Vec<String> = (0..burst)
         .map(|index| format!("https://example.com/{index}.bin"))
         .collect();
 
@@ -95,7 +100,7 @@ async fn a_subscriber_that_does_not_read_a_burst_is_told_to_resync() {
             json!({ "inputs": inputs, "options": { "queue": held["id"] } }),
         )
         .await;
-    assert_eq!(added["addedCount"], json!(MAX_ADD_ROWS));
+    assert_eq!(added["addedCount"], json!(burst));
 
     let mut announced = 0;
     loop {
@@ -114,10 +119,19 @@ async fn a_subscriber_that_does_not_read_a_burst_is_told_to_resync() {
 
 #[tokio::test(start_paused = true)]
 async fn a_job_whose_event_would_not_fit_a_message_is_announced_as_a_resync() {
-    let (mut watcher, mut adder, held) = watched().await;
-    // The call holds the link and 200 bytes; the job's view holds it and more.
-    let base = "https://example.com/huge.bin?sig=";
-    let link = format!("{base}{}", "s".repeat(MAX_FRAME_LEN - 200 - base.len()));
+    let max_message_bytes = 4_096;
+    let bounds = Bounds {
+        max_message_bytes,
+        listing: Listing {
+            max_entries: 1,
+            max_bytes: 64,
+        },
+        ..Bounds::default()
+    };
+    let (mut watcher, mut adder, held) = watched(bounds).await;
+    // The call fits a message; the job's view, which holds the link and more, does not.
+    let base = "https://example.com/long.bin?sig=";
+    let link = format!("{base}{}", "s".repeat(max_message_bytes - 200 - base.len()));
 
     let added = adder
         .call(
