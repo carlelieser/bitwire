@@ -105,6 +105,14 @@ export async function plan(opened: Opened, steps: (input: string) => PlannedStep
   return params;
 }
 
+const FACTS: ReadonlySet<string> = new Set(["suggestedName", "mime", "size"]);
+
+/** The probed facts a row's plan was asked with, which its add entry carries too. */
+export function plannedWith(asked: PlanStepsParams, input: string): Record<string, unknown> {
+  const row = asked.inputs.find((each) => each.input === input) ?? { input };
+  return Object.fromEntries(Object.entries(row).filter(([key]) => FACTS.has(key)));
+}
+
 export const download = () => screen.getByRole("button", { name: "Download" }) as HTMLButtonElement;
 export const sent = (calls: [string, unknown][]) => calls.filter(([method]) => method === "job.add").map(([, params]) => params as { inputs: unknown[]; options: Record<string, unknown>; onDuplicate: string });
 /** The first section of that name: a row's resolver comes before its steps, which a plugin may also run under the same name. */

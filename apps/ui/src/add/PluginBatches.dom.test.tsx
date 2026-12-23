@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
 import { person, settleReads } from "../testing/user";
-import { download, MEDIA_DOC, OTHER, open, PACK, PLAIN, plan, RELEASE, RELEASES_DOC, section, sent, TAG, view } from "./pluginHarness";
+import { download, MEDIA_DOC, OTHER, open, PACK, PLAIN, plan, plannedWith, RELEASE, RELEASES_DOC, section, sent, TAG, view } from "./pluginHarness";
 import { PROBE_DELAY_MS } from "./prober";
 
 const BOTH = [view("dev.gh", "GitHub Releases"), view("dev.media", "Media Grabber")];
@@ -22,7 +22,7 @@ describe("several rows' plugin fields", () => {
   it("shows a row's own sections in its panel, and a batch step's once with the call's rows, sent once in the call", async () => {
     const opened = await open(`${RELEASE}\n${OTHER}\n${PLAIN}`, BOTH, DOCS);
     const user = person();
-    await plan(opened, packed);
+    const asked = await plan(opened, packed);
     const shared = section("GitHub Releases options for 2 rows");
     expect(within(shared).getByText("Applies to 2 rows").id).toBe(shared.getAttribute("aria-describedby"));
     await user.clear(within(shared).getByLabelText("Level"));
@@ -40,9 +40,20 @@ describe("several rows' plugin fields", () => {
     expect(call?.inputs).toEqual([
       expect.objectContaining({ input: RELEASE, answers: { "plugin:dev.gh/releases": { quality: "720p" } } }),
       expect.objectContaining({ input: OTHER, answers: { "plugin:dev.media/clips": { subtitles: "en" } } }),
-      PLAIN,
+      { input: PLAIN, ...plannedWith(asked, PLAIN) },
     ]);
     expect(call?.inputs.some((input) => typeof input === "object" && input !== null && "stepOptions" in input)).toBe(false);
+  });
+
+  it("sends every row the facts its plan was asked with, whether it carries values or not", async () => {
+    const opened = await open(`${RELEASE}\n${PLAIN}`, BOTH, DOCS);
+    const asked = await plan(opened);
+    await person().click(download());
+    await settleReads();
+    const entries = sent(opened.calls)[0]?.inputs ?? [];
+    expect(plannedWith(asked, PLAIN)).toHaveProperty("suggestedName");
+    expect(entries[0]).toEqual(expect.objectContaining(plannedWith(asked, RELEASE)));
+    expect(entries[1]).toEqual({ input: PLAIN, ...plannedWith(asked, PLAIN) });
   });
 
   it("shows a batch step once for each call, saying whose rows a later one has, and sends each with its call", async () => {

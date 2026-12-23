@@ -172,7 +172,7 @@ export function createAddPlugins(deps: AddPluginsDeps): AddPlugins {
       }
     },
     retryOptions: (target, fieldId) => views.options.retry(target, fieldId),
-    fieldsOf: (entry) => entryPluginFields(sentOf(views.ownViews(entry)), probedFacts(entry)),
+    fieldsOf: (entry) => entryPluginFields(sentOf(views.ownViews(entry)), views.rows.hasPlugins() ? probedFacts(entry) : {}),
     callFields: (batch) => {
       const stepOptions: ExtensionValues = valuesByExtension(sentOf(views.sharedViews().filter((each) => each.batch === batch)));
       return Object.keys(stepOptions).length === 0 ? {} : { stepOptions };
