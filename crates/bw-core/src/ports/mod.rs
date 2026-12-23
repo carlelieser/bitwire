@@ -43,5 +43,5 @@ pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
     FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,
 };
-pub use swarm::{SwarmEvent, SwarmJob, SwarmPort, SwarmSession, SwarmStats};
+pub use swarm::{MAX_ADDED_PEERS, SwarmEvent, SwarmJob, SwarmPort, SwarmSession, SwarmStats};
 pub use verify::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};

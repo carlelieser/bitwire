@@ -68,14 +68,14 @@ impl InfoHashes {
         }
     }
 
-    /// Whether the two name the same torrent: a hash they both have agrees,
-    /// and they share at least one.
-    pub fn is_same_torrent(&self, other: &Self) -> bool {
-        let v1 = agree(self.v1, other.v1);
-        let v2 = agree(self.v2, other.v2);
-        let has_conflict = v1 == Some(false) || v2 == Some(false);
-        let has_shared = v1.is_some() || v2.is_some();
-        !has_conflict && has_shared
+    /// Whether `self`, the hashes of a torrent's metadata, are of the
+    /// torrent `named` names (a magnet link, a job): it carries every hash
+    /// `named` has, each equal. A v1-only torrent is not the one a hybrid
+    /// link names, though their v1 hashes agree.
+    pub fn is_same_torrent(&self, named: &Self) -> bool {
+        let has_v1 = carries(self.v1, named.v1);
+        let has_v2 = carries(self.v2, named.v2);
+        has_v1 && has_v2
     }
 
     /// The v2 hash when there is one, else the v1 hash, as lowercase hex:
@@ -97,8 +97,9 @@ impl InfoHashes {
     }
 }
 
-fn agree<T: PartialEq>(one: Option<T>, other: Option<T>) -> Option<bool> {
-    Some(one? == other?)
+/// Whether `held` has the hash `named` asks for, when it asks for one.
+fn carries<T: PartialEq>(held: Option<T>, named: Option<T>) -> bool {
+    named.is_none_or(|named| held == Some(named))
 }
 
 impl fmt::Debug for InfoHashes {
