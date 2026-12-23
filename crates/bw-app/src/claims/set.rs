@@ -54,7 +54,10 @@ pub(crate) fn claims_at(target: &TargetPath, job: &JobRecord) -> Result<Vec<Clai
     if !is_torrent(job) {
         return Ok(vec![Claim::File(target.clone())]);
     }
-    Ok(vec![Claim::Tree(target.clone()), Claim::File(part_store_of(target)?)])
+    Ok(vec![
+        Claim::Tree(target.clone()),
+        Claim::File(part_store_of(target)?),
+    ])
 }
 
 /// A torrent job's part store, beside the folder (or file) at `root`.

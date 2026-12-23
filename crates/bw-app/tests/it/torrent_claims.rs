@@ -52,7 +52,11 @@ async fn a_download_named_as_a_torrents_part_store_is_numbered() {
     let fixture = held().await;
     add_album(&fixture).await;
 
-    let job = fixture.engine.add(download("album.parts", None)).await.expect("added");
+    let job = fixture
+        .engine
+        .add(download("album.parts", None))
+        .await
+        .expect("added");
 
     assert_eq!(job.name, "album (1).parts");
 }
@@ -60,7 +64,11 @@ async fn a_download_named_as_a_torrents_part_store_is_numbered() {
 #[tokio::test(start_paused = true)]
 async fn a_torrent_whose_part_store_a_download_holds_is_numbered() {
     let fixture = held().await;
-    fixture.engine.add(download("album.parts", None)).await.expect("added");
+    fixture
+        .engine
+        .add(download("album.parts", None))
+        .await
+        .expect("added");
 
     let torrent = add_album(&fixture).await;
 
@@ -95,7 +103,11 @@ async fn a_torrent_around_a_downloads_file_is_numbered() {
 async fn a_removed_torrent_keeps_its_folder_while_undo_can_bring_it_back() {
     let fixture = held().await;
     let torrent = add_album(&fixture).await;
-    let removed = fixture.engine.remove(torrent.id, Data::Keep).await.expect("removed");
+    let removed = fixture
+        .engine
+        .remove(torrent.id, Data::Keep)
+        .await
+        .expect("removed");
     fixture.engine.keep_for_undo(removed.into_iter().collect());
 
     let refused = fixture
@@ -115,16 +127,24 @@ async fn a_torrent_that_overwrites_a_finished_download_takes_its_file() {
     let fixture = SwarmFixture::beside_http(under(overwriting)).await;
     let inside = download("a.bin", Some(folder().join("album")));
     let http = fixture.engine.add(inside).await.expect("added");
-    fixture.wait_for(http.id, |job| job.state == State::Complete).await;
+    fixture
+        .wait_for(http.id, |job| job.state == State::Complete)
+        .await;
     let (builder, contents) = two_files(Version::V1);
     let bytes = fixture.seed(&builder, &contents, Script::default());
 
     let torrent = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(torrent.id, |job| job.state == State::Complete).await;
+    fixture
+        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .await;
 
     let replaced = fixture.engine.job(http.id).await.expect("job");
     assert!(replaced.is_file_replaced, "the download still owns the file");
-    fixture.engine.remove(http.id, Data::Delete).await.expect("removed");
+    fixture
+        .engine
+        .remove(http.id, Data::Delete)
+        .await
+        .expect("removed");
     assert_eq!(
         fixture.storage.file(&placed("album/a.bin")).as_deref(),
         Some(&contents[0][..]),
@@ -151,16 +171,24 @@ async fn a_download_that_overwrites_a_finished_torrents_file_takes_it() {
     // Taken while the job waits to retry, so its finish numbers its file
     // outside its folder.
     fixture.storage.put_file(placed("file.bin"), b"theirs");
-    fixture.wait_for(torrent.id, |job| job.state == State::Complete).await;
+    fixture
+        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .await;
     let mut over = download("file (1).bin", None);
     over.conflict = Some(ConflictPolicy::Overwrite);
 
     let http = fixture.engine.add(over).await.expect("added");
-    fixture.wait_for(http.id, |job| job.state == State::Complete).await;
+    fixture
+        .wait_for(http.id, |job| job.state == State::Complete)
+        .await;
 
     let replaced = fixture.engine.job(torrent.id).await.expect("job");
     assert!(replaced.is_file_replaced, "the torrent still owns the file");
-    fixture.engine.remove(torrent.id, Data::Delete).await.expect("removed");
+    fixture
+        .engine
+        .remove(torrent.id, Data::Delete)
+        .await
+        .expect("removed");
     assert_eq!(
         fixture.storage.file(&placed("file (1).bin")).as_deref(),
         Some(&body()[..]),
@@ -185,11 +213,16 @@ async fn a_torrent_writes_where_its_category_folder_is_when_it_starts() {
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("queue runs");
 
-    let done = fixture.wait_for(torrent.id, |job| job.state == State::Complete).await;
+    let done = fixture
+        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .await;
 
     let category = done.directory.clone().expect("a folder");
     assert_eq!(category.parent(), Some(folder().join("elsewhere").as_path()));
-    assert!(!done.is_folder_by_category, "the folder still follows the category");
+    assert!(
+        !done.is_folder_by_category,
+        "the folder still follows the category"
+    );
     let file = category.join("album").join("a.bin");
     assert!(fixture.storage.file(&file).is_some(), "not written at {file:?}");
 }

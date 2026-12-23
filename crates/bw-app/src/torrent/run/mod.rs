@@ -98,7 +98,10 @@ impl Attempt<'_> {
             }
         };
         let jobs = &self.shared.jobs;
-        job.record = jobs.update(self.id, settle, vec![write]).await.map_err(app_failure)?;
+        job.record = jobs
+            .update(self.id, settle, vec![write])
+            .await
+            .map_err(app_failure)?;
         job.folder = self.folder_of(&job.record);
         Ok(())
     }
