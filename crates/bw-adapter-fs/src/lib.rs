@@ -6,6 +6,7 @@
 //! a part waits for its queue to drain first.
 
 mod allocate;
+mod beneath;
 mod claim;
 mod finalize;
 mod finished;
@@ -29,7 +30,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 use bw_core::ports::{
-    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+    Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
 };
 use bytes::Bytes;
 
@@ -117,6 +118,27 @@ impl StoragePort for FsStorage {
         }
         let part = blocking("prepare", move || open_part(&target, size, preallocate)).await?;
         Ok(self.parts.insert(part))
+    }
+
+    async fn prepare_beneath(
+        &self,
+        file: &Beneath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
+        if self.parts.is_open(&beneath::target_of(file)) {
+            return Err(StorageError {
+                kind: StorageErrorKind::AlreadyExists,
+                operation: "prepare_beneath",
+                path: Some(part_path(&beneath::target_of(file))),
+                message: "another open part already writes to this target".to_owned(),
+            });
+        }
+        let file = file.clone();
+        let opened = blocking("prepare_beneath", move || {
+            beneath::open_part_beneath(&file, size, preallocate)
+        });
+        Ok(self.parts.insert(opened.await?))
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {

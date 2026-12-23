@@ -1,5 +1,7 @@
 //! Every fake passes its port's contract (M0 exit criterion).
 
+use std::path::Path;
+
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::locator::Locator;
 use bw_core::ports::{Resolution, ResolvedResource};
@@ -29,6 +31,20 @@ async fn memory_credentials_meet_the_contract() {
 async fn memory_storage_meets_the_contract() {
     let root = std::env::temp_dir();
     contract::storage::run(&MemoryStorage::default().with_folder(&root), &root).await;
+}
+
+#[tokio::test]
+async fn memory_storage_opens_only_beneath_a_folder() {
+    let root = std::env::temp_dir().join("beneath");
+    let outside = std::env::temp_dir().join("outside");
+    let storage = MemoryStorage::default().with_folder(&root);
+    let link = |at: &Path, points_to: &Path| storage.put_link(at, points_to);
+    let sandbox = contract::storage::beneath::Sandbox {
+        root: &root,
+        outside: &outside,
+        link: &link,
+    };
+    contract::storage::beneath::run(&storage, &sandbox).await;
 }
 
 #[tokio::test]

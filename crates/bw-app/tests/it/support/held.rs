@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{ClockPort, FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
+use bw_core::ports::{
+    Beneath, ClockPort, FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed,
+};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::{Changes, MemoryStorage, PausedClock};
 use bytes::Bytes;
@@ -59,6 +61,15 @@ impl StoragePort for HeldStorage {
         preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError> {
         self.inner.prepare(target, size, preallocate).await
+    }
+
+    async fn prepare_beneath(
+        &self,
+        file: &Beneath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
+        self.inner.prepare_beneath(file, size, preallocate).await
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {

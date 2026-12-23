@@ -22,6 +22,21 @@ pub trait StoragePort: Send + Sync {
         size: Option<u64>,
         preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError>;
+    /// `prepare` for the file at `file.placed` beneath `file.folder`, as a
+    /// torrent's parts open: `placed` is names joined by `/`, and a name
+    /// `open_finished` refuses fails with `NotFound`. `folder` is made when
+    /// missing and may itself be a link; the folders between are made
+    /// beneath it. Nothing resolves outside `folder`: a link at any
+    /// component that leads out of it, an absolute link included, fails,
+    /// and a link that stays beneath it is followed. A link at the part's
+    /// own name is never followed and fails. On a failure nothing is made
+    /// outside `folder`. The handle is `prepare`'s for `folder/placed`.
+    async fn prepare_beneath(
+        &self,
+        file: &Beneath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError>;
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError>;
     async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError>;
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
@@ -101,6 +116,24 @@ pub struct FinishedFile {
     pub handle: PartHandle,
     pub size: u64,
     pub modified: SystemTime,
+}
+
+/// A file's place beneath a folder, as a torrent keeps where it put each
+/// file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Beneath {
+    pub folder: PathBuf,
+    /// Names joined by `/`.
+    pub placed: String,
+}
+
+impl Beneath {
+    pub fn new(folder: impl Into<PathBuf>, placed: impl Into<String>) -> Self {
+        Self {
+            folder: folder.into(),
+            placed: placed.into(),
+        }
+    }
 }
 
 /// The names of `placed`, a path below a folder as `open_finished` takes

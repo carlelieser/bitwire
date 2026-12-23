@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 use bw_core::ports::{
-    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+    Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
 };
 use bytes::Bytes;
 use tokio::sync::watch;
@@ -69,6 +69,15 @@ impl StoragePort for WatchedStorage {
         mode: Preallocate,
     ) -> Result<PartHandle, StorageError> {
         self.inner.prepare(target, size, mode).await
+    }
+
+    async fn prepare_beneath(
+        &self,
+        file: &Beneath,
+        size: Option<u64>,
+        mode: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
+        self.inner.prepare_beneath(file, size, mode).await
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {

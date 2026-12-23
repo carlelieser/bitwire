@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
+use bw_core::ports::{Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
 use bw_testkit::fakes::MemoryStorage;
 use bytes::Bytes;
 use tokio::sync::watch;
@@ -85,6 +85,15 @@ impl StoragePort for HeldReads {
         preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError> {
         self.inner.prepare(target, size, preallocate).await
+    }
+
+    async fn prepare_beneath(
+        &self,
+        file: &Beneath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
+        self.inner.prepare_beneath(file, size, preallocate).await
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {

@@ -7,6 +7,7 @@ use bw_core::path::{ConflictPolicy, PartHandle, TargetPath};
 use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
+pub mod beneath;
 mod finalize;
 mod finished;
 mod trash;

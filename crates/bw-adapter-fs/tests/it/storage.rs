@@ -18,6 +18,22 @@ async fn fs_storage_meets_the_contract() {
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn fs_storage_opens_only_beneath_a_folder() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let outside = tempfile::tempdir().expect("outside dir");
+    let link = |at: &std::path::Path, points_to: &std::path::Path| {
+        std::os::unix::fs::symlink(points_to, at).expect("link");
+    };
+    let sandbox = bw_testkit::contract::storage::beneath::Sandbox {
+        root: dir.path(),
+        outside: outside.path(),
+        link: &link,
+    };
+    bw_testkit::contract::storage::beneath::run(&FsStorage::new(), &sandbox).await;
+}
+
 #[tokio::test]
 async fn a_reopened_part_keeps_its_bytes() {
     let dir = tempfile::tempdir().expect("temp dir");

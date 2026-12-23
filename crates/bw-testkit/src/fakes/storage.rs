@@ -6,10 +6,11 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 use bw_core::ports::{
-    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+    Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
 };
 use bytes::Bytes;
 
+mod beneath;
 mod finished;
 mod inspect;
 mod meeting;
@@ -32,6 +33,8 @@ struct State {
     next_part: u64,
     parts: HashMap<u64, Part>,
     files: HashMap<PathBuf, Vec<u8>>,
+    /// Links by where each is, to what it points.
+    links: HashMap<PathBuf, PathBuf>,
     /// Bytes of closed parts by target, picked up by the next `prepare`.
     closed: HashMap<PathBuf, Vec<u8>>,
     trash: TrashBin,
@@ -116,6 +119,16 @@ impl StoragePort for MemoryStorage {
         };
         state.parts.insert(id, part);
         Ok(PartHandle::new(id))
+    }
+
+    async fn prepare_beneath(
+        &self,
+        file: &Beneath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
+        let target = self.lock().resolve_beneath(file)?;
+        self.prepare(&target, size, preallocate).await
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
@@ -236,7 +249,8 @@ impl StoragePort for MemoryStorage {
         self.meeting.meet(file.as_path()).await;
         let state = self.lock();
         let path = file.as_path();
-        Ok(state.file_key(path).is_some() || state.folder(path).is_some())
+        let is_linked = state.links.contains_key(path);
+        Ok(is_linked || state.file_key(path).is_some() || state.folder(path).is_some())
     }
 
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
