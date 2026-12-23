@@ -502,16 +502,22 @@ segmented FTP where the server allows parallel sessions.
 | Binding                  | Optional bind to a network interface (e.g. VPN) with kill switch |
 
 - No DHT, tracker, or peer traffic occurs unless a torrent job is active or seeding.
+- No port mapping: Bitwire asks no router to forward a port (no UPnP, no
+  NAT-PMP); a person who wants incoming connections through a router
+  forwards the listen port there.
 
 Details the table leaves open.
 
 - **Untrusted metadata.** A `.torrent` file, and the info dictionary peers
   send for a magnet link, is at most 32 MiB; a larger one, or a peer
   announcing one, is refused before it is read. Bencode is read strictly:
-  nesting of at most 64, at most 8,000,000 values, and no form with a
+  nesting of at most 64, at most 3,000,000 values (libtorrent's own
+  default), and no form with a
   second spelling (a leading zero, `-0`, a key twice in one dictionary).
-  A torrent has at most 500,000 files, 64 folders above any file, and
-  2,097,152 pieces of a power-of-two size from 16 KiB to 512 MiB; a hybrid
+  A torrent has at most 500,000 files, 64 folders above any file,
+  3,000,000 path components and 32 MiB of path names over all its files
+  (each file's path counted whole, though a v2 file tree names a folder
+  once), and 2,097,152 pieces of a power-of-two size from 16 KiB to 512 MiB; a hybrid
   whose v1 and v2 file lists disagree, and a v2 piece layer that does not
   hash to its file's root, are refused. Each refusal names its reason, and
   the file it is about.
@@ -534,7 +540,11 @@ Details the table leaves open.
   `ws` `http` and `https` URLs, each at most 2,048 bytes, without repeats,
   256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
   given as an IP address and port, since a host name would be looked up
-  before the job runs; `so` (BEP 53) selects files by index and range.
+  before the job runs; `so` (BEP 53) selects files by index and range:
+  only a link's first `so` is read, it keeps at most 256 indices and
+  ranges, kept as ranges however many files they cover, and one that is
+  not indices and ranges within 500,000 files selects nothing, so every
+  file downloads.
 - **One input per torrent.** A torrent job's input is its magnet link with
   only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
   added from a file or from a link, so one torrent added twice is a
@@ -3017,11 +3027,13 @@ when the dialog opens and kept current from `settings.changed` and
   row under (the one typed, else the probe's, else the link's last path
   segment, which is empty when the path ends in a slash) the engine's rules
   (F-3.3), after the engine's own cleaning of a name: its last path component,
-  with control and bidi-override characters, leading whitespace, and trailing
-  dots and whitespace removed, cut at 255 bytes, and `download` when nothing is
-  left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
-  `/files.zip/` Other. (The `_` the engine puts before a Windows device name
-  changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
+  with control and invisible formatting characters (Unicode category Cf:
+  bidirectional controls, zero-width characters, the word joiner, the byte
+  order mark), leading whitespace, and trailing dots and whitespace removed,
+  cut at 255 bytes, and `download` when nothing is left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
+  `/files.zip/` Other. (The `_` the engine puts before a Windows device name,
+  and for the `~` of a name shaped like a Windows short name such as
+  `REPORT~1.PDF`, changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
   can edit for a built-in category too), the person's categories before the
   built-in ones, then, once the probe has answered, the media type it reports, else Other.
   `job.probe` reports a media type and no category, so the window applies the

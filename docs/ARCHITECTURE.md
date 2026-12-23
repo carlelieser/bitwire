@@ -608,7 +608,16 @@ decomposed Unicode forms as one. `bw-adapter-fs` learns case from the
 volume, looking up the deepest existing folder on the path with its
 letters' case swapped and comparing device and inode; normalization
 follows the platform (ignored on Apple file systems, compared bytewise
-elsewhere).
+elsewhere). Two names are one where their `NameFolding::key`s are equal:
+on a volume that ignores case the key upper-cases each character alone,
+as NTFS does through its `$UpCase` table, then applies full Unicode case
+folding, as APFS does, so it is at least as coarse as either (`ς` and
+`σ`, `ß` and `ss`, `ı` and `i` are one name); on one that ignores
+normalization it compares the composed form. Windows may also give a
+long name an 8.3 short name (`REPORT~1.PDF`) that opens the same file,
+and no other volume does; rather than learn those names, the sanitizer
+never lets a name take that shape (§12.3), so a new name never opens an
+existing file through its short name.
 
 `finalize` never replaces a file, under any policy: a taken name fails
 with `AlreadyExists` except under `Rename`, which numbers around it. A
@@ -1299,7 +1308,7 @@ implementations where available.
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
-| `torrents`      | A torrent job's torrent (schema v21): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10), and where each file was placed below the job's folder, so a later change to how names are cleaned never moves a resumed torrent's files; written at the add and when metadata arrives, never by a checkpoint; one priority byte per file (`skip`, `low`, `normal`, `high`), rewritten alone when the selection changes; deleted with its job |
+| `torrents`      | A torrent job's torrent (schema v21): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10), and where each file was placed below the job's folder, so a later change to how names are cleaned never moves a resumed torrent's files; written at the add and when metadata arrives, never by a checkpoint; one priority byte per file (`skip`, `low`, `normal`, `high`), set by the torrent's first write and afterwards rewritten alone when the selection changes, so a later torrent write never undoes a selection; deleted with its job |
 | `torrent_progress` | What a torrent job has done: the verified pieces as a BEP 3 bitfield with their count, each recorded only once its bytes are flushed to disk, the payload bytes sent and received over its life, which never go down, and the time it has seeded; written at checkpoints; deleted with its job. A torrent job's own options (`seedRatio`, `seedTime`, `uploadLimit`, `sequential`) and where it is with seeding (`seeding`) are in its options JSON, so the `jobs` table has no column for them |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, and settings (JSON). Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
@@ -2206,7 +2215,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 | Threat                                  | Mitigation                                                                 |
 | --------------------------------------- | -------------------------------------------------------------------------- |
-| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and bidi-override characters, reserved names (`CON`, `NUL`, `COM1`…), trailing dots/spaces; NFC-normalize; cap at 255 bytes |
+| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and invisible formatting characters (category Cf), trailing dots/spaces; prefix Windows device names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) with `_`; turn the `~` of a name shaped like a Windows 8.3 short name (`REPORT~1.PDF`) into `_`, so it never opens the long-named file that short name stands for; NFC-normalize; cap at 255 bytes |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
 | Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
@@ -2460,8 +2469,10 @@ A portable run must therefore skip it, which leaves its toasts answerable
 only on the screen as an elevated run's are, or undo it when it quits; the
 icon would then live in the portable folder.
 
-The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
-through libtorrent; builds without it stay pure Rust.
+The `torrent` cargo feature pulls in libtorrent and Boost's headers, and
+no OpenSSL: the engine announces to trackers itself over its own HTTPS
+stack, and the adapter never passes libtorrent a tracker or a web seed
+(ADR-0007, addendum). Builds without it stay pure Rust.
 
 ## 14. Testing strategy
 

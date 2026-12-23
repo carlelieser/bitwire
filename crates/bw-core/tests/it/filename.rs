@@ -16,11 +16,33 @@ fn dot_names_and_empty_names_become_the_fallback() {
 
 #[test]
 fn windows_device_names_are_made_ordinary() {
-    for suggested in ["CON", "nul.txt", "Com1", "LPT9.tar.gz", "aux .log"] {
+    let devices = [
+        "CON",
+        "nul.txt",
+        "Com1",
+        "LPT9.tar.gz",
+        "aux .log",
+        "COM0",
+        "lpt0.bin",
+        "COM\u{b9}",
+        "lpt\u{b2}.txt",
+        "COM\u{b3}",
+        "CONIN$",
+        "conout$.log",
+    ];
+    for suggested in devices {
         let cleaned = sanitize(suggested);
         assert_eq!(cleaned, format!("_{}", suggested.trim()), "{suggested:?}");
     }
-    for suggested in ["CONSOLE", "COM0", "COM10", "LPT", "con.d/readme"] {
+    for suggested in [
+        "CONSOLE",
+        "COM10",
+        "COM\u{b9}0",
+        "COM\u{2074}",
+        "LPT",
+        "CONIN",
+        "con.d/readme",
+    ] {
         assert_ne!(sanitize(suggested).chars().next(), Some('_'), "{suggested:?}");
     }
 }
@@ -58,5 +80,33 @@ fn sanitizing_twice_changes_nothing() {
     ] {
         let once = sanitize(suggested);
         assert_eq!(sanitize(&once), once, "{suggested:?}");
+    }
+}
+
+#[test]
+fn characters_that_draw_nothing_are_left_out() {
+    assert_eq!(sanitize("re\u{200b}port\u{feff}.p\u{ad}df\u{2060}"), "report.pdf");
+    assert_eq!(sanitize("a\u{200e}\u{200f}\u{2064}b"), "ab");
+    assert_eq!(sanitize("\u{200d}\u{200c}"), "download");
+}
+
+#[test]
+fn a_name_shaped_like_a_windows_short_name_loses_its_tilde() {
+    for (suggested, cleaned) in [
+        ("REPORT~1.PDF", "REPORT_1.PDF"),
+        ("progr~12", "progr_12"),
+        ("A~1~2.txt", "A~1_2.txt"),
+    ] {
+        assert_eq!(sanitize(suggested), cleaned, "{suggested:?}");
+    }
+    for suggested in [
+        "a~b.txt",
+        "longername~1.txt",
+        "x~1.html",
+        "~1.txt",
+        "r\u{e9}sum~1.txt",
+        "a~.txt",
+    ] {
+        assert_eq!(sanitize(suggested), suggested, "{suggested:?}");
     }
 }

@@ -59,12 +59,12 @@ pub async fn prepare(
     priorities: &[FilePriority],
 ) -> Vec<Option<PartHandle>> {
     let mut parts = Vec::new();
-    for (file, priority) in torrent.files().iter().zip(priorities) {
+    for (index, (file, priority)) in torrent.files().iter().zip(priorities).enumerate() {
         if !priority.is_selected() {
             parts.push(None);
             continue;
         }
-        let target = TargetPath::new(folder().join(&file.path[1])).expect("absolute");
+        let target = TargetPath::new(folder().join(torrent.path(index)[1])).expect("absolute");
         let part = storage.prepare(&target, Some(file.size), Preallocate::None).await;
         parts.push(Some(part.expect("prepare")));
     }
