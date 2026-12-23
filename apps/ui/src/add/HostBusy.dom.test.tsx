@@ -43,6 +43,14 @@ async function retry(user: ReturnType<typeof person>) {
 }
 
 describe("a link whose host is busy", () => {
+  it("reads Checking… while the engine waits for a connection", async () => {
+    await open(BUSY);
+
+    expect(within(row()).getByText("Checking…")).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(ENGINE_WAIT_MS);
+    expect(within(row()).queryByText("Checking…")).toBeNull();
+  });
+
   it("says other downloads use the server's connections, as info, stays checked, and can be added", async () => {
     await answered(BUSY);
 

@@ -53,15 +53,23 @@ const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string
   ],
 ];
 
+/** How long the engine waits for a connection before it answers `connections_in_use`. */
+const PROBE_WAIT_MS = 5000;
+
 /** How long a quiet host asks to be left alone, in seconds. */
 const QUIET_S = 30;
 
-/** A probe the engine does not send, by a word in the link: its refusal's data, and the engine's message. */
-const BUSY: readonly (readonly [string, () => ErrorData, string])[] = [
-  ["host-busy", () => ({ kind: "connections_in_use", limit: "host" }), "every connection the host's limit allows stayed in use"],
-  ["all-busy", () => ({ kind: "connections_in_use", limit: "global" }), "every connection the global limit allows stayed in use"],
-  ["host-quiet", () => ({ kind: "host_busy", retryAt: Math.floor(Date.now() / 1000) + QUIET_S }), "the host asked to wait"],
+/** A probe the engine does not send, by a word in the link: its refusal's data, the engine's message, and how long the engine waits first. */
+const BUSY: readonly (readonly [string, () => ErrorData, string, number])[] = [
+  ["host-busy", () => ({ kind: "connections_in_use", limit: "host" }), "every connection the host's limit allows stayed in use", PROBE_WAIT_MS],
+  ["all-busy", () => ({ kind: "connections_in_use", limit: "global" }), "every connection the global limit allows stayed in use", PROBE_WAIT_MS],
+  ["host-quiet", () => ({ kind: "host_busy", retryAt: Math.floor(Date.now() / 1000) + QUIET_S }), "the host asked to wait", 0],
 ];
+
+/** How long the engine holds a probe of `input` before it answers: a busy host's connections are waited for. */
+export function probeWaitMs(input: string): number {
+  return BUSY.find(([word]) => input.includes(word))?.[3] ?? 0;
+}
 
 /** The words of the links a probe gets past: the 403 with a cookie, the 401 with a sign-in. */
 const OPENED_BY: readonly (readonly [string, (options: RequestParams | undefined) => boolean])[] = [
