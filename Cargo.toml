@@ -36,3 +36,12 @@ too_many_lines = "warn"
 print_stdout = "deny"
 print_stderr = "deny"
 dbg_macro = "deny"
+
+# Backtraces keep file and line for workspace code; dependencies carry no
+# debug info. Smaller objects link faster and keep `target` small. The release
+# and bench profiles are unchanged.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
