@@ -3,6 +3,7 @@
 // alert at the top.
 
 import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
+import { LinkError } from "../engine/errors";
 import { typedHeaders } from "../request/model";
 import { placeOf, refusalAt, type RequestRefusals } from "../request/refusal";
 import { addFailure } from "./addFailure";
@@ -15,6 +16,14 @@ export interface AddRefusal {
   row?: { input: string; refusals: RequestRefusals };
   /** The row whose category the engine refused, which shows it under its Category field. */
   category?: { input: string };
+  /** The row whose call alone was larger than one message holds, which says so in its status. */
+  tooLarge?: { input: string; text: string };
+}
+
+/** A call too large to send that held one row is that row's; one of several rows goes in the alert. */
+function sizeRefusal(failure: AddFailure | undefined, cause: LinkError): AddRefusal {
+  const row = failure?.failed.length === 1 ? failure.failed[0] : undefined;
+  return row === undefined ? { alert: cause.message } : { tooLarge: { input: row.input, text: cause.message } };
 }
 
 /** A refused category: under the field of the row it names, else in the alert. */
@@ -26,6 +35,9 @@ function categoryRefusal(place: { entry?: number }, failure: AddFailure | undefi
 export function addRefusal(error: unknown): AddRefusal {
   const failure = error instanceof AddFailure ? error : undefined;
   const cause = failure?.cause ?? error;
+  if (cause instanceof LinkError && cause.failure.kind === "tooLarge") {
+    return sizeRefusal(failure, cause);
+  }
   const categoryAt = categoryPlace(cause);
   if (categoryAt !== undefined) {
     return categoryRefusal(categoryAt, failure);

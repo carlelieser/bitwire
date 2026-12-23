@@ -134,13 +134,13 @@ describe("submit", () => {
     expect(addInput(checking("https://a.example/x"))).toBe("https://a.example/x");
   });
 
-  it("pauses what it added for Add paused", async () => {
+  it("adds paused in the add itself for Add paused, and pauses nothing after", async () => {
     const { caller, calls } = engine();
 
     await submit(new EngineApi(caller), { entries: [checking("https://a.example/x")], folder: "", isPaused: true });
 
-    expect(calls.map((call) => call[0])).toEqual(["job.add", "job.pause"]);
-    expect(calls[1]?.[1]).toEqual({ ids: ["j1"] });
+    expect(calls.map((call) => call[0])).toEqual(["job.add"]);
+    expect(calls[0]?.[1]).toMatchObject({ options: { start: "paused" } });
   });
 });
 

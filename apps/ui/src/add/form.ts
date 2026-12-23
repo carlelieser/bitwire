@@ -12,7 +12,10 @@ import { nextWhere, type RowReader } from "./rows";
 import { sizeShare } from "./space";
 import { createTally } from "./tally";
 import { type AddPlugins, NO_PLUGINS } from "./pluginForms";
-import { type Added, AddFailure, submit } from "./submit";
+import { isLostReply, lostReplyAlert, recheck } from "./lostReply";
+import { callShare, isSplit as isCallSplit } from "./callSize";
+import type { Batch } from "./pluginRows";
+import { type Added, AddFailure, DEFAULT_LIMITS, type Limits, submit } from "./submit";
 
 /** What the dialog's plugin sections are made over: its rows, the one shown, and probing one again. */
 export interface PluginRows {
@@ -39,46 +42,94 @@ function refuser(plugins: AddPlugins, list: ReturnType<typeof createEntries>, se
     if (refusal.category !== undefined) {
       list.refuseCategory(refusal.category.input, CATEGORY_REFUSED);
     }
+    if (refusal.tooLarge !== undefined) {
+      list.refuseSize(refusal.tooLarge.input, refusal.tooLarge.text);
+    }
   };
 }
 
-export function createAddForm(api: EngineApi, initial: string, findJob: FindJob, pluginsFor?: PluginsFor) {
-  const list = createEntries(api, initial, findJob);
-  const selection = createSelection(list);
-  const shown = selection.selected;
-  const plugins = pluginsFor?.({ rows: list, shown, reprobe: list.retry }) ?? NO_PLUGINS;
-  const field = createFolderField(() => list.forgetOverwrites());
-  const [failure, setFailure] = createSignal<string | null>(null);
-  const [isSubmitting, setSubmitting] = createSignal(false);
-  const isBlocked = (entry: Entry) => blocksAdding(entry) || plugins.blocker(entry) !== undefined;
-  const tally = createTally(list, (entry) => ({ toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, ...sizeShare(entry) }));
-  const isReady = () => tally.amount("toAdd") > 0 && tally.amount("blocked") === 0 && !plugins.blocksShared();
-  const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
+/** After a lost reply: asks the engine which of the call's rows it has, and puts them back to the person's choice. */
+async function afterLostReply(api: EngineApi, list: ReturnType<typeof createEntries>, failure: AddFailure): Promise<string> {
+  const found = await recheck(api, failure.failed);
+  list.afterLostReply(failure.failed.map((entry) => entry.input), found.kind === "found" ? found.jobs : undefined);
+  return lostReplyAlert(found, failure.failed.length);
+}
+
+/** What the add form is made with besides its engine and text; `limits` are for tests. */
+export interface AddFormOptions {
+  findJob: FindJob;
+  pluginsFor?: PluginsFor | undefined;
+  limits?: Limits | undefined;
+}
+
+/** What sending the rows works with. */
+interface Sender {
+  list: ReturnType<typeof createEntries>;
+  plugins: AddPlugins;
+  folder: () => string;
+  limits: Limits;
+  setFailure: (message: string | null) => void;
+  setSubmitting: (isSubmitting: boolean) => void;
+}
+
+/**
+ * Download and Add paused: the added jobs, or nothing when the add stopped.
+ * A refused call puts its refusal where it belongs; a lost reply asks the
+ * engine what it has first. Either way the rows of the calls added leave.
+ */
+function createSend(api: EngineApi, deps: Sender) {
+  const { list, plugins, limits, setFailure } = deps;
   const refuse = refuser(plugins, list, setFailure);
-  const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
-    setSubmitting(true);
+  const failed = async (error: unknown) => {
+    if (error instanceof AddFailure) {
+      list.drop(error.sent.map((entry) => entry.input));
+    }
+    if (isLostReply(error)) {
+      setFailure(await afterLostReply(api, list, error));
+    } else {
+      refuse(error);
+    }
+  };
+  return async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
+    deps.setSubmitting(true);
     try {
       if (!(await plugins.prepare(toAdd(list.entries())))) {
         return undefined;
       }
-      const submission = { entries: list.entries(), folder: field.folder(), isPaused, pluginFields: plugins.fieldsOf, callFields: plugins.callFields };
+      const submission = { entries: list.entries(), folder: deps.folder(), isPaused, pluginFields: plugins.fieldsOf, callFields: plugins.callFields, limits };
       const added = await submit(api, { ...submission, queue: await chosenQueue() });
       setFailure(null);
       list.scrub();
       return added;
     } catch (error: unknown) {
-      if (error instanceof AddFailure) {
-        list.drop(error.sent.map((entry) => entry.input));
-      }
-      refuse(error);
+      await failed(error);
       return undefined;
     } finally {
-      setSubmitting(false);
+      deps.setSubmitting(false);
     }
   };
+}
+
+export function createAddForm(api: EngineApi, initial: string, options: AddFormOptions) {
+  const { findJob, pluginsFor } = options;
+  const list = createEntries(api, initial, findJob);
+  const selection = createSelection(list);
+  const plugins = pluginsFor?.({ rows: list, shown: selection.selected, reprobe: list.retry }) ?? NO_PLUGINS;
+  const field = createFolderField(() => list.forgetOverwrites());
+  const [failure, setFailure] = createSignal<string | null>(null);
+  const [isSubmitting, setSubmitting] = createSignal(false);
+  const isBlocked = (entry: Entry) => blocksAdding(entry) || plugins.blocker(entry) !== undefined;
+  const tally = createTally(list, (entry) => ({ toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, ...sizeShare(entry) }));
+  const limits = options.limits ?? DEFAULT_LIMITS;
+  // Only plugins' batch steps care how many calls a Download makes, so without plugins no row's bytes are counted.
+  const calls = pluginsFor === undefined ? undefined : createTally(list, (entry) => callShare(entry, plugins.fieldsOf));
+  const isSplit = (batch: Batch) => calls !== undefined && isCallSplit(calls, batch, limits);
+  const isReady = () => tally.amount("toAdd") > 0 && tally.amount("blocked") === 0 && !plugins.blocksShared();
+  const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
+  const send = createSend(api, { list, plugins, folder: field.folder, limits, setFailure, setSubmitting });
   /** The next row after `after` that keeps Download disabled. */
   const nextBlocked = (after: string | undefined) => nextWhere(list, after, isBlocked);
-  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, tally, nextBlocked, count: () => list.order().length };
+  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, tally, isSplit, nextBlocked, count: () => list.order().length };
 }
 
 export type AddForm = ReturnType<typeof createAddForm>;

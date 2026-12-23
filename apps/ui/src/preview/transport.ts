@@ -43,6 +43,7 @@ export class FakeTransport implements EngineTransport {
   private readonly watchers = new Set<(change: EngineChange) => void>();
   private isUp = false;
   private attempts = 0;
+  private readonly lost = new Map<string, number>();
 
   constructor(engine: FakeEngine, plan: ConnectionPlan, timers: Timers = REAL_TIMERS) {
     this.engine = engine;
@@ -75,6 +76,11 @@ export class FakeTransport implements EngineTransport {
     return info;
   }
 
+  /** The next `count` calls of `method` run, and their replies are lost as a closed connection loses them; from the console as `bitwirePreview.transport.loseReplies("job.add")`. */
+  loseReplies(method: string, count = 1): void {
+    this.lost.set(method, (this.lost.get(method) ?? 0) + count);
+  }
+
   watch(listener: (change: EngineChange) => void): () => void {
     this.watchers.add(listener);
     return () => void this.watchers.delete(listener);
@@ -89,7 +95,13 @@ export class FakeTransport implements EngineTransport {
       throw refused({ kind: "method_not_found" }, `unknown method ${method}`);
     }
     checkSize(method, params);
-    return handler.call(this.engine, params);
+    const reply = await handler.call(this.engine, params);
+    const toLose = this.lost.get(method) ?? 0;
+    if (toLose > 0) {
+      this.lost.set(method, toLose - 1);
+      throw new LinkError({ kind: "closed", cause: "the reply was lost" });
+    }
+    return reply;
   }
 
   listen(listener: Listener): () => void {

@@ -6,7 +6,7 @@ import { AUTOMATIC } from "../category/match";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { blankDraft, hasWholeSignIn, type RequestDraft } from "../request/model";
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
-import { checking, type DuplicateChoice, type Entry, isAwaitingSignIn, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
+import { checking, type DuplicateChoice, type DuplicateOf, type Entry, isAwaitingSignIn, isLinkTooLong, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 import { createRowStore, type RowReader, type RowStore } from "./rows";
 
@@ -18,9 +18,15 @@ const PROBED_OPTIONS: readonly (keyof RequestDraft)[] = ["headers", "cookies", "
 
 /** What a person does to one row. */
 function entryEdits(update: Update) {
-  const toggle = (input: string) => update(input, (entry) => ({ ...entry, isChecked: !entry.isChecked, isHeldBack: false }));
+  /** Checking a row again lets it be sent again, unless its link is too long; a link can't be edited in its row. */
+  const toggle = (input: string) =>
+    update(input, (entry) => {
+      const { sizeRefusal, ...rest } = entry;
+      const kept = isLinkTooLong(input) ? { sizeRefusal } : {};
+      return { ...rest, ...kept, isChecked: !entry.isChecked, isHeldBack: false, isAfterLostReply: false };
+    });
   const choose = (input: string, choice: DuplicateChoice) =>
-    update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
+    update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice }, isAfterLostReply: false }));
   /** Overwrite replaces the file of the typed name, so a cleared name lets go of it. */
   const setName = (input: string, name: string) => update(input, (entry) => ({ ...entry, name, ...(name.trim() === "" ? { isOverwriting: false } : {}) }));
   const setOverwrite = (input: string, isOverwriting: boolean) => update(input, (entry) => ({ ...entry, isOverwriting }));
@@ -31,6 +37,8 @@ function entryEdits(update: Update) {
       return category === AUTOMATIC ? { ...rest, isOverwriting: false } : { ...rest, category, isOverwriting: false };
     });
   const refuseCategory = (input: string, categoryRefusal: string) => update(input, (entry) => ({ ...entry, categoryRefusal }));
+  /** A row whose call was too large to send: unchecked, saying so, so the other rows can be sent. */
+  const refuseSize = (input: string, sizeRefusal: string) => update(input, (entry) => ({ ...entry, isChecked: false, sizeRefusal }));
   const setChecksum = (input: string, checksum: string) => update(input, (entry) => ({ ...entry, checksum }));
   const usePublished = (input: string) =>
     update(input, (entry) => {
@@ -41,7 +49,7 @@ function entryEdits(update: Update) {
     update(input, (entry) => ({ ...entry, request: { ...entry.request, ...change }, ...("signIn" in change ? { isSignInProbed: false } : {}) }));
   /** An edited option's old refusal no longer stands. */
   const edited = (input: string, field: OptionField) => update(input, (entry) => ({ ...entry, refusals: withoutRefusal(entry.refusals, field) }));
-  return { toggle, choose, setName, setOverwrite, setCategory, refuseCategory, setChecksum, usePublished, setRequest, edited };
+  return { toggle, choose, setName, setOverwrite, setCategory, refuseCategory, refuseSize, setChecksum, usePublished, setRequest, edited };
 }
 
 /** What the dialog does to the list as a whole. */
@@ -56,7 +64,22 @@ function rowActions(rows: RowStore, cancel: (input: string) => boolean) {
     const statusOf = (entry: Entry): Status => (isStale ? { kind: "refused" } : refusedStatus(entry));
     rows.update(input, (entry) => ({ ...entry, status: statusOf(entry), refusals }));
   };
-  return { scrub, refuse, forgetOverwrites };
+  /**
+   * The rows of an add whose reply was lost, as asking again found them: a row
+   * the engine now has is a duplicate of that job, set to Skip until chosen
+   * again; when the engine could not be asked, every row is unchecked.
+   */
+  const afterLostReply = (inputs: readonly string[], found: ReadonlyMap<string, DuplicateOf> | undefined) =>
+    inputs.forEach((input) =>
+      rows.update(input, (entry) => {
+        if (found === undefined) {
+          return { ...entry, isChecked: false, isAfterLostReply: true };
+        }
+        const job = found.get(input);
+        return job === undefined ? entry : { ...entry, duplicate: { of: job, choice: "skip" }, isAfterLostReply: true };
+      }),
+    );
+  return { scrub, refuse, forgetOverwrites, afterLostReply };
 }
 
 /** The row whose name and checksum show: the one picked, or the only one. */
@@ -90,7 +113,7 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
       [...known].filter((input) => !kept.has(input)).forEach(cancel);
       rows.replace(parsed.inputs, (input) => checking(input, findJob(input)));
       setRejected(parsed.rejected);
-      parsed.inputs.filter((input) => !known.has(input)).forEach(probeNew);
+      parsed.inputs.filter((input) => !known.has(input) && !isLinkTooLong(input)).forEach(probeNew);
     });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const edit = (next: string) => {

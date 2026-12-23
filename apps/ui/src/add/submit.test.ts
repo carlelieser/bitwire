@@ -2,23 +2,29 @@ import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineError } from "../engine/errors";
-import { type AddInput, type JobAddParams } from "../engine/rpc.gen";
-import { type Call, fakeApi, type Intercept } from "../request/fakeApi";
+import type { JobAddParams, JobEvent, JobListParams } from "../engine/rpc.gen";
+import { type Call, fakeApi, type Intercept, type Reply } from "../request/fakeApi";
+import { inputBytes } from "./chunks";
 import { createAddForm } from "./form";
-import { checking } from "./model";
-import { MAX_ADD_BYTES, MAX_ADD_ROWS, submit } from "./submit";
+import { checking, type DuplicateChoice, type Entry } from "./model";
+import { addNotice } from "./notices";
+import { DEFAULT_LIMITS, type Limits, MAX_ADD_BYTES, MAX_ADD_ROWS, submit } from "./submit";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-/** `count` distinct links of about `bytes` each. */
-function links(count: number, bytes = 40): string[] {
-  const pad = "x".repeat(Math.max(0, bytes - 40));
-  return Array.from({ length: count }, (_, index) => `https://files.example/${index}.bin?p=${pad}`);
-}
+const MEBIBYTE = 1024 * 1024;
+
+/** Small bounds, so every bound is reached with a few rows. */
+const SMALL: Limits = { maxRows: 3, maxBytes: MEBIBYTE, maxIds: 2 };
+
+/** `count` distinct links. */
+const links = (count: number) => Array.from({ length: count }, (_, index) => `https://files.example/${index}.bin`);
+const rowsOf = (inputs: readonly string[]) => inputs.map((input) => checking(input));
 
 const adds = (calls: Call[]) => calls.filter(([method]) => method === "job.add").map(([, params]) => params as JobAddParams);
-const sizeOf = (inputs: readonly AddInput[]) => new TextEncoder().encode(JSON.stringify(inputs)).length;
+const methods = (calls: Call[]) => calls.map(([method]) => method);
+const sizeOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
 /** The engine refusing the `nth` `job.add` (from 0) as it does a row's option, naming `inputs[row]`. */
 function refusingAdd(nth: number, row: number): Intercept {
@@ -33,37 +39,134 @@ function refusingAdd(nth: number, row: number): Intercept {
   };
 }
 
-describe("submit over what one call takes", () => {
-  it("adds 10,000 links of 2 KiB in calls that each fit, and reports every job once", async () => {
-    const { api, calls } = await fakeApi("empty");
-    const rows = links(10_000, 2048);
+/** Every `job.add` answers with no views, as when they are past what an answer lists. */
+const unlisted: Reply = ([method], reply) => (method === "job.add" ? { ...(reply as object), jobs: [] } : reply);
 
-    const added = await submit(api, { entries: rows.map((input) => checking(input)), folder: "", isPaused: false });
+describe("the bounds the dialog sends within", () => {
+  it("are the engine's: 10,000 rows and 12 MiB a call, 1,000 ids a read, under a 16 MiB message", () => {
+    expect(DEFAULT_LIMITS).toEqual({ maxRows: MAX_ADD_ROWS, maxBytes: MAX_ADD_BYTES, maxIds: 1_000 });
+    expect([MAX_ADD_ROWS, MAX_ADD_BYTES]).toEqual([10_000, 12 * MEBIBYTE]);
+    // What a call holds besides its inputs (its options, the call's own frame) is bounded well within the 4 MiB left.
+    expect(16 * MEBIBYTE - MAX_ADD_BYTES).toBe(4 * MEBIBYTE);
+  });
+
+  it("measure a call's inputs as the call sends them", () => {
+    const inputs = ["https://a.example/1", { input: "https://a.example/2", name: "ü.bin" }];
+
+    expect(inputs.reduce((sum, input) => sum + inputBytes(input), 0) + 1).toBe(sizeOf(inputs));
+  });
+});
+
+describe("submit over what one call takes", () => {
+  it("sends at most so many rows a call, in order, and reports every job once", async () => {
+    const { api, calls } = await fakeApi("empty");
+    const rows = links(7);
+
+    const added = await submit(api, { entries: rowsOf(rows), folder: "", isPaused: false, limits: SMALL });
+
+    expect(adds(calls).map((call) => call.inputs)).toEqual([rows.slice(0, 3), rows.slice(3, 6), rows.slice(6)]);
+    expect(added.jobs.map((job) => job.input)).toEqual(rows);
+    expect(added.ids).toEqual(added.jobs.map((job) => job.id));
+  });
+
+  it("sends at most so many bytes of rows a call", async () => {
+    const { api, calls } = await fakeApi("empty");
+    const rows = links(5);
+    const maxBytes = inputBytes(rows[0] as string) * 2;
+
+    await submit(api, { entries: rowsOf(rows), folder: "", isPaused: false, limits: { ...SMALL, maxRows: 100, maxBytes } });
 
     const sent = adds(calls);
-    expect(sent.length).toBeGreaterThan(1);
-    expect(sent.every((call) => sizeOf(call.inputs) <= MAX_ADD_BYTES)).toBe(true);
-    expect(sent.flatMap((call) => call.inputs)).toEqual(rows);
+    expect(sent.map((call) => call.inputs.length)).toEqual([2, 2, 1]);
+    expect(sent.every((call) => call.inputs.reduce((sum, input) => sum + inputBytes(input), 0) <= maxBytes)).toBe(true);
+  });
+
+  it("keeps each way of treating a duplicate to calls of its own, each over the cap split in order", async () => {
+    const { api, calls } = await fakeApi("empty");
+    const rows = links(8);
+    const choices: DuplicateChoice[] = ["replace", "skip", "add", "replace", "skip", "replace", "add", "replace"];
+    const entries = rows.map((input, index): Entry => ({ ...checking(input), duplicate: { of: { id: `old${index}`, state: "complete" }, choice: choices[index] as DuplicateChoice } }));
+
+    await submit(api, { entries: [...entries, ...rowsOf(links(10).slice(8))], folder: "", isPaused: false, limits: SMALL });
+
+    const sent = adds(calls).map((call) => [call.onDuplicate, call.inputs]);
+    expect(sent).toEqual([
+      ["skip", ["https://files.example/8.bin", "https://files.example/9.bin"]],
+      ["replace", [rows[0], rows[3], rows[5]]],
+      ["replace", [rows[7]]],
+      ["add", [rows[2], rows[6]]],
+    ]);
+  });
+});
+
+describe("Add paused", () => {
+  it("adds every call's jobs paused in that call, and pauses nothing after", async () => {
+    const { api, calls } = await fakeApi("empty");
+
+    const added = await submit(api, { entries: rowsOf(links(7)), folder: "", isPaused: true, limits: SMALL });
+
+    expect(adds(calls).map((call) => call.options?.start)).toEqual(["paused", "paused", "paused"]);
+    expect(methods(calls)).not.toContain("job.pause");
+    expect(added.jobs.map((job) => job.state)).toEqual(Array(7).fill("paused"));
+  });
+
+  it("starts no job, though the queue starts each job the moment it is stored queued", async () => {
+    const { api, engine } = await fakeApi("empty");
+    const started: string[] = [];
+    engine.bus.listen(({ method, params }) => method === "job.added" && (params as JobEvent).job.state === "queued" && started.push((params as JobEvent).job.id));
+
+    await submit(api, { entries: rowsOf(links(7)), folder: "", isPaused: true, limits: SMALL });
+
+    expect(started).toEqual([]);
+    expect((await api.jobCounts()).states).toEqual([{ state: "paused", count: 7 }]);
+  });
+
+  it("leaves a Download unpaused without asking for it", async () => {
+    const { api, calls } = await fakeApi("empty");
+
+    await submit(api, { entries: rowsOf(links(2)), folder: "", isPaused: false, limits: SMALL });
+
+    expect(adds(calls).map((call) => call.options?.start)).toEqual([undefined]);
+  });
+});
+
+describe("reading back the views the answers did not list", () => {
+  it("reads them by id, at most so many a read, following a page that ends before its ids", async () => {
+    // Each page ends after one view, as a page ends early for its bytes.
+    const cutShort: Reply = (call, reply, send) => (call[0] === "job.list" ? send("job.list", { ...(call[1] as JobListParams), limit: 1 }) : unlisted(call, reply, send));
+    const { api, calls } = await fakeApi("empty", undefined, cutShort);
+    const rows = links(5);
+
+    const added = await submit(api, { entries: rowsOf(rows), folder: "", isPaused: false, limits: SMALL });
+
     expect(added.jobs.map((job) => job.input)).toEqual(rows);
-    expect((await api.jobCounts()).all).toBe(10_000);
+    const reads = calls.filter(([method]) => method === "job.list").map(([, params]) => params as JobListParams);
+    const rowOf = (id: string) => added.ids.indexOf(id);
+    expect(reads.map((read) => [read.ids?.map(rowOf), read.cursor !== undefined])).toEqual([
+      [[0, 1], false],
+      [[0, 1], true],
+      [[2, 3], false],
+      [[2, 3], true],
+      [[4], false],
+    ]);
   });
 
-  it("sends at most 10,000 rows a call", async () => {
-    const { api, calls } = await fakeApi("empty");
+  it("is still an add when the read fails: every id, the views it has, and the count to say", async () => {
+    const failRead: Intercept = (method) => (method === "job.list" ? new Error("read failed") : undefined);
+    const { api } = await fakeApi("empty", failRead, unlisted);
 
-    await submit(api, { entries: links(25_000).map((input) => checking(input)), folder: "", isPaused: false });
+    const added = await submit(api, { entries: rowsOf(links(5)), folder: "", isPaused: true, limits: SMALL });
 
-    expect(adds(calls).map((call) => call.inputs.length)).toEqual([MAX_ADD_ROWS, MAX_ADD_ROWS, 5_000]);
+    expect(added.ids).toHaveLength(5);
+    expect(added.jobs).toEqual([]);
+    expect(addNotice(added)).toBe("Added 5 downloads.");
+    expect((await api.jobCounts()).states).toEqual([{ state: "paused", count: 5 }]);
   });
 
-  it("pauses every job of a large add paused, and reports them paused", async () => {
-    const { api, calls } = await fakeApi("empty");
+  it("says nothing more when every view was read", async () => {
+    const { api } = await fakeApi("empty");
 
-    const added = await submit(api, { entries: links(2_500).map((input) => checking(input)), folder: "", isPaused: true });
-
-    expect(calls.filter(([method]) => method === "job.pause").map(([, params]) => (params as { ids: string[] }).ids.length)).toEqual([1_000, 1_000, 500]);
-    expect(added.jobs).toHaveLength(2_500);
-    expect(added.jobs.every((job) => job.state === "paused")).toBe(true);
+    expect(addNotice(await submit(api, { entries: rowsOf(links(2)), folder: "", isPaused: false, limits: SMALL }))).toBeUndefined();
   });
 });
 
@@ -71,16 +174,16 @@ describe("a refused later call", () => {
   it("leaves the jobs of the calls before it paused, for Add paused", async () => {
     const { api } = await fakeApi("empty", refusingAdd(1, 0));
 
-    const sent = submit(api, { entries: links(15_000).map((input) => checking(input)), folder: "", isPaused: true });
+    const sent = submit(api, { entries: rowsOf(links(7)), folder: "", isPaused: true, limits: SMALL });
 
-    await expect(sent).rejects.toMatchObject({ sent: { length: MAX_ADD_ROWS } });
-    expect((await api.jobCounts()).states).toEqual([{ state: "paused", count: MAX_ADD_ROWS }]);
+    await expect(sent).rejects.toMatchObject({ sent: { length: 3 }, failed: { length: 3 } });
+    expect((await api.jobCounts()).states).toEqual([{ state: "paused", count: 3 }]);
   });
 
   async function refusedForm() {
-    const { api, calls } = await fakeApi("empty", refusingAdd(1, 3));
-    const rows = links(10_000, 2048);
-    const form = createRoot(() => createAddForm(api, rows.join("\n"), () => undefined));
+    const { api, calls } = await fakeApi("empty", refusingAdd(1, 1));
+    const rows = links(7);
+    const form = createRoot(() => createAddForm(api, rows.join("\n"), { findJob: () => undefined, limits: SMALL }));
     await vi.advanceTimersByTimeAsync(0);
     return { api, calls, form, rows };
   }
@@ -90,22 +193,19 @@ describe("a refused later call", () => {
 
     expect(await form.send(false, async () => undefined)).toBeUndefined();
 
-    const [first, refused] = adds(calls);
-    const rest = rows.slice(first?.inputs.length);
-    expect(refused?.inputs).toEqual(rest);
-    expect(form.entries().map((entry) => entry.input)).toEqual(rest);
-    expect(form.entries().filter((entry) => entry.status.kind === "refused").map((entry) => [entry.input, Object.keys(entry.refusals)])).toEqual([[rest[3], ["userAgent"]]]);
+    const [, refused] = adds(calls);
+    expect(refused?.inputs).toEqual(rows.slice(3, 6));
+    expect(form.entries().map((entry) => entry.input)).toEqual(rows.slice(3));
+    expect(form.entries().filter((entry) => entry.status.kind === "refused").map((entry) => [entry.input, Object.keys(entry.refusals)])).toEqual([[rows[4], ["userAgent"]]]);
   });
 
   it("adds nothing twice when added again", async () => {
     const { api, calls, form, rows } = await refusedForm();
     await form.send(false, async () => undefined);
-    const [first] = adds(calls);
 
     await form.send(false, async () => undefined);
 
-    const again = adds(calls).slice(2);
-    expect(again.flatMap((call) => call.inputs)).toEqual(rows.slice(first?.inputs.length));
-    expect((await api.jobCounts()).all).toBe(10_000);
+    expect(adds(calls).slice(2).flatMap((call) => call.inputs)).toEqual(rows.slice(3));
+    expect((await api.jobCounts()).all).toBe(7);
   });
 });

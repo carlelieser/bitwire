@@ -305,15 +305,19 @@ dialog for links) goes through the native host's `open` message, never a
 - Patterns: `img[001-250].jpg`, `{a,b,c}.zip`, step syntax `[0-100:5]`.
 - Import: `.csv` (url, filename, dir, checksum), Metalink 4 (RFC 5854), aria2 input files.
 - **Batch.** The jobs one `job.add` call adds are one batch: a pasted list,
-  an import, and a pattern's expansion are each one call. A `batch`-scope
+  an import, and a pattern's expansion are each one call while they fit in
+  one, and several calls, so several batches, when they don't. A `batch`-scope
   post-processing step (PLUGINS §5.3) runs once for the jobs of a batch
   whose pipeline holds it, with the options the call carries for it once
   (`options.stepOptions`), never per job. The add dialog makes one call per
   way of treating a duplicate, so a Download whose rows skip, replace, and
-  add again existing downloads makes up to three batches. One call takes at
-  most 10,000 inputs and 16 MiB (ARCHITECTURE §9.2), so a Download over the
-  cap makes several batches: the dialog sends the rows in order, at most
-  10,000 and about 12 MiB of them a call.
+  add again existing downloads makes three batches while each treatment's
+  rows fit in one call. One call takes at most 10,000 inputs and 16 MiB
+  (ARCHITECTURE §9.2), so a treatment over that makes several batches: the
+  dialog sends its rows in order, at most 10,000 and 12 MiB of them a call,
+  and a batch step then runs once for each of those batches, each with the
+  same options. The step's section says so before Download (PLUGINS §7.5
+  "Sections").
 - **Accept:** a 1,000-entry CSV imports with per-row filename and checksum applied; `f[01-03].bin` expands to exactly three jobs.
 
 ### F-1.6 Link resolvers — `v0.2` · FR-A5
@@ -3159,18 +3163,36 @@ so the answer shows once the engine is reached; until then the row shows no
 status and the add decides, as it always does. The choice **Skip**, **Add again**, or
 **Replace** is sent as `onDuplicate`.
 
-All checked rows go in one `job.add`, each row's Advanced values as its
-entry's own options (ARCHITECTURE §9.2), so the rows are added together or
-not at all. Rows set to **Add again** or **Replace** cannot share that call,
-since the duplicate treatment belongs to the call: they go in a call of their
-own for each treatment, and each call is a batch (F-1.5). Rows past what one
-call takes (10,000, or about 12 MiB of links and options) go in the next
-call, in order. When a later call is refused, the calls before it stay
-added: their rows leave the dialog, which stays open with the rows not added
-and the refusal under the row it names (or in the alert), so **Download**
-again sends only those rows and adds nothing twice. **Add paused** pauses each
-call's jobs before it sends the next, so the jobs a refused add leaves behind
-are paused too. A value a row sets replaces the shared one for that row alone,
+The checked rows go in one `job.add` while they fit in one, each row's
+Advanced values as its entry's own options (ARCHITECTURE §9.2), so those
+rows are added together or not at all. Rows set to **Add again** or
+**Replace** cannot share that call, since the duplicate treatment belongs to
+the call: they go in a call of their own for each treatment, and each call
+is a batch (F-1.5). Rows past what one call takes (10,000, or 12 MiB of
+links and options) go in the next call, in order, so a Download of more is
+several calls, each added whole or not at all, and several batches. When a
+later call is refused, the calls before it stay added: their rows leave the
+dialog, which stays open with the rows not added and the refusal under the
+row it names (or in the alert), so **Download** again sends only those rows
+and adds nothing twice. **Add paused** sends `options.start: "paused"`, so
+every call stores its jobs paused in the write that adds them and none of
+them starts, however soon its queue has a slot (ARCHITECTURE §9.2); the jobs
+a refused add leaves behind are paused too. Once every call is added the add
+has succeeded, whatever happens after: the dialog closes, the window selects
+the new jobs by their ids, and when their views could not be read back the
+toast says how many were added ("Added {n} downloads.").
+
+When the connection closes before a call is answered, the engine may have
+stored that call's jobs, so the dialog sends nothing again until it has
+asked (`job.checkDuplicates`, 500 rows a call) which of that call's rows the
+engine now has. Each it has becomes a duplicate of that job set to **Skip**,
+whatever it was set to, and says so under its name, so sending it again is
+the person's choice; the rest are sent again as they were. When that
+question fails too, the call's rows are unchecked instead. A row whose link
+is longer than the engine takes (64 KiB) is neither probed nor sent; and a
+row whose call alone is larger than one message (16 MiB), which the shell
+refuses before sending it, is unchecked and says why, so the other rows can
+be sent. A value a row sets replaces the shared one for that row alone,
 field by field; a value left unset keeps the shared one. Cookies and headers
 apply only to the site (scheme, host, and port) of the row
 that carries them: shared ones are refused when rows of more than one site
@@ -3324,6 +3346,12 @@ by the name `/Volumes` lists.
 | The key for cookies and headers can't be read (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read." | **Retry** | Dialog stays open; input kept |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept, less the rows of earlier calls of the same Download, which were added |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
+| The reply to an add was lost (the connection closed before a `job.add` was answered), and asking again found rows the engine has | Inline alert, error; row note, info, under each such row | Top of the dialog; the row's note under its name | "The engine connection closed before the add was answered. {n} rows are already in downloads; choose what to do with each." ("1 row is"); the row: "The reply to its add was lost, and it is in downloads now. Choose what to do with it." | **Retry**; the row's Skip, Add again, Replace, set to **Skip** | Dialog stays open; the rows of earlier calls leave it; the note goes once the row is chosen for or checked |
+| The reply to an add was lost, and asking again found none of its rows | Inline alert, error | Top of the dialog | "The engine connection closed before the add was answered. Nothing of it was added; Download sends it again." | **Retry** | Dialog stays open; input kept, less the rows of earlier calls |
+| The reply to an add was lost, and the engine couldn't be asked again | Inline alert, error; row note, info | Top of the dialog; under each of the call's rows | "The engine connection closed before the add was answered, and Bitwire couldn't check what it added. The {n} rows it may have added are unchecked; check them to send them again." ("The row it may have added is"); the row: "The reply to its add was lost. Check it to send it again." | **Retry** | The call's rows unchecked |
+| A link longer than the engine takes (64 KiB, ARCHITECTURE §9.2) | Row status, error | Status column, the reason on the second line | "Too large", "Links may be at most 64 KiB." | — | Row unchecked and never probed; Download disabled while it is checked |
+| A row whose call alone is larger than one message (16 MiB), refused before it is sent | Row status, error | Status column, the reason on the second line | "Too large", with "This is too much to send to the engine at once: {size}, more than the {limit} it takes." | — | Row unchecked, so the other rows can be sent; checking it again lets it be tried again. A call of several rows refused so says it in the alert |
+| Added, but the new jobs could not be read back | Toast | Bottom-center of the main window | "Added {n} downloads." ("Added 1 download."), before any other notice of the add | — | Dialog closes; the new jobs are selected by id, and show as the list reads them |
 | Added, the options of a skipped duplicate or of a repeat row not applied (`requestOptionsNotApplied`) | Toast | Bottom-center of the main window | "Options not applied to {names}: already in downloads." | — | Dialog closes |
 | Duplicate set to Skip with options typed | Row status, info | Third line under the name | "Its options won't be applied while it is skipped." | — | — |
 | Repeat of an earlier checked row, with options typed (a login included) | Row status, info | Third line under the name | "Its options won't be applied while it repeats an earlier row." | — | — |

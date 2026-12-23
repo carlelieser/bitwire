@@ -14,6 +14,7 @@ import { type GatedCall, GatedPlugins } from "../testing/gatedPlugins";
 import { ManualScheduler } from "../testing/manualScheduler";
 import { person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
+import type { Limits } from "./submit";
 import { PLAN_DELAY_MS } from "./plan";
 
 export const RELEASE = "https://github.com/acme/tool/releases/tag/v2.iso";
@@ -65,6 +66,7 @@ export interface OpenOptions {
   findJob?: (input: string) => JobView | undefined;
   /** Descriptions to leave unanswered, by plugin id. */
   held?: readonly string[];
+  limits?: Limits;
 }
 
 export async function open(initial: string, plugins: PluginView[], docs: Record<string, unknown>, options: OpenOptions = {}): Promise<Opened> {
@@ -75,7 +77,7 @@ export async function open(initial: string, plugins: PluginView[], docs: Record<
   const added: JobView[][] = [];
   render(() => (
     <PluginsProvider gateway={gated.gateway} scheduler={scheduler}>
-      <AddDialog api={api} transport={transport} initial={initial} findJob={options.findJob ?? (() => undefined)} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={(jobs) => added.push(jobs)} chooseFolder={async () => null} />
+      <AddDialog api={api} transport={transport} initial={initial} findJob={options.findJob ?? (() => undefined)} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={({ jobs }) => added.push(jobs)} chooseFolder={async () => null} limits={options.limits} />
     </PluginsProvider>
   ));
   gated.take("list").answer({ plugins, canSideload: false });
