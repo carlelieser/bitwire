@@ -152,6 +152,15 @@ pub enum HistoryCut {
     Unaged,
 }
 
+/// Which complete jobs not yet ageing start to age, and when (FEATURES
+/// F-3.4): those placed no later than `through` in the completion order,
+/// each at `at` or its own completion time where that is later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ageing {
+    pub at: Timestamp,
+    pub through: u64,
+}
+
 /// What the retention pass reads of a complete job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HistoryEntry {

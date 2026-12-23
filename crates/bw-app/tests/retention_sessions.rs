@@ -8,7 +8,9 @@ mod support;
 use std::time::Duration;
 
 use bw_core::job::State;
+use bw_core::ports::StatePort;
 use bw_core::retention::Retention;
+use bw_core::time::Timestamp;
 use support::history::{Begin, DAY, EVERY, History, START};
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -40,16 +42,33 @@ async fn next_day(history: History) -> History {
 }
 
 /// The wall clock is ahead of the time last trusted at every start, so a
-/// reading is watched for most of the time such a person uses the app.
+/// reading is watched for most of the time such a person uses the app: a
+/// download finished during a watch waits for the hold of the watch after,
+/// which first read the clock once the first was held.
 #[tokio::test(start_paused = true)]
-async fn a_download_after_a_shutdown_ages_from_the_watched_reading() {
-    let history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
+async fn a_download_during_a_watch_ages_from_the_hold_after_it() {
+    let mut history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
     history.clock.advance(MINUTE);
-
-    let downloaded = history.download().await;
-
+    let downloaded = history.download().await.id;
     assert!(history.mark(PENDING).await.is_some(), "watched");
-    assert_eq!(downloaded.ages_from, downloaded.completed_at);
+    let ages_from = async |history: &History| {
+        let job = history.fixture.state.job(downloaded).await.expect("read");
+        job.expect("listed").ages_from
+    };
+
+    let mut second_watch_first = 0;
+    for session in 1..=6 {
+        if session > 1 {
+            history = next_day(history).await;
+        }
+        if session == 3 {
+            // The first watch is held 20 minutes in, and the next begins.
+            second_watch_first = history.now() + 20 * 60;
+        }
+        use_for_a_session(&history).await;
+        let expected = (session == 6).then(|| Timestamp(second_watch_first + 3_600));
+        assert_eq!(ages_from(&history).await, expected, "session {session}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -69,7 +88,7 @@ async fn a_clock_wrong_at_one_start_and_put_right_removes_nothing_and_is_not_wat
     let now = history.now();
     assert_eq!(
         history.mark(PENDING).await,
-        Some(format!("{START} {now} 1200")),
+        Some(format!("{START} {now} 1200 0")),
         "the wrong reading is gone, the 20 minutes watched before it stay"
     );
 }
@@ -162,7 +181,7 @@ async fn an_upgrade_with_no_trusted_time_watches_across_sessions() {
     .await;
     assert_eq!(
         history.mark(PENDING).await,
-        Some(format!("{START} {START} 0")),
+        Some(format!("{START} {START} 0 0")),
         "the first reading is watched, and stored"
     );
     let old = history.complete(30).await;

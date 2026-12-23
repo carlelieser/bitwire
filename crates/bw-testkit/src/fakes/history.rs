@@ -2,8 +2,7 @@
 //! store's queries give them.
 
 use bw_core::job::State;
-use bw_core::ports::{HistoryCut, HistoryEntry, JobRecord};
-use bw_core::time::Timestamp;
+use bw_core::ports::{Ageing, HistoryCut, HistoryEntry, JobRecord};
 
 /// The complete jobs of `jobs` that `cut` picks, oldest first.
 pub(super) fn history(jobs: &[JobRecord], cut: HistoryCut) -> Vec<HistoryEntry> {
@@ -27,9 +26,12 @@ pub(super) fn history(jobs: &[JobRecord], cut: HistoryCut) -> Vec<HistoryEntry> 
 }
 
 /// Starts at most `limit` of the complete jobs of `jobs` not yet ageing
-/// ageing at `at`, or their completion time where that is later.
-pub(super) fn start_ageing(jobs: &mut [JobRecord], at: Timestamp, limit: u32) -> u64 {
-    let is_unaged = |job: &&mut JobRecord| entry(job).is_some_and(|entry| entry.ages_from.is_none());
+/// that `ageing` takes ageing, at its time or their completion time where
+/// that is later.
+pub(super) fn start_ageing(jobs: &mut [JobRecord], ageing: Ageing, limit: u32) -> u64 {
+    let is_taken = |entry: HistoryEntry| entry.ages_from.is_none() && entry.completion <= ageing.through;
+    let is_unaged = |job: &&mut JobRecord| entry(job).is_some_and(is_taken);
+    let at = ageing.at;
     let mut started = 0;
     for job in jobs
         .iter_mut()

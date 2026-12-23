@@ -1,45 +1,62 @@
 //! How the belief takes in one reading, row by row of the table in the
 //! module doc.
 
-use super::{HOLD, Pending, Reading, TrustedTime, Verdict, Watch};
+use super::{Ageing, HOLD, Pending, Reading, TrustedTime, Verdict, Watch};
+
+/// A reading of this run the wall clock is followed from, with the last
+/// place in the completion order handed out before it was read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Followed {
+    reading: Reading,
+    completions: u64,
+}
+
+impl Followed {
+    /// Whether `now` kept pace with this reading for [`HOLD`] of running time.
+    fn is_held_by(self, now: Reading) -> bool {
+        now.at >= self.reading.at + HOLD
+    }
+}
 
 impl TrustedTime {
     /// A reading with no watch under way: believed in step, followed down
     /// behind, and watched ahead or when nothing is known.
-    pub(super) fn judge(&mut self, now: Reading) -> Verdict {
+    pub(super) fn judge(&mut self, now: Reading, completions: u64) -> Verdict {
         let Some(trusted) = self.trusted else {
-            return self.begin_watch(now);
+            return self.begin_watch(now, completions);
         };
         if trusted.keeps_pace(now) {
-            self.has_been_in_step = true;
             self.believe(now);
+            self.follow_in_step(now, completions);
             return Verdict::Trusted(now.wall);
         }
+        self.in_step = None;
         if trusted.drift(now) < 0 {
             // Behind: aging by the earlier time removes less. The belief
             // stays, so a clock that comes back to it is believed at once.
-            self.follow_down(now);
+            self.follow_down(now, completions);
             return Verdict::Trusted(now.wall);
         }
-        self.begin_watch(now)
+        self.begin_watch(now, completions)
     }
 
-    fn begin_watch(&mut self, now: Reading) -> Verdict {
-        let pending = Pending::begin(now);
+    fn begin_watch(&mut self, now: Reading, completions: u64) -> Verdict {
+        let pending = Pending::begin(now, completions);
         self.pending = Some(pending);
-        self.watch(pending, now)
+        self.in_step = None;
+        self.watch(pending, now, completions)
     }
 
-    /// Once the watched reading has kept pace for [`HOLD`], believes it
-    /// plus the running time watched, never the wall clock now: a start
-    /// can be checked only for not being behind the last run, so a later
-    /// start that read ahead must not inherit the time watched before it.
-    /// The reading now is then taken as against that belief.
-    pub(super) fn watch(&mut self, pending: Pending, now: Reading) -> Verdict {
+    /// Once the watched reading has kept pace for [`HOLD`], holds its first
+    /// reading plus the running time watched, never the wall clock now: a
+    /// start can be checked only for not being behind the last run, so a
+    /// later start that read ahead must not inherit the time watched before
+    /// it. The reading now is then taken as against that belief.
+    pub(super) fn watch(&mut self, pending: Pending, now: Reading, completions: u64) -> Verdict {
         let watched = pending.watched(now.at);
         if watched >= HOLD {
-            self.believe(pending.believed(now.at));
-            return self.judge(now);
+            self.hold(pending.believed(now.at), pending.completions());
+            return self.judge(now, completions);
         }
         Verdict::Pending(Watch {
             lower: self.lower_bound(now.at),
@@ -48,22 +65,64 @@ impl TrustedTime {
         })
     }
 
+    /// Believes `belief`, and owes the jobs placed up to `through` an
+    /// ageing start at it, or at the highest time ever believed where that
+    /// is later.
+    fn hold(&mut self, belief: Reading, through: u64) {
+        let at = self
+            .highest
+            .map_or(belief.wall, |highest| highest.max(belief.wall));
+        self.owed = Some(match self.owed {
+            Some(owed) => Ageing {
+                at: owed.at.max(at),
+                through: owed.through.max(through),
+            },
+            None => Ageing { at, through },
+        });
+        self.has_held = true;
+        self.believe(belief);
+    }
+
     fn believe(&mut self, now: Reading) {
         self.trusted = Some(now);
         self.pending = None;
         self.lower = None;
     }
 
-    /// Watches a wall clock behind the trusted time, and believes it once
-    /// it has kept pace for [`HOLD`]: it was put right, not glitched.
-    fn follow_down(&mut self, now: Reading) {
-        match self.lower {
-            Some(lower) if lower.keeps_pace(now) => {
-                if now.at >= lower.at + HOLD {
-                    self.believe(now);
+    /// Follows a wall clock in step with the trusted time from a reading of
+    /// this run, and holds it once it has kept pace with that reading for
+    /// [`HOLD`], following it anew from the reading then.
+    fn follow_in_step(&mut self, now: Reading, completions: u64) {
+        let from = Followed {
+            reading: now,
+            completions,
+        };
+        match self.in_step {
+            Some(followed) if followed.reading.keeps_pace(now) => {
+                if followed.is_held_by(now) {
+                    self.hold(now, followed.completions);
+                    self.in_step = Some(from);
                 }
             }
-            _ => self.lower = Some(now),
+            _ => self.in_step = Some(from),
+        }
+    }
+
+    /// Follows a wall clock behind the trusted time, and holds it once it
+    /// has kept pace for [`HOLD`]: it was put right, not glitched.
+    fn follow_down(&mut self, now: Reading, completions: u64) {
+        match self.lower {
+            Some(lower) if lower.reading.keeps_pace(now) => {
+                if lower.is_held_by(now) {
+                    self.hold(now, lower.completions);
+                }
+            }
+            _ => {
+                self.lower = Some(Followed {
+                    reading: now,
+                    completions,
+                });
+            }
         }
     }
 }

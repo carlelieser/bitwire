@@ -4,10 +4,10 @@ use std::sync::atomic::Ordering;
 
 use bw_app::AddJob;
 use bw_core::api::settings::SettingsPatch;
-use bw_core::ids::JobId;
+use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
 use super::super::{URL, active_job};
@@ -27,32 +27,6 @@ impl History {
         let write = StateWrite::put_job(job);
         self.fixture.state.commit(vec![write]).await.expect("seed");
         id
-    }
-
-    /// A complete job stored before its ageing start was kept, as an
-    /// upgrade finds it: placed in the order, not yet ageing.
-    pub async fn seed_unaged(&self, completed: i64) -> JobId {
-        self.seed_unaged_many(1, completed).await[0]
-    }
-
-    /// `count` such jobs, stored in one write, placed in the order of
-    /// their ids.
-    pub async fn seed_unaged_many(&self, count: usize, completed: i64) -> Vec<JobId> {
-        let jobs: Vec<JobRecord> = (0..count)
-            .map(|_| {
-                let mut job = active_job(self.fixture.engine.default_queue());
-                let n = self.next.fetch_add(1, Ordering::SeqCst);
-                job.id = JobId::from_parts(0, u128::from(n));
-                job.state = State::Complete;
-                job.completed_at = Some(Timestamp(completed));
-                job.completion = Some(n);
-                job
-            })
-            .collect();
-        let ids = jobs.iter().map(|job| job.id).collect();
-        let writes = jobs.into_iter().map(StateWrite::put_job).collect();
-        self.fixture.state.commit(writes).await.expect("unaged");
-        ids
     }
 
     /// A complete job that finished `days` days before the clock started.
@@ -86,4 +60,49 @@ impl History {
         };
         self.fixture.engine.patch_settings(&patch).await.expect("patch");
     }
+}
+
+/// Complete jobs that finished at `completed`, stored before the engine
+/// first starts, as an upgrade leaves them: placed in the order of their
+/// ids, the last place handed out marked, and not yet ageing; with the
+/// default queue they are in.
+pub(super) async fn store_unaged(state: &dyn StatePort, completed: &[i64]) -> Vec<JobId> {
+    if completed.is_empty() {
+        return Vec::new();
+    }
+    let queue = QueueRecord {
+        id: QueueId::from_parts(0, 1),
+        name: "Default".to_owned(),
+        max_active: 3,
+        directory: None,
+        is_paused: false,
+        position: 0,
+        download_limit: None,
+    };
+    let jobs: Vec<JobRecord> = (1_u64..)
+        .zip(completed)
+        .map(|(n, at)| {
+            let mut job = active_job(queue.id);
+            job.id = JobId::from_parts(0, u128::from(n));
+            job.state = State::Complete;
+            job.completed_at = Some(Timestamp(*at));
+            job.completion = Some(n);
+            job
+        })
+        .collect();
+    let ids = jobs.iter().map(|job| job.id).collect();
+    let mut writes = vec![
+        StateWrite::PutSetting {
+            key: "queues.default".to_owned(),
+            value: queue.id.to_string(),
+        },
+        StateWrite::PutSetting {
+            key: "history.completions".to_owned(),
+            value: jobs.len().to_string(),
+        },
+        StateWrite::PutQueue(queue),
+    ];
+    writes.extend(jobs.into_iter().map(StateWrite::put_job));
+    state.commit(writes).await.expect("unaged");
+    ids
 }

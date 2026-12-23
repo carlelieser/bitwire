@@ -3,30 +3,40 @@
 //! through sleep. In step means within [`SLACK`] of what a reading expects
 //! after the time since it; the lower bound is the trusted time plus the
 //! running time since it was believed. Each pass, each mark while a
-//! reading is watched, and each stop takes in a reading, by these rules:
+//! reading is watched, and each stop takes in a reading, with the last
+//! place in the completion order handed out before it was read, by these
+//! rules:
 //!
 //! | Belief before                   | The reading                         | Belief after; what the history ages by |
 //! |---------------------------------|-------------------------------------|----------------------------------------|
 //! | nothing trusted, no watch       | any                                 | watch it from nothing; nothing ages    |
-//! | trusted, no watch               | in step                             | believe it; age by it                  |
-//! | trusted, no watch               | behind beyond the slack             | follow it down: age by it; believe it once it kept step with itself for [`HOLD`] |
-//! | trusted, no watch               | ahead beyond the slack              | watch it from nothing; age by the lower bound |
+//! | trusted, no watch               | in step                             | believe it; age by it; follow it in step from it, unless already followed from an earlier reading it is in step with |
+//! | trusted, no watch               | behind beyond the slack             | stop following in step; follow it down: age by it, and follow it from this reading unless already followed from one it is in step with |
+//! | trusted, no watch               | ahead beyond the slack              | stop following in step; watch it from nothing; age by the lower bound |
 //! | watch the last run stored       | not behind its expected time beyond the slack | resume it from this reading with its watched time |
 //! | watch the last run stored       | behind its expected time beyond the slack | drop it; take the reading as with no watch |
 //! | watch read in this run          | in step with it                     | add the running time since; age by the lower bound |
 //! | watch resumed, no running time added in this run | off it             | as a watch the last run stored: resume it from this reading with its watched time, or drop it |
-//! | watch with running time added in this run | off it                    | drop it; take the reading as with no watch |
-//! | watch whose time reaches [`HOLD`] | any                               | believe its first reading plus the running time watched, never the reading now; then take the reading as with no watch |
+//! | watch begun in this run, or with running time added in this run | off it | drop it; take the reading as with no watch |
+//! | watch whose time reaches [`HOLD`] | any                               | hold: believe its first reading plus the running time watched, never the reading now; then take the reading as with no watch |
+//! | followed down for [`HOLD`] of running time | in step with where it was followed from | hold: believe the reading |
+//! | followed in step for [`HOLD`] of running time | in step with where it was followed from | hold; follow it in step anew from this reading |
 //!
-//! A job that completes starts to age, never before the highest time ever
-//! believed: at the wall clock in step with the trusted time, never later
-//! than it; at the wall clock in step with a watched reading, while no
-//! reading of this run was in step with the trusted time (as at every start
-//! after a shutdown, unlike a jump while the engine ran); otherwise at the
-//! first pass that knows such a time.
+//! A hold owes the jobs placed in the completion order up to the place
+//! handed out as its reading was first watched or followed, and not yet
+//! ageing, an ageing start: the time it believes, or the highest time ever
+//! believed, or the job's own completion time, whichever is latest. Jobs
+//! placed later, as while a watch was under way, wait for the next hold.
+//! What a hold owes is stored until it is written. A job that completes
+//! starts to age at once only while a hold was reached in this run, no
+//! reading is watched, and the wall clock is in step with the trusted
+//! time: at the wall clock, never later than the trusted time nor earlier
+//! than the highest time ever believed. Neither a reading followed down
+//! nor one followed in step is stored: a restart forgets it.
 
 use std::time::Duration;
 
+use crate::ports::Ageing;
 use crate::time::Timestamp;
 
 mod judge;
@@ -35,17 +45,18 @@ mod reading;
 mod stored;
 mod verdict;
 
+use judge::Followed;
 use pending::Pending;
 pub use reading::Reading;
-pub use stored::{NotAPending, Stored, StoredPending};
+pub use stored::{NotAMark, Stored, StoredAgeing, StoredPending};
 pub use verdict::{Verdict, Watch};
 
 /// How far the wall clock may stray from the time that passed and still
 /// keep pace: clock corrections and the seconds a pass takes stay within it.
 pub const SLACK: Duration = Duration::from_secs(120);
 
-/// How much running time a wall clock that reads ahead is watched for
-/// before it is believed.
+/// How much running time a wall clock reading is watched or followed for
+/// before it is held.
 pub const HOLD: Duration = Duration::from_secs(3_600);
 
 /// The engine's belief about the wall clock.
@@ -57,14 +68,18 @@ pub struct TrustedTime {
     pending: Option<Pending>,
     /// A reading behind `trusted`, followed at once, and believed in its
     /// place once it has kept pace for [`HOLD`].
-    lower: Option<Reading>,
+    lower: Option<Followed>,
+    /// A reading in step with `trusted`, held once the wall clock has kept
+    /// pace with it for [`HOLD`].
+    in_step: Option<Followed>,
     /// The highest trusted time ever believed: no job starts to age before
     /// it, so a wall clock behind it, believed for a while and then set
     /// right, never makes the jobs that completed meanwhile look old.
     highest: Option<Timestamp>,
-    /// A reading of this run was in step with the trusted time, so a
-    /// reading ahead watched since jumped while the engine ran.
-    has_been_in_step: bool,
+    /// The ageing starts the holds owe, until they are written.
+    owed: Option<Ageing>,
+    /// A hold was reached in this run; never cleared within it.
+    has_held: bool,
 }
 
 impl TrustedTime {
@@ -73,9 +88,9 @@ impl TrustedTime {
         Self {
             trusted: stored.seen.map(|wall| Reading { wall, at }),
             pending: stored.pending.map(Pending::stored),
-            lower: None,
             highest: stored.highest.max(stored.seen),
-            has_been_in_step: false,
+            owed: stored.ageing,
+            ..Self::default()
         }
     }
 
@@ -85,49 +100,46 @@ impl TrustedTime {
             seen: self.lower_bound(at),
             highest: self.highest.max(self.lower_bound(at)),
             pending: self.pending.map(|pending| pending.to_store(at)),
+            ageing: self.owed,
         }
     }
 
-    /// Takes in a reading of the wall clock and says what to age by.
-    pub fn observe(&mut self, now: Reading) -> Verdict {
+    /// Takes in a reading of the wall clock, read after `completions` was
+    /// the last place in the completion order handed out, and says what
+    /// to age by.
+    pub fn observe(&mut self, now: Reading, completions: u64) -> Verdict {
         self.pending = self.pending.and_then(|pending| pending.follow(now));
         let verdict = match self.pending {
-            Some(pending) => self.watch(pending, now),
-            None => self.judge(now),
+            Some(pending) => self.watch(pending, now, completions),
+            None => self.judge(now, completions),
         };
         self.highest = self.highest.max(self.lower_bound(now.at));
         verdict
     }
 
-    /// When a job that completes at `now` starts to age, never before the
-    /// highest time ever believed: the wall clock in step with the trusted
-    /// time, never later than it; or, while a reading ahead watched since
-    /// this run began is in step with the wall clock, as every start after
-    /// a shutdown finds it, that reading. `None` when no such time is known
-    /// now: no time is trusted, a reading that jumped ahead while the
-    /// engine ran is watched, the wall clock is behind the trusted time,
-    /// or the time is behind the highest beyond the slack; the first pass
-    /// that knows one sets it.
+    /// When a job that completes at `now` starts to age: while a hold was
+    /// reached in this run, no reading is watched, and `now` is in step
+    /// with the trusted time, the wall clock, never later than the trusted
+    /// time nor earlier than the highest time ever believed. `None`
+    /// otherwise: the job waits for the next hold that begins after it.
     pub fn ageing_start(&self, now: Reading) -> Option<Timestamp> {
-        let at = self.known_start(now)?;
-        let Some(highest) = self.highest else {
-            return Some(at);
-        };
-        let slack = i64::try_from(SLACK.as_secs()).unwrap_or(i64::MAX);
-        let is_below = at.0 < highest.0.saturating_sub(slack);
-        (!is_below).then_some(at.max(highest))
+        let is_held_in_step = self.has_held && self.pending.is_none();
+        let trusted = self.trusted.filter(|_| is_held_in_step)?;
+        let at = trusted
+            .keeps_pace(now)
+            .then(|| now.wall.min(trusted.expected(now.at)))?;
+        Some(self.highest.map_or(at, |highest| highest.max(at)))
     }
 
-    fn known_start(&self, now: Reading) -> Option<Timestamp> {
-        let trusted = self.trusted?;
-        match self.pending {
-            None => trusted
-                .keeps_pace(now)
-                .then(|| now.wall.min(trusted.expected(now.at))),
-            Some(pending) => {
-                let is_ahead_since_start = !self.has_been_in_step && pending.is_in_step(now);
-                is_ahead_since_start.then_some(now.wall)
-            }
+    /// The ageing starts the holds owe and that are not written yet.
+    pub fn owed(&self) -> Option<Ageing> {
+        self.owed
+    }
+
+    /// Notes that `ageing` is written in full; a later hold's stays owed.
+    pub fn aged(&mut self, ageing: Ageing) {
+        if self.owed == Some(ageing) {
+            self.owed = None;
         }
     }
 

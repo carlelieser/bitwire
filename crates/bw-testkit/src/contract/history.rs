@@ -4,7 +4,7 @@
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
-use bw_core::ports::{HistoryCut, HistoryEntry, JobRecord, StatePort, StateWrite};
+use bw_core::ports::{Ageing, HistoryCut, HistoryEntry, JobRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
 use super::state::{commit, job, queue};
@@ -143,14 +143,16 @@ async fn counts_are_of_the_jobs_listed(state: &dyn StatePort) {
     }
 }
 
-/// Starts the complete jobs not yet ageing, two a write, each at the time
-/// given or its completion time where that is later; the jobs of other
-/// states, already ageing, or out of the order are left as they were.
+/// Starts the complete jobs not yet ageing and placed up to the place
+/// given, two a write, each at the time given or its completion time where
+/// that is later; the jobs of other states, already ageing, placed later,
+/// or out of the order are left as they were.
 async fn ageing_starts_a_batch_at_a_time(state: &dyn StatePort) {
     let mut extra = vec![
         completed(720, 30, None),
         completed(721, 31, None),
         completed(722, 32, None),
+        completed(724, 40, None),
     ];
     let mut failed = completed(723, 33, None);
     failed.state = State::Failed(Failure {
@@ -161,10 +163,11 @@ async fn ageing_starts_a_batch_at_a_time(state: &dyn StatePort) {
     commit(state, extra.iter().cloned().map(StateWrite::put_job).collect()).await;
     // Between the completion times of 704 (4,999,993) and 720 (4,999,970).
     let at = Timestamp(4_999_980);
+    let ageing = Ageing { at, through: 32 };
 
     let mut writes = Vec::new();
     for _ in 0..3 {
-        writes.push(state.start_ageing(at, 2).await.expect("start ageing"));
+        writes.push(state.start_ageing(ageing, 2).await.expect("start ageing"));
     }
 
     assert_eq!(writes, [2, 2, 0], "two, then the last two, then none");
@@ -183,6 +186,7 @@ async fn ageing_starts_a_batch_at_a_time(state: &dyn StatePort) {
     assert_eq!(ages(720).await, Some(at));
     assert_eq!(ages(722).await, Some(at));
     assert_eq!(ages(723).await, None, "a failed job does not age");
+    assert_eq!(ages(724).await, None, "placed after the place given");
     assert_eq!(ages(705).await, Some(Timestamp(100)), "already ageing");
     let deletes = extra.iter().map(|job| StateWrite::DeleteJob(job.id));
     commit(state, deletes.collect()).await;

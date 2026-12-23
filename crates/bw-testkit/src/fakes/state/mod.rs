@@ -7,11 +7,10 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord,
-    QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCursor, JobMatch, JobPage, JobQuery,
+    JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
-use bw_core::time::Timestamp;
 use tokio::sync::watch;
 
 use super::{Changes, history, job_match};
@@ -116,9 +115,9 @@ impl StatePort for MemoryState {
         self.read(|data| data.jobs.iter().filter_map(|job| job.completion).max())
     }
 
-    async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError> {
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError> {
         let mut data = self.data.lock().expect("state lock");
-        let started = history::start_ageing(&mut data.jobs, at, limit);
+        let started = history::start_ageing(&mut data.jobs, ageing, limit);
         drop(data);
         self.commits.report();
         Ok(started)

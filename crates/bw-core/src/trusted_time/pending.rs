@@ -13,6 +13,9 @@ pub(super) struct Pending {
     anchor: Anchor,
     /// The running time watched up to the anchor.
     watched: Duration,
+    /// The last place in the completion order handed out as `first` was
+    /// read.
+    completions: u64,
 }
 
 /// Where the watched reading is followed from.
@@ -34,7 +37,7 @@ enum Anchor {
 }
 
 impl Pending {
-    pub(super) fn begin(now: Reading) -> Self {
+    pub(super) fn begin(now: Reading, completions: u64) -> Self {
         Self {
             first: now.wall,
             anchor: Anchor::Read {
@@ -42,6 +45,7 @@ impl Pending {
                 resumed_from: None,
             },
             watched: Duration::ZERO,
+            completions,
         }
     }
 
@@ -50,6 +54,7 @@ impl Pending {
             first: stored.first,
             anchor: Anchor::Stored(stored.expected),
             watched: stored.watched,
+            completions: stored.completions,
         }
     }
 
@@ -58,7 +63,15 @@ impl Pending {
             first: self.first,
             expected: self.expected(at),
             watched: self.watched(at),
+            completions: self.completions,
         }
+    }
+
+    /// The last place in the completion order handed out as the reading
+    /// was first watched: a belief it leads to starts only the jobs placed
+    /// up to it ageing.
+    pub(super) fn completions(self) -> u64 {
+        self.completions
     }
 
     /// This watch followed to `now`, or `None` when `now` is not in step
@@ -101,14 +114,6 @@ impl Pending {
         Reading {
             wall: Timestamp(self.first.0.saturating_add(watched)),
             at,
-        }
-    }
-
-    /// Whether `now` keeps pace with the reading this run watches.
-    pub(super) fn is_in_step(self, now: Reading) -> bool {
-        match self.anchor {
-            Anchor::Stored(_) => false,
-            Anchor::Read { reading, .. } => reading.keeps_pace(now),
         }
     }
 

@@ -71,10 +71,7 @@ async fn a_start_a_year_ahead_does_not_inherit_the_time_watched_before_it() {
 
     let history = next_day(history, 0).await;
     let downloaded = history.download().await;
-    assert_eq!(
-        downloaded.ages_from, downloaded.completed_at,
-        "ages from the right clock once it is back"
-    );
+    assert_eq!(downloaded.ages_from, None, "waits for the next hold");
     use_for_a_pass(&history).await;
     assert!(history.is_listed(days_old).await, "six days old");
 }

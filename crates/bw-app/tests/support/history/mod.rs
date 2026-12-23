@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bw_app::{Pace, Settings};
+use bw_core::ids::JobId;
 use bw_core::ports::{ClockPort, StatePort, StateWrite};
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
@@ -37,6 +38,8 @@ pub struct History {
     next: AtomicU64,
     /// The engine's log from its start.
     log: Mutex<broadcast::Receiver<String>>,
+    /// The jobs [`Begin::unaged`] stored, in their order.
+    pub unaged: Vec<JobId>,
 }
 
 /// How a history's engine starts.
@@ -55,6 +58,9 @@ pub struct Begin {
     pub seen: Option<String>,
     /// What the engine stores through, over the setup's state; the state itself when `None`.
     pub port: Option<Arc<dyn StatePort>>,
+    /// The completion times of complete jobs stored before the engine
+    /// first starts, not yet ageing, as an upgrade leaves them.
+    pub unaged: Vec<i64>,
 }
 
 impl Begin {
@@ -69,6 +75,7 @@ impl Begin {
             skew: 0,
             seen: Some(START.to_string()),
             port: None,
+            unaged: Vec::new(),
         }
     }
 }
@@ -94,6 +101,12 @@ impl History {
 
     /// A history whose engine stores through a [`GatedState`].
     pub async fn gated(policy: Retention) -> (Self, Arc<GatedState>) {
+        Self::gated_from(Begin::new(policy)).await
+    }
+
+    /// As `begin`, the engine storing through a [`GatedState`] over a new
+    /// store.
+    pub async fn gated_from(begin: Begin) -> (Self, Arc<GatedState>) {
         let state = Arc::new(MemoryState::default());
         let gated = Arc::new(GatedState::new(state.clone()));
         let history = Self::begin(Begin {
@@ -102,7 +115,7 @@ impl History {
                 ..Setup::default()
             },
             port: Some(gated.clone()),
-            ..Begin::new(policy)
+            ..begin
         })
         .await;
         (history, gated)
@@ -118,6 +131,7 @@ impl History {
             };
             begin.setup.state.commit(vec![seen]).await.expect("seen");
         }
+        let unaged = jobs::store_unaged(begin.setup.state.as_ref(), &begin.unaged).await;
         let setup = Setup {
             clock: clock.clone(),
             settings: Settings {
@@ -140,6 +154,7 @@ impl History {
             mark: begin.mark,
             next: AtomicU64::new(10),
             log,
+            unaged,
         };
         history.finished_pass(Duration::ZERO).await;
         history
@@ -175,9 +190,11 @@ impl History {
             ..Begin::new(self.policy)
         };
         let next = self.next.load(Ordering::SeqCst);
+        let unaged = self.unaged.clone();
         drop(self);
-        let restarted = Self::begin(begin).await;
+        let mut restarted = Self::begin(begin).await;
         restarted.next.store(next, Ordering::SeqCst);
+        restarted.unaged = unaged;
         restarted
     }
 

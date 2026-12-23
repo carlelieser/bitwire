@@ -61,7 +61,8 @@ impl Engine {
         let policy: Retention = retention.parse().map_err(AppError::Retention)?;
         let jobs = &self.core.shared.jobs;
         let mut trust = jobs.belief().await?;
-        let selection = policy.select(trust.observe(jobs.reading()));
+        let completions = jobs.last_completion().await?;
+        let selection = policy.select(trust.observe(jobs.reading(), completions));
         let count = match selection.now {
             Some(cut) => jobs.state.count_history(cut).await?,
             None => 0,

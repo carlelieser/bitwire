@@ -10,8 +10,8 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
-    FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord,
-    QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCursor, JobMatch, JobPage, JobQuery,
+    JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -194,8 +194,8 @@ impl StatePort for FaultyState {
         self.inner.highest_completion().await
     }
 
-    async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError> {
-        self.inner.start_ageing(at, limit).await
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError> {
+        self.inner.start_ageing(ageing, limit).await
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {

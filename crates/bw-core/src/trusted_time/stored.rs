@@ -4,6 +4,7 @@ use std::fmt;
 use std::str::FromStr;
 use std::time::Duration;
 
+use crate::ports::Ageing;
 use crate::time::Timestamp;
 
 /// The belief as a run leaves it.
@@ -15,6 +16,8 @@ pub struct Stored {
     pub highest: Option<Timestamp>,
     /// A reading ahead of it still watched.
     pub pending: Option<StoredPending>,
+    /// The ageing starts a hold owes that are not all written yet.
+    pub ageing: Option<Ageing>,
 }
 
 /// A watched reading, as a run leaves it.
@@ -27,38 +30,72 @@ pub struct StoredPending {
     pub expected: Timestamp,
     /// The running time it was watched for so far.
     pub watched: Duration,
+    /// The last place in the completion order handed out as it was first
+    /// read: only the jobs placed up to it start to age once it is believed.
+    pub completions: u64,
 }
 
-/// Three numbers: the first reading and the expected time, in Unix
-/// seconds, and the seconds watched.
+/// The text of a mark is not the whole numbers it holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotAMark;
+
+/// Four numbers: the first reading and the expected time, in Unix
+/// seconds, the seconds watched, and the place in the completion order.
 impl fmt::Display for StoredPending {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (first, expected) = (self.first.0, self.expected.0);
-        write!(formatter, "{first} {expected} {}", self.watched.as_secs())
+        let (watched, completions) = (self.watched.as_secs(), self.completions);
+        write!(formatter, "{first} {expected} {watched} {completions}")
     }
 }
 
-/// The text is not three whole numbers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NotAPending;
-
 impl FromStr for StoredPending {
-    type Err = NotAPending;
+    type Err = NotAMark;
 
-    fn from_str(text: &str) -> Result<Self, NotAPending> {
-        let mut numbers = text.split(' ');
-        let mut next = || numbers.next().and_then(|number| number.parse::<i64>().ok());
-        let (first, expected, watched) = (next(), next(), next());
-        let watched = watched.and_then(|seconds| u64::try_from(seconds).ok());
-        match (first, expected, watched, next()) {
-            (Some(first), Some(expected), Some(watched), None) => Ok(Self {
-                first: Timestamp(first),
-                expected: Timestamp(expected),
-                watched: Duration::from_secs(watched),
-            }),
-            _ => Err(NotAPending),
-        }
+    fn from_str(text: &str) -> Result<Self, NotAMark> {
+        let [first, expected, watched, completions] = numbers(text)?;
+        let as_count = |number: i64| u64::try_from(number).map_err(|_| NotAMark);
+        Ok(Self {
+            first: Timestamp(first),
+            expected: Timestamp(expected),
+            watched: Duration::from_secs(as_count(watched)?),
+            completions: as_count(completions)?,
+        })
     }
+}
+
+/// Two numbers: the time to start ageing at, in Unix seconds, and the
+/// last place in the completion order it starts.
+impl fmt::Display for StoredAgeing {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} {}", self.0.at.0, self.0.through)
+    }
+}
+
+/// [`Ageing`] as the engine marks keep it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoredAgeing(pub Ageing);
+
+impl FromStr for StoredAgeing {
+    type Err = NotAMark;
+
+    fn from_str(text: &str) -> Result<Self, NotAMark> {
+        let [at, through] = numbers(text)?;
+        let through = u64::try_from(through).map_err(|_| NotAMark)?;
+        Ok(Self(Ageing {
+            at: Timestamp(at),
+            through,
+        }))
+    }
+}
+
+/// Exactly `N` whole numbers, one space apart.
+fn numbers<const N: usize>(text: &str) -> Result<[i64; N], NotAMark> {
+    let parsed: Vec<i64> = text
+        .split(' ')
+        .map(|number| number.parse::<i64>().map_err(|_| NotAMark))
+        .collect::<Result<_, _>>()?;
+    parsed.try_into().map_err(|_| NotAMark)
 }
 
 #[cfg(test)]
@@ -71,18 +108,41 @@ mod tests {
             first: Timestamp(1_700_000_000),
             expected: Timestamp(-5),
             watched: Duration::from_secs(900),
+            completions: 12,
         };
 
         let text = pending.to_string();
 
-        assert_eq!(text, "1700000000 -5 900");
+        assert_eq!(text, "1700000000 -5 900 12");
         assert_eq!(text.parse(), Ok(pending));
     }
 
     #[test]
-    fn text_that_is_not_three_whole_numbers_is_refused() {
-        for text in ["", "1 2", "1 2 3 4", "1 2 -3", "a 2 3", "1  2 3"] {
-            assert_eq!(text.parse::<StoredPending>(), Err(NotAPending), "{text:?}");
+    fn text_that_is_not_four_whole_numbers_is_refused() {
+        for text in [
+            "",
+            "1 2 3",
+            "1 2 3 4 5",
+            "1 2 -3 4",
+            "1 2 3 -4",
+            "a 2 3 4",
+            "1  2 3 4",
+        ] {
+            assert_eq!(text.parse::<StoredPending>(), Err(NotAMark), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn an_ageing_round_trips_through_its_text() {
+        let ageing = StoredAgeing(Ageing {
+            at: Timestamp(-7),
+            through: 40,
+        });
+
+        assert_eq!(ageing.to_string(), "-7 40");
+        assert_eq!("-7 40".parse(), Ok(ageing));
+        for text in ["", "1", "1 2 3", "1 -2", "x 2"] {
+            assert_eq!(text.parse::<StoredAgeing>(), Err(NotAMark), "{text:?}");
         }
     }
 }

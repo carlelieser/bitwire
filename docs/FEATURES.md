@@ -673,47 +673,46 @@ User-editable.
   removes downloads now or once the clock is confirmed (Confirmation
   dialogs). Only `Complete` jobs age: a failed job stays
   until the person retries or removes it, and a job that is not finished is
-  never touched. Days count from when the job started to age: the wall
-  clock as it completed, while it is in step with the trusted time (below),
-  never later than that time, and never earlier than `history.highest`,
-  the highest trusted time the engine ever believed. While a reading ahead
-  is watched that the engine has watched since its run began, as every
-  start after a shutdown finds the clock, a job that completes in step with
-  that reading starts to age at the wall clock: a reading that is ahead
-  keeps the job longer by its error, and one that never comes in step with
-  the trusted time, as for a person who quits the app between short
-  sessions, still lets downloads age. A job that completes
-  while no time is trusted, while a reading that jumped ahead while the
-  engine ran is watched, while the wall clock reads behind the trusted time, or while the trusted time is
-  more than 2 minutes behind `history.highest` (a wall clock behind it was
-  believed) starts to age at the first pass that knows such a time, or at
-  its own completion time where that is later, and never before
-  `history.highest`: a download finished on a clock a day ahead is so kept
-  a day longer. So a clock that read 2020 for a while
-  and was then set right never makes the downloads of that while look old,
-  and after a genuine backward correction the jobs that complete until the
-  trusted time is back at `history.highest` live longer by the size of the
-  correction: a delay, never a deletion. A job is out when it started to
-  age more than N days ago. Items keep the N most recently completed by the order jobs completed
-  in, which only moves forward whatever the clock reads: a job's place is
-  handed out as it completes, in the same write, and never again, even once
-  the newest job is removed. The completion time
-  shown stays the wall clock's. History from before the upgrade that keeps
-  this order takes its place in it in the order its jobs were stored, never
-  by the completion time a wall clock wrote then, and starts ageing when
-  retention first runs: at the first pass that trusts a time, which stamps
-  each job with that time or its completion time, whichever is later, so it
+  never touched. Days count from when the job started to age (`ages_from`),
+  which is set only by a hold (below) or, while the engine trusts the time
+  through a hold, as the job completes. A hold owes every complete job not
+  yet ageing whose place in the completion order was handed out before
+  the hold's reading was first watched or followed an ageing start: the
+  time the hold believes, `history.highest` (the highest trusted time the
+  engine ever believed), or the job's own completion time, whichever is
+  latest. A job that completes later, as while a watch is under way, waits
+  for the next hold: a watch resumed across a long shutdown believes its
+  first reading plus the running time watched, which can be far before a
+  download that finished late in it. What a hold owes is kept in
+  `history.ageing` (the time and the last place it covers) until it is
+  written, so a stop or a crash in between leaves it to the next start's
+  pass. A job that completes while a hold was reached in this run, no
+  reading is watched, and the wall clock is in step with the trusted time
+  starts to age at once: at the wall clock, never later than the trusted
+  time nor earlier than `history.highest` or its own completion time. So
+  a clock that read 2020 for a while and was then set right never makes
+  the downloads of that while look old, and after a genuine backward
+  correction the jobs that complete until the trusted time is back at
+  `history.highest` live longer by the size of the correction: a delay,
+  never a deletion. A job is out when it started to age more than N days
+  ago. Items keep the N most recently completed by the order jobs
+  completed in, which only moves forward whatever the clock reads: a
+  job's place is handed out as it completes, in the same write, and never
+  again, even once the newest job is removed. The completion time shown
+  stays the wall clock's. History from before the upgrade that keeps
+  this order takes its place in it in the order its jobs were stored,
+  never by the completion time a wall clock wrote then, and starts ageing
+  at the first hold, which stamps each job with the time it owes, so it
   is removed no sooner than its completion time would have it. The pass
-  stamps them under any policy, `forever` included, 10,000 to a write under
-  the jobs lock, and a stop ends it between writes; the next start's pass
-  stamps the rest. A first
-  start on a date in the past that is believed (an hour offline on a flat
-  clock battery) so never makes that history look old once the clock is
-  right. One on a date in the future that is believed removes nothing: the
-  history from before the upgrade ages from that date, the clock set right
-  reads behind `history.highest`, and the downloads that complete start to
-  age only once the trusted time is back at `history.highest`, so the cost
-  is a delay of the error's size.
+  stamps them under any policy, `forever` included, 10,000 to a write
+  under the jobs lock, and a stop ends it between writes; the next
+  start's pass stamps the rest. A first start on a date in the past that
+  is held (an hour offline on a flat clock battery) so never makes that
+  history look old once the clock is right. One on a date in the future
+  that is held removes nothing: the history from before the upgrade ages
+  from that date, the clock set right reads behind `history.highest`, and
+  the downloads that complete start to age at `history.highest`, so the
+  cost is a delay of the error's size.
   The engine applies the policy as it starts, every 15 minutes, and when the
   setting changes, and removes the jobs it has run out for the way a
   person's removal from history does: `job.removed` is sent for each, the
@@ -734,8 +733,9 @@ User-editable.
   reaches it first removes it, and the other finds it gone, so a person's
   removal of a job the pass removed fails as an unknown job and offers no
   Undo. Undo of a person's removal brings a complete job back as if it had
-  just completed: last in the completion order, and ageing from the trusted
-  time as it returns, so the next pass does not take it straight out again,
+  just completed: last in the completion order, and ageing as a job that
+  completes then does, at once or from a later hold, so the next pass does
+  not take it straight out again,
   and a pass under way does not either: the pass removes a job only while it
   still holds the place in the order and the ageing start the pass listed it
   with, checked under the jobs lock through the removal.
@@ -753,8 +753,9 @@ User-editable.
   the engine ran, and the one every start finds after a shutdown longer
   than that, since the time the engine was off is not known. The engine
   keeps the watched reading in `history.pending` (the reading first
-  watched, the wall time it is next expected at, and the running time
-  watched so far), so the next start goes on watching it. While the engine
+  watched, the wall time it is next expected at, the running time
+  watched so far, and the last place in the completion order handed out
+  as it was first read), so the next start goes on watching it. While the engine
   runs, each pass adds the running time since the last while the wall
   clock stays within 2 minutes of the reading plus the time that passed;
   across a shutdown only "not behind it" can be checked, so at a start the
@@ -772,7 +773,11 @@ User-editable.
   a start can be checked only for not being behind the last run, so a start
   that reads a year ahead must not inherit the time watched before it. A
   wall clock still more than 2 minutes ahead of that belief is watched
-  anew, from its reading then. While a
+  anew, from its reading then. Each of these is a hold: a watched reading
+  kept for an hour, a wall clock followed down for an hour, and a wall
+  clock in step with the trusted time followed from one reading of a run
+  for an hour, which is then followed anew. A reading followed down or
+  in step is not stored, so its hour passes within one run. While a
   reading is watched, days age by the lower bound, the time last believed
   plus the running time since, which is never later than the real time,
   so the history ages by less, never more; items go by the completion

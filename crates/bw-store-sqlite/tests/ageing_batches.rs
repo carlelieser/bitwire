@@ -3,7 +3,7 @@
 //! such jobs, each write starts at most its batch, through the partial
 //! index on the age, and leaves the jobs of other states alone.
 
-use bw_core::ports::{HistoryCut, StatePort};
+use bw_core::ports::{Ageing, HistoryCut, StatePort};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::{SqliteStore, history};
 use rusqlite::functions::FunctionFlags;
@@ -68,7 +68,11 @@ async fn a_hundred_thousand_jobs_start_ageing_a_batch_per_write() {
 
     let mut writes = Vec::new();
     loop {
-        let started = store.start_ageing(Timestamp(AT), BATCH).await.expect("start");
+        let ageing = Ageing {
+            at: Timestamp(AT),
+            through: u64::MAX,
+        };
+        let started = store.start_ageing(ageing, BATCH).await.expect("start");
         writes.push(started);
         if started < u64::from(BATCH) {
             break;
@@ -103,7 +107,7 @@ fn the_write_finds_its_jobs_through_the_age_index() {
         .prepare(&format!("EXPLAIN QUERY PLAN {}", history::START_AGEING))
         .expect("explain");
     let lines: Vec<String> = statement
-        .query_map(params![AT, BATCH], |row| row.get::<_, String>(3))
+        .query_map(params![AT, BATCH, ROWS], |row| row.get::<_, String>(3))
         .expect("plan")
         .map(|line| line.expect("line"))
         .collect();

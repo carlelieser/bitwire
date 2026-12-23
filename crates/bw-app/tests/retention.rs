@@ -213,6 +213,8 @@ async fn a_removed_job_takes_its_log_and_leaves_its_file_on_disk() {
     let id = history.fixture.engine.add(add).await.expect("add").id;
     history.fixture.wait_for_state(id, State::Complete).await;
     assert!(!history.fixture.logged(id).await.is_empty());
+    // Completed before the first hold began, it starts to age at the next.
+    history.passes_until(Duration::from_secs(2 * 3_600)).await;
 
     history.pass_after(Duration::from_secs(31 * DAY as u64)).await;
 

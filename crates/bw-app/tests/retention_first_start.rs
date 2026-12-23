@@ -7,18 +7,19 @@ mod support;
 
 use std::time::Duration;
 
-use bw_core::ports::StatePort;
 use bw_core::retention::Retention;
-use support::history::{Begin, DAY, EVERY, History, START};
+use bw_core::time::Timestamp;
+use support::history::{Begin, DAY, History, START};
 
 const HOUR: Duration = Duration::from_secs(3_600);
 /// 2000-01-01, as a machine whose clock battery is flat starts.
 const FIRMWARE: i64 = 946_684_800;
 
-fn first_start(skew: i64) -> Begin {
+fn first_start(skew: i64, unaged: Vec<i64>) -> Begin {
     Begin {
         seen: None,
         skew,
+        unaged,
         ..Begin::new(Retention::Days(30))
     }
 }
@@ -27,9 +28,9 @@ fn first_start(skew: i64) -> Begin {
 /// then set right and believed in turn an hour later.
 #[tokio::test(start_paused = true)]
 async fn a_past_date_believed_first_never_ages_old_history_from_it() {
-    let history = History::begin(first_start(FIRMWARE - START)).await;
-    let recent = history.seed_unaged(START - 2 * DAY).await;
-    let old = history.seed_unaged(START - 40 * DAY).await;
+    let stored = vec![START - 2 * DAY, START - 40 * DAY];
+    let history = History::begin(first_start(FIRMWARE - START, stored)).await;
+    let [recent, old] = [history.unaged[0], history.unaged[1]];
     history.passes_until(HOUR).await;
     assert!(history.is_listed(old).await, "2000 is believed, and ages nothing");
 
@@ -41,13 +42,14 @@ async fn a_past_date_believed_first_never_ages_old_history_from_it() {
 }
 
 /// A first hour three days ahead is believed; set right, the clock reads
-/// behind the highest time believed, so nothing goes and new downloads
-/// start to age only once the real time has caught up with it.
+/// behind the highest time believed, so nothing goes, and is held an hour
+/// later: new downloads then start to age at that highest time, a delay of
+/// the error's size.
 #[tokio::test(start_paused = true)]
-async fn a_future_date_believed_first_deletes_nothing_and_holds_new_ageing() {
+async fn a_future_date_believed_first_deletes_nothing_and_delays_new_ageing() {
     let ahead = 3 * DAY;
-    let history = History::begin(first_start(ahead)).await;
-    let old = history.seed_unaged(START - 40 * DAY).await;
+    let history = History::begin(first_start(ahead, vec![START - 40 * DAY])).await;
+    let old = history.unaged[0];
     history.passes_until(HOUR).await;
     history.set_skew(0);
     history.passes_until(3 * HOUR).await;
@@ -55,17 +57,16 @@ async fn a_future_date_believed_first_deletes_nothing_and_holds_new_ageing() {
     let downloaded = history.download().await;
 
     assert!(history.is_listed(old).await, "aged from the date ahead");
-    assert_eq!(downloaded.ages_from, None, "held below the highest time");
     let highest: i64 = history
         .mark("history.highest")
         .await
         .expect("stored")
         .parse()
         .expect("time");
-    history.clock.suspend(Duration::from_secs(ahead as u64));
-    history.pass_after(EVERY).await;
-    let stamped = history.fixture.state.job(downloaded.id).await.expect("read");
-    let ages_from = stamped.expect("listed").ages_from.expect("ageing now");
-    assert!(ages_from.0 >= highest, "never before the highest time believed");
-    assert!(history.is_listed(old).await);
+    assert!(highest > history.now() + ahead - DAY, "the date ahead");
+    assert_eq!(
+        downloaded.ages_from,
+        Some(Timestamp(highest)),
+        "never before the highest time believed"
+    );
 }

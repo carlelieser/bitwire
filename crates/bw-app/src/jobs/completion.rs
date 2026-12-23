@@ -3,7 +3,7 @@
 //! it starts to age, by the time the engine trusts.
 
 use bw_core::job::State;
-use bw_core::ports::{JobRecord, StateWrite};
+use bw_core::ports::{Ageing, JobRecord, StateWrite};
 use bw_core::time::Timestamp;
 
 use super::{Jobs, stamp};
@@ -58,26 +58,25 @@ impl Jobs {
         }])
     }
 
-    /// When a job that completes now starts to age; `None` until the
-    /// retention pass trusts a time and sets it.
-    pub(crate) fn ageing_start(&self) -> Option<Timestamp> {
+    /// When a job that completes now starts to age; `None` while the
+    /// belief does not age it at once, and it waits for the next hold.
+    fn ageing_start(&self) -> Option<Timestamp> {
         let trust = self.belief.lock().expect("trust lock");
         trust.as_ref()?.ageing_start(self.reading())
     }
 
-    /// Starts at most `limit` complete jobs not yet ageing ageing, at `at`
-    /// or their completion time where that is later, in one write under
-    /// the jobs lock, so a job that completes or comes back by Undo
-    /// meanwhile keeps its own start; says how many.
-    pub(crate) async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, AppError> {
+    /// Starts at most `limit` of the complete jobs `ageing` takes ageing,
+    /// in one write under the jobs lock, so a job that completes or comes
+    /// back by Undo meanwhile keeps its own start; says how many.
+    pub(crate) async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, AppError> {
         let _guard = self.lock.lock().await;
-        Ok(self.state.start_ageing(at, limit).await?)
+        Ok(self.state.start_ageing(ageing, limit).await?)
     }
 
     /// The last place handed out. One the store cannot read goes on from
     /// the highest place a job holds, which the engine log reports; the
     /// write that hands out the next place mends the mark.
-    async fn last_completion(&self) -> Result<u64, AppError> {
+    pub(crate) async fn last_completion(&self) -> Result<u64, AppError> {
         let Some(stored) = self.state.setting(COMPLETIONS_SETTING).await? else {
             return Ok(0);
         };

@@ -76,9 +76,9 @@ async fn days_keep_a_download_finished_while_the_clock_read_1970() {
 
     assert!(
         history.is_listed(in_1970.id).await,
-        "it ages from the first pass in step"
+        "it ages from the hold an hour after the first pass in step"
     );
-    let aged_at = history.clock.elapsed();
+    let aged_at = history.clock.elapsed() + HOUR;
     let day = Duration::from_secs(DAY as u64);
     history.passes_until(aged_at + day).await;
     assert!(history.is_listed(in_1970.id).await, "a day since that pass");
@@ -135,7 +135,7 @@ async fn a_clock_put_right_after_running_fast_is_watched_again() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_download_finished_while_the_clock_is_held_ages_from_when_it_is_believed() {
+async fn a_download_finished_while_the_clock_is_held_ages_from_the_hold_after() {
     let history = History::begin(Begin {
         seen: None,
         ..Begin::new(Retention::Days(1))
@@ -143,7 +143,9 @@ async fn a_download_finished_while_the_clock_is_held_ages_from_when_it_is_believ
     .await;
     let held = history.download().await;
     history.passes_until(HOUR).await;
-    let believed_at = history.clock.elapsed();
+    // The hold an hour after the one that believes the clock, which began
+    // before the download completed.
+    let aged_at = history.clock.elapsed() + HOUR;
 
     let day = Duration::from_secs(DAY as u64);
     history.passes_until(day + EVERY).await;
@@ -151,11 +153,10 @@ async fn a_download_finished_while_the_clock_is_held_ages_from_when_it_is_believ
         history.is_listed(held.id).await,
         "a day since it completed, not since it aged"
     );
-    history.passes_until(believed_at + day + EVERY).await;
-    assert!(
-        !history.is_listed(held.id).await,
-        "a day since the time was believed"
-    );
+    history.passes_until(aged_at + day).await;
+    assert!(history.is_listed(held.id).await, "a day since it aged");
+    history.pass_after(EVERY).await;
+    assert!(!history.is_listed(held.id).await, "past it");
 }
 
 /// A clock held a day ahead is never believed, and the download finished

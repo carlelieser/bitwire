@@ -1,14 +1,13 @@
 use async_trait::async_trait;
 
 use super::records::{
-    HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext,
+    Ageing, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext,
 };
 use super::{FoundJobs, JobCursor, JobMatch, JobPage, JobQuery, StateError};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::response::ProbeResponse;
-use crate::time::Timestamp;
 
 /// Engine state: queues, jobs, resources, segment maps, settings
 /// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
@@ -46,9 +45,9 @@ pub trait StatePort: Send + Sync {
     async fn highest_completion(&self) -> Result<Option<u64>, StateError>;
 
     /// Starts at most `limit` of the jobs [`HistoryCut::Unaged`] picks
-    /// ageing, each at `at` or its completion time where that is later, in
-    /// one transaction; says how many it started.
-    async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError>;
+    /// that `ageing` takes ageing, in one transaction; says how many it
+    /// started.
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError>;
 
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;

@@ -6,9 +6,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bw_core::ids::JobId;
-use bw_core::ports::HistoryEntry;
+use bw_core::ports::{Ageing, HistoryEntry};
 use bw_core::retention::Retention;
-use bw_core::time::Timestamp;
 use bw_core::trusted_time::Verdict;
 
 use super::policy_in_effect;
@@ -45,20 +44,18 @@ pub(super) async fn sweep(engine: &Engine, failing: &mut Failing) -> Next {
 /// Takes in the wall clock between passes and stores the belief it
 /// leaves, which is not a pass: says whether a reading is still watched.
 pub(super) async fn mark(engine: &Engine) -> Result<bool, AppError> {
-    let now = engine.core.shared.jobs.reading();
-    let (verdict, _) = engine.core.shared.jobs.observe_time(now).await?;
+    let (verdict, _) = engine.core.shared.jobs.observe_time().await?;
     Ok(matches!(verdict, Verdict::Pending(_)))
 }
 
-/// Starts the age of the jobs that completed while no time was trusted,
-/// once one is, then removes those the policy has run out for; says how
-/// long a reading ahead is still watched. The store hands over only the
-/// jobs past the policy, and only their id, order, and age.
+/// Writes the ageing starts the holds owe, then removes the jobs the
+/// policy has run out for; says how long a reading ahead is still
+/// watched. The store hands over only the jobs past the policy, and only
+/// their id, order, and age.
 async fn pass(engine: &Engine, failing: &mut Failing) -> Result<Option<Duration>, AppError> {
     let jobs = &engine.core.shared.jobs;
-    let now = jobs.reading();
-    let (verdict, trust) = jobs.observe_time(now).await?;
-    if let Some(ageing) = trust.ageing_start(now) {
+    let (verdict, trust) = jobs.observe_time().await?;
+    if let Some(ageing) = trust.owed() {
         start_ageing(engine, ageing).await?;
     }
     let policy = policy_in_effect(engine);
@@ -72,12 +69,12 @@ async fn pass(engine: &Engine, failing: &mut Failing) -> Result<Option<Duration>
     })
 }
 
-/// Gives each complete job without an ageing start `at`, or its own
+/// Gives each complete job `ageing` takes its ageing start, or its own
 /// completion time where that is later, a batch at a time, so a trusted
 /// time that was wrong in the past never makes a job older than its
-/// completion time says. Ends between batches once the engine stops; the
-/// next pass starts the rest.
-async fn start_ageing(engine: &Engine, at: Timestamp) -> Result<(), AppError> {
+/// completion time says. Ends between batches once the engine stops; what
+/// is owed stays stored, and a later pass starts the rest.
+async fn start_ageing(engine: &Engine, ageing: Ageing) -> Result<(), AppError> {
     let jobs = &engine.core.shared.jobs;
     let batch = engine
         .core
@@ -88,8 +85,8 @@ async fn start_ageing(engine: &Engine, at: Timestamp) -> Result<(), AppError> {
         .ageing_batch
         .max(1);
     while !engine.core.is_stopping.load(Ordering::SeqCst) {
-        if jobs.start_ageing(at, batch).await? < u64::from(batch) {
-            break;
+        if jobs.start_ageing(ageing, batch).await? < u64::from(batch) {
+            return jobs.note_aged(ageing).await;
         }
         tokio::task::yield_now().await;
     }

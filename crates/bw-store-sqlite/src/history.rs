@@ -3,7 +3,7 @@
 //! partial indexes on their age and their order, so a pass reads no row
 //! it keeps beyond those, and none of the rest of any row.
 
-use bw_core::ports::{HistoryCut, HistoryEntry};
+use bw_core::ports::{Ageing, HistoryCut, HistoryEntry};
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, Row, params};
 
@@ -47,12 +47,12 @@ pub const BEYOND_NEWEST: &str = concat!(
 /// Complete jobs that have not started to age, by id.
 pub const UNAGED: &str = concat!("SELECT id, completion_seq, ages_from ", unaged!(), " ORDER BY id");
 
-/// Starts at most `?2` complete jobs not yet ageing ageing at `?1`, or
-/// their completion time where that is later.
+/// Starts at most `?2` complete jobs not yet ageing and placed no later
+/// than `?3` ageing at `?1`, or their completion time where that is later.
 pub const START_AGEING: &str = concat!(
     "UPDATE jobs SET ages_from = MAX(?1, COALESCE(completed_at, ?1)) WHERE rowid IN (SELECT rowid ",
     unaged!(),
-    " LIMIT ?2)"
+    " AND completion_seq <= ?3 LIMIT ?2)"
 );
 
 /// How many rows each of the three reads.
@@ -93,9 +93,10 @@ pub(crate) fn highest_completion(connection: &Connection) -> rusqlite::Result<Op
     Ok(highest.map(from_sql_int))
 }
 
-pub(crate) fn start_ageing(connection: &Connection, at: Timestamp, limit: u32) -> rusqlite::Result<u64> {
+pub(crate) fn start_ageing(connection: &Connection, ageing: Ageing, limit: u32) -> rusqlite::Result<u64> {
     let mut statement = connection.prepare_cached(START_AGEING)?;
-    let started = statement.execute(params![at.0, i64::from(limit)])?;
+    let through = i64::try_from(ageing.through).unwrap_or(i64::MAX);
+    let started = statement.execute(params![ageing.at.0, i64::from(limit), through])?;
     Ok(u64::try_from(started).unwrap_or(u64::MAX))
 }
 

@@ -3,12 +3,18 @@
 //! the other finds it gone. An Undo brings a finished job back as if it
 //! had just completed, so the next pass does not take it out again.
 
+const HOUR: Duration = Duration::from_secs(3_600);
+
 mod support;
 
+use std::time::Duration;
+
 use bw_app::{AppError, Data};
-use bw_core::ports::DomainEvent;
+use bw_core::ids::JobId;
+use bw_core::ports::{DomainEvent, JobRecord, StatePort};
 use bw_core::retention::Retention;
-use support::history::{History, PAUSE};
+use bw_core::time::Timestamp;
+use support::history::{Begin, History, PAUSE, START};
 use support::idle;
 
 #[tokio::test(start_paused = true)]
@@ -37,21 +43,51 @@ async fn a_removal_the_pass_got_to_first_finds_the_job_gone() {
     assert_eq!(removals.count(), 1, "removed once, by the pass");
 }
 
-#[tokio::test(start_paused = true)]
-async fn an_undone_removal_starts_the_job_ageing_again() {
-    let history = History::start(Retention::Forever, 100).await;
-    let old = history.complete(40).await;
+/// Removes the job and brings it back by Undo; what came back.
+async fn removed_and_back(history: &History, id: JobId) -> JobRecord {
     let engine = &history.fixture.engine;
-    let removed = engine.remove(old, Data::KeepFinished).await.expect("remove");
+    let removed = engine.remove(id, Data::KeepFinished).await.expect("remove");
     let undo = engine.keep_for_undo(removed.into_iter().collect()).expect("undo");
-    engine.restore(undo).await.expect("restore");
+    let restored = engine.restore(undo).await.expect("restore");
+    restored.jobs.into_iter().next().expect("back")
+}
+
+/// Once this run has held the clock and the clock keeps step, a job back
+/// by Undo starts to age as it returns, as one that has just completed.
+#[tokio::test(start_paused = true)]
+async fn a_job_back_by_undo_while_held_in_step_ages_from_its_return() {
+    let history = History::start(Retention::Forever, 100).await;
+    history.passes_until(HOUR).await;
+    let before = history.download().await;
     history.clock.advance(PAUSE);
-    let at = history.clock.elapsed();
 
-    history.patch("30d").await;
-    history.finished_pass(at).await;
+    let back = removed_and_back(&history, before.id).await;
 
-    assert!(history.is_listed(old).await, "aged from its return");
+    assert!(back.completion > before.completion, "last in the order");
+    assert_eq!(back.ages_from, Some(Timestamp(history.now())));
+}
+
+/// While a reading is watched, a job back by Undo is a new completion: it
+/// waits past that watch's hold, for the next one.
+#[tokio::test(start_paused = true)]
+async fn a_job_back_by_undo_during_a_watch_waits_for_the_hold_after() {
+    let history = History::begin(Begin {
+        seen: None,
+        ..Begin::new(Retention::Forever)
+    })
+    .await;
+    let before = history.download().await;
+
+    let back = removed_and_back(&history, before.id).await;
+
+    assert!(back.completion > before.completion, "last in the order");
+    assert_eq!(back.ages_from, None);
+    history.passes_until(HOUR).await;
+    let read = async || history.fixture.state.job(back.id).await.expect("read");
+    assert_eq!(read().await.expect("listed").ages_from, None, "the watch held");
+    history.passes_until(2 * HOUR).await;
+    let ages_from = read().await.expect("listed").ages_from;
+    assert_eq!(ages_from, Some(Timestamp(START + 7_200)), "the hold after");
 }
 
 /// The pass listed both older jobs; the person then removes the two
