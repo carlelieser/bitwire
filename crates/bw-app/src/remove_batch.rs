@@ -1,7 +1,7 @@
 //! One batch of `job.remove` (ARCHITECTURE §9.2), in this order: the
-//! jobs are marked so that none starts, stopped, and taken off the list in
-//! one transaction; only then are their files moved to the Trash or their
-//! parts deleted. So nothing irreversible happens to a job that stays.
+//! jobs are marked so that none starts, taken off the list in one
+//! transaction, then stopped; only then are their files moved to the
+//! Trash or their parts deleted. So nothing happens to a job that stays.
 
 use std::collections::HashMap;
 
@@ -11,7 +11,6 @@ use bw_core::path::TargetPath;
 use bw_core::ports::{
     DomainEvent, JobBelongings, JobRecord, Preallocate, StateWrite, StorageErrorKind, Trashed,
 };
-use bw_core::scheduler::holds_slot;
 
 use crate::actor::Stop;
 use crate::bulk::{Bulk, Skip, Skipped};
@@ -76,27 +75,13 @@ impl Engine {
     async fn remove_marked(&self, ids: &[JobId], removing: Removing) -> Result<BatchRemoved, AppError> {
         let mut skips = HashMap::new();
         let candidates = self.removable(ids, removing.removal, &mut skips).await?;
-        for id in &candidates {
+        let taken = self.commit_removals(&candidates, removing, &mut skips).await?;
+        // Only a job off the list is stopped, so one that stays runs on as it was.
+        for (id, _) in &taken {
             self.core.halt(*id, Stop::Pause).await;
         }
-        let taken = match self.commit_removals(&candidates, removing, &mut skips).await {
-            Ok(taken) => taken,
-            Err(error) => {
-                self.requeue_stopped(&candidates).await;
-                return Err(error);
-            }
-        };
         let mut removed = self.deal_with_data(&taken, removing.undo).await;
         removed.jobs.done = taken.into_iter().map(|(id, _)| id).collect();
-        let left: Vec<JobId> = candidates
-            .iter()
-            .filter(|id| skips.contains_key(id))
-            .copied()
-            .collect();
-        if !left.is_empty() {
-            // Stopped, then found changed at the commit: they stay, so they run again.
-            self.requeue_stopped(&left).await;
-        }
         let in_order = ids
             .iter()
             .filter_map(|id| skips.get(id).map(|reason| (*id, *reason)));
@@ -233,22 +218,6 @@ impl Engine {
             }
         }
     }
-
-    /// Queues again the jobs the removal stopped and left on the list, so
-    /// none waits for a transfer that no longer runs.
-    async fn requeue_stopped(&self, ids: &[JobId]) {
-        let jobs = &self.core.shared.jobs;
-        let held = jobs.hold().await;
-        // A store that refused the removal may refuse this too; the next
-        // start queues such jobs again.
-        if let Ok(found) = jobs.state.jobs_by_ids(ids).await {
-            let stopped = found.into_iter().filter(|job| holds_slot(job.state));
-            let queued = stopped.map(|job| StateWrite::put_job(requeued(job)));
-            drop(held.commit(queued.collect()).await);
-        }
-        drop(held);
-        self.core.kick();
-    }
 }
 
 impl Removal {
@@ -274,14 +243,5 @@ impl Removal {
             skips.insert(*id, reason);
         }
         kept
-    }
-}
-
-fn requeued(job: JobRecord) -> JobRecord {
-    JobRecord {
-        state: State::Queued,
-        started_at: None,
-        retry_at: None,
-        ..job
     }
 }

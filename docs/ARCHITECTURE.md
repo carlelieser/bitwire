@@ -1476,14 +1476,16 @@ Conventions:
      starts, resumes, waits out a retry, or is queued again: the
      scheduler, the retry and host timers, `job.resume`, `job.retry`, and
      the transfer's own start all refuse a marked job.
-  2. Each job still there and in the group `expect` names is stopped.
-  3. Under the jobs lock, each is read again and its rows are deleted in
-     one transaction, with its records added to the call's Undo first,
+  2. Under the jobs lock, each job still there is read again and the
+     rows of those in the group `expect` names are deleted in one
+     transaction, with their records added to the call's Undo first,
      which keeps their names reserved from that commit on. A job checked
      here is judged by its group, not its exact state: one that paused or
      failed meanwhile is still unfinished. A job gone, or in the other
-     group, is skipped and queued again if it was stopped.
-  4. Only then, and only for the jobs that commit took off the list, are
+     group, is skipped and never touched, so it goes on exactly as it was.
+  3. Each job the commit took off the list is stopped; its transfer can
+     no longer store anything, since its row is gone.
+  4. Only then, and only for those jobs, are
      files moved to the Trash and parts deleted. A job whose file or part
      the disk will not let go is still removed: its data stays where it
      was, the result lists it in `dataKept` (`{ id, storage }`, the first
