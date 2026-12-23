@@ -58,6 +58,7 @@ export class FakePlugins implements PluginGateway {
   private seq = 0;
   private optionsAsked = 0;
   private testsSent = 0;
+  private signIns = 0;
 
   constructor(
     private readonly canSideload = true,
@@ -94,7 +95,8 @@ export class FakePlugins implements PluginGateway {
       return { effects: [{ kind: "showForm", form: RELEASE_NOTES }] };
     }
     if (key === `${GITHUB}/sign-in`) {
-      return { effects: [{ kind: "beginSignIn", signInId: "preview-sign-in", url: SIGN_IN_URL }] };
+      this.signIns += 1;
+      return { effects: [{ kind: "beginSignIn", signInId: `preview-sign-in-${this.signIns}`, url: `${SIGN_IN_URL}&state=${this.signIns}` }] };
     }
     if (key === `${GITHUB}/show-latest`) {
       return { effects: [{ kind: "revealJob", jobId: "gh1" }] };
@@ -111,16 +113,17 @@ export class FakePlugins implements PluginGateway {
     return { effects: [...(ACTION_EFFECTS[key] ?? [{ kind: "showToast", tone: "info", message: "Done." }])] };
   }
 
-  /** The person's browser reached the sign-in: it finishes a while later, as a person signing in would. */
+  /** The person's browser reached a sign-in: it finishes a while later, as a person signing in would; each sign-in has its own id, named by `state`. */
   browserOpened(url: string): void {
-    if (url === SIGN_IN_URL) {
-      setTimeout(() => this.signedIn(GITHUB), SIGN_IN_MS);
+    const state = url.startsWith(`${SIGN_IN_URL}&state=`) ? url.slice(SIGN_IN_URL.length + "&state=".length) : undefined;
+    if (state !== undefined) {
+      setTimeout(() => this.signedIn(GITHUB, `preview-sign-in-${state}`), SIGN_IN_MS);
     }
   }
 
-  private signedIn(id: string): void {
+  private signedIn(id: string, signInId: string): void {
     this.settings[id] = { ...this.settings[id], token: true };
-    this.emit(id, "signIn", { signInId: "preview-sign-in", outcome: "done", effects: [{ kind: "showToast", tone: "success", message: "Signed in to GitHub as preview-user." }] });
+    this.emit(id, "signIn", { signInId, outcome: "done", effects: [{ kind: "showToast", tone: "success", message: "Signed in to GitHub as preview-user." }] });
   }
 
   /** As the engine answers a client of this fake's scope: a `url` value without user info, and below `admin` its origin alone. */

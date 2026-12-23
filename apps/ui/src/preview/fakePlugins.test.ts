@@ -130,7 +130,7 @@ describe("FakePlugins", () => {
     expect([updated?.version, updated?.update]).toEqual(["0.5.0", undefined]);
   });
 
-  it("finishes GitHub's sign-in only once the browser reached it, and the engine then runs the download it failed", async () => {
+  it("finishes each GitHub sign-in, by its own id, only once the browser reached it, and the engine then runs the download it failed", async () => {
     const plugins = new FakePlugins();
     const heard: PluginChangedEvent[] = [];
     plugins.listen((event) => heard.push(event));
@@ -139,7 +139,9 @@ describe("FakePlugins", () => {
     expect(heard.filter((event) => event.change === "signIn")).toEqual([]);
     plugins.browserOpened(begin?.url ?? "");
     await vi.runAllTimersAsync();
-    expect(heard.filter((event) => event.change === "signIn")).toHaveLength(1);
+    expect(heard.filter((event) => event.change === "signIn").map((event) => event.signIn?.signInId)).toEqual([(begin as { signInId?: string } | undefined)?.signInId]);
+    const [again] = (await answered(plugins.invoke({ id: GITHUB, actionId: "sign-in", jobIds: [], values: {} }))).effects as { signInId: string }[];
+    expect(again?.signInId).not.toBe((begin as { signInId?: string } | undefined)?.signInId);
     const engine = new FakeEngine(SCENARIOS.plugins, NOW);
     const failed = (await engine.jobList()).jobs.find((entry) => entry.error?.kind === "auth_required" && entry.id.startsWith("gh"));
     await engine.jobRetry({ ids: [failed?.id ?? ""] });
