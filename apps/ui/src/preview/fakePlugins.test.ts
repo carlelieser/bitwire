@@ -7,7 +7,7 @@ import { checkDescription, checkForm } from "../plugins/decode";
 import { effectsOf } from "../plugins/effects";
 import type { PluginChangedEvent } from "../plugins/wire";
 import { FakePlugins } from "./fakePlugins";
-import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, hostileDoc, MIRROR_QUESTION, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
+import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, hostileDoc, MIRROR_QUESTION, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES, TORRENT } from "./pluginDocs";
 import { ACTION_EFFECTS } from "./pluginList";
 import { PACKAGE_PATHS, PACKAGES } from "./pluginPackages";
 import { SCENARIOS } from "./scenario";
@@ -97,5 +97,12 @@ describe("FakePlugins", () => {
     await expect(answered(plugins.inspect("/tmp/notes.txt"))).rejects.toThrow("is not a Bitwire plugin package");
     expect(new Set([...PACKAGES.values()].map((each) => each.verification))).toEqual(new Set(["verified", "unsigned", "signed"]));
   });
-});
 
+  it("updates only to the version on offer, as the engine refuses any other", async () => {
+    const plugins = new FakePlugins();
+    await expect(answered(plugins.update(TORRENT, "0.4.9"))).rejects.toThrow("Version 0.4.9 is no longer the update on offer");
+    await answered(plugins.update(TORRENT, "0.5.0"));
+    const updated = (await answered(plugins.list())).plugins.find((plugin) => plugin.id === TORRENT);
+    expect([updated?.version, updated?.update]).toEqual(["0.5.0", undefined]);
+  });
+});

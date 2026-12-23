@@ -4,7 +4,7 @@
 
 import { createSignal, Show } from "solid-js";
 
-import { Button, Sheet } from "../../components";
+import { Button, InlineAlert, Sheet } from "../../components";
 import { endSentence } from "../../engine/errors";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
@@ -12,48 +12,72 @@ import { pluginReason } from "../pluginText";
 import type { CapabilityView, PluginView } from "../wire";
 import { CapabilityList, HighRiskConsent, isConsented } from "./CapabilityReview";
 
+type Offer = NonNullable<PluginView["update"]>;
+
+/** An offer as the person reviews it: the version approved is the one shown, whatever the list says later. */
+interface Reviewed {
+  version: string;
+  capabilities: readonly CapabilityView[];
+  /** The offer says it adds capabilities and lists none, or lists some and says it adds none. */
+  isMismatched: boolean;
+}
+
+const newOf = (offer: Offer) => offer.newCapabilities ?? [];
+
+/** Whether the update needs approval: it says it adds capabilities, or it lists new ones. */
+export const needsReview = (offer: Offer) => offer.addsCapabilities || newOf(offer).length > 0;
+
+const reviewedOf = (offer: Offer): Reviewed => ({ version: offer.version, capabilities: newOf(offer), isMismatched: offer.addsCapabilities !== newOf(offer).length > 0 });
+
 /** An update that asks for new capabilities shows only those, and installs on **Approve and update** (FEATURES §5 "Install review"). */
-function UpdateApproval(props: { plugin: PluginView; version: string; capabilities: readonly CapabilityView[]; onApprove: () => void; onKeep: () => void }) {
+function UpdateApproval(props: { plugin: PluginView; reviewed: Reviewed; onApprove: () => void; onKeep: () => void }) {
   const [isUnderstood, setUnderstood] = createSignal(false);
+  const name = () => props.plugin.name;
+  const canApprove = () => !props.reviewed.isMismatched && isConsented(props.reviewed.capabilities, isUnderstood());
   const footer = (
     <>
       <Button onClick={() => props.onKeep()}>Keep current version</Button>
-      <Button variant="primary" disabled={!isConsented(props.capabilities, isUnderstood())} onClick={() => props.onApprove()}>
+      <Button variant="primary" disabled={!canApprove()} onClick={() => props.onApprove()}>
         Approve and update
       </Button>
     </>
   );
   return (
-    <Sheet title={`Update ${props.plugin.name} to ${props.version}?`} fromPlugin={props.plugin.name} isOpen={true} width={520} onClose={() => props.onKeep()} footer={footer}>
+    <Sheet title={`Update ${name()} to ${props.reviewed.version}?`} fromPlugin={name()} isOpen={true} width={520} onClose={() => props.onKeep()} footer={footer}>
       <div class="plugin-sheet-body">
-        <p class="plugin-message">{`${props.plugin.name} ${props.version} asks for new permissions. Until you approve them, ${props.plugin.name} ${props.plugin.version} keeps running.`}</p>
-        <CapabilityList label="New permissions" capabilities={props.capabilities} />
-        <HighRiskConsent pluginName={props.plugin.name} capabilities={props.capabilities} isUnderstood={isUnderstood()} onChange={setUnderstood} />
+        <p class="plugin-message">{`${name()} ${props.reviewed.version} asks for new permissions. Until you approve them, ${name()} ${props.plugin.version} keeps running.`}</p>
+        <Show when={props.reviewed.isMismatched}>
+          <InlineAlert severity="danger">{`Bitwire can't tell which permissions ${name()} ${props.reviewed.version} asks for, so it can't update it.`}</InlineAlert>
+        </Show>
+        <CapabilityList label="New permissions" capabilities={props.reviewed.capabilities} />
+        <HighRiskConsent pluginName={name()} capabilities={props.reviewed.capabilities} isUnderstood={isUnderstood()} onChange={setUnderstood} />
       </div>
     </Sheet>
   );
 }
 
+/** **Update**: `plugin.update` names the version reviewed, so the engine refuses it once another is on offer. */
 export function UpdateButton(props: { plugins: Plugins; entry: PluginEntry; toast: (message: string) => void }) {
   const [isBusy, setBusy] = createSignal(false);
-  const [isAsking, setAsking] = createSignal(false);
-  const update = () => {
-    setAsking(false);
+  const [reviewing, setReviewing] = createSignal<Reviewed>();
+  const update = (version: string) => {
+    setReviewing(undefined);
     setBusy(true);
     props.plugins.gateway
-      .update(props.entry.plugin.id)
+      .update(props.entry.plugin.id, version)
       .catch((error: unknown) => props.toast(`Couldn't update ${props.entry.plugin.name}: ${endSentence(pluginReason(error))}`))
       .finally(() => setBusy(false));
   };
+  const start = (offer: Offer) => (needsReview(offer) ? setReviewing(reviewedOf(offer)) : update(offer.version));
   return (
     <Show when={props.entry.plugin.update}>
       {(offered) => (
         <>
-          <Button isBusy={isBusy()} onClick={() => (offered().addsCapabilities ? setAsking(true) : update())}>
-            {offered().addsCapabilities ? `Update to ${offered().version}…` : `Update to ${offered().version}`}
+          <Button isBusy={isBusy()} onClick={() => start(offered())}>
+            {needsReview(offered()) ? `Update to ${offered().version}…` : `Update to ${offered().version}`}
           </Button>
-          <Show when={isAsking()}>
-            <UpdateApproval plugin={props.entry.plugin} version={offered().version} capabilities={offered().newCapabilities ?? []} onApprove={update} onKeep={() => setAsking(false)} />
+          <Show when={reviewing()} keyed>
+            {(reviewed) => <UpdateApproval plugin={props.entry.plugin} reviewed={reviewed} onApprove={() => update(reviewed.version)} onKeep={() => setReviewing(undefined)} />}
           </Show>
         </>
       )}

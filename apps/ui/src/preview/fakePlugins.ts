@@ -151,10 +151,17 @@ export class FakePlugins implements PluginGateway {
     return this.capability(id, capability, "revoked");
   }
 
-  update(id: string) {
+  /** Updates to the version reviewed; one no longer on offer is refused, as the engine would. */
+  update(id: string, version: string) {
+    const offered = this.plugins.find((plugin) => plugin.id === id)?.update?.version;
+    if (offered !== version) {
+      return wait(() => {
+        throw refusal(`Version ${version} is no longer the update on offer; review it again`, { kind: "plugin", pluginId: id });
+      });
+    }
     return this.change(id, "updated", (plugin) => {
-      const { update, ...rest } = plugin;
-      return { ...rest, version: update?.version ?? rest.version, status: rest.status === "faulted" ? "enabled" : rest.status };
+      const { update: _offer, ...rest } = plugin;
+      return { ...rest, version, status: rest.status === "faulted" ? "enabled" : rest.status };
     });
   }
 

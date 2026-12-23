@@ -1305,8 +1305,13 @@ them.
 | `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
 | `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |
 
-`plugin.enable`, `plugin.disable`, and `plugin.update` take `{ id }`;
-`plugin.uninstall` takes `{ id, keepCredentials }`; `plugin.grant` and
+`plugin.enable` and `plugin.disable` take `{ id }`; `plugin.update` takes
+`{ id, version }`, the version the person reviewed (`update.version` as
+`plugin.list` gave it), and the engine refuses it when that is no longer
+the update on offer, so what installs is what was approved; the client
+asks for approval when `update.addsCapabilities` is true or
+`update.newCapabilities` lists any, and approves neither when the two
+disagree; `plugin.uninstall` takes `{ id, keepCredentials }`; `plugin.grant` and
 `plugin.revoke` take `{ id, capability }`; `plugin.install` takes
 `{ path, packageHash }` (a `.bwx` on this device, and the `packageHash`
 `plugin.inspect` gave for it: the engine refuses the install when the file's
@@ -1348,7 +1353,7 @@ discover ─► download ─► verify signature ─► review capabilities ─�
 | Install          | Verify signature & digest; check required capabilities exist on this platform; show manifest + capability review (`plugin.inspect`); user approves; install the reviewed package by its hash (`plugin.install`) |
 | Enable           | Compile/cache, instantiate, call `lifecycle.init`; failures keep it disabled   |
 | Update available | Background check (if enabled); auto-update only if capabilities unchanged      |
-| Update applied   | `migrate(from-version)` once, before the first `init` of the new version; failure rolls back to the previous version |
+| Update applied   | `plugin.update` names the reviewed version and is refused for any other; `migrate(from-version)` once, before the first `init` of the new version; failure rolls back to the previous version |
 | Settings change  | `on-settings-changed`; invalid settings rejected with the plugin's message    |
 | Disable / engine exit | `shutdown` (5 s, best effort); in-flight calls finish or time out; adapters deregistered; jobs using it move to `Paused` |
 | Uninstall        | `on-uninstall` (10 s, grants still active, e.g. to revoke remote tokens); remove package, cache, KV store, cookie jars; optionally keep credentials (asked) |

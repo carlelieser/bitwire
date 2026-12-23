@@ -2401,7 +2401,13 @@ permissions. Until you approve them, {plugin} {current version} keeps
 running.", which lists only the new capabilities (`update.newCapabilities`),
 each as in the install review, with the same high-risk alert and "I
 understand…" checkbox, and **Keep current version** and **Approve and
-update** (primary), which the checkbox gates and which updates. Auto-disable after 5 faults
+update** (primary), which the checkbox gates and which updates to the
+version the sheet named (`plugin.update { id, version }`), even when
+another was offered since. An offer that says it adds capabilities
+(`addsCapabilities`) but lists none, or lists some but says it adds none,
+also opens the sheet, with the inline alert, error, "Bitwire can't tell
+which permissions {plugin} {version} asks for, so it can't update it." and
+**Approve and update** off. Auto-disable after 5 faults
 in 10 minutes posts an OS notification; the plugin page shows an inline
 alert with **Turn on again** and **View activity**.
 
