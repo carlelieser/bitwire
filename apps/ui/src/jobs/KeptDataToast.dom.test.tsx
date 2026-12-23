@@ -36,7 +36,7 @@ describe("a removal whose data stayed", () => {
     render(() => <ToastHost queue={queue} />);
     await removalRunner(api, queue)(planRemoval(rows("active", "paused")), new Set(["data"]));
 
-    expect(await screen.findByText("Canceled 2 downloads. The partial data of 1 stayed in its folder.")).toBeTruthy();
+    expect(await screen.findByText("Canceled 2 downloads. The partial data of 1 download stayed in its folder.")).toBeTruthy();
     await person().click(screen.getByRole("button", { name: "Undo" }));
 
     expect(calls).toEqual(["job.remove", "job.restore"]);

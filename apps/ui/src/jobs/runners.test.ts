@@ -92,7 +92,7 @@ describe("removalRunner", () => {
     const kept = (ids: string[]) => ({ ...removed(ids, 0), dataKept: [{ id: "j1", storage: "other" }], dataKeptCount: 1, undo: "u1" });
     await removalRunner(engineThat((params) => Promise.resolve(kept(params.ids ?? []))), queue)(planRemoval(rows("active", "paused")), new Set(["data"]));
 
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Canceled 2 downloads. The partial data of 1 stayed in its folder."]);
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Canceled 2 downloads. The partial data of 1 download stayed in its folder."]);
     expect(queue.items[0]?.action?.label).toBe("Undo");
   });
 
@@ -103,6 +103,22 @@ describe("removalRunner", () => {
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Removed 2 downloads. Moved 1 file to the Trash. 1 file stayed in its folder."]);
     expect(queue.items[0]?.action?.label).toBe("Undo");
+  });
+
+  it("says how many files stayed in their folders when none went to the Trash", async () => {
+    const queue = new ToastQueue();
+    const keptAll = (ids: string[]) => ({ ...removed(ids, 0), dataKept: ids.map((id) => ({ id, storage: "other" })), dataKeptCount: ids.length, undo: "u1" });
+    await removalRunner(engineThat((params) => Promise.resolve(keptAll(params.ids ?? []))), queue)(planRemoval(rows("complete", "complete")), new Set(["trash"]));
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Removed 2 downloads. 2 files stayed in their folders."]);
+  });
+
+  it("names the downloads whose partial data stayed in their folders", async () => {
+    const queue = new ToastQueue();
+    const keptAll = (ids: string[]) => ({ ...removed(ids, 0), dataKept: ids.map((id) => ({ id, storage: "other" })), dataKeptCount: ids.length, undo: "u1" });
+    await removalRunner(engineThat((params) => Promise.resolve(keptAll(params.ids ?? []))), queue)(planRemoval(rows("active", "paused")), new Set(["data"]));
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Canceled 2 downloads. The partial data of 2 downloads stayed in their folders."]);
   });
 
   it("names the reason when the engine refuses", async () => {

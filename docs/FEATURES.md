@@ -2783,10 +2783,13 @@ After confirming:
 | Remove, file kept | "Removed {n} downloads." | **Undo** |
 | Remove, file to Trash | "Moved {n} files to the Trash." | **Undo** (restores rows and files) |
 | Remove, some files to Trash (others replaced) | "Removed {n} downloads. Moved {k} files to the Trash." | **Undo** |
-| Remove to the Trash, some files would not go | "Removed {n} downloads. Moved {k} files to the Trash. {m} files stayed in their folder." ("1 file stayed in its folder." for one) | **Undo** |
+| Remove to the Trash, some files would not go | "Removed {n} downloads. Moved {k} files to the Trash. {m} files stayed in their folders." ("1 file stayed in its folder." for one); with no file moved, "Removed {n} downloads. {m} files stayed in their folders." | **Undo** |
 | Clear completed | "Cleared {n} downloads." | **Undo** |
 | Cancel | None; partial data is deleted | — |
-| Cancel, some partial data would not be deleted | "Canceled {n} downloads. The partial data of {m} stayed in their folder." ("…of 1 stayed in its folder." for one) | **Undo** |
+| Cancel, some partial data would not be deleted | "Canceled {n} downloads. The partial data of {m} downloads stayed in their folders." ("The partial data of 1 download stayed in its folder." for one) | **Undo** |
+
+Each count reads in the singular for one: "Removed 1 download.", "Moved 1
+file to the Trash.", "Canceled 1 download."
 
 **Undo** on these toasts:
 
@@ -2819,7 +2822,7 @@ After confirming:
   again, while the removal is kept, brings back the rest.
 - A removed download whose file would not go to the Trash, or whose
   partial data would not be deleted, is still removed; its data stays
-  where it was, the toast says how many stayed in their folder (never
+  where it was, the toast says how many stayed in their folders (never
   why: the engine's reason is not shown), and **Undo** brings it back.
 - Cancel has none when its partial data is deleted at once; when some
   would not be deleted, the toast above says so and offers **Undo**,

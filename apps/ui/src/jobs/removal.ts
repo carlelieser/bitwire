@@ -130,7 +130,7 @@ export function cancelToast(count: number, kept: number): string | undefined {
     return undefined;
   }
   const canceled = count === 1 ? "Canceled 1 download." : `Canceled ${count} downloads.`;
-  const stayed = kept === 1 ? "The partial data of 1 stayed in its folder." : `The partial data of ${kept} stayed in their folder.`;
+  const stayed = kept === 1 ? "The partial data of 1 download stayed in its folder." : `The partial data of ${kept} downloads stayed in their folders.`;
   return `${canceled} ${stayed}`;
 }
 
@@ -139,5 +139,5 @@ export function keptNote(kept: number): string {
   if (kept === 0) {
     return "";
   }
-  return kept === 1 ? " 1 file stayed in its folder." : ` ${kept} files stayed in their folder.`;
+  return kept === 1 ? " 1 file stayed in its folder." : ` ${kept} files stayed in their folders.`;
 }
