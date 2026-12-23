@@ -239,7 +239,7 @@ export class ListWindow {
     }
   }
 
-  /** A live sort orders the rows held, once; ids whose rows are not held keep their places after them. */
+  /** A live sort orders the rows held, once; ids whose rows are not held keep their places after them, and those it brings into view are read. */
   private applyLive(): void {
     const live = this.query.live;
     if (live !== null) {
@@ -247,5 +247,6 @@ export class ListWindow {
       this.held.reorder(liveOrder(this.held.ids(), (id) => this.held.row(id), live));
     }
     this.deps.onChange();
+    this.pump();
   }
 }
