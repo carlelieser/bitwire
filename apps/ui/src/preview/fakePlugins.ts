@@ -10,6 +10,7 @@ import type { PluginGateway } from "../plugins/gateway";
 import { type GrantedAddress, newPlaces, type Place } from "../plugins/grants";
 import type { CapabilityName, JobPluginFields, PlanStepsParams, PluginChangedEvent, PluginInvokeParams, PluginOptionsParams, PluginView } from "../plugins/wire";
 import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, HOSTILE, hostileDoc, MEDIA, MIRROR_QUESTION, MIRRORS, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
+import { planRows } from "./fakeAddPlugins";
 import { ACTION_EFFECTS, pluginViews, sampleLogs } from "./pluginList";
 import { PACKAGES } from "./pluginPackages";
 import { type ClientScope, readSettings } from "./settingsRead";
@@ -36,6 +37,19 @@ function urlFields(values: Record<string, unknown>): GrantedAddress[] {
   const server = typeof values["server"] === "string" ? [{ grant: "network" as const, url: values["server"] }] : [];
   const relay = typeof values["relay"] === "string" ? [{ grant: "sockets" as const, url: values["relay"] }] : [];
   return [...server, ...relay];
+}
+
+const ASSETS_BY_PLATFORM: Readonly<Record<string, readonly string[]>> = {
+  macos: ["universal.dmg", "universal.pkg"],
+  windows: ["x64-setup.exe", "x64.msi", "arm64.msi"],
+  linux: ["x86_64.AppImage", "amd64.deb", "x86_64.rpm"],
+};
+
+/** A release's assets for a platform, of the version the row's link names. */
+function releaseAssets(platform: unknown, link: string | undefined): { value: string; label: string }[] {
+  const version = /\/v(\d+\.\d+\.\d+)\//.exec(link ?? "")?.[1] ?? "2.3.0";
+  const assets = typeof platform === "string" && Object.hasOwn(ASSETS_BY_PLATFORM, platform) ? ASSETS_BY_PLATFORM[platform] : [];
+  return (assets ?? []).map((asset) => ({ value: `bitwire-${version}-${asset}`, label: `bitwire-${version}-${asset}` }));
 }
 
 const wait = <T>(value: () => T): Promise<T> => new Promise((resolve, reject) => setTimeout(() => {
@@ -74,8 +88,11 @@ export class FakePlugins implements PluginGateway {
     return wait(() => ({ id, document: DOCUMENTS[id]?.() ?? { version: 1 } }));
   }
 
-  /** The first question fails, as a rate-limited API would, so **Retry** can be seen. */
+  /** The first question for repositories fails, as a rate-limited API would, so **Retry** can be seen; a release's assets follow the platform asked with. */
   options(params: PluginOptionsParams) {
+    if (params.fieldId === "asset") {
+      return wait(() => ({ choices: releaseAssets(params.settings["platform"], params.row?.link) }));
+    }
     this.optionsAsked += 1;
     const owner = typeof params.settings["owner"] === "string" ? params.settings["owner"] : "bitwire";
     return wait(() => {
@@ -233,9 +250,9 @@ export class FakePlugins implements PluginGateway {
     return probePluginFields(probe);
   }
 
-  /** No rule of the preview plans a plugin step yet. */
+  /** The fake engine's rules plan the steps, as the engine's do. */
   planSteps(params: PlanStepsParams) {
-    return wait(() => ({ rows: params.inputs.map(() => ({ steps: [] })) }));
+    return wait(() => planRows(params));
   }
 
   listen(listener: (event: PluginChangedEvent) => void): () => void {
