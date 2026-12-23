@@ -25,6 +25,7 @@ mod segments;
 mod sidebar_groups;
 mod sidecar;
 mod support;
+mod torrent_announce;
 mod torrent_bencode;
 mod torrent_info_hash;
 mod torrent_layout;

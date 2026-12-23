@@ -3,6 +3,7 @@
 //! go, which of them download, and when seeding stops. Everything here
 //! reads untrusted input, so each parser is bounded by `limits`.
 
+pub mod announce;
 pub mod bencode;
 mod error;
 mod files;
