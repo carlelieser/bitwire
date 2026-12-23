@@ -63,8 +63,9 @@
 //!
 //! The oracle asserts after every moment: in days, no job goes earlier
 //! than its allowance permits, nor later than the bound above where it
-//! applies, nor starts to age before that limit; items keep exactly the newest by the order they completed in,
-//! after every pass that must have run; `forever` removes nothing;
+//! applies, nor starts to age before that limit; items keep exactly the
+//! newest by the order they completed in, after every pass that must have
+//! run; `forever` removes nothing;
 //! `history.countExpired` is what the pass a change of the policy runs
 //! removes. While the wall clock reads the true time throughout, a job due
 //! by the ordinary schedule of holds (see `live.rs`) goes at the pass
@@ -80,16 +81,17 @@
 //!
 //! | | Mutation | Seeds | Scenarios |
 //! |---|---|---|---|
-//! | M1 | believe a forward jump at once | 1, 15, 17, 21, 22 (105 seeds) | w2, w3, a clock put right before a download, a clock stuck ahead, glitches and jumps, 7 more |
-//! | M2 | hold after 10 minutes | 1, 4, 14, 15, 17 (114 seeds) | w2, w3, stood still, a clock put right before a download, 6 more |
-//! | M3 | count the time off as running time at a resumed watch | 14, 134, 154, 177, 221 (16 seeds) | w3, restarts on a date set forward |
-//! | M4 | no first reading of a run is taken as behind the last | 17, 29, 33, 48, 73 (19 seeds) | a start behind a reading a download took, a run behind the last, a clock stuck ahead, 1 more |
-//! | M5 | re-anchor the trusted time on every reading in step | 1, 15, 21, 53, 67 (33 seeds) | w2 |
-//! | M6 | the hold before 87119367: one behind the highest time owes the jobs placed before the run's first reading, at that time | 269, 494 (2 seeds) | a hold behind the highest time a run later |
-//! | M7 | stamp a completion from the wall clock, accepted or not | 10, 13, 14, 18, 19 (140 seeds) | w1, w4, stood still, a firmware date after a wrong clock, 2 more |
-//! | M8 | keep a stored watch's time across a start behind it | 17, 29, 31, 33, 48 (19 seeds) | a start behind a stored watch, a run behind the last, a clock stuck ahead, 1 more |
-//! | M9 | do not follow a corrected clock down: keep the trusted time | 22, 34, 51, 61, 76 (22 seeds) | a clock believed ahead and set right |
-//! | M10 | never hold the clock again after one wrong reading | 1, 8, 9, 15, 21 (81 seeds) | none |
+//! | M1 | believe a forward jump at once | 1, 11, 15, 17, 21 (113 seeds) | w2, w3, a clock put right before a download, a clock stuck ahead, glitches and jumps, 7 more |
+//! | M2 | hold after 10 minutes | 1, 4, 11, 14, 15 (119 seeds) | w2, w3, stood still, a clock put right before a download, 6 more |
+//! | M3 | count the time off as running time at a resumed watch | 11, 14, 36, 61, 86 (36 seeds) | w3, restarts on a date set forward |
+//! | M4 | no first reading of a run is taken as behind the last | 17, 29, 33, 97, 108 (15 seeds) | a start behind a reading a download took, a run behind the last, a clock stuck ahead, 1 more |
+//! | M5 | re-anchor the trusted time on every reading in step | 1, 15, 21, 53, 67 (30 seeds) | w2 |
+//! | M6 | the hold before 87119367: one behind the highest time owes the jobs placed before the run's first reading, at that time | 23, 48, 73, 98, 123 (22 seeds) | a hold behind the highest time a run later |
+//! | M7 | stamp a completion from the wall clock, accepted or not | 5, 10, 13, 14, 16 (177 seeds) | w1, w4, stood still, a firmware date after a wrong clock, a clock behind then set right, 2 more |
+//! | M8 | keep a stored watch's time across a start behind it | 17, 29, 31, 33, 108 (16 seeds) | a start behind a stored watch, a run behind the last, a clock stuck ahead, 1 more |
+//! | M9 | do not follow a corrected clock down: keep the trusted time | 22, 34, 51, 76, 91 (19 seeds) | a clock believed ahead and set right |
+//! | M10 | never hold the clock again after one wrong reading | 1, 5, 8, 9, 15 (98 seeds) | a clock behind then set right |
+//! | M11 | take the stamp without the `history.highest` limit: no refusal behind it, no raise to it | 5, 30, 55, 80, 105 (20 seeds) | a clock behind then set right, downloads on a wrong clock |
 
 mod allowance;
 mod bar;
