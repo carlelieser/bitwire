@@ -27,10 +27,11 @@ export class WindowRows {
   /** The most rows held; past it, rows far from view are let go. */
   private readonly maxRows: number;
 
-  constructor(meter: Meter, maxRows: number) {
+  /** `onOrder`: the order shown changed, however it did. */
+  constructor(meter: Meter, maxRows: number, onOrder: () => void) {
     this.meter = meter;
     this.maxRows = maxRows;
-    this.order = new IdOrder(meter);
+    this.order = new IdOrder(meter, onOrder);
   }
 
   ids(): readonly string[] {

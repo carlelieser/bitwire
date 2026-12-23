@@ -42,11 +42,13 @@ export class ListWindow {
   /** The index the order must be read through, for a key that goes to the end. */
   private through = -1;
   private anchor: { id: string; until: number } | null = null;
+  /** A change of the order is told once the work that made it is done. */
+  private isOrderTold = false;
 
   constructor(deps: WindowDeps) {
     this.deps = deps;
     this.sizes = deps.sizes ?? LIST_SIZES;
-    this.held = new WindowRows(deps.meter ?? NO_METER, this.sizes.maxRows);
+    this.held = new WindowRows(deps.meter ?? NO_METER, this.sizes.maxRows, () => this.orderChanged());
     const more = () => (deps.onChange(), this.pump());
     const onPage = () => (this.findAnchor(), more());
     this.reader = new ListReader({ source: { api: deps.api, sizes: this.sizes }, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
@@ -183,6 +185,22 @@ export class ListWindow {
   changed(): void {
     this.deps.onChange();
     this.pump();
+  }
+
+  /**
+   * The order shown changed, by whatever changed it: it is shown again, and
+   * what it now puts in and near view is read, once the work that changed it
+   * is done, so no caller can leave rows unread by forgetting to ask.
+   */
+  private orderChanged(): void {
+    if (this.isOrderTold) {
+      return;
+    }
+    this.isOrderTold = true;
+    queueMicrotask(() => {
+      this.isOrderTold = false;
+      this.changed();
+    });
   }
 
   /** `keepThrough`: the rows shown stay until the new read holds more ids than that, as a new sort or filter of the same search keeps them until its first page; `null`: they go at once. */

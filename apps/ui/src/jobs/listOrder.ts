@@ -3,7 +3,8 @@
 // than a search, and a removal only marks its place, the marks being swept
 // out together the next time the order is read, so a burst of removals costs
 // one pass over the order rather than one each. What `ids` hands out is
-// never changed in place but by a push.
+// never changed in place but by a push. Every change is told, so whoever
+// shows the order looks again at what it lacks however the order changed.
 
 /** Counts the work done on the order, in ids visited, so a test can bound it. */
 export interface Meter {
@@ -14,6 +15,8 @@ export const NO_METER: Meter = { count: () => undefined };
 
 export class IdOrder {
   private readonly meter: Meter;
+  /** Told after each change of the order: ids added, taken out, or the order replaced. */
+  private readonly onChange: () => void;
   /** The order, with `null` where a removed id was until the next sweep. */
   private slots: Array<string | null> = [];
   /** Each id's place in `slots`. */
@@ -22,8 +25,9 @@ export class IdOrder {
   /** `slots` was handed out by `ids`: it is copied before a place in it is marked, so what was handed out never shows a mark. */
   private isShared = false;
 
-  constructor(meter: Meter) {
+  constructor(meter: Meter, onChange: () => void = () => undefined) {
     this.meter = meter;
+    this.onChange = onChange;
   }
 
   get length(): number {
@@ -52,6 +56,7 @@ export class IdOrder {
 
   /** Puts the ids not already in the order after its last. */
   append(ids: readonly string[]): void {
+    const before = this.slots.length;
     for (const id of ids) {
       if (!this.places.has(id)) {
         this.places.set(id, this.slots.length);
@@ -59,6 +64,9 @@ export class IdOrder {
       }
     }
     this.meter.count(ids.length);
+    if (this.slots.length > before) {
+      this.onChange();
+    }
   }
 
   /** Takes the id out; returns whether it was in the order. */
@@ -76,6 +84,7 @@ export class IdOrder {
     this.places.delete(id);
     this.holes += 1;
     this.meter.count(1);
+    this.onChange();
     return true;
   }
 
@@ -87,6 +96,7 @@ export class IdOrder {
     this.slots.forEach((id, place) => this.places.set(id as string, place));
     this.holes = 0;
     this.meter.count(order.length);
+    this.onChange();
   }
 
   clear(): void {
