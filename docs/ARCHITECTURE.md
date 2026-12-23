@@ -1415,10 +1415,10 @@ the connection's scope, or fails with `version_unsupported`.
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule matches a URL)                                              | `read`    | v0.2  |
 | `job`      | `job.answer` (answers for a job paused with `input_required`)                               | `control` | v0.2  |
-| `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`, `plugin.options` (option source of a field); params and results in [PLUGINS §7.5](PLUGINS.md#75-client-contract) | `read`    | v0.2  |
+| `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`, `plugin.options` (option source of a field), `plugin.getSettings` (no secret's text: only whether a secret is saved, no `url` value carries a user name or password, and below `admin` scope a `url` value is its origin alone); params and results in [PLUGINS §7.5](PLUGINS.md#75-client-contract) | `read`    | v0.2  |
 | `plugin`   | `plugin.invoke` (context or global action, button, form submit; returns effects)            | `control` | v0.2  |
 | `plugin`   | `plugin.run` (run a scheduled task now)                                                      | `admin`   | v0.2  |
-| `plugin`   | `plugin.inspect` (read a package for the install review; installs nothing), `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.getSettings`, `plugin.setSettings` | `admin` | v0.2 |
+| `plugin`   | `plugin.inspect` (read a package for the install review; installs nothing), `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.setSettings` | `admin` | v0.2 |
 | `registry` | `registry.search` (`read`), `registry.refresh` (`admin`)                                     | —         | v0.3  |
 | `token`    | `token.create`, `token.list`, `token.revoke`                                                 | `admin`   | v0.4  |
 | `fs`       | `fs.freeSpace` (free space and volume name for the folder a download would use)             | `admin`   | v0.1  |
@@ -2172,7 +2172,7 @@ is the empty list.
 | `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |
 | `extract.max_ratio`, `extract.max_size` | `100`, `"64GiB"` | Archive-bomb limits for the `extract` step |
 | `extract.passwords`            | empty         | Global archive password list; values held in `CredentialPort`, config stores references |
-| `plugins.allow_sideload`       | `true`        | Permit unsigned local packages                       |
+| `plugins.allow_sideload`       | `true`        | Permit packages that come from no registry (a local file or URL, signed or not); `false` refuses them all and hides **Install from file…** ([PLUGINS §9.2](PLUGINS.md#92-sideloading)) |
 | `plugins.auto_update`          | `true`        | Auto-install updates with unchanged capabilities     |
 | `plugins.registry_url`, `plugins.registry_keys` | official registry | Index location and trusted keys |
 | `remote.enabled`, `remote.listen` | `false`, `"127.0.0.1:8617"` | Remote mode                         |
@@ -2343,7 +2343,7 @@ through libtorrent; builds without it stay pure Rust.
 
 | Level            | Scope                                                         | Tooling                                   |
 | ---------------- | ------------------------------------------------------------- | ----------------------------------------- |
-| Unit             | State machine, segmentation planner, sanitizer, limiter       | `cargo test`, `proptest`                  |
+| Unit             | State machine, segmentation planner, sanitizer, limiter       | `cargo nextest`, `proptest`               |
 | Port contract    | Every adapter of a port passes the same suite                 | `bw-testkit::contract::<Port>`            |
 | Integration      | Engine + real adapters against a fault-injecting server       | `bw-testkit` server: drops, stalls, wrong ranges, changing ETag, 429, corrupt bytes |
 | Fuzz             | Header parsers, filename sanitizer, Metalink, playlists, torrent FFI boundary | `cargo-fuzz`              |

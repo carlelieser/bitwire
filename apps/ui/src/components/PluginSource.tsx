@@ -15,18 +15,15 @@ export function PluginSource(props: { plugin: string }) {
   );
 }
 
-/** The title of a sheet or dialog, after the app's line when a plugin's content is in it. */
+/** The title of a sheet or dialog; with a plugin's content in it, the app's line first, then the title as its own span. */
 export function AttributedTitle(props: { fromPlugin: string | undefined; children: JSX.Element }) {
   return (
-    <>
-      <Show when={props.fromPlugin}>
-        {(plugin) => (
-          <>
-            <PluginSource plugin={plugin()} />{" "}
-          </>
-        )}
-      </Show>
-      <span class="bw-sheet-title-text">{props.children}</span>
-    </>
+    <Show when={props.fromPlugin} fallback={props.children}>
+      {(plugin) => (
+        <>
+          <PluginSource plugin={plugin()} /> <span class="bw-sheet-title-text">{props.children}</span>
+        </>
+      )}
+    </Show>
   );
 }

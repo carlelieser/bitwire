@@ -1,0 +1,24 @@
+//! The integration tests: one test binary for the crate, one module per
+//! file (CONTRIBUTING.md, "Tests").
+
+mod ageing_batches;
+mod category_migration;
+mod challenge_migration;
+mod checkpoint_writes;
+mod completion_migration;
+mod conflict;
+mod counts_agreement;
+mod erased;
+mod find_agreement;
+mod find_cursor;
+mod history_plan;
+mod ids_search;
+mod last_response;
+mod log;
+mod purge;
+mod schema_history;
+mod search_agreement;
+mod search_index;
+mod search_migration;
+mod store;
+mod support;
