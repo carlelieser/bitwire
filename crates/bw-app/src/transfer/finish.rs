@@ -230,7 +230,10 @@ impl Attempt<'_> {
             .await
             .map_err(app_failure)?;
         for &job in owners {
-            jobs.events.publish(DomainEvent::JobUpdated { job });
+            jobs.events.publish(DomainEvent::JobUpdated {
+                job,
+                has_moved: false,
+            });
         }
         Ok(())
     }

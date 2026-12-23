@@ -65,8 +65,10 @@ impl Engine {
             check(&live.get().categories, category)?;
         }
         // Read again under the jobs lock: the category may be gone by now.
+        let mut has_moved = false;
         let change = |job: &mut JobRecord| {
             let settings = live.get();
+            let was_in = job.category.clone();
             job.is_category_chosen = chosen.is_some();
             if let Some(category) = &chosen {
                 job.category.clone_from(category);
@@ -75,10 +77,12 @@ impl Engine {
             assign(job, &settings.categories, media_type.as_deref());
             keep_known(job, &settings);
             place(job, &settings);
+            has_moved = job.category != was_in;
         };
         let jobs = &self.core.shared.jobs;
         jobs.update(id, change, Vec::new()).await?;
-        jobs.events.publish(DomainEvent::JobUpdated { job: id });
+        jobs.events
+            .publish(DomainEvent::JobUpdated { job: id, has_moved });
         Ok(())
     }
 }

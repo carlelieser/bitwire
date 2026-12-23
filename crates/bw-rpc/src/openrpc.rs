@@ -1,7 +1,8 @@
 //! The OpenRPC document for `api/bitwire-rpc.json` (ARCHITECTURE §9.2).
 
 use bw_core::api::events::{
-    EVENT_KINDS, JobEvent, JobRemovedEvent, JobStateEvent, LimitsEvent, ProgressEvent, ResyncEvent,
+    EVENT_KINDS, JobEvent, JobRemovedEvent, JobStateEvent, JobUpdatedEvent, LimitsEvent, ProgressEvent,
+    ResyncEvent,
 };
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
@@ -55,7 +56,7 @@ fn describe(method: &Method, generator: &mut SchemaGenerator) -> Value {
 fn notifications(generator: &mut SchemaGenerator) -> Vec<Value> {
     let schemas = [
         ("job.added", generator.subschema_for::<JobEvent>()),
-        ("job.updated", generator.subschema_for::<JobEvent>()),
+        ("job.updated", generator.subschema_for::<JobUpdatedEvent>()),
         ("job.removed", generator.subschema_for::<JobRemovedEvent>()),
         ("job.state", generator.subschema_for::<JobStateEvent>()),
         ("job.progress", generator.subschema_for::<ProgressEvent>()),
