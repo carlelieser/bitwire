@@ -2285,7 +2285,13 @@ Permissions**, or "This didn't go through: {reason}".
 which has no tone, so `tone` changes nothing shown. `copy-text` copies
 without a toast of its own (the plugin adds one if it wants); a failed copy
 shows "Couldn't copy the text: {reason}", a failed open "Bitwire couldn't
-open the link: {reason}". An effect the client refuses says so in a toast:
+open the link: {reason}". Before a link or a sign-in from a plugin opens,
+a dialog names where it goes, as the browser's own consent dialogs do:
+title "Open a link from {plugin}?" (or "Sign in to {plugin}?"), body
+"{plugin} wants to open {host} in your browser." with the host as the
+address names it (Punycode, never a user name or password) and its port
+when the address gives one, and **Cancel** and **Open** (primary). Only
+**Open** opens it; a sign-in that is cancelled is not started. An effect the client refuses says so in a toast:
 "Bitwire didn't open a link from {plugin}: only web links open.",
 "Bitwire didn't open the sign-in from {plugin}: only web links open.",
 "{plugin} sent a form Bitwire can't show.", "{plugin} sent more text than

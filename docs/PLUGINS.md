@@ -1264,7 +1264,9 @@ and `copyText` of more than 64 Ki characters. A toast without a `tone` is
 at most 8 KiB, and carries no user name or password (`https://github.com@evil.com/`
 goes to `evil.com`); the desktop opens it through the shell's
 `open_web_link` command, which checks all of this again and refuses with
-the reason.
+the reason. The client opens nothing a plugin asks for until the person
+confirms a dialog that names the address's host and port (FEATURES §5
+"Plugins").
 
 **Methods.** The client's side of the `plugin.*` methods; names are
 camelCase on the wire, as in every other method. Until the engine ships
