@@ -25,6 +25,8 @@ type Refusal = Box<dyn Fn(&StateWrite) -> bool + Send + Sync>;
 pub struct GatedState {
     pub inner: Arc<MemoryState>,
     is_holding: AtomicBool,
+    /// The job whose next read is held, whichever reads come first.
+    holding_job: Mutex<Option<JobId>>,
     is_holding_queues: AtomicBool,
     /// Reads held now.
     held: watch::Sender<usize>,
@@ -39,6 +41,7 @@ impl GatedState {
         Self {
             inner,
             is_holding: AtomicBool::new(false),
+            holding_job: Mutex::new(None),
             is_holding_queues: AtomicBool::new(false),
             held: watch::Sender::new(0),
             is_released: watch::Sender::new(false),
@@ -52,6 +55,13 @@ impl GatedState {
     pub fn hold_next_job_read(&self) {
         self.is_released.send_replace(false);
         self.is_holding.store(true, Ordering::SeqCst);
+    }
+
+    /// The next read of `job` reads the record, then waits for
+    /// [`Self::release`] before it hands it over.
+    pub fn hold_next_read_of(&self, job: JobId) {
+        self.is_released.send_replace(false);
+        self.holding_job.lock().expect("held job").replace(job);
     }
 
     /// The next read of the queues reads them, then waits for
@@ -135,6 +145,10 @@ impl StatePort for GatedState {
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
         let read = self.inner.job(id).await;
+        let is_held = self.holding_job.lock().expect("held job").take_if(|held| *held == id).is_some();
+        if is_held {
+            self.is_holding.store(true, Ordering::SeqCst);
+        }
         self.wait_if_held(&self.is_holding).await;
         read
     }

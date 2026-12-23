@@ -120,10 +120,10 @@ async fn a_job_another_call_removes_midway_is_skipped_and_the_rest_can_be_undone
         expect: Some(Group::Finished),
     };
 
-    // The removal reads the first job outside the jobs lock and waits
-    // there while another call removes the second.
-    port.hold_next_job_read();
-    let removing = tokio::spawn(async move { engine.remove_jobs(&[first, second], removal).await });
+    // The removal stops the second job, then reads the first outside the
+    // jobs lock and waits there while another call removes the second.
+    port.hold_next_read_of(first);
+    let removing = tokio::spawn(async move { engine.remove_jobs(&[second, first], removal).await });
     port.read_held().await;
     fixture.engine.remove(second, Data::KeepFinished).await.expect("other");
     port.release();
