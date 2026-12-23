@@ -70,7 +70,10 @@ async fn an_argument_past_the_bound_traps_before_the_host_copies_it() {
 async fn fill(harness: &Harness, names: impl IntoIterator<Item = String>) {
     for name in names {
         let entry = KvEntry {
-            key: KvKey { plugin: id(), key: name },
+            key: KvKey {
+                plugin: id(),
+                key: name,
+            },
             value: Vec::new(),
             expires_at: None,
         };

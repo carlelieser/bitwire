@@ -20,7 +20,11 @@ fn unshown_characters_are_left_out_and_long_lines_are_cut() {
     let cut = redacted(&long);
     let kept = cut.strip_suffix('…').expect("a cut line ends in an ellipsis");
     assert!(cut.len() <= MAX_LINE_BYTES, "the ellipsis fits within the limit");
-    assert_eq!(kept, "é".repeat((MAX_LINE_BYTES - 3) / 2), "cut on a character boundary");
+    assert_eq!(
+        kept,
+        "é".repeat((MAX_LINE_BYTES - 3) / 2),
+        "cut on a character boundary"
+    );
     let fits = "a".repeat(MAX_LINE_BYTES);
     assert_eq!(redacted(&fits), fits, "a line at the limit is not cut");
 }

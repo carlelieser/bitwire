@@ -2,7 +2,9 @@
 
 use async_trait::async_trait;
 use bw_core::plugin::PluginId;
-use bw_core::ports::{KvKey, KvListing, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError, StateErrorKind};
+use bw_core::ports::{
+    KvKey, KvListing, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError, StateErrorKind,
+};
 use bw_core::time::Timestamp;
 
 use crate::{SqliteStore, plugin_kv, plugins};

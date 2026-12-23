@@ -53,7 +53,11 @@ async fn one_byte_keys_page_through_in_order(state: &dyn PluginStatePort) {
     let pages = pages(state, "", 10).await;
 
     let sizes: Vec<usize> = pages.iter().map(Vec::len).collect();
-    assert_eq!(sizes, [10, 10, 10, 10, 10, 10, 10, 10, 10, 5], "at most the limit each");
+    assert_eq!(
+        sizes,
+        [10, 10, 10, 10, 10, 10, 10, 10, 10, 5],
+        "at most the limit each"
+    );
     let listed: Vec<String> = pages.concat();
     assert_eq!(listed, names, "every key once, in byte order");
     for name in &names {
@@ -63,7 +67,9 @@ async fn one_byte_keys_page_through_in_order(state: &dyn PluginStatePort) {
 }
 
 async fn a_page_stops_before_its_key_bytes_pass_the_reply_bound(state: &dyn PluginStatePort) {
-    let names: Vec<String> = (0..300).map(|index| format!("{index:03}{}", "k".repeat(253))).collect();
+    let names: Vec<String> = (0..300)
+        .map(|index| format!("{index:03}{}", "k".repeat(253)))
+        .collect();
     for name in &names {
         state.kv_set(write(PLUGIN, name, b"")).await.expect("stored");
     }
@@ -72,7 +78,11 @@ async fn a_page_stops_before_its_key_bytes_pass_the_reply_bound(state: &dyn Plug
 
     let sizes: Vec<usize> = pages.iter().map(Vec::len).collect();
     let fit = MAX_KV_LISTED_BYTES / 256;
-    assert_eq!(sizes, [fit, 300 - fit], "a page carries {MAX_KV_LISTED_BYTES} key bytes at most");
+    assert_eq!(
+        sizes,
+        [fit, 300 - fit],
+        "a page carries {MAX_KV_LISTED_BYTES} key bytes at most"
+    );
     let unique: BTreeSet<&String> = pages.iter().flatten().collect();
     assert_eq!(unique.len(), 300, "no key twice");
     for name in &names {
@@ -81,13 +91,29 @@ async fn a_page_stops_before_its_key_bytes_pass_the_reply_bound(state: &dyn Plug
 }
 
 async fn a_page_starts_after_its_key_within_its_prefix(state: &dyn PluginStatePort) {
-    for name in ["a", "feed/a", "feed/b", "feed/é", "feed/éa", "feed/ê", "feed0", "z"] {
+    for name in [
+        "a", "feed/a", "feed/b", "feed/é", "feed/éa", "feed/ê", "feed0", "z",
+    ] {
         state.kv_set(write(PLUGIN, name, b"")).await.expect("stored");
     }
     state.kv_set(write(OTHER, "feed/c", b"")).await.expect("stored");
 
-    assert_eq!(page(state, "feed/", Some("feed/a"), 10).await, ["feed/b", "feed/é", "feed/éa", "feed/ê"]);
-    assert_eq!(page(state, "feed/", Some("a"), 2).await, ["feed/a", "feed/b"], "an earlier key starts at the prefix");
-    assert!(page(state, "feed/", Some("feed0"), 10).await.is_empty(), "a later key leaves nothing");
-    assert_eq!(page(state, "feed/é", None, 10).await, ["feed/é", "feed/éa"], "a multibyte prefix ends at its last byte");
+    assert_eq!(
+        page(state, "feed/", Some("feed/a"), 10).await,
+        ["feed/b", "feed/é", "feed/éa", "feed/ê"]
+    );
+    assert_eq!(
+        page(state, "feed/", Some("a"), 2).await,
+        ["feed/a", "feed/b"],
+        "an earlier key starts at the prefix"
+    );
+    assert!(
+        page(state, "feed/", Some("feed0"), 10).await.is_empty(),
+        "a later key leaves nothing"
+    );
+    assert_eq!(
+        page(state, "feed/é", None, 10).await,
+        ["feed/é", "feed/éa"],
+        "a multibyte prefix ends at its last byte"
+    );
 }

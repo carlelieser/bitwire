@@ -106,6 +106,9 @@ async fn key_value_rows_from_before_the_totals_are_counted_into_them() {
         let expected: u64 = rows.map(|row| kv_row_bytes(row.1.len(), row.2.len())).sum();
         let id: PluginId = plugin.parse().expect("id");
         let total = store.kv_bytes(&id).await.expect("total");
-        assert_eq!(total, expected, "{plugin}, its expired row counted until a write removes it");
+        assert_eq!(
+            total, expected,
+            "{plugin}, its expired row counted until a write removes it"
+        );
     }
 }

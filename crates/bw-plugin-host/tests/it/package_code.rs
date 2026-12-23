@@ -172,5 +172,8 @@ fn the_host_holds_a_component_to_the_code_limits_however_its_package_was_made() 
 
     let refused = harness.host.compile(&package).err().expect("refused");
 
-    assert!(matches!(&refused, LoadError::Compile(reason) if reason.contains("past the limit")), "{refused}");
+    assert!(
+        matches!(&refused, LoadError::Compile(reason) if reason.contains("past the limit")),
+        "{refused}"
+    );
 }

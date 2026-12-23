@@ -125,14 +125,22 @@ impl ToSql for TextBytes<'_> {
 /// page's range is read.
 pub(crate) fn listing_query(listing: &KvListing) -> String {
     let from = if listing.start().1 { ">=" } else { ">" };
-    let below = if listing.end().is_some() { "AND key < ?5" } else { "" };
+    let below = if listing.end().is_some() {
+        "AND key < ?5"
+    } else {
+        ""
+    };
     format!(
         "SELECT key FROM plugin_kv WHERE plugin_id = ?1 AND key {from} ?3 {below} AND {LIVE}
          ORDER BY key LIMIT ?4"
     )
 }
 
-pub fn keys(connection: &mut Connection, listing: &KvListing, now: Timestamp) -> rusqlite::Result<Vec<String>> {
+pub fn keys(
+    connection: &mut Connection,
+    listing: &KvListing,
+    now: Timestamp,
+) -> rusqlite::Result<Vec<String>> {
     let mut statement = connection.prepare(&listing_query(listing))?;
     let (plugin, start, limit) = (listing.plugin().as_str(), listing.start().0, listing.limit());
     let end = listing.end();

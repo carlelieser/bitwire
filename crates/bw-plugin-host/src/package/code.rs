@@ -68,7 +68,10 @@ impl CodeSize {
         Ok(())
     }
 
-    fn count_canonicals(&mut self, canonicals: ComponentCanonicalSectionReader<'_>) -> Result<(), BinaryReaderError> {
+    fn count_canonicals(
+        &mut self,
+        canonicals: ComponentCanonicalSectionReader<'_>,
+    ) -> Result<(), BinaryReaderError> {
         for canonical in canonicals {
             let weight = match canonical? {
                 CanonicalFunction::Lower { .. } => LOWER_WEIGHT,

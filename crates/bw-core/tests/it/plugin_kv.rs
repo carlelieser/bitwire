@@ -2,8 +2,8 @@
 //! §3.2 as it is made, so no store sees one past them.
 
 use bw_core::ports::{
-    KV_ROW_OVERHEAD_BYTES, KvEntry, KvKey, KvLimit, KvListing, KvWrite, MAX_KV_KEY_BYTES,
-    MAX_KV_LISTED_KEYS, MAX_KV_VALUE_BYTES,
+    KV_ROW_OVERHEAD_BYTES, KvEntry, KvKey, KvLimit, KvListing, KvWrite, MAX_KV_KEY_BYTES, MAX_KV_LISTED_KEYS,
+    MAX_KV_VALUE_BYTES,
 };
 use bw_core::time::Timestamp;
 

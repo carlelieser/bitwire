@@ -63,7 +63,12 @@ pub(super) fn held(entry: KvEntry, quota: u64, now: Timestamp) -> KvWrite {
 
 /// The plugin's live keys at `now` that start with `prefix`, all of them
 /// in one page.
-pub(super) async fn listed(state: &dyn PluginStatePort, plugin: &str, prefix: &str, now: Timestamp) -> Vec<String> {
+pub(super) async fn listed(
+    state: &dyn PluginStatePort,
+    plugin: &str,
+    prefix: &str,
+    now: Timestamp,
+) -> Vec<String> {
     let listing = KvListing::new(key(plugin, prefix), None, MAX_KV_LISTED_KEYS).expect("a listing");
     state.kv_keys(&listing, now).await.expect("keys")
 }

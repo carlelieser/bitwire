@@ -41,13 +41,19 @@ async fn after_the_host_drops_a_call_in_flight_keeps_its_ticks_and_later_calls_a
     let mut idle = harness.start(&answering(), "", &[]).await.expect("starts");
     let request = request();
     let mut resolve = std::pin::pin!(busy.resolve(&request));
-    assert!(poll_once(&mut resolve).await.is_pending(), "the call yields at its first tick");
+    assert!(
+        poll_once(&mut resolve).await.is_pending(),
+        "the call yields at its first tick"
+    );
 
     drop(harness.host);
     let later = idle.resolve(&request).await;
     for tick in 0..3 {
         harness.ticks.tick();
-        assert!(poll_once(&mut resolve).await.is_pending(), "the call yields at tick {tick}");
+        assert!(
+            poll_once(&mut resolve).await.is_pending(),
+            "the call yields at tick {tick}"
+        );
     }
     let was_running = harness.ticks.is_running();
     expire(&harness.clock, TIMEOUT);
@@ -59,5 +65,8 @@ async fn after_the_host_drops_a_call_in_flight_keeps_its_ticks_and_later_calls_a
         panic!("the call runs on past its timeout");
     };
     assert_eq!(ended.expect_err("timed out").kind, FaultKind::Timeout);
-    assert!(!harness.ticks.is_running(), "the ticker stopped once the call settled");
+    assert!(
+        !harness.ticks.is_running(),
+        "the ticker stopped once the call settled"
+    );
 }

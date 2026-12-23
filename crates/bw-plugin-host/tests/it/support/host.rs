@@ -140,7 +140,6 @@ impl Harness {
     pub fn log(&self) -> Vec<LogLine> {
         self.logs.lines(&id())
     }
-
 }
 
 /// Moves `clock` past `timeout`, which a call must already wait on: with

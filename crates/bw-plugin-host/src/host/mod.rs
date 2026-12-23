@@ -126,8 +126,7 @@ impl PluginHost {
     /// component reaches Cranelift past them however its package was made.
     pub fn compile(&self, package: &Package) -> Result<Compiled, LoadError> {
         let size = CodeSize::of(&package.component).map_err(|error| LoadError::Compile(error.to_string()))?;
-        size.check()
-            .map_err(|error| LoadError::Compile(error.reason))?;
+        size.check().map_err(|error| LoadError::Compile(error.reason))?;
         let component = Component::new(&self.engine, &package.component)
             .map_err(|error| LoadError::Compile(format!("{error:#}")))?;
         let pre = self
