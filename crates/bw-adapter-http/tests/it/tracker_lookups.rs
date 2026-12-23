@@ -51,7 +51,11 @@ fn a_literal_udp_address_is_checked_and_reached_without_a_lookup() {
         let Poll::Ready(announced) = step(Box::pin(client.announce(&url, &announce)).as_mut()) else {
             panic!("{host} waited")
         };
-        assert_eq!(announced.map(drop).map_err(|error| error.kind), expected, "{host}");
+        assert_eq!(
+            announced.map(drop).map_err(|error| error.kind),
+            expected,
+            "{host}"
+        );
     }
     assert!(network.lookups().is_empty(), "an address is not looked up");
     assert_eq!(network.binds(), [SocketAddr::new(PUBLIC, 6969)]);
@@ -101,7 +105,9 @@ fn an_announce_cancelled_in_the_lookup_queue_takes_no_place() {
         .iter()
         .map(|url| Box::pin(client.announce(url, &announce)))
         .collect();
-    first.iter_mut().for_each(|announcing| assert!(step(announcing.as_mut()).is_pending()));
+    first
+        .iter_mut()
+        .for_each(|announcing| assert!(step(announcing.as_mut()).is_pending()));
     assert_eq!(network.lookups(), names[..4], "the fifth waits for a place");
 
     drop(first.pop());
@@ -111,7 +117,9 @@ fn an_announce_cancelled_in_the_lookup_queue_takes_no_place() {
         .iter()
         .map(|url| Box::pin(client.announce(url, &announce)))
         .collect();
-    second.iter_mut().for_each(|announcing| assert!(step(announcing.as_mut()).is_pending()));
+    second
+        .iter_mut()
+        .for_each(|announcing| assert!(step(announcing.as_mut()).is_pending()));
 
     assert_eq!(network.lookups()[4..], names[5..9], "four places, as before");
 }

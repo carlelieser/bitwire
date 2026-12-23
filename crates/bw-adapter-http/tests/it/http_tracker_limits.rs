@@ -75,14 +75,16 @@ async fn a_redirect_from_https_to_http_is_refused() {
 #[tokio::test]
 async fn three_redirects_are_followed_at_most() {
     let server = tracker(REPLY).await;
-    for (from, to) in [("/r1", "/r2"), ("/r2", "/r3"), ("/r3", "/r4"), ("/r4", "/announce")] {
+    for (from, to) in [
+        ("/r1", "/r2"),
+        ("/r2", "/r3"),
+        ("/r3", "/r4"),
+        ("/r4", "/announce"),
+    ] {
         server.redirect(from, Redirect::new(302, to));
     }
 
-    let error = on(&public())
-        .0
-        .announce(&named(&server, "/r1"), &started())
-        .await;
+    let error = on(&public()).0.announce(&named(&server, "/r1"), &started()).await;
 
     let error = error.expect_err("too many");
     assert_eq!(
