@@ -1,7 +1,8 @@
 //! Undo for `job.remove` (FEATURES §5.1 "Confirmation dialogs"). The engine
 //! keeps removed jobs in memory, never on disk, for `undo_window` on its
-//! clock; the removal is final once the window closes or the engine stops,
-//! so a crash leaves nothing to recover.
+//! clock; the removal is final once the window closes or the engine stops.
+//! A crash before a batch's file work ends leaves its files where they
+//! were, with no job (ARCHITECTURE §9.2).
 
 use std::sync::Arc;
 

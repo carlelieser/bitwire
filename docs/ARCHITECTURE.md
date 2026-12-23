@@ -1842,8 +1842,12 @@ Conventions:
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
-  memory only, for 60 s on its clock, so a restart makes every removal final
-  and leaves nothing to recover. A job whose partial data was deleted is
+  memory only, for 60 s on its clock, so a restart makes every removal
+  final. A crash after a batch's commit and before its file work ends
+  leaves that work undone: the jobs are off the list for good, a finished
+  file stays in its folder instead of the Trash, and a part stays on
+  disk with no job to resume it. Nothing sweeps such parts at start; they
+  are the person's to delete, like any file in the folder. A job whose partial data was deleted is
   final at once, and so is every forgotten job; `undo` is absent when no
   removed job can come back. One `undo` covers every job of the call,
   however many: the engine holds each job's row, files, maps, and log

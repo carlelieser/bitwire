@@ -164,3 +164,33 @@ async fn a_stop_leaves_file_work_still_undone_after_its_bound() {
     assert_eq!(removed.data_kept.len(), 2, "both files stayed");
     assert_eq!(removed.trashed, 0, "nothing reached the Trash");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_crash_between_a_commit_and_its_file_work_leaves_the_file_with_no_job() {
+    let first = Fixture::start(GatedProtocol::open()).await;
+    let add = AddJob {
+        input: Locator::parse(URL).expect("URL"),
+        directory: None,
+        queue: None,
+    };
+    let id = first.engine.add(add).await.expect("add").id;
+    let name = first.wait_for_state(id, State::Complete).await.name;
+    first.storage.hold_next_trash();
+    let engine = first.engine.clone();
+    let removing = tokio::spawn(async move { engine.remove(id, Data::Delete).await });
+    first.storage.trash_held().await;
+
+    // The crash: a second engine starts on what the first left, with no
+    // stop, while the first's file work never ends.
+    removing.abort();
+    let setup = Setup {
+        state: Arc::clone(&first.state),
+        storage: Arc::clone(&first.storage),
+        ..Setup::default()
+    };
+    let second = Fixture::start_with(setup, GatedProtocol::open()).await;
+
+    assert_eq!(second.engine.jobs().await.expect("jobs"), []);
+    assert!(second.storage.file(&folder().join(&name)).is_some(), "the file stayed in its folder");
+    assert_eq!(second.storage.trashed(&folder().join(&name)), None);
+}
