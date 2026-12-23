@@ -1,8 +1,9 @@
 // A model test of the list window kept current from events: seeded
 // sequences of scrolls, sorts stored and live, filters, searches, jobs
 // added, removed, renamed, and paused or resumed, in view and out of it,
-// selections, `End` and select-all, failed reads, and events lost and read
-// again, with the gated fake engine answering in an order the seed picks.
+// selections, `End` and select-all, failed reads, events lost and read
+// again, and the engine going away and coming back, with the gated fake
+// engine answering in an order the seed picks.
 // Whenever nothing moves and the order is read to its end, it must be the
 // engine's for the query, every job once, as many as the count, besides
 // the selected rows marked as no longer matching (FEATURES §5 "Reading the
@@ -147,7 +148,35 @@ async function selectAll(model: EventModel): Promise<void> {
   model.window.pin(new Set(model.window.ids()));
 }
 
-const OPERATIONS: ReadonlyArray<(model: EventModel) => void | Promise<void>> = [
+/** The model with the events that keep its window current, both replaced when the engine comes back. */
+type AwayModel = EventModel & { events: ListEvents };
+
+/** A window and its events on the model's engine, as the main window builds them. */
+function connect(model: AwayModel): void {
+  const api = model.list.api;
+  model.window = new ListWindow({ api, scheduler: model.scheduler, onChange: () => undefined, onAnchor: () => undefined });
+  model.events = new ListEvents({ api, scheduler: model.scheduler, window: model.window, onRows: () => undefined, onAnchor: () => undefined });
+}
+
+/** The engine goes away and comes back: changes meanwhile go unheard, and a new window, opened at the job in view, reads the list again. */
+async function awayAndBack(model: AwayModel): Promise<void> {
+  model.window.pause();
+  model.events.pause();
+  model.hearing.isDeaf = true;
+  for (let change = model.random.below(3); change > 0; change -= 1) {
+    await (model.random.next() < 0.5 ? rename(model, false) : remove(model, false));
+  }
+  model.hearing.isDeaf = false;
+  const { first, last } = model.window.view;
+  const id = model.window.ids()[first];
+  connect(model);
+  if (model.query !== null) {
+    return id === undefined ? model.window.setQuery(model.query) : model.window.openAt(model.query, id);
+  }
+  model.window.show(first, last);
+}
+
+const OPERATIONS: ReadonlyArray<(model: AwayModel) => void | Promise<void>> = [
   scroll,
   scroll,
   (model) => setInput(model, { sort: model.random.pick(STORED) }),
@@ -176,6 +205,7 @@ const OPERATIONS: ReadonlyArray<(model: EventModel) => void | Promise<void>> = [
   (model) => void (model.list.isShut = true),
   (model) => model.list.answer(1 + model.random.below(3)),
   verify,
+  awayAndBack,
 ];
 
 describe("the list window under events, modelled", () => {
@@ -184,12 +214,11 @@ describe("the list window under events, modelled", () => {
     async (seed) => {
       const list = new GatedList(modelJobs(JOBS).map((each) => ({ ...each, queue: QUEUE_DEFAULT })));
       const scheduler = new ManualScheduler();
-      const window = new ListWindow({ api: list.api, scheduler, onChange: () => undefined, onAnchor: () => undefined });
-      const events = new ListEvents({ api: list.api, scheduler, window, onRows: () => undefined, onAnchor: () => undefined });
-      const model: EventModel = { window, list, scheduler, drain: () => drained(list, scheduler), random: seeded(seed), input: FIRST_INPUT, query: null, hearing: { isDeaf: false }, added: 0 };
-      list.engine.bus.listen((notification) => (model.hearing.isDeaf ? undefined : events.receive(notification)));
+      const model = { list, scheduler, drain: () => drained(list, scheduler), random: seeded(seed), input: FIRST_INPUT, query: null, hearing: { isDeaf: false }, added: 0 } as unknown as AwayModel;
+      connect(model);
+      list.engine.bus.listen((notification) => (model.hearing.isDeaf ? undefined : model.events.receive(notification)));
       setInput(model, {});
-      window.show(0, 20);
+      model.window.show(0, 20);
       for (let step = 0; step < STEPS; step += 1) {
         await model.random.pick(OPERATIONS)(model);
         await model.drain();
