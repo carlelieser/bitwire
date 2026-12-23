@@ -25,6 +25,8 @@ interface ActionCase {
 
 interface PatternCase {
   pattern: string;
+  /** The field's longest text; 4,096 when not given. */
+  maxLength?: number;
   text?: string;
   matches?: boolean;
   isRefused?: boolean;
@@ -47,7 +49,7 @@ describe("shared plugin UI cases", () => {
   });
 
   it.each(cases.patterns)("pattern: $pattern", (entry) => {
-    const matcher = compilePattern(entry.pattern);
+    const matcher = compilePattern(entry.pattern, entry.maxLength);
     if (entry.isRefused === true) {
       expect(matcher).toBeUndefined();
     } else {

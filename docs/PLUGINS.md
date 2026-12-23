@@ -1174,6 +1174,13 @@ item of size s repeated, 1 + n·s + (m − n)·(s + 1) for `{n,m}` and
 repeat of an item that adds no states still costs its count, so
 `((){1000}){1000}` is refused.
 
+A match steps through each state of the pattern at most once per position
+of the text, so it takes at most size × (length + 1) steps. A pattern is
+compiled for the longest text its field takes (`maxLength`, else 4,096
+characters, which is also the most for a `list` entry or a `map` key), and
+one whose size × (that length + 1) passes 1,048,576 is refused with its
+document; a longer text never matches it.
+
 **Field checks.** An empty value (`""`, no value, an empty list or map)
 passes unless `required`; a `bool` is never empty. Then: `string` and `text`
 against `maxLength`, `minLength`, then `pattern`; `number` against `min`,
