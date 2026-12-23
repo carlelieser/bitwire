@@ -4,7 +4,7 @@
 
 import type { JobView } from "../engine/rpc.gen";
 import { IdOrder, type Meter } from "./listOrder";
-import { readRow } from "./rowUpdates";
+import { stateRow } from "./rowUpdates";
 import type { Row } from "./tableOrder";
 
 /** How many of the last page's ids mark where the order read ends. */
@@ -192,7 +192,7 @@ export class WindowRows {
   }
 
   take(jobs: readonly JobView[]): void {
-    jobs.forEach((job) => this.rows.set(job.id, readRow(job, this.rows.get(job.id))));
+    jobs.forEach((job) => this.rows.set(job.id, stateRow(job, this.rows.get(job.id))));
     jobs.forEach((job) => (this.stale.delete(job.id), this.fresh?.read.add(job.id)));
   }
 

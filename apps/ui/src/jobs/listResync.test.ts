@@ -145,4 +145,20 @@ describe("the list window read again after lost events", () => {
     expect(window.ids().indexOf("j500")).toBe(1_049);
     await expectEngineOrder(list, window, drain);
   });
+
+  it("shows no speed for a job read again that stopped downloading while events were lost", async () => {
+    const list = new GatedList(jobs(30).map((each) => (each.id === "j1" ? { ...each, state: "active", totalBytes: 100_000_000, completedBytes: 0 } : each)));
+    const { window, drain, hearing } = await watched(list);
+    list.engine.tick(1_800_000_001);
+    await drain();
+    expect(window.row("j1")?.speed).toBeGreaterThan(0);
+
+    hearing.isDeaf = true;
+    await list.engine.jobPause({ ids: ["j1"] });
+    hearing.isDeaf = false;
+    list.engine.bus.emit("events.resync", {});
+    await drain();
+
+    expect([window.row("j1")?.job.state, window.row("j1")?.speed, window.row("j1")?.connections]).toEqual(["paused", 0, 0]);
+  });
 });
