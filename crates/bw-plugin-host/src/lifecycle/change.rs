@@ -6,6 +6,7 @@ use bw_core::ports::{Grant, PluginInstall, PluginRecord, PluginRefusal, PluginRe
 
 use super::{Lifecycle, read, store, stored_manifest};
 use crate::manifest::Manifest;
+use crate::package::Package;
 
 /// The longest compile or link error a refusal carries.
 const MAX_REASON_CHARS: usize = 512;
@@ -21,29 +22,8 @@ impl Lifecycle {
         }
         let archive = read::archive(install.path).await?;
         let package = read::package(&archive, &self.engine)?;
-        let id = package.manifest.plugin.id.clone();
-        let digest = package.digest.to_hex();
-        if !digest.eq_ignore_ascii_case(&install.package_hash) {
-            let reason = "the package changed since it was inspected";
-            return Err(PluginRefusal::new(PluginRefusalKind::DigestMismatch, reason).of(&id));
-        }
-        if self.state().plugin(&id).await.map_err(store)?.is_some() {
-            let reason = format!("{id} is already installed");
-            return Err(PluginRefusal::new(PluginRefusalKind::AlreadyInstalled, reason).of(&id));
-        }
-        let now = self.host.ports().clock.wall();
-        let record = PluginRecord {
-            id: id.clone(),
-            version: package.manifest.plugin.version.to_string(),
-            manifest: package.manifest_text.clone(),
-            digest,
-            is_verified: false,
-            disabled: None,
-            grants: required(&package.manifest),
-            settings: "{}".to_owned(),
-            installed_at: now,
-            updated_at: now,
-        };
+        let record = self.reviewed(&package, &install.package_hash).await?;
+        let id = record.id.clone();
         let compiled = self.compile(package).await.map_err(|message| {
             PluginRefusal::new(
                 PluginRefusalKind::InvalidPackage,
@@ -61,6 +41,34 @@ impl Lifecycle {
             other => other,
         };
         Ok((id, change))
+    }
+
+    /// The record to store for `package`, if it is the one reviewed and
+    /// not installed yet.
+    async fn reviewed(&self, package: &Package, package_hash: &str) -> Result<PluginRecord, PluginRefusal> {
+        let id = package.manifest.plugin.id.clone();
+        let digest = package.digest.to_hex();
+        if !digest.eq_ignore_ascii_case(package_hash) {
+            let reason = "the package changed since it was inspected";
+            return Err(PluginRefusal::new(PluginRefusalKind::DigestMismatch, reason).of(&id));
+        }
+        if self.state().plugin(&id).await.map_err(store)?.is_some() {
+            let reason = format!("{id} is already installed");
+            return Err(PluginRefusal::new(PluginRefusalKind::AlreadyInstalled, reason).of(&id));
+        }
+        let now = self.host.ports().clock.wall();
+        Ok(PluginRecord {
+            id,
+            version: package.manifest.plugin.version.to_string(),
+            manifest: package.manifest_text.clone(),
+            digest,
+            is_verified: false,
+            disabled: None,
+            grants: required(&package.manifest),
+            settings: "{}".to_owned(),
+            installed_at: now,
+            updated_at: now,
+        })
     }
 
     /// Runs `on-uninstall` if it is running, then forgets it with its

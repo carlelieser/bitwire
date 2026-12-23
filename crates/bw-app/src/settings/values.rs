@@ -29,18 +29,8 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         conflict: settings.conflict,
         default_dir: settings.default_dir.display().to_string(),
         sort_by_category: settings.sort_by_category,
-        categories_builtin: settings
-            .categories
-            .builtin
-            .iter()
-            .map(CategorySetting::from)
-            .collect(),
-        categories_user: settings
-            .categories
-            .user
-            .iter()
-            .map(CategorySetting::from)
-            .collect(),
+        categories_builtin: listed(&settings.categories.builtin),
+        categories_user: listed(&settings.categories.user),
         sidecar_discovery: settings.sidecar_discovery,
         clipboard_enabled: settings.clipboard_enabled,
         clipboard_extensions: settings.clipboard_extensions.clone(),
@@ -54,6 +44,10 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         sources,
         policy: None,
     }
+}
+
+fn listed<'a>(categories: impl IntoIterator<Item = &'a bw_core::category::Category>) -> Vec<CategorySetting> {
+    categories.into_iter().map(CategorySetting::from).collect()
 }
 
 /// `engine.idle_exit` as written: a duration, or `never`.
