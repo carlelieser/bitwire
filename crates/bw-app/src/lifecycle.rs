@@ -104,11 +104,15 @@ impl Engine {
 
     /// Starts no more jobs or batches, waits for the batches that run, and
     /// waits while every running job checkpoints and closes its file. Their state is left as it is, so the next start
-    /// queues them again; each logs that the engine quit.
+    /// queues them again; each logs that the engine quit. A stop asked
+    /// while another runs keeps the first one's bound and returns with it.
     pub async fn stop(&self) {
         self.core.is_stopping.store(true, Ordering::SeqCst);
         let now = self.core.shared.jobs.clock.now();
-        self.core.stop_asked.send_replace(Some(now));
+        self.core
+            .stop_asked
+            .send_if_modified(|asked| asked.is_none() && asked.replace(now).is_none());
+        let _stopping = self.core.stopping.lock().await;
         self.until_batches_end().await;
         let running: Vec<_> = self
             .core

@@ -1,6 +1,7 @@
 //! A clean stop logs each job it leaves running as stopped, so the next
 //! start queues them again without calling them interrupted; it bounds
-//! every wait of a batch on the engine's clock (ARCHITECTURE §2).
+//! every wait of a batch on the engine's clock (ARCHITECTURE §2), and a
+//! second stop returns only with the first.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -73,4 +74,27 @@ async fn a_stop_waits_for_a_file_coming_back_from_the_trash_only_till_its_bound(
         [],
         "no job came back unsure of its file"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_second_stop_returns_only_once_the_first_has_stopped_every_transfer() {
+    let fixture = Fixture::start(GatedProtocol::held()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture.wait_for_state(id, State::Active).await;
+    fixture.storage.hold_next_finalize();
+    fixture.protocol.release();
+    fixture.storage.finalize_held().await;
+
+    let (first, second) = (fixture.engine.clone(), fixture.engine.clone());
+    let first = tokio::spawn(async move { first.stop().await });
+    idle().await;
+    let second = tokio::spawn(async move { second.stop().await });
+    idle().await;
+    assert!(
+        !second.is_finished(),
+        "the second stop returned while a transfer ran"
+    );
+    fixture.storage.release_finalize();
+    first.await.expect("first stop");
+    second.await.expect("second stop");
 }
