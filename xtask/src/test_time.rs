@@ -1,6 +1,7 @@
 //! Test code waits on events, never on the real clock (CONTRIBUTING.md,
-//! "Tests"). Finds real sleeps and real clock reads in test code, and Tokio
-//! timers in test files whose tests do not pause time.
+//! "Tests"). Finds real sleeps and real clock reads in test code, Tokio
+//! timers in test files whose tests do not pause time, and Tokio timers in
+//! paused tests over real sockets.
 
 use std::fmt;
 use std::fs;
@@ -8,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::library_time;
+use crate::paused_sockets;
 use crate::settling;
 
 /// Test code, and library code of the test-support crates, that reads the
@@ -121,6 +123,7 @@ fn check_file(relative: &Path, text: &str, first: usize) -> Vec<Finding> {
         })
         .collect();
     findings.extend(settling::check_file(relative, text, first));
+    findings.extend(paused_sockets::check_file(relative, text, first));
     findings
 }
 

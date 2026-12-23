@@ -1,0 +1,41 @@
+[plugin]
+id = "dev.example.releases"
+name = "Releases"
+version = "1.2.0"
+api = "1.0.0-rc.1"
+min-engine = "0.0.0"
+
+[[extension]]
+kind = "resolver"
+name = "releases"
+match = ["https://github.com/*/*/releases/*"]
+extensions = [".nzb"]
+magnet = true
+mime = ["application/x-nzb"]
+
+[[extension]]
+kind = "scheduled"
+interval = "6h"
+run-on-start = true
+
+[[extension]]
+kind = "event-handler"
+events = ["job.added", "job.failed"]
+when = "job.host == 'github.com'"
+
+[[extension]]
+kind = "ui"
+
+[capabilities]
+network = { hosts = ["github.com", "*.githubusercontent.com"], local = false }
+sockets = { hosts = "*", ports = [443] }
+credentials = { keys = ["token"], purpose = "API" }
+storage = { quota = "1MiB" }
+engine = { jobs = "control", optional = true }
+exec = { programs = ["gpg"] }
+files.read = {}
+notify = {}
+
+[limits]
+memory = "64MiB"
+timeout = "10s"
