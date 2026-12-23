@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::sync::Mutex;
 
 use bw_core::ids::JobId;
-use bw_core::job::Event;
+use bw_core::job::{Event, PauseReason};
 use tokio::sync::Notify;
 
 use super::Jobs;
@@ -22,6 +22,8 @@ pub(super) struct Removing {
     marked: Mutex<HashSet<JobId>>,
     /// Told whenever marks are taken away.
     unmarked: Notify,
+    /// Marked jobs `engine.pauseAll` passed over, to pause at their unmark.
+    paused_later: Mutex<HashSet<JobId>>,
 }
 
 impl Removing {
@@ -29,6 +31,9 @@ impl Removing {
         self.marked.lock().expect("removing lock")
     }
 
+    fn paused_later(&self) -> std::sync::MutexGuard<'_, HashSet<JobId>> {
+        self.paused_later.lock().expect("paused later lock")
+    }
 }
 
 /// Whether a marked job refuses `event` from `command`: anything that
@@ -58,14 +63,33 @@ impl Jobs {
     }
 
     /// Lets the jobs of `ids`, which the caller marked, start again, and
-    /// wakes their tasks that wait for it.
-    pub fn unmark_removing(&self, ids: &[JobId]) {
+    /// wakes their tasks that wait for it; returns those `engine.pauseAll`
+    /// passed over meanwhile, for the caller to pause.
+    pub fn unmark_removing(&self, ids: &[JobId]) -> Vec<JobId> {
         let mut marked = self.removing.marked();
+        let mut paused_later = self.removing.paused_later();
+        let mut to_pause = Vec::new();
         for id in ids {
             marked.remove(id);
+            if paused_later.remove(id) {
+                to_pause.push(*id);
+            }
         }
-        drop(marked);
+        drop((marked, paused_later));
         self.removing.unmarked.notify_waiters();
+        to_pause
+    }
+
+    /// Whether a removal has job `id` marked, as a change with `event`
+    /// finds it; `engine.pauseAll`'s pause of a marked job is remembered,
+    /// in the same look, for its unmark.
+    pub(super) fn is_marked_for(&self, id: JobId, event: Event) -> bool {
+        let marked = self.removing.marked();
+        let is_marked = marked.contains(&id);
+        if is_marked && event == Event::Pause(PauseReason::All) {
+            self.removing.paused_later().insert(id);
+        }
+        is_marked
     }
 
     /// Returns once no removal has job `id` marked.

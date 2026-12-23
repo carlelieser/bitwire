@@ -21,7 +21,7 @@ use crate::errors::{app_error, invalid_params};
 use crate::jobs::{job_id, job_view, locator, removed_result, user_checksum};
 use crate::queues::queue_id;
 use crate::request::{app_error_within, refused, request_change};
-use crate::select::{Selected, count};
+use crate::select::{Selected, count, skips};
 use crate::{Outcome, parse, reply};
 
 pub async fn get(engine: &Engine, params: Value) -> Outcome {
@@ -136,7 +136,7 @@ pub async fn forget(engine: &Engine, params: Value) -> Outcome {
 
 pub async fn pause_all(engine: &Engine) -> Outcome {
     let paused = engine.pause_all().await.map_err(app_error)?;
-    jobs_result(engine, &paused, Skips::default())
+    jobs_result(engine, &paused.done, skips(&paused.skipped))
 }
 
 pub async fn resume_all(engine: &Engine) -> Outcome {

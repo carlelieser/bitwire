@@ -45,15 +45,20 @@ impl Selected {
         if self.is_filtered {
             return Skips::default();
         }
-        let listed = skipped.iter().take(MAX_LISTED).map(|skip| SkippedJob {
-            id: skip.job.to_string(),
-            reason: reason(skip.reason),
-            refused: refused(skip.reason),
-        });
-        Skips {
-            skipped_count: count(skipped.len()),
-            skipped: listed.collect(),
-        }
+        skips(skipped)
+    }
+}
+
+/// The first [`MAX_LISTED`] jobs a command skipped, and their count.
+pub fn skips(skipped: &[Skipped]) -> Skips {
+    let listed = skipped.iter().take(MAX_LISTED).map(|skip| SkippedJob {
+        id: skip.job.to_string(),
+        reason: reason(skip.reason),
+        refused: refused(skip.reason),
+    });
+    Skips {
+        skipped_count: count(skipped.len()),
+        skipped: listed.collect(),
     }
 }
 

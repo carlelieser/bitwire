@@ -1,8 +1,8 @@
 //! One batch of `job.remove` (ARCHITECTURE §9.2), in this order: the
 //! jobs are marked so that none starts or places its file, taken off the
 //! list in one transaction, then stopped; only then are their files moved
-//! to the Trash or their parts deleted. So nothing happens to a job that stays,
-//! and each phase that waits ends at a stop's bound.
+//! to the Trash or their parts deleted. So nothing happens to a job that
+//! stays, and each phase that waits ends at a stop's bound.
 
 use std::collections::HashMap;
 
@@ -45,10 +45,9 @@ impl Engine {
         ids: Vec<JobId>,
         removing: Removing,
     ) -> Result<BatchRemoved, AppError> {
-        let jobs = &self.core.shared.jobs;
-        let owned = jobs.mark_removing(&ids).await;
+        let owned = self.core.shared.jobs.mark_removing(&ids).await;
         let removed = self.remove_marked(&owned, removing).await;
-        jobs.unmark_removing(&owned);
+        self.unmark(&owned).await;
         // Whatever happened, a job passed over while marked may start now.
         self.core.kick();
         let mut removed = removed?;
@@ -92,8 +91,18 @@ impl Engine {
         for id in &placing {
             skips.insert(*id, Skip::Failed(Refused::Engine));
         }
-        jobs.unmark_removing(&placing);
+        self.unmark(&placing).await;
         ids.iter().filter(|id| !placing.contains(id)).copied().collect()
+    }
+
+    /// Lets the jobs of `ids` start again, and pauses those `engine.pauseAll`
+    /// passed over while they were marked.
+    async fn unmark(&self, ids: &[JobId]) {
+        let passed_over = self.core.shared.jobs.unmark_removing(ids);
+        if !passed_over.is_empty() {
+            // A job removed meanwhile is the pause's to skip.
+            drop(self.pause_passed_over(&passed_over).await);
+        }
     }
 
     /// The jobs of `ids` still there and in the group the client confirmed;
@@ -108,7 +117,7 @@ impl Engine {
         let found = jobs.state.jobs_by_ids(ids).await?;
         let kept = removal.judged(ids, found, skips);
         let left: Vec<JobId> = ids.iter().filter(|id| skips.contains_key(id)).copied().collect();
-        jobs.unmark_removing(&left);
+        self.unmark(&left).await;
         Ok(kept.iter().map(|job| job.id).collect())
     }
 

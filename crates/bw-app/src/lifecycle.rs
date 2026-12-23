@@ -26,8 +26,10 @@ impl Engine {
         self.resume_many(ids, ResumeScope::Job, "job.resume").await
     }
 
-    /// Pauses every unfinished job that is not paused already; returns them.
-    pub async fn pause_all(&self) -> Result<Vec<JobRecord>, AppError> {
+    /// Pauses every unfinished job that is not paused already; returns
+    /// them, and those it skipped. A job a removal has marked is skipped,
+    /// and paused as the removal lets it go, if it stays.
+    pub async fn pause_all(&self) -> Result<Bulk<JobRecord>, AppError> {
         let jobs = self.core.shared.jobs.state.jobs(None).await?;
         let is_running =
             |job: &JobRecord| !job.state.is_terminal() && !matches!(job.state, State::Paused { .. });
@@ -37,10 +39,13 @@ impl Engine {
             .map(|job| job.id)
             .collect();
         // A job that finished meanwhile stays as it is.
-        Ok(self
-            .pause_many(&ids, PauseReason::All, "engine.pauseAll")
-            .await?
-            .done)
+        self.pause_many(&ids, PauseReason::All, "engine.pauseAll").await
+    }
+
+    /// Pauses the jobs of `ids` that `engine.pauseAll` passed over while a
+    /// removal had them marked.
+    pub(crate) async fn pause_passed_over(&self, ids: &[JobId]) -> Result<Bulk<JobRecord>, AppError> {
+        self.pause_many(ids, PauseReason::All, "engine.pauseAll").await
     }
 
     /// Queues again the jobs `pause_all` paused; returns them.
