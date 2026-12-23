@@ -569,8 +569,12 @@ Details the table leaves open.
   never logged.
 - **Peer identity.** Peers see the peer-id prefix `-BW0000-` and the
   client name `Bitwire`, with no version, so a peer cannot tell which
-  release, platform, or swarm library a user runs. UPnP and NAT-PMP are
-  off: no port is opened on the user's router.
+  Bitwire release a user runs from them. They do not hide the swarm
+  library: the extension handshake lists libtorrent's own extensions
+  (`lt_donthave`, `upload_only`, `ut_holepunch`), and every DHT message
+  carries libtorrent's version field (`LT` and its release), which
+  libtorrent sets with no setting to change it. UPnP and NAT-PMP are off:
+  no port is opened on the user's router.
 
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the

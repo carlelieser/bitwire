@@ -216,7 +216,8 @@ gets no tracker or web seed. libtorrent is given only the info dictionary
 the core checked and its v2 piece layers (`torrent_file::of`). The bridge
 clears any tracker or web seed again anyway, and overrides both lists with
 empty ones. Peers come only from `add_peers`. The peer id prefix is `-BW0000-` and the client name
-`Bitwire` (FEATURES F-2.10, "Peer identity"). `max_metadata_size` and
+`Bitwire` (FEATURES F-2.10, "Peer identity"); they hide Bitwire's release,
+not libtorrent, whose extension names and DHT version field still show. `max_metadata_size` and
 libtorrent's own decode bounds are the core's (`torrent::limits`). The
 interface outgoing connections bind to is a setting no caller sets yet.
 
