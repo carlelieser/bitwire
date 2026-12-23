@@ -185,6 +185,14 @@ run in jsdom and render a component with `@solidjs/testing-library`. The split
 is by file name, so a pure test never pays for a DOM, and a test that needs one
 cannot forget to ask for it.
 
+A UI test proves a bound on work by counting: the calls into a fake gateway, the
+rows drawn, the runs of an effect, at two sizes with the exact counts expected,
+never by timing, and never by processing 10,000 rows where a few hundred show
+the same. No test or config raises vitest's time limit (`timeout` options, a
+number after the test function, `testTimeout`, `vi.setConfig`):
+`src/testing/testTimeouts.test.ts` fails on one unless the file is in
+`ALLOWED_OVERRIDES` in `src/testing/testTimeouts.ts`, with its reason.
+
 A test belongs in the DOM environment when what it checks exists only once a
 component is rendered: the order Tab moves focus, where focus goes after a
 dialog closes, what a tab unmounts, an effect that reruns when a prop changes.
