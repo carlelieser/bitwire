@@ -49,7 +49,10 @@ pub fn put_priorities(
     )?;
     if updated == 0 {
         let code = rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY);
-        return Err(rusqlite::Error::SqliteFailure(code, Some("the job has no torrent".to_owned())));
+        return Err(rusqlite::Error::SqliteFailure(
+            code,
+            Some("the job has no torrent".to_owned()),
+        ));
     }
     Ok(updated)
 }
