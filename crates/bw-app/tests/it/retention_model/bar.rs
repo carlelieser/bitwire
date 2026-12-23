@@ -63,6 +63,8 @@ struct Window {
     recheck: Option<i64>,
     /// The true time of the reading it had kept step for an hour at.
     qualified: Option<i64>,
+    /// It kept step for an hour at the last reading.
+    is_newly_qualified: bool,
 }
 
 impl Window {
@@ -77,6 +79,7 @@ impl Window {
             is_credited: false,
             recheck: None,
             qualified: None,
+            is_newly_qualified: false,
         }
     }
 
@@ -112,8 +115,21 @@ impl Window {
         Some(Self {
             through: now.truth,
             qualified,
+            is_newly_qualified: window.qualified.is_none() && qualified.is_some(),
             ..window
         })
+    }
+
+    /// Whether it reads ahead beyond the slack, is not excluded, and has
+    /// not kept step for an hour.
+    fn is_short_ahead(self) -> bool {
+        self.error > SLACK && !self.is_excluded && self.qualified.is_none()
+    }
+
+    /// Whether it reads behind beyond the slack, is not excluded, and kept
+    /// step for an hour at the last reading.
+    fn is_newly_held_behind(self) -> bool {
+        self.error < -SLACK && !self.is_excluded && self.is_newly_qualified
     }
 
     fn carried(self, last: Reading, now: Reading) -> Option<Self> {
@@ -151,6 +167,9 @@ pub struct Bar {
     is_last_excluded: bool,
     windows: Vec<Window>,
     broken: Vec<Held>,
+    /// The last reading began a run and went on with a window ahead that
+    /// had not kept step for an hour: a watch a start resumes.
+    is_resumed_short: bool,
 }
 
 impl Bar {
@@ -165,6 +184,8 @@ impl Bar {
                 }
             }
         }
+        let is_new_run = self.last.is_some_and(|last| last.run != now.run);
+        self.is_resumed_short = is_new_run && windows.iter().any(|window| window.is_short_ahead());
         let fresh = Window::starting(now, is_excluded);
         if !windows.iter().any(|window| window.covers(fresh)) {
             windows.push(fresh);
@@ -178,6 +199,18 @@ impl Bar {
     pub fn held(&self) -> Vec<Held> {
         let open = self.windows.iter().filter_map(|window| window.held());
         self.broken.iter().copied().chain(open).collect()
+    }
+
+    /// Whether the last reading began a run that went on with a window
+    /// ahead short of an hour, as a start resumes a watch.
+    pub fn is_resumed_short(&self) -> bool {
+        self.is_resumed_short
+    }
+
+    /// Whether a window behind kept step for an hour at the last reading,
+    /// as the engine holds a clock behind.
+    pub fn is_held_behind(&self) -> bool {
+        self.windows.iter().any(|window| window.is_newly_held_behind())
     }
 
     /// The last reading taken.

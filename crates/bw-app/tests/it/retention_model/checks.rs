@@ -82,6 +82,7 @@ impl Machine {
         self.bar.take(reading);
         self.settled.take(reading, self.bar.is_last_excluded());
         self.tally.read(reading, moment == Moment::Act);
+        self.tally.reached(&self.bar, &self.jobs);
         if moment == Moment::Act {
             return;
         }

@@ -57,11 +57,13 @@ impl Draw {
 
 /// The sequence `seed` names: `length` steps. Most mix every kind of step,
 /// the wall clock correct throughout in about a third of those; the rest
-/// follow one of the attacks of [`attacks`], drawn on a stream of its own,
-/// so a mixed seed names the same sequence as before they were added.
+/// follow one of the attacks of [`attacks`], assigned by the seed or drawn
+/// on a stream of its own, so a mixed seed names the same sequence as
+/// before they were added.
 pub fn sequence(seed: u64, length: usize) -> Sequence {
     let mut choice = Draw::new(seed ^ attacks::STREAM);
-    match attacks::Attack::drawn(&mut choice) {
+    let attack = attacks::Attack::assigned(seed).or_else(|| attacks::Attack::drawn(&mut choice));
+    match attack {
         Some(attack) => attack.sequence(&mut Draw::new(seed), length),
         None => mixed(seed, length),
     }

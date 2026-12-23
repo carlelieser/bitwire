@@ -10,23 +10,25 @@ use super::coverage::Coverage;
 /// need; seeds on each side of the bar's exception; starts behind a
 /// reading an act took, B2's crash; removals as the clock drifts, M5's
 /// path; removals once the clock is right again after a wrong one, the
-/// lateness bound's; and removals once a clock held ahead reads right,
-/// M9's.
+/// lateness bound's; removals once a clock held ahead reads right, M9's;
+/// starts that go on with a watch ahead short of an hour, M3's; and jobs
+/// listed from an earlier run and not yet ageing as a clock behind is
+/// held, M6's.
 pub const FLOORS: [Coverage; 10] = [
-    floor([291, 47, 368, 1029, 14, 28, 19, 25, 180, 36]),
-    floor([277, 45, 331, 959, 18, 21, 24, 17, 144, 24]),
-    floor([300, 35, 379, 1053, 13, 24, 8, 27, 159, 51]),
-    floor([271, 64, 301, 967, 18, 21, 10, 54, 121, 22]),
-    floor([291, 59, 402, 1006, 18, 23, 9, 23, 176, 55]),
-    floor([287, 81, 392, 1016, 18, 28, 9, 41, 168, 15]),
-    floor([208, 27, 402, 1030, 9, 31, 18, 3, 112, 7]),
-    floor([337, 76, 425, 990, 21, 21, 7, 37, 185, 30]),
-    floor([273, 42, 378, 1006, 19, 23, 15, 34, 151, 29]),
-    floor([238, 47, 388, 992, 25, 17, 10, 19, 101, 30]),
+    floor([301, 47, 340, 1026, 15, 27, 16, 25, 191, 36, 30, 153]),
+    floor([270, 41, 308, 976, 19, 20, 17, 17, 142, 19, 17, 918]),
+    floor([290, 27, 360, 1057, 15, 23, 8, 19, 171, 51, 31, 43]),
+    floor([279, 60, 285, 965, 17, 23, 10, 54, 131, 13, 32, 468]),
+    floor([293, 53, 380, 1014, 19, 23, 9, 23, 188, 49, 28, 296]),
+    floor([292, 73, 375, 1024, 19, 27, 8, 34, 179, 15, 21, 296]),
+    floor([223, 27, 379, 1023, 10, 30, 18, 3, 131, 7, 22, 64]),
+    floor([334, 76, 397, 978, 21, 21, 6, 37, 191, 30, 28, 621]),
+    floor([269, 38, 363, 1010, 18, 24, 14, 20, 163, 29, 42, 35]),
+    floor([249, 43, 360, 995, 26, 16, 10, 19, 112, 30, 43, 420]),
 ];
 
 /// A floor from its counts, in the order of [`Coverage`]'s fields.
-const fn floor(counts: [u64; 10]) -> Coverage {
+const fn floor(counts: [u64; 12]) -> Coverage {
     let [
         removals,
         after_correction,
@@ -38,6 +40,8 @@ const fn floor(counts: [u64; 10]) -> Coverage {
         drifting,
         settled,
         set_right,
+        resumed_short,
+        held_behind,
     ] = counts;
     Coverage {
         removals,
@@ -50,5 +54,7 @@ const fn floor(counts: [u64; 10]) -> Coverage {
         drifting,
         settled,
         set_right,
+        resumed_short,
+        held_behind,
     }
 }

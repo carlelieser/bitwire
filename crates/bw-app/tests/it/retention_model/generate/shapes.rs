@@ -145,6 +145,58 @@ pub fn held_ahead(draw: &mut Draw) -> Vec<Step> {
     steps
 }
 
+/// A right clock held by a watch begun in its run and downloads ageing,
+/// the clock set one to 20 days ahead and watched for under 30 minutes as
+/// the engine ends, the machine off for 1 to 12 hours keeping that error,
+/// then under 25 minutes on the watch the start resumes, so it never
+/// keeps step for an hour, the clock set right, and up to two hours on.
+pub fn watched_ahead_across_off(draw: &mut Draw) -> Vec<Step> {
+    let (before, off) = (draw.between(HOUR, DAYS), draw.between(HOUR, 12 * HOUR));
+    let mut steps = vec![
+        restart(draw, Boot::Kept, before),
+        Step::Run(minutes(draw, 150, 200)),
+    ];
+    for _ in 0..draw.between(1, 3) {
+        steps.extend([Step::Download, Step::Run(minutes(draw, 5, 30))]);
+    }
+    let ahead = i64::try_from(draw.between(DAYS, 20 * DAYS)).expect("small");
+    steps.extend([
+        Step::Clock(Set::Step(ahead)),
+        Step::Run(minutes(draw, 10, 30)),
+        restart(draw, Boot::Kept, off),
+        Step::Run(minutes(draw, 5, 25)),
+        Step::Clock(Set::Correct),
+        Step::Run(minutes(draw, 30, 120)),
+    ]);
+    steps
+}
+
+/// A right clock held and a download, one to four days off, a run of
+/// under an hour that brings a download back by Undo while its first
+/// reading is watched, a few hours off, and a run whose clock is set back
+/// by a day or two more than the days off a few minutes in, held there
+/// for over an hour, then set right.
+pub fn behind_after_a_watch(draw: &mut Draw) -> Vec<Step> {
+    let away = draw.between(DAYS, 4 * DAYS);
+    let back = i64::try_from(away + draw.between(DAYS, 2 * DAYS)).expect("small");
+    let (before, after) = (draw.between(HOUR, DAYS), draw.between(HOUR, 8 * HOUR));
+    vec![
+        restart(draw, Boot::Kept, before),
+        Step::Run(minutes(draw, 60, 120)),
+        Step::Download,
+        Step::Run(minutes(draw, 1, 30)),
+        restart(draw, Boot::Kept, away),
+        Step::RemoveAndUndo(usize::try_from(draw.between(0, 9)).expect("small")),
+        Step::Run(minutes(draw, 1, 50)),
+        restart(draw, Boot::Kept, after),
+        Step::Run(minutes(draw, 2, 10)),
+        Step::Clock(Set::Step(-back)),
+        Step::Run(minutes(draw, 65, 120)),
+        Step::Clock(Set::Correct),
+        Step::Run(minutes(draw, 60, 240)),
+    ]
+}
+
 /// Steps `each` draws, a download now and then between, until they last
 /// `total` seconds.
 fn span(draw: &mut Draw, total: u64, each: impl Fn(&mut Draw) -> (Step, Duration)) -> Vec<Step> {

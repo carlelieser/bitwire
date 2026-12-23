@@ -4,13 +4,17 @@
 //! and passes in every one, a clock stepped back while off to a time still
 //! ahead, behind the watch the last run stored or the reading a download
 //! took, a clock that gains a little more than the slack an hour for a
-//! day, then is set right, and a clock held hours ahead, then set right
-//! for more than a day.
+//! day, then is set right, a clock held hours ahead, then set right
+//! for more than a day, a watch of a clock ahead resumed after time off,
+//! and a clock held behind after a run that ended while watching.
 
 use bw_core::retention::Retention;
 
 use super::super::steps::{Boot, Sequence, Step};
-use super::shapes::{corrected_run, held_ahead, short_session, slow_drift, stepped_back};
+use super::shapes::{
+    behind_after_a_watch, corrected_run, held_ahead, short_session, slow_drift, stepped_back,
+    watched_ahead_across_off,
+};
 use super::{DAY, Draw, HOUR, MINUTE};
 
 const DAYS: u64 = 86_400;
@@ -45,9 +49,35 @@ pub enum Attack {
     /// 20 hours ahead and held, a download, and the clock set right and
     /// run on for more than a day, so the downloads come due on it.
     HeldAheadThenRight,
+    /// A right clock held, downloads ageing, then the wall clock set a day
+    /// or more ahead and watched as the engine ends, the machine off for
+    /// hours keeping that error, and the next start going on with the
+    /// watch until the clock is set right, short of an hour: M3's path.
+    WatchedAheadAcrossOff,
+    /// A right clock held and a download, then days off, a run of under
+    /// an hour that brings it back by Undo while watching, and a run whose
+    /// clock is set back past the time off and held there for over an
+    /// hour, then set right: M6's path.
+    BehindAfterAWatch,
 }
 
+/// Every 25th seed from 11 follows [`Attack::WatchedAheadAcrossOff`], and
+/// from 23 [`Attack::BehindAfterAWatch`], so each block of 50 seeds
+/// reaches each path twice whatever the draw.
+const ASSIGNED: [(u64, Attack); 2] = [
+    (11, Attack::WatchedAheadAcrossOff),
+    (23, Attack::BehindAfterAWatch),
+];
+
 impl Attack {
+    /// The attack `seed` is assigned, if any.
+    pub fn assigned(seed: u64) -> Option<Self> {
+        ASSIGNED
+            .iter()
+            .find(|(residue, _)| seed % 25 == *residue)
+            .map(|(_, attack)| *attack)
+    }
+
     /// The attack a seed's own draw picks, for 64 in 100 seeds; `None` for
     /// a mixed sequence.
     pub fn drawn(draw: &mut Draw) -> Option<Self> {
@@ -65,7 +95,7 @@ impl Attack {
     pub fn sequence(self, draw: &mut Draw, length: usize) -> Sequence {
         let error = self.error(draw);
         let policy = match draw.between(0, 9) {
-            _ if self.is_long_run() => Retention::Days(1),
+            _ if self.is_by_days() => Retention::Days(1),
             0..=5 => Retention::Days(1),
             6 | 7 => Retention::Days(2),
             _ => Retention::Items(u32::try_from(draw.between(1, 3)).expect("small")),
@@ -91,6 +121,7 @@ impl Attack {
             Self::AheadAtEveryStart => true,
             Self::FirmwareAtEveryStart | Self::SteppedBackWhileOff => false,
             Self::SlowDrift | Self::HeldAheadThenRight => false,
+            Self::WatchedAheadAcrossOff | Self::BehindAfterAWatch => false,
             Self::ShortSessions => draw.chance(33),
         };
         let seconds = match draw.between(0, 2) {
@@ -117,11 +148,15 @@ impl Attack {
             Self::SteppedBackWhileOff => stepped_back(draw),
             Self::SlowDrift => slow_drift(draw),
             Self::HeldAheadThenRight => held_ahead(draw),
+            Self::WatchedAheadAcrossOff => watched_ahead_across_off(draw),
+            Self::BehindAfterAWatch => behind_after_a_watch(draw),
         }
     }
 
-    /// Runs of more than a day, so a policy of a day comes due in one.
-    fn is_long_run(self) -> bool {
-        matches!(self, Self::SlowDrift | Self::HeldAheadThenRight)
+    /// Runs of more than a day, so a policy of a day comes due in one, or
+    /// a clock wrong by a day or more, which only days show.
+    fn is_by_days(self) -> bool {
+        let is_long_run = matches!(self, Self::SlowDrift | Self::HeldAheadThenRight);
+        is_long_run || matches!(self, Self::WatchedAheadAcrossOff | Self::BehindAfterAWatch)
     }
 }

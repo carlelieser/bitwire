@@ -5,7 +5,7 @@
 use std::ops::Add;
 use std::time::Duration;
 
-use super::bar::{Reading, SLACK};
+use super::bar::{Bar, Reading, SLACK};
 use super::machine::Tracked;
 use crate::support::history::EVERY;
 
@@ -40,6 +40,11 @@ pub struct Coverage {
     pub settled: u64,
     /// Jobs removed under days once a wall clock held ahead reads right.
     pub set_right: u64,
+    /// Starts that go on with a window ahead short of an hour, M3's path.
+    pub resumed_short: u64,
+    /// Jobs listed from an earlier run and not yet ageing as a window
+    /// behind keeps step for an hour, M6's path.
+    pub held_behind: u64,
 }
 
 impl Add for Coverage {
@@ -57,6 +62,8 @@ impl Add for Coverage {
             drifting: self.drifting + other.drifting,
             settled: self.settled + other.settled,
             set_right: self.set_right + other.set_right,
+            resumed_short: self.resumed_short + other.resumed_short,
+            held_behind: self.held_behind + other.held_behind,
         }
     }
 }
@@ -76,6 +83,8 @@ impl Coverage {
                 coverage.drifting,
                 coverage.settled,
                 coverage.set_right,
+                coverage.resumed_short,
+                coverage.held_behind,
             ]
         };
         counts(self)
@@ -109,6 +118,8 @@ pub struct Tally {
     has_passed: bool,
     /// The last reading, and whether a person's act took it.
     last: Option<(Reading, bool)>,
+    /// The true time of this run's first reading.
+    run_began: i64,
 }
 
 impl Tally {
@@ -133,11 +144,29 @@ impl Tally {
     /// A reading, `is_act` when a completion, an Undo, or a count took it.
     pub fn read(&mut self, reading: Reading, is_act: bool) {
         self.has_wrong |= reading.error().abs() > SLACK;
+        if self.last.is_none_or(|(last, _)| last.run != reading.run) {
+            self.run_began = reading.truth;
+        }
         if let Some((last, was_act)) = self.last {
             let is_behind_start = reading.run != last.run && reading.wall < last.wall - SLACK;
             self.coverage.behind_unstored += u64::from(is_behind_start && was_act);
         }
         self.last = Some((reading, is_act));
+    }
+
+    /// The paths of M3 and M6 the last reading reached, by `bar`, with
+    /// the jobs listed as it was taken.
+    pub fn reached(&mut self, bar: &Bar, jobs: &[Tracked]) {
+        self.coverage.resumed_short += u64::from(bar.is_resumed_short());
+        if !bar.is_held_behind() {
+            return;
+        }
+        let began = self.run_began;
+        let waiting = jobs
+            .iter()
+            .filter(|job| job.stamped.is_none() && job.origin < began)
+            .count();
+        self.coverage.held_behind += u64::try_from(waiting).expect("a count");
     }
 
     /// The wall clock set at the true time `now`, from `was` to `is`
