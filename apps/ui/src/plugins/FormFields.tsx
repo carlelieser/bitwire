@@ -41,13 +41,13 @@ export function FormFields(props: FormFieldsProps) {
   const field = (each: Field) => (
     <PluginField
       field={each}
-      value={props.view.form.values[each.id]}
+      value={props.view.form.values.get(each.id)}
       inputId={`${props.idPrefix}-${each.id}`}
-      message={messages()[each.id]}
+      message={messages().get(each.id)}
       isDisabled={isLocked()}
       isSaved={props.view.form.savedSecrets.has(each.id)}
       isBusy={props.view.pending.kind === "button" && props.view.pending.fieldId === each.id}
-      options={props.view.options[each.id]}
+      options={props.view.options.get(each.id)}
       onChange={(value) => props.handlers.edit(each.id, value)}
       onRetry={() => props.handlers.retryOptions(each.id)}
       onPress={() => props.handlers.press(each.id)}

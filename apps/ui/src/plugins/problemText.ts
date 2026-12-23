@@ -54,15 +54,15 @@ export function problemText(problem: FieldProblem, field: Field): string {
   }
 }
 
-/** What shows under each shown field: the engine's refusal first, else the client's own problem. */
-export function fieldMessages(form: FormState, options: Readonly<Record<string, OptionsState>>): Record<string, string> {
-  const loaded = Object.fromEntries(Object.entries(options).flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices]] : [])));
+/** What shows under each shown field, by field id: the engine's refusal first, else the client's own problem. */
+export function fieldMessages(form: FormState, options: ReadonlyMap<string, OptionsState>): Map<string, string> {
+  const loaded = new Map([...options].flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices] as const] : [])));
   const problems = shownProblems(form, loaded);
-  return Object.fromEntries(
+  return new Map(
     shownFields(form).flatMap((field) => {
-      const problem = problems[field.id];
-      const text = form.refusals[field.id] ?? (problem === undefined ? undefined : problemText(problem, field));
-      return text === undefined ? [] : [[field.id, text]];
+      const problem = problems.get(field.id);
+      const text = form.refusals.get(field.id) ?? (problem === undefined ? undefined : problemText(problem, field));
+      return text === undefined ? [] : [[field.id, text] as const];
     }),
   );
 }

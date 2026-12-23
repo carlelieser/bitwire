@@ -3,7 +3,7 @@
 // contribution is off, and nothing else of the app changes (PLUGINS §7.2).
 
 import { fieldsAt } from "./decodeFields";
-import { depthOf, isNumber, JsonReader, Malformed } from "./json";
+import { depthOf, isNumber, JsonReader, Malformed, UNKNOWN_CHOICE } from "./json";
 import type { Column, ContextAction, Description, ExtensionFields, Format, FormDocument, GlobalAction, Group, JobPanel, PanelRow } from "./schema";
 
 export const DOCUMENT_BOUNDS = {
@@ -22,6 +22,8 @@ export const DOCUMENT_BOUNDS = {
 export type Checked<T> = { isValid: true; value: T } | { isValid: false; problem: string };
 
 const FORMATS: readonly Format[] = ["text", "bytes", "number", "datetime", "duration", "url"];
+const ALIGNS: readonly Column["align"][] = ["start", "end"];
+const PLACEMENTS: readonly GlobalAction["placement"][] = ["palette", "tray"];
 
 const groupOf = (entry: unknown, path: string): Group => {
   const read = new JsonReader(entry, path);
@@ -31,12 +33,12 @@ const groupOf = (entry: unknown, path: string): Group => {
 
 const columnOf = (entry: unknown, path: string): Column => {
   const read = new JsonReader(entry, path);
-  return { id: read.id("id"), label: read.text("label", "label"), metaKey: read.id("metaKey"), align: read.oneOf("align", ["start", "end"]) ?? "start", format: read.oneOf("format", FORMATS) ?? "text" };
+  return { id: read.id("id"), label: read.text("label", "label"), metaKey: read.id("metaKey"), align: read.choiceOr("align", ALIGNS, "start"), format: read.choiceOr("format", FORMATS, "text") };
 };
 
 const panelRowOf = (entry: unknown, path: string): PanelRow => {
   const read = new JsonReader(entry, path);
-  return { label: read.text("label", "label"), metaKey: read.id("metaKey"), format: read.oneOf("format", FORMATS) ?? "text" };
+  return { label: read.text("label", "label"), metaKey: read.id("metaKey"), format: read.choiceOr("format", FORMATS, "text") };
 };
 
 const panelOf = (entry: unknown, path: string): JobPanel => {
@@ -52,9 +54,12 @@ const contextActionOf = (entry: unknown, path: string): ContextAction => {
   return { id: read.id("id"), label: read.text("label", "label"), ...(when === undefined ? {} : { when }) };
 };
 
-const globalActionOf = (entry: unknown, path: string): GlobalAction => {
+/** An action placed where this client does not know is left out, as it has nowhere to go. */
+const globalActionOf = (entry: unknown, path: string): GlobalAction | undefined => {
   const read = new JsonReader(entry, path);
-  return { id: read.id("id"), label: read.text("label", "label"), placement: read.oneOf("placement", ["palette", "tray"]) ?? "palette" };
+  const placement = read.choice("placement", PLACEMENTS);
+  const action = { id: read.id("id"), label: read.text("label", "label") };
+  return placement === UNKNOWN_CHOICE ? undefined : { ...action, placement: placement ?? "palette" };
 };
 
 const extensionOf = (entry: unknown, path: string): ExtensionFields => {
@@ -88,9 +93,15 @@ function descriptionOf(read: JsonReader): Description {
   };
 }
 
+/** A form's values reach the plugin, so it may hold no `secret` field (PLUGINS §7.5). */
 function formOf(read: JsonReader): FormDocument {
   const message = read.optionalText("message", "prose");
-  return { title: read.text("title", "label"), fields: fieldsAt(read, "fields"), submit: read.text("submit", "label"), ...(message === undefined ? {} : { message }) };
+  const fields = fieldsAt(read, "fields");
+  const secret = fields.findIndex((field) => field.type === "secret");
+  if (secret >= 0) {
+    throw new Malformed(`${read.path}.fields[${secret}].type`);
+  }
+  return { title: read.text("title", "label"), fields, submit: read.text("submit", "label"), ...(message === undefined ? {} : { message }) };
 }
 
 /** The size bound, checked before anything is read: a document past it is never walked. */

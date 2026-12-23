@@ -38,7 +38,18 @@ fn web_link(text: &str) -> Result<Url, String> {
             link.scheme()
         ));
     }
+    if has_user_info(&link) {
+        return Err(format!(
+            "Bitwire doesn't open links that carry a user name or password, as this one to {} does.",
+            link.host_str().unwrap_or_default()
+        ));
+    }
     Ok(link)
+}
+
+/// `https://github.com@evil.com/` reads as GitHub but goes to `evil.com`.
+fn has_user_info(link: &Url) -> bool {
+    !link.username().is_empty() || link.password().is_some()
 }
 
 #[cfg(test)]
@@ -64,6 +75,21 @@ mod tests {
             let refusal = web_link(link).unwrap_err();
             assert!(refusal.contains(&format!("not {scheme}:")), "{refusal}");
         }
+    }
+
+    #[test]
+    fn a_user_name_or_password_is_refused_naming_the_real_host() {
+        for link in [
+            "https://github.com@evil.com/",
+            "https://user:pass@example.com/",
+            "http://:secret@example.com/",
+        ] {
+            let refusal = web_link(link).unwrap_err();
+            assert!(refusal.contains("user name or password"), "{refusal}");
+        }
+        assert!(web_link("https://github.com@evil.com/")
+            .unwrap_err()
+            .contains("to evil.com"));
     }
 
     #[test]
