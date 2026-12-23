@@ -40,6 +40,32 @@ describe("the row of a selected job the list no longer matches", () => {
     expect(window.row("j2000")?.job.state).toBe("paused");
   });
 
+  it("leaves the list, read once, when its job is gone unheard", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list, { view: { kind: "state", state: "downloading" } });
+    window.reach(Number.MAX_SAFE_INTEGER);
+    await drain();
+    window.pin(new Set(window.ids()));
+    await list.engine.jobPause({ ids: ["j2000"] });
+    await settle();
+    const emit = list.engine.bus.emit;
+    list.engine.bus.emit = () => undefined;
+    await list.engine.jobRemove({ ids: ["j2000"] });
+    list.engine.bus.emit = emit;
+
+    const before = list.calls.length;
+    list.isShut = true;
+    window.show(1_990, 2_010);
+    for (let turn = 0; turn < 3; turn += 1) {
+      await drain();
+      list.answer();
+    }
+    await drain();
+
+    expect(list.calls.slice(before).filter((call) => call.ids?.includes("j2000"))).toHaveLength(1);
+    expect(window.ids().includes("j2000")).toBe(false);
+  });
+
   it("stays marked, at the top, when lost events read the list again", async () => {
     const list = new GatedList(jobs(3_000));
     const { window, settle, drain } = await watched(list, { view: { kind: "state", state: "downloading" }, first: 150, last: 170 });

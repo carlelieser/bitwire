@@ -55,10 +55,11 @@ export class RowFetch {
     }
   }
 
+  /** A job marked outside the list that its id alone no longer finds is gone from the engine: it leaves the list and the selection. */
   private take(ids: readonly string[], jobs: readonly JobView[]): void {
     const found = new Set(jobs.map((job) => job.id));
     this.held.take(jobs);
     ids.forEach((id) => this.fetching.delete(id));
-    ids.filter((id) => !found.has(id)).forEach((id) => this.held.leave(id));
+    ids.filter((id) => !found.has(id)).forEach((id) => (this.held.isOutside(id) ? this.held.remove(id) : this.held.leave(id)));
   }
 }
