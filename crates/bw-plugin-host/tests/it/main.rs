@@ -9,6 +9,7 @@ mod lifecycle;
 mod lifecycle_changes;
 mod lifecycle_compiling;
 mod lifecycle_faults;
+mod lifecycle_fixture;
 mod lifecycle_guards;
 mod logs;
 mod manifest;
