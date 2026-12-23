@@ -48,7 +48,11 @@ async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Optio
 /// Asks for a plugin package to install (`.bwx`); `None` when cancelled.
 #[tauri::command]
 async fn choose_plugin_package(window: WebviewWindow) -> Option<String> {
-    let dialog = window.dialog().file().set_parent(&window).add_filter("Bitwire plugin", &["bwx"]);
+    let dialog = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter("Bitwire plugin", &["bwx"]);
     let (sender, chosen) = tokio::sync::oneshot::channel();
     dialog.pick_file(move |file| drop(sender.send(file)));
     let file = chosen.await.ok().flatten()?;
