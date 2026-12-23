@@ -1,16 +1,19 @@
 //! What the engine holds a plugin to however it is installed or resumed
 //! (PLUGINS §4, §8; ADR-0005: a plugin fault never takes the engine down).
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::support::guest::Guest;
 use crate::support::host::id;
 use crate::support::lifecycle::Plugins;
+use crate::support::packageless::Packageless;
 use crate::support::timing::poll_once;
 use bw_core::api::plugin::PluginStatus;
 use bw_core::plugin::{Capability, PluginId};
 use bw_core::ports::{PluginInstall, PluginRefusalKind, PluginStatePort, PluginsPort};
 use bw_plugin_host::lifecycle::{Unavailable, is_device_or_share};
+use bw_testkit::fakes::MemoryState;
 
 const INIT: &str = "lifecycle@1.0.0-rc.1|init";
 /// Each plugin's `shutdown` at exit, all at once (PLUGINS §8.1).
@@ -223,4 +226,20 @@ async fn exiting_stops_every_plugin_at_once_within_one_timeout() {
         assert_eq!(said.len(), 1, "{plugin}: {said:?}");
         assert!(said[0].starts_with("shutdown failed"), "{plugin}: {said:?}");
     }
+}
+
+#[tokio::test]
+async fn a_plugin_whose_package_is_gone_stays_off_at_resume_and_says_why() {
+    let state = Arc::new(MemoryState::default());
+    let port = Arc::new(Packageless { inner: state.clone() });
+    let plugins = Plugins::reading(port, state);
+    plugins.stored("dev.example.releases", &Guest::new().build()).await;
+
+    let started = plugins.lifecycle.resume().await.expect("resumed");
+
+    assert_eq!(started, Vec::new());
+    let said: Vec<String> = plugins.logs.lines(&id()).into_iter().map(|line| line.message).collect();
+    assert_eq!(said, ["it did not start: its package is missing"]);
+    let listed = plugins.lifecycle.list().await.expect("listed");
+    assert_eq!(listed[0].status, PluginStatus::Faulted);
 }
