@@ -18,8 +18,9 @@ impl Ratio {
     /// The highest ratio limit: 100.
     pub const MAX: Self = Self(100_000);
 
+    /// A ratio limit of `thousandths`, at most [`Ratio::MAX`].
     pub fn from_thousandths(thousandths: u32) -> Self {
-        Self(thousandths)
+        Self(thousandths.min(Self::MAX.0))
     }
 
     pub fn thousandths(self) -> u32 {

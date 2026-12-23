@@ -502,16 +502,22 @@ segmented FTP where the server allows parallel sessions.
 | Binding                  | Optional bind to a network interface (e.g. VPN) with kill switch |
 
 - No DHT, tracker, or peer traffic occurs unless a torrent job is active or seeding.
+- No port mapping: Bitwire asks no router to forward a port (no UPnP, no
+  NAT-PMP); a person who wants incoming connections through a router
+  forwards the listen port there.
 
 Details the table leaves open.
 
 - **Untrusted metadata.** A `.torrent` file, and the info dictionary peers
   send for a magnet link, is at most 32 MiB; a larger one, or a peer
   announcing one, is refused before it is read. Bencode is read strictly:
-  nesting of at most 64, at most 8,000,000 values, and no form with a
+  nesting of at most 64, at most 3,000,000 values (libtorrent's own
+  default), and no form with a
   second spelling (a leading zero, `-0`, a key twice in one dictionary).
-  A torrent has at most 500,000 files, 64 folders above any file, and
-  2,097,152 pieces of a power-of-two size from 16 KiB to 512 MiB; a hybrid
+  A torrent has at most 500,000 files, 64 folders above any file,
+  3,000,000 path components and 32 MiB of path names over all its files
+  (each file's path counted whole, though a v2 file tree names a folder
+  once), and 2,097,152 pieces of a power-of-two size from 16 KiB to 512 MiB; a hybrid
   whose v1 and v2 file lists disagree, and a v2 piece layer that does not
   hash to its file's root, are refused. Each refusal names its reason, and
   the file it is about.
@@ -534,7 +540,11 @@ Details the table leaves open.
   `ws` `http` and `https` URLs, each at most 2,048 bytes, without repeats,
   256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
   given as an IP address and port, since a host name would be looked up
-  before the job runs; `so` (BEP 53) selects files by index and range.
+  before the job runs; `so` (BEP 53) selects files by index and range:
+  only a link's first `so` is read, it keeps at most 256 indices and
+  ranges, kept as ranges however many files they cover, and one that is
+  not indices and ranges within 500,000 files selects nothing, so every
+  file downloads.
 - **One input per torrent.** A torrent job's input is its magnet link with
   only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
   added from a file or from a link, so one torrent added twice is a

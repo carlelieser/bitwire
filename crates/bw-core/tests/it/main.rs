@@ -32,6 +32,7 @@ mod torrent_layout;
 mod torrent_magnet;
 mod torrent_metainfo;
 mod torrent_metainfo_bytes;
+mod torrent_metainfo_checks;
 mod torrent_part_store;
 mod torrent_piece_set;
 mod torrent_selection;
