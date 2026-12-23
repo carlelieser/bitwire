@@ -2,18 +2,20 @@
 // (`job.planSteps`, PLUGINS §7.5 "The add dialog"): once the rows, their
 // names, categories, and the queue hold still, about the rows whose question
 // changed, in calls of at most 500 rows, one after another. An answer to an
-// earlier question is dropped.
+// earlier question is dropped. Each row's question is kept as that row
+// changes, so a change to one row of 10,000 costs that row's work.
 // A plan that can't be read leaves the rows without step sections, as a name
 // preview that can't be read leaves them without a line.
 
-import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { type Accessor, batch, createComputed, createEffect, createSignal, onCleanup, type Setter, untrack } from "solid-js";
 
 import type { Scheduler } from "../engine/scheduler";
 import { MAX_PLAN_ROWS, plannedRows } from "../plugins/addPlan";
 import type { PluginGateway } from "../plugins/gateway";
 import type { PlanInput, PlannedStep, PlanStepsParams } from "../plugins/wire";
-import { type Entry, toAdd } from "./model";
+import { type Entry, isToAdd } from "./model";
 import { probeOf } from "./pluginRows";
+import { forEachRowWhile, type RowReader } from "./rows";
 
 /** Changes settle this long before the dialog asks again, as for the name preview. */
 export const PLAN_DELAY_MS = 300;
@@ -44,29 +46,19 @@ export function planInput(entry: Entry): PlanInput {
 export interface PlanDeps {
   gateway: Pick<PluginGateway, "planSteps">;
   scheduler: Scheduler;
-  entries: () => readonly Entry[];
+  rows: RowReader;
   queue: () => string | undefined;
-  /** Whether to plan at all: without plugins nothing is asked. */
+  /** Whether to plan at all: without plugins nothing is asked, and no row is looked at. */
   isWanted: () => boolean;
 }
 
-/** A row's planned steps and the question they answer, by which the row is asked again only once its question changes. */
-interface Planned {
+/** A row's plan as asked: what it was sent as and the question that makes. */
+interface Asking {
+  row: PlanInput;
   question: string;
-  steps: readonly PlannedStep[];
 }
 
-const questionOf = (row: PlanInput, queue: string | undefined) => JSON.stringify([row, queue ?? null]);
-
-/** The rows' plans after an answer: each asked row's new steps, its earlier ones kept when the same, so what was drawn from them stays; rows no longer listed go. */
-function settled(before: ReadonlyMap<string, Planned>, asked: readonly (Planned & { input: string })[], listed: ReadonlySet<string>): Map<string, Planned> {
-  const after = new Map([...before].filter(([input]) => listed.has(input)));
-  for (const { input, question, steps } of asked) {
-    const kept = before.get(input)?.steps ?? NO_STEPS;
-    after.set(input, { question, steps: JSON.stringify(kept) === JSON.stringify(steps) ? kept : steps });
-  }
-  return after;
-}
+const questionOf = (row: PlanInput) => JSON.stringify(row);
 
 /** Asks in pages of at most 500 rows, one after another; none once a newer question is asked. */
 async function inPages(gateway: PlanDeps["gateway"], params: PlanStepsParams, isCurrent: () => boolean): Promise<PlannedStep[][] | undefined> {
@@ -82,26 +74,13 @@ async function inPages(gateway: PlanDeps["gateway"], params: PlanStepsParams, is
   return rows;
 }
 
-/** The rows whose question changed since their plan was answered. */
-const changedOf = (rows: readonly PlanInput[], before: ReadonlyMap<string, Planned>, queue: string | undefined) => rows.filter((row) => before.get(row.input)?.question !== questionOf(row, queue));
-
-/** The plans one question's answers make, none once a newer question is asked. */
-async function answered(gateway: PlanDeps["gateway"], params: PlanStepsParams, isCurrent: () => boolean) {
-  const rows = await inPages(gateway, params, isCurrent);
-  return rows?.map((steps, index) => {
-    const row = params.inputs[index] as PlanInput;
-    return { input: row.input, question: questionOf(row, params.options?.queue), steps };
-  });
-}
-
-/** Runs `run` a pause after the rows, the queue, or an ask last changed, while planning is wanted; a newer change cancels it. */
-function afterChanges(deps: PlanDeps, asks: () => number, run: (isCurrent: () => boolean) => void) {
+/** Runs `run` a pause after a row's question, the queue, or an ask last changed, while planning is wanted; a newer change cancels it. */
+function afterChanges(deps: PlanDeps, changes: () => number, run: (isCurrent: () => boolean) => void) {
   let latest = 0;
   let cancel: (() => void) | undefined;
   createEffect(() => {
-    deps.entries();
+    changes();
     deps.queue();
-    asks();
     cancel?.();
     latest += 1;
     const ticket = latest;
@@ -112,31 +91,123 @@ function afterChanges(deps: PlanDeps, asks: () => number, run: (isCurrent: () =>
   onCleanup(() => cancel?.());
 }
 
-export function createPlan(deps: PlanDeps) {
-  const [answers, setAnswers] = createSignal<ReadonlyMap<string, Planned>>(new Map());
-  const [asks, setAsks] = createSignal(0);
-  const [version, setVersion] = createSignal(0);
-  let isForced = false;
-  const settle = async (isCurrent: () => boolean) => {
-    const queue = deps.queue();
-    const rows = toAdd(deps.entries()).map(planInput);
-    const changed = isForced ? rows : changedOf(rows, answers(), queue);
-    isForced = false;
-    const params: PlanStepsParams = { inputs: changed, ...(queue === undefined ? {} : { options: { queue } }) };
-    const asked = changed.length === 0 ? undefined : await answered(deps.gateway, params, isCurrent);
-    if (asked !== undefined) {
-      setAnswers((before) => settled(before, asked, new Set(rows.map((row) => row.input))));
-      setVersion((count) => count + 1);
+/** Each row's plan in a signal of its own, so an answer for one row reaches what reads that row alone. */
+function createPlannedCells() {
+  type Cell = [Accessor<readonly PlannedStep[]>, Setter<readonly PlannedStep[]>];
+  const cells = new Map<string, Cell>();
+  const cell = (input: string) => cells.get(input) ?? (cells.set(input, createSignal<readonly PlannedStep[]>(NO_STEPS)).get(input) as Cell);
+  /** The row's new steps; its earlier ones kept when the same, so what was drawn from them stays. */
+  const answer = (input: string, steps: readonly PlannedStep[]) => cell(input)[1]((before) => (JSON.stringify(before) === JSON.stringify(steps) ? before : steps));
+  const drop = (input: string) => {
+    cells.get(input)?.[1](NO_STEPS);
+    cells.delete(input);
+  };
+  return { read: (input: string) => cell(input)[0](), answer, drop, clear: () => batch(() => [...cells.keys()].forEach(drop)) };
+}
+
+/** The rows' questions, the questions answered, and the rows no answer has met yet, in the order they changed. */
+function createQuestionBook() {
+  const asking = new Map<string, Asking>();
+  const answered = new Map<string, string>();
+  const changed = new Set<string>();
+  /** Notes the row's question now, none for a row not to be added; whether it is another than before. */
+  const note = (input: string, now: Asking | undefined): boolean => {
+    const isNew = asking.get(input)?.question !== now?.question;
+    now === undefined ? asking.delete(input) : asking.set(input, now);
+    if (now === undefined || answered.get(input) === now.question) {
+      changed.delete(input);
+    } else {
+      changed.add(input);
+    }
+    return isNew;
+  };
+  /** Notes that `question` was answered for the row: it is asked again only once its question changes. */
+  const met = (input: string, question: string) => {
+    answered.set(input, question);
+    if (asking.get(input)?.question === question) {
+      changed.delete(input);
     }
   };
-  afterChanges(deps, asks, (isCurrent) => void settle(isCurrent).catch(() => isCurrent() && setAnswers(new Map())));
+  /** Every row is asked again at the next question. */
+  const forgetAnswers = () => {
+    answered.clear();
+    asking.forEach((_, input) => changed.add(input));
+  };
+  const forget = (input: string) => {
+    answered.delete(input);
+    return note(input, undefined);
+  };
+  return { asking, changed, note, met, forgetAnswers, forget };
+}
+
+/** The question book kept as each row changes, while planning is wanted; `changes` moves when a row's question does. */
+function createQuestions(deps: PlanDeps, onGone: (input: string) => void) {
+  const book = createQuestionBook();
+  const [changes, setChanges] = createSignal(0);
+  const bump = () => setChanges((count) => count + 1);
+  forEachRowWhile(deps.rows, deps.isWanted, (input) => {
+    createComputed(() => {
+      const entry = deps.rows.row(input);
+      const row = entry !== undefined && isToAdd(entry) ? planInput(entry) : undefined;
+      const now = row === undefined ? undefined : { row, question: questionOf(row) };
+      untrack(() => book.note(input, now) && bump());
+    });
+    onCleanup(() => {
+      if (book.forget(input)) {
+        bump();
+      }
+      onGone(input);
+    });
+  });
+  return { ...book, changes, bump };
+}
+
+type Questions = ReturnType<typeof createQuestions>;
+
+/** Asks about the rows whose question no answer has met; what each was asked with, and the answers, none once a newer question is asked. */
+async function askChanged(deps: PlanDeps, questions: Questions, isCurrent: () => boolean) {
+  const queue = deps.queue();
+  const inputs = [...questions.changed].flatMap((input) => questions.asking.get(input) ?? []);
+  const params: PlanStepsParams = { inputs: inputs.map((each) => each.row), ...(queue === undefined ? {} : { options: { queue } }) };
+  const steps = inputs.length === 0 ? undefined : await inPages(deps.gateway, params, isCurrent);
+  return steps === undefined ? undefined : { inputs, steps, queue };
+}
+
+export function createPlan(deps: PlanDeps) {
+  const cells = createPlannedCells();
+  const questions = createQuestions(deps, cells.drop);
+  const [version, setVersion] = createSignal(0);
+  /** The queue the rows' answers were for: another one asks every row again. */
+  let planned: { queue: string | undefined } | undefined;
+  const settle = async (isCurrent: () => boolean) => {
+    if (planned?.queue !== deps.queue()) {
+      questions.forgetAnswers();
+    }
+    const asked = await askChanged(deps, questions, isCurrent);
+    if (asked === undefined) {
+      return;
+    }
+    batch(() => {
+      asked.inputs.forEach((each, index) => {
+        questions.met(each.row.input, each.question);
+        cells.answer(each.row.input, asked.steps[index] ?? NO_STEPS);
+      });
+      setVersion((count) => count + 1);
+    });
+    planned = { queue: asked.queue };
+  };
+  const fail = () => {
+    questions.forgetAnswers();
+    cells.clear();
+  };
+  afterChanges(deps, questions.changes, (isCurrent) => void settle(isCurrent).catch(() => isCurrent() && fail()));
   return {
     /** The row's planned plugin steps; none until an answer names them. */
-    stepsOf: (input: string): readonly PlannedStep[] => answers().get(input)?.steps ?? NO_STEPS,
+    stepsOf: (input: string): readonly PlannedStep[] => cells.read(input),
     /** Asks again about every row a pause later, as after a refusal that says the plan is out of date. */
     replan: () => {
-      isForced = true;
-      setAsks((count) => count + 1);
+      questions.forgetAnswers();
+      questions.bump();
     },
     /** A new value at each answer. */
     version,

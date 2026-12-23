@@ -3,10 +3,10 @@
 // what the whole list adds up to (rows to add, rows that block Download, bytes
 // to fetch, category folders) costs one row's work per change, not the list's.
 
-import { batch, createComputed, createRoot, createSignal, getOwner, on, onCleanup, untrack } from "solid-js";
+import { createComputed, createSignal, onCleanup, untrack } from "solid-js";
 
 import type { Entry } from "./model";
-import type { RowReader } from "./rows";
+import { forEachRow, type RowReader } from "./rows";
 
 /** What one row adds to each sum, by key. */
 export type Contribution = Readonly<Record<string, number>>;
@@ -64,40 +64,18 @@ function createMovingSums() {
   return { move, tally };
 }
 
-/** Runs `watch` for each row while it is in the list, under the caller's owner; what it returns is called once the row leaves or the owner goes. */
-export function forEachRow(rows: RowReader, watch: (input: string) => () => void) {
-  const watched = new Map<string, () => void>();
-  createComputed(
-    on(rows.order, (order) =>
-      batch(() => {
-        const kept = new Set(order);
-        [...watched].filter(([input]) => !kept.has(input)).forEach(([input, dispose]) => {
-          watched.delete(input);
-          dispose();
-        });
-        order.filter((input) => !watched.has(input)).forEach((input) => watched.set(input, watch(input)));
-      }),
-    ),
-  );
-  onCleanup(() => watched.forEach((dispose) => dispose()));
-}
-
 /** Keeps the sums of what `contribution` says of each row; what it reads besides the row (settings, plugins) is tracked too. */
 export function createTally(rows: RowReader, contribution: (entry: Entry) => Contribution): Tally {
   const { move, tally } = createMovingSums();
-  const owner = getOwner();
-  const watch = (input: string) =>
-    createRoot((dispose) => {
-      let share: Contribution = {};
-      createComputed(() => {
-        const entry = rows.row(input);
-        const next = entry === undefined ? {} : contribution(entry);
-        untrack(() => move(share, next));
-        share = next;
-      });
-      onCleanup(() => move(share, {}));
-      return dispose;
-    }, owner);
-  forEachRow(rows, watch);
+  forEachRow(rows, (input) => {
+    let share: Contribution = {};
+    createComputed(() => {
+      const entry = rows.row(input);
+      const next = entry === undefined ? {} : contribution(entry);
+      untrack(() => move(share, next));
+      share = next;
+    });
+    onCleanup(() => move(share, {}));
+  });
   return tally;
 }
