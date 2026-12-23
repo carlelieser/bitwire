@@ -161,9 +161,11 @@ async fn a_clock_wrong_only_at_boot_removes_nothing_by_it() {
     let young = history.complete(29).await;
     let old = history.complete(40).await;
 
+    // The step back keeps the watch, its first reading lowered by the
+    // step: the running time watched before it counts.
     history.set_skew(0);
-    history.passes_until(EVERY + HOUR - EVERY).await;
-    assert!(history.is_listed(old).await, "the corrected time is watched anew");
+    history.passes_until(HOUR - EVERY).await;
+    assert!(history.is_listed(old).await, "the corrected time is watched");
 
     history.pass_after(EVERY).await;
     assert!(!history.is_listed(old).await);

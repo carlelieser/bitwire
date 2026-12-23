@@ -766,12 +766,18 @@ User-editable.
   wall clock off the reading it resumed from, as when the network steps a
   clock that a dual-boot machine kept in local time, is checked again the
   same way and goes on from its new reading with the time watched before;
-  once the run has added time, it must keep step. A wall clock that reads behind the reading beyond
-  that drops it, as one that starts before it syncs or on a firmware date
-  does, and the next reading ahead is watched from nothing. Once a reading
+  once the run has added time, it must keep step, except that a wall
+  clock stepped back from it while still more than 2 minutes ahead of the
+  lower bound (below), as the network steps a clock that read ahead at the
+  start, goes on from its new reading with the time watched before and
+  the reading first watched lowered by the step, so a step back only ever
+  lowers what is believed. A wall clock that reads behind the reading
+  beyond that drops it, as one that starts before it syncs or on a
+  firmware date does, and the next reading ahead is watched from nothing. Once a reading
   has kept step for an hour of running time in all, over as many runs as
   that takes, the engine believes the reading it first watched plus the
-  running time watched since, never what the wall clock reads at the time:
+  running time watched since, or what the reading it goes on from expects
+  where that is earlier, never what the wall clock reads at the time:
   a start can be checked only for not being behind the last run, so a start
   that reads a year ahead must not inherit the time watched before it. A
   wall clock still more than 2 minutes ahead of that belief is watched

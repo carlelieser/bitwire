@@ -76,9 +76,10 @@ impl Pending {
 
     /// This watch followed to `now`, or `None` when `now` is not in step
     /// with it: behind the stored expected time beyond the slack after a
-    /// start or off the anchor before this run added running time, or off
-    /// the anchor once it has.
-    pub(super) fn follow(self, now: Reading) -> Option<Self> {
+    /// start or off the anchor before this run added running time, or,
+    /// once it has, ahead of the anchor or not ahead of `floor`, the lower
+    /// bound, beyond the slack.
+    pub(super) fn follow(self, now: Reading, floor: Option<Timestamp>) -> Option<Self> {
         match self.anchor {
             Anchor::Stored(expected) => self.resume(expected, now),
             Anchor::Read {
@@ -92,8 +93,32 @@ impl Pending {
                 };
                 Some(Self { anchor, ..self })
             }
-            Anchor::Read { resumed_from, .. } => resumed_from.and_then(|expected| self.resume(expected, now)),
+            Anchor::Read {
+                resumed_from: Some(expected),
+                ..
+            } => self.resume(expected, now),
+            Anchor::Read { reading, .. } => self.step_back(reading, now, floor),
         }
+    }
+
+    /// Goes on from `now`, behind `anchor` beyond the slack, with the time
+    /// watched so far and the first reading lowered by the step, unless
+    /// `now` is not ahead of `floor` beyond the slack: a clock the network
+    /// steps back after a start that read ahead keeps its watch, and a
+    /// step back only ever lowers what the watch believes.
+    fn step_back(self, anchor: Reading, now: Reading, floor: Option<Timestamp>) -> Option<Self> {
+        let step = anchor.drift(now).saturating_neg();
+        let is_above_floor = floor.is_none_or(|floor| now.wall.0 > floor.0.saturating_add(slack_seconds()));
+        let anchor = Anchor::Read {
+            reading: now,
+            resumed_from: None,
+        };
+        (step > 0 && is_above_floor).then_some(Self {
+            first: Timestamp(self.first.0.saturating_sub(step)),
+            anchor,
+            watched: self.watched(now.at),
+            ..self
+        })
     }
 
     /// Goes on from `now` with the time watched before, unless `now` is
@@ -108,11 +133,13 @@ impl Pending {
     }
 
     /// What this watch has confirmed by `at`: the reading first watched
-    /// plus the running time watched since.
+    /// plus the running time watched since, never later than the anchor
+    /// expects.
     pub(super) fn believed(self, at: Duration) -> Reading {
         let watched = i64::try_from(self.watched(at).as_secs()).unwrap_or(i64::MAX);
+        let confirmed = Timestamp(self.first.0.saturating_add(watched));
         Reading {
-            wall: Timestamp(self.first.0.saturating_add(watched)),
+            wall: confirmed.min(self.expected(at)),
             at,
         }
     }
