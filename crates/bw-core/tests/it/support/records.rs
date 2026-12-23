@@ -37,6 +37,8 @@ pub fn record(state: State) -> JobRecord {
         ignores_content_digest: false,
         has_seen_content_digest: false,
         is_file_replaced: false,
+        seeding: None,
+        swarm: Default::default(),
         conflict: Default::default(),
         category: bw_core::category::OTHER.to_owned(),
         is_category_chosen: false,

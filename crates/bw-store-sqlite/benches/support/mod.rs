@@ -36,17 +36,23 @@ fn state(n: u64, jobs: u64) -> State {
     STATES[usize::try_from(n % 4).expect("small")]
 }
 
-pub fn job(n: u64, jobs: u64) -> JobRecord {
+/// The name and link of job `n`.
+fn named(n: u64) -> (String, Locator) {
     let word = WORDS[usize::try_from(n % 10).expect("small")];
     let host = HOSTS[usize::try_from(n % 7).expect("small")];
     let url = format!("https://{host}.example.com/files/{word}/{n}.iso");
+    (format!("{word}-{n}.iso"), Locator::parse(&url).expect("URL"))
+}
+
+pub fn job(n: u64, jobs: u64) -> JobRecord {
+    let (name, input) = named(n);
     let is_rare = n.is_multiple_of(1_000);
     let category = if is_rare { RARE_CATEGORY } else { OTHER };
     JobRecord {
         id: JobId::from_parts(n + 1, u128::from(n)),
         queue: if is_rare { RARE } else { MAIN },
-        name: format!("{word}-{n}.iso"),
-        input: Locator::parse(&url).expect("URL"),
+        name,
+        input,
         state: state(n, jobs),
         directory: None,
         total_bytes: (!n.is_multiple_of(13)).then_some((n % 1_000) * 1_000_000),
@@ -74,6 +80,8 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         is_category_chosen: false,
         is_folder_by_category: false,
         is_file_replaced: false,
+        seeding: None,
+        swarm: Default::default(),
         conflict: Default::default(),
     }
 }

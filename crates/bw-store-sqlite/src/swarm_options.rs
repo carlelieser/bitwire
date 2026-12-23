@@ -1,0 +1,94 @@
+//! A torrent job's own options and where it is with seeding, kept in the
+//! job's options JSON beside its other options, so the jobs table needs
+//! no column for them: `"seedRatio"` (thousandths, `null` for none),
+//! `"seedTime"` (milliseconds, `null` for none), `"uploadLimit"`,
+//! `"sequential"`, and `"seeding"`, each only when set.
+
+use std::time::Duration;
+
+use bw_core::ports::JobRecord;
+use bw_core::torrent::{Ratio, SeedLimit, Seeding, SwarmOptions};
+use serde_json::{Map, Value};
+
+pub fn encode(options: &mut Map<String, Value>, job: &JobRecord) {
+    let swarm = &job.swarm;
+    let ratio = encode_limit(swarm.seed_ratio, |ratio| Value::from(ratio.thousandths()));
+    let time = encode_limit(swarm.seed_time, |time| Value::from(millis(time)));
+    let entries = [
+        ("seedRatio", ratio),
+        ("seedTime", time),
+        ("uploadLimit", swarm.upload_limit.map(Value::from)),
+        ("sequential", swarm.is_sequential.then_some(Value::Bool(true))),
+        ("seeding", job.seeding.map(|seeding| to_value(&seeding))),
+    ];
+    for (key, value) in entries {
+        if let Some(value) = value {
+            options.insert(key.to_owned(), value);
+        }
+    }
+}
+
+/// The options from stored JSON; `None` when it is damaged.
+pub fn decode_swarm(text: &str) -> Option<SwarmOptions> {
+    let options: Value = serde_json::from_str(text).ok()?;
+    let ratio = decode_limit(&options, "seedRatio", |value| {
+        let thousandths = u32::try_from(value.as_u64()?).ok()?;
+        Some(Ratio::from_thousandths(thousandths))
+    })?;
+    let time = decode_limit(&options, "seedTime", |value| {
+        value.as_u64().map(Duration::from_millis)
+    })?;
+    let upload_limit = match options.get("uploadLimit") {
+        None => None,
+        Some(value) => Some(value.as_u64()?),
+    };
+    let is_sequential = match options.get("sequential") {
+        None => false,
+        Some(value) => value.as_bool()?,
+    };
+    Some(SwarmOptions {
+        seed_ratio: ratio,
+        seed_time: time,
+        upload_limit,
+        is_sequential,
+    })
+}
+
+/// Where the job is with seeding; `None` when the JSON is damaged.
+pub fn decode_seeding(text: &str) -> Option<Option<Seeding>> {
+    let options: Value = serde_json::from_str(text).ok()?;
+    match options.get("seeding") {
+        None => Some(None),
+        Some(value) => serde_json::from_value(value.clone()).ok().map(Some),
+    }
+}
+
+fn encode_limit<T>(limit: SeedLimit<T>, encode: impl FnOnce(T) -> Value) -> Option<Value> {
+    match limit {
+        SeedLimit::Default => None,
+        SeedLimit::Unlimited => Some(Value::Null),
+        SeedLimit::At(value) => Some(encode(value)),
+    }
+}
+
+/// The limit under `key`: absent is the setting's, `null` none; `None`
+/// when the value is not one `decode` reads.
+fn decode_limit<T>(
+    options: &Value,
+    key: &str,
+    decode: impl FnOnce(&Value) -> Option<T>,
+) -> Option<SeedLimit<T>> {
+    match options.get(key) {
+        None => Some(SeedLimit::Default),
+        Some(Value::Null) => Some(SeedLimit::Unlimited),
+        Some(value) => decode(value).map(SeedLimit::At),
+    }
+}
+
+fn millis(time: Duration) -> u64 {
+    u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn to_value(seeding: &Seeding) -> Value {
+    serde_json::to_value(seeding).expect("seeding serializes")
+}

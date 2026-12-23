@@ -116,6 +116,7 @@ pub fn encode_options(job: &JobRecord) -> String {
     if job.is_file_replaced {
         options.insert("fileReplaced".to_owned(), serde_json::Value::Bool(true));
     }
+    crate::swarm_options::encode(&mut options, job);
     serde_json::Value::Object(options).to_string()
 }
 

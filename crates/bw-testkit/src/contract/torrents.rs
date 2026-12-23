@@ -1,0 +1,170 @@
+//! `StatePort` torrent jobs: a torrent and its progress read back exactly,
+//! each needs its job, a later one replaces it, a job write leaves them
+//! alone, they leave with the job, and a torrent job's own options and
+//! seeding read back with its row.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use bw_core::ids::JobId;
+use bw_core::ports::{JobRecord, StateErrorKind, StatePort, StateWrite};
+use bw_core::torrent::{
+    FilePriority, PieceSet, Ratio, SeedLimit, SeedStop, Seeding, StoredMetainfo, SwarmOptions,
+    TorrentProgress, TorrentRecord,
+};
+
+use super::state::{MAIN, commit, job};
+
+const MAGNET: &str = "magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056";
+
+pub async fn run(state: &dyn StatePort) {
+    let owner = job(70, MAIN, "swarm", MAGNET);
+    let orphan = state.commit(vec![put(owner.id, torrent(b"d4:infoe"))]).await;
+    assert_eq!(
+        orphan.map_err(|error| error.kind),
+        Err(StateErrorKind::MissingParent),
+        "a torrent needs its job"
+    );
+    let orphan = state.commit(vec![put_progress(owner.id, progress(3))]).await;
+    assert_eq!(
+        orphan.map_err(|error| error.kind),
+        Err(StateErrorKind::MissingParent),
+        "progress needs its job"
+    );
+    commit(state, vec![StateWrite::put_job(owner.clone())]).await;
+    assert_eq!(
+        read(state, owner.id).await,
+        (None, None),
+        "a job starts without either"
+    );
+    read_back_and_replaced(state, owner.id).await;
+    kept_by_job_writes(state, &owner).await;
+    commit(state, vec![StateWrite::DeleteJob(owner.id)]).await;
+    assert_eq!(
+        read(state, owner.id).await,
+        (None, None),
+        "both left with their job"
+    );
+    options_read_back(state).await;
+}
+
+async fn read_back_and_replaced(state: &dyn StatePort, id: JobId) {
+    let waiting = TorrentRecord {
+        metainfo: None,
+        magnet: Some(format!("{MAGNET}&tr=udp%3A%2F%2Ftracker.example%3A80")),
+    };
+    commit(
+        state,
+        vec![put(id, waiting.clone()), put_progress(id, progress(0))],
+    )
+    .await;
+    assert_eq!(
+        read(state, id).await,
+        (Some(waiting), Some(progress(0))),
+        "a magnet job without metadata reads back"
+    );
+    let info = TorrentRecord {
+        metainfo: Some(StoredMetainfo::Info(Arc::new(b"d4:name1:ae".to_vec()))),
+        magnet: None,
+    };
+    commit(state, vec![put(id, info.clone()), put_progress(id, progress(13))]).await;
+    assert_eq!(
+        read(state, id).await,
+        (Some(info), Some(progress(13))),
+        "later ones replace them"
+    );
+    let file = torrent(b"d8:announce0:4:infod4:name1:aee");
+    commit(state, vec![put(id, file.clone())]).await;
+    assert_eq!(read(state, id).await.0, Some(file), "a torrent file reads back");
+}
+
+async fn kept_by_job_writes(state: &dyn StatePort, owner: &JobRecord) {
+    let moved = JobRecord {
+        completed_bytes: 99,
+        ..owner.clone()
+    };
+    commit(state, vec![StateWrite::put_job(moved)]).await;
+    assert_eq!(
+        read(state, owner.id).await.1,
+        Some(progress(13)),
+        "a job write leaves them alone"
+    );
+}
+
+async fn options_read_back(state: &dyn StatePort) {
+    let cases = [
+        (SwarmOptions::default(), Some(Seeding::Active)),
+        (
+            SwarmOptions {
+                seed_ratio: SeedLimit::At(Ratio::from_thousandths(2_500)),
+                seed_time: SeedLimit::Unlimited,
+                upload_limit: Some(64_000),
+                is_sequential: true,
+            },
+            Some(Seeding::Stopped {
+                reason: SeedStop::Ratio,
+            }),
+        ),
+        (
+            SwarmOptions {
+                seed_ratio: SeedLimit::Unlimited,
+                seed_time: SeedLimit::At(Duration::from_millis(90_061)),
+                ..SwarmOptions::default()
+            },
+            Some(Seeding::Metered),
+        ),
+    ];
+    for (n, (swarm, seeding)) in (71..).zip(cases) {
+        let record = JobRecord {
+            swarm,
+            seeding,
+            ..job(n, MAIN, "seeded", MAGNET)
+        };
+        commit(state, vec![StateWrite::put_job(record.clone())]).await;
+        let read = state.job(record.id).await.expect("job");
+        assert_eq!(read, Some(record.clone()), "a torrent job's options read back");
+        commit(state, vec![StateWrite::DeleteJob(record.id)]).await;
+    }
+}
+
+fn torrent(bytes: &[u8]) -> TorrentRecord {
+    TorrentRecord {
+        metainfo: Some(StoredMetainfo::Torrent(Arc::new(bytes.to_vec()))),
+        magnet: None,
+    }
+}
+
+/// Progress over 13 pieces and three files, `held` of the pieces held.
+fn progress(held: u32) -> TorrentProgress {
+    let mut have = PieceSet::empty(13);
+    (0..held).step_by(2).for_each(|piece| {
+        have.insert(piece);
+    });
+    TorrentProgress {
+        priorities: vec![FilePriority::Skip, FilePriority::High, FilePriority::Low],
+        have,
+        uploaded: 5 << 33,
+        downloaded: u64::from(held) * 16_384,
+        seeded_for: Duration::from_millis(1_234_567),
+    }
+}
+
+fn put(job: JobId, torrent: TorrentRecord) -> StateWrite {
+    StateWrite::PutTorrent {
+        job,
+        torrent: Box::new(torrent),
+    }
+}
+
+fn put_progress(job: JobId, progress: TorrentProgress) -> StateWrite {
+    StateWrite::PutTorrentProgress {
+        job,
+        progress: Box::new(progress),
+    }
+}
+
+async fn read(state: &dyn StatePort, job: JobId) -> (Option<TorrentRecord>, Option<TorrentProgress>) {
+    let torrent = state.torrent(job).await.expect("torrent");
+    let progress = state.torrent_progress(job).await.expect("torrent progress");
+    (torrent, progress)
+}

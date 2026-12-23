@@ -9,6 +9,7 @@ use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
 use crate::time::Timestamp;
+use crate::torrent::{Seeding, SwarmOptions};
 use crate::validator::Validator;
 
 /// What the engine learned about one `scheme://host:port` (ARCHITECTURE §5).
@@ -112,6 +113,11 @@ pub struct JobRecord {
     pub is_file_replaced: bool,
     /// What the job does when a file has its name, fixed when it was added.
     pub conflict: JobConflict,
+    /// Where a complete torrent job is with seeding; `None` for any other
+    /// job. Seeding is not a state (ARCHITECTURE §5.1).
+    pub seeding: Option<Seeding>,
+    /// A torrent job's own options; the defaults for any other job.
+    pub swarm: SwarmOptions,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

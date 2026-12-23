@@ -17,6 +17,7 @@ mod piece_set;
 mod pieces;
 mod seeding;
 mod selection;
+mod stored;
 mod trackers;
 
 pub use error::{MetainfoError, MetainfoErrorKind};
@@ -29,4 +30,5 @@ pub use piece_set::PieceSet;
 pub use pieces::FileSpan;
 pub use seeding::{Ratio, SeedLimits, SeedProgress, SeedStop, Seeding};
 pub use selection::{FilePriority, Selection};
+pub use stored::{SeedLimit, StoredMetainfo, SwarmOptions, TorrentProgress, TorrentRecord};
 pub use trackers::Trackers;

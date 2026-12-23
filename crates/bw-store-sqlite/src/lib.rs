@@ -14,6 +14,8 @@ mod migrate;
 mod queries;
 mod responses;
 mod search_index;
+mod swarm_options;
+mod torrents;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -27,6 +29,7 @@ use bw_core::ports::{
     ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::torrent::{TorrentProgress, TorrentRecord};
 use rusqlite::Connection;
 
 pub use migrate::{current_schema, latest_schema};
@@ -138,6 +141,15 @@ impl StatePort for SqliteStore {
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         let host = host.to_owned();
         self.run(move |connection| queries::host_profile(connection, &host))
+            .await
+    }
+
+    async fn torrent(&self, job: JobId) -> Result<Option<TorrentRecord>, StateError> {
+        self.run(move |connection| torrents::get(connection, job)).await
+    }
+
+    async fn torrent_progress(&self, job: JobId) -> Result<Option<TorrentProgress>, StateError> {
+        self.run(move |connection| torrents::get_progress(connection, job))
             .await
     }
 

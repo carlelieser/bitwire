@@ -1252,6 +1252,8 @@ implementations where available.
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
+| `torrents`      | A torrent job's torrent (schema v20): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), and the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10); written at the add and when metadata arrives, never by a checkpoint; deleted with its job |
+| `torrent_progress` | What a torrent job has done: one priority byte per file (`skip`, `low`, `normal`, `high`), the verified pieces as a BEP 3 bitfield with their count, the payload bytes sent and received over its life, which never go down, and the time it has seeded; written at checkpoints and selection changes; deleted with its job. A torrent job's own options (`seedRatio`, `seedTime`, `uploadLimit`, `sequential`) and where it is with seeding (`seeding`) are in its options JSON, so the `jobs` table has no column for them |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |
 | `plugin_kv`     | Per-plugin key-value store                            |

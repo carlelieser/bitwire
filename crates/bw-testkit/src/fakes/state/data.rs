@@ -7,6 +7,7 @@ use bw_core::ports::{
     StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::torrent::{TorrentProgress, TorrentRecord};
 
 use super::super::log::MemoryLog;
 
@@ -20,6 +21,8 @@ pub(super) struct Data {
     pub(super) hosts: HashMap<String, HostProfile>,
     pub(super) contexts: HashMap<JobId, SealedContext>,
     pub(super) responses: HashMap<JobId, ProbeResponse>,
+    pub(super) torrents: HashMap<JobId, TorrentRecord>,
+    pub(super) progress: HashMap<JobId, TorrentProgress>,
     pub(super) log: MemoryLog,
 }
 
@@ -45,16 +48,9 @@ impl Data {
                 self.queues.retain(|queue| queue.id != id);
             }
             StateWrite::PutJob(job) => self.put_job(*job)?,
-            StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
-            StateWrite::PutRequestContext { job, sealed } => self.put_context(job, sealed)?,
             StateWrite::DeleteRequestContext(job) => drop(self.contexts.remove(&job)),
-            StateWrite::PutLastResponse { job, response } => self.put_response(job, response)?,
             StateWrite::DeleteLastResponse(job) => drop(self.responses.remove(&job)),
             StateWrite::DeleteJob(id) => self.delete_job(id),
-            StateWrite::AppendLog { job, entry } => {
-                self.has_job(job).map(|()| self.log.append(job, entry))?
-            }
-            StateWrite::PutLog { job, entries } => self.has_job(job).map(|()| self.log.put(job, entries))?,
             StateWrite::PutResource(resource) => {
                 self.has_job(resource.job)?;
                 put(&mut self.resources, resource.clone(), |r| r.id == resource.id);
@@ -73,8 +69,31 @@ impl Data {
             StateWrite::PutHostProfile { host, profile } => {
                 self.hosts.insert(host, profile);
             }
+            attached => self.apply_to_job(attached)?,
         }
         Ok(())
+    }
+
+    /// A write of what belongs to a job, which needs its job.
+    fn apply_to_job(&mut self, write: StateWrite) -> Result<(), StateError> {
+        match write {
+            StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums),
+            StateWrite::PutRequestContext { job, sealed } => self.put_context(job, sealed),
+            StateWrite::PutLastResponse { job, response } => self.put_response(job, response),
+            StateWrite::PutTorrent { job, torrent } => {
+                self.has_job(job)?;
+                self.torrents.insert(job, *torrent);
+                Ok(())
+            }
+            StateWrite::PutTorrentProgress { job, progress } => {
+                self.has_job(job)?;
+                self.progress.insert(job, *progress);
+                Ok(())
+            }
+            StateWrite::AppendLog { job, entry } => self.has_job(job).map(|()| self.log.append(job, entry)),
+            StateWrite::PutLog { job, entries } => self.has_job(job).map(|()| self.log.put(job, entries)),
+            other => unreachable!("{other:?} does not belong to a job"),
+        }
     }
 
     fn put_context(&mut self, job: JobId, sealed: SealedContext) -> Result<(), StateError> {
@@ -124,6 +143,8 @@ impl Data {
         self.jobs.retain(|job| job.id != id);
         self.contexts.remove(&id);
         self.responses.remove(&id);
+        self.torrents.remove(&id);
+        self.progress.remove(&id);
         self.log.remove(id);
         let (gone, kept) = std::mem::take(&mut self.resources)
             .into_iter()

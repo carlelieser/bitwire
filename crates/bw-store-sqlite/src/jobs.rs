@@ -9,12 +9,12 @@ use bw_core::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord};
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
-use crate::checksums;
 use crate::codec::{
     corrupt, decode_conflict, decode_directory, decode_download_limit, decode_file_replaced,
     decode_max_connections, decode_state, encode_locator, encode_options, encode_state, from_sql_int, parsed,
     to_sql_int,
 };
+use crate::{checksums, swarm_options};
 
 const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
@@ -127,6 +127,8 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         category: category(row)?,
         is_category_chosen: row.get(25)?,
         is_folder_by_category: row.get(26)?,
+        seeding: parsed(row, 9, "job options", swarm_options::decode_seeding)?,
+        swarm: parsed(row, 9, "job options", swarm_options::decode_swarm)?,
     })
 }
 

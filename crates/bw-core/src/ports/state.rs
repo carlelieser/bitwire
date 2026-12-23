@@ -11,6 +11,7 @@ use crate::ids::{JobId, QueueId, ResourceId};
 use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::response::ProbeResponse;
+use crate::torrent::{TorrentProgress, TorrentRecord};
 
 /// Engine state: queues, jobs, resources, segment maps, settings
 /// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
@@ -82,6 +83,14 @@ pub trait StatePort: Send + Sync {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError>;
 
+    /// A torrent job's torrent, as [`StateWrite::PutTorrent`] stored it;
+    /// `None` for a job that is not a torrent's.
+    async fn torrent(&self, job: JobId) -> Result<Option<TorrentRecord>, StateError>;
+
+    /// What a torrent job has done, as [`StateWrite::PutTorrentProgress`]
+    /// stored it; `None` before its first.
+    async fn torrent_progress(&self, job: JobId) -> Result<Option<TorrentProgress>, StateError>;
+
     /// Overwrites what deleted records left behind in the store's files, so
     /// a forgotten job cannot be read back from them (F-7.3).
     async fn purge(&self) -> Result<(), StateError>;
@@ -119,7 +128,7 @@ pub enum StateWrite {
     /// Removes a job's last response, if it has one.
     DeleteLastResponse(JobId),
     /// Removes a job with its resources, segment maps, request context,
-    /// last response, and log.
+    /// last response, torrent, and log.
     DeleteJob(JobId),
     /// Adds an entry to the job's log, which must exist, and drops the
     /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
@@ -132,6 +141,17 @@ pub enum StateWrite {
     PutLog {
         job: JobId,
         entries: Vec<LoggedEntry>,
+    },
+    /// Inserts or replaces a torrent job's torrent; the job must exist.
+    /// Boxed, as a torrent may be megabytes long.
+    PutTorrent {
+        job: JobId,
+        torrent: Box<TorrentRecord>,
+    },
+    /// Inserts or replaces what a torrent job has done; the job must exist.
+    PutTorrentProgress {
+        job: JobId,
+        progress: Box<TorrentProgress>,
     },
     /// Inserts or replaces a resource; its job must exist.
     PutResource(ResourceRecord),
