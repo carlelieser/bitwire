@@ -1,7 +1,8 @@
 // Asking the engine which plugin steps the rules would give each row's job
-// (`job.planSteps`, PLUGINS §7.5 "The add dialog"): again once the rows,
-// their names, categories, and the queue hold still, in questions of at most
-// 500 rows, one after another. An answer to an earlier question is dropped.
+// (`job.planSteps`, PLUGINS §7.5 "The add dialog"): once the rows, their
+// names, categories, and the queue hold still, about the rows whose question
+// changed, in calls of at most 500 rows, one after another. An answer to an
+// earlier question is dropped.
 // A plan that can't be read leaves the rows without step sections, as a name
 // preview that can't be read leaves them without a line.
 
@@ -49,15 +50,22 @@ export interface PlanDeps {
   isWanted: () => boolean;
 }
 
-/** Keeps a row's earlier steps when the new answer names the same, so what was drawn from them stays. */
-function settled(before: ReadonlyMap<string, readonly PlannedStep[]>, inputs: readonly PlanInput[], rows: PlannedStep[][]): Map<string, readonly PlannedStep[]> {
-  return new Map(
-    inputs.map((row, index) => {
-      const steps = rows[index] ?? NO_STEPS;
-      const kept = before.get(row.input) ?? NO_STEPS;
-      return [row.input, JSON.stringify(kept) === JSON.stringify(steps) ? kept : steps] as const;
-    }),
-  );
+/** A row's planned steps and the question they answer, by which the row is asked again only once its question changes. */
+interface Planned {
+  question: string;
+  steps: readonly PlannedStep[];
+}
+
+const questionOf = (row: PlanInput, queue: string | undefined) => JSON.stringify([row, queue ?? null]);
+
+/** The rows' plans after an answer: each asked row's new steps, its earlier ones kept when the same, so what was drawn from them stays; rows no longer listed go. */
+function settled(before: ReadonlyMap<string, Planned>, asked: readonly (Planned & { input: string })[], listed: ReadonlySet<string>): Map<string, Planned> {
+  const after = new Map([...before].filter(([input]) => listed.has(input)));
+  for (const { input, question, steps } of asked) {
+    const kept = before.get(input)?.steps ?? NO_STEPS;
+    after.set(input, { question, steps: JSON.stringify(kept) === JSON.stringify(steps) ? kept : steps });
+  }
+  return after;
 }
 
 /** Asks in pages of at most 500 rows, one after another; none once a newer question is asked. */
@@ -74,24 +82,22 @@ async function inPages(gateway: PlanDeps["gateway"], params: PlanStepsParams, is
   return rows;
 }
 
-export function createPlan(deps: PlanDeps) {
-  const [answers, setAnswers] = createSignal<ReadonlyMap<string, readonly PlannedStep[]>>(new Map());
-  const [asks, setAsks] = createSignal(0);
-  const [version, setVersion] = createSignal(0);
+/** The rows whose question changed since their plan was answered. */
+const changedOf = (rows: readonly PlanInput[], before: ReadonlyMap<string, Planned>, queue: string | undefined) => rows.filter((row) => before.get(row.input)?.question !== questionOf(row, queue));
+
+/** The plans one question's answers make, none once a newer question is asked. */
+async function answered(gateway: PlanDeps["gateway"], params: PlanStepsParams, isCurrent: () => boolean) {
+  const rows = await inPages(gateway, params, isCurrent);
+  return rows?.map((steps, index) => {
+    const row = params.inputs[index] as PlanInput;
+    return { input: row.input, question: questionOf(row, params.options?.queue), steps };
+  });
+}
+
+/** Runs `run` a pause after the rows, the queue, or an ask last changed, while planning is wanted; a newer change cancels it. */
+function afterChanges(deps: PlanDeps, asks: () => number, run: (isCurrent: () => boolean) => void) {
   let latest = 0;
   let cancel: (() => void) | undefined;
-  const ask = async (params: PlanStepsParams, ticket: number) => {
-    const rows = await inPages(deps.gateway, params, () => ticket === latest);
-    if (rows !== undefined) {
-      setAnswers((before) => settled(before, params.inputs, rows));
-      setVersion((count) => count + 1);
-    }
-  };
-  const settle = (ticket: number) => {
-    const queue = deps.queue();
-    const params: PlanStepsParams = { inputs: toAdd(deps.entries()).map(planInput), ...(queue === undefined ? {} : { options: { queue } }) };
-    ask(params, ticket).catch(() => ticket === latest && setAnswers(new Map()));
-  };
   createEffect(() => {
     deps.entries();
     deps.queue();
@@ -100,15 +106,38 @@ export function createPlan(deps: PlanDeps) {
     latest += 1;
     const ticket = latest;
     if (deps.isWanted()) {
-      cancel = deps.scheduler.after(PLAN_DELAY_MS, () => untrack(() => settle(ticket)));
+      cancel = deps.scheduler.after(PLAN_DELAY_MS, () => untrack(() => run(() => ticket === latest)));
     }
   });
   onCleanup(() => cancel?.());
+}
+
+export function createPlan(deps: PlanDeps) {
+  const [answers, setAnswers] = createSignal<ReadonlyMap<string, Planned>>(new Map());
+  const [asks, setAsks] = createSignal(0);
+  const [version, setVersion] = createSignal(0);
+  let isForced = false;
+  const settle = async (isCurrent: () => boolean) => {
+    const queue = deps.queue();
+    const rows = toAdd(deps.entries()).map(planInput);
+    const changed = isForced ? rows : changedOf(rows, answers(), queue);
+    isForced = false;
+    const params: PlanStepsParams = { inputs: changed, ...(queue === undefined ? {} : { options: { queue } }) };
+    const asked = changed.length === 0 ? undefined : await answered(deps.gateway, params, isCurrent);
+    if (asked !== undefined) {
+      setAnswers((before) => settled(before, asked, new Set(rows.map((row) => row.input))));
+      setVersion((count) => count + 1);
+    }
+  };
+  afterChanges(deps, asks, (isCurrent) => void settle(isCurrent).catch(() => isCurrent() && setAnswers(new Map())));
   return {
     /** The row's planned plugin steps; none until an answer names them. */
-    stepsOf: (input: string): readonly PlannedStep[] => answers().get(input) ?? NO_STEPS,
-    /** Asks again at once a pause later, as after a refusal that says the plan is out of date. */
-    replan: () => setAsks((count) => count + 1),
+    stepsOf: (input: string): readonly PlannedStep[] => answers().get(input)?.steps ?? NO_STEPS,
+    /** Asks again about every row a pause later, as after a refusal that says the plan is out of date. */
+    replan: () => {
+      isForced = true;
+      setAsks((count) => count + 1);
+    },
     /** A new value at each answer. */
     version,
   };

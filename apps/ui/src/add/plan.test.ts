@@ -51,6 +51,24 @@ describe("the plan's questions", () => {
     ]);
   });
 
+  it("ask only about the rows whose question changed: one name edit among 10,000 rows is one call for that row", async () => {
+    const scheduler = new ManualScheduler();
+    const asked: PlanStepsParams[] = [];
+    const gateway = { planSteps: async (params: PlanStepsParams) => (asked.push(params), { rows: params.inputs.map(() => ({ steps: [] })) }) };
+    const [entries, setEntries] = createSignal<readonly Entry[]>(Array.from({ length: 10_000 }, (_, index) => checking(`https://files.example/${index}`)));
+    createRoot(() => createPlan({ gateway, scheduler, entries, queue: () => "q1", isWanted: () => true }));
+    scheduler.advance(PLAN_DELAY_MS);
+    for (let page = 0; page < 20; page++) {
+      await flush();
+    }
+    expect(asked).toHaveLength(20);
+
+    setEntries((all) => all.map((entry, index) => (index === 4_321 ? { ...entry, name: "renamed.iso" } : entry)));
+    scheduler.advance(PLAN_DELAY_MS);
+    await flush();
+    expect(asked.slice(20)).toEqual([{ inputs: [{ input: "https://files.example/4321", name: "renamed.iso" }], options: { queue: "q1" } }]);
+  });
+
   it("are never asked without plugins", async () => {
     const { asked, scheduler } = setup(3, false);
     scheduler.advance(PLAN_DELAY_MS);
