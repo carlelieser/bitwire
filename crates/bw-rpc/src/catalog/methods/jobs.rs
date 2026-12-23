@@ -1,25 +1,19 @@
-//! The methods themselves, in the order the OpenRPC document lists them.
+//! The engine's own methods and those on its jobs, in the order the
+//! OpenRPC document lists them.
 
-use super::{Method, inline, method, reference};
+use crate::catalog::{Method, inline, method, reference};
 use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::counts::CountsResult;
 use bw_core::api::duplicates::{CheckDuplicatesParams, CheckDuplicatesResult};
 use bw_core::api::engine::{EngineLimits, EngineStatus, SetLimitsParams};
-use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
-use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
-use bw_core::api::history::{CountExpiredParams, CountExpiredResult};
 use bw_core::api::job::{JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult};
 use bw_core::api::names::{PreviewNamesParams, PreviewNamesResult};
-use bw_core::api::queue::{
-    QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
-};
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
 use bw_core::api::select::Selection;
-use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 
-pub const METHODS: [Method; 35] = [
+pub const ENGINE_AND_JOBS: [Method; 21] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -191,115 +185,5 @@ pub const METHODS: [Method; 35] = [
             "Moves jobs to another queue or place in their queue; moves none if an id is unknown.",
             Scope::Control,
         )
-    },
-    Method {
-        params: Some(inline::<FreeSpaceParams>),
-        result: reference::<FreeSpaceResult>,
-        ..method(
-            "fs.freeSpace",
-            "The room on the volume a download would land on, and the volume's name.",
-            Scope::Admin,
-        )
-    },
-    Method {
-        result: reference::<QueueListResult>,
-        ..method(
-            "queue.list",
-            "Every queue, the default first, then in the user's order.",
-            Scope::Read,
-        )
-    },
-    Method {
-        params: Some(inline::<QueueCreateParams>),
-        result: reference::<QueueView>,
-        ..method("queue.create", "Creates a queue.", Scope::Control)
-    },
-    Method {
-        params: Some(inline::<QueueUpdateParams>),
-        result: reference::<QueueView>,
-        ..method(
-            "queue.update",
-            "Renames a queue or changes its limit or folder.",
-            Scope::Control,
-        )
-    },
-    Method {
-        params: Some(inline::<QueueIdParams>),
-        ..method(
-            "queue.remove",
-            "Removes a queue after moving its jobs to the default queue.",
-            Scope::Control,
-        )
-    },
-    Method {
-        params: Some(inline::<QueueIdParams>),
-        result: reference::<QueueView>,
-        ..method(
-            "queue.pause",
-            "Holds a queue and pauses its unfinished jobs.",
-            Scope::Control,
-        )
-    },
-    Method {
-        params: Some(inline::<QueueIdParams>),
-        result: reference::<QueueView>,
-        ..method(
-            "queue.resume",
-            "Releases a queue and queues again the jobs queue.pause paused.",
-            Scope::Control,
-        )
-    },
-    Method {
-        params: Some(inline::<QueueMoveParams>),
-        result: reference::<QueueListResult>,
-        ..method(
-            "queue.move",
-            "Moves a queue among the user queues; the default queue stays first.",
-            Scope::Control,
-        )
-    },
-    Method {
-        result: reference::<SettingsView>,
-        ..method("settings.get", "Every engine setting in effect.", Scope::Read)
-    },
-    Method {
-        params: Some(inline::<SettingsPatch>),
-        result: reference::<SettingsView>,
-        ..method(
-            "settings.patch",
-            "Changes the given settings; one invalid value changes none.",
-            Scope::Admin,
-        )
-    },
-    Method {
-        params: Some(inline::<SettingsResetParams>),
-        result: reference::<SettingsView>,
-        ..method(
-            "settings.reset",
-            "Puts the given settings back to the defaults; with no keys, every setting but the categories.",
-            Scope::Admin,
-        )
-    },
-    Method {
-        params: Some(inline::<CountExpiredParams>),
-        result: reference::<CountExpiredResult>,
-        ..method(
-            "history.countExpired",
-            "How many finished downloads a history.retention value would remove now; removes none.",
-            Scope::Read,
-        )
-    },
-    Method {
-        params: Some(inline::<SubscribeParams>),
-        result: reference::<SubscribeResult>,
-        ..method(
-            "events.subscribe",
-            "Starts pushing event notifications.",
-            Scope::Read,
-        )
-    },
-    Method {
-        params: Some(inline::<UnsubscribeParams>),
-        ..method("events.unsubscribe", "Stops a subscription.", Scope::Read)
     },
 ];
