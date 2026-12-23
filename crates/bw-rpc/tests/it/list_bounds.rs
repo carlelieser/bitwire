@@ -22,6 +22,7 @@ async fn bounded(max_entries: usize, max_bytes: usize) -> (Peer, Arc<MemoryState
         listing: Listing {
             max_entries,
             max_bytes,
+            ..Listing::default()
         },
         ..Bounds::default()
     };
