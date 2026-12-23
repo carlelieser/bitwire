@@ -73,7 +73,11 @@ fn wire_of(state: &State, request: &Request<Incoming>) -> Wire {
         .get::<Flushes>()
         .expect("the connection tracks its flushes")
         .clone();
-    Wire { clock, flushes }
+    Wire {
+        clock,
+        flushes,
+        state: Arc::clone(state),
+    }
 }
 
 /// What the server has for one request.
