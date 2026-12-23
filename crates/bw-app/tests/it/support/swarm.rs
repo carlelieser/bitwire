@@ -1,6 +1,7 @@
 //! An engine whose only protocol is the fake swarm, for torrent jobs.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bw_app::{Engine, NewTorrent, Ports, TorrentSource};
 use bw_core::api::add::OnDuplicate;
@@ -10,7 +11,10 @@ use bw_core::ports::JobRecord;
 use bw_testkit::fakes::{FakeSwarm, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
-use super::{Setup, Watch, folder};
+use super::{Setup, Watch, folder, settings};
+
+/// More changes than any torrent job in these tests makes on its way.
+const MOST_CHANGES: usize = 5_000;
 
 pub struct SwarmFixture {
     pub engine: Engine,
@@ -109,7 +113,14 @@ impl SwarmFixture {
                 Err(format!("{job:?}"))
             }
         };
-        self.watch().until("the job get there", look).await
+        self.until("the job get there", look).await
+    }
+
+    /// Waits until `look` finds something, failing once the engine has
+    /// changed [`MOST_CHANGES`] times without it, so a job stuck in a loop
+    /// fails at once instead of running out paused time.
+    pub async fn until<T>(&self, what: &str, look: impl AsyncFnMut() -> Result<T, String>) -> T {
+        self.watch().until_within(what, MOST_CHANGES, look).await
     }
 }
 
@@ -126,4 +137,17 @@ pub fn two_files(version: Version) -> (TorrentBuilder, Vec<Vec<u8>>) {
 /// Where the job's file at `placed` below its folder is.
 pub fn placed(path: &str) -> std::path::PathBuf {
     folder().join(path)
+}
+
+/// Settings under which a failed attempt waits an hour to try again.
+pub fn slow() -> bw_app::Settings {
+    bw_app::Settings {
+        retry_base: Duration::from_secs(3600),
+        retry_cap: Duration::from_secs(3600),
+        ..settings()
+    }
+}
+
+pub fn is_paused(state: State) -> bool {
+    matches!(state, State::Paused { .. })
 }

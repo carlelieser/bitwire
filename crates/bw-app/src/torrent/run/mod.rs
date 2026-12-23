@@ -11,15 +11,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bw_core::job::JobErrorKind;
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, SwarmPort};
 use bw_core::torrent::{Metainfo, Selection, TorrentRecord};
 
 use super::add::fresh_progress;
 use crate::actor::{Halt, Stop};
-use crate::halt::{app_failure, invalid_target, state_failure, storage_halt};
+use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
-pub(crate) use parts::{discard_stored, finished_files};
+pub(crate) use parts::{discard_store, discard_stored, finished_files};
 use tally::Tally;
 
 /// What one attempt works on.
@@ -49,6 +50,7 @@ impl Attempt<'_> {
         };
         self.lay_out(&mut job, &metainfo).await?;
         let mut tally = Tally::new(metainfo, progress);
+        self.check_skip(&job, &tally).await?;
         self.check_room(&job, &tally).await?;
         let mut parts = self.open_parts(&job, &tally).await?;
         match self.swarm_run(swarm, &mut tally, &parts).await {
@@ -77,6 +79,28 @@ impl Attempt<'_> {
             torrent: Box::new(job.torrent.clone()),
         };
         self.shared.jobs.commit(vec![write]).await.map_err(app_failure)
+    }
+
+    /// Under **Skip**, fails before fetching when the job's root or any
+    /// selected file already exists, so no byte is fetched for a file
+    /// the job would keep.
+    async fn check_skip(&self, job: &Job, tally: &Tally) -> Result<(), Halt> {
+        if job.record.conflict.policy != ConflictPolicy::Skip {
+            return Ok(());
+        }
+        let storage = self.shared.storage.as_ref();
+        let root = parts::target(&job.folder, &job.record.name).map_err(invalid_target)?;
+        let mut targets = vec![root];
+        for index in tally.selected_files() {
+            targets
+                .push(parts::placed_target(&job.folder, &job.torrent.placed, index).map_err(invalid_target)?);
+        }
+        for target in targets {
+            if storage.exists(&target).await.map_err(storage_halt)? {
+                return Err(file_exists(ConflictPolicy::Skip));
+            }
+        }
+        Ok(())
     }
 
     /// Refuses to start when the volume cannot hold the selected bytes not

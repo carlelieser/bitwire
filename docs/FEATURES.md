@@ -556,6 +556,19 @@ Details the table leaves open.
   (`torrent.seed_ratio`, 1.0) or it has seeded for the time limit
   (`torrent.seed_time`, none), whichever comes first; time held on a
   metered network does not count.
+- **A job's files.** A torrent job's name and folder are fixed once it is
+  added: `job.update` refuses a new name or folder for it, since its
+  files, part store, and the pieces it seeds are laid out below them;
+  its category, queue, and other options change as for any job. Under
+  **Skip**, a job whose folder (or single file) or any selected file
+  already has its place fails with `file_exists` before it fetches a
+  byte. The part store stays as long as the job does, finished or not,
+  since the pieces it completes are seeded from it; removing the job
+  removes it.
+- **No peers.** A torrent job that finds no peers stays Active and keeps
+  its queue slot, as a job whose connections have stalled does; a swarm
+  has no read timeout, since a peer may come at any time, so having no
+  peers never fails the job or uses up its retries.
 - **Trackers and web seeds.** The engine announces to trackers itself,
   through the same proxy, TLS, and private-network rules as HTTP jobs
   (F-2.5, F-2.6), and hands the peers they return to the swarm; the swarm

@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use bw_core::path::{PartHandle, TargetPath};
-use bw_core::ports::{JobRecord, Preallocate, StorageError, StoragePort};
+use bw_core::ports::{JobRecord, Preallocate, StateError, StateErrorKind, StorageError, StoragePort};
 use bw_core::torrent::{FilePriority, Layout, Metainfo, PartStoreLayout, TorrentFile};
 
 use crate::AppError;
@@ -38,6 +38,18 @@ pub(crate) fn target(folder: &Path, placed: &str) -> Result<TargetPath, AppError
         .split('/')
         .fold(folder.to_path_buf(), |path, part| path.join(part));
     TargetPath::new(path).map_err(AppError::from)
+}
+
+/// Where file `index` was placed below `folder`; a selected file with no
+/// place is a damaged record, never a default path.
+pub(crate) fn placed_target(folder: &Path, placed: &[String], index: usize) -> Result<TargetPath, AppError> {
+    match placed.get(index).filter(|path| !path.is_empty()) {
+        Some(path) => target(folder, path),
+        None => Err(AppError::State(StateError::new(
+            StateErrorKind::Corrupt,
+            format!("the torrent's file {index} has no place"),
+        ))),
+    }
 }
 
 /// The part store's target: beside the job's files, named after the job.
@@ -121,8 +133,7 @@ pub(crate) async fn prepare(
             parts.files.push(None);
             continue;
         }
-        let placed = opening.placed.get(index).map_or("", String::as_str);
-        let opened = match target(opening.folder, placed) {
+        let opened = match placed_target(opening.folder, opening.placed, index) {
             Ok(target) => storage.prepare(&target, Some(file.size), preallocate).await,
             Err(error) => return Err((parts, PrepareError::Target(error))),
         };
@@ -165,18 +176,42 @@ pub(crate) async fn discard_stored(shared: &Shared, job: &JobRecord) -> Result<(
     let Some(mut targets) = finished_files(shared, job).await? else {
         return Ok(());
     };
-    let folder = job
-        .directory
-        .clone()
-        .unwrap_or_else(|| shared.settings.get().default_dir.clone());
-    targets.push(store_target(&folder, job)?);
-    let storage = shared.storage.as_ref();
+    targets.push(store_target(&folder_of(shared, job), job)?);
+    discard_parts(shared.storage.as_ref(), targets).await
+}
+
+/// Deletes the part store of a torrent job; nothing for any other job.
+pub(crate) async fn discard_store(shared: &Shared, job: &JobRecord) -> Result<(), AppError> {
+    if shared.jobs.state.torrent(job.id).await?.is_none() {
+        return Ok(());
+    }
+    let store = store_target(&folder_of(shared, job), job)?;
+    discard_parts(shared.storage.as_ref(), vec![store]).await
+}
+
+/// Deletes the part of each target that has one, and makes none for a
+/// target that has none.
+async fn discard_parts(storage: &dyn StoragePort, targets: Vec<TargetPath>) -> Result<(), AppError> {
     for target in targets {
+        if storage
+            .part_size(&target)
+            .await
+            .map_err(AppError::Storage)?
+            .is_none()
+        {
+            continue;
+        }
         let part = storage.prepare(&target, None, Preallocate::None).await;
         let part = part.map_err(AppError::Storage)?;
         storage.discard(part).await.map_err(AppError::Storage)?;
     }
     Ok(())
+}
+
+fn folder_of(shared: &Shared, job: &JobRecord) -> std::path::PathBuf {
+    job.directory
+        .clone()
+        .unwrap_or_else(|| shared.settings.get().default_dir.clone())
 }
 
 /// Where a complete torrent job's files are, one per selected file; `None`

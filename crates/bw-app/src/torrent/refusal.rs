@@ -1,4 +1,4 @@
-//! Why a torrent job is not added.
+//! Why a torrent job is not added, or not changed.
 
 use std::fmt;
 
@@ -16,6 +16,9 @@ pub enum TorrentRefusal {
     Priorities,
     /// Every file is skipped; at least one must download.
     NothingSelected,
+    /// `job.update` named a new name or folder: a torrent job's files
+    /// stay where it laid them out (FEATURES F-2.10).
+    PlaceFixed,
 }
 
 impl fmt::Display for TorrentRefusal {
@@ -25,6 +28,7 @@ impl fmt::Display for TorrentRefusal {
             Self::Magnet(kind) => formatter.write_str(kind.reason()),
             Self::Priorities => formatter.write_str("the priorities do not fit the torrent's files"),
             Self::NothingSelected => formatter.write_str("at least one file of the torrent must download"),
+            Self::PlaceFixed => formatter.write_str("a torrent job's name and folder cannot change"),
         }
     }
 }

@@ -600,8 +600,16 @@ pub struct SwarmJob {
   that never completes the job runs out of retries. Once every selected
   piece is verified the session leaves, each file is finalized under the
   job's conflict policy (a renamed one keeps its new placed path), and the
-  part store is discarded. Pause, removal, Undo, and restart act as for
-  any job: removal deletes every part and the store, removal with data
+  part store is closed and kept, as the job may seed from it; under
+  **Skip** the attempt fails before it joins when the job's root or a
+  selected file already exists, and a selected file with no placed path
+  is a damaged record (`StateErrorKind::Corrupt`), never a default path.
+  Each verified piece costs the attempt the same at any size: what the
+  selection asks of each piece is worked out once per attempt, and the
+  pending pieces, the count of selected pieces still missing, and the
+  completed bytes are kept as they change. Pause, removal, Undo, and restart act as for
+  any job: removal deletes every part and the store (that of a finished
+  job too), deleting only parts that are there, removal with data
   moves each finished file to the Trash and Undo brings each back,
   Re-download empties the bitfield but keeps the selection and the totals
   sent and received, and a torrent job's link cannot be replaced
@@ -961,6 +969,8 @@ when it moves to another queue.
 - The part file is synced before each checkpoint commit (`fdatasync` on
   Linux, `fsync` on macOS and FreeBSD, `FlushFileBuffers` on Windows), so the
   persisted segment map never claims bytes the OS has not accepted as durable.
+  The checkpointer runs on the checkpoint interval only while a job is
+  running; with none it waits for one, so an idle engine never wakes for it.
 - A job's conflict policy is fixed when it is added: its own from
   `job.add`, else `storage.conflict` as it is then. It is stored with the
   job, so a later change to the setting never changes what a queued or

@@ -40,6 +40,11 @@ impl Engine {
         let job = self.job(id).await?;
         let is_part_kept = data == Data::Keep;
         let removed = if job.state == State::Complete || is_part_kept {
+            if job.state == State::Complete {
+                // A finished torrent's store goes with the job, which
+                // seeds from it no more.
+                crate::torrent::discard_store(&self.core.shared, &job).await?;
+            }
             Some(self.removed(job, data).await?)
         } else {
             // A transfer deletes the part it has open; a job that was waiting
