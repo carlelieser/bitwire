@@ -6,12 +6,12 @@
 
 use crate::support;
 
+use crate::support::guest::{DATA, Guest, RESULT, SCRATCH, byte};
+use crate::support::host::{Harness, NOW, id, request};
 use bw_core::plugin::Capability;
 use bw_core::ports::{KvKey, PluginStatePort};
 use bw_plugin_host::host::bindings::bitwire::plugin::types::PluginError;
 use bw_plugin_host::host::{FaultKind, LoadError};
-use crate::support::guest::{DATA, Guest, RESULT, SCRATCH, byte};
-use crate::support::host::{Harness, NOW, id, request};
 
 /// `host-error` cases, as the guest sees them.
 const DENIED: u32 = 0;

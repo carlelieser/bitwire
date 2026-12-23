@@ -1,11 +1,9 @@
 //! Plugin log lines (PLUGINS §3.2): redacted, cut to size, and bounded
 //! per call and per plugin.
 
-use crate::support;
-
-use bw_plugin_host::logs::{LINES_PER_CALL, MAX_LINE_BYTES, redacted};
 use crate::support::guest::{DATA, Guest, RESULT};
 use crate::support::host::{Harness, request};
+use bw_plugin_host::logs::{LINES_PER_CALL, MAX_LINE_BYTES, redacted};
 
 #[test]
 fn urls_are_cut_to_their_origin() {

@@ -3,14 +3,12 @@
 //! on a manual clock the test moves, and fuel is the host's own count, so
 //! nothing here waits on real time.
 
-use crate::support;
-
 use std::time::Duration;
 
-use bw_plugin_host::host::bindings::bitwire::plugin::types::PluginError;
-use bw_plugin_host::host::{FaultKind, HostConfig};
 use crate::support::guest::{DATA, Guest, RESULT, byte, word};
 use crate::support::host::{Harness, request};
+use bw_plugin_host::host::bindings::bitwire::plugin::types::PluginError;
+use bw_plugin_host::host::{FaultKind, HostConfig};
 
 const SPIN: &str = "(loop (br 0))\n unreachable";
 
