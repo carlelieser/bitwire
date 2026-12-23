@@ -74,9 +74,7 @@ impl Engine {
             removal: Removal { data, expect: None },
             undo: undo.id,
         };
-        let batch = self
-            .whole(move |engine| async move { engine.remove_batch(vec![id], removing).await })
-            .await?;
+        let batch = self.remove_whole(&[id], removing).await?;
         match batch.jobs.skipped.first().map(|skip| skip.reason) {
             Some(Skip::Gone) => return Err(AppError::UnknownJob(id)),
             // Another call is removing it.

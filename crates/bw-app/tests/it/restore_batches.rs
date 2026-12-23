@@ -174,3 +174,22 @@ async fn a_restore_that_stops_early_starts_the_window_again() {
     assert_eq!(partly.remaining, BATCH);
     assert_eq!((rest.jobs.len(), rest.remaining), (BATCH, 0));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_call_dropped_before_its_batch_commits_keeps_the_names_it_removed() {
+    let (fixture, port) = gated().await;
+    let queue = fixture.engine.default_queue();
+    let ids = seeded(&fixture, queue, 1).await;
+    let engine = fixture.engine.clone();
+    port.hold_next_read_of(ids[0]);
+    let call = tokio::spawn(async move { engine.remove_jobs(&ids, KEEP).await });
+    port.read_held().await;
+
+    call.abort();
+    port.release();
+    crate::support::idle().await;
+    let added = fixture.engine.add(add()).await.expect("add");
+
+    assert_eq!(fixture.engine.jobs().await.expect("jobs").len(), 1, "only the new job");
+    assert_eq!(added.name, "file (1).bin", "the removed job kept its name");
+}

@@ -1499,8 +1499,10 @@ Conventions:
   batch, once begun, runs to its end even when the call is dropped, and
   `engine.stop` waits for it and begins no other, so a stop finds each
   batch done, commit and files together, or not begun (§2). The Undo is
-  made before the first batch and holds each batch's jobs as it commits,
-  so a call cut short keeps an Undo for what it removed; its 60 s start
+  made before the first batch and holds each batch's jobs as it commits;
+  each batch uses it until the batch ends, so a call dropped before a
+  batch commits still keeps an Undo for what that batch removes, and an
+  empty removal is forgotten only once no batch of it runs; its 60 s start
   when the call ends. The scheduler passes over a marked job that waits
   for a slot, so the slot goes to the next job, and each batch wakes the
   scheduler once as it unmarks its jobs, however it ended. So 100,000 jobs take 100 commits. `job.forget`
