@@ -9,6 +9,7 @@ mod manifest;
 mod manifest_refusals;
 mod package;
 mod package_checks;
+mod package_code;
 mod package_zip;
 mod revoke;
 mod sandbox;
