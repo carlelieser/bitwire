@@ -220,6 +220,11 @@ impl Bar {
         }
     }
 
+    /// Whether a window wrong by more than the slack kept step for an hour.
+    pub fn is_excepted(&self) -> bool {
+        self.held().iter().any(|held| held.error.abs() > SLACK)
+    }
+
     /// Whether `now`'s error began at a run's first reading behind the
     /// last reading of the run before, whatever that run read, and has not
     /// changed beyond the slack since.

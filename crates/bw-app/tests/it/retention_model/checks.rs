@@ -38,7 +38,12 @@ impl Machine {
         }
         self.readings = readings;
         let removed = self.removed().await;
-        self.check_removed(&removed, moment == Moment::Pass)?;
+        if let Retention::Days(_) = self.policy {
+            self.tally.removed_by_days(&removed);
+        }
+        let at = self.history().clock.elapsed();
+        let is_passed = self.tally.is_passed(at, moment == Moment::Pass);
+        self.check_removed(&removed, is_passed)?;
         self.check_live()?;
         Ok(removed.len())
     }
@@ -58,6 +63,7 @@ impl Machine {
 
     fn take(&mut self, reading: Reading, moment: Moment) {
         self.bar.take(reading);
+        self.tally.read(reading);
         if moment == Moment::Act {
             return;
         }
@@ -79,8 +85,9 @@ impl Machine {
         let (kept, removed): (Vec<Tracked>, _) = self.jobs.iter().partition(|job| listed.contains_key(&job.id));
         let now = self.truth();
         self.jobs = kept;
-        for job in self.jobs.iter_mut().filter(|job| listed[&job.id]) {
-            job.stamped.get_or_insert(now);
+        for job in self.jobs.iter_mut().filter(|job| listed[&job.id] && job.stamped.is_none()) {
+            job.stamped = Some(now);
+            self.tally.stamped(job, now);
         }
         for job in &removed {
             self.live.iter_mut().for_each(|live| live.removed(job.place));
@@ -117,7 +124,8 @@ impl Machine {
     }
 
     /// Items: the pass keeps the newest by the completion order, so a
-    /// removal leaves exactly that many, all newer than any it removed.
+    /// removal, and every pass that must have run since the last change,
+    /// leaves exactly that many, all newer than any it removed.
     fn check_items(&self, removed: &[Tracked], items: u32, is_pass: bool) -> Result<(), String> {
         let items = usize::try_from(items).expect("a count");
         let kept = self.jobs.len();

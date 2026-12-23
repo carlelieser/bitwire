@@ -11,6 +11,7 @@ use bw_core::retention::Retention;
 
 use super::bar::{Bar, Reading};
 use super::checks::Moment;
+use super::coverage::Tally;
 use super::live::Live;
 use super::steps::{Boot, Ending, Sequence, Set, Step};
 use super::wall::Wall;
@@ -51,6 +52,7 @@ pub struct Machine {
     /// Jobs due by the ordinary schedule, with the run and monotonic time
     /// they were found due at.
     pub due: Vec<(u64, u32, Duration)>,
+    pub tally: Tally,
 }
 
 impl Machine {
@@ -88,6 +90,7 @@ impl Machine {
             readings: 0,
             last: None,
             due: Vec::new(),
+            tally: Tally::default(),
         };
         machine.settle(Moment::Pass).await?;
         Ok(machine)
@@ -128,11 +131,13 @@ impl Machine {
 
     fn set_clock(&mut self, set: Set) {
         let now = self.truth();
+        let was = self.wall.error(now);
         self.wall = match set {
             Set::Correct => Wall::correct(now),
             Set::Step(seconds) => self.wall.stepped(now, seconds),
             Set::Gain(gain) => self.wall.gaining(now, gain),
         };
+        self.tally.set(now, was, self.wall.error(now));
         self.show_wall();
     }
 
@@ -166,6 +171,7 @@ impl Machine {
         let origin = self.truth();
         let completed_at = record.completed_at.expect("complete").0;
         self.completed(record.id, origin, completed_at);
+        self.changed();
         self.settle(Moment::Act).await.map(|_| ())
     }
 
@@ -205,6 +211,7 @@ impl Machine {
         self.place += 1;
         let completed_at = back.completed_at.expect("complete").0;
         self.completed(back.id, self.truth(), completed_at);
+        self.changed();
         self.settle(Moment::Act).await.map(|_| ())
     }
 
@@ -228,6 +235,7 @@ impl Machine {
         self.history = Some(history.relaunch(off, self.wall.error(booted)).await);
         self.run += 1;
         self.readings = 0;
+        self.changed();
         self.settle(Moment::Pass).await.map(|_| ())
     }
 
@@ -244,11 +252,17 @@ impl Machine {
         self.history().patch(&text).await;
         self.policy = policy;
         self.due.clear();
+        self.changed();
         let removed = self.settle(Moment::Pass).await?;
         let counted = usize::try_from(counted.count).expect("a count");
         (removed == counted)
             .then_some(())
             .ok_or_else(|| format!("history.countExpired said {counted}, the pass removed {removed}"))
+    }
+
+    fn changed(&mut self) {
+        let at = self.history().clock.elapsed();
+        self.tally.changed(at);
     }
 
     /// The wall clock now, as the engine would read it.

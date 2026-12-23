@@ -53,6 +53,7 @@
 
 mod bar;
 mod checks;
+mod coverage;
 mod generate;
 mod live;
 mod machine;
@@ -60,13 +61,15 @@ mod scenarios;
 mod steps;
 mod wall;
 
+use coverage::Coverage;
 use machine::Machine;
 use steps::Sequence;
 
 const LENGTH: usize = 60;
 
-/// Runs `sequence` on a runtime of its own, so nothing of one outlives it.
-fn check(sequence: &Sequence) -> Result<(), String> {
+/// Runs `sequence` on a runtime of its own, so nothing of one outlives it;
+/// says what it reached.
+fn check(sequence: &Sequence) -> Result<Coverage, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .start_paused(true)
@@ -83,7 +86,7 @@ fn check(sequence: &Sequence) -> Result<(), String> {
                 .await
                 .map_err(|error| format!("step {index} ({step}), true time {at}: {error}"))?;
         }
-        Ok(())
+        Ok(machine.tally.finish(machine.bar.is_excepted()))
     })
 }
 
@@ -105,15 +108,24 @@ fn shrink(sequence: &Sequence) -> (Sequence, String) {
     (shortest, failure)
 }
 
-/// Checks the sequences of `seeds`, and fails with each that failed.
-fn check_seeds(seeds: std::ops::RangeInclusive<u64>) {
-    let failed: Vec<String> = seeds
+/// Checks the sequences of the `block`th 50 seeds, and fails with each
+/// that failed, or when they reach less than the block's floor.
+fn check_seeds(block: usize) {
+    let first = u64::try_from(block * 50 + 1).expect("a seed");
+    let mut reached = Coverage::default();
+    let failed: Vec<String> = (first..first + 50)
         .filter_map(|seed| {
             let sequence = generate::sequence(seed, LENGTH);
-            check(&sequence).err().map(|_| {
-                let (shortest, failure) = shrink(&sequence);
-                format!("seed {seed}: {failure}\n{shortest}")
-            })
+            match check(&sequence) {
+                Ok(coverage) => {
+                    reached = reached + coverage;
+                    None
+                }
+                Err(_) => {
+                    let (shortest, failure) = shrink(&sequence);
+                    Some(format!("seed {seed}: {failure}\n{shortest}"))
+                }
+            }
         })
         .collect();
     assert!(
@@ -122,54 +134,72 @@ fn check_seeds(seeds: std::ops::RangeInclusive<u64>) {
         failed.len(),
         failed.join("\n")
     );
+    let floor = FLOORS[block];
+    assert!(
+        reached.reaches(floor),
+        "seeds {first} to {} reached {reached:?}, short of {floor:?}",
+        first + 49
+    );
 }
+
+/// What each block of 50 seeds reaches on this engine, exactly: the
+/// counts are deterministic, so these are lower bounds with no margin.
+const FLOORS: [Coverage; 10] = [UNMEASURED; 10];
+const UNMEASURED: Coverage = Coverage {
+    removals: 0,
+    after_correction: 0,
+    held: 0,
+    passes: 0,
+    excepted: 0,
+    unexcepted: 0,
+};
 
 #[test]
 fn seeds_1_to_50() {
-    check_seeds(1..=50);
+    check_seeds(0);
 }
 
 #[test]
 fn seeds_51_to_100() {
-    check_seeds(51..=100);
+    check_seeds(1);
 }
 
 #[test]
 fn seeds_101_to_150() {
-    check_seeds(101..=150);
+    check_seeds(2);
 }
 
 #[test]
 fn seeds_151_to_200() {
-    check_seeds(151..=200);
+    check_seeds(3);
 }
 
 #[test]
 fn seeds_201_to_250() {
-    check_seeds(201..=250);
+    check_seeds(4);
 }
 
 #[test]
 fn seeds_251_to_300() {
-    check_seeds(251..=300);
+    check_seeds(5);
 }
 
 #[test]
 fn seeds_301_to_350() {
-    check_seeds(301..=350);
+    check_seeds(6);
 }
 
 #[test]
 fn seeds_351_to_400() {
-    check_seeds(351..=400);
+    check_seeds(7);
 }
 
 #[test]
 fn seeds_401_to_450() {
-    check_seeds(401..=450);
+    check_seeds(8);
 }
 
 #[test]
 fn seeds_451_to_500() {
-    check_seeds(451..=500);
+    check_seeds(9);
 }
