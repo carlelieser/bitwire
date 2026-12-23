@@ -2392,8 +2392,13 @@ plugin can {sentences}" is checked. Buttons: **Cancel**, **Install**
 (primary).
 
 An update adding capabilities posts an OS notification "{plugin} update
-needs your approval"; its sheet lists only the new capabilities with **Keep
-current version** and **Approve and update**. Auto-disable after 5 faults
+needs your approval"; the plugin page's **Update to {version}…** opens its
+sheet, "Update {plugin} to {version}?", "{plugin} {version} asks for new
+permissions. Until you approve them, {plugin} {current version} keeps
+running.", which lists only the new capabilities (`update.newCapabilities`),
+each as in the install review, with the same high-risk alert and "I
+understand…" checkbox, and **Keep current version** and **Approve and
+update** (primary), which the checkbox gates and which updates. Auto-disable after 5 faults
 in 10 minutes posts an OS notification; the plugin page shows an inline
 alert with **Turn on again** and **View activity**.
 

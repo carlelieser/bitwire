@@ -28,6 +28,11 @@ function cleanScope(scope: CapabilityScope): CapabilityScope {
 
 const cleanCapability = (capability: CapabilityView): CapabilityView => ({ ...capability, scope: cleanScope(capability.scope) });
 
+function cleanUpdate(update: NonNullable<PluginView["update"]>): NonNullable<PluginView["update"]> {
+  const { newCapabilities, ...rest } = update;
+  return { ...rest, version: label(update.version), ...(newCapabilities === undefined ? {} : { newCapabilities: newCapabilities.slice(0, LIST_BOUNDS.scope).map(cleanCapability) }) };
+}
+
 /** A `plugin.list` row as every surface shows it. */
 export function cleanPluginView(view: PluginView): PluginView {
   const { readme, blockReason, publisher, update, ...rest } = view;
@@ -40,7 +45,7 @@ export function cleanPluginView(view: PluginView): PluginView {
     ...(readme === undefined ? {} : { readme: shownText(readme, "long") }),
     ...(blockReason === undefined ? {} : { blockReason: shownText(blockReason, "prose") }),
     ...(publisher === undefined ? {} : { publisher: { ...publisher, name: label(publisher.name) } }),
-    ...(update === undefined ? {} : { update: { ...update, version: label(update.version) } }),
+    ...(update === undefined ? {} : { update: cleanUpdate(update) }),
   };
 }
 
