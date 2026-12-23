@@ -55,41 +55,31 @@ fn a_menu_without_plugins_is_the_menu_without_the_submenu() {
     assert!(!lines(&face).iter().any(|line| line.starts_with("Plugins")));
 }
 
-#[test]
-fn lists_each_plugin_under_its_name_after_the_recent_downloads() {
-    let listed = Listed::clean(vec![
+fn two_plugins() -> Vec<Group> {
+    vec![
         group(
             "GitHub",
             &[("gh/check", "Check now"), ("gh/latest", "Show latest")],
         ),
         group("ntfy", &[("ntfy/test", "Send a test")]),
-    ]);
+    ]
+}
 
-    let face = face_of(&listed, Link::Connected);
+#[test]
+fn comes_after_the_recent_downloads() {
+    let face = face_of(&Listed::clean(two_plugins()), Link::Connected);
 
     let at = lines(&face)
         .iter()
         .position(|line| line == "Plugins >")
         .expect("Plugins");
     assert_eq!(lines(&face)[at - 1], "Recent downloads >");
-    let Entry::Submenu { entries, .. } = &face.menu[at] else {
-        panic!("a submenu")
-    };
+}
+
+#[test]
+fn lists_each_plugin_under_its_name() {
     assert_eq!(
-        entries[1],
-        Entry::Item {
-            text: "Check now".into(),
-            action: Some(Action::Plugin("gh/check".into()))
-        }
-    );
-    assert_eq!(
-        submenu_lines(vec![
-            group(
-                "GitHub",
-                &[("gh/check", "Check now"), ("gh/latest", "Show latest")]
-            ),
-            group("ntfy", &[("ntfy/test", "Send a test")]),
-        ]),
+        submenu_lines(two_plugins()),
         [
             "x GitHub",
             "Check now",
@@ -98,6 +88,26 @@ fn lists_each_plugin_under_its_name_after_the_recent_downloads() {
             "x ntfy",
             "Send a test"
         ]
+    );
+}
+
+#[test]
+fn an_action_is_chosen_by_its_token() {
+    let face = face_of(&Listed::clean(two_plugins()), Link::Connected);
+
+    let Some(Entry::Submenu { entries, .. }) = face
+        .menu
+        .iter()
+        .find(|entry| matches!(entry, Entry::Submenu { text, .. } if text == "Plugins"))
+    else {
+        panic!("a submenu")
+    };
+    assert_eq!(
+        entries[1],
+        Entry::Item {
+            text: "Check now".into(),
+            action: Some(Action::Plugin("gh/check".into()))
+        }
     );
 }
 
