@@ -14,7 +14,7 @@
 //! | nothing trusted, no watch       | any                                 | watch it from nothing; nothing ages    |
 //! | no watch, no reading yet in this run | any                            | watch it from nothing; age by the lower bound |
 //! | no reading yet in this run, the reading behind the last run's floor beyond the slack: the latest of a stored watch's next expected time, the trusted time as it ended, and the last reading it took at a pass, a mark, a stop, a completion, an Undo, or a count | any | watch it from nothing, never adding running time while readings of this run are in step with it; age by the lower bound |
-//! | watch begun at a start behind the last run's last reading | in step with it | add nothing; age by the lower bound; a stop stores it with nothing watched |
+//! | watch begun at a start behind the last run's last reading | in step with it | add nothing; age by the lower bound; a stop stores no watch, so the next start not behind the last reading watches its own from nothing |
 //! | watch begun at a start behind the last run's last reading | off it | as a watch begun in this run |
 //! | trusted, no watch, read in this run | in step                         | age by it, or by the trusted time where that is earlier; stop following down; follow it in step from it, unless already followed from an earlier reading it is in step with |
 //! | trusted, no watch, read in this run | behind beyond the slack         | stop following in step; follow it down: age by it, and follow it from this reading unless already followed from one it is in step with |
@@ -123,12 +123,15 @@ impl TrustedTime {
         }
     }
 
-    /// What to store at `at`, so the next start goes on from here.
+    /// What to store at `at`, so the next start goes on from here. A watch
+    /// begun at a start behind the last is not stored: it watched nothing,
+    /// and the next start, not behind the last reading, watches its own
+    /// first reading from nothing.
     pub fn stored(&self, at: Duration) -> Stored {
         Stored {
             seen: self.lower_bound(at),
             highest: self.highest.max(self.lower_bound(at)),
-            pending: self.pending.map(|pending| pending.to_store(at)),
+            pending: self.pending.and_then(|pending| pending.to_store(at)),
             ageing: self.owed,
             read: self.last_read,
         }

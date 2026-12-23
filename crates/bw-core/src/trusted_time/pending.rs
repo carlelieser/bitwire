@@ -32,7 +32,7 @@ enum Anchor {
     /// A run's first reading behind the time the last run's last reading
     /// expected: no reading of this run that keeps pace with it earns the
     /// watch running time; one off it is taken as off a reading of this
-    /// run, and the next run resumes it from nothing watched.
+    /// run, and a stop stores none of it.
     Start(Reading),
     /// A reading of this run, which the wall clock must keep pace with.
     Read {
@@ -78,13 +78,16 @@ impl Pending {
         }
     }
 
-    pub(super) fn to_store(self, at: Duration) -> StoredPending {
-        StoredPending {
+    /// What a stop stores of this watch; `None` for one begun at a start
+    /// behind the last, which never watches any running time.
+    pub(super) fn to_store(self, at: Duration) -> Option<StoredPending> {
+        let is_behind = matches!(self.anchor, Anchor::Start(_));
+        (!is_behind).then(|| StoredPending {
             first: self.first,
             expected: self.expected(at),
             watched: self.watched(at),
             completions: self.completions,
-        }
+        })
     }
 
     /// The last place in the completion order handed out as the reading
