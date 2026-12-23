@@ -51,7 +51,7 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
       <span class="add-entry-name" title={linkWithoutLogin(props.entry.input)}>
         {name()}
       </span>
-      <Show when={props.entry.status.kind !== "failed"}>
+      <Show when={!isUnanswered(props.entry)}>
         <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
@@ -85,9 +85,22 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
   );
 }
 
+/** A row the probe told nothing: its status takes the size's and type's room. */
+function isUnanswered(entry: Entry): boolean {
+  return entry.status.kind === "failed" || entry.status.kind === "busy";
+}
+
+function RetryButton(props: { onRetry: () => void }) {
+  return (
+    <button type="button" class="bw-icon-button" aria-label="Retry" tabIndex={BESIDE_CHECKBOX} onClick={() => props.onRetry()}>
+      <RotateCw size={14} stroke-width={1.75} aria-hidden={true} />
+    </button>
+  );
+}
+
 function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; onRetry: () => void }) {
   return (
-    <span class="add-entry-status" classList={{ "is-failed": props.entry.status.kind === "failed" }} role="status">
+    <span class="add-entry-status" classList={{ "is-unanswered": isUnanswered(props.entry) }} role="status">
       <Switch>
         <Match when={props.entry.categoryRefusal !== undefined}>
           <span class="failed">
@@ -129,18 +142,22 @@ function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; o
                 {failed().needsSignIn === true ? "Sign-in required" : "Failed"}
                 <span class="failed-reason">{failed().reason}</span>
               </span>
-              <Show
-                when={failed().needsSignIn === true}
-                fallback={
-                  <button type="button" class="bw-icon-button" aria-label="Retry" tabIndex={BESIDE_CHECKBOX} onClick={() => props.onRetry()}>
-                    <RotateCw size={14} stroke-width={1.75} aria-hidden={true} />
-                  </button>
-                }
-              >
+              <Show when={failed().needsSignIn === true} fallback={<RetryButton onRetry={props.onRetry} />}>
                 <button type="button" class="bw-button" tabIndex={BESIDE_CHECKBOX} onClick={() => props.onRetry()}>
                   Sign in
                 </button>
               </Show>
+            </>
+          )}
+        </Match>
+        <Match when={props.entry.status.kind === "busy" ? props.entry.status : undefined}>
+          {(busy) => (
+            <>
+              <span class="busy">
+                Host busy
+                <span class="failed-reason">{busy().reason}</span>
+              </span>
+              <RetryButton onRetry={props.onRetry} />
             </>
           )}
         </Match>

@@ -125,18 +125,23 @@
   min-width: 0;
 }
 
-/* A failed row has no size or type, so its reason takes their room. */
-.add-entry-status.is-failed {
+/* A row the probe told nothing has no size or type, so its reason takes their room. */
+.add-entry-status.is-unanswered {
   grid-column: 4 / -1;
   justify-content: flex-end;
 }
 
-.add-entry-status .failed {
+.add-entry-status .failed,
+.add-entry-status .busy {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   min-width: 0;
   color: var(--danger);
+}
+
+.add-entry-status .busy {
+  color: var(--warning);
 }
 
 .add-entry-status .failed-reason {

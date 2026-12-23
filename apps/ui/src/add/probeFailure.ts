@@ -1,9 +1,9 @@
 // How a failed probe reads on its row (FEATURES §5 "Add dialog": Probe
-// failed). The window words the cases FEATURES gives from the error's data;
+// failed, Host busy). The window words the cases FEATURES gives from the error's data;
 // any other failure shows the engine's message as sent.
 
 import { engineData, reasonOf } from "../engine/errors";
-import type { FailureDetail } from "../engine/rpc.gen";
+import type { FailureDetail, HostBusy } from "../engine/rpc.gen";
 import { failureWords } from "../request/credentials";
 
 /** Reason phrases (RFC 9110 §15, RFC 6585, RFC 7725) of the statuses that fail a download. */
@@ -50,6 +50,17 @@ const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
 /** Whether the server asked the probe for a sign-in, which a sign-in typed for the row may answer. */
 export function isSignInNeeded(error: unknown): boolean {
   return engineData(error)?.error?.kind === "auth_required";
+}
+
+const BUSY: Readonly<Record<HostBusy, string>> = {
+  connections: "All its connections are in use",
+  quiet: "The server asked to wait",
+};
+
+/** The second line of a row whose host is busy (FEATURES §5 "Add dialog": Host busy); `undefined` for any other failure. */
+export function hostBusy(error: unknown): string | undefined {
+  const reason = engineData(error)?.hostBusy;
+  return reason === undefined ? undefined : BUSY[reason];
 }
 
 /** The second line of a failed row. */

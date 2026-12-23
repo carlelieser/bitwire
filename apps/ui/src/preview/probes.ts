@@ -1,6 +1,6 @@
 // What the fake server says about a link, chosen by words in it.
 
-import type { ErrorCause, ProbeResult, RequestParams } from "../engine/rpc.gen";
+import type { ErrorCause, HostBusy, ProbeResult, RequestParams } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
 const MB = 1_000_000;
@@ -53,6 +53,12 @@ const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string
   ],
 ];
 
+/** A probe the engine does not send, by a word in the link: why the host is busy, and the engine's message. */
+const BUSY: readonly (readonly [string, HostBusy, string])[] = [
+  ["host-busy", "connections", "every connection to the host stayed taken"],
+  ["host-quiet", "quiet", "the host asked to be left alone for a while"],
+];
+
 /** The words of the links a probe gets past: the 403 with a cookie, the 401 with a sign-in. */
 const OPENED_BY: readonly (readonly [string, (options: RequestParams | undefined) => boolean])[] = [
   ["needs-cookie", (options) => (options?.cookies ?? "") !== ""],
@@ -61,6 +67,10 @@ const OPENED_BY: readonly (readonly [string, (options: RequestParams | undefined
 
 export function probeOf(input: string, isDiscovering = false, options?: RequestParams): ProbeResult {
   const isOpened = (word: string) => OPENED_BY.some(([opened, opens]) => opened === word && opens(options));
+  const busy = BUSY.find(([word]) => input.includes(word));
+  if (busy !== undefined) {
+    throw refused({ kind: "host_busy", hostBusy: busy[1] }, busy[2]);
+  }
   const failure = FAILURES.find(([word]) => input.includes(word) && !isOpened(word));
   if (failure !== undefined) {
     const [, cause, message] = failure;
