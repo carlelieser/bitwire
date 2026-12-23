@@ -4,8 +4,8 @@ use std::fmt;
 
 use bytes::Bytes;
 
-use crate::torrent::info_hash::{InfoHashes, TorrentVersion};
 use super::{Metainfo, TorrentFile};
+use crate::torrent::info_hash::{InfoHashes, TorrentVersion};
 
 impl Metainfo {
     pub fn info_hashes(&self) -> InfoHashes {
