@@ -29,7 +29,10 @@ pub(super) fn history(jobs: &[JobRecord], cut: HistoryCut) -> Vec<HistoryEntry> 
 /// The latest time a complete job of `jobs` ages from.
 pub(super) fn latest_ageing_start(jobs: &[JobRecord]) -> Option<Timestamp> {
     let is_complete = |job: &&JobRecord| job.state == State::Complete;
-    jobs.iter().filter(is_complete).filter_map(|job| job.ages_from).max()
+    jobs.iter()
+        .filter(is_complete)
+        .filter_map(|job| job.ages_from)
+        .max()
 }
 
 /// Starts at most `limit` of the complete jobs of `jobs` not yet ageing
