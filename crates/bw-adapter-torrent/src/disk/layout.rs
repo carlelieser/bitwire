@@ -76,10 +76,14 @@ impl Layout {
     }
 
     /// The bytes of `piece` from `offset`, `len` long, in the piece space;
-    /// `None` past the end.
+    /// `None` when they leave the piece or the torrent.
     pub fn span(&self, piece: u32, offset: u32, len: u64) -> Option<Range<u64>> {
+        let within = u64::from(offset).checked_add(len)?;
+        if within > self.piece_length {
+            return None;
+        }
         let start = u64::from(piece) * self.piece_length + u64::from(offset);
-        let end = start.checked_add(len)?;
+        let end = start + len;
         (end <= self.end()).then_some(start..end)
     }
 

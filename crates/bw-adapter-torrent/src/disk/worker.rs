@@ -2,14 +2,14 @@
 //! core's storage. In order, so a read or hash sees every write before
 //! it and a fence means what it says, with no cache of its own.
 
+use std::future::Future;
 use std::ops::Range;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use bw_core::ports::{StorageError, StorageErrorKind, StoragePort};
 use bytes::{Bytes, BytesMut};
-use tokio::runtime::Handle;
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
 
 use super::hash::{self, BLOCK};
 use super::{Completions, DiskDone, DiskJob, Layout, PieceHashes, Target};
@@ -33,27 +33,30 @@ struct Worker {
     storage: Arc<dyn StoragePort>,
 }
 
-/// Starts the worker of one torrent on `runtime`. It stops once every
-/// queue is dropped and the jobs before are done.
-pub fn spawn(
+/// A torrent's worker, for its owner to run or spawn. It holds the
+/// torrent's storage until it ends or is dropped.
+pub type DiskWorker = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// The worker of one torrent and the queue that feeds it. The worker ends
+/// once every queue is dropped and the jobs before are done.
+pub fn worker(
     layout: Layout,
     storage: Arc<dyn StoragePort>,
     completions: Arc<dyn Completions>,
-    runtime: &Handle,
-) -> (DiskQueue, JoinHandle<()>) {
+) -> (DiskQueue, DiskWorker) {
     let (jobs, queued) = mpsc::unbounded_channel();
     let worker = Worker { layout, storage };
     let mut pending = Pending { queued, completions };
-    let task = runtime.spawn(async move {
+    let run = async move {
         while let Some(job) = pending.queued.recv().await {
             pending.completions.complete(worker.run(job).await);
         }
-    });
-    (DiskQueue { jobs }, task)
+    };
+    (DiskQueue { jobs }, Box::pin(run))
 }
 
-/// The jobs still queued when the worker stops, or is dropped with its
-/// runtime: each completes as a failure, since libtorrent waits for every
+/// The jobs still queued when the worker stops, or is dropped: each
+/// completes as a failure, since libtorrent waits for every
 /// job it handed over before its session can end.
 struct Pending {
     queued: mpsc::UnboundedReceiver<DiskJob>,
@@ -92,7 +95,10 @@ pub fn stopped(job: DiskJob) -> DiskDone {
             id,
             result: Err(error()),
         },
-        DiskJob::Fence { id, .. } => DiskDone::Fence { id },
+        DiskJob::Fence { id, .. } => DiskDone::Fence {
+            id,
+            result: Err(error()),
+        },
     }
 }
 
@@ -135,10 +141,11 @@ impl Worker {
     }
 
     async fn fence(&self, id: u64, is_flushing: bool) -> DiskDone {
-        if is_flushing {
-            self.flush().await;
-        }
-        DiskDone::Fence { id }
+        let result = match is_flushing {
+            true => self.flush().await,
+            false => Ok(()),
+        };
+        DiskDone::Fence { id, result }
     }
 
     async fn read_piece(&self, piece: u32, offset: u32, len: u64) -> Result<Bytes, StorageError> {
@@ -193,7 +200,8 @@ impl Worker {
             .piece_data(piece)
             .map_or(0, |data| data.end - data.start);
         let bytes = self.read(whole).await?;
-        let hashing = move || hash::piece_hashes(&bytes, data_len as usize, is_v1, v2_blocks);
+        let asked = hash::Asked { is_v1, v2_blocks };
+        let hashing = move || hash::piece_hashes(&bytes, data_len as usize, asked);
         tokio::task::spawn_blocking(hashing)
             .await
             .map_err(|error| hashing_failed(&error))
@@ -212,12 +220,17 @@ impl Worker {
             .map_err(|error| hashing_failed(&error))
     }
 
-    /// Flushes every part; a part that cannot flush failed a write before,
-    /// which that write's completion reported.
-    async fn flush(&self) {
+    /// Flushes every part, the rest still after one fails; the first
+    /// failure is the outcome.
+    async fn flush(&self) -> Result<(), StorageError> {
+        let mut outcome = Ok(());
         for part in self.layout.parts() {
-            self.storage.flush(&part).await.ok();
+            let flushed = self.storage.flush(&part).await;
+            if outcome.is_ok() {
+                outcome = flushed;
+            }
         }
+        outcome
     }
 }
 
@@ -231,7 +244,7 @@ fn failure(kind: StorageErrorKind, operation: &'static str, message: String) -> 
 }
 
 fn outside(operation: &'static str) -> StorageError {
-    let message = "the bytes asked for are outside the torrent".to_owned();
+    let message = "the bytes asked for are outside their piece or the torrent".to_owned();
     failure(StorageErrorKind::Other, operation, message)
 }
 

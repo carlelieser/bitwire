@@ -1,5 +1,5 @@
 //! What libtorrent's network thread calls in Rust: the disk jobs of each
-//! torrent, forwarded to its worker (`disk::spawn`), and the alert wake-up.
+//! torrent, forwarded to its worker (`disk::worker`), and the alert wake-up.
 //! Every method only queues work and returns, and none panics, since a
 //! panic here would abort the process.
 
@@ -185,12 +185,9 @@ impl Host {
                 core,
                 disk: Arc::downgrade(&disk),
             });
-            let (queue, worker) = disk::spawn(
-                layout,
-                Arc::clone(&disk.storage),
-                completions.clone(),
-                &self.0.runtime,
-            );
+            let storage = Arc::clone(&disk.storage);
+            let (queue, worker) = disk::worker(layout, storage, completions.clone());
+            let worker = self.0.runtime.spawn(worker);
             let mut io = lock(&disk.io);
             io.queue = Some(queue);
             io.worker = Some(worker);
@@ -321,7 +318,7 @@ impl Completions for Forward {
                 let v1 = Vec::new();
                 self.core.complete_block_hash(&HashDone { id, v1, v2, error });
             }
-            DiskDone::Fence { id } => self.core.complete_fence(id),
+            DiskDone::Fence { id, .. } => self.core.complete_fence(id),
         }
     }
 }

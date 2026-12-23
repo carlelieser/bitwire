@@ -61,8 +61,10 @@ pub enum DiskDone {
         id: u64,
         result: Result<[u8; 32], StorageError>,
     },
+    /// A flushing fence fails with the first part that could not flush.
     Fence {
         id: u64,
+        result: Result<(), StorageError>,
     },
 }
 
