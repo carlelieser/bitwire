@@ -74,8 +74,9 @@ impl Jobs {
     }
 
     /// The last place handed out. One the store cannot read goes on from
-    /// the highest place a job holds, which the engine log reports; the
-    /// write that hands out the next place mends the mark.
+    /// the highest place a job holds or the clock belief notes, which the
+    /// engine log reports; the write that hands out the next place mends
+    /// the mark.
     pub(crate) async fn last_completion(&self) -> Result<u64, AppError> {
         let Some(stored) = self.state.setting(COMPLETIONS_SETTING).await? else {
             return Ok(0);
@@ -83,9 +84,10 @@ impl Jobs {
         if let Ok(last) = stored.parse() {
             return Ok(last);
         }
-        let highest = self.state.highest_completion().await?.unwrap_or(0);
+        let held = self.state.highest_completion().await?.unwrap_or(0);
+        let highest = held.max(self.belief().await?.highest_place());
         let _ = self.warnings.send(format!(
-            "{COMPLETIONS_SETTING} holds {stored:?}, which is not a count; the completion order goes on after {highest}, the highest place a job holds"
+            "{COMPLETIONS_SETTING} holds {stored:?}, which is not a count; the completion order goes on after {highest}, the highest place a job holds or the clock belief notes"
         ));
         Ok(highest)
     }

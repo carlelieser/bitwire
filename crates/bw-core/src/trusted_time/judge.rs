@@ -12,6 +12,10 @@ pub(super) struct Followed {
 }
 
 impl Followed {
+    pub(super) fn completions(self) -> u64 {
+        self.completions
+    }
+
     /// Whether `now` kept pace with this reading for [`HOLD`] of running time.
     fn is_held_by(self, now: Reading) -> bool {
         now.at >= self.reading.at + HOLD

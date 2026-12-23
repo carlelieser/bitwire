@@ -139,6 +139,17 @@ impl TrustedTime {
         Some(self.highest.map_or(at, |highest| highest.max(at)))
     }
 
+    /// The highest place in the completion order the belief notes, in its
+    /// marks or its readings: an order that goes on after a lost count
+    /// goes on after it too, so no job that completes then is taken for
+    /// one placed before a reading a hold ages from.
+    pub fn highest_place(&self) -> u64 {
+        let pending = self.pending.map(Pending::completions);
+        let owed = self.owed.map(|owed| owed.through);
+        let followed = [self.lower, self.in_step].map(|followed| followed.map(Followed::completions));
+        [pending, owed].into_iter().chain(followed).flatten().max().unwrap_or(0)
+    }
+
     /// The ageing starts the holds owe and that are not written yet.
     pub fn owed(&self) -> Option<Ageing> {
         self.owed

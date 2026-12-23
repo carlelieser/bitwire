@@ -698,7 +698,11 @@ User-editable.
   ago. Items keep the N most recently completed by the order jobs
   completed in, which only moves forward whatever the clock reads: a
   job's place is handed out as it completes, in the same write, and never
-  again, even once the newest job is removed. The completion time shown
+  again, even once the newest job is removed, unless the store cannot
+  read `history.completions`: the order then goes on after the highest
+  place a job holds or the clock marks name, which the engine log
+  reports, so a removed newest job's place above those can be handed out
+  again. The completion time shown
   stays the wall clock's. History from before the upgrade that keeps
   this order takes its place in it in the order its jobs were stored,
   never by the completion time a wall clock wrote then, and starts ageing
