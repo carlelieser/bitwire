@@ -75,7 +75,7 @@ for the file minus its size.
 - Preconditions add: the guest's settings set `BITWIRE_RETRY_MAX_ATTEMPTS` (or the setting it maps to) to 3, so the run ends in bounded time; recorded in the evidence.
 - Steps:
   1. Add FX-500 — wait: state Failed, bound 120 s.
-     - Check 1.1 [D3]: the server log shows the attempts the setting allows before the failure (the docs call the same value "Retries per source" in Settings and "attempts per source" in F-2.3, so 2 or 3 requests; sent to the product owner, scored UNCLEAR until ruled), the gaps growing as the backoff says (base 1 s, full jitter: each gap ≤ its cap).
+     - Check 1.1 [D3]: the server log shows exactly 3 requests for the failing source before the failure (the first try and 2 retries; P-22), the gaps growing as the backoff says (base 1 s, full jitter: each gap ≤ its cap).
      - Check 1.2 [D1]: no request for the file arrives between the Failed state and the Retry in step 2.
   2. Switch FX-500 off; choose **Retry** on the row — wait: Completed, bound 120 s.
      - Check 2.1 [D2]: requests after Retry start past the bytes completed before the failure; bytes fetched again ≤ 16 MB per connection.
