@@ -17,6 +17,7 @@ pub(super) async fn run(state: &dyn PluginStatePort) {
     keys_list_by_prefix(state).await;
     expired_keys_are_absent(state).await;
     the_quota_holds(state).await;
+    expired_keys_free_quota(state).await;
     let unknown = state.kv_set(write("dev.contract.none", "k", b"v")).await;
     let kind = unknown.map_err(|error| error.kind);
     assert_eq!(
@@ -144,19 +145,29 @@ async fn the_quota_holds(state: &dyn PluginStatePort) {
         KvSet::Stored,
         "a replaced value frees its bytes"
     );
+    for name in ["a", "b"] {
+        state.kv_delete(&key(PLUGIN, name)).await.expect("delete");
+    }
+}
+
+async fn expired_keys_free_quota(state: &dyn PluginStatePort) {
+    let mut filler = write(PLUGIN, "f", &[1; 71]);
+    filler.quota = 100;
+    let now = filler.now;
+    set(state, filler).await;
     let mut expiring = write(PLUGIN, "c", &[4; 20]);
     expiring.quota = 200;
-    expiring.expires_at = Some(Timestamp(first.now.0 + 1));
+    expiring.expires_at = Some(Timestamp(now.0 + 1));
     set(state, expiring).await;
     let mut later = write(PLUGIN, "d", &[5; 25]);
     later.quota = 100;
-    later.now = Timestamp(first.now.0 + 1);
+    later.now = Timestamp(now.0 + 1);
     assert_eq!(
         set(state, later).await,
         KvSet::Stored,
         "expired keys count for nothing"
     );
-    for name in ["a", "b", "c", "d"] {
+    for name in ["c", "d", "f"] {
         state.kv_delete(&key(PLUGIN, name)).await.expect("delete");
     }
 }
