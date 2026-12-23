@@ -10,6 +10,7 @@ import { isComposingKey } from "../components/composition";
 import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { SizeBase } from "../jobs/format";
+import { useAvailablePlugins } from "../plugins/context";
 import { createDefaultConnections } from "../request/defaults";
 import { type AdvancedState, createAdvancedState } from "./advanced";
 import { savedFolder } from "./destination";
@@ -19,9 +20,11 @@ import { createJobChanges, createNamePreview, type NameState } from "./namePrevi
 import { previewQuestion } from "./nameClash";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm } from "./form";
-import { toAdd } from "./model";
+import { type Entry, toAdd } from "./model";
 import { addNotice } from "./notices";
 import { PerRow } from "./PerRow";
+import { createAddPlugins } from "./pluginForms";
+import { RowPluginSections, SharedPluginSections } from "./PluginSections";
 import { FolderField, spaceQuestion } from "./AddFolder";
 import { createQueues, type Queues } from "./queues";
 import type { Arrival } from "./session";
@@ -51,8 +54,10 @@ export interface AddDialogProps {
 }
 
 export function AddDialog(props: AddDialogProps) {
-  const form = createAddForm(props.api, props.initial, props.findJob);
   const queues = createQueues(props.api, localStorage, props.queue);
+  const plugins = useAvailablePlugins();
+  const pluginsFor = plugins === undefined ? undefined : (entries: () => readonly Entry[]) => createAddPlugins({ plugins, entries, queue: () => queues.selected()?.id });
+  const form = createAddForm(props.api, props.initial, props.findJob, pluginsFor);
   const categories = useCategories();
   const checked = () => toAdd(form.entries()).map((entry) => entry.input).join("\n");
   const jobChanges = createJobChanges(props.transport);
@@ -132,7 +137,9 @@ function AddBody(props: AddBodyProps) {
       <Show when={form.entries().length > 0}>
         <EntryList form={form} sizeBase={props.sizeBase} names={props.names} />
       </Show>
-      <PerRow entry={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} destination={destination} names={props.names} categories={categories} state={props.advanced} fallback={props.fallback()} />}</PerRow>
+      <PerRow entry={amongSeveral()}>
+        {(entry) => <EntryDetail form={form} entry={entry()} destination={destination} names={props.names} categories={categories} state={props.advanced} fallback={props.fallback()} plugins={<RowPluginSections plugins={form.plugins} input={entry().input} />} />}
+      </PerRow>
       <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} destination={destination} names={props.names} />}</Show>
       <FolderField form={form} queue={queues.selected()} categories={categories} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
       <Show when={queues.failure()}>
@@ -141,6 +148,8 @@ function AddBody(props: AddBodyProps) {
       <Show when={queues.selected()}>{(queue) => <QueueField queues={queues} queue={queue()} onMoved={() => form.forgetOverwrites()} />}</Show>
       <Show when={alone()}>{(entry) => <EntryCategory form={form} entry={entry()} categories={categories} />}</Show>
       <Show when={alone()}>{(entry) => <EntryChecksum form={form} entry={entry()} />}</Show>
+      <PerRow entry={alone()}>{(entry) => <RowPluginSections plugins={form.plugins} input={entry().input} />}</PerRow>
+      <SharedPluginSections plugins={form.plugins} />
       <PerRow entry={alone()}>{(entry) => <EntryAdvanced form={form} entry={entry()} state={props.advanced} fallback={props.fallback()} />}</PerRow>
       <ShortageAlert {...props} />
     </div>

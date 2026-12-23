@@ -1,5 +1,5 @@
 import { RotateCw } from "lucide-solid";
-import { Index, Match, Show, Switch } from "solid-js";
+import { For, Index, Match, Show, Switch } from "solid-js";
 
 import { SegmentedControl } from "../components";
 import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/format";
@@ -9,6 +9,7 @@ import { entryOptions } from "../request/model";
 import { linkWithoutLogin } from "../request/signIn";
 import { type NameState, previewOf } from "./namePreview";
 import { clashLine, isReplaceRuledOut } from "./nameClash";
+import type { PluginBlocker } from "./pluginForms";
 import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
@@ -63,7 +64,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; name
         <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
-      <EntryStatus entry={props.entry} onRetry={() => props.form.retry(props.entry.input)} />
+      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} onRetry={() => props.form.retry(props.entry.input)} />
       <Show when={props.form.entries().length > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
@@ -85,6 +86,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; name
       <Show when={props.form.entries().length > 1 && isOverwritten(props.entry) && !isReplaceRuledOut(preview())}>
         <div class="add-entry-note">{`Overwrite is on: an existing ${name()} is replaced.`}</div>
       </Show>
+      <For each={props.form.plugins.rowOff(props.entry.input)}>{(plugin) => <div class="add-entry-note">{`${plugin} is turned off, so its options aren't used.`}</div>}</For>
       <Show when={props.entry.duplicate?.choice === "skip" && entryOptions(props.entry.request) !== undefined}>
         <div class="add-entry-note">Its options won't be applied while it is skipped.</div>
       </Show>
@@ -92,7 +94,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; name
   );
 }
 
-function EntryStatus(props: { entry: Entry; onRetry: () => void }) {
+function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; onRetry: () => void }) {
   return (
     <span class="add-entry-status" classList={{ "is-failed": props.entry.status.kind === "failed" }} role="status">
       <Switch>
@@ -117,6 +119,14 @@ function EntryStatus(props: { entry: Entry; onRetry: () => void }) {
             Options not valid
             <span class="failed-reason">See Advanced</span>
           </span>
+        </Match>
+        <Match when={props.plugin}>
+          {(blocker) => (
+            <span class="failed">
+              {blocker().text}
+              <span class="failed-reason">{`See ${blocker().plugin}`}</span>
+            </span>
+          )}
         </Match>
         <Match when={props.entry.status.kind === "ready" && props.entry.status.probe.size === undefined}>
           <span class="secondary">Size unknown</span>

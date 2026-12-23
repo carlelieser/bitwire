@@ -3,6 +3,7 @@
 // predicates read, how the values go with `job.add`, and the engine's own
 // check of them. Pure.
 
+import type { AddInput } from "../engine/rpc.gen";
 import { type PluginEntry, RUNNING } from "./contributions";
 import type { JobFacts } from "./evaluate";
 import { extensionOf, urlParts } from "./facts";
@@ -122,6 +123,14 @@ export function entryPluginFields(sent: readonly SentSection[]): AddEntryPluginF
   const answers = holding.filter((each) => each.section.step === undefined).map((each) => [each.section.pluginId, each.values] as const);
   const steps = holding.flatMap((each) => (each.section.step === undefined ? [] : [[each.section.step, each.values] as const]));
   return { ...(answers.length === 0 ? {} : { answers: Object.fromEntries(answers) }), ...(steps.length === 0 ? {} : { stepOptions: Object.fromEntries(steps) }) };
+}
+
+/** A `job.add` input with its row's plugin fields; one that carries none is as it was. */
+export function withPluginFields(input: AddInput, fields: AddEntryPluginFields): AddInput {
+  if (Object.keys(fields).length === 0) {
+    return input;
+  }
+  return typeof input === "string" ? { input, ...fields } : { ...input, ...fields };
 }
 
 /** What the engine refuses a sent value for, beyond a field's own checks. */

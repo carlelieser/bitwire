@@ -2,6 +2,8 @@
 // (FEATURES §5 "Add dialog").
 
 import type { AddOptions, EngineApi, JobView } from "../engine/rpc.gen";
+import { withPluginFields } from "../plugins/addFields";
+import type { AddEntryPluginFields } from "../plugins/wire";
 import { addInput, type DuplicateChoice, type Entry, toAdd } from "./model";
 
 export interface Submission {
@@ -11,6 +13,8 @@ export interface Submission {
   /** Queue id; absent leaves the engine's default queue to decide. */
   queue?: string;
   isPaused: boolean;
+  /** What each row carries for plugins (PLUGINS §7.5 "The add dialog"). */
+  pluginFields?: (entry: Entry) => AddEntryPluginFields;
 }
 
 /** The rows of the call the engine refused, which added nothing. */
@@ -65,7 +69,8 @@ export async function submit(api: EngineApi, submission: Submission): Promise<Ad
       continue;
     }
     try {
-      const result = await api.jobAdd({ inputs: rows.map(addInput), options: callOptions(submission), onDuplicate });
+      const inputs = rows.map((entry) => withPluginFields(addInput(entry), submission.pluginFields?.(entry) ?? {}));
+      const result = await api.jobAdd({ inputs, options: callOptions(submission), onDuplicate });
       jobs.push(...result.jobs);
       notApplied.push(...(result.requestOptionsNotApplied ?? []).flatMap((index) => rows[index] ?? []));
       notAdded.push(...(result.notAdded ?? []).flatMap(({ index, reason }) => (rows[index] === undefined ? [] : [{ entry: rows[index], reason }])));
