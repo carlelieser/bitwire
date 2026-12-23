@@ -1,6 +1,7 @@
 // What the detail pane's Overview shows of plugins (FEATURES §5 "Overview"):
-// a pause a plugin caused with **Answer…** or **Turn on {plugin}**, and
-// each plugin panel whose `when` holds.
+// a pause a plugin caused with **Answer…** or **Turn on {plugin}**, a
+// sign-in it failed for with **Sign in to {plugin}**, and each plugin panel
+// whose `when` holds.
 
 import { createMemo, For, type JSX, Show } from "solid-js";
 
@@ -9,30 +10,41 @@ import type { JobView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { useAvailablePlugins } from "./context";
 import { formatMeta } from "./metaFormat";
-import { contributors, panelsFor, type PanelRowValue, pluginPause } from "./surfaces";
+import { contributors, panelsFor, type PanelRowValue, type PluginPause, pluginPause } from "./surfaces";
 
-const PAUSE_TEXT = {
-  answer: (plugin: string) => `${plugin} needs more information.`,
-  turnOn: (plugin: string) => `Paused because ${plugin} is turned off.`,
+/** Each fix's words, its button, and how loud its alert is: a sign-in failure is a failure. */
+const PAUSES: Readonly<Record<PluginPause["kind"], { text: (plugin: string) => string; label: (plugin: string) => string; severity: "warning" | "danger" }>> = {
+  answer: { text: (plugin) => `${plugin} needs more information.`, label: () => "Answer…", severity: "warning" },
+  turnOn: { text: (plugin) => `Paused because ${plugin} is turned off.`, label: (plugin) => `Turn on ${plugin}`, severity: "warning" },
+  signIn: { text: (plugin) => `${plugin} needs you to sign in.`, label: (plugin) => `Sign in to ${plugin}`, severity: "danger" },
 };
 
-/** The pause alert a plugin's pause takes the place of the app's own with; `fallback` while there is none. */
-export function PluginPauseAlert(props: { job: JobView; isDisabled: boolean; fallback: JSX.Element }) {
+export interface PluginPauseAlertProps {
+  job: JobView;
+  isDisabled: boolean;
+  fallback: JSX.Element;
+}
+
+/** The alert a plugin's pause or sign-in failure takes the place of the app's own with; `fallback` while there is none. */
+export function PluginPauseAlert(props: PluginPauseAlertProps) {
   const plugins = useAvailablePlugins();
-  const pause = createMemo(() => (plugins === undefined ? undefined : pluginPause(props.job, plugins.gateway.jobFields(props.job))));
-  const act = () => {
-    const shown = pause();
-    if (shown?.kind === "answer") {
-      plugins?.runner.answer(props.job.id, { id: shown.pluginId, name: shown.pluginName }, shown.form);
-    } else if (shown !== undefined) {
-      void plugins?.runner.turnOn({ id: shown.pluginId, name: shown.pluginName });
+  const pause = createMemo(() => (plugins === undefined ? undefined : pluginPause(props.job, plugins.gateway.jobFields(props.job), contributors(plugins.entries()))));
+  const act = (shown: PluginPause) => {
+    const jobId = props.job.id;
+    const plugin = { id: shown.pluginId, name: shown.pluginName };
+    if (shown.kind === "answer") {
+      plugins?.runner.answer(jobId, plugin, shown.form);
+    } else if (shown.kind === "turnOn") {
+      void plugins?.runner.turnOn(plugin);
+    } else {
+      void plugins?.runner.run({ pluginId: plugin.id, pluginName: plugin.name, actionId: shown.actionId, label: PAUSES.signIn.label(plugin.name), jobIds: [jobId], isFromFailedJob: true });
     }
   };
   return (
     <Show when={pause()} fallback={props.fallback}>
       {(shown) => (
-        <InlineAlert severity="warning" action={{ label: shown().kind === "answer" ? "Answer…" : `Turn on ${shown().pluginName}`, onClick: act, isDisabled: props.isDisabled }}>
-          {PAUSE_TEXT[shown().kind](shown().pluginName)}
+        <InlineAlert severity={PAUSES[shown().kind].severity} action={{ label: PAUSES[shown().kind].label(shown().pluginName), onClick: () => act(shown()), isDisabled: props.isDisabled }}>
+          {PAUSES[shown().kind].text(shown().pluginName)}
         </InlineAlert>
       )}
     </Show>

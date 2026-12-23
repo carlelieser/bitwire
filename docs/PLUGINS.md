@@ -129,9 +129,17 @@ memory   = "64MiB"
 timeout  = "10s"               # per call
 ```
 
+- `id` is reverse-DNS: two or more labels joined by `.`, each label 1 to 63
+  of `a`–`z`, `0`–`9`, and `-`, neither starting nor ending with `-`, at
+  most 128 characters in all. So an id never holds `/`, `:`, a quote, a
+  bracket, an upper-case letter, or `_`, and names such as `__proto__` or
+  `constructor` cannot be ids. A package whose id breaks this is refused
+  at install.
 - The `bitwire.*` id namespace is reserved for first-party plugins.
 - `name` is `[a-z0-9-]{1,32}`, unique per kind within the package, and
-  defaults to `main`. `plugin:<id>` in a rule means `plugin:<id>/main`.
+  defaults to `main`. `plugin:<id>` in a rule means `plugin:<id>/main`;
+  everywhere the API names an extension (`job.add`'s `answers` and
+  `stepOptions`, `job.planSteps`) it is written in full, `plugin:<id>/<name>`.
 - Every `[[extension]]` must correspond to an exported interface, or the
   package is rejected at install.
 - Any capability may be marked `optional = true`: install succeeds without
@@ -228,10 +236,19 @@ Rules:
   would be, never decoded first. So an escape of a character no host may
   hold makes it no host (`tcp://evil.com%2F.good.com:1`,
   `tcp://good.com%40evil.com:1`, `tcp://evil.com%3A80:1`, `tcp://a%00b:1`):
-  the field refuses it (`notAUrl`) and it adds no place. A numeric host is
+  the field refuses it (`notAUrl`) and it adds no place. So does a host
+  with an empty label once the one trailing dot is dropped (`tcp://..:1`,
+  `tcp://good.com..:1`, `https://a..b/`): it is no host, never `.` or
+  `good.com.`. A numeric host is
   shown and granted in its canonical dotted form (`tcp://2130706433:22` and
-  `tcp://0x7f.1:22` are `127.0.0.1`), an IPv6 one in brackets, lower case,
-  shortest form. Port 0 reaches nothing, so the field refuses it
+  `tcp://0x7f.1:22` are `127.0.0.1`), an IPv6 one in brackets as the WHATWG
+  URL Standard serializes it: lower case, RFC 5952's shortest form, and
+  every group in hexadecimal, an IPv4-mapped address included
+  (`[::ffff:127.0.0.1]` is `[::ffff:7f00:1]`, never the dotted tail an
+  operating system may print). The address the plugin later connects to
+  (an `http` request's URL, a `sockets` connection's host) is read by this
+  same rule before it is compared with the grant, so `tcp://exa%6dple.com:1`
+  and `tcp://example.com:1` are one place. Port 0 reaches nothing, so the field refuses it
   (`portZero`) and it adds no place. `network`
   grants the host on any port, `sockets` the host on the URL's port, or the
   scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`); every other
@@ -359,8 +376,18 @@ verifier understands is shown as "Unsupported algorithm" and not enforced.
 - **State.** A resource's `state` is passed to `probe`; a `probe-result`
   `state` replaces it and is passed to every `open` of that source. Blobs are
   stored encrypted with the request context and deleted with the job.
+- **Answers.** The add dialog's answers for a job are keyed by one
+  resolver, `plugin:<id>/<name>` ([§7.5](#75-client-contract) "The add
+  dialog"), and are passed in `request-context.answers` to that resolver
+  alone. When it answers `not-applicable` and another resolver takes over,
+  or the job's own probe reports a type that sends it to another, the
+  answers reach no plugin; they are dropped, and the job is not refused.
 - **Suggested steps.** `resolution.post` is appended to the job's pipeline
-  unless a rule sets `post`; the selection dialog lists the suggested steps.
+  unless a rule sets `post`; the selection dialog lists the suggested steps
+  (F-1.6). They exist only after `resolve`, once the job does, so the add
+  dialog never shows them: their `stepOptions` fields are asked in the
+  selection dialog, and until it is built a suggested step runs with the
+  options its `step-ref` carries.
 - **Signatures.** `signature-url` is downloaded with the resource and checked
   as in F-4.3.
 
@@ -376,6 +403,12 @@ verifier understands is shown as "Unsupported algorithm" and not enforced.
   the inputs through unchanged. Paths listed in `removed` are deleted from
   the job's results. A `resource` step that follows a `job` step runs once
   per output file.
+- A **batch** is the jobs one `job.add` call adds (F-1.5): a pasted list,
+  an imported file, and a pattern's expansion are each one call, so one
+  batch. A `batch` step runs once for the jobs of the batch whose
+  pipeline holds it, with one set of options: the call's
+  `options.stepOptions` for it, never an entry's ([§7.5](#75-client-contract)
+  "The add dialog").
 - A `batch` step holds each job in `PostProcessing` until the last job of the
   batch arrives; jobs outside a batch run it with `job` scope. If the step
   fails, every job in the batch fails with its error.
@@ -410,13 +443,16 @@ verifier understands is shown as "Unsupported algorithm" and not enforced.
 | `retry-after(s)`    | `Retry::TransientAfter`                                 |
 | `change-source`     | `Retry::ChangeSource` (source demoted)                  |
 | `auth-required`     | Job fails with `auth_required`; the problem alert offers the plugin's `signInAction` when declared |
-| `needs-input(form)` | Job pauses with reason `input_required`; answers are passed in `request-context.answers` on the retried call |
+| `needs-input(form)` | Job pauses with reason `input_required`; answers are passed in `request-context.answers` on the retried call, each replacing the add dialog's answer of the same field id and keeping the others |
 | `job-error(failure)` | Job fails with `failure.kind` when it is one of `link_expired`, `remote_changed`, `no_source`, `http_status`, `checksum_mismatch`, `signature_invalid`, `post_process`, `archive_password`, `archive_incomplete`, `scan_rejected`; any other kind becomes `plugin_fault` |
 | `fatal`             | Job fails; message shown to the user                    |
 
 - `needs-input` is accepted from `resolve`, `probe`, and `post-processor.run`.
   The user answers in the job's problem alert or with `bitwire job answer`;
-  answers are stored encrypted with the request context.
+  answers are stored encrypted with the request context. They replace the
+  add dialog's answers key by key: a field id both hold reads the
+  `needs-input` answer, and one only the add dialog's answers hold keeps
+  that value.
 - Messages starting with `@` resolve from the plugin's Fluent files;
   `failure.args` are the Fluent arguments.
 
@@ -439,7 +475,7 @@ interface types {
         headers: list<header>,
         referrer: option<string>,
         user-agent: option<string>,
-        answers: metadata,         // add-dialog fields and needs-input answers
+        answers: metadata,         // this resolver's add-dialog answers, then needs-input answers key by key
         extra: metadata,
     }
 
@@ -734,10 +770,24 @@ interface ui {
 
     record choice { value: string, label: string }
 
+    record option-row {            // the add-dialog row a field is about (§7.5)
+        link: option<string>,      // addDialog only: as its resolver gets it, no user name or password
+        name: option<string>,      // stepOptions only: the name the job is saved under
+        mime: option<string>,      // what the row's probe reported
+    }
+
+    record options-request {
+        field-id: string,
+        surface: string,           // "settings", "form", "addDialog/<name>", "stepOptions/<name>"
+        values-json: string,       // the form's values now, never a secret
+        row: option<option-row>,   // a row's own add-dialog section; none elsewhere
+        extra: metadata,
+    }
+
     describe: func() -> string;    // ui-schema v1 document
     on-action: func(call: action-call) -> result<list<effect>, plugin-error>;
     on-sign-in: func(action-id: string, callback-url: string) -> result<list<effect>, plugin-error>;
-    options: func(field-id: string, settings-json: string) -> result<list<choice>, string>;
+    options: func(request: options-request) -> result<list<choice>, string>;
 }
 
 // Host-provided imports
@@ -1033,11 +1083,16 @@ and `bitwire plugin action <id> <action> [job…]`.
 | `contextActions[]` | `id`, `label`, optional `when`; per selected jobs, invoked through `ui.on-action`            |
 | `globalActions[]`  | `id`, `label`, `placement` (`palette`, the command palette, or `tray`, the tray menu); no job selection               |
 | `addDialog[]`      | `extension` (a resolver), `fields[]`; shown in the add dialog for a row `job.probe` says that resolver takes ([§7.5](#75-client-contract) "The add dialog"); values arrive in `request-context.answers` |
-| `stepOptions[]`    | `extension` (a post-processor), `fields[]`; rendered by the rule and job editors, and in the add dialog for a row whose planned pipeline runs that step; values arrive in `step-input.options` |
+| `stepOptions[]`    | `extension` (a post-processor), `fields[]`; rendered by the rule and job editors, and in the add dialog for a row whose pipeline `job.planSteps` says runs that step; values arrive in `step-input.options` |
 | `signInAction`     | Action id offered by the `auth_required` problem alert and the plugin page                   |
 
 `format` is `text` (default), `bytes`, `number`, `datetime` (Unix seconds),
 `duration` (seconds), or `url`.
+
+An `addDialog` or `stepOptions` entry's fields send their values to the
+plugin before a job exists, so a `secret`, a `path`, a `url` with a
+`grant`, or a `button` among them, even one `visibleWhen` hides, refuses the
+whole description, as a malformed key does ([§7.5](#75-client-contract)).
 
 ### 7.2 Fields
 
@@ -1064,9 +1119,16 @@ Every field has `id`, `type`, `label`, and optional `description`, `group`,
 - Settings are stored by the engine and passed to `lifecycle` as a JSON
   object keyed by `id`. `secret` values go to the keychain under
   `credentialKey` and are never included in that JSON.
-- `optionsFrom` names an option source: the client calls
-  `ui.options(field-id, settings-json)` when the field is shown and caches the
-  result until settings change.
+- `optionsFrom` names an option source: the client calls `ui.options` with
+  the field's id, its surface (`settings`, `form` for a `show-form` or
+  `needs-input` form, `addDialog/<name>` or `stepOptions/<name>` for an
+  extension's fields), the form's values, and for a row's own section of
+  the add dialog that row ([§7.5](#75-client-contract) "The add dialog"),
+  when the field is shown, and caches the result until they change.
+- Neither the client nor the engine can check a value against a source's
+  choices, which only the plugin knows; the engine checks everything else
+  of a field ([§7.5](#75-client-contract)). A plugin checks the value of
+  an `optionsFrom` field itself.
 - Labels starting with `@` resolve from the plugin's Fluent files.
 - A document that fails validation disables the plugin's UI contribution only.
 
@@ -1090,6 +1152,13 @@ Fields: `job.state`, `job.paused_reason`, `job.host`, `job.scheme`,
 `job.adapter`, `job.error`, `job.resources`, `job.tag.<name>` (true when the
 tag is set), `job.meta.<key>`, `selection.count`, `settings.<id>`. `=~` is a
 glob match. An unknown field or a type mismatch evaluates to false.
+`settings.<id>` of a `url` field reads the address's origin alone, in every
+client and at every scope: `scheme://host`, with `:port` when the address
+names one, the host as §4 reads it (`https://discord.com/api/webhooks/1/t`
+reads `'https://discord.com'`), and `''` for an address with no host. A
+client without `admin` scope is given no more than that (§7.5), so a
+predicate holds alike in a `read` client and an `admin` one.
+
 In the add dialog a field's `visibleWhen` also reads the row it is about as
 `job.*`, before any job exists ([§7.5](#75-client-contract) "The add dialog").
 
@@ -1150,7 +1219,6 @@ changes nothing else.
 | `addDialog`, `stepOptions` | 16 each |
 | Fixed choices of a field | 500 |
 | `maxItems` of a `list` or `map` | 1,000; 100 when not given |
-| Pattern steps of one check of a `list` or `map` field, all its matches together (`tooMuchWork`) | 1,048,576 |
 | `maxLength` and `minLength` | 4,096 characters, also the length of any text field without one |
 | Ids (`id`, `group`, `metaKey`, `action`, `optionsFrom`, `extension`, `credentialKey`) | `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` |
 
@@ -1166,6 +1234,15 @@ as the default (`start`, `text`, `info`), and a global action whose
 `placement`, or a `url` field whose `grant`, it does not know is left
 out. `options` entries are strings (value and label alike) or
 `{ value, label }` objects.
+
+**Bounds on a value.** These bound a value a field holds, not the
+document: a value beyond one is refused under its field ("Field checks"
+below), and the document and the field's other values stay as they are.
+
+| Bound on a value | Limit |
+| ----- | ----- |
+| Pattern steps of one check of a `list` or `map` field, all its matches together (`tooMuchWork`) | 1,048,576 |
+| A `list` entry, a `map` key, a `map` value, with a pattern or without (`itemTooLong`, `keyTooLong`, `valueTooLong`) | 4,096 characters each |
 
 **Text.** Labels and every other plugin string are text, never markup.
 The client leaves out invisible formatting (Unicode category Cf), control
@@ -1206,8 +1283,8 @@ and `job.paused_reason` read the API's names (`post_processing`,
 `job.ext` is the name's last extension lowercased without its dot,
 `job.size` is the total size (unknown until known), `job.error` the
 failure's kind. `settings.<id>` reads the form's current value; a `secret`
-reads `''` when none is saved or typed and `'saved'` otherwise, and a list
-or map is unknown.
+reads `''` when none is saved or typed and `'saved'` otherwise, a `url` its
+origin alone (§7.3), and a list or map is unknown.
 
 **Patterns.** `pattern` and `keyPattern` are a small language of their
 own, which both sides run in time linear in the text. It reads like a
@@ -1256,7 +1333,8 @@ repeat of an item that adds no states still costs its count, so
 A match steps through each state of the pattern at most once per position
 of the text, so it takes at most size × (length + 1) steps. A pattern is
 compiled for the longest text its field takes (`maxLength`, else 4,096
-characters, which is also the most for a `list` entry or a `map` key), and
+characters, which is also the most for a `list` entry, a `map` key, or a
+`map` value), and
 one whose size × (that length + 1) passes 1,048,576 is refused with its
 document; a longer text never matches it. Every match one check of a `list`
 or `map` field makes is charged against one budget of 1,048,576 steps, so
@@ -1264,9 +1342,11 @@ checking a whole field costs no more than matching one text; a check that
 would pass the budget stops there and refuses the value (`tooMuchWork`,
 with the budget), whose message names the pattern's cost, not the field's
 size. Nothing else bounds a field's text in all: a field without a pattern,
-and a map's values, cost no steps. The engine charges the same budget when
+and a map's values, cost no steps, and are bounded only by each entry's,
+key's, and value's own 4,096 characters. The engine charges the same budget when
 it checks a value, so a value it saved passes the client's check and can be
-saved again unchanged.
+saved again unchanged, while the rules it was saved by hold ("Saved values
+under later rules" below).
 
 **Field checks.** An empty value (`""`, no value, an empty list or map)
 passes unless `required`; a `bool` is never empty. Then: `string` against
@@ -1274,9 +1354,11 @@ passes unless `required`; a `bool` is never empty. Then: `string` against
 (§7.2 gives it no other bound, so a `minLength` or `pattern` on it is
 ignored); `number` against `min`,
 `max`, then `step`, counted from `min` (or 0); `select` and `multiselect`
-against the choices, once loaded; `list` against `maxItems`, then `pattern` for each entry; `map`
-against `maxItems`, then each key (not empty,
-`keyPattern`), then repeated keys; `url` must be absolute and of one of
+against the choices, once loaded; `list` against `maxItems`, then each
+entry (at most 4,096 characters, `itemTooLong`, then `pattern`); `map`
+against `maxItems`, then each key (not empty, at most 4,096 characters,
+`keyTooLong`, then `keyPattern`), then repeated keys, then each value (at
+most 4,096 characters, `valueTooLong`); `url` must be absolute and of one of
 `schemes`, then a host that reads as one (§4; `notAUrl`) when it has a host
 or a `grant`, then no user name or password (`userInfo`, below), then a
 port other than 0 (`portZero`), then, for `sockets`, a port
@@ -1284,19 +1366,44 @@ port other than 0 (`portZero`), then, for `sockets`, a port
 a value `plugin.setSettings` sends the same way and refuses it with the
 same problem (`validations` in `api/plugin-ui-cases.json`).
 
+**Saved values under later rules.** A value the engine saved can break a
+rule added after it was saved, by an update of the plugin (a new `pattern`,
+a choice dropped) or of Bitwire (a `url` with a user name or password).
+`plugin.getSettings` never returns a user name or password, at any scope:
+the engine takes them out of a saved `url` value as it reads it and names
+the field in `userInfoRemoved`; the form shows the cleaned address with a
+note that they were taken out (FEATURES §5 "Plugins"), and **Save** stores
+it cleaned. Any other saved value loads as the engine saved it, whatever
+the client's check says: its field shows its problem from the start, and
+while the person leaves it as it is it stops no save, so **Save** sends the
+other fields and leaves that one out, and the engine keeps it as saved.
+Once the person changes it, it is checked as any edited value. An empty
+saved value is no value to keep, so a `required` field left empty still
+stops **Save**. `plugin.setSettings` checks only the values it is sent and
+keeps every field it is not sent as saved.
+
 **Secrets.** Only a `secret` field holds a secret. Every other field's
 value is plain settings: the plugin reads it as a value, the form shows it,
-and `plugin.getSettings` returns it with `read` scope. Of the other types
-only `url` has a place for a secret in its own syntax, a user name and
-password before the host (`tcp://user:pw@nas:7000`,
-`https://u:token@ntfy.example/`), so a `url` value with either, a user
-name alone included, is refused (`userInfo`) by the client and the engine,
-and a `default` with one refuses its document; the field's message sends
-the person to the plugin's password or token field. `string`, `text`,
-`list`, `map`, `number`, `select`, `multiselect`, `bool`, and `path` have
-no such place: their text means what the plugin says it means, so a plugin
-that asks for a secret in one is refused at review (§9.3, credential
-exfiltration), as the client cannot tell a secret from other text.
+and `plugin.getSettings` returns it with `read` scope, a `url` value to a
+client without `admin` scope as its origin alone. Of the other types only
+`url` has places for a secret in its own syntax. A user name and password
+before the host (`tcp://user:pw@nas:7000`,
+`https://u:token@ntfy.example/`) are refused: a `url` value with either, a
+user name alone included, is refused (`userInfo`) by the client and the
+engine, and a `default` with one refuses its document; the field's message
+sends the person to the plugin's password or token field. A path, query,
+or fragment can hold a token too (a webhook address,
+`https://discord.com/api/webhooks/{id}/{token}`, or `?token=`), and the
+client cannot tell one from an ordinary path, so `plugin.getSettings`
+returns a `url` value's path, query, and fragment only at `admin` scope;
+below it the value is its origin (scheme, host, port; §7.3), as a `secret`
+is only whether one is saved. `string`, `text`, `list`, `map`, `number`,
+`select`, `multiselect`, `bool`, and `path` have no such place: their text
+means what the plugin says it means, so a plugin that asks for a secret in
+one, or that asks for an address whose path, query, or fragment carries a
+token in a `url` field rather than a `secret` one, is refused at review
+(§9.3, credential exfiltration), as the client cannot tell a secret from
+other text.
 
 A `secret` field's value is sent only to `plugin.setSettings`,
 which stores it in the keychain under `credentialKey`; the plugin reads it
@@ -1321,93 +1428,184 @@ the reason. The client and the shell read links as `links` in
 confirms a dialog that names the address's host and port (FEATURES §5
 "Plugins").
 
-**The add dialog.** Which plugin fields a row of the add dialog shows is
-the engine's answer about that row, never the client's reading of a
-manifest's globs, so a row shows a plugin's fields exactly when that
-plugin will act on its job:
+**The add dialog.** Which plugin fields a row of the add dialog shows comes
+from the engine's answers about that row, never from the client's reading
+of a manifest's globs. A row shows a resolver's fields when `job.probe`
+names that resolver as the first one its link would be given to, and a
+step's fields when `job.planSteps` says the rules give the row's job that
+step, judged on the row as it is now. Neither is a promise: a resolver may
+answer `not-applicable` ([§5.2](#52-resolution-and-sources) "Answers"), and
+the add judges the rules again; values for a resolver or step that does not
+act on the job reach no plugin.
 
-- `job.probe` answers, beside what it found, `plugin` `{ id, extension }`:
-  the resolver of a running plugin (enabled, or awaiting approval of an
-  update) that takes the link, by its `match`, or by its `mime` once the
-  probe reports that type ([§5.2](#52-resolution-and-sources)); and `steps[]`
-  `{ pluginId, extension, scope }`: each plugin post-processor, at most 16,
-  in the pipeline the engine plans for the row from its link and what the
-  probe found (FEATURES F-4.4), with its `scope`
-  ([§5.3](#53-post-processing-scopes)). A link no plugin takes has neither.
-- The row shows the fields of the `addDialog` entry whose `extension` is
-  that resolver's and, for each step, those of the `stepOptions` entry whose
-  `extension` is the step's, each set as a section under its own "From
-  {plugin}" line (the name as `plugin.list` gives it). A `resource` or `job`
-  step's section is the row's own, beside its `addDialog` section. A `batch`
-  step runs once for all the jobs of one add, so its section shows once,
-  below Queue, saying "Applies to {n} rows" (the rows to be added that run
-  it), and each of those rows sends its values. A plugin that `plugin.list`
-  no longer shows running, or whose description was refused, shows no
-  section and sends nothing; the row says "{plugin} is turned off, so its
-  options aren't used."
-- Each field starts at its `default`. Nothing is remembered between adds:
-  the values go when the dialog closes, like everything else typed in it. A
-  row probed again keeps the values of a section whose plugin and extension
+- **The resolver.** `job.probe` answers, beside what it found, `plugin`
+  `{ id, extension }`: the resolver the adapter registry selects first for
+  the link ([ARCHITECTURE §6.6](ARCHITECTURE.md#66-adapter-registry)) when
+  it is a running plugin's (enabled, or awaiting approval of an update),
+  by its `match`, `extensions`, or `magnet`, or else by its `mime` once the
+  probe reports that type ([§5.2](#52-resolution-and-sources)). A link no
+  running plugin's resolver comes first for has none.
+- **The steps.** `job.planSteps` ([ARCHITECTURE §9.2](ARCHITECTURE.md#92-protocol))
+  answers, for each row, the plugin post-processors of the pipeline the
+  rules (FEATURES F-3.6) and the default profile give a job added with the
+  row's current link, name, probed type and size, and category, and the
+  call's queue: `{ pluginId, extension, scope }` ([§5.3](#53-post-processing-scopes)),
+  at most 16, in pipeline order. The dialog asks again once 300 ms pass
+  without a change to any of them, with the name preview, and drops an
+  answer to an earlier question. Only these steps show: those a resolver
+  suggests exist only after `resolve` ([§5.2](#52-resolution-and-sources)
+  "Suggested steps").
+- **Sections.** The resolver's `addDialog` entry and each step's
+  `stepOptions` entry with fields is a section under its own "From
+  {plugin}" line (the name as `plugin.list` gives it), keyed by plugin and
+  extension, so another extension of the same plugin is another section
+  and starts from its defaults. A `resource` or `job` step's section is the
+  row's own, beside its resolver's. A `batch` step's is shared by a batch
+  ([§5.3](#53-post-processing-scopes)): it shows below Queue with "Applies
+  to {n} rows", the rows of that batch whose plan holds the step. The dialog
+  sends one `job.add` for each way of treating a duplicate (FEATURES §5
+  "Add dialog"), each a batch of its own, so a batch step that rows of
+  several such calls run shows a section for each call, the later ones
+  saying whose rows they are ("Applies to {n} rows that replace a
+  download", "Applies to {n} rows added again").
+- **Plugins not shown.** A plugin the probe or the plan names that
+  `plugin.list` shows not running (the engine answered from a newer list
+  than the client's) shows no section and sends nothing, and the row says
+  "{plugin} is turned off, so its options aren't used." A running plugin
+  whose description the client refused shows none and sends nothing, so
+  the plugin uses its defaults, and the row says "{plugin}'s options can't
+  be shown, so its defaults are used." A description that has not arrived
+  holds **Download**: pressed, it waits for that description, at most 5 s
+  on the client's clock, then adds if the sections it brings pass their
+  checks; past the wait it adds nothing, each such row says "{plugin}'s
+  options haven't loaded, so its defaults will be used.", and the next
+  **Download** adds without them.
+- **Values.** Each field starts at its `default`. Nothing is remembered
+  between adds: the values go when the dialog closes, like everything else
+  typed in it, and a row's go when its link leaves the list. A row probed or
+  planned again keeps the values of a section whose plugin and extension
   stay, and starts a new one from its defaults; a plugin's update keeps the
   values of fields that keep their id and type.
-- `visibleWhen` reads `settings.<id>` as the section's own values, and the
-  row as `job.host` and `job.scheme` (its link), `job.ext` (of the name it
-  will be saved under), `job.mime` and `job.size` (what its probe found),
-  and `job.queue` (the queue chosen); every other `job.` field is unknown
-  before the add. Option sources are asked as in a settings form, with the
-  section's values.
-- An `addDialog` or `stepOptions` field sends its value to the plugin, so a
-  `secret` field among them refuses the description, as it refuses a form
-  (above, "Secrets"); so do a `path` field and a `url` field with a `grant`,
-  which change a grant only from the plugin's settings ([§4](#4-capabilities)),
-  and a `button`, which has no job to act on before the add.
-- The values go with the row's `job.add` entry: `answers`
-  `{ <plugin id>: { <field id>: value } }` for its resolver, which the engine
-  passes in `request-context.answers`, and `stepOptions`
-  `{ "plugin:<id>/<name>": { <field id>: value } }`, passed in
-  `step-input.options`. Only shown fields that hold a value are sent, a map
-  as an object. In the WIT's string pairs a string is itself, and a number,
-  boolean, list, or map is its JSON text (`"true"`, `"4"`, `["a"]`).
-- The engine checks each value it is sent with the field checks above,
-  against the plugin's description when the add is made, so the client and
-  the engine refuse the same values (`addValues` in the cases). The client
-  alone checks `required`, since a field `visibleWhen` hides sends nothing,
-  and the choices of a field whose `optionsFrom` names a source, which only
-  the plugin knows. It refuses too: a field id the extension's fields do not
-  have, `answers` for a plugin other than the one whose resolver takes the
-  input, `stepOptions` for a step that is not a running plugin's
-  post-processor, and a `batch` step's values that differ between the
-  entries of one call. Each is `invalid_input` (1104), checked in the third
-  stage of `job.add` after the entry's request options, with `data.field`
-  `answers` or `stepOptions` and `data.path`
-  `inputs[N].answers["<plugin id>"]["<field id>"]` or
-  `inputs[N].stepOptions["plugin:<id>/<name>"]["<field id>"]`, without the
-  last part when the refusal is of the whole set; ids are never written
-  with a quote or a bracket, so the path reads one way (`addPaths` in the
-  cases). The client shows the message under that row's field, or at the
-  top of the section, and the row reads "Options refused" with "See
-  {plugin}" until that section is edited. A value the client's own check
-  refuses reads "Options not valid" with "See {plugin}" the same way, and
-  in either case **Download** is disabled.
+- **Predicates.** `visibleWhen` reads `settings.<id>` as the section's own
+  values, and the row as `job.host` and `job.scheme` (its link), `job.ext`
+  (of its typed name, else its probe's, else the last segment of its
+  link's path as written),
+  `job.mime` and `job.size` (what its probe found), and `job.queue` (the
+  queue chosen); every other `job.` field is unknown before the add, and a
+  shared section reads every `job.` field as unknown.
+- **Option sources.** Asked as in a settings form, with the section's
+  values and the surface `addDialog/<name>` or `stepOptions/<name>`; a
+  row's own section also sends the row, bounded by what the extension is
+  given anyway: a resolver's, the link as `resolve-request` carries it
+  (without a user name or password, which leave a URL input at the add,
+  ARCHITECTURE §9.2; none when longer than 8 KiB) and the probed type; a
+  step's, the name it will be saved under and the probed type, as
+  `step-file` carries them. The request context, a shared section's rows,
+  and nothing else of the dialog are sent. Only the sections drawn ask:
+  those of the row shown (the only row, or the one picked) and the shared
+  ones. A row never shown is checked without a source's choices, and
+  **Download** sends its values, its defaults, for the engine to check and
+  the plugin to judge.
+- **Fields refused.** These fields send their values to the plugin before
+  any job exists, so a `secret` field among them refuses the description, as
+  it refuses a form (above, "Secrets"); so do a `path` field and a `url`
+  field with a `grant`, which change a grant only from the plugin's settings
+  ([§4](#4-capabilities)), and a `button`, which has no job to act on
+  ([§7.1](#71-elements)).
+- **Sending.** A row's `job.add` entry carries `answers`
+  `{ "plugin:<id>/<name>": values }` for its resolver and `stepOptions`
+  `{ "plugin:<id>/<name>": values }` for its `resource` and `job` steps. A
+  `batch` step's values go once in the call, in `options.stepOptions`,
+  never in an entry. An entry that carries either also carries what its
+  probe found, `mime`, `suggestedName`, and `size`, as `job.previewNames`
+  takes them, which the engine reads for these checks alone. `values` holds
+  each shown field's value as JSON, a map as an object; an empty one (`""`,
+  `[]`, `{}`, none) is left out, never sent, and a section with no value
+  left is not sent. In the WIT's string pairs a string is itself, and a
+  number, boolean, list, or map is its JSON text (`"true"`, `"4"`, `["a"]`).
+- **Bounds.** At most 1 key in an entry's `answers`, 16 in an entry's or
+  the call's `stepOptions`, and 64 in one section's values, each value
+  within its field's bounds ("Checking a document": 4,096 characters, 1,000
+  items).
+- **Precedence.** A step runs with the values the add sent for it laid key
+  by key over the options its rule's step carries: a field sent wins, and
+  one left out keeps the rule's. Values for a step the job's pipeline does
+  not hold once the add judges the rules are dropped, not refused, and so
+  are a batch step's for the jobs of the call that do not run it.
+- **What the engine checks**, against each plugin's description when the
+  add is made, so a plugin gets no value its description does not allow
+  but a source's choices, which only it can check. The first refusal found
+  refuses the call, as `invalid_input` (1104) with `data.field` `answers`
+  or `stepOptions`: in `job.add`'s stage 1, after the queue id, the call's
+  `options.stepOptions`; in stage 3, for each entry after its request
+  options and secrets and before its checksums, its `answers` and then its
+  `stepOptions` (ARCHITECTURE §9.2). Keys of a map are taken in sorted
+  order (by code point; ids are ASCII), never in the order sent. For each
+  set of values:
+  1. The set as a whole: more keys in the map than its bound, or a key
+     that is not `plugin:<id>/<name>` by the grammar of [§3.1](#31-manifest)
+     (`data.path` then ends at the map); no running plugin with that id; an
+     extension of it that is not a resolver (`answers`) or a post-processor
+     (`stepOptions`); `answers` for a resolver other than the one the
+     registry selects first for the entry's `input` and `mime`, as
+     `job.probe` names it; an entry's `stepOptions` for a `batch` step, or
+     the call's for a `resource` or `job` step; a plugin whose description
+     the engine refused; values that are not an object, or hold more than
+     64 keys.
+  2. Each key, in sorted order: an id that names no field of the
+     extension's that holds a value (`unknownField`), then a value of the
+     wrong JSON type for its field (`wrongType`): `string`, `text`, `url`,
+     and `select` take a string, `number` a finite number, `bool` a
+     boolean, `list` and `multiselect` a list of strings, and `map` an
+     object of strings, so `null`, and an empty value of another type
+     (`""` for a number, `[]` for a string), are the wrong type.
+  3. Empty values (`""`, `[]`, `{}`) are dropped, and so are values of
+     fields whose `visibleWhen` does not hold, read as the dialog reads it,
+     from the values left and the entry: `job.host` and `job.scheme` of its
+     `input`, `job.ext` of its `name`, else of its `suggestedName`, else of
+     the last segment of its `input`'s path as written, `job.mime`,
+     `job.size`, and `job.queue` (the call's queue, else the
+     default one's id); in the call's `options.stepOptions` every `job.`
+     field is unknown.
+  4. Each field still shown, in sorted order of id: `required` without a
+     value, then the field checks above but a source's choices.
+
+  `data.path` is `inputs[N].answers["plugin:<id>/<name>"]["<field id>"]`,
+  `inputs[N].stepOptions["plugin:<id>/<name>"]["<field id>"]`, or
+  `options.stepOptions["plugin:<id>/<name>"]["<field id>"]`, without the
+  field when the refusal is of the whole set, and without the key too when
+  the key is what is refused; no id or step name holds a quote or a
+  bracket, so the path reads one way (`addPaths` in the cases). The cases'
+  `addValues` hold one set's checks and `addChecks` a whole call's order.
+- **Refusals shown.** The client checks the same before sending, with a
+  source's choices once loaded. A field's refusal, the engine's or its
+  own, shows under that field until the field is edited, and the row
+  reads "Options refused" (the engine's) or "Options not valid" (its own)
+  with "See {plugin}", **Download** disabled meanwhile; a `required` field
+  says so once it was edited or **Download** pressed. A refusal of a whole
+  set means the probe or the plan the row was drawn from is out of date: it
+  shows at the top of the section, the row is probed and planned again,
+  and the new answers clear it; the row reads "Options refused" until then.
 
 **Methods.** The client's side of the `plugin.*` methods; names are
 camelCase on the wire, as in every other method. Until the engine ships
 them, the desktop's plugin gateway reports no plugins, calls none of
-them, and reads no plugin in a `job.probe` answer.
+them, reads no plugin in a `job.probe` answer, and plans no steps.
 
 | Method | Params | Result |
 | ------ | ------ | ------ |
 | `plugin.list` | — | `{ plugins: PluginView[], canSideload }`; a `PluginView` is `id`, `name`, `version`, `description`, `publisher?` `{ name, isVerified }`, `homepage?`, `license?`, `readme?`, `status` (`enabled`, `disabled`, `updateNeedsApproval`, `faulted`, `blocklisted`), `blockReason?`, `isSideloaded`, `hasUi`, `capabilities[]` (`name`, `scope`, `risk`, `isOptional`, `state`: `granted`, `revoked`, `unavailable`; `scope` has `hosts?`, `ports?`, `isAnyHost?`, `isLocal?`, `fieldHosts?` `{ fieldId, host, port? }[]`, `isFromFields?` when a `url` field adds hosts, `keys?`, `purpose?`, `quota?`, `programs?`, `access?`, `folders?`), `update?` `{ version, addsCapabilities, newCapabilities[] }`, `newCapabilities` being those the new version asks for that this one doesn't (each a capability as above, `state` `revoked`) |
 | `plugin.inspect` | `{ path }` | `{ plugin: PluginView, extensions[] { kind, name, intervalSeconds? }, verification, packageHash }`: what the `.bwx` at `path` on this device would install, read and checked without installing anything. `plugin` is the row `plugin.list` would show once installed (`status` `disabled`, `isSideloaded` true), its `capabilities` those the manifest asks for; `kind` is `resolver`, `protocol`, `postProcessor`, `verifier`, `signer`, `events`, `scheduled`, or `ui`; `verification` is `verified` (signed by a verified publisher, so `publisher.isVerified`), `signed`, or `unsigned`; `packageHash` is the package's SHA-256, lower-case hex. A file that is no plugin package, or one that can't install on this device, is refused with the reason |
 | `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
-| `plugin.options` | `{ id, fieldId, settings }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret |
+| `plugin.options` | `{ id, fieldId, surface, settings, row? { link?, name?, mime? } }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret; `surface` and `row` as `options-request` (§6, above "The add dialog") |
 | `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
-| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved. `read` scope, so a read-only client's `settings.<id>` predicates read what an admin's do: it holds no secret's text, since a secret's value is never in it and a `url` value never carries a user name or password ("Secrets" above) |
-| `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it |
+| `plugin.getSettings` | `{ id }` | `{ values, userInfoRemoved? }`, `values` by field id; `userInfoRemoved` names the `url` fields whose saved user name and password the engine took out before answering; a `secret` is `true` when one is saved, and to a client without `admin` scope a `url` is its origin alone (scheme, host, port), its path, query, and fragment left out. `read` scope: it holds no secret's text, since a secret's value is never in it, a `url` value never carries a user name or password, and below `admin` none carries a path, query, or fragment ("Secrets" above); every client's `settings.<id>` predicates read a `url`'s origin (§7.3), so a read-only client's predicates read what an admin's do |
+| `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it; a field not in `values` keeps its saved value ("Saved values under later rules" above) |
 | `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
 | `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |
-| `job.probe` | as ARCHITECTURE §9.2 | adds `plugin?` `{ id, extension }` and `steps?` `{ pluginId, extension, scope }[]` (above, "The add dialog") |
-| `job.add` | an entry adds `answers?` `{ [pluginId]: values }` and `stepOptions?` `{ ["plugin:<id>/<name>"]: values }` | as ARCHITECTURE §9.2 |
+| `job.probe` | as ARCHITECTURE §9.2 | adds `plugin?` `{ id, extension }` (above, "The add dialog") |
+| `job.planSteps` | as ARCHITECTURE §9.2 | `{ rows[] { steps[] { pluginId, extension, scope } } }` |
+| `job.add` | an entry adds `answers?` and `stepOptions?` `{ ["plugin:<id>/<name>"]: values }`, with `mime?`, `suggestedName?`, `size?`; `options` adds `stepOptions?` for `batch` steps | as ARCHITECTURE §9.2 |
 
 `plugin.enable` and `plugin.disable` take `{ id }`; `plugin.update` takes
 `{ id, version }`, the version the person reviewed (`update.version` as

@@ -107,8 +107,10 @@ export interface PluginUiResult {
 export interface PluginOptionsParams {
   id: string;
   fieldId: string;
+  surface: OptionSurface;
   /** The form's values now, without secrets. */
   settings: Record<string, unknown>;
+  row?: OptionRow;
 }
 
 export interface WireChoice {
@@ -162,9 +164,11 @@ export interface PluginLogsResult {
   tasks: { name: string; lastRunAt?: number; nextRunAt?: number }[];
 }
 
-/** `plugin.getSettings`: values by field id; a secret is `true` when one is saved. */
+/** `plugin.getSettings`: values by field id; a secret is `true` when one is saved, and below `admin` scope a `url` is its origin alone (`urlOrigin`). */
 export interface PluginSettingsResult {
   values: Record<string, unknown>;
+  /** `url` fields whose saved value had a user name or password, which the engine took out before answering, at every scope. */
+  userInfoRemoved?: string[];
 }
 
 /** `plugin.changed`: what happened to which plugin. */
@@ -199,24 +203,63 @@ export interface PluginErrorData {
   capability?: CapabilityName;
 }
 
-/** A plugin post-processor in the pipeline the engine plans for a row, and when it runs (PLUGINS §5.3). */
-export interface ProbeStep {
+/** When a plugin post-processor runs (PLUGINS §5.3). */
+export type StepScope = "resource" | "job" | "batch";
+
+/** A plugin post-processor in the pipeline the rules would give a row's job. */
+export interface PlannedStep {
   pluginId: string;
   extension: string;
-  scope: "resource" | "job" | "batch";
+  scope: StepScope;
 }
 
-/** What a `job.probe` answer says of plugins (PLUGINS §7.5 "The add dialog"): the resolver that takes the link and the plugin steps its job would run. */
+/** What a `job.probe` answer says of plugins (PLUGINS §7.5 "The add dialog"): the resolver the link would be given to first. */
 export interface ProbePluginFields {
   plugin?: { id: string; extension: string };
-  steps?: ProbeStep[];
+}
+
+/** One row of `job.planSteps`, as `job.add` would be sent it (ARCHITECTURE §9.2). */
+export interface PlanInput {
+  input: string;
+  name?: string;
+  suggestedName?: string;
+  mime?: string;
+  size?: number;
+  category?: string;
+}
+
+export interface PlanStepsParams {
+  /** At most `MAX_PLAN_ROWS`. */
+  inputs: PlanInput[];
+  options?: { queue?: string; category?: string };
+}
+
+export interface PlanStepsResult {
+  /** One for each input, in order. */
+  rows: { steps: PlannedStep[] }[];
 }
 
 /** A section's values by field id, as `job.add` sends them. */
 export type PluginValues = Record<string, unknown>;
 
-/** What a `job.add` entry carries for plugins: answers for its resolver by plugin id, and options by step (`plugin:<id>/<name>`). */
+/** Values by extension, `plugin:<id>/<name>`. */
+export type ExtensionValues = Record<string, PluginValues>;
+
+/** What a `job.add` entry carries for plugins: its resolver's answers, its own steps' options, and what its probe found, which the engine reads for them alone. */
 export interface AddEntryPluginFields {
-  answers?: Record<string, PluginValues>;
-  stepOptions?: Record<string, PluginValues>;
+  answers?: ExtensionValues;
+  stepOptions?: ExtensionValues;
+  mime?: string;
+  suggestedName?: string;
+  size?: number;
+}
+
+/** Where a plugin's option source is asked from (PLUGINS §6 `options-request`). */
+export type OptionSurface = "settings" | "form" | `addDialog/${string}` | `stepOptions/${string}`;
+
+/** The add-dialog row a source's field is about, bounded by what the extension is given anyway. */
+export interface OptionRow {
+  link?: string;
+  name?: string;
+  mime?: string;
 }

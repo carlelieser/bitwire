@@ -3,6 +3,7 @@
 
 export type FieldProblem =
   | { kind: "required" }
+  | { kind: "wrongType" }
   | { kind: "pattern" }
   | { kind: "tooShort"; min: number }
   | { kind: "tooLong"; max: number }
@@ -15,6 +16,9 @@ export type FieldProblem =
   | { kind: "itemPattern"; index: number }
   | { kind: "keyPattern"; index: number }
   | { kind: "duplicateKey"; index: number }
+  | { kind: "itemTooLong"; index: number; max: number }
+  | { kind: "keyTooLong"; index: number; max: number }
+  | { kind: "valueTooLong"; index: number; max: number }
   | { kind: "tooMuchWork"; steps: number }
   | { kind: "notAUrl" }
   | { kind: "scheme"; schemes: string[] }

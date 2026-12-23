@@ -30,6 +30,7 @@ function setup(fields: Field[] = FIELDS) {
     gateway: plugins.gateway,
     scheduler: new ManualScheduler(),
     pluginId: "dev.ntfy",
+    surface: "settings",
     form: startForm(fields),
     jobIds: ["j1"],
     send: (values) => new Promise((answer, refuse) => sends.push({ values, answer, refuse })),
@@ -131,7 +132,7 @@ describe("FormSession", () => {
     plugins.take("options");
     session.edit("token", "hunter2");
     session.retryOptions("repo");
-    expect(plugins.take("options").params).toEqual([{ id: "dev.ntfy", fieldId: "repo", settings: {} }]);
+    expect(plugins.take("options").params).toEqual([{ id: "dev.ntfy", fieldId: "repo", surface: "settings", settings: {} }]);
   });
 
   it("sends a typed secret with the settings it saves", async () => {
@@ -174,7 +175,7 @@ describe("FormSession", () => {
     session.edit("topic", "news");
     session.pluginChanged("updated", fieldsOf([{ id: "topic", type: "string", label: "Topic" }, { id: "branch", type: "select", label: "Branch", optionsFrom: "branches" }]));
     expect(Object.fromEntries(session.view.form.values)).toEqual({ topic: "news", branch: undefined });
-    expect(plugins.take("options").params).toEqual([{ id: "dev.ntfy", fieldId: "branch", settings: { topic: "news" } }]);
+    expect(plugins.take("options").params).toEqual([{ id: "dev.ntfy", fieldId: "branch", surface: "settings", settings: { topic: "news" } }]);
   });
 
   it("does not open a removed form, or a form whose plugin is off, when the plugin updates", () => {

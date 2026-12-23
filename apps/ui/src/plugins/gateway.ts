@@ -3,7 +3,7 @@
 // gives a fake one.
 
 import type { JobView, ProbeResult } from "../engine/rpc.gen";
-import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInspectResult, PluginInvokeParams, PluginInvokeResult, PluginListResult, PluginLogsResult, PluginOptionsParams, PluginOptionsResult, PluginSettingsResult, PluginUiResult, ProbePluginFields } from "./wire";
+import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInspectResult, PluginInvokeParams, PluginInvokeResult, PluginListResult, PluginLogsResult, PluginOptionsParams, PluginOptionsResult, PlanStepsParams, PlanStepsResult, PluginSettingsResult, PluginUiResult, ProbePluginFields } from "./wire";
 
 export interface PluginGateway {
   /** Whether the engine has plugins at all; when it does not, nothing of them is shown. */
@@ -35,6 +35,8 @@ export interface PluginGateway {
   jobFields(job: JobView): JobPluginFields;
   /** What a `job.probe` answer says of plugins; empty while the engine reports none. */
   probeFields(probe: ProbeResult): ProbePluginFields;
+  /** `job.planSteps`: the plugin steps the rules would give each row of an add (ARCHITECTURE §9.2). */
+  planSteps(params: PlanStepsParams): Promise<PlanStepsResult>;
   /** Delivers `plugin.changed` from now on; returns a stop function. */
   listen(listener: (event: PluginChangedEvent) => void): () => void;
 }

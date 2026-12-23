@@ -3,7 +3,7 @@
 
 import type { AddOptions, EngineApi, JobView } from "../engine/rpc.gen";
 import { withPluginFields } from "../plugins/addFields";
-import type { AddEntryPluginFields } from "../plugins/wire";
+import type { AddEntryPluginFields, ExtensionValues } from "../plugins/wire";
 import { addInput, type DuplicateChoice, type Entry, toAdd } from "./model";
 
 export interface Submission {
@@ -15,6 +15,8 @@ export interface Submission {
   isPaused: boolean;
   /** What each row carries for plugins (PLUGINS §7.5 "The add dialog"). */
   pluginFields?: (entry: Entry) => AddEntryPluginFields;
+  /** What each call's options carry for plugins: its batch's shared step options. */
+  callFields?: (onDuplicate: DuplicateChoice) => { stepOptions?: ExtensionValues };
 }
 
 /** The rows of the call the engine refused, which added nothing. */
@@ -54,7 +56,8 @@ function callOptions(submission: Submission): AddOptions {
 /**
  * Adds the jobs: every row in one call, each with its own options, so they
  * are added together or not at all. Rows that treat a duplicate differently
- * cannot share a call, since `onDuplicate` belongs to the call. Pauses the
+ * cannot share a call, since `onDuplicate` belongs to the call; each call is
+ * a batch of its own, so its batch steps' options go with it. Pauses the
  * jobs first when asked. An input that became a job since the dialog looked
  * is left out, like any other duplicate nobody chose to repeat. A refused
  * call throws an `AddFailure` naming its rows.
@@ -70,7 +73,8 @@ export async function submit(api: EngineApi, submission: Submission): Promise<Ad
     }
     try {
       const inputs = rows.map((entry) => withPluginFields(addInput(entry), submission.pluginFields?.(entry) ?? {}));
-      const result = await api.jobAdd({ inputs, options: callOptions(submission), onDuplicate });
+      const options: AddOptions = { ...callOptions(submission), ...submission.callFields?.(onDuplicate) };
+      const result = await api.jobAdd({ inputs, options, onDuplicate });
       jobs.push(...result.jobs);
       notApplied.push(...(result.requestOptionsNotApplied ?? []).flatMap((index) => rows[index] ?? []));
       notAdded.push(...(result.notAdded ?? []).flatMap(({ index, reason }) => (rows[index] === undefined ? [] : [{ entry: rows[index], reason }])));

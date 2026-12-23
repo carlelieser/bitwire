@@ -304,6 +304,13 @@ dialog for links) goes through the native host's `open` message, never a
 
 - Patterns: `img[001-250].jpg`, `{a,b,c}.zip`, step syntax `[0-100:5]`.
 - Import: `.csv` (url, filename, dir, checksum), Metalink 4 (RFC 5854), aria2 input files.
+- **Batch.** The jobs one `job.add` call adds are one batch: a pasted list,
+  an import, and a pattern's expansion are each one call. A `batch`-scope
+  post-processing step (PLUGINS §5.3) runs once for the jobs of a batch
+  whose pipeline holds it, with the options the call carries for it once
+  (`options.stepOptions`), never per job. The add dialog makes one call per
+  way of treating a duplicate, so a Download whose rows skip, replace, and
+  add again existing downloads makes up to three batches.
 - **Accept:** a 1,000-entry CSV imports with per-row filename and checksum applied; `f[01-03].bin` expands to exactly three jobs.
 
 ### F-1.6 Link resolvers — `v0.2` · FR-A5
@@ -359,6 +366,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 - Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
 - Honors `Retry-After`. A request already under way goes on, but no connection sends a new one while the job or its host is quiet: one asking for a file piece by piece (F-4.1) ends before its next piece instead, and the rest of its range waits in line, holding no connection, until the period is over; the job's own period lasts at least the 250 ms retry gap (NFR-R3), even after `Retry-After: 0`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
+- The retries above are automatic and come before a job fails. A job that has failed stays `Failed` until a person's action retries it: **Retry**, or another action that queues it again, such as **Update link…** or a sign-in begun from its alert (§5 "Plugins"); the engine never retries a failed job on its own.
 - **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
 - A server that sends nothing for `connections.read_timeout` (default 30 s, a range of 5 s to 10 min), for a response or mid-body, fails that connection with a transient error, and its range is retried from the last byte received. A body that keeps sending, however slowly, never times out. A changed value applies from the next attempt.
 - Network-down detection pauses retry counting until connectivity returns. The engine asks `NetEnvPort` whether the machine is online after a network failure; the OS adapter says offline when the system has no route to the internet over IPv4 or IPv6, checked without sending a packet. Only an answer that names a missing route (network unreachable, host unreachable, address not available) counts; any other error leaves the machine online, so a failure that is not about routing never waives a retry. Offline, the failure uses no attempt of the job or of a connection, and the job shows as `Waiting` with no retry time until the network is back. A failure while online counts as before, so a reachable network with an unreachable host still fails the job.
@@ -707,7 +715,8 @@ connections = 4
 post        = ["scan", "notify"]
 ```
 
-- Match on host (glob), scheme, path regex, extension, MIME, size range, source (browser/CLI/feed), and tags (v1).
+- Match on host (glob), scheme, path regex, extension, MIME, size range, source (browser/CLI/feed), category, queue, and tags (v1). Category and queue are the job's as it is added (chosen, else the name's category and the default queue), read before the rule's own `apply`, which does not match again.
+- A step in `post` may carry options (`{ step = "plugin:<id>/<name>", options = { … } }`); options an add sends for the step replace them key by key (PLUGINS §7.5 "The add dialog").
 - Apply: directory, filename template, queue, limits, headers, proxy, post-processing steps.
 - First match wins; rules are ordered; a dry-run panel shows which rule matches a URL.
 - **Accept:** `rule.test` names the same rule that is applied to the job, for every fixture.
@@ -1511,7 +1520,7 @@ are not updated until scrolled into view.
 
    | Error | Text | Action |
    | --- | --- | --- |
-   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` from an origin the link's credentials are sent to | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` from an origin the link's credentials are sent to | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries every download that plugin failed for want of it (§5 "Plugin surfaces in the main window") |
    | `auth_required` without a `challenge`, or with one that offers no scheme Bitwire answers (`schemes` empty) | "The server asked for a sign-in that Bitwire can't answer." | — |
    | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
@@ -2301,7 +2310,41 @@ address. **Answer…** opens the job's question as a plugin form whose
 submit sends `job.answer`; a question that fails its check shows the
 toast "{plugin} asked a question Bitwire can't show." **Turn on
 {plugin}** sends `plugin.enable`; a refusal shows "Couldn't turn on
-{plugin}: {reason}". The sign-in sheet is titled "Sign in to {plugin}";
+{plugin}: {reason}". A download a plugin failed with `auth_required`
+(`job.plugin` names it, PLUGINS §7.5), while that plugin runs and declares
+`signInAction`, shows the alert "{plugin} needs you to sign in." with
+**Sign in to {plugin}** in place of the app's own: it runs the action with
+the download's id, as the plugin page's **Sign in** runs it (the question
+naming the host, then the browser and the sheet). Once `plugin.changed` says
+that sign-in is `done` and its effects ran, the window reads the failed
+downloads from the engine (`job.list`) and retries, in one `job.retry`,
+every one that plugin failed with `auth_required`, the one the sign-in was
+started from among them: a person signs in once, and every download that
+waited on that sign-in goes on. A failed download stays failed until a
+person's action retries it (F-2.3), and the sign-in begun from a download's
+alert is that action for each download that waits on it; one begun from the plugin page retries nothing, and so
+does one that failed or expired (it says so as below) or was cancelled at
+the question or the sheet. What the window shows or selects by then
+changes nothing: a download removed meanwhile, or no longer failed, is not
+retried and nothing is said. When one is removed or retried elsewhere
+between the read and the retry, an engine that refuses the whole
+`job.retry` for it (`not_found`), or stops there (`invalid_state`), has the
+window read the failed downloads again and retry the rest, once; an engine
+that skips such a download needs nothing more. A refused retry shows "Signed in to {plugin},
+but Bitwire couldn't retry its downloads: {reason}". A plugin turned off or
+uninstalled while its sign-in is asked about or open ends it: the question
+or the sheet closes, "Signing in to {plugin} stopped: it was turned off."
+(or "…: it was uninstalled.") shows, and nothing is retried. Sign-ins are
+kept apart by their id: a second one's question waits until the one asked
+before it is answered, the questions coming one at a time in the order
+they came, and each sign-in opened waits for its own end, which closes it,
+performs its effects, and retries what it was begun for, whichever sheet
+is showing; the sheet shows the oldest still open, out of the way while
+a question is asked so only one asks at a time, and **Cancel** closes only
+that one. A sign-in begun from a form the sign-in action showed is
+begun from the download as the action was. A plain link a plugin asks to
+open while a question is asked is dropped, so the question can't change
+under the pointer. The sign-in sheet is titled "Sign in to {plugin}";
 **Cancel** only closes it (the engine ends the flow), a failed sign-in
 shows "Signing in to {plugin} didn't finish.", an expired one "Signing in
 to {plugin} stopped after 10 minutes.", and a browser that can't be
@@ -2319,7 +2362,10 @@ less.", "Enter a value in steps of {step}.", "Choose one of the options.",
 pattern takes more than {n} steps, the most Bitwire spends on one field. Use
 fewer or shorter entries." (PLUGINS §7.5),
 "Entry {n} isn't in the form the plugin expects.", "Key {n} is empty or isn't in the form the plugin expects.",
-"Key {n} is used twice.", "Enter a full address, such as
+"Key {n} is used twice.", "Entry {n} is longer than {max} characters.",
+"Key {n} is longer than {max} characters.", "The value of key {n} is
+longer than {max} characters." (each at most 4,096 characters, PLUGINS
+§7.5), "Enter a full address, such as
 https://example.com.", "Use an address that starts with {schemes}.",
 "Take the user name and password out of the address. Enter them in the
 plugin's password or token field instead." (a `url` field's address with
@@ -2328,6 +2374,13 @@ the port to the address, such as example.com:7000." (a `sockets` field's
 address whose scheme has no default port, PLUGINS §4), "Use a port from 1
 to 65,535." (port 0). A value
 the engine refuses shows its words under the field until the field changes.
+A saved value that breaks a rule added after it was saved shows its message
+from the start, and while it is left as it is **Save** sends the other
+fields and the engine keeps it; a saved address that held a user name or
+password shows without them, with the note "Bitwire took the user name and
+password out of this address. Enter them in the plugin's password or token
+field." until the field is edited (PLUGINS §7.5 "Saved values under later
+rules").
 An option source that is loading reads "Loading choices…"; one that failed
 reads "Couldn't load the choices: {reason}" with **Retry**. A select with
 nothing chosen reads its placeholder, else "Choose…". A form whose plugin is
@@ -3055,7 +3108,7 @@ All checked rows go in one `job.add`, each row's Advanced values as its
 entry's own options (ARCHITECTURE §9.2), so the rows are added together or
 not at all. Rows set to **Add again** or **Replace** cannot share that call,
 since the duplicate treatment belongs to the call: they go in a call of their
-own for each treatment. A value a row sets replaces the shared one for that row alone,
+own for each treatment, and each call is a batch (F-1.5). A value a row sets replaces the shared one for that row alone,
 field by field; a value left unset keeps the shared one. Cookies and headers
 apply only to the site (scheme, host, and port) of the row
 that carries them: shared ones are refused when rows of more than one site
@@ -3064,15 +3117,24 @@ would take them. A refusal names the row and field (`data.path`, such as
 row's field.
 
 **Plugin fields** (v0.2): when `job.probe` says a running plugin's resolver
-takes the row's link and that plugin declares `addDialog` fields for it,
-they appear below the Checksum field (with several URLs, in the row's
-detail panel) under "From {plugin}", rendered like plugin settings; values
-are passed to the resolver as answers. The `stepOptions` fields of each
-plugin post-processor the probe says the row's pipeline runs appear beside
-them, and those of a `batch` step once below Queue with "Applies to {n}
-rows". A value the field's checks refuse, or the engine refuses, shows
-under the field and the row reads "Options not valid" or "Options refused"
-with "See {plugin}", **Download** disabled until it is edited. Nothing is
+comes first for the row's link and that plugin declares `addDialog` fields
+for it, they appear below the Checksum field (with several URLs, in the
+row's detail panel, whose group is then labelled "Name, category,
+checksum, and plugin options of {name}") under "From {plugin}", rendered
+like plugin settings; values are passed to that resolver as answers. The
+`stepOptions` fields of each plugin post-processor `job.planSteps` says the
+rules give the row's job, asked again as the row's name, category, or the
+queue changes, appear beside them, and those of a `batch` step once per
+call below Queue with "Applies to {n} rows". A row's section is named
+"{plugin} options for {name}", a shared one "{plugin} options for {n}
+rows", and the count is its description. A value the field's checks
+refuse, or the engine refuses, shows under the field, and the row reads
+"Options not valid" or "Options refused" with "See {plugin}", **Download**
+disabled until that field is edited; a required field says so once edited
+or after **Download**. A refusal of a whole section probes and plans the
+row again. A plugin named but turned off reads "{plugin} is turned off, so
+its options aren't used."; one whose description can't be shown reads
+"{plugin}'s options can't be shown, so its defaults are used." Nothing is
 remembered across opens. With no plugins the dialog is as above. The rules
 are in [PLUGINS §7.5](PLUGINS.md#75-client-contract) "The add dialog".
 

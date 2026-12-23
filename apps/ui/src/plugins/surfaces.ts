@@ -11,6 +11,7 @@ import { jobFacts, ownMeta } from "./facts";
 import { savedValue } from "./form";
 import { cleanJobPlugin } from "./pluginText";
 import { shownText } from "./text";
+import { urlOrigin } from "./urlOrigin";
 import type { Column, ContextAction, Description, Field, Format, GlobalAction, JobPanel } from "./schema";
 import type { JobPluginFields } from "./wire";
 
@@ -24,12 +25,15 @@ export interface Contributor {
   settings: PredicateSettings;
 }
 
-/** A secret reads `saved` or `''`, never its text (PLUGINS §7.5). */
+/** A secret reads `saved` or `''`, never its text, and a `url` its origin, whatever the client's scope (PLUGINS §7.5). */
 function predicateSettings(fields: readonly Field[], saved: Readonly<Record<string, unknown>>): PredicateSettings {
   const read = (field: Field): [string, string | number | boolean][] => {
     const value = savedValue(saved, field.id);
     if (field.type === "secret") {
       return [[field.id, value === true ? "saved" : ""]];
+    }
+    if (field.type === "url") {
+      return typeof value === "string" ? [[field.id, urlOrigin(value)]] : [];
     }
     const isScalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
     return isScalar ? [[field.id, value]] : [];
@@ -128,13 +132,26 @@ export function columnValue(column: PluginColumn, fields: JobPluginFields): stri
   return value === undefined ? undefined : shownText(value, "value");
 }
 
-/** A pause a plugin caused, and what fixes it (FEATURES §5 "Overview"). */
-export type PluginPause = { kind: "answer"; pluginId: string; pluginName: string; form: unknown } | { kind: "turnOn"; pluginId: string; pluginName: string };
+/** A pause or a sign-in failure a plugin caused, and what fixes it (FEATURES §5 "Overview"). */
+export type PluginPause =
+  | { kind: "answer"; pluginId: string; pluginName: string; form: unknown }
+  | { kind: "turnOn"; pluginId: string; pluginName: string }
+  | { kind: "signIn"; pluginId: string; pluginName: string; actionId: string };
 
-export function pluginPause(job: JobView, fields: JobPluginFields): PluginPause | undefined {
+/** An `auth_required` failure the job's plugin reported, which its `signInAction` answers while it runs. */
+function signInFailure(job: JobView, plugin: { id: string; name: string }, running: readonly Contributor[]): PluginPause | undefined {
+  const actionId = running.find((each) => each.id === plugin.id)?.description.signInAction;
+  const isFixable = job.state === "failed" && job.error?.kind === "auth_required" && actionId !== undefined;
+  return isFixable ? { kind: "signIn", pluginId: plugin.id, pluginName: plugin.name, actionId } : undefined;
+}
+
+export function pluginPause(job: JobView, fields: JobPluginFields, running: readonly Contributor[] = []): PluginPause | undefined {
   const plugin = fields.plugin === undefined ? undefined : cleanJobPlugin(fields.plugin);
-  if (job.state !== "paused" || plugin === undefined) {
+  if (plugin === undefined) {
     return undefined;
+  }
+  if (job.state !== "paused") {
+    return signInFailure(job, plugin, running);
   }
   if (job.pausedReason === "input_required" && fields.inputForm !== undefined) {
     return { kind: "answer", pluginId: plugin.id, pluginName: plugin.name, form: fields.inputForm };
