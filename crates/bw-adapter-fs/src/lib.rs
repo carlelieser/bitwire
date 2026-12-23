@@ -32,7 +32,7 @@ use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPa
 use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
 use bytes::Bytes;
 
-use crate::io::{storage_error, unknown_part};
+use crate::io::{blocking, storage_error, unknown_part};
 use crate::noreplace::Mover;
 use crate::part::{open_part, part_path, read_range};
 use crate::trash::Trash;
@@ -134,22 +134,6 @@ impl FsStorage {
     fn is_open(&self, target: &Path) -> bool {
         self.lock().values().any(|part| part.target == target)
     }
-}
-
-/// Runs blocking file work off the async runtime.
-async fn blocking<T, Work>(operation: &'static str, work: Work) -> Result<T, StorageError>
-where
-    T: Send + 'static,
-    Work: FnOnce() -> Result<T, StorageError> + Send + 'static,
-{
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|error| StorageError {
-            kind: StorageErrorKind::Other,
-            operation,
-            path: None,
-            message: format!("file task did not finish: {error}"),
-        })?
 }
 
 #[async_trait]
