@@ -777,8 +777,9 @@ without. A place counts for its job only once the request holds both:
 one held while the request waits for the other cap holds no job back. A
 lowered limit retires places as they come back, and a request holding
 the host's place while it waits for a global one gives its host place up
-as retired once the global one comes, then waits for both again; so no
-request is sent past a lowered limit, and those open go on. A job counts
+as retired once the global one comes, then asks for both again, behind
+every request waiting by then; so no request is sent past a lowered
+limit, and those open go on. A job counts
 in the speed limiter's shares ([§7.4](#74-bandwidth-control)) from the
 start of its attempt, before its probe waits, so the jobs under a limit
 trim to make room for it.
