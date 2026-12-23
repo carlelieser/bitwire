@@ -18,6 +18,7 @@ use crate::support::{idle, within};
 const FIRST: &str = "https://example.com/first/file.bin";
 const SECOND: &str = "https://example.com/second/file.bin";
 const ELSEWHERE: &str = "https://example.org/other/file.bin";
+const LATER: &str = "https://example.org/later/file.bin";
 /// The wall time the test engine's clock starts at.
 const START_WALL: i64 = 1_700_000_000;
 
@@ -68,4 +69,30 @@ async fn a_probe_names_the_global_limit_when_its_host_has_room() {
 
     assert_eq!(probed.err(), Some(AppError::ConnectionsInUse(ConnectionLimit::Global)));
     assert_eq!(hosted.server.arrived().len(), 1, "the probe was sent");
+}
+
+/// The place the quieting reply frees goes to a job ahead in line, so
+/// only the quiet period can end the probe's wait (decision A-38).
+#[tokio::test(start_paused = true)]
+async fn a_host_quieted_while_a_probe_waits_ends_the_wait_with_busy() {
+    let hosted = Hosted::start(capped(4, 2)).await;
+    hosted.add(FIRST).await;
+    let first = hosted.held_of(FIRST).await;
+    hosted.add(ELSEWHERE).await;
+    hosted.held_of(ELSEWHERE).await;
+    hosted.add(LATER).await;
+    hosted.settled().await;
+    let engine = hosted.engine.clone();
+    let input = Locator::parse(SECOND).expect("test URL");
+    let asked = Instant::now();
+    let probing = tokio::spawn(async move { engine.probe(input, RequestContext::default()).await });
+
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    hosted.server.busy(first.id, Duration::from_secs(30));
+    let probed = within(probing).await.expect("the probe was answered");
+
+    let retry_at = Timestamp(START_WALL + 2 + 30);
+    assert_eq!(probed.expect("the probe task").err(), Some(AppError::HostBusy(retry_at)));
+    assert_eq!(asked.elapsed(), Duration::from_secs(2));
+    hosted.held_of(LATER).await;
 }

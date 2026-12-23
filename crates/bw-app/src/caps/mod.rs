@@ -150,6 +150,15 @@ impl HostCaps {
         quiet.and_then(|quiet| quiet.until(now))
     }
 
+    /// Returns, with its end, once a quiet period holds back these
+    /// connections; never without a host or while the caps ignore it.
+    pub async fn quieted(&self) -> Instant {
+        match self.quiet.as_ref().filter(|_| !self.is_quiet_waived) {
+            Some(quiet) => quiet.quieted(&*self.clock).await,
+            None => std::future::pending().await,
+        }
+    }
+
     /// The same caps, opening connections whatever the host's quiet period.
     pub fn ignoring_quiet(self) -> Self {
         Self {

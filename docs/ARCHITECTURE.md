@@ -1616,7 +1616,8 @@ Conventions:
   the host is quiet after a `Retry-After`, before the wait or after it;
   then it sends nothing and answers `connections_in_use` (1503,
   `data.limit`: `host` or `global`, the limit still full) or `host_busy`
-  (1504, `data.retryAt`), which a client may try again later. It is
+  (1504, `data.retryAt`), which a client may try again later; a host that
+  goes quiet while the probe waits ends the wait with `host_busy`. It is
   answered apart from the rest of its connection, as `job.previewNames`
   is: on a task of its own, so a probe waiting for a busy host holds up no
   `job.pause` or other call made after it, its response matched by id. A

@@ -89,8 +89,9 @@ impl Engine {
 }
 
 /// A connection for `job.probe` under `caps`, first come, first served,
-/// waiting at most [`PROBE_WAIT`] on the engine's clock; none while the
-/// host is quiet, before the wait or after it.
+/// waiting at most [`PROBE_WAIT`] on the engine's clock, and none while the
+/// host is quiet: before the wait, as a reply quiets it during the wait,
+/// or after it.
 async fn probe_permit(clock: &dyn ClockPort, caps: &HostCaps) -> Result<Permit, AppError> {
     let busy = |until: Instant| {
         let delay = until.saturating_duration_since(clock.now());
@@ -102,6 +103,7 @@ async fn probe_permit(clock: &dyn ClockPort, caps: &HostCaps) -> Result<Permit, 
     let waiting = Waiting::default();
     let permit = tokio::select! {
         biased;
+        until = caps.quieted() => return Err(busy(until)),
         permit = caps.acquire_noting(waiting.clone()) => permit,
         () = clock.sleep(PROBE_WAIT) => return Err(AppError::ConnectionsInUse(waiting.limit())),
     };
