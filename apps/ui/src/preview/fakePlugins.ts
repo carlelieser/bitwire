@@ -252,7 +252,7 @@ export class FakePlugins implements PluginGateway {
 
   /** The fake engine's rules plan the steps, as the engine's do. */
   planSteps(params: PlanStepsParams) {
-    return wait(() => planRows(params.inputs));
+    return wait(() => planRows(params));
   }
 
   listen(listener: (event: PluginChangedEvent) => void): () => void {

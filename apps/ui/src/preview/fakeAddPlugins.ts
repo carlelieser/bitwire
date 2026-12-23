@@ -9,9 +9,10 @@ import type { ErrorData, JobAddParams } from "../engine/rpc.gen";
 import { addPlace } from "../plugins/addPath";
 import { type AddWorld, refusedAdd, type RunningPlugin } from "../plugins/addChecks";
 import { checkDescription } from "../plugins/decode";
-import { extensionKey } from "../plugins/pluginId";
-import type { PlannedStep, PlanInput } from "../plugins/wire";
+import { extensionKey, extensionOfKey } from "../plugins/pluginId";
+import type { PlannedStep, PlanInput, PlanStepsParams } from "../plugins/wire";
 import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, GITHUB_UPDATED_DOC, HOSTILE, hostileDoc, MEDIA, NTFY, NTFY_DOC } from "./pluginDocs";
+import { judge, type Rule } from "./fakeRules";
 import { refused } from "./refusals";
 
 /** A link's first resolver, by the first word found in it. */
@@ -47,16 +48,27 @@ export function probePlugins(input: string): Record<string, unknown> {
 }
 
 /** The preview's rules: a release runs GitHub's signature check, but not in Documents, and ntfy's summary once for its batch. */
-function stepsOf(row: PlanInput): PlannedStep[] {
-  if (resolverOf(row.input)?.id !== GITHUB) {
-    return [];
-  }
-  const verify: PlannedStep[] = row.category === "documents" ? [] : [{ pluginId: GITHUB, extension: "verify-assets", scope: "job" }];
-  return [...verify, { pluginId: NTFY, extension: "summary", scope: "batch" }];
+const PREVIEW_RULES: readonly Rule[] = [
+  { name: "Release documents", match: { path: "/releases/", category: "documents" }, post: [`plugin:${NTFY}/summary`] },
+  { name: "Releases", match: { path: "/releases/" }, post: [`plugin:${GITHUB}/verify-assets`, `plugin:${NTFY}/summary`] },
+];
+
+/** A step key as `job.planSteps` names it, with its manifest's scope; none for a plugin the engine doesn't run. */
+function plannedStep(key: string): PlannedStep[] {
+  const ref = extensionOfKey(key);
+  const step = ref === undefined ? undefined : MANIFESTS[ref.pluginId]?.find((each) => each.kind === "postProcessor" && each.name === ref.extension);
+  return ref === undefined || step?.kind !== "postProcessor" ? [] : [{ pluginId: ref.pluginId, extension: ref.extension, scope: step.scope }];
 }
 
-/** What `job.planSteps` answers. */
-export const planRows = (inputs: readonly PlanInput[]) => ({ rows: inputs.map((row) => ({ steps: stepsOf(row) })) });
+/** What `job.planSteps` answers: the steps the preview's rules give each row on the facts `job.add` would judge them on, from the app. */
+export function planRows(params: PlanStepsParams, defaultQueue = "q-default") {
+  const queue = params.options?.queue ?? defaultQueue;
+  const factsOf = (row: PlanInput) => {
+    const category = row.category ?? params.options?.category;
+    return { ...row, queue, source: "app", ...(category === undefined ? {} : { category }) };
+  };
+  return { rows: params.inputs.map((row) => ({ steps: judge(PREVIEW_RULES, factsOf(row)).steps.flatMap(plannedStep) })) };
+}
 
 const described = (document: unknown) => {
   const checked = checkDescription(document);

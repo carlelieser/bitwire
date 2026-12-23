@@ -43,7 +43,7 @@ describe("the preview engine's probe", () => {
 
 describe("the preview engine's rules", () => {
   it("plan a release's signature check, but not in Documents, and ntfy's summary for its batch", () => {
-    expect(planRows([{ input: RELEASE }, { input: RELEASE, category: "documents" }, { input: PLAIN }]).rows).toEqual([
+    expect(planRows({ inputs: [{ input: RELEASE }, { input: RELEASE, category: "documents" }, { input: PLAIN }] }).rows).toEqual([
       { steps: [{ pluginId: GITHUB, extension: "verify-assets", scope: "job" }, { pluginId: NTFY, extension: "summary", scope: "batch" }] },
       { steps: [{ pluginId: NTFY, extension: "summary", scope: "batch" }] },
       { steps: [] },
