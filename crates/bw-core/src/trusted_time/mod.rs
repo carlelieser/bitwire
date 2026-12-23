@@ -34,7 +34,8 @@
 //! reading. What a hold owes is stored until it is written. A job that
 //! completes starts to age at once only while a hold not behind the
 //! highest time ever believed beyond the slack, whose reading kept pace
-//! with the time it believes, was reached in this run, no
+//! with the time it believes, and not of a watch a start found stored, was
+//! reached in this run, no
 //! reading is watched, and the wall clock is in step with the trusted
 //! time: at the wall clock, never later than the trusted time nor earlier
 //! than the highest time ever believed or its own completion time, and

@@ -79,6 +79,24 @@ fn w4_a_hold_the_clock_is_not_in_step_with_lets_no_download_age_at_once() {
     ));
 }
 
+/// As W4, the clock standing still while off: it reads in step with the
+/// resumed watch's belief, a day behind, as the watch is held.
+#[test]
+fn a_hold_on_a_clock_that_stood_still_lets_no_download_age_at_once() {
+    passes(&begin(
+        days(1),
+        vec![
+            minutes(50),
+            off(DAY, Boot::StoodStill),
+            minutes(10),
+            Step::Download,
+            minutes(5),
+            correct(),
+            minutes(70),
+        ],
+    ));
+}
+
 /// The lateness W3's fix allows: a clock two hours ahead at every start,
 /// stepped back a minute into each 30-minute run, is never held, and the
 /// history ages by the lower bound alone.

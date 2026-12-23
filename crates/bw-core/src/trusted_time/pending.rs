@@ -17,6 +17,9 @@ pub(super) struct Pending {
     /// The last place in the completion order handed out as `first` was
     /// read.
     completions: u64,
+    /// Whether a start found it stored: it then believes a time behind the
+    /// real one by the time the engine was off.
+    is_resumed: bool,
 }
 
 /// Where the watched reading is followed from.
@@ -47,6 +50,7 @@ impl Pending {
             },
             watched: Duration::ZERO,
             completions,
+            is_resumed: false,
         }
     }
 
@@ -56,6 +60,7 @@ impl Pending {
             anchor: Anchor::Stored(stored.expected),
             watched: stored.watched,
             completions: stored.completions,
+            is_resumed: true,
         }
     }
 
@@ -73,6 +78,12 @@ impl Pending {
     /// up to it ageing.
     pub(super) fn completions(self) -> u64 {
         self.completions
+    }
+
+    /// Whether a start found this watch stored, rather than this run
+    /// beginning it.
+    pub(super) fn is_resumed(self) -> bool {
+        self.is_resumed
     }
 
     /// This watch followed to `now`, or `None` when `now` is not in step

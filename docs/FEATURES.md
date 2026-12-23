@@ -692,8 +692,11 @@ User-editable.
   completed before the time last believed: a download of that run may have
   completed long after `history.highest`. A job that completes while a hold
   not behind `history.highest` by more than 2 minutes, whose wall clock
-  reading was within 2 minutes of the time it believes, was reached in this
-  run, no reading is watched, and the wall clock is in step with the
+  reading was within 2 minutes of the time it believes, and not of a watch
+  a start went on with from `history.pending` (that believes a time behind
+  the real one by the time the engine was off, which a clock that stood
+  still meanwhile reads in step with), was reached in this run, no reading
+  is watched, and the wall clock is in step with the
   trusted time starts to age at once: at the wall clock, never later than
   the trusted time nor earlier than `history.highest` or its own
   completion time; at a time more than 2 minutes behind

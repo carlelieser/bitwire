@@ -71,7 +71,14 @@ impl TrustedTime {
     pub(super) fn watch(&mut self, pending: Pending, now: Reading, completions: u64) -> Verdict {
         let watched = pending.watched(now.at);
         if watched >= HOLD {
+            let has_held = self.has_held;
             self.hold(pending.believed(now.at), now, pending.completions());
+            if pending.is_resumed() {
+                // It believes a time behind the real one by the time the
+                // engine was off, which a clock that stood still meanwhile
+                // keeps pace with.
+                self.has_held = has_held;
+            }
             return self.judge(now, completions);
         }
         Verdict::Pending(Watch {
