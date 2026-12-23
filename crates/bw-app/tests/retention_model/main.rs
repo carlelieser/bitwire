@@ -29,12 +29,17 @@
 //! what the pass a change of the policy runs removes. While the wall clock
 //! reads the true time throughout, a job due by the ordinary schedule of
 //! holds (see `live.rs`) goes at the pass after.
+//!
+//! Seeds 1 to 500, each a sequence of 60 steps, in blocks of 50; a seed
+//! that fails is printed with the shortest list of its steps that still
+//! fails.
 
 #[path = "../support/mod.rs"]
 mod support;
 
 mod bar;
 mod checks;
+mod generate;
 mod live;
 mod machine;
 mod scenarios;
@@ -43,6 +48,8 @@ mod wall;
 
 use machine::Machine;
 use steps::Sequence;
+
+const LENGTH: usize = 60;
 
 /// Runs `sequence` on a runtime of its own, so nothing of one outlives it.
 fn check(sequence: &Sequence) -> Result<(), String> {
@@ -62,4 +69,86 @@ fn check(sequence: &Sequence) -> Result<(), String> {
         }
         Ok(())
     })
+}
+
+/// The fewest steps of `sequence` that still fail, one dropped at a time.
+fn shrink(sequence: &Sequence) -> (Sequence, String) {
+    let mut shortest = sequence.clone();
+    let mut failure = check(&shortest).expect_err("fails");
+    let mut index = shortest.steps.len();
+    while index > 0 {
+        index -= 1;
+        let mut shorter = shortest.clone();
+        shorter.steps.remove(index);
+        if let Err(error) = check(&shorter) {
+            shortest = shorter;
+            failure = error;
+            index = index.min(shortest.steps.len());
+        }
+    }
+    (shortest, failure)
+}
+
+/// Checks the sequences of `seeds`, and fails with each that failed.
+fn check_seeds(seeds: std::ops::RangeInclusive<u64>) {
+    let failed: Vec<String> = seeds
+        .filter_map(|seed| {
+            let sequence = generate::sequence(seed, LENGTH);
+            check(&sequence).err().map(|_| {
+                let (shortest, failure) = shrink(&sequence);
+                format!("seed {seed}: {failure}\n{shortest}")
+            })
+        })
+        .collect();
+    assert!(failed.is_empty(), "{} seeds failed:\n{}", failed.len(), failed.join("\n"));
+}
+
+#[test]
+fn seeds_1_to_50() {
+    check_seeds(1..=50);
+}
+
+#[test]
+fn seeds_51_to_100() {
+    check_seeds(51..=100);
+}
+
+#[test]
+fn seeds_101_to_150() {
+    check_seeds(101..=150);
+}
+
+#[test]
+fn seeds_151_to_200() {
+    check_seeds(151..=200);
+}
+
+#[test]
+fn seeds_201_to_250() {
+    check_seeds(201..=250);
+}
+
+#[test]
+fn seeds_251_to_300() {
+    check_seeds(251..=300);
+}
+
+#[test]
+fn seeds_301_to_350() {
+    check_seeds(301..=350);
+}
+
+#[test]
+fn seeds_351_to_400() {
+    check_seeds(351..=400);
+}
+
+#[test]
+fn seeds_401_to_450() {
+    check_seeds(401..=450);
+}
+
+#[test]
+fn seeds_451_to_500() {
+    check_seeds(451..=500);
 }
