@@ -30,9 +30,21 @@ export type Effect =
 
 const TONES: readonly Tone[] = ["info", "success", "warning", "error"];
 
-/** Whether the address is absolute and of a scheme the client opens. */
+/** The longest address the client opens, as the shell's `open_web_link` (PLUGINS §7.5). */
+export const MAX_LINK_BYTES = 8 * 1024;
+
+/**
+ * Whether the address is one the client opens: absolute, `http` or
+ * `https`, with a host, and without a user name or password, which would
+ * make `https://github.com@evil.com/` read as GitHub.
+ */
 export function isOpenable(url: string): boolean {
-  return URL.canParse(url) && OPENED_SCHEMES.includes(new URL(url).protocol.slice(0, -1));
+  if (new TextEncoder().encode(url).length > MAX_LINK_BYTES || !URL.canParse(url)) {
+    return false;
+  }
+  const link = new URL(url);
+  const hasUserInfo = link.username !== "" || link.password !== "";
+  return OPENED_SCHEMES.includes(link.protocol.slice(0, -1)) && link.hostname !== "" && !hasUserInfo;
 }
 
 function opened(read: JsonReader): Effect {
