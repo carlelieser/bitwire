@@ -111,4 +111,22 @@ describe("the install review", () => {
     expect([...sheet.querySelectorAll(".plugin-badge")].map((shown) => shown.textContent)).toEqual([badge]);
     expect(within(sheet).queryByText("Unverified plugin. Bitwire can't confirm who made it.") !== null).toBe(hasAlert);
   });
+
+  it("opens one picker however often Install from file… is pressed while it is open", async () => {
+    const window = pluginWindow();
+    const asked: ((path: string | null) => void)[] = [];
+    const choosePackage = () => new Promise<string | null>((resolve) => asked.push(resolve));
+    render(() => window.wrap(() => <PluginsSection choosePackage={choosePackage} />));
+    await answerReads(window.plugins, []);
+    const install = screen.getByRole("button", { name: "Install from file…" });
+    await person().click(install);
+    await person().click(install);
+    install.focus();
+    await person().keyboard("{Enter}");
+    expect(asked).toHaveLength(1);
+    asked[0]?.(null);
+    await settleReads();
+    await person().click(install);
+    expect(asked).toHaveLength(2);
+  });
 });

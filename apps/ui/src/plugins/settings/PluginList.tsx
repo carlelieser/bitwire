@@ -66,17 +66,25 @@ function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<s
   const [isBusy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string>();
   const [reviewing, setReviewing] = createSignal<{ path: string; review: PluginInspectResult }>();
+  const inspect = async (path: string) => {
+    try {
+      setReviewing({ path, review: reviewOf(await props.plugins.gateway.inspect(path)) });
+    } catch (error: unknown) {
+      setProblem(`Couldn't install ${fileName(path)}: ${endSentence(pluginReason(error))}`);
+    }
+  };
+  /** Busy from before the picker opens, so a second press while it is open opens no other. */
   const choose = async () => {
-    const path = await props.choosePackage();
-    if (path === null) {
+    if (isBusy()) {
       return;
     }
     setBusy(true);
     setProblem(undefined);
     try {
-      setReviewing({ path, review: reviewOf(await props.plugins.gateway.inspect(path)) });
-    } catch (error: unknown) {
-      setProblem(`Couldn't install ${fileName(path)}: ${endSentence(pluginReason(error))}`);
+      const path = await props.choosePackage();
+      if (path !== null) {
+        await inspect(path);
+      }
     } finally {
       setBusy(false);
     }
