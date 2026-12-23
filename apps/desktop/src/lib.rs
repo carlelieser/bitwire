@@ -29,7 +29,7 @@ mod window;
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, RunEvent, Runtime, WebviewWindow};
+use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 /// Asks for a folder, starting in `current`; `None` when cancelled.
