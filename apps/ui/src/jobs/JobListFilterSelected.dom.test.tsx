@@ -1,6 +1,6 @@
 // A filter that hides selected jobs: until the list knows they no longer
-// match, Delete leaves them alone; then they show at the top, marked, and
-// the question names them (FEATURES §5 "Sorting and order", §5.1).
+// match, Delete waits, the grid busy; then they show at the top, marked, and
+// the question it asks names them (FEATURES §5 "Sorting and order", §5.1).
 
 import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
@@ -26,7 +26,7 @@ async function mountHeld() {
 }
 
 describe("a filter that hides a selected job", () => {
-  it("removes nothing it has not shown, then shows the job marked at the top and names it in the question", async () => {
+  it("waits to ask until the list knows the job no longer matches, then shows it marked at the top and names it in the question", async () => {
     const { release } = await mountHeld();
     const user = person();
     await user.click(rowAt(0).querySelector(".file-name") as HTMLElement);
@@ -38,14 +38,12 @@ describe("a filter that hides a selected job", () => {
     await user.keyboard("{Escape}");
     grid().focus();
     await user.keyboard("{Delete}");
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect([screen.queryByRole("alertdialog"), grid().getAttribute("aria-busy")]).toEqual([null, "true"]);
 
     release();
     await settleReads();
     expect(rowAt(0).querySelector(".file-name")?.textContent).toBe(name);
     expect(rowAt(0).hasAttribute("data-outside")).toBe(true);
-    grid().focus();
-    await user.keyboard("{Delete}");
     expect(within(screen.getByRole("alertdialog")).getByText(/It no longer matches this list\./)).toBeDefined();
   });
 });

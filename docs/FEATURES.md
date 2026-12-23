@@ -1431,10 +1431,14 @@ the code and data.
   are read by `ids` under it, 1,000 at a time; those it no longer matches
   show at the top, dimmed and not counted, their rows read by id alone,
   until deselected, and those it still matches show when their page is
-  read. Cancel, **Remove**, and **Redownload** act only on selected jobs
-  the list shows, so a job not yet shown is never cancelled or removed, and
-  the question counts how many of them match the list and how many do not:
-  "2 match this list and 1 does not."
+  read. Every action on the selection acts on every job selected, these
+  among them, and the question of Cancel, **Remove**, or **Redownload**
+  counts how many of them match the list and how many do not: "2 match
+  this list and 1 does not." Until the new list's first page, and the read
+  of the selected jobs it does not hold, have come, which of them it no
+  longer matches is not known: an action given meanwhile waits for them,
+  the grid busy, and then acts on every job selected when it was given. An
+  action still waiting when the engine goes away is let go.
 
 **Reading the list:**
 
@@ -1460,10 +1464,12 @@ the code and data.
   them all, loaded a page at a time when the window opens: the sidebar's
   counts, the rows of selected jobs the list let go that the details and
   their totals show, Add's duplicate check, **Resume all**, the jobs
-  **Edit…** opens on, the command palette's matching downloads, and showing
-  a job the shell names (a notification's or the tray's). The bulk actions
-  do not: they read the selected rows the list lacks by id (**Selection
-  and keyboard**). The table, and with it the time and memory of loading
+  **Edit…** opens on, the command palette's matching downloads, showing a
+  job the shell names (a notification's or the tray's), and what comes
+  from the selected rows, each the list's row or else the table's: the
+  items the context menu and the command palette's Selection group offer,
+  and the jobs `Enter` opens. The bulk actions do not: they read the
+  selected rows the list lacks by id (**Selection and keyboard**). The table, and with it the time and memory of loading
   every job, stays until the window takes up the engine reads that replace
   it: `job.counts` for the sidebar (**Counts**), `job.checkDuplicates` for
   Add, and `job.list` by `ids` for a selection's totals are in the engine,
@@ -1564,8 +1570,11 @@ action with the toast "Bitwire couldn't read the selected downloads:
 `⌘/Ctrl+C`, Reveal, the details' buttons, the context menu, and the command
 palette's Selection items, and the questions they lead to count every job
 they name. With several selected, the details read "{n} selected" for all
-of them; their combined size, progress, and states, the buttons shown, and
-the items the menu and palette list come from the rows the list holds.
+of them; their combined size, progress, and states, the buttons shown, the
+items the menu and palette list, and the jobs `Enter` opens come from the
+selected rows the list holds, and for those it lets go from the table of
+every job (**Reading the list**), while the actions they give act on every
+selected job.
 
 The list's rows are the jobs it matches and the dimmed rows of selected jobs
 it no longer matches, at the top: the grid's row count, the scrollbar,

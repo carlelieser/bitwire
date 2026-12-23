@@ -34,6 +34,8 @@ interface PinCheckDeps {
   onMarked: () => void;
   /** The check failed for the read still current. */
   onFailed: (error: unknown) => void;
+  /** The current read placed the selected jobs, and what waited for it ran. */
+  onPlaced: () => void;
 }
 
 /** The check of the selected jobs a read from the top lacks, once its first page is in: one for each read. */
@@ -41,6 +43,12 @@ export class PinCheck {
   private readonly deps: PinCheckDeps;
   /** The read from the top whose first page is to check. */
   private due: number | null = null;
+  /** The read from the top whose check is under way. */
+  private checking: number | null = null;
+  /** The read from the top begun last: the current one. */
+  private latest: number | null = null;
+  /** Actions on selected jobs that wait for the current read to place them. */
+  private waiting: (() => void)[] = [];
 
   constructor(deps: PinCheckDeps) {
     this.deps = deps;
@@ -49,17 +57,52 @@ export class PinCheck {
   /** The read from the top `generation` began. */
   begin(generation: number): void {
     this.due = generation;
+    this.latest = generation;
+  }
+
+  /** Runs `run` once the current read has said which selected jobs it does not match. */
+  hold(run: () => void): void {
+    this.waiting.push(run);
+  }
+
+  /** The engine went away: what waited is let go, not run on its return. */
+  drop(): void {
+    this.waiting = [];
+  }
+
+  /** Whether the read `generation` is yet to say which selected jobs it does not match: its first page, or the check after it, is to come. */
+  isPending(generation: number): boolean {
+    return this.due === generation || this.checking === generation;
   }
 
   /** The first page of the read `generation` is in; `isCurrent` says whether that read still is. */
   run(generation: number, params: ListParams | null, isCurrent: () => boolean): void {
-    if (this.due !== generation || params === null) {
+    if (this.due !== generation) {
       return;
     }
     this.due = null;
-    placePinned(this.deps.api, this.deps.held, { params, isCurrent }).then(
-      (isMarked) => isMarked && this.deps.onMarked(),
-      (error: unknown) => isCurrent() && this.deps.onFailed(error),
-    );
+    if (params === null) {
+      return this.settled(generation);
+    }
+    this.checking = generation;
+    placePinned(this.deps.api, this.deps.held, { params, isCurrent })
+      .then(
+        (isMarked) => isMarked && this.deps.onMarked(),
+        (error: unknown) => isCurrent() && this.deps.onFailed(error),
+      )
+      .finally(() => this.settled(generation));
+  }
+
+  private settled(generation: number): void {
+    if (this.checking === generation) {
+      this.checking = null;
+    }
+    if (generation !== this.latest) {
+      return;
+    }
+    const waiting = this.waiting;
+    this.waiting = [];
+    waiting.forEach((run) => run());
+    this.deps.onPlaced();
   }
 }

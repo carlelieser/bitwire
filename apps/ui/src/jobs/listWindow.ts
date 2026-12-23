@@ -57,7 +57,7 @@ export class ListWindow {
   constructor(deps: WindowDeps) {
     this.deps = deps;
     this.held = new WindowRows(deps.meter ?? NO_METER);
-    this.pinCheck = new PinCheck({ api: deps.api, held: this.held, onMarked: () => this.changed(), onFailed: (error) => this.noteCheck(error) });
+    this.pinCheck = new PinCheck({ api: deps.api, held: this.held, onMarked: () => this.changed(), onFailed: (error) => this.noteCheck(error), onPlaced: deps.onChange });
     const more = () => (deps.onChange(), this.pump());
     const onPage = () => (this.findAnchor(), this.checkPinned(), this.waits.paged(this.reader.isAwaitingPage), more());
     this.reader = new ListReader({ api: deps.api, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
@@ -118,6 +118,20 @@ export class ListWindow {
   /** Runs `run` once the read under way brings its first page, in place of what was to run then. */
   whenRead(run: () => void): void {
     this.waits.whenRead(run);
+  }
+
+  /** Whether a new query is yet to say which selected jobs it does not match, so an action on them waits. */
+  get isPlacing(): boolean {
+    return !this.isAwayNow && this.pinCheck.isPending(this.reader.generation);
+  }
+
+  /** Runs `run` once the current query has said which selected jobs it does not match: now, unless it is yet to. */
+  whenPlaced(run: () => void): void {
+    if (!this.isPlacing) {
+      return run();
+    }
+    this.pinCheck.hold(run);
+    this.deps.onChange();
   }
 
   /** Counts the reads from the top and the live sorts that ordered the rows held, so work begun under one is not applied to the next. */
@@ -220,6 +234,7 @@ export class ListWindow {
   pause(): void {
     this.isAwayNow = true;
     this.reader.stop();
+    this.pinCheck.drop();
   }
 
   /** A check of what events touched failed, or answered again: the banner says so, and the rows shown stay. */
