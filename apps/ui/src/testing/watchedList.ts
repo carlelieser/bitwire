@@ -24,14 +24,16 @@ export async function watched(list: GatedList, input: WatchInput = {}) {
   const onAnchor = (index: number) => anchors.push(index);
   const window = new ListWindow({ api: list.api, scheduler, onChange: () => undefined, onAnchor });
   const events = new ListEvents({ api: list.api, scheduler, window, onRows: () => undefined, onAnchor });
-  list.engine.bus.listen((notification) => events.receive(notification));
+  /** While `isDeaf`, the window hears no events, as when they are lost. */
+  const hearing = { isDeaf: false };
+  list.engine.bus.listen((notification) => (hearing.isDeaf ? undefined : events.receive(notification)));
   const query = { view: input.view ?? ALL, filters: input.filters ?? {}, query: input.query ?? "", sort: input.sort === undefined ? BY_NAME : input.sort };
   window.setQuery(listQuery(null, query));
   window.show(input.first ?? 0, input.last ?? 20);
   const drain = () => drained(list, scheduler);
   await drain();
   const settle = async (ms = EVENT_PAUSE_MS) => (scheduler.advance(ms), await drain());
-  return { window, events, scheduler, anchors, drain, settle };
+  return { window, events, scheduler, anchors, drain, settle, hearing };
 }
 
 /** The engine's own order of the list `params` reads, every page of it. */
