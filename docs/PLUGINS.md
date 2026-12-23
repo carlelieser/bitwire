@@ -1278,6 +1278,12 @@ them.
 | `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
 | `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |
 
+`plugin.enable`, `plugin.disable`, and `plugin.update` take `{ id }`;
+`plugin.uninstall` takes `{ id, keepCredentials }`; `plugin.grant` and
+`plugin.revoke` take `{ id, capability }`; `plugin.install` takes
+`{ path }` (a `.bwx` on this device); `plugin.run` takes `{ id, task }`.
+Each answers `{}` and is followed by `plugin.changed`.
+
 A value a field refuses is `invalid_input` (1104) with `data.path`
 `values.<field id>`, and the client shows its message under that field.
 Any other refusal of the plugin's own (`on-settings-changed`, `on-action`
