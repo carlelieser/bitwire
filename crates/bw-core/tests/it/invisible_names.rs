@@ -153,6 +153,8 @@ fn piece() -> impl Strategy<Value = String> {
         "\u{ad}",
         "\u{e0001}",
         "e\u{301}",
+        "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+        "\u{1f3f4}\u{e0031}\u{e0032}\u{e0033}\u{e0061}\u{e007f}",
     ])
     .prop_map(str::to_owned);
     prop_oneof![4 => pieces, 1 => tags, 1 => "\\PC{0,3}"]
