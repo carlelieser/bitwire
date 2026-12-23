@@ -1912,6 +1912,15 @@ How the engine runs the rows above for a package installed from a file:
 - **Scopes**: `plugin.list` and `plugin.logs` are `read` methods
   (ARCHITECTURE §9); neither holds a secret, and every string in them is
   cleaned as above. The other `plugin.*` methods need `admin`.
+- **Fields of later slices** are left out or empty, as their data does
+  not exist yet: no `PluginView` has `readme`, `blockReason`, or `update`,
+  and `status` is never `updateNeedsApproval` or `blocklisted`; no scope
+  has `fieldHosts`, `isFromFields`, or `folders`; no sign-in is begun, so
+  neither `beginSignIn` nor `plugin.changed`'s `signIn` is sent; in
+  `plugin.logs`, `droppedEvents` is 0 and `tasks` is empty. Each log
+  entry's `message` reads `source: message`, where `source` is the
+  extension or the import that wrote it, or `engine` for the engine's
+  own lines.
 - **Counters** in `plugin.logs`: `calls` counts every call since the engine
   started, instantiating included; `faults` those that faulted in the last
   10 minutes; `peakMemoryBytes` the most linear memory an instance held.
