@@ -17,6 +17,8 @@ use bw_core::validator::{InfoHash, Validator};
 use rusqlite::Row;
 use rusqlite::types::Type;
 
+use crate::option_keys as key;
+
 pub fn encode_state(state: State) -> String {
     let with_step = |head: String, step: Option<StepIndex>| match step {
         Some(StepIndex(step)) => format!("{head}:{step}"),
@@ -104,17 +106,17 @@ pub fn encode_options(job: &JobRecord) -> String {
     let mut options = serde_json::Map::new();
     if let Some(directory) = &job.directory {
         let text = directory.to_string_lossy().into_owned();
-        options.insert("directory".to_owned(), serde_json::Value::String(text));
+        options.insert(key::DIRECTORY.to_owned(), serde_json::Value::String(text));
     }
     if let Some(count) = job.max_connections {
-        options.insert("maxConnections".to_owned(), serde_json::Value::from(count));
+        options.insert(key::MAX_CONNECTIONS.to_owned(), serde_json::Value::from(count));
     }
     if let Some(limit) = job.download_limit {
-        options.insert("downloadLimit".to_owned(), serde_json::Value::from(limit));
+        options.insert(key::DOWNLOAD_LIMIT.to_owned(), serde_json::Value::from(limit));
     }
-    options.insert("conflict".to_owned(), encode_conflict(&job.conflict));
+    options.insert(key::CONFLICT.to_owned(), encode_conflict(&job.conflict));
     if job.is_file_replaced {
-        options.insert("fileReplaced".to_owned(), serde_json::Value::Bool(true));
+        options.insert(key::FILE_REPLACED.to_owned(), serde_json::Value::Bool(true));
     }
     crate::swarm_options::encode(&mut options, job);
     serde_json::Value::Object(options).to_string()
@@ -124,7 +126,7 @@ pub fn encode_options(job: &JobRecord) -> String {
 /// JSON is damaged.
 pub fn decode_file_replaced(text: &str) -> Option<bool> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
-    match options.get("fileReplaced") {
+    match options.get(key::FILE_REPLACED) {
         None => Some(false),
         Some(value) => value.as_bool(),
     }
@@ -134,7 +136,7 @@ pub fn decode_file_replaced(text: &str) -> Option<bool> {
 /// JSON is damaged.
 pub fn decode_max_connections(text: &str) -> Option<Option<u16>> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
-    match options.get("maxConnections") {
+    match options.get(key::MAX_CONNECTIONS) {
         None => Some(None),
         Some(count) => Some(Some(u16::try_from(count.as_u64()?).ok()?)),
     }
@@ -156,7 +158,7 @@ fn encode_conflict(conflict: &JobConflict) -> serde_json::Value {
 /// never makes the job unreadable: the job acts under `Fail` and keeps it.
 pub fn decode_conflict(text: &str) -> Option<JobConflict> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
-    let Some(conflict) = options.get("conflict") else {
+    let Some(conflict) = options.get(key::CONFLICT) else {
         return Some(ConflictPolicy::Rename.into());
     };
     let known = serde_json::from_value::<ConflictPolicy>(conflict.clone());
@@ -173,7 +175,7 @@ pub fn decode_conflict(text: &str) -> Option<JobConflict> {
 /// JSON is damaged.
 pub fn decode_download_limit(text: &str) -> Option<Option<u64>> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
-    match options.get("downloadLimit") {
+    match options.get(key::DOWNLOAD_LIMIT) {
         None => Some(None),
         Some(limit) => Some(Some(limit.as_u64()?)),
     }
@@ -182,7 +184,7 @@ pub fn decode_download_limit(text: &str) -> Option<Option<u64>> {
 /// The directory from stored options; `None` when the JSON is damaged.
 pub fn decode_directory(text: &str) -> Option<Option<PathBuf>> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
-    match options.get("directory") {
+    match options.get(key::DIRECTORY) {
         None => Some(None),
         Some(directory) => Some(Some(PathBuf::from(directory.as_str()?))),
     }

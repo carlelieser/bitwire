@@ -6,6 +6,7 @@ use bytes::Bytes;
 
 use super::{Metainfo, TorrentFile};
 use crate::torrent::info_hash::{InfoHashes, TorrentVersion};
+use crate::torrent::layout::Folders;
 
 impl Metainfo {
     pub fn info_hashes(&self) -> InfoHashes {
@@ -31,6 +32,18 @@ impl Metainfo {
 
     pub fn files(&self) -> &[TorrentFile] {
         &self.files
+    }
+
+    /// The folders the files go in, below the job's folder.
+    pub fn folders(&self) -> &Folders {
+        &self.folders
+    }
+
+    /// The components of file `file`'s path below the job's folder, the
+    /// first the torrent's name; empty for a file that is never written.
+    pub fn path(&self, file: usize) -> Vec<&str> {
+        let place = self.files.get(file).and_then(|file| file.place.as_ref());
+        place.map_or_else(Vec::new, |place| self.folders.path(place))
     }
 
     /// The bytes of the files that are written.

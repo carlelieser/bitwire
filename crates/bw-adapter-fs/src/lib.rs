@@ -219,11 +219,12 @@ impl StoragePort for FsStorage {
     async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
         let (folder, placed) = (folder.to_owned(), placed.to_owned());
         let opened = blocking("open_finished", move || finished::open_finished(&folder, &placed));
-        let (part, size, modified) = opened.await?;
+        let opened = opened.await?;
         Ok(FinishedFile {
-            handle: self.parts.insert(part),
-            size,
-            modified,
+            handle: self.parts.insert(opened.part),
+            size: opened.size,
+            modified: opened.modified,
+            identity: opened.identity,
         })
     }
 

@@ -31,6 +31,9 @@ struct State {
     next_part: u64,
     parts: HashMap<u64, Part>,
     files: HashMap<PathBuf, Vec<u8>>,
+    /// The identity each file got when it was last put: the count of puts.
+    identities: HashMap<PathBuf, u64>,
+    puts: u64,
     /// Bytes of closed parts by target, picked up by the next `prepare`.
     closed: HashMap<PathBuf, Vec<u8>>,
     trash: TrashBin,
@@ -175,7 +178,7 @@ impl StoragePort for MemoryStorage {
             .and_then(|()| state.destination(&target, policy));
         match destination {
             Ok(destination) => {
-                state.files.insert(destination.clone(), part.data);
+                state.put_file(destination.clone(), part.data);
                 Ok(FinalPath::new(destination))
             }
             Err(refused) => {
@@ -230,7 +233,7 @@ impl StoragePort for MemoryStorage {
         }
         let held = state.trash.give_back(trashed);
         let data = held.ok_or_else(|| error(StorageErrorKind::NotFound, "restore", Some(path)))?;
-        state.files.insert(path.to_owned(), data);
+        state.put_file(path.to_owned(), data);
         Ok(())
     }
 

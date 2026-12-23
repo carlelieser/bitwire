@@ -12,6 +12,7 @@ mod jobs;
 mod kept_options;
 mod log;
 mod migrate;
+mod option_keys;
 mod plugin_kv;
 mod plugin_state;
 mod plugins;

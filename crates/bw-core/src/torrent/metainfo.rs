@@ -17,6 +17,7 @@ use super::files::Attributes;
 use super::info::{Info, parse_info};
 use super::info_hash::InfoHashes;
 use super::layers::{PieceLayers, check_piece_layers};
+use super::layout::{Folders, Placed};
 use super::limits::{DECODE, MAX_METAINFO_BYTES};
 use super::trackers::Sources;
 
@@ -25,10 +26,10 @@ mod view;
 /// One file of a torrent, in the torrent's own order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TorrentFile {
-    /// Where the file goes below the job's folder, its first component the
-    /// torrent's name; empty for a file that is never written (padding or
-    /// a symlink).
-    pub path: Vec<String>,
+    /// Where the file goes below the job's folder, in the torrent's
+    /// [`Folders`]; `None` for a file that is never written (padding or a
+    /// symlink). [`Metainfo::path`] spells it out.
+    pub place: Option<Placed>,
     pub size: u64,
     /// Where the file starts in the torrent's piece space.
     pub offset: u64,
@@ -54,6 +55,7 @@ pub struct Metainfo {
     piece_length: u64,
     piece_count: u64,
     files: Vec<TorrentFile>,
+    folders: Folders,
     is_private: bool,
     /// The info dictionary, byte for byte as it was hashed.
     info: Bytes,
@@ -141,6 +143,7 @@ impl Metainfo {
             piece_length: info.piece_length,
             piece_count: info.piece_count,
             files: info.files,
+            folders: info.folders,
             is_private: info.is_private,
             info: Bytes::copy_from_slice(raw),
             piece_layers: PieceLayers::new(),
