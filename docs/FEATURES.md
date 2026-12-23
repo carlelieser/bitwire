@@ -1391,8 +1391,9 @@ the code and data.
   disconnected. A refused move shows the toast "Bitwire couldn't move
   {the download | n downloads}: {reason}".
 - Sorting by Progress, Speed, ETA, or Connections orders the rows the window
-  holds once, when the header is clicked, with no read; live values do not
-  move rows. Rows read later, as the list scrolls, come in the order the list
+  holds once, when the header is clicked, without reading the order again;
+  the rows that sort puts in view are read by id. Live values do not move
+  rows. Rows read later, as the list scrolls, come in the order the list
   was read in before: the column sort before it, or the view's default
   order. Clicking the header again re-sorts. Going from such a sort to one
   the engine applies, the default included, reads the list again from the
