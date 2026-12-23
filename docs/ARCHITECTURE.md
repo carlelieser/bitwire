@@ -757,13 +757,15 @@ permit backs one request at a time. A reply with `Retry-After` quiets the
 host before the gateway hands the permit back, so no request waiting for
 that place sends before the quiet period is in force. Quiet periods are
 kept in memory and end with the engine; a restart starts every host free
-to send (FEATURES F-2.3). A request waits for its place first come, first served, for the host's cap and then the
-global one, behind every request, of any job or `job.probe`, that asked
-before it; so no job on a host waits for ever while others start. A job's
-probe lets go of its place as the probe returns, before the job plans its
-ranges, so it never waits on its own connections, which then queue like
-any other request. A pause, stop, or removal while a job's request waits
-for its place ends the wait at once.
+to send (FEATURES F-2.3). A request waits for its place first come,
+first served, behind every request, of any job or `job.probe`, that
+asked before it, so no job on a host waits for ever while others start.
+It waits for the host's cap and then the global one; every request takes
+its places in that order, so the two caps cannot hold each other up. A
+job's probe lets go of its place as the probe returns, before the job
+plans its ranges, so it never waits on its own connections, which then
+queue like any other request. A pause, stop, or removal while a job's
+request waits for its place ends the wait at once.
 
 While a job wants a place under a cap and holds none there (it waits in
 line for one, or its probe returned and its first range has not opened),
