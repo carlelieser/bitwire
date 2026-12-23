@@ -134,7 +134,8 @@ function hashing(entry: JobView, verifiedBytes: number): JobProgress {
   return { id: entry.id, bytesPerSecond: 0, completedBytes: entry.completedBytes, connections: 0, verifiedBytes, ...total };
 }
 
-/** A steady, distinct speed per job. */
+/** A steady, distinct speed per job, from the digits its id ends in, as `j12` or `gh2`. */
 export function speedOf(id: string): number {
-  return (1 + (Number(id.slice(1)) % 4)) * 1.5 * MB;
+  const digits = Number(/\d+$/u.exec(id)?.[0] ?? "0");
+  return (1 + (digits % 4)) * 1.5 * MB;
 }
