@@ -11,6 +11,8 @@ publish.workspace = true
 [lib]
 name = "bitwire"
 path = "src/lib.rs"
+# No doc examples to run (CONTRIBUTING.md, Tests).
+doctest = false
 
 [[bin]]
 name = "bitwire"
