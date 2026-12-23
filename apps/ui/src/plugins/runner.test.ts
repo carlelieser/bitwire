@@ -76,6 +76,15 @@ describe("PluginRunner", () => {
     expect(done).toEqual(["toast Couldn't turn on Media Info: ffprobe is not installed."]);
   });
 
+  it("says a plugin's refusal to turn on in its words cleaned and cut", async () => {
+    const { plugins, runner, done } = setup();
+    const turning = runner.turnOn({ id: "media", name: "Media Info" });
+    plugins.take("enable").refuse(new EngineError({ code: 1401, message: `\u202Eno${"r".repeat(10_000)}`, data: { kind: "plugin" } }));
+    await turning;
+    expect(done[0]).not.toMatch(/\u202E/u);
+    expect([...(done[0] ?? "")].length).toBeLessThan(600);
+  });
+
   it("waits for a sign-in in the browser, and performs its effects once it is done", async () => {
     const { plugins, runner, done } = setup();
     const running = runner.run({ ...GITHUB, actionId: "sign-in" });

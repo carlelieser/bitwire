@@ -8,6 +8,7 @@ import { checkForm } from "./decode";
 import { type Effect, effectsOf } from "./effects";
 import type { PluginGateway } from "./gateway";
 import { type ActionCall, type EffectPorts, performAll, runAction } from "./perform";
+import { pluginReason } from "./pluginText";
 import type { FormDocument } from "./schema";
 import type { PluginChangedEvent } from "./wire";
 
@@ -180,7 +181,7 @@ export class PluginRunner {
     try {
       await this.deps.gateway.enable(plugin.id);
     } catch (error: unknown) {
-      this.deps.toast(`Couldn't turn on ${plugin.name}: ${endSentence(reasonOf(error))}`);
+      this.deps.toast(`Couldn't turn on ${plugin.name}: ${endSentence(pluginReason(error))}`);
     }
   }
 
