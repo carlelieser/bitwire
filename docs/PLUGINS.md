@@ -1052,9 +1052,9 @@ and runs as a palette action does; the shell cleans and bounds the list
 again, so a label has no effect on the menu beyond its text. Only the main
 window may send the list, as the bytes of its JSON: the shell measures them
 before it reads any, and refuses a list over 64 KiB (65,536 bytes) as too
-large. At most 32 actions, each with a token of at most 160 bytes and a
+large. At most 32 actions, each with a token of at most 24 bytes and a
 label of at most 80 characters (320 bytes), and a plugin's name of the same
-size above them, come to about 25,000 bytes, so the cap is more than twice
+size above them, come to about 24,000 bytes, so the cap is more than twice
 what an honest window sends.
 
 `format` is `text` (default), `bytes`, `number`, `datetime` (Unix seconds),

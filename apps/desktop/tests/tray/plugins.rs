@@ -42,12 +42,12 @@ fn face_of(listed: &Listed, link: Link) -> Face {
 }
 
 fn one(label: &str) -> Vec<String> {
-    submenu_lines(vec![group("Plug", &[("p/a", label)])])
+    submenu_lines(vec![group("Plug", &[("1.0", label)])])
 }
 
 #[test]
 fn a_menu_without_plugins_is_the_menu_without_the_submenu() {
-    let listed = Listed::clean(vec![group("Plug", &[("p/a", "\u{202E}\n")])]);
+    let listed = Listed::clean(vec![group("Plug", &[("1.0", "\u{202E}\n")])]);
 
     let face = face_of(&listed, Link::Connected);
 
@@ -59,9 +59,9 @@ fn two_plugins() -> Vec<Group> {
     vec![
         group(
             "GitHub",
-            &[("gh/check", "Check now"), ("gh/latest", "Show latest")],
+            &[("1.0", "Check now"), ("1.1", "Show latest")],
         ),
-        group("ntfy", &[("ntfy/test", "Send a test")]),
+        group("ntfy", &[("1.2", "Send a test")]),
     ]
 }
 
@@ -106,14 +106,14 @@ fn an_action_is_chosen_by_its_token() {
         entries[1],
         Entry::Item {
             text: "Check now".into(),
-            action: Some(Action::Plugin("gh/check".into()))
+            action: Some(Action::Plugin("1.0".into()))
         }
     );
 }
 
 #[test]
 fn is_hidden_while_the_engine_is_away() {
-    let listed = Listed::clean(vec![group("Plug", &[("p/a", "Do it")])]);
+    let listed = Listed::clean(vec![group("Plug", &[("1.0", "Do it")])]);
     for link in [Link::Starting, Link::Restarting, Link::Stopped] {
         let face = face_of(&listed, link);
         assert!(!lines(&face).contains(&"Plugins >".to_owned()), "{link:?}");
@@ -169,14 +169,14 @@ fn drops_what_cannot_be_chosen_or_named() {
         group(
             "Plug",
             &[
-                ("p/ok", "Fine"),
+                ("1.0", "Fine"),
                 ("bad token", "Spaces"),
                 ("", "Empty"),
-                ("p/ok", "Twice"),
-                ("p/e", ""),
+                ("1.0", "Twice"),
+                ("1.4", ""),
             ],
         ),
-        group("\u{202E}", &[("q/a", "Nameless")]),
+        group("\u{202E}", &[("1.5", "Nameless")]),
         group("Bare", &[]),
     ];
 
@@ -186,7 +186,7 @@ fn drops_what_cannot_be_chosen_or_named() {
 #[test]
 fn lists_at_most_the_bounded_number_of_actions() {
     let items: Vec<(String, String)> = (0..MAX_ITEMS + 10)
-        .map(|n| (format!("p/{n}"), format!("Item {n}")))
+        .map(|n| (format!("1.{n}"), format!("Item {n}")))
         .collect();
     let refs: Vec<(&str, &str)> = items
         .iter()
@@ -203,13 +203,46 @@ fn lists_at_most_the_bounded_number_of_actions() {
 
 #[test]
 fn a_token_comes_back_exactly_as_it_was_listed() {
-    let listed = Listed::clean(vec![group("Plug", &[("plug-in.x/do_it", "Go")])]);
+    let listed = Listed::clean(vec![group("Plug", &[("12.34", "Go")])]);
 
     let Some(Entry::Submenu { entries, .. }) = submenu(&listed, true) else {
         panic!("a submenu")
     };
     assert!(entries.contains(&Entry::Item {
         text: "Go".into(),
-        action: Some(Action::Plugin("plug-in.x/do_it".into()))
+        action: Some(Action::Plugin("12.34".into()))
     }));
+}
+
+#[test]
+fn a_token_is_a_generation_and_an_index() {
+    let table = [
+        ("3.0", true),
+        ("0.31", true),
+        ("1234567890.12", true),
+        ("3", false),
+        ("3.", false),
+        (".1", false),
+        ("a.1", false),
+        ("3.b", false),
+        ("3.1.2", false),
+        ("-3.1", false),
+        ("gh/check", false),
+        ("123456789012345678.1234567", false),
+        ("", false),
+    ];
+    for (token, is_valid) in table {
+        let listed = Listed::clean(vec![group("Plug", &[(token, "Go")])]);
+        assert_eq!(listed.tokens() == [token], is_valid, "{token:?}");
+    }
+}
+
+#[test]
+fn tells_the_tokens_it_lists_in_order() {
+    let sent = vec![
+        group("One", &[("5.0", "A"), ("bad", "B"), ("5.1", "C"), ("5.1", "D")]),
+        group("Two", &[("5.2", ""), ("5.3", "E")]),
+    ];
+
+    assert_eq!(Listed::clean(sent).tokens(), ["5.0", "5.1", "5.3"]);
 }

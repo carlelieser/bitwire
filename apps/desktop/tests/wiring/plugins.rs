@@ -19,11 +19,11 @@ async fn choosing_an_item_hands_its_token_to_the_main_window() {
         drop(sender.send(event.payload().to_owned()));
     });
 
-    choose(app.handle(), "plugin:gh/open-releases")
+    choose(app.handle(), "plugin:4.2")
         .await
         .expect("chosen");
 
-    assert_eq!(told.try_recv().as_deref(), Ok("\"gh/open-releases\""));
+    assert_eq!(told.try_recv().as_deref(), Ok("\"4.2\""));
 }
 
 #[tokio::test]
@@ -77,7 +77,7 @@ mod listing {
         Windows { app, main, other }
     }
 
-    fn call(window: &WebviewWindow<MockRuntime>, body: InvokeBody) -> Result<(), Value> {
+    fn call(window: &WebviewWindow<MockRuntime>, body: InvokeBody) -> Result<Value, Value> {
         let request = InvokeRequest {
             cmd: "set_tray_plugins".into(),
             callback: CallbackFn(0),
@@ -87,7 +87,7 @@ mod listing {
             headers: Default::default(),
             invoke_key: INVOKE_KEY.to_string(),
         };
-        get_ipc_response(window, request).map(|_| ())
+        get_ipc_response(window, request).map(|told| told.deserialize().expect("tokens"))
     }
 
     fn listed(app: &App<MockRuntime>) -> bool {
@@ -98,7 +98,7 @@ mod listing {
     }
 
     fn one_action() -> InvokeBody {
-        let groups = json!([{ "name": "GitHub", "items": [{ "token": "gh/check", "label": "Check" }] }]);
+        let groups = json!([{ "name": "GitHub", "items": [{ "token": "7.0", "label": "Check" }] }]);
         InvokeBody::Raw(groups.to_string().into_bytes())
     }
 
@@ -106,9 +106,26 @@ mod listing {
     fn the_main_window_lists_the_actions() {
         let windows = windows();
 
-        assert_eq!(call(&windows.main, one_action()), Ok(()));
+        assert_eq!(call(&windows.main, one_action()), Ok(json!(["7.0"])));
 
         assert!(listed(&windows.app));
+    }
+
+    #[test]
+    fn the_answer_names_the_tokens_the_menu_lists() {
+        let windows = windows();
+        let sent = json!([
+            { "name": "GitHub", "items": [
+                { "token": "7.0", "label": "Check" },
+                { "token": "gh/open", "label": "Not a token" },
+                { "token": "7.2", "label": "\u{200B}" },
+                { "token": "7.3", "label": "Open" }
+            ] }
+        ]);
+
+        let kept = call(&windows.main, InvokeBody::Raw(sent.to_string().into_bytes()));
+
+        assert_eq!(kept, Ok(json!(["7.0", "7.3"])));
     }
 
     #[test]
@@ -140,7 +157,7 @@ mod listing {
         let InvokeBody::Raw(bytes) = &mut body else { unreachable!() };
         bytes.resize(MAX_BODY, b' ');
 
-        assert_eq!(call(&windows.main, body), Ok(()));
+        assert_eq!(call(&windows.main, body), Ok(json!(["7.0"])));
 
         assert!(listed(&windows.app));
     }

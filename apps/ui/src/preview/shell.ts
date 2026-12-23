@@ -119,6 +119,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     setTrayPlugins: async (groups) => {
       trayGroups = groups;
       record(`setTrayPlugins ${JSON.stringify(groups)}`);
+      return groups.flatMap((group) => group.items.map((item) => item.token));
     },
     onTrayPluginAction: (listener) => (trayListeners.add(listener), () => void trayListeners.delete(listener)),
     leftOverSettings: async () => deps.leftOver,

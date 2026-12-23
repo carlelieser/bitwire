@@ -14,15 +14,15 @@ use crate::window;
 pub const MAX_ITEMS: usize = 32;
 /// Characters of a label or a plugin's name, as the window keeps them.
 pub const MAX_TEXT: usize = 80;
-/// Characters of the token an item carries back.
-const MAX_TOKEN: usize = 160;
+/// Bytes of the token an item carries back.
+const MAX_TOKEN: usize = 24;
 /// A text is cut before it is read past this, so a huge one costs no more than a long one.
 const SCAN: usize = MAX_TEXT * 4;
 const ELLIPSIS: char = '…';
 /// Bytes of the list the window sends, read before any of it is parsed. The
-/// window sends at most 32 actions, each a token (at most 160 bytes), a label
+/// window sends at most 32 actions, each a token (at most 24 bytes), a label
 /// of at most 80 characters (320 bytes), and the JSON around them (about 40),
-/// and a plugin's name of the same size above its actions: about 25,000 bytes,
+/// and a plugin's name of the same size above its actions: about 24,000 bytes,
 /// so this leaves more than twice that.
 pub const MAX_BODY: usize = 64 * 1024;
 
@@ -65,6 +65,12 @@ impl Listed {
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// The tokens of the items listed, in the order they are listed.
+    pub fn tokens(&self) -> Vec<String> {
+        let items = self.0.iter().flat_map(|group| &group.items);
+        items.map(|item| item.token.clone()).collect()
     }
 }
 
@@ -116,11 +122,14 @@ pub fn submenu(listed: &Listed, is_connected: bool) -> Option<Entry> {
     })
 }
 
-/// Whether `text` can be the token of an item: what the window builds from a
-/// plugin's id and an action's id.
+/// Whether `text` can be the token of an item: what the window builds for
+/// one publish of the list, a generation and an index, as `3.0`.
 pub fn is_token(text: &str) -> bool {
-    let is_allowed = |letter: char| letter.is_ascii_alphanumeric() || matches!(letter, '.' | '_' | '-' | '/');
-    !text.is_empty() && text.len() <= MAX_TOKEN && text.chars().all(is_allowed)
+    let is_number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    text.len() <= MAX_TOKEN
+        && text
+            .split_once('.')
+            .is_some_and(|(generation, index)| is_number(generation) && is_number(index))
 }
 
 /// One line of shown characters: controls and invisible formatting (which can
@@ -194,21 +203,24 @@ pub fn read(body: &[u8]) -> Result<Vec<Group>, Refused> {
 }
 
 impl Tray {
-    /// The window sent the actions plugins place in the tray, as JSON.
-    pub fn set_plugins(&self, body: &[u8]) -> Result<(), Refused> {
+    /// The window sent the actions plugins place in the tray, as JSON; the
+    /// tokens of those the menu lists.
+    pub fn set_plugins(&self, body: &[u8]) -> Result<Vec<String>, Refused> {
         let listed = Listed::clean(read(body)?);
+        let tokens = listed.tokens();
         self.change(|known| known.plugins = listed);
-        Ok(())
+        Ok(tokens)
     }
 }
 
-/// The main window lists the actions plugins place in the tray; none empties the submenu.
+/// The main window lists the actions plugins place in the tray; none empties
+/// the submenu. The answer is the tokens the menu lists: the window runs no other.
 #[tauri::command]
 pub fn set_tray_plugins<R: Runtime>(
     app: AppHandle<R>,
     window: WebviewWindow<R>,
     request: Request<'_>,
-) -> Result<(), Refused> {
+) -> Result<Vec<String>, Refused> {
     if window.label() != window::MAIN {
         return Err(Refused::NotMainWindow);
     }

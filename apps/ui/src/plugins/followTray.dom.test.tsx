@@ -46,7 +46,7 @@ describe("the tray's Plugins submenu", () => {
     const { fake, loaded } = mount([GITHUB]);
     expect(fake.tray.plugins()).toEqual([]);
     await loaded();
-    expect(fake.tray.plugins()).toEqual([{ name: "GitHub Releases", items: [{ token: "gh/open", label: "Open releases" }] }]);
+    expect(fake.tray.plugins()).toEqual([{ name: "GitHub Releases", items: [{ token: expect.stringMatching(/^\d+\.0$/) as string, label: "Open releases" }] }]);
   });
 
   it("runs a chosen item through the runner: the link it returns asks first, then opens", async () => {
@@ -82,7 +82,7 @@ describe("the tray's Plugins submenu", () => {
   it("sends the shell nothing when the engine has no plugins", () => {
     const fake = fakeShell();
     const calls: string[] = [];
-    const shell = { ...fake.shell, setTrayPlugins: () => void calls.push("set") };
+    const shell = { ...fake.shell, setTrayPlugins: async () => (calls.push("set"), []) };
     render(() => (
       <PluginsProvider>
         <Follow shell={{ ...fake, shell }} />

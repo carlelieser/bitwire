@@ -229,7 +229,7 @@ mod tests {
             Action::ShowView(DOWNLOADING_VIEW),
             Action::ShowView(COMPLETED_VIEW),
             Action::ShowView(FAILED_VIEW),
-            Action::Plugin("github/check-now".to_owned()),
+            Action::Plugin("12.3".to_owned()),
             Action::Add,
             Action::PauseAll,
             Action::ResumeAll,

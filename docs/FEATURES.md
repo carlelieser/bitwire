@@ -1903,16 +1903,20 @@ The shell does not trust it: it removes control and invisible formatting
 characters (the bidirectional marks and isolates among them) and line
 breaks, makes runs of white space one space, cuts each text at 80
 characters, drops an action with an empty label or a token that is not
-letters, digits, `.`, `_`, `-`, and `/`, a repeated token, and a plugin left
-with no name or no action, and lists no more than 32. `&` shows as a letter on
+a generation, a `.`, and an index (`3.0`), a repeated token, and a plugin
+left with no name or no action, and lists no more than 32. `&` shows as a letter on
 every platform. Choosing an action brings the main window forward, as **Open
 Bitwire** does, hidden or minimized or not, and sends it the action's token;
 the window runs the action as the palette runs one, so its effects (toast,
 form, link after its confirmation, reveal, copy) are the ones of "Plugin
 actions and effects", and a failure reads "{plugin} couldn't run {action}:
-{reason}", also when the plugin was turned off after the menu was drawn. A
-token the window never listed shows the toast "That Plugins menu item is no
-longer available." On Windows and Linux the menu is drawn by the same
+{reason}", also when the plugin was turned off after the menu was drawn and
+before the window heard of it. A token is opaque and lasts as long as the
+list it was sent in: the window numbers each list it sends from its
+generation, which grows with every one, and runs only a token of the latest
+list that the shell answered it had kept. A token of an earlier list, one
+the shell dropped, and one the window never sent show the toast "That
+Plugins menu item is no longer available." On Windows and Linux the menu is drawn by the same
 code as the macOS one; only the click on the icon differs (above).
 
 **Dock and taskbar:**
