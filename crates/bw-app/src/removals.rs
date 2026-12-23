@@ -16,6 +16,8 @@ use crate::undo::Removed;
 #[derive(Debug, Default)]
 pub(crate) struct Removals {
     open: Mutex<HashMap<RemovalId, Held>>,
+    /// Told each time a batch has dealt with its records' data.
+    settled: tokio::sync::Notify,
 }
 
 #[derive(Debug)]
@@ -84,7 +86,12 @@ impl Removals {
     }
 
     /// Keeps, of the records of `jobs`, those `keep` says can come back.
-    pub fn settle(&self, id: RemovalId, jobs: &HashSet<JobId>, mut keep: impl FnMut(&mut Removed) -> bool) {
+    pub fn settle(&self, id: RemovalId, jobs: &HashSet<JobId>, keep: impl FnMut(&mut Removed) -> bool) {
+        self.settle_held(id, jobs, keep);
+        self.settled.notify_waiters();
+    }
+
+    fn settle_held(&self, id: RemovalId, jobs: &HashSet<JobId>, mut keep: impl FnMut(&mut Removed) -> bool) {
         if let Some(held) = self.lock().get_mut(&id) {
             held.jobs.retain_mut(|removed| {
                 if !jobs.contains(&removed.job.id) {
@@ -104,6 +111,20 @@ impl Removals {
         let settled = held.iter().take_while(|removed| removed.is_settled).count();
         let end = count.min(settled);
         make(&mut held[..end])
+    }
+
+    /// Where the files of the first `count` records of removal `id` are,
+    /// once their batches have dealt with them; none once it holds none.
+    pub async fn settled_files(&self, id: RemovalId, count: usize) -> Vec<(JobId, TargetPath, Option<Trashed>)> {
+        loop {
+            let mut settled = std::pin::pin!(self.settled.notified());
+            settled.as_mut().enable();
+            let files = self.peek(id, count, |records| records.iter().map(file_of).collect::<Vec<_>>());
+            if !files.is_empty() || self.left(id) == 0 {
+                return files;
+            }
+            settled.await;
+        }
     }
 
     /// Takes the first `count` records of removal `id` out, as their jobs

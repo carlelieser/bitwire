@@ -80,3 +80,40 @@ async fn a_stop_waits_for_the_restore_batch_in_hand_and_begins_no_other() {
     assert_eq!((restored.jobs.len(), restored.remaining), (BATCH, BATCH));
     assert_eq!(restored.failure, Some(AppError::Stopping));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_restore_waits_for_a_batch_still_moving_its_files() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let mut ids = Vec::new();
+    for name in ["one", "two"] {
+        let add = AddJob {
+            input: Locator::parse(&format!("https://example.com/{name}.bin")).expect("URL"),
+            directory: None,
+            queue: None,
+        };
+        let id = fixture.engine.add(add).await.expect("add").id;
+        fixture.wait_for_state(id, State::Complete).await;
+        ids.push(id);
+    }
+    let trash = Removal {
+        data: Data::Delete,
+        expect: None,
+    };
+    let first = fixture.engine.remove_jobs(&ids[..1], trash).await.expect("remove");
+    let undo = first.undo.expect("undo");
+    fixture.storage.hold_next_trash();
+    let engine = fixture.engine.clone();
+    let second = ids[1];
+    let adding = tokio::spawn(async move { engine.remove_jobs_into(&[second], trash, Some(undo)).await });
+    fixture.storage.trash_held().await;
+
+    let engine = fixture.engine.clone();
+    let restoring = tokio::spawn(async move { engine.restore(undo).await });
+    idle().await;
+    fixture.storage.release_trash();
+    adding.await.expect("task").expect("remove into");
+    let restored = restoring.await.expect("task").expect("restore");
+
+    assert_eq!((restored.jobs.len(), restored.remaining), (2, 0));
+    assert_eq!(restored.failure, None);
+}

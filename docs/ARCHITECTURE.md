@@ -1840,7 +1840,9 @@ Conventions:
   the two leaves files in their folders and no listed job without its
   file, where the other order would list jobs whose files are still in
   the Trash. A file back in its folder stays there if the commit fails,
-  and a later restore stores its job without moving it again. A removal stays open
+  and a later restore stores its job without moving it again. A restore
+  waits for a batch of its removal that is still dealing with its files,
+  then brings those jobs back too, so it never stops short with no error. A removal stays open
   while anything uses it, the call that removes, each of its batches, or a
   restore, whatever its window; its 60 s start again when the last of them
   ends and it still holds jobs, so a restore that stops early leaves the
