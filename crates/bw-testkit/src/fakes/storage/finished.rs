@@ -11,7 +11,11 @@ use bw_core::ports::{FinishedFile, StorageError, StorageErrorKind, placed_names}
 use super::{Part, State, error};
 
 impl State {
-    pub(super) fn open_finished(&mut self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
+    pub(super) fn open_finished(
+        &mut self,
+        folder: &Path,
+        placed: &str,
+    ) -> Result<FinishedFile, StorageError> {
         let names = placed_names(placed);
         let names = names.ok_or_else(|| error(StorageErrorKind::NotFound, "open_finished", None))?;
         let file: PathBuf = names.iter().fold(folder.to_owned(), |path, name| path.join(name));
@@ -25,7 +29,10 @@ impl State {
     }
 
     fn open_file(&mut self, file: &Path) -> Result<PartHandle, StorageError> {
-        let holds_files = self.files.keys().any(|held| held != file && held.starts_with(file));
+        let holds_files = self
+            .files
+            .keys()
+            .any(|held| held != file && held.starts_with(file));
         if holds_files || self.folder(file).is_some() {
             return Err(error(StorageErrorKind::IsFolder, "open_finished", Some(file)));
         }

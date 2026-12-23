@@ -5,7 +5,9 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
+use bw_core::ports::{
+    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+};
 use bytes::Bytes;
 
 mod finished;
