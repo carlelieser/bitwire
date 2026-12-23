@@ -3,8 +3,9 @@
 //! removed job sends nothing.
 
 use bw_core::job::State;
+use tokio::time::Instant;
 
-use super::model::{Model, path_of};
+use super::model::{Model, TROUBLE_FOR, path_of};
 
 /// Who held no connection while wanting one as a step began, and how many
 /// requests had arrived by then.
@@ -23,15 +24,14 @@ impl Model {
 
     /// The jobs, by path and host, that want a connection and hold none:
     /// `Active`, with no request open, none of theirs failed, delayed, or
-    /// redirected since they last held one, and their host not quiet.
+    /// redirected lately, and their host not quiet.
     async fn starving(&mut self) -> Vec<(String, String)> {
         let open = self.open();
         let arrived = self.hosted.server.arrived();
         let mut starving = Vec::new();
         for place in self.live() {
             let (id, path) = (self.jobs[place].id, self.jobs[place].path.clone());
-            if open.keys().any(|(held, _)| *held == path) {
-                self.troubled.remove(&path);
+            if open.keys().any(|(held, _)| *held == path) || self.is_troubled(&path) {
                 continue;
             }
             let last = arrived.iter().rev().find(|held| path_of(&held.url) == path);
@@ -39,12 +39,19 @@ impl Model {
                 continue;
             };
             let state = self.hosted.engine.job(id).await.expect("job exists").state;
-            let is_waiting = state == State::Active && !self.troubled.contains(&path);
-            if is_waiting && !self.hosted.server.is_quiet(&host) {
+            if state == State::Active && !self.hosted.server.is_quiet(&host) {
                 starving.push((path, host));
             }
         }
         starving
+    }
+
+    /// Whether the model failed, delayed, or redirected a request of the
+    /// job at `path` within [`TROUBLE_FOR`], so it may wait on a timer of
+    /// its own.
+    fn is_troubled(&self, path: &str) -> bool {
+        let troubled = self.troubled.get(path);
+        troubled.is_some_and(|at| Instant::now() < *at + TROUBLE_FOR)
     }
 
     /// FEATURES F-2.1: a job that started the step wanting a connection on

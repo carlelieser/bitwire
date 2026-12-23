@@ -9,6 +9,7 @@ use bw_app::{AppError, Data};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::request::RequestContext;
+use tokio::time::Instant;
 
 use super::model::{Job, Model, Probed, path_of, settings};
 use crate::support::held_host::host_of;
@@ -121,7 +122,8 @@ impl Model {
             kind
         };
         if kind != Kind::Serve {
-            self.troubled.insert(path_of(&request.url).to_owned());
+            let path = path_of(&request.url).to_owned();
+            self.troubled.insert(path, Instant::now());
         }
         let seconds = u64::try_from(1 + self.picks.below(4)).expect("a few seconds");
         let server = &self.hosted.server;

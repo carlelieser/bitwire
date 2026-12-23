@@ -1,17 +1,24 @@
 //! The model's state: the jobs it added, what it asked of the server, and
 //! the calls it left running.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::time::Duration;
 
 use bw_app::Settings;
 use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::JobId;
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use super::coverage::Coverage;
 use super::picks::Picks;
 use crate::support::held_host::host_of;
 use crate::support::hosted::{Hosted, capped};
+
+/// Longer than any backoff or quiet period the model's answers start: its
+/// three failures or delays leave each attempt's backoff under 4 s with
+/// jitter, and a `Retry-After` is at most 4 s.
+pub const TROUBLE_FOR: Duration = Duration::from_secs(10);
 
 /// The two hosts the model's links are on; a redirect swaps them.
 pub const HOSTS: [&str; 2] = ["example.com", "example.org"];
@@ -40,12 +47,16 @@ pub struct Model {
     /// Failures and `Retry-After`s left to answer; few enough that no job
     /// runs out of attempts.
     pub troubles: usize,
-    /// Jobs whose request the model failed, delayed, or redirected since
-    /// they last held one: they may wait on a timer of their own.
-    pub troubled: HashSet<String>,
+    /// When the model last failed, delayed, or redirected a request of
+    /// each job, by path: for [`TROUBLE_FOR`] after, the job may wait on a
+    /// timer of its own, a backoff or a quiet period.
+    pub troubled: HashMap<String, Instant>,
     pub probes: Vec<JoinHandle<Probed>>,
     pub lookups: Vec<JoinHandle<()>>,
-    /// Each `job.probe`'s host and path, in the order it was sent.
+    /// Each `job.probe`'s host and path, in the order it was sent, since
+    /// the host's limit was last lowered: that sends a probe holding the
+    /// host's place while it waits for a global one to the back of the
+    /// line (ARCHITECTURE §7.2).
     pub probed: Vec<(&'static str, String)>,
     /// Jobs paused or removed: their path, and how many requests had
     /// arrived by then.
@@ -69,7 +80,7 @@ impl Model {
             jobs: Vec::new(),
             limits: (per_host, global),
             troubles: 3,
-            troubled: HashSet::new(),
+            troubled: HashMap::new(),
             probes: Vec::new(),
             lookups: Vec::new(),
             probed: Vec::new(),
@@ -120,6 +131,9 @@ impl Model {
         };
         self.hosted.engine.patch_settings(&patch).await.expect("patch");
         server.set_limits(per_host, global);
+        if per_host < old_per_host {
+            self.probed.clear();
+        }
         self.limits = (per_host, global);
     }
 
