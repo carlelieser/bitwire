@@ -41,7 +41,10 @@ async function everySelected() {
   return { ...mounted, user, count };
 }
 
-describe("every job of 100,000 selected, the table never loaded", () => {
+/** Each test reads 100,000 jobs through the fake engine: about a second alone, several when the whole suite shares the machine. */
+const SLOW = { timeout: 30_000 };
+
+describe("every job of 100,000 selected, the table never loaded", SLOW, () => {
   it("asks to remove all 100,000 and removes every one", async () => {
     const { user, count } = await everySelected();
 
