@@ -42,6 +42,23 @@ describe("the rows of an action on the selection", () => {
     expect(list.calls.flatMap((call) => call.ids ?? [])).not.toContain("j1");
   });
 
+  it("acts on every row held when it was given, though the list lets them go while the rest are read", async () => {
+    const list = new GatedList(jobs(3_000));
+    const held = new Map(jobs(3_000).slice(0, 500).map((each) => [each.id, readRow(each, undefined)]));
+    const ran: Row[][] = [];
+    const ids = jobs(3_000).map((each) => each.id);
+    list.isShut = true;
+
+    createWithRows(list.api, (id) => held.get(id))(ids, (rows) => ran.push(rows));
+    held.clear();
+    list.isShut = false;
+    list.answer();
+    await answered(list);
+
+    expect(ran.map((rows) => rows.length)).toEqual([3_000]);
+    expect(list.calls.flatMap((call) => call.ids ?? [])).not.toContain("j1");
+  });
+
   it("refuses the action, saying why, when a read fails", async () => {
     const list = new GatedList(jobs(3_000));
     list.failures.push(new Error("the engine is busy"));
