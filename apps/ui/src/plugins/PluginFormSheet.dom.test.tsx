@@ -11,6 +11,7 @@ import { person, settle, settleReads } from "../testing/user";
 import { checkDescription, checkForm } from "./decode";
 import { startForm } from "./form";
 import { PluginFormSheet } from "./PluginFormSheet";
+import { cleanPluginView } from "./pluginText";
 import type { FormDocument } from "./schema";
 import { FormSession } from "./session";
 
@@ -54,7 +55,7 @@ function formOf(raw: { title: string; message?: string; submit: string; fields: 
   return { title: raw.title, submit: raw.submit, fields: checked.value.settings, ...(raw.message === undefined ? {} : { message: raw.message }) };
 }
 
-function open(raw: Parameters<typeof formOf>[0] = EVERY_TYPE) {
+function open(raw: Parameters<typeof formOf>[0] = EVERY_TYPE, pluginName = "ntfy") {
   const form = formOf(raw);
   const plugins = new GatedPlugins();
   const scheduler = new ManualScheduler();
@@ -70,7 +71,7 @@ function open(raw: Parameters<typeof formOf>[0] = EVERY_TYPE) {
     onEffects: () => undefined,
     onSent: () => void (closes += 1),
   });
-  render(() => <PluginFormSheet pluginName="ntfy" title={form.title} message={form.message} submitLabel={form.submit} session={session} idPrefix="t" chooseFolder={async () => "/Users/ada/Downloads"} onClose={() => void (closes += 1)} />);
+  render(() => <PluginFormSheet pluginName={pluginName} title={form.title} message={form.message} submitLabel={form.submit} session={session} idPrefix="t" chooseFolder={async () => "/Users/ada/Downloads"} onClose={() => void (closes += 1)} />);
   settle();
   return { plugins, scheduler, sends, session, closes: () => closes };
 }
@@ -262,6 +263,18 @@ describe("PluginFormSheet with a hostile form", () => {
     expect(source?.textContent).toBe("From ntfy");
     expect(heading.textContent).toBe("From ntfy Bitwire needs your password");
     expect(screen.getByRole("alertdialog", { name: "From ntfy Bitwire needs your password" })).toBeTruthy();
+  });
+
+  it("shows a hostile plugin name, as the plugin list gives it, cleaned and cut in the title and alerts", () => {
+    const hostile = `\u202Eevil\u2066${"n".repeat(100_000)}`;
+    const { name } = cleanPluginView({ id: "h", name: hostile, version: "1", description: "", status: "enabled", isSideloaded: true, hasUi: true, capabilities: [] });
+    const { session } = open({ title: "T", submit: "Go", fields: [] }, name);
+    session.pluginChanged("disabled");
+    settle();
+    const text = sheet().textContent ?? "";
+    expect(text).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/u);
+    expect([...(sheet().querySelector(".bw-sheet-source")?.textContent ?? "")]).toHaveLength("From ".length + 80);
+    expect(text.length).toBeLessThan(400);
   });
 
   it("draws a title that imitates the app's line as the plugin's own text, after the app's line", () => {
