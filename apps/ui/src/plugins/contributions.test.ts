@@ -7,6 +7,7 @@ import type { PluginGateway } from "./gateway";
 import { flush, GatedPlugins } from "../testing/gatedPlugins";
 import { ManualScheduler } from "../testing/manualScheduler";
 import { RETRY_FIRST_MS } from "../detail/retry";
+import { EngineError, LinkError } from "../engine/errors";
 import { PluginContributions } from "./contributions";
 import type { PluginView } from "./wire";
 
@@ -102,6 +103,42 @@ describe("PluginContributions", () => {
     scheduler.advance(1);
     await loaded(plugins, [plugin("a")]);
     expect(contributions.view.kind).toBe("loaded");
+  });
+
+  it("shows each plugin's contribution as its own description arrives", async () => {
+    const plugins = new GatedPlugins();
+    const contributions = new PluginContributions(plugins.gateway, new ManualScheduler());
+    contributions.start();
+    plugins.take("list").answer({ plugins: [plugin("slow"), plugin("quick")], canSideload: true });
+    await flush();
+    expect(contributions.entries.map((entry) => [entry.plugin.id, entry.isLoading])).toEqual([["slow", true], ["quick", true]]);
+    const [slow, quick] = [plugins.take("ui"), plugins.take("ui")];
+    quick?.answer({ id: "quick", document: { version: 1, globalActions: [{ id: "go", label: "Go" }] } });
+    await flush();
+    expect(contributions.entries.map((entry) => [entry.plugin.id, entry.isLoading ?? false, entry.description?.globalActions.length])).toEqual([["slow", true, undefined], ["quick", false, 1]]);
+    slow?.answer({ id: "slow", document: { version: 1 } });
+    await flush();
+    expect(contributions.entries.every((entry) => entry.description !== undefined)).toBe(true);
+  });
+
+  it("asks a description again on the backoff when the link drops, and turns it off when the plugin refuses", async () => {
+    const plugins = new GatedPlugins();
+    const scheduler = new ManualScheduler();
+    const contributions = new PluginContributions(plugins.gateway, scheduler);
+    contributions.start();
+    plugins.take("list").answer({ plugins: [plugin("a"), plugin("b")], canSideload: true });
+    await flush();
+    plugins.take("ui").refuse(new LinkError({ kind: "closed", cause: "reset" }));
+    plugins.take("ui").refuse(new EngineError({ code: 1401, message: "describe trapped", data: { kind: "plugin" } }));
+    await flush();
+    expect(contributions.entries.map((entry) => [entry.plugin.id, entry.isLoading ?? false, entry.problem])).toEqual([["a", true, undefined], ["b", false, "describe trapped"]]);
+    scheduler.advance(RETRY_FIRST_MS - 1);
+    expect(plugins.waiting("ui")).toHaveLength(0);
+    scheduler.advance(1);
+    plugins.take("ui").answer({ id: "a", document: { version: 1 } });
+    await flush();
+    expect(contributions.entries[0]?.description).toBeDefined();
+    expect(plugins.waiting("list")).toHaveLength(0);
   });
 
   it("stops listening and drops answers once stopped", async () => {
