@@ -10,7 +10,7 @@ use bw_adapter_torrent::session::{Alert, Session, Settings};
 use bw_core::ports::{StorageErrorKind, StoragePort as _};
 use bw_testkit::torrent::Version;
 
-use crate::support::session::{Side, Transfer, contents, torrent, until};
+use crate::support::session::{Side, Transfer, contents, tick, torrent, until};
 
 async fn moves_between_two_sessions(version: Version) {
     let transfer = Transfer::start(version, |_| {}).await;
@@ -74,6 +74,28 @@ async fn a_full_disk_stops_the_torrent_with_the_storages_error() {
     assert_eq!(failure.kind, StorageErrorKind::NoSpace);
     let (_, leeching) = transfer.end().await;
     assert_eq!(Arc::strong_count(&leeching.watched), 1);
+}
+
+#[tokio::test]
+async fn a_failed_flush_is_the_torrents_storage_failure() {
+    let transfer = Transfer::start(Version::V1, |side| side.watched.fail_flushes()).await;
+
+    // A finished torrent flushes its parts and lets go of them.
+    transfer.finish().await;
+    let mut ticks = 0;
+    let failure = loop {
+        if let Some(failure) = transfer.leecher.storage_failure(transfer.id) {
+            break failure;
+        }
+        for alert in transfer.leecher.alerts().await {
+            if alert == Alert::Tick {
+                tick(&mut ticks, "flush failure");
+            }
+        }
+    };
+
+    assert_eq!(failure.operation, "flush");
+    transfer.end().await;
 }
 
 #[tokio::test]

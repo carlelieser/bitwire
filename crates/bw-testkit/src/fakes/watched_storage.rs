@@ -1,6 +1,6 @@
 //! Storage that passes every call to another, records where each write
-//! landed, and can hold writes or fail them: what a swarm session under
-//! test is given.
+//! landed, and can hold writes or fail them, or fail flushes: what a swarm
+//! session under test is given.
 
 use std::ops::Range;
 use std::path::Path;
@@ -19,6 +19,7 @@ pub struct WatchedStorage {
     writes: Mutex<Vec<(PartHandle, Range<u64>)>>,
     calls: AtomicUsize,
     is_failing: AtomicBool,
+    is_flush_failing: AtomicBool,
     is_held: watch::Sender<bool>,
 }
 
@@ -29,6 +30,7 @@ impl WatchedStorage {
             writes: Mutex::new(Vec::new()),
             calls: AtomicUsize::new(0),
             is_failing: AtomicBool::new(false),
+            is_flush_failing: AtomicBool::new(false),
             is_held: watch::Sender::new(false),
         })
     }
@@ -46,6 +48,12 @@ impl WatchedStorage {
     /// Makes every later write fail for lack of space.
     pub fn fail_writes(&self) {
         self.is_failing.store(true, Ordering::SeqCst);
+    }
+
+    /// Makes every later flush fail, as an `fsync` that reports an I/O
+    /// error does.
+    pub fn fail_flushes(&self) {
+        self.is_flush_failing.store(true, Ordering::SeqCst);
     }
 
     /// Makes writes wait until [`WatchedStorage::release`].
@@ -92,6 +100,14 @@ impl StoragePort for WatchedStorage {
     }
 
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
+        if self.is_flush_failing.load(Ordering::SeqCst) {
+            return Err(StorageError {
+                kind: StorageErrorKind::Other,
+                operation: "flush",
+                path: None,
+                message: "the device reported an I/O error".to_owned(),
+            });
+        }
         self.inner.flush(part).await
     }
 

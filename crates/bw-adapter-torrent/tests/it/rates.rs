@@ -143,6 +143,8 @@ async fn a_stopped_upload_holds_no_more_reads_than_its_limit() {
         .await;
 
     assert_eq!(most, 1, "one read was held, and the rest refused");
+    let failure = pair.seeder.storage_failure(pair.seeded);
+    assert_eq!(failure, None, "a refused read is no storage failure");
     for (session, _) in others {
         within_ticks("leecher end", session.shutdown()).await;
     }
