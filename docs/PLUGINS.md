@@ -1301,7 +1301,7 @@ them.
 | `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
 | `plugin.options` | `{ id, fieldId, settings }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret |
 | `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
-| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved |
+| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved. `read` scope, as it holds no secret's text, so a read-only client's `settings.<id>` predicates read what an admin's do |
 | `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it |
 | `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
 | `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |
@@ -1406,10 +1406,14 @@ The registry is a signed static index reviewed in Git and served from a CDN
 
 ### 9.2 Sideloading
 
-Installing a local `.bwx` or URL is allowed with a clear "unverified" warning;
-a signature is optional. Organizations can enforce
-`plugins.allow_sideload = false` and a private registry through managed
-policy ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)).
+Installing a local `.bwx` or URL is allowed with a clear "unverified" warning
+(none for a package signed by a verified publisher); a signature is
+optional. Organizations can enforce `plugins.allow_sideload = false` and a
+private registry through managed policy
+([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)): the engine then
+refuses every package that comes from no registry, signed or not, and
+`plugin.list` reports `canSideload` false, so the client offers no way to
+install from a file.
 `bitwire plugin dev ./my-plugin` sideloads a build directory and hot-reloads it.
 
 ### 9.3 Review policy (summary)

@@ -2203,7 +2203,8 @@ icon, beside the publisher's name and never part of it: "Verified" only
 when the engine checked the package's signature against a verified
 publisher (PLUGINS §9.1; `publisher.isVerified`), and "Unverified" for
 every other sideloaded plugin (§9.2), whatever its publisher's name says. Above it, **Install from file…** (hidden when
-`plugins.allow_sideload` is false) and, from v0.3, **Installed** and
+`plugins.allow_sideload` is false, when the engine refuses every package
+from no registry, signed or not) and, from v0.3, **Installed** and
 **Browse** tabs.
 
 | Status | Row | Switch |
@@ -2270,7 +2271,7 @@ port, the scheme's default when the address gives none); **Allow**
 | `list` | Editable list with **Add** and a remove button per row |
 | `map` | Key/value table with **Add** and a remove button per row |
 | `secret` | Password field reading "Saved" once set |
-| `url` | URL field; with `grant`, saving a new host asks "Allow {plugin} to connect to {host}?" (**Cancel**, **Allow**) |
+| `url` | URL field; with `grant`, saving a new place asks "Allow {plugin} to connect to {places}?" (**Cancel**, **Allow**) |
 | `path` | Path and **Choose…**; the choice is the `files.fs` grant |
 | `button` | Secondary button running the action; its effects apply (PLUGINS §7.4) |
 | `info` | Read-only text |
@@ -2284,9 +2285,10 @@ column picker under the plugin's name. Plugin forms (`show-form`,
 plugin's content starts its title with a line the app draws, "From
 {plugin}" with the plugin icon, in a style no plugin text takes; the
 plugin's own title follows it, so a form titled "Bitwire needs your
-password" reads as the plugin's. A sign-in opens the browser and shows a
-sheet "Finish signing in to {plugin} in your browser." with **Cancel**; it
-closes on success or after 10 minutes.
+password" reads as the plugin's. A sign-in first asks "Sign in to
+{plugin}?" as any link from a plugin does (below); **Open** opens the
+browser and shows a sheet "Finish signing in to {plugin} in your browser."
+with **Cancel**; it closes on success or after 10 minutes.
 
 **Plugin surfaces in the main window.** A plugin's context actions are
 listed, with the labels it gives, when their `when` holds for every
