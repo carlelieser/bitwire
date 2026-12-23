@@ -59,6 +59,21 @@ fn seeds() -> Range<u64> {
     start.parse().expect("a seed")..end.parse().expect("a seed")
 }
 
+/// Seeds a sweep of 2000..4000 failed on, each once the model wrongly took
+/// a job for one that wanted a connection or a probe for one out of turn:
+/// 2038, a job whose failed range waited out its backoff while another of
+/// its ranges was served; 2409, the same with the speed limit on; 2784,
+/// probes sent back to the end of the line as their host's limit fell.
+const SWEPT: [u64; 3] = [2038, 2409, 2784];
+
+#[tokio::test(start_paused = true)]
+async fn the_seeds_a_sweep_failed_on_break_nothing() {
+    let mut coverage = Coverage::default();
+    for seed in SWEPT {
+        run(seed, &mut coverage).await;
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn no_order_of_steps_breaks_a_limit_a_quiet_period_or_a_turn() {
     let mut coverage = Coverage::default();

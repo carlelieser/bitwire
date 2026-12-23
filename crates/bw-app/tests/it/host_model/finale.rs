@@ -56,17 +56,16 @@ impl Model {
     }
 
     /// The `job.probe` requests on each host arrived in the order they
-    /// were sent: each waited behind those sent before it.
+    /// were sent: each waited behind those sent before it, while the
+    /// host's limit was not lowered.
     fn check_probe_turns(&mut self) {
         let arrived = self.hosted.server.arrived();
         for host in HOSTS {
             let on_host = self.probed.iter().filter(|(on, _)| *on == host);
             let sent: Vec<&str> = on_host.map(|(_, path)| path.as_str()).collect();
-            let came: Vec<&str> = arrived
-                .iter()
-                .filter(|held| held.host() == host && path_of(&held.url).starts_with("/probe-"))
-                .map(|held| path_of(&held.url))
-                .collect();
+            let on_host = arrived.iter().filter(|held| held.host() == host);
+            let paths = on_host.map(|held| path_of(&held.url));
+            let came: Vec<&str> = paths.filter(|path| sent.contains(path)).collect();
             let mut order = sent.iter();
             let is_in_turn = came.iter().all(|path| order.any(|turn| turn == path));
             assert!(
