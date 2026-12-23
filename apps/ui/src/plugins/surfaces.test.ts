@@ -52,6 +52,11 @@ describe("plugin surfaces", () => {
     expect(contributors(entries({ token: "the secret itself" }))[0]?.settings).toEqual({ token: "" });
   });
 
+  it("read only the settings the engine sent as their own keys, never one an object inherits", () => {
+    const inherited = Object.assign(Object.create({ topic: "inherited", token: true }) as Record<string, unknown>, {});
+    expect(contributors(entries(inherited))[0]?.settings).toEqual({ token: "" });
+  });
+
   it("keep the contributions of a plugin whose update awaits approval, which still runs its current version", () => {
     const waiting: PluginEntry[] = [{ plugin: view("w", "updateNeedsApproval"), description: DOC, settings: {} }];
     expect(contributors(waiting).map((plugin) => plugin.id)).toEqual(["w"]);

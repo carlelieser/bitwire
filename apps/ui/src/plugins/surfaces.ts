@@ -8,6 +8,7 @@ import { type PluginEntry, RUNNING } from "./contributions";
 import { isOpenable } from "./effects";
 import { holds, isShownFor, type PredicateSettings } from "./evaluate";
 import { jobFacts, ownMeta } from "./facts";
+import { savedValue } from "./form";
 import { cleanJobPlugin } from "./pluginText";
 import { shownText } from "./text";
 import type { Column, ContextAction, Description, Field, Format, GlobalAction, JobPanel } from "./schema";
@@ -26,7 +27,7 @@ export interface Contributor {
 /** A secret reads `saved` or `''`, never its text (PLUGINS §7.5). */
 function predicateSettings(fields: readonly Field[], saved: Readonly<Record<string, unknown>>): PredicateSettings {
   const read = (field: Field): [string, string | number | boolean][] => {
-    const value = saved[field.id];
+    const value = savedValue(saved, field.id);
     if (field.type === "secret") {
       return [[field.id, value === true ? "saved" : ""]];
     }
