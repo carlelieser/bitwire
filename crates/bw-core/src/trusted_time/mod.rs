@@ -1,6 +1,6 @@
-//! The time the history ages by (FEATURES F-3.4): the wall clock, believed
+//! The time the history ages by (FEATURES F-3.4): the wall clock, aged by
 //! while it keeps pace with the time that passed on a clock that counts
-//! through sleep. In step means within [`SLACK`] of what a reading expects
+//! through sleep, and believed only at a hold. In step means within [`SLACK`] of what a reading expects
 //! after the time since it; the lower bound is the trusted time plus the
 //! running time since it was believed. Each pass, each mark while a
 //! reading is watched, and each stop takes in a reading, with the last
@@ -11,7 +11,7 @@
 //! |---------------------------------|-------------------------------------|----------------------------------------|
 //! | nothing trusted, no watch       | any                                 | watch it from nothing; nothing ages    |
 //! | no watch, no reading yet in this run | any                            | watch it from nothing; age by the lower bound |
-//! | trusted, no watch, read in this run | in step                         | believe it; age by it; stop following down; follow it in step from it, unless already followed from an earlier reading it is in step with |
+//! | trusted, no watch, read in this run | in step                         | age by it, or by the trusted time where that is earlier; stop following down; follow it in step from it, unless already followed from an earlier reading it is in step with |
 //! | trusted, no watch, read in this run | behind beyond the slack         | stop following in step; follow it down: age by it, and follow it from this reading unless already followed from one it is in step with |
 //! | trusted, no watch, read in this run | ahead beyond the slack          | stop following in step and down; watch it from nothing; age by the lower bound |
 //! | watch the last run stored       | not behind its expected time beyond the slack | resume it from this reading with its watched time |
@@ -22,7 +22,7 @@
 //! | watch begun in this run, or with running time added in this run | behind it beyond the slack, and ahead of the lower bound beyond the slack or nothing trusted | go on from this reading with the time watched; lower its first reading by the step; age by the lower bound |
 //! | watch whose time reaches [`HOLD`] | any                               | hold: believe its first reading plus the running time watched, or the time the reading it goes on from expects where that is earlier, never the reading now; then take the reading as with no watch |
 //! | followed down for [`HOLD`] of running time | in step with where it was followed from | hold: believe the reading |
-//! | followed in step for [`HOLD`] of running time | in step with where it was followed from | hold; follow it in step anew from this reading |
+//! | followed in step for [`HOLD`] of running time | in step with where it was followed from | hold: believe where it was followed from plus the running time since, or the reading where that is earlier; follow it in step anew from this reading |
 //!
 //! A hold owes the jobs placed in the completion order up to the place
 //! handed out as its reading was first watched or followed, and not yet

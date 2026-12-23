@@ -756,10 +756,13 @@ User-editable.
   passes on a clock that keeps counting while the machine sleeps
   (`CLOCK_BOOTTIME` on Linux, `mach_continuous_time` on macOS, the
   interrupt time on Windows). At each pass, a wall clock within 2 minutes
-  of the trusted time plus the time that passed becomes the trusted time.
+  of the trusted time plus the time that passed is in step: the history
+  ages by it, or by the trusted time plus the time that passed where that
+  is earlier, and the trusted time moves only at a hold (below), so a
+  clock that gains a little at each pass never carries it ahead.
   A wall clock behind that is followed down at once, since ageing by an
-  earlier time removes less, and is believed again as soon as it is back
-  in step; one that keeps step with itself behind it for an hour was put
+  earlier time removes less, and is aged by as in step again as soon as
+  it is back in step; one that keeps step with itself behind it for an hour was put
   right, and becomes the trusted time. A wall clock ahead of it by more
   than 2 minutes is watched before it is believed, as one that jumped
   while the engine ran is. The first reading of each run is watched
@@ -796,7 +799,12 @@ User-editable.
   anew, from its reading then. Each of these is a hold: a watched reading
   kept for an hour, a wall clock followed down for an hour, and a wall
   clock in step with the trusted time followed from one reading of a run
-  for an hour, which is then followed anew. A reading followed down or
+  for an hour, which believes that reading plus the running time since,
+  or the wall clock where that is earlier, and is then followed anew from
+  the wall clock: each such hold gains the trusted time at most the 2
+  minutes the reading may lead it by, so a clock that gains r seconds an
+  hour carries it ahead by at most the lesser of r and 2 minutes an hour
+  while it stays in step. A reading followed down or
   in step is not stored, so its hour passes within one run. While a
   reading is watched, days age by the lower bound, the time last believed
   plus the running time since, which is never later than the real time,

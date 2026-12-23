@@ -2,6 +2,7 @@
 //! module doc.
 
 use super::{Ageing, HOLD, Pending, Reading, TrustedTime, Verdict, Watch};
+use crate::time::Timestamp;
 
 /// A reading of this run the wall clock is followed from, with the last
 /// place in the completion order handed out before it was read.
@@ -20,6 +21,14 @@ impl Followed {
     fn is_held_by(self, now: Reading) -> bool {
         now.at >= self.reading.at + HOLD
     }
+
+    /// This reading plus the running time to `now`, or `now` where earlier.
+    fn line_at(self, now: Reading) -> Reading {
+        Reading {
+            wall: now.wall.min(self.reading.expected(now.at)),
+            at: now.at,
+        }
+    }
 }
 
 impl TrustedTime {
@@ -30,9 +39,11 @@ impl TrustedTime {
             return self.begin_watch(now, completions);
         };
         if trusted.keeps_pace(now) {
-            self.believe(now);
+            // Not believed: a clock that gains a little each pass would
+            // carry the trusted time ahead without keeping step for an hour.
+            self.lower = None;
             self.follow_in_step(now, completions);
-            return Verdict::Trusted(now.wall);
+            return Verdict::Trusted(self.in_step_time(now));
         }
         self.in_step = None;
         if trusted.drift(now) < 0 {
@@ -102,9 +113,19 @@ impl TrustedTime {
         self.lower = None;
     }
 
+    /// The time a wall clock in step with the trusted time ages the
+    /// history by: it, or the trusted time, whichever is earlier.
+    fn in_step_time(&self, now: Reading) -> Timestamp {
+        self.trusted
+            .map_or(now.wall, |trusted| now.wall.min(trusted.expected(now.at)))
+    }
+
     /// Follows a wall clock in step with the trusted time from a reading of
     /// this run, and holds it once it has kept pace with that reading for
-    /// [`HOLD`], following it anew from the reading then.
+    /// [`HOLD`]: believes the reading it was followed from plus the running
+    /// time since, or the reading now where that is earlier, so a hold
+    /// gains the trusted time at most the slack; then follows it anew from
+    /// the reading now.
     fn follow_in_step(&mut self, now: Reading, completions: u64) {
         let from = Followed {
             reading: now,
@@ -113,7 +134,7 @@ impl TrustedTime {
         match self.in_step {
             Some(followed) if followed.reading.keeps_pace(now) => {
                 if followed.is_held_by(now) {
-                    self.hold(now, followed.completions);
+                    self.hold(followed.line_at(now), followed.completions);
                     self.in_step = Some(from);
                 }
             }

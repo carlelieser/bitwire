@@ -21,3 +21,19 @@ fn w1_a_start_behind_the_last_ages_no_download_from_before_it() {
         ],
     ));
 }
+
+/// W2: a wall clock gaining 100 seconds every 15 minutes is in step at
+/// each pass, and never keeps step for an hour; the time the history ages
+/// by must not creep ahead with it.
+#[test]
+fn w2_a_clock_gaining_in_small_steps_does_not_take_the_trusted_time_ahead() {
+    passes(&begin(
+        days(1),
+        vec![
+            hours(1),
+            Step::Download,
+            Step::Clock(Set::Gain(400)),
+            hours(26),
+        ],
+    ));
+}
