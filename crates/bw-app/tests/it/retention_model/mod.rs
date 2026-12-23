@@ -19,13 +19,13 @@
 //! one off the run's first is checked against that time the same way. A
 //! window's error is its first reading's. A *behind start* is a run's
 //! first reading more than SLACK before the last reading of the run
-//! before, whatever that run read. A window is *excluded* when its first
-//! reading is a behind start, or follows an excluded reading with an
-//! error within SLACK of it. A window is *qualifying* once it kept step
-//! for HOLD of running time in all and is not excluded. It is *in force*
-//! from the true time of its first reading through that of the last
-//! reading that kept step with it, and on until the true time of the
-//! first reading that broke it, or until now while none has.
+//! before, whatever that run read. A window is *excluded* when a behind
+//! start is inside it: when its first reading is one, as a behind start
+//! later on breaks it. A window is *qualifying* once it kept step for
+//! HOLD of running time in all and is not excluded. It is *in force* from
+//! the true time of its first reading through that of the last reading
+//! that kept step with it, and on until the true time of the first
+//! reading that broke it, or until now while none has.
 //!
 //! The allowance, per job. A job removed at true time T may go no more
 //! than this before its days have passed by the true time since it
@@ -33,9 +33,10 @@
 //! of a qualifying window in force at some time from that completion to
 //! T, plus the largest error behind of a qualifying window in force at
 //! some time from that completion to the moment the job's ageing start
-//! was first seen written (T when it never was). A clock ahead makes a
-//! job look older only while it is believed as the job ages; a clock
-//! behind only through an ageing start written while it was believed.
+//! was first seen written (T when it never was), but no more than that
+//! ageing start is before the completion. A clock ahead makes a job look
+//! older only while it is believed as the job ages; a clock behind only
+//! through an ageing start written early while it was believed.
 //! No other window counts for the job, and with no qualifying wrong
 //! window the allowance is SLACK.
 //!

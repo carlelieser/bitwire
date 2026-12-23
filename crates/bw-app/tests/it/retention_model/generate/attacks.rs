@@ -18,8 +18,9 @@ pub const STREAM: u64 = 0xA77A_C4ED_5EED_0001;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Attack {
-    /// The wall clock reads ahead at every start, by the same error, and
-    /// the network sets it right a few minutes into each run.
+    /// The wall clock reads ahead at every start, mostly by the same
+    /// error, now and then by half or twice it, and the network sets it
+    /// right a few minutes into nine runs in ten.
     AheadAtEveryStart,
     /// A flat battery: every start reads 2001, and the network mostly
     /// sets it right a few minutes in.
@@ -80,7 +81,15 @@ impl Attack {
 
     fn session(self, draw: &mut Draw, error: Option<i64>) -> Vec<Step> {
         match self {
-            Self::AheadAtEveryStart => corrected_run(draw, Boot::Ahead(error.expect("an error")), 100),
+            Self::AheadAtEveryStart => {
+                let error = error.expect("an error");
+                let ahead = match draw.between(0, 3) {
+                    0 => error / 2,
+                    1 => error * 2,
+                    _ => error,
+                };
+                corrected_run(draw, Boot::Ahead(ahead), 90)
+            }
             Self::FirmwareAtEveryStart => corrected_run(draw, Boot::FlatBattery, 80),
             Self::ShortSessions => short_session(draw, error),
         }

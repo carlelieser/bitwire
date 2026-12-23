@@ -135,24 +135,27 @@ fn a_clock_ahead_at_every_start_and_set_right_early_is_late_never_early() {
     passes(&begin(days(1), steps));
 }
 
-/// A clock three days ahead kept step for hours and was put right before
-/// the download: its error is no allowance for that download, so an
-/// engine believing the later two-day jump at once removes it a day early.
+/// A clock three days ahead or behind kept step for hours and was put
+/// right before the download: its error is no allowance for that
+/// download, so an engine believing the later two-day jump at once
+/// removes it a day early.
 #[test]
 fn a_clock_put_right_before_a_download_allows_it_nothing() {
-    passes(&begin(
-        days(1),
-        vec![
-            hours(2),
-            step_clock(3 * DAY),
-            hours(2),
-            correct(),
-            hours(2),
-            Step::Download,
-            step_clock(2 * DAY),
-            minutes(16),
-        ],
-    ));
+    for wrong in [3 * DAY, -3 * DAY] {
+        passes(&begin(
+            days(1),
+            vec![
+                hours(2),
+                step_clock(wrong),
+                hours(2),
+                correct(),
+                hours(2),
+                Step::Download,
+                step_clock(2 * DAY),
+                minutes(16),
+            ],
+        ));
+    }
 }
 
 /// A flat battery's date at a start behind a run whose clock was a day
@@ -171,3 +174,22 @@ fn a_firmware_date_after_a_wrong_clock_allows_nothing() {
         ],
     ));
 }
+
+/// A clock ten days ahead is watched from the pass after it was set, 35
+/// minutes as the engine stops; the next start reads five days ahead,
+/// behind the watch: the time watched must not count for that reading.
+#[test]
+fn a_start_behind_a_stored_watch_keeps_none_of_its_time() {
+    passes(&begin(
+        days(1),
+        vec![
+            hours(2),
+            Step::Download,
+            step_clock(10 * DAY),
+            minutes(50),
+            off(MINUTE, Boot::Ahead(5 * DAY)),
+            minutes(30),
+        ],
+    ));
+}
+

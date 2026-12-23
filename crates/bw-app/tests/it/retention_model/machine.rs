@@ -9,7 +9,7 @@ use bw_core::ids::JobId;
 use bw_core::ports::ClockPort;
 use bw_core::retention::Retention;
 
-use super::bar::{Bar, Reading};
+use super::bar::{Bar, Reading, Stamp};
 use super::checks::Moment;
 use super::coverage::Tally;
 use super::live::Live;
@@ -31,8 +31,8 @@ pub struct Tracked {
     pub place: u64,
     /// The true time it completed, or came back by Undo.
     pub origin: i64,
-    /// The true time its ageing start was first seen written at.
-    pub stamped: Option<i64>,
+    /// Its ageing start, as first seen written.
+    pub stamped: Option<Stamp>,
 }
 
 pub struct Machine {

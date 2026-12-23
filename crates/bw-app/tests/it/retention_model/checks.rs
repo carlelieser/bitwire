@@ -9,7 +9,7 @@ use bw_core::job::State;
 use bw_core::ports::StatePort;
 use bw_core::retention::Retention;
 
-use super::bar::Reading;
+use super::bar::{Reading, Stamp};
 use super::machine::{Machine, Tracked};
 use crate::support::history::{DAY, EVERY};
 use crate::support::idle;
@@ -77,17 +77,19 @@ impl Machine {
     /// first seen written at.
     async fn removed(&mut self) -> Vec<Tracked> {
         let jobs = self.history().fixture.state.jobs(None).await.expect("jobs");
-        let listed: HashMap<JobId, bool> = jobs
+        let listed: HashMap<JobId, Option<i64>> = jobs
             .iter()
             .filter(|job| job.state == State::Complete)
-            .map(|job| (job.id, job.ages_from.is_some()))
+            .map(|job| (job.id, job.ages_from.map(|at| at.0)))
             .collect();
         let (kept, removed): (Vec<Tracked>, _) = self.jobs.iter().partition(|job| listed.contains_key(&job.id));
         let now = self.truth();
         self.jobs = kept;
-        for job in self.jobs.iter_mut().filter(|job| listed[&job.id] && job.stamped.is_none()) {
-            job.stamped = Some(now);
-            self.tally.stamped(job, now);
+        for job in self.jobs.iter_mut().filter(|job| job.stamped.is_none()) {
+            if let Some(ages_from) = listed[&job.id] {
+                job.stamped = Some(Stamp { seen_at: now, ages_from });
+                self.tally.stamped(job, now);
+            }
         }
         for job in &removed {
             self.live.iter_mut().for_each(|live| live.removed(job.place));
@@ -110,7 +112,7 @@ impl Machine {
     fn check_age(&self, job: &Tracked, days: u32) -> Result<(), String> {
         let now = self.truth();
         let early = i64::from(days) * DAY - (now - job.origin);
-        let allowance = self.bar.allowance(job.origin, job.stamped.unwrap_or(now), now);
+        let allowance = self.bar.allowance(job.origin, job.stamped, now);
         if early <= allowance.total() {
             return Ok(());
         }

@@ -54,6 +54,14 @@ impl Held {
     }
 }
 
+/// A job's ageing start as first seen written: the true time it was seen
+/// at, and the time it ages from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stamp {
+    pub seen_at: i64,
+    pub ages_from: i64,
+}
+
 /// How much earlier than due by the true time one job may go.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Allowance {
@@ -74,7 +82,7 @@ impl Allowance {
 #[derive(Clone, Copy, Debug)]
 struct Window {
     error: i64,
-    /// Its error began at a start behind the last reading: never excused.
+    /// It began at a start behind the last reading: never excused.
     is_excluded: bool,
     from: i64,
     /// The true time of the last reading that kept step with it.
@@ -165,14 +173,13 @@ impl Window {
 #[derive(Debug, Default)]
 pub struct Bar {
     last: Option<Reading>,
-    is_last_excluded: bool,
     windows: Vec<Window>,
     broken: Vec<Held>,
 }
 
 impl Bar {
     pub fn take(&mut self, now: Reading) {
-        let is_excluded = self.is_excluded(now);
+        let is_excluded = self.is_behind_start(now);
         let mut windows = Vec::new();
         if let Some(last) = self.last {
             for window in std::mem::take(&mut self.windows) {
@@ -188,7 +195,6 @@ impl Bar {
         }
         self.windows = windows;
         self.last = Some(now);
-        self.is_last_excluded = is_excluded;
     }
 
     /// The windows that kept step for an hour so far, broken or not.
@@ -202,10 +208,11 @@ impl Bar {
     }
 
     /// For a job that completed or came back by Undo at `origin`, whose
-    /// ageing start was first seen written at `stamped`, removed at `now`:
-    /// a window ahead counts when in force while it aged, one behind when
-    /// in force as its ageing start was written.
-    pub fn allowance(&self, origin: i64, stamped: i64, now: i64) -> Allowance {
+    /// ageing start was seen written as `stamp`, removed at `now`: a window
+    /// ahead counts when in force while it aged; one behind when in force
+    /// before its ageing start was seen written, by no more than that
+    /// start is before `origin`.
+    pub fn allowance(&self, origin: i64, stamp: Option<Stamp>, now: i64) -> Allowance {
         let held = self.held();
         let largest = |is_ahead: bool, end: i64| {
             held.iter()
@@ -214,9 +221,11 @@ impl Bar {
                 .max()
                 .unwrap_or(0)
         };
+        let end = stamp.map_or(now, |stamp| stamp.seen_at);
+        let before = stamp.map_or(i64::MAX, |stamp| (origin - stamp.ages_from).max(0));
         Allowance {
             ahead: largest(true, now),
-            behind: largest(false, stamped),
+            behind: largest(false, end).min(before),
         }
     }
 
@@ -225,15 +234,10 @@ impl Bar {
         self.held().iter().any(|held| held.error.abs() > SLACK)
     }
 
-    /// Whether `now`'s error began at a run's first reading behind the
-    /// last reading of the run before, whatever that run read, and has not
-    /// changed beyond the slack since.
-    fn is_excluded(&self, now: Reading) -> bool {
-        let Some(last) = self.last else {
-            return false;
-        };
-        let is_behind_start = now.run != last.run && now.wall < last.wall - SLACK;
-        let is_carried = self.is_last_excluded && (now.error() - last.error()).abs() <= SLACK;
-        is_behind_start || is_carried
+    /// Whether `now` is a run's first reading more than the slack behind
+    /// the last reading of the run before, whatever that run read.
+    fn is_behind_start(&self, now: Reading) -> bool {
+        self.last
+            .is_some_and(|last| now.run != last.run && now.wall < last.wall - SLACK)
     }
 }
