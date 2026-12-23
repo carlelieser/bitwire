@@ -78,8 +78,11 @@ const manyTouched: Operation = async (model) => {
   await (model.random.next() < 0.5 ? model.list.engine.jobPause({ ids: run }) : model.list.engine.jobResume({ ids: run }));
 };
 
-/** A few rows in view selected, then moved toward the end of the order read, where the list may not have read: they wait for their page. */
+/** A few rows in view selected, then moved toward the end of the order read, by name unless the list is read by name or place, where the list may not have read: they wait for their page. */
 const waitSelected: Operation = async (model) => {
+  if (model.record.reading.by !== "name" && model.record.reading.by !== "position") {
+    setInput(model, { sort: { key: "name", direction: model.random.pick(["ascending", "descending"] as const) } });
+  }
   await drained(model.list, model.scheduler);
   const { first, last } = model.window.view;
   const picked = model.window
