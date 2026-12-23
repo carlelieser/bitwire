@@ -15,6 +15,7 @@ const ANSWER_MS = 250;
 /** The preview plugins' secret fields. */
 const SECRETS: ReadonlySet<string> = new Set(["token"]);
 const SIGN_IN_MS = 3_000;
+const SIGN_IN_URL = "https://github.com/login/oauth/authorize?client_id=preview";
 
 const DOCUMENTS: Readonly<Record<string, () => unknown>> = { [GITHUB]: () => GITHUB_DOC, [NTFY]: () => NTFY_DOC, [MIRRORS]: () => MIRRORS_DOC, [MEDIA]: () => ({ version: 1 }), [HOSTILE]: hostileDoc, [BROKEN]: () => BROKEN_DOC };
 
@@ -22,6 +23,7 @@ const DOCUMENTS: Readonly<Record<string, () => unknown>> = { [GITHUB]: () => GIT
 export const PLUGIN_JOB_FIELDS: Readonly<Record<string, JobPluginFields>> = {
   "bitwire-2.3.0-universal.dmg": { pluginMeta: { [GITHUB]: { release: "v2.3.0", publishedAt: "1765000000", releaseUrl: "https://github.com/bitwire/bitwire/releases/tag/v2.3.0", assetBytes: "48213004" } } },
   "bitwire-2.3.0-x86_64.AppImage": { pluginMeta: { [GITHUB]: { release: "v2.3.0", assetBytes: "61002113" } } },
+  "bitwire-2.3.0-private-symbols.zip": { plugin: { id: GITHUB, name: "GitHub Releases" }, pluginMeta: { [GITHUB]: { release: "v2.3.0" } } },
   "paused-needs-input.bin": { plugin: { id: MIRRORS, name: "Mirror Finder" }, inputForm: MIRROR_QUESTION },
   "paused-downloader-off.bin": { plugin: { id: MEDIA, name: "Media Info" }, adapter: "mediainfo" },
 };
@@ -86,8 +88,7 @@ export class FakePlugins implements PluginGateway {
       return { effects: [{ kind: "showForm", form: RELEASE_NOTES }] };
     }
     if (key === `${GITHUB}/sign-in`) {
-      setTimeout(() => this.signedIn(params.id), SIGN_IN_MS);
-      return { effects: [{ kind: "beginSignIn", signInId: "preview-sign-in", url: "https://github.com/login/oauth/authorize?client_id=preview" }] };
+      return { effects: [{ kind: "beginSignIn", signInId: "preview-sign-in", url: SIGN_IN_URL }] };
     }
     if (key === `${GITHUB}/show-latest`) {
       return { effects: [{ kind: "revealJob", jobId: "gh1" }] };
@@ -102,6 +103,13 @@ export class FakePlugins implements PluginGateway {
       throw refusal("ntfy may not read your downloads", { kind: "capability_denied", pluginId: NTFY, capability: "engine.jobs" });
     }
     return { effects: [...(ACTION_EFFECTS[key] ?? [{ kind: "showToast", tone: "info", message: "Done." }])] };
+  }
+
+  /** The person's browser reached the sign-in: it finishes a while later, as a person signing in would. */
+  browserOpened(url: string): void {
+    if (url === SIGN_IN_URL) {
+      setTimeout(() => this.signedIn(GITHUB), SIGN_IN_MS);
+    }
   }
 
   private signedIn(id: string): void {
