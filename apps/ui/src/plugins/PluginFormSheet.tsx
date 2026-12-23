@@ -59,31 +59,44 @@ function focusFirstInvalid(root: HTMLElement | undefined): void {
   queueMicrotask(() => root?.querySelector<HTMLElement>("[aria-invalid='true'], [aria-invalid='true'] input")?.focus());
 }
 
-export function PluginFormSheet(props: PluginFormSheetProps) {
-  const [view, setView] = createSignal(props.session.view);
-  onCleanup(props.session.subscribe(() => setView(props.session.view)));
-  onCleanup(() => props.session.close());
-  let body: HTMLDivElement | undefined;
-  const handlers: FormHandlers = {
+/** The session's view as a signal; the session closes with the sheet. */
+function sessionView(session: FormSession): () => FormView {
+  const [view, setView] = createSignal(session.view);
+  onCleanup(session.subscribe(() => setView(session.view)));
+  onCleanup(() => session.close());
+  return view;
+}
+
+function handlersOf(props: PluginFormSheetProps): FormHandlers {
+  return {
     edit: (id, value) => props.session.edit(id, value),
     retryOptions: (id) => props.session.retryOptions(id),
     press: (id) => props.session.press(id),
     ...(props.chooseFolder === undefined ? {} : { chooseFolder: props.chooseFolder }),
   };
+}
+
+function SheetFooter(props: { view: FormView; submitLabel: string; onSubmit: () => void; onClose: () => void }) {
+  return (
+    <>
+      <Button onClick={() => props.onClose()}>Cancel</Button>
+      <Button variant="primary" disabled={props.view.availability !== "open"} isBusy={props.view.pending.kind === "send"} onClick={() => props.onSubmit()}>
+        {props.submitLabel}
+      </Button>
+    </>
+  );
+}
+
+export function PluginFormSheet(props: PluginFormSheetProps) {
+  const view = sessionView(props.session);
+  let body: HTMLDivElement | undefined;
   const submit = () => {
     props.session.submit();
     if (view().pending.kind === "none") {
       focusFirstInvalid(body);
     }
   };
-  const footer = (
-    <>
-      <Button onClick={() => props.onClose()}>Cancel</Button>
-      <Button variant="primary" disabled={view().availability !== "open"} isBusy={view().pending.kind === "send"} onClick={submit}>
-        {props.submitLabel}
-      </Button>
-    </>
-  );
+  const footer = <SheetFooter view={view()} submitLabel={props.submitLabel} onSubmit={submit} onClose={props.onClose} />;
   return (
     <Sheet title={props.title} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <div ref={body} class="plugin-sheet-body">
@@ -96,7 +109,7 @@ export function PluginFormSheet(props: PluginFormSheetProps) {
         </Show>
         <AvailabilityAlert view={view()} pluginName={props.pluginName} />
         <FailureAlert view={view()} pluginName={props.pluginName} onOpenPermissions={props.onOpenPermissions} />
-        <FormFields idPrefix={props.idPrefix} view={view()} groups={props.groups ?? []} handlers={handlers} />
+        <FormFields idPrefix={props.idPrefix} view={view()} groups={props.groups ?? []} handlers={handlersOf(props)} />
       </div>
     </Sheet>
   );
