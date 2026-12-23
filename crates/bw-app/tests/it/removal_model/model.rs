@@ -61,6 +61,9 @@ pub async fn run(seed: u64, log: Arc<Mutex<Vec<String>>>) -> Result<(), String> 
     model.drain(&world).await
 }
 
+/// How long, in paused time, the checks may wait for the engine.
+const STUCK_AFTER: std::time::Duration = std::time::Duration::from_secs(3600);
+
 impl Model {
     fn scene<'a>(&'a self, world: &'a World) -> Scene<'a> {
         Scene {
@@ -75,7 +78,9 @@ impl Model {
         let step = self.begin(world, step);
         steps::apply(world, &mut self.calls, &mut self.gates, &step);
         idle().await;
-        self.observe(world).await
+        // Paused time reaches this only once every task waits on another.
+        let checked = tokio::time::timeout(STUCK_AFTER, self.observe(world)).await;
+        checked.unwrap_or_else(|_| Err("the checks never finished: a lock is held for good".to_owned()))
     }
 
     /// The step as the model starts it: every call on a removal counts

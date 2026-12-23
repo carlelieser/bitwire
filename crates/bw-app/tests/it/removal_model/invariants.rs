@@ -24,7 +24,7 @@ pub async fn check(world: &World, oracle: &Oracle, calls: &Calls, gates: &Gates)
     for job in &listed {
         data_of_listed(world, oracle, job).await?;
     }
-    held_by_undo(world, oracle).await?;
+    held_by_undo(world, oracle, gates).await?;
     if !is_liveness_unknowable(gates) {
         liveness(world, calls, &listed).await?;
     }
@@ -63,7 +63,7 @@ async fn part_size(world: &World, job: &JobRecord) -> u64 {
 
 /// I3: a job Undo must hold is off the list, its name reserved, and its
 /// data where the removal left it.
-async fn held_by_undo(world: &World, oracle: &Oracle) -> Result<(), String> {
+async fn held_by_undo(world: &World, oracle: &Oracle, gates: &Gates) -> Result<(), String> {
     let mut held = oracle.surely_held(world.clock.elapsed());
     held.sort_by_key(|gone| gone.record.id);
     for gone in &held {
@@ -80,6 +80,10 @@ async fn held_by_undo(world: &World, oracle: &Oracle) -> Result<(), String> {
             .take(3),
     );
     named.truncate(NAMES_CHECKED);
+    // Naming reads the jobs and the queues, so a held read may catch it.
+    if gates.is_read_held {
+        return Ok(());
+    }
     names_reserved(world, &named).await
 }
 
