@@ -26,7 +26,10 @@ export interface SettingsTabProps {
 /** The hosts of the form's `url` fields with `grant` that the plugin can't reach yet. */
 function hostsToAllow(session: FormSession, entry: PluginEntry): string[] {
   const form = session.view.form;
-  const urls = form.fields.flatMap((field) => (field.type === "url" && field.grant !== undefined && typeof form.values[field.id] === "string" ? [form.values[field.id] as string] : []));
+  const urls = form.fields.flatMap((field) => {
+    const value = form.values.get(field.id);
+    return field.type === "url" && field.grant !== undefined && typeof value === "string" ? [value] : [];
+  });
   return newHosts(urls, entry.plugin.capabilities);
 }
 

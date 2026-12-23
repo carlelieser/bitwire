@@ -8,7 +8,7 @@ import { endSentence } from "../engine/errors";
 import { type FormHandlers, FormFields } from "./FormFields";
 import type { InvokeFailure } from "./refusal";
 import type { Group } from "./schema";
-import type { FormSession, FormView } from "./session";
+import type { Availability, FormSession, FormView } from "./session";
 
 export interface PluginFormSheetProps {
   pluginName: string;
@@ -37,12 +37,15 @@ export function failureText(failure: Exclude<InvokeFailure, { kind: "fields" }>,
   }
 }
 
+const LOCKED: Readonly<Record<Exclude<Availability, "open">, (plugin: string) => string>> = {
+  removed: (plugin) => `${plugin} was removed, so this form can't be sent.`,
+  disabled: (plugin) => `${plugin} was turned off, so this form can't be sent.`,
+  refused: (plugin) => `${plugin} sent settings Bitwire can't show.`,
+};
+
 function AvailabilityAlert(props: { view: FormView; pluginName: string }) {
-  return (
-    <Show when={props.view.availability !== "open"}>
-      <InlineAlert severity="warning">{props.view.availability === "removed" ? `${props.pluginName} was removed, so this form can't be sent.` : `${props.pluginName} was turned off, so this form can't be sent.`}</InlineAlert>
-    </Show>
-  );
+  const locked = () => (props.view.availability === "open" ? undefined : LOCKED[props.view.availability]);
+  return <Show when={locked()}>{(text) => <InlineAlert severity="warning">{text()(props.pluginName)}</InlineAlert>}</Show>;
 }
 
 function FailureAlert(props: { view: FormView; pluginName: string; onOpenPermissions: (() => void) | undefined }) {
@@ -59,33 +62,46 @@ function focusFirstInvalid(root: HTMLElement | undefined): void {
   queueMicrotask(() => root?.querySelector<HTMLElement>("[aria-invalid='true'], [aria-invalid='true'] input")?.focus());
 }
 
-export function PluginFormSheet(props: PluginFormSheetProps) {
-  const [view, setView] = createSignal(props.session.view);
-  onCleanup(props.session.subscribe(() => setView(props.session.view)));
-  onCleanup(() => props.session.close());
-  let body: HTMLDivElement | undefined;
-  const handlers: FormHandlers = {
+/** The session's view as a signal; the session closes with the sheet. */
+function sessionView(session: FormSession): () => FormView {
+  const [view, setView] = createSignal(session.view);
+  onCleanup(session.subscribe(() => setView(session.view)));
+  onCleanup(() => session.close());
+  return view;
+}
+
+function handlersOf(props: PluginFormSheetProps): FormHandlers {
+  return {
     edit: (id, value) => props.session.edit(id, value),
     retryOptions: (id) => props.session.retryOptions(id),
     press: (id) => props.session.press(id),
     ...(props.chooseFolder === undefined ? {} : { chooseFolder: props.chooseFolder }),
   };
+}
+
+function SheetFooter(props: { view: FormView; submitLabel: string; onSubmit: () => void; onClose: () => void }) {
+  return (
+    <>
+      <Button onClick={() => props.onClose()}>Cancel</Button>
+      <Button variant="primary" disabled={props.view.availability !== "open"} isBusy={props.view.pending.kind === "send"} onClick={() => props.onSubmit()}>
+        {props.submitLabel}
+      </Button>
+    </>
+  );
+}
+
+export function PluginFormSheet(props: PluginFormSheetProps) {
+  const view = sessionView(props.session);
+  let body: HTMLDivElement | undefined;
   const submit = () => {
     props.session.submit();
     if (view().pending.kind === "none") {
       focusFirstInvalid(body);
     }
   };
-  const footer = (
-    <>
-      <Button onClick={() => props.onClose()}>Cancel</Button>
-      <Button variant="primary" disabled={view().availability !== "open"} isBusy={view().pending.kind === "send"} onClick={submit}>
-        {props.submitLabel}
-      </Button>
-    </>
-  );
+  const footer = <SheetFooter view={view()} submitLabel={props.submitLabel} onSubmit={submit} onClose={props.onClose} />;
   return (
-    <Sheet title={props.title} isOpen={true} onClose={() => props.onClose()} footer={footer}>
+    <Sheet title={props.title} fromPlugin={props.pluginName} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <div ref={body} class="plugin-sheet-body">
         <Show when={props.message}>
           {(text) => (
@@ -96,7 +112,7 @@ export function PluginFormSheet(props: PluginFormSheetProps) {
         </Show>
         <AvailabilityAlert view={view()} pluginName={props.pluginName} />
         <FailureAlert view={view()} pluginName={props.pluginName} onOpenPermissions={props.onOpenPermissions} />
-        <FormFields idPrefix={props.idPrefix} view={view()} groups={props.groups ?? []} handlers={handlers} />
+        <FormFields idPrefix={props.idPrefix} view={view()} groups={props.groups ?? []} handlers={handlersOf(props)} />
       </div>
     </Sheet>
   );

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
 import { flush, GatedPlugins } from "../testing/gatedPlugins";
-import { PluginRunner } from "./runner";
+import { placeOf, PluginRunner } from "./runner";
 
 function setup(isOpenRefused = false) {
   const plugins = new GatedPlugins();
@@ -31,7 +31,12 @@ describe("PluginRunner", () => {
     const running = runner.run(GITHUB);
     plugins.take("invoke").answer({ effects: [{ kind: "copyText", text: "sums" }, { kind: "openUrl", url: "https://example.com" }, { kind: "revealJob", jobId: "j9" }, { kind: "refresh" }] });
     await running;
+    expect(done).toEqual(["copy sums"]);
+    expect(runner.link).toEqual({ pluginName: "GitHub Releases", url: "https://example.com", place: "example.com" });
+    runner.confirmLink();
+    await flush();
     expect(done).toEqual(["copy sums", "open https://example.com"]);
+    expect(runner.link).toBeUndefined();
     expect(revealed).toEqual(["j9"]);
     expect(reloads()).toBe(1);
   });
@@ -76,6 +81,9 @@ describe("PluginRunner", () => {
     const running = runner.run({ ...GITHUB, actionId: "sign-in" });
     plugins.take("invoke").answer({ effects: [{ kind: "beginSignIn", signInId: "s1", url: "https://github.com/login" }] });
     await running;
+    expect(runner.signIn).toBeUndefined();
+    expect(runner.link).toMatchObject({ place: "github.com", signIn: { signInId: "s1" } });
+    runner.confirmLink();
     expect(runner.signIn).toEqual({ pluginId: "gh", pluginName: "GitHub Releases", signInId: "s1" });
     runner.heard({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "other", outcome: "done", effects: [] } });
     expect(runner.signIn).toBeDefined();
@@ -89,9 +97,11 @@ describe("PluginRunner", () => {
     const { runner, done } = setup(true);
     const ports = runner.portsFor(GITHUB);
     ports.beginSignIn("s1", "https://github.com/login");
+    runner.confirmLink();
     await flush();
     expect(runner.signIn).toBeUndefined();
     ports.beginSignIn("s2", "https://github.com/login");
+    runner.confirmLink();
     runner.heard({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s2", outcome: "expired", effects: [] } });
     await flush();
     const refused = "toast Bitwire couldn't open the sign-in: Bitwire opens only web links.";
@@ -101,7 +111,39 @@ describe("PluginRunner", () => {
   it("says a sign-in failed in the plugin's name", () => {
     const { runner, done } = setup();
     runner.portsFor(GITHUB).beginSignIn("s1", "https://github.com/login");
+    runner.confirmLink();
     runner.heard({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s1", outcome: "failed", effects: [] } });
     expect(done).toContain("toast Signing in to GitHub Releases didn't finish.");
+  });
+
+  it("opens nothing a plugin asks for until Open, and a cancelled sign-in never starts", async () => {
+    const { runner, done } = setup();
+    const ports = runner.portsFor(GITHUB);
+    await ports.openUrl("https://example.com/a");
+    runner.cancelLink();
+    ports.beginSignIn("s1", "https://github.com/login");
+    runner.cancelLink();
+    runner.openLink("https://example.com/b", "GitHub Releases");
+    runner.cancelLink();
+    await flush();
+    expect(done).toEqual([]);
+    expect(runner.signIn).toBeUndefined();
+  });
+
+  it("keeps the first link asked while another arrives, so the question can't change under the pointer", async () => {
+    const { runner, done } = setup();
+    const ports = runner.portsFor(GITHUB);
+    await ports.openUrl("https://github.com/bitwire");
+    await ports.openUrl("https://evil.example/");
+    expect(runner.link?.place).toBe("github.com");
+    runner.confirmLink();
+    await flush();
+    expect(done).toEqual(["open https://github.com/bitwire"]);
+  });
+
+  it("names the host in Punycode with the port the address gives", () => {
+    expect(placeOf("https://bücher.example:8443/x")).toBe("xn--bcher-kva.example:8443");
+    expect(placeOf("https://example.com:443/")).toBe("example.com");
+    expect(placeOf("http://[::1]:8080/")).toBe("[::1]:8080");
   });
 });

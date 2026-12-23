@@ -43,7 +43,7 @@ function Header(props: PluginPageProps) {
         </span>
         <Show when={homepage()}>
           {(url) => (
-            <button type="button" class="bw-link-button plugin-homepage" onClick={() => props.plugins.runner.openLink(url())}>
+            <button type="button" class="bw-link-button plugin-homepage" onClick={() => props.plugins.runner.openLink(url(), plugin().name)}>
               Homepage
             </button>
           )}

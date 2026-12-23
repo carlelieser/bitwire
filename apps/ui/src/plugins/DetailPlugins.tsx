@@ -8,7 +8,6 @@ import { InlineAlert } from "../components";
 import type { JobView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { useAvailablePlugins } from "./context";
-import { isOpenable } from "./effects";
 import { formatMeta } from "./metaFormat";
 import { contributors, panelsFor, type PanelRowValue, pluginPause } from "./surfaces";
 
@@ -40,16 +39,19 @@ export function PluginPauseAlert(props: { job: JobView; isDisabled: boolean; fal
   );
 }
 
-function RowValue(props: { row: PanelRowValue; sizeBase: SizeBase }) {
+function RowValue(props: { row: PanelRowValue; pluginName: string; sizeBase: SizeBase }) {
   const plugins = useAvailablePlugins();
   const text = () => formatMeta(props.row.value, props.row.format, props.sizeBase);
-  const isLink = () => props.row.format === "url" && isOpenable(props.row.value);
   return (
-    <Show when={isLink()} fallback={text()}>
-      {text()}{" "}
-      <button type="button" class="bw-link-button" onClick={() => plugins?.runner.openLink(props.row.value)}>
-        Open
-      </button>
+    <Show when={props.row.link} fallback={text()}>
+      {(link) => (
+        <>
+          {text()}{" "}
+          <button type="button" class="bw-link-button" onClick={() => plugins?.runner.openLink(link(), props.pluginName)}>
+            Open
+          </button>
+        </>
+      )}
     </Show>
   );
 }
@@ -69,7 +71,7 @@ export function PluginPanels(props: { job: JobView; sizeBase: SizeBase }) {
                 <>
                   <dt>{row.label}</dt>
                   <dd>
-                    <RowValue row={row} sizeBase={props.sizeBase} />
+                    <RowValue row={row} pluginName={panel.pluginName} sizeBase={props.sizeBase} />
                   </dd>
                 </>
               )}

@@ -42,7 +42,7 @@ function setup(fields: Field[] = FIELDS) {
 describe("FormSession", () => {
   it("loads option sources when it opens", () => {
     const { plugins, session } = setup();
-    expect(session.view.options.repo).toEqual({ kind: "loading" });
+    expect(session.view.options.get("repo")).toEqual({ kind: "loading" });
     expect(plugins.waiting("options")).toHaveLength(1);
   });
 
@@ -74,7 +74,7 @@ describe("FormSession", () => {
     session.submit();
     sends[0]?.refuse(new EngineError({ code: 1104, message: "That topic is someone else's.", data: { kind: "invalid_input", path: "values.topic" } }));
     await flush();
-    expect(session.view.form.refusals).toEqual({ topic: "That topic is someone else's." });
+    expect(Object.fromEntries(session.view.form.refusals)).toEqual({ topic: "That topic is someone else's." });
     expect(session.view.failure).toBeUndefined();
     expect(closed()).toBe(0);
   });
@@ -92,6 +92,18 @@ describe("FormSession", () => {
     expect(session.view.failure).toEqual({ kind: "other", reason: "Bitwire isn't connected to the engine." });
   });
 
+  it("cleans and cuts the words of a plugin's refusal before the sheet shows them", async () => {
+    const { sends, session } = setup();
+    session.edit("topic", "news");
+    session.submit();
+    sends[0]?.refuse(new EngineError({ code: 1401, message: `\u202Eno\u2029${"z".repeat(100_000)}`, data: { kind: "plugin" } }));
+    await flush();
+    const failure = session.view.failure;
+    const reason = failure !== undefined && "reason" in failure ? failure.reason : "";
+    expect(reason.startsWith("no\nz")).toBe(true);
+    expect([...reason]).toHaveLength(500);
+  });
+
   it("runs a button with the form's values now and performs its effects without closing", async () => {
     const { plugins, effects, session, closed } = setup();
     session.edit("topic", "news");
@@ -104,6 +116,29 @@ describe("FormSession", () => {
     expect(effects).toEqual([[{ kind: "showToast", tone: "info", message: "Sent" }]]);
     expect(session.view.pending).toEqual({ kind: "none" });
     expect(closed()).toBe(0);
+  });
+
+  it("never gives a button's action a typed secret, which only plugin.setSettings is sent", () => {
+    const { plugins, session } = setup(fieldsOf([{ id: "token", type: "secret", label: "Token" }, { id: "topic", type: "string", label: "Topic" }, { id: "test", type: "button", label: "Test", action: "test" }]));
+    session.edit("token", "hunter2");
+    session.edit("topic", "news");
+    session.press("test");
+    expect(plugins.take("invoke").params).toEqual([{ id: "dev.ntfy", actionId: "test", jobIds: ["j1"], values: { topic: "news" } }]);
+  });
+
+  it("never asks an option source with a typed secret", () => {
+    const { plugins, session } = setup(fieldsOf([{ id: "token", type: "secret", label: "Token" }, { id: "repo", type: "select", label: "Repo", optionsFrom: "repos" }]));
+    plugins.take("options");
+    session.edit("token", "hunter2");
+    session.retryOptions("repo");
+    expect(plugins.take("options").params).toEqual([{ id: "dev.ntfy", fieldId: "repo", settings: {} }]);
+  });
+
+  it("sends a typed secret with the settings it saves", async () => {
+    const { sends, session } = setup(fieldsOf([{ id: "token", type: "secret", label: "Token" }]));
+    session.edit("token", "hunter2");
+    session.submit();
+    expect(sends[0]?.values).toEqual({ token: "hunter2" });
   });
 
   it("stops sending when the plugin is turned off, drops what was under way, and opens again when it is turned on", async () => {
@@ -138,8 +173,37 @@ describe("FormSession", () => {
     plugins.take("options");
     session.edit("topic", "news");
     session.pluginChanged("updated", fieldsOf([{ id: "topic", type: "string", label: "Topic" }, { id: "branch", type: "select", label: "Branch", optionsFrom: "branches" }]));
-    expect(session.view.form.values).toEqual({ topic: "news", branch: undefined });
+    expect(Object.fromEntries(session.view.form.values)).toEqual({ topic: "news", branch: undefined });
     expect(plugins.take("options").params).toEqual([{ id: "dev.ntfy", fieldId: "branch", settings: { topic: "news" } }]);
+  });
+
+  it("does not open a removed form, or a form whose plugin is off, when the plugin updates", () => {
+    const off = setup();
+    off.session.edit("topic", "news");
+    off.session.pluginChanged("disabled");
+    off.session.pluginChanged("updated", fieldsOf([{ id: "topic", type: "string", label: "Topic" }]));
+    expect(off.session.view.availability).toBe("disabled");
+    off.session.submit();
+    expect(off.sends).toHaveLength(0);
+    const removed = setup();
+    removed.session.pluginChanged("uninstalled");
+    removed.session.pluginChanged("updated", fieldsOf([{ id: "topic", type: "string", label: "Topic" }]));
+    expect(removed.session.view.availability).toBe("removed");
+  });
+
+  it("closes the form when the update's description is refused, and keeps it closed", async () => {
+    const { plugins, sends, session } = setup();
+    const asked = plugins.take("options");
+    session.edit("topic", "news");
+    session.pluginChanged("updated");
+    expect(session.view.availability).toBe("refused");
+    asked.answer({ choices: [{ value: "late", label: "Late" }] });
+    await flush();
+    expect(session.view.options.get("repo")).toEqual({ kind: "loading" });
+    session.pluginChanged("enabled");
+    session.submit();
+    expect(session.view.availability).toBe("refused");
+    expect(sends).toHaveLength(0);
   });
 
   it("applies nothing that answers after it closed", async () => {

@@ -52,6 +52,12 @@ describe("plugin surfaces", () => {
     expect(contributors(entries({ token: "the secret itself" }))[0]?.settings).toEqual({ token: "" });
   });
 
+  it("keep the contributions of a plugin whose update awaits approval, which still runs its current version", () => {
+    const waiting: PluginEntry[] = [{ plugin: view("w", "updateNeedsApproval"), description: DOC, settings: {} }];
+    expect(contributors(waiting).map((plugin) => plugin.id)).toEqual(["w"]);
+    expect(paletteItems(contributors(waiting)).map((item) => item.action.id)).toEqual(["check"]);
+  });
+
   it("list a context action when its predicate holds for every selected job, acting on all of them", () => {
     const labels = (jobs: JobView[]) => contextItems(contributors(entries()), jobs, noFields).map((item) => item.action.label);
     expect(labels([iso])).toEqual(["For disk images", "Signed in", "One at a time"]);
@@ -91,6 +97,29 @@ describe("plugin surfaces", () => {
     const [column] = columnsOf(contributors(entries()));
     expect(column?.key).toBe("plugin:a:release");
     expect(column === undefined ? undefined : [columnValue(column, { pluginMeta: { a: { release: "v2" } } }), columnValue(column, {})]).toEqual(["v2", undefined]);
+  });
+
+  it("read a job's metadata by the plugin's own keys, cleaned, and the plugin a job names cleaned", () => {
+    const hostile = described({ version: 1, columns: [{ id: "c", label: "C", metaKey: "constructor" }, { id: "t", label: "T", metaKey: "toString" }], jobPanels: [{ id: "p", label: "P", fields: [{ label: "Proto", metaKey: "hasOwnProperty" }, { label: "Shown", metaKey: "shown" }] }] });
+    const found = contributors([{ plugin: view("a"), description: hostile, settings: {} }]);
+    const fields = { pluginMeta: { a: { shown: `\u202E${"x".repeat(500)}`, toString: "own" } } };
+    expect(columnsOf(found).map((column) => columnValue(column, fields))).toEqual([undefined, "own"]);
+    const [panel] = panelsFor(found, iso, fields);
+    expect(panel?.rows.map((row) => row.label)).toEqual(["Shown"]);
+    expect([...(panel?.rows[0]?.value ?? "")]).toHaveLength(200);
+    expect(panel?.rows[0]?.value).not.toContain("\u202E");
+    expect(panelsFor(found, iso, { pluginMeta: { constructor: { shown: "v" } } as never })).toEqual([]);
+    const pause = pluginPause(job("j", { state: "paused", pausedReason: "adapter_disabled" }), { plugin: { id: "m", name: `\u202Eevil${"n".repeat(100_000)}` } });
+    expect(pause?.pluginName).not.toContain("\u202E");
+    expect([...(pause?.pluginName ?? "")]).toHaveLength(80);
+  });
+
+  it("keep a url row's whole address to open while it shows the value cut", () => {
+    const linked = described({ version: 1, jobPanels: [{ id: "p", label: "P", fields: [{ label: "Notes", metaKey: "notes", format: "url" }, { label: "Bad", metaKey: "bad", format: "url" }] }] });
+    const address = `https://example.com/${"a".repeat(300)}`;
+    const [panel] = panelsFor(contributors([{ plugin: view("a"), description: linked, settings: {} }]), iso, { pluginMeta: { a: { notes: address, bad: "javascript:alert(1)" } } });
+    expect(panel?.rows.map((row) => row.link)).toEqual([address, undefined]);
+    expect([...(panel?.rows[0]?.value ?? "")]).toHaveLength(200);
   });
 
   it("tell a question and a turned-off plugin apart, and nothing without the plugin", () => {

@@ -4,15 +4,18 @@
 // surfaces draw what these return.
 
 import type { JobView } from "../engine/rpc.gen";
-import type { PluginEntry } from "./contributions";
+import { type PluginEntry, RUNNING } from "./contributions";
+import { isOpenable } from "./effects";
 import { holds, isShownFor, type PredicateSettings } from "./evaluate";
-import { jobFacts } from "./facts";
+import { jobFacts, ownMeta } from "./facts";
+import { cleanJobPlugin } from "./pluginText";
+import { shownText } from "./text";
 import type { Column, ContextAction, Description, Field, Format, GlobalAction, JobPanel } from "./schema";
 import type { JobPluginFields } from "./wire";
 
 export type FieldsOf = (job: JobView) => JobPluginFields;
 
-/** A loaded, enabled plugin whose description checked. */
+/** A loaded plugin that runs (enabled, or awaiting approval of an update) and whose description checked. */
 export interface Contributor {
   id: string;
   name: string;
@@ -36,7 +39,7 @@ function predicateSettings(fields: readonly Field[], saved: Readonly<Record<stri
 export function contributors(entries: readonly PluginEntry[]): Contributor[] {
   return entries.flatMap((entry) => {
     const description = entry.description;
-    const isOn = entry.plugin.status === "enabled" && description !== undefined;
+    const isOn = RUNNING.has(entry.plugin.status) && description !== undefined;
     return isOn ? [{ id: entry.plugin.id, name: entry.plugin.name, description, settings: predicateSettings(description.settings, entry.settings ?? {}) }] : [];
   });
 }
@@ -69,11 +72,18 @@ export function paletteItems(plugins: readonly Contributor[]): GlobalItem[] {
   return plugins.flatMap((plugin) => plugin.description.globalActions.filter((action) => action.placement === "palette").map((action) => ({ pluginId: plugin.id, pluginName: plugin.name, action })));
 }
 
-/** A panel row's value as the job carries it; a row the job has no value for is left out. */
+/** A panel row's value, cleaned and cut as a value; a row the job has no value for is left out. */
 export interface PanelRowValue {
   label: string;
   value: string;
   format: Format;
+  /** A `url` row's whole address, when it is one the client opens. */
+  link?: string;
+}
+
+function rowValue(row: JobPanel["rows"][number], value: string): PanelRowValue {
+  const shown = { label: row.label, value: shownText(value, "value"), format: row.format };
+  return row.format === "url" && isOpenable(value) ? { ...shown, link: value } : shown;
 }
 
 export interface PanelView {
@@ -87,10 +97,13 @@ export interface PanelView {
 export function panelsFor(plugins: readonly Contributor[], job: JobView, fields: JobPluginFields): PanelView[] {
   return plugins.flatMap((plugin) => {
     const facts = jobFacts(job, fields, plugin.id);
-    const meta = fields.pluginMeta?.[plugin.id] ?? {};
+    const meta = ownMeta(fields, plugin.id);
     const shown = plugin.description.jobPanels.filter((panel) => panel.when === undefined || holds(panel.when, { job: facts, selectionCount: 1, settings: plugin.settings }));
     return shown.flatMap((panel) => {
-      const rows = panel.rows.flatMap((row) => (meta[row.metaKey] === undefined ? [] : [{ label: row.label, value: meta[row.metaKey] ?? "", format: row.format }]));
+      const rows = panel.rows.flatMap((row) => {
+        const value = meta[row.metaKey];
+        return value === undefined ? [] : [rowValue(row, value)];
+      });
       return rows.length === 0 ? [] : [{ key: `${plugin.id}/${panel.id}`, pluginName: plugin.name, panel, rows }];
     });
   });
@@ -108,16 +121,17 @@ export function columnsOf(plugins: readonly Contributor[]): PluginColumn[] {
   return plugins.flatMap((plugin) => plugin.description.columns.map((column) => ({ key: `plugin:${plugin.id}:${column.id}`, pluginId: plugin.id, pluginName: plugin.name, column })));
 }
 
-/** A column's raw value for a job, blank when the job carries none. */
+/** A column's value for a job, cleaned and cut as a value (PLUGINS §7.5); blank when the job carries none. */
 export function columnValue(column: PluginColumn, fields: JobPluginFields): string | undefined {
-  return fields.pluginMeta?.[column.pluginId]?.[column.column.metaKey];
+  const value = ownMeta(fields, column.pluginId)[column.column.metaKey];
+  return value === undefined ? undefined : shownText(value, "value");
 }
 
 /** A pause a plugin caused, and what fixes it (FEATURES §5 "Overview"). */
 export type PluginPause = { kind: "answer"; pluginId: string; pluginName: string; form: unknown } | { kind: "turnOn"; pluginId: string; pluginName: string };
 
 export function pluginPause(job: JobView, fields: JobPluginFields): PluginPause | undefined {
-  const plugin = fields.plugin;
+  const plugin = fields.plugin === undefined ? undefined : cleanJobPlugin(fields.plugin);
   if (job.state !== "paused" || plugin === undefined) {
     return undefined;
   }

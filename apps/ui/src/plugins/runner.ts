@@ -43,6 +43,22 @@ export interface OpenSignIn {
   signInId: string;
 }
 
+/** A link or a sign-in a plugin asked to open, waiting for **Open** (FEATURES §5 "Plugins"). */
+export interface AskedLink {
+  pluginName: string;
+  url: string;
+  /** Where it goes: the host as the address names it, and its port when given. */
+  place: string;
+  /** The sign-in it starts; none for a plain link. */
+  signIn?: OpenSignIn;
+}
+
+/** The host in Punycode, never a user name or password, and the port when the address gives one. */
+export function placeOf(url: string): string {
+  const address = new URL(url);
+  return address.port === "" ? address.hostname : `${address.hostname}:${address.port}`;
+}
+
 const SIGN_IN_ENDS: Readonly<Record<"failed" | "expired", (plugin: string) => string>> = {
   failed: (plugin) => `Signing in to ${plugin} didn't finish.`,
   expired: (plugin) => `Signing in to ${plugin} stopped after 10 minutes.`,
@@ -51,6 +67,7 @@ const SIGN_IN_ENDS: Readonly<Record<"failed" | "expired", (plugin: string) => st
 export class PluginRunner {
   private openForm: OpenForm | undefined;
   private openSignIn: OpenSignIn | undefined;
+  private askedLink: AskedLink | undefined;
   private reveal: ((jobId: string) => void) | undefined;
   private forms = 0;
   private readonly listeners = new Set<() => void>();
@@ -63,6 +80,10 @@ export class PluginRunner {
 
   get signIn(): OpenSignIn | undefined {
     return this.openSignIn;
+  }
+
+  get link(): AskedLink | undefined {
+    return this.askedLink;
   }
 
   subscribe(listener: () => void): () => void {
@@ -89,7 +110,7 @@ export class PluginRunner {
     return {
       toast: this.deps.toast,
       copy: this.deps.copy,
-      openUrl: this.deps.ports.openWebLink,
+      openUrl: async (url) => this.askToOpen({ pluginName: call.pluginName, url, place: placeOf(url) }),
       revealJob: (jobId) => this.reveal?.(jobId),
       showForm: (form, actionId) => this.showForm({ ...call, form, actionId, send: (values) => this.invokeWith(call, actionId, values) }),
       beginSignIn: (signInId, url) => this.beginSignIn({ pluginId: call.pluginId, pluginName: call.pluginName, signInId }, url),
@@ -101,9 +122,36 @@ export class PluginRunner {
     return (await this.deps.gateway.invoke({ id: call.pluginId, actionId, jobIds: [...call.jobIds], values })).effects;
   }
 
-  /** A link a panel shows; a failure says why in a toast. */
-  openLink(url: string): void {
-    this.deps.ports.openWebLink(url).catch((error: unknown) => this.deps.toast(`Bitwire couldn't open the link: ${endSentence(reasonOf(error))}`));
+  /** A link a panel of `pluginName` shows; it opens once the person confirms. */
+  openLink(url: string, pluginName: string): void {
+    this.askToOpen({ pluginName, url, place: placeOf(url) });
+  }
+
+  /** While one link waits for an answer, another is dropped, so the question can't change under the person's pointer. */
+  private askToOpen(link: AskedLink): void {
+    if (this.askedLink !== undefined) {
+      return;
+    }
+    this.askedLink = link;
+    this.changed();
+  }
+
+  /** **Open**: the link opens, or the sign-in starts; a failure says why in a toast. */
+  confirmLink(): void {
+    const link = this.askedLink;
+    this.askedLink = undefined;
+    this.changed();
+    if (link?.signIn !== undefined) {
+      this.startSignIn(link.signIn, link.url);
+    } else if (link !== undefined) {
+      this.deps.ports.openWebLink(link.url).catch((error: unknown) => this.deps.toast(`Bitwire couldn't open the link: ${endSentence(reasonOf(error))}`));
+    }
+  }
+
+  /** **Cancel**: nothing opens, and a sign-in is not started. */
+  cancelLink(): void {
+    this.askedLink = undefined;
+    this.changed();
   }
 
   /** Runs an action with no form of its own. */
@@ -148,6 +196,10 @@ export class PluginRunner {
   }
 
   private beginSignIn(signIn: OpenSignIn, url: string): void {
+    this.askToOpen({ pluginName: signIn.pluginName, url, place: placeOf(url), signIn });
+  }
+
+  private startSignIn(signIn: OpenSignIn, url: string): void {
     this.openSignIn = signIn;
     this.changed();
     this.deps.ports.openWebLink(url).catch((error: unknown) => {

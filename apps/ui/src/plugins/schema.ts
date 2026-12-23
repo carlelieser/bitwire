@@ -65,7 +65,8 @@ export type MapRows = [key: string, value: string][];
 /** What a form holds for a field; `button` and `info` hold nothing. */
 export type FieldValue = string | number | boolean | string[] | Record<string, string> | MapRows | undefined;
 
-export type FormValues = Readonly<Record<string, FieldValue>>;
+/** A form's values by field id; ids are the plugin's to choose, so they key a `Map`. */
+export type FormValues = ReadonlyMap<string, FieldValue>;
 
 export interface Group {
   id: string;

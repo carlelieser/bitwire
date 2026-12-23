@@ -79,7 +79,7 @@ describe("the job context menu", () => {
     expect(plugins.take("invoke").params).toEqual([{ id: "gh", actionId: "copy-sums", jobIds: ["j1"], values: {} }]);
   });
 
-  it("leaves out an action whose predicate fails for a selected job, and runs one by pointer", async () => {
+  it("leaves out an action whose predicate fails for any one of the selected jobs", async () => {
     const zip = job("j2", { name: "files.zip", state: "complete", completedBytes: 1, totalBytes: 1 });
     await openMenu([GITHUB], [iso, zip]);
     expect(menuItems()).not.toContain("Copy checksums");
@@ -192,17 +192,55 @@ describe("the detail pane", () => {
     expect(within(panel).getByText("v2.3.0")).toBeTruthy();
     expect(within(panel).getAllByRole("button", { name: "Open" })).toHaveLength(1);
     await person().click(within(panel).getByRole("button", { name: "Open" }));
+    expect(window.opened).toEqual([]);
+    await person().click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Open" }));
     expect(window.opened).toEqual(["https://github.com/bitwire"]);
     expect(within(panel).getByText("javascript:alert(1)")).toBeTruthy();
   });
 });
 
 describe("the sheets plugin actions open", () => {
-  it("shows a form an action asks for, and a sign-in that closes when the engine says it is done", async () => {
-    const window = await openMenu([GITHUB]);
-    await person().click(screen.getByRole("menuitem", { name: "Copy checksums" }));
+  it("names where a panel's link goes before it opens, and opens nothing on Cancel or Escape", async () => {
+    const window = pluginWindow();
+    window.plugins.fields = () => ({ pluginMeta: { gh: { page: "https://bücher.example:8443/notes" } } });
+    showOverview(iso, window);
+    await answerReads(window.plugins, [GITHUB]);
+    await person().click(screen.getByRole("button", { name: "Open" }));
+    const question = screen.getByRole("alertdialog", { name: "From GitHub Releases Open a link from GitHub Releases?" });
+    expect(within(question).getByText("GitHub Releases wants to open xn--bcher-kva.example:8443 in your browser.")).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Cancel");
+    await person().keyboard("{Enter}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await person().click(screen.getByRole("button", { name: "Open" }));
+    await person().keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(window.opened).toEqual([]);
+  });
+
+  it("opens a panel's link by keyboard once Open, the primary button, is chosen", async () => {
+    const window = pluginWindow();
+    window.plugins.fields = () => ({ pluginMeta: { gh: { page: "https://github.com/bitwire" } } });
+    showOverview(iso, window);
+    await answerReads(window.plugins, [GITHUB]);
+    await person().click(screen.getByRole("button", { name: "Open" }));
+    const open = within(screen.getByRole("alertdialog")).getByRole("button", { name: "Open" });
+    expect(open.getAttribute("data-variant")).toBe("primary");
+    await person().tab();
+    expect(document.activeElement).toBe(open);
+    await person().keyboard("{Enter}");
+    expect(window.opened).toEqual(["https://github.com/bitwire"]);
+  });
+
+  it("waits for a sign-in in a sheet, which closes when the engine says it is done", async () => {
+    const window = pluginWindow();
+    render(() => window.wrap(() => <Palette />));
+    await answerReads(window.plugins, [GITHUB]);
+    await person().keyboard("{Meta>}k{/Meta}");
+    await person().keyboard("releases{Enter}");
     window.plugins.take("invoke").answer({ effects: [{ kind: "beginSignIn", signInId: "s1", url: "https://github.com/login" }] });
     await settleReads();
+    expect(window.opened).toEqual([]);
+    await person().click(screen.getByRole("button", { name: "Open" }));
     expect(screen.getByText("Finish signing in to GitHub Releases in your browser.")).toBeTruthy();
     expect(window.opened).toEqual(["https://github.com/login"]);
     window.plugins.emit({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s1", outcome: "done", effects: [{ kind: "showToast", message: "Signed in as ada." }] } });

@@ -1,7 +1,7 @@
-// `pattern` and `keyPattern` (PLUGINS §7.2) in the subset both sides run in
-// linear time (PLUGINS §7.5): literals, `.`, classes, `\d \w \s` and their
-// negations, `^`, `$`, groups, `|`, and the quantifiers `* + ? {n} {n,} {n,m}`.
-// Anything else (back-references, look-around, word boundaries) is refused.
+// `pattern` and `keyPattern` (PLUGINS §7.2): a small language of its own,
+// written out in PLUGINS §7.5, that both sides run in linear time. It reads
+// like a regular expression but is not one: anything outside its grammar is
+// refused rather than read as a regular expression would read it.
 
 export const MAX_PATTERN_CHARS = 256;
 const MAX_REPEAT = 1_000;
@@ -22,7 +22,7 @@ export type PatternNode =
 
 const DIGIT: [number, number][] = [[48, 57]];
 const WORD: [number, number][] = [[48, 57], [65, 90], [95, 95], [97, 122]];
-const SPACE: [number, number][] = [[9, 13], [32, 32], [160, 160], [0x2028, 0x2029]];
+const SPACE: [number, number][] = [[9, 13], [32, 32]];
 const SHORTHANDS: Readonly<Record<string, CharClass>> = {
   d: { ranges: DIGIT, isNegated: false },
   D: { ranges: DIGIT, isNegated: true },
@@ -34,6 +34,8 @@ const SHORTHANDS: Readonly<Record<string, CharClass>> = {
 const ESCAPED: Readonly<Record<string, string>> = { n: "\n", r: "\r", t: "\t" };
 const ANY_BUT_NEWLINE: CharClass = { ranges: [[10, 10]], isNegated: true };
 const LITERAL_ESCAPE = /^[\\^$.|?*+()[\]{}/-]$/;
+/** Characters that stand for themselves only when escaped. */
+const SPECIAL = /^[\\^$.|?*+()[\]{}]$/;
 
 const single = (char: string): CharClass => {
   const point = char.codePointAt(0) ?? 0;
@@ -104,12 +106,9 @@ class PatternReader {
         return { kind: "end" };
       case "\\":
         return { kind: "class", chars: this.escape() };
-      case "*":
-      case "+":
-      case "?":
-      case "{":
-      case ")":
-        throw new Refused();
+    }
+    if (SPECIAL.test(char)) {
+      throw new Refused();
     }
     return { kind: "class", chars: single(char) };
   }
@@ -129,42 +128,50 @@ class PatternReader {
   }
 
   private escape(): CharClass {
-    const char = this.take();
-    const shorthand = SHORTHANDS[char];
+    const shorthand = SHORTHANDS[this.peek() ?? ""];
     if (shorthand !== undefined) {
+      this.take();
       return shorthand;
     }
+    return single(this.escapedChar());
+  }
+
+  /** `\n \r \t`, or an escaped punctuation character standing for itself. */
+  private escapedChar(): string {
+    const char = this.take();
     const escaped = ESCAPED[char];
     if (escaped === undefined && !LITERAL_ESCAPE.test(char)) {
       throw new Refused();
     }
-    return single(escaped ?? char);
+    return escaped ?? char;
   }
 
-  private classChar(): number {
+  /** One character of a class; an unescaped `-` stands for itself only first or last. */
+  private classChar(isFirst: boolean): number {
     const char = this.take();
-    if (char !== "\\") {
-      return char.codePointAt(0) ?? 0;
-    }
-    const escaped = this.escape();
-    if (escaped.isNegated || escaped.ranges.length !== 1) {
+    const isLast = this.peek() === "]";
+    if (char === "-" && !isFirst && !isLast) {
       throw new Refused();
     }
-    return escaped.ranges[0]?.[0] ?? 0;
+    return (char === "\\" ? this.escapedChar() : char).codePointAt(0) ?? 0;
   }
 
+  /** `[]` and `[^]` are refused, and so is a `]` first: write `\]`. */
   private charClass(): CharClass {
     const isNegated = this.peek() === "^";
     this.at += isNegated ? 1 : 0;
+    if (this.peek() === "]") {
+      throw new Refused();
+    }
     const ranges: [number, number][] = [];
-    while (this.peek() !== "]" || ranges.length === 0) {
+    while (this.peek() !== "]") {
       const shorthand = this.peek() === "\\" ? SHORTHANDS[this.chars[this.at + 1] ?? ""] : undefined;
       if (shorthand !== undefined) {
         this.at += 2;
         ranges.push(...this.positive(shorthand));
         continue;
       }
-      ranges.push(this.range());
+      ranges.push(this.range(ranges.length === 0));
     }
     this.take();
     return { ranges, isNegated };
@@ -178,14 +185,17 @@ class PatternReader {
     return shorthand.ranges;
   }
 
-  private range(): [number, number] {
-    const low = this.classChar();
+  private range(isFirst: boolean): [number, number] {
+    const low = this.classChar(isFirst);
     const isRange = this.peek() === "-" && this.chars[this.at + 1] !== "]";
     if (!isRange) {
       return [low, low];
     }
     this.take();
-    const high = this.classChar();
+    if (this.peek() === "-") {
+      throw new Refused();
+    }
+    const high = this.classChar(false);
     if (high < low) {
       throw new Refused();
     }
@@ -197,6 +207,9 @@ class PatternReader {
     const bounds = char === "{" ? this.counted() : { "*": { min: 0 }, "+": { min: 1 }, "?": { min: 0, max: 1 } }[char ?? ""];
     if (bounds === undefined) {
       return item;
+    }
+    if (item.kind === "start" || item.kind === "end") {
+      throw new Refused();
     }
     this.at += char === "{" ? 0 : 1;
     if (this.peek() === "?") {
