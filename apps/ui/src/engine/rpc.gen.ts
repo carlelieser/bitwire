@@ -195,6 +195,16 @@ export interface CategorySetting {
 }
 
 /**
+ * `job.checkDuplicates`'s result.
+ */
+export interface CheckDuplicatesResult {
+  /**
+   * One answer for each of `inputs`, in order.
+   */
+  duplicates: DuplicateRow[];
+}
+
+/**
  * Where a checksum came from.
  */
 export type ChecksumOriginView = "metalink" | "plugin" | "user" | "header" | "sidecar";
@@ -286,6 +296,31 @@ export interface CookiesView {
 }
 
 /**
+ * `job.counts`'s result: the numbers the sidebar shows, whatever the list
+ * is searching or filtering, read together so they agree.
+ */
+export interface CountsResult {
+  /**
+   * Every job, history included.
+   */
+  all: number;
+  /**
+   * The jobs in each category that has one, by category id; a job whose
+   * category was removed counts under its old id.
+   */
+  categories: GroupCount[];
+  /**
+   * The jobs in each queue that has one, by queue id.
+   */
+  queues: GroupCount[];
+  /**
+   * The jobs in each state that has one, in a job's life order. A job
+   * is in exactly one.
+   */
+  states: StateCount[];
+}
+
+/**
  * How to sign in, sent only once the server asks and only to the input's
  * own origin. To an `http` input only with `allowUnencrypted`, as anyone
  * on the way could read them.
@@ -337,6 +372,21 @@ export interface DiskFullView {
    */
   volume: string;
 }
+
+/**
+ * What `job.add` with `onDuplicate` `skip`, `replace`, or `error` makes of
+ * one row. With `add` every row is added.
+ */
+export type DuplicateRow = {
+  kind: "fresh";
+} | {
+  job: string;
+  kind: "existing";
+  state: JobState;
+} | {
+  kind: "repeat";
+  of: number;
+};
 
 /**
  * Where `job.move` puts jobs among the others.
@@ -424,8 +474,8 @@ export interface ErrorData {
    */
   locked?: SettingLocked;
   /**
-   * `invalid_params`: the most rows one `job.previewNames` takes, when
-   * `inputs` held more.
+   * `invalid_params`: the most rows one `job.previewNames` or
+   * `job.checkDuplicates` takes, when `inputs` held more.
    */
   maxRows?: number;
   /**
@@ -480,6 +530,11 @@ export interface FreeSpaceResult {
   volume: string;
 }
 
+export interface GroupCount {
+  count: number;
+  id: string;
+}
+
 /**
  * Why a layer's entry is not in effect although the policy is.
  */
@@ -524,7 +579,7 @@ export interface JobErrorView {
 }
 
 /**
- * `job.added` and `job.updated`.
+ * `job.added`.
  */
 export interface JobEvent {
   job: JobView;
@@ -596,6 +651,24 @@ export interface JobStateEvent {
    */
   job: JobView;
   previous: JobState;
+  seq: number;
+}
+
+/**
+ * `job.updated`.
+ */
+export interface JobUpdatedEvent {
+  /**
+   * The change put the job in another queue or category, so the
+   * sidebar's counts changed (`job.counts`). A change of anything else,
+   * a reorder or a new name among them, leaves them as they were. Absent
+   * from an engine that predates it, which reads as false.
+   */
+  hasMoved?: boolean;
+  /**
+   * The job after the change.
+   */
+  job: JobView;
   seq: number;
 }
 
@@ -1452,6 +1525,11 @@ export type SortDirection = "ascending" | "descending";
  */
 export type SortField = "added" | "name" | "size" | "state" | "checksum" | "position";
 
+export interface StateCount {
+  count: number;
+  state: JobState;
+}
+
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
  */
@@ -1566,6 +1644,17 @@ export interface JobListParams {
    * Only jobs in one of these states; at least one.
    */
   states?: JobState[];
+}
+
+/**
+ * `job.checkDuplicates` params.
+ */
+export interface JobCheckDuplicatesParams {
+  /**
+   * The rows of one add, in order, each a URL, magnet link, or absolute
+   * file path as `job.add` takes it. At most [`MAX_DUPLICATE_ROWS`].
+   */
+  inputs: string[];
 }
 
 /**
@@ -1968,7 +2057,7 @@ export interface EventsUnsubscribeParams {
 /** Notifications pushed after `events.subscribe`, by name. */
 export interface EngineEvents {
   "job.added": JobEvent;
-  "job.updated": JobEvent;
+  "job.updated": JobUpdatedEvent;
   "job.removed": JobRemovedEvent;
   "job.state": JobStateEvent;
   "job.progress": ProgressEvent;
@@ -2033,6 +2122,20 @@ export class EngineApi {
    */
   jobList(params: JobListParams = {}): Promise<ListResult> {
     return this.caller.call("job.list", params) as Promise<ListResult>;
+  }
+
+  /**
+   * How many jobs there are in all, in each state, queue, and category, as the sidebar counts them.
+   */
+  jobCounts(): Promise<CountsResult> {
+    return this.caller.call("job.counts") as Promise<CountsResult>;
+  }
+
+  /**
+   * Which inputs job.add would treat as duplicates of a job or of an earlier row.
+   */
+  jobCheckDuplicates(params: JobCheckDuplicatesParams): Promise<CheckDuplicatesResult> {
+    return this.caller.call("job.checkDuplicates", params) as Promise<CheckDuplicatesResult>;
   }
 
   /**

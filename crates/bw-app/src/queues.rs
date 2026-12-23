@@ -101,7 +101,8 @@ impl Engine {
         jobs.update_many(&ids, |job| job.queue = to, vec![StateWrite::DeleteQueue(id)])
             .await?;
         for job in ids {
-            jobs.events.publish(DomainEvent::JobUpdated { job });
+            let has_moved = true;
+            jobs.events.publish(DomainEvent::JobUpdated { job, has_moved });
         }
         jobs.bandwidth.forget_queue(id);
         jobs.events.publish(DomainEvent::QueueRemoved { queue: id });
@@ -173,11 +174,16 @@ impl Engine {
     ) -> Result<Vec<JobRecord>, AppError> {
         let jobs = &self.core.shared.jobs;
         let changed = jobs.arrange(ids, placement, queue).await?;
-        for job in &changed {
-            jobs.events.publish(DomainEvent::JobUpdated { job: job.id });
+        for changed in &changed {
+            let (job, has_moved) = (changed.job.id, changed.has_moved);
+            jobs.events.publish(DomainEvent::JobUpdated { job, has_moved });
         }
         self.core.kick();
-        let mut named: Vec<JobRecord> = changed.into_iter().filter(|job| ids.contains(&job.id)).collect();
+        let mut named: Vec<JobRecord> = changed
+            .into_iter()
+            .map(|changed| changed.job)
+            .filter(|job| ids.contains(&job.id))
+            .collect();
         named.sort_by_key(|job| ids.iter().position(|id| *id == job.id));
         Ok(named)
     }

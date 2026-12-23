@@ -24,6 +24,7 @@ pub async fn run(state: &dyn StatePort) {
     super::search::run(state).await;
     super::sort::run(state).await;
     super::sort_cases::run(state).await;
+    super::counts::run(state).await;
     super::hosts::run(state).await;
     super::queues::run(state).await;
 }

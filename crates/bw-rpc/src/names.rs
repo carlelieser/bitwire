@@ -20,7 +20,7 @@ pub async fn preview(engine: &Engine, params: Value) -> Outcome {
         return Err(invalid_params("inputs must not be empty"));
     }
     if params.inputs.len() > MAX_PREVIEW_ROWS {
-        return Err(too_many_rows());
+        return Err(too_many_rows(MAX_PREVIEW_ROWS));
     }
     let own = params.inputs.iter().map(|input| input.category.as_ref());
     check_categories(engine, params.options.category.as_ref(), own)?;
@@ -70,8 +70,8 @@ fn check_overwrite(
 }
 
 /// The refusal of a question with more rows than one call takes.
-fn too_many_rows() -> RpcError {
+pub(crate) fn too_many_rows(max: usize) -> RpcError {
     let mut data = ErrorData::of(ErrorKind::InvalidParams);
-    data.max_rows = Some(MAX_PREVIEW_ROWS as u64);
-    RpcError::with_data(data, format!("inputs has more than {MAX_PREVIEW_ROWS} rows"))
+    data.max_rows = Some(max as u64);
+    RpcError::with_data(data, format!("inputs has more than {max} rows"))
 }
