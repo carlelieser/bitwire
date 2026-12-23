@@ -11,4 +11,8 @@ describe("the name the engine saves a file under", () => {
   it("is cut at 255 bytes on a whole character", () => {
     expect(sanitizeName(`${"\u00e9".repeat(200)}.zip`)).toBe("\u00e9".repeat(127));
   });
+
+  it("leaves out characters that draw nothing", () => {
+    expect(sanitizeName("re\u200bport\ufeff.p\u00addf\u2060")).toBe("report.pdf");
+  });
 });
