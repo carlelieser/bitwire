@@ -130,12 +130,18 @@ async fn a_reply_too_large_for_a_message_is_an_error_and_the_connection_stays() 
     let max_message_bytes = 2_048;
     let mut peer = bounded(Bounds {
         max_message_bytes,
-        ..listing(1, MAX_LISTED_BYTES)
+        ..listing(12, MAX_LISTED_BYTES)
     })
     .await;
-    add_held(&mut peer, 12).await;
+    // One at a time, so each add's reply holds one view.
+    let queue = held_queue(&mut peer).await;
+    for link in links(12) {
+        let one = json!({ "inputs": [link], "options": { "queue": queue } });
+        peer.ok("job.add", one).await;
+    }
 
-    // A page of twelve views is more than the message holds.
+    // A page of twelve views, which the listing allows, is more than the
+    // message holds.
     let listed = peer.call("job.list", json!({ "limit": 12 })).await;
 
     let error = listed.error.expect("too large to send");
