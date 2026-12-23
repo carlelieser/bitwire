@@ -1,0 +1,439 @@
+package bitwire:plugin@1.0.0-rc.1;
+
+interface types {
+    record header { name: string, value: string }
+
+    type metadata = list<tuple<string, string>>;
+
+    record request-context {
+        headers: list<header>,
+        referrer: option<string>,
+        user-agent: option<string>,
+        answers: metadata,         // add-dialog fields and needs-input answers
+        extra: metadata,
+    }
+
+    record checksum { algorithm: string, hex: string }
+
+    record remote-resource {
+        name: string,
+        relative-path: option<string>,
+        url: string,
+        size: option<u64>,
+        mime: option<string>,
+        checksums: list<checksum>,
+        signature-url: option<string>,
+        headers: list<header>,
+        mirrors: list<string>,
+        expires-at: option<u64>,   // Unix seconds
+        is-resolvable: bool,
+        state: option<list<u8>>,
+        extra: metadata,
+    }
+
+    record step-ref { step: string, options: metadata }   // "extract", "plugin:<id>/<name>"
+
+    record failure { kind: string, message: string, args: metadata }
+
+    variant plugin-error {
+        not-applicable,
+        transient(string),
+        retry-after(u32),          // seconds
+        change-source(string),
+        auth-required(string),
+        needs-input(string),       // form document (§7.4)
+        job-error(failure),
+        fatal(string),
+    }
+
+    variant host-error {
+        denied(string),            // capability not granted
+        unsupported(string),       // capability not available on this platform
+        quota-exceeded,
+        cancelled,
+        invalid(string),
+        failed(string),
+    }
+
+    record file-range { path: string, offset: u64, length: option<u64> }   // path under /job
+
+    variant body-chunk { bytes(list<u8>), file(file-range) }
+
+    enum job-state {
+        queued, starting, resolving, active, waiting,
+        verifying, post-processing, complete, failed, paused,
+    }
+
+    record job-info {
+        id: string,
+        name: string,
+        state: job-state,
+        paused-reason: option<string>,
+        url: string,
+        queue: string,
+        category: option<string>,
+        tags: list<string>,
+        size: option<u64>,
+        completed-bytes: u64,
+        speed: u64,                // bytes per second
+        error: option<failure>,
+        files: list<string>,       // final paths, once complete
+        meta: metadata,            // this plugin's namespace only
+        created-at: u64,
+        completed-at: option<u64>,
+        extra: metadata,
+    }
+
+    record engine-event {
+        kind: string,              // "job.added", ..., or "resync"
+        job: option<job-info>,
+        previous-state: option<job-state>,
+        at: u64,
+        extra: metadata,
+    }
+}
+
+// Exports
+
+interface lifecycle {
+    init: func(settings-json: string) -> result<_, string>;
+    on-settings-changed: func(settings-json: string) -> result<_, string>;
+    migrate: func(from-version: string) -> result<_, string>;
+    shutdown: func();
+    on-uninstall: func();
+}
+
+interface resolver {
+    use types.{request-context, remote-resource, step-ref, metadata, plugin-error};
+
+    record local-file { path: string, name: string, mime: option<string>, size: u64 }   // path under /input
+
+    variant locator { url(string), magnet(string), file(local-file) }
+
+    record resolve-request {
+        extension: string,
+        input: locator,
+        context: request-context,
+        probed-mime: option<string>,
+        depth: u8,
+        extra: metadata,
+    }
+
+    record resolution {
+        title: option<string>,
+        resources: list<remote-resource>,
+        post: list<step-ref>,
+        meta: metadata,
+        extra: metadata,
+    }
+
+    resolve: func(request: resolve-request) -> result<resolution, plugin-error>;
+}
+
+interface request-signer {
+    use types.{header, request-context, metadata, plugin-error};
+
+    record outgoing {
+        extension: string,
+        method: string,
+        url: string,
+        headers: list<header>,
+        context: request-context,
+    }
+
+    record signed {
+        url: string,
+        headers: list<header>,
+        valid-until: option<u64>,  // Unix seconds
+        extra: metadata,
+    }
+
+    sign: func(request: outgoing) -> result<signed, plugin-error>;
+    refresh: func(request: outgoing) -> result<option<string>, plugin-error>;   // none = cannot refresh
+}
+
+interface post-processor {
+    use types.{metadata, plugin-error};
+
+    enum scope { %resource, job, batch }
+
+    record step-file {
+        path: string,              // under /job
+        job-id: string,
+        resource-id: string,
+        name: string,
+        mime: option<string>,
+        size: u64,
+    }
+
+    record step-input {
+        extension: string,
+        scope: scope,
+        files: list<step-file>,
+        job-ids: list<string>,
+        options: metadata,
+        extra: metadata,
+    }
+
+    enum file-role { primary, auxiliary }
+
+    record output-file { path: string, job-id: string, role: file-role }
+
+    record step-output {
+        files: list<output-file>,  // empty = inputs pass through unchanged
+        removed: list<string>,     // input paths the step consumed
+        message: option<string>,
+        meta: metadata,
+        extra: metadata,
+    }
+
+    run: func(input: step-input) -> result<step-output, plugin-error>;
+}
+
+interface notifier {
+    use types.{engine-event, metadata, plugin-error};
+
+    enum severity { info, success, warning, failure }
+
+    record notification {
+        extension: string,
+        title: string,
+        body: string,
+        severity: severity,
+        event: option<engine-event>,
+        extra: metadata,
+    }
+
+    send: func(notification: notification) -> result<_, plugin-error>;
+}
+
+interface event-handler {
+    use types.{engine-event, plugin-error};
+
+    on-event: func(extension: string, event: engine-event) -> result<_, plugin-error>;
+}
+
+interface scheduled {
+    use types.{plugin-error};
+
+    run: func(extension: string) -> result<_, plugin-error>;
+}
+
+interface ui {
+    use types.{plugin-error};
+
+    enum tone { info, success, warning, error }
+
+    record toast { tone: tone, message: string }
+
+    record sign-in {
+        action-id: string,
+        authorize-url: string,     // "{redirect_uri}" is replaced by the host
+    }
+
+    variant effect {
+        show-toast(toast),
+        copy-text(string),
+        open-url(string),
+        reveal-job(string),
+        show-form(string),         // form document; submitting re-invokes on-action
+        begin-sign-in(sign-in),
+        refresh,
+    }
+
+    record action-call {
+        action-id: string,
+        job-ids: list<string>,
+        values-json: string,       // submitted form values, or "{}"
+    }
+
+    record choice { value: string, label: string }
+
+    describe: func() -> string;    // ui-schema v1 document
+    on-action: func(call: action-call) -> result<list<effect>, plugin-error>;
+    on-sign-in: func(action-id: string, callback-url: string) -> result<list<effect>, plugin-error>;
+    options: func(field-id: string, settings-json: string) -> result<list<choice>, string>;
+}
+
+// Host-provided imports
+
+interface http {
+    use types.{header, body-chunk, host-error};
+
+    record request-options {
+        timeout-ms: option<u32>,
+        follow-redirects: bool,
+        cookie-jar: option<string>,   // named, persisted jar; needs `storage`
+    }
+
+    record request {
+        method: string,
+        url: string,
+        headers: list<header>,
+        body: list<body-chunk>,       // empty = no body; chunks are sent in order
+        options: request-options,
+    }
+
+    resource response-body {
+        read: func(max-bytes: u32) -> result<list<u8>, host-error>;   // empty list = end
+    }
+
+    record response {
+        status: u16,
+        final-url: string,
+        headers: list<header>,
+        body: response-body,
+    }
+
+    send: func(request: request) -> result<response, host-error>;
+}
+
+interface kv {
+    use types.{host-error};
+
+    get: func(key: string) -> result<option<list<u8>>, host-error>;
+    set: func(key: string, value: list<u8>, ttl-seconds: option<u32>) -> result<_, host-error>;
+    delete: func(key: string) -> result<_, host-error>;
+    list-keys: func(prefix: string) -> result<list<string>, host-error>;
+}
+
+interface credentials {
+    use types.{host-error};
+
+    get: func(key: string) -> result<option<string>, host-error>;
+    set: func(key: string, value: string) -> result<_, host-error>;
+    delete: func(key: string) -> result<_, host-error>;
+}
+
+interface exec {
+    use types.{body-chunk, metadata, host-error};
+
+    record command {
+        program: string,
+        args: list<string>,
+        env: metadata,
+        stdin: list<body-chunk>,
+        timeout-ms: option<u32>,
+    }
+
+    record exec-result { status: s32, stdout: list<u8>, stderr: list<u8> }
+
+    enum pipe { stdout, stderr }
+
+    resource process {
+        read: func(source: pipe, max-bytes: u32) -> result<list<u8>, host-error>;   // empty list = closed
+        wait: func() -> result<s32, host-error>;
+        kill: func();
+    }
+
+    run: func(command: command) -> result<exec-result, host-error>;
+    spawn: func(command: command) -> result<process, host-error>;
+}
+
+interface engine {
+    use types.{header, checksum, metadata, remote-resource, step-ref, job-info, job-state, host-error};
+
+    record job-filter {
+        states: list<job-state>,   // empty = any
+        queue: option<string>,
+        tag: option<string>,
+        limit: u32,
+    }
+
+    record new-job {
+        url: string,
+        resources: list<remote-resource>,   // non-empty: resolvers are skipped
+        name: option<string>,
+        directory: option<string>,
+        queue: option<string>,
+        category: option<string>,
+        tags: list<string>,
+        headers: list<header>,
+        checksums: list<checksum>,
+        post: list<step-ref>,
+        is-paused: bool,
+        batch: option<string>,
+        extra: metadata,
+    }
+
+    record job-update {
+        id: string,
+        name: option<string>,
+        category: option<string>,
+        add-tags: list<string>,
+        remove-tags: list<string>,
+        meta: metadata,            // written to this plugin's namespace
+        extra: metadata,
+    }
+
+    record queue-info { id: string, name: string, is-paused: bool, active: u32, waiting: u32 }
+
+    record stats { download-speed: u64, upload-speed: u64, active: u32, queued: u32, extra: metadata }
+
+    record limits { download: option<u64>, upload: option<u64> }   // bytes per second; none = unlimited
+
+    get-job: func(id: string) -> result<job-info, host-error>;
+    list-jobs: func(filter: job-filter) -> result<list<job-info>, host-error>;
+    add-job: func(job: new-job) -> result<string, host-error>;
+    update-job: func(update: job-update) -> result<_, host-error>;
+    pause-job: func(id: string) -> result<_, host-error>;
+    resume-job: func(id: string) -> result<_, host-error>;
+    retry-job: func(id: string) -> result<_, host-error>;
+    remove-job: func(id: string, is-data-deleted: bool) -> result<_, host-error>;
+    list-queues: func() -> result<list<queue-info>, host-error>;
+    pause-queue: func(id: string) -> result<_, host-error>;
+    resume-queue: func(id: string) -> result<_, host-error>;
+    get-stats: func() -> result<stats, host-error>;
+    get-limits: func() -> result<limits, host-error>;
+    set-limits: func(limits: limits) -> result<_, host-error>;
+}
+
+interface net {
+    record proxy-info { kind: string, host: string, port: u16 }   // "http", "https", "socks5"
+
+    proxy-for: func(url: string) -> option<proxy-info>;
+    is-metered: func() -> bool;
+    is-online: func() -> bool;
+}
+
+interface progress {
+    report: func(fraction: option<f32>, message: option<string>);
+    is-cancelled: func() -> bool;
+}
+
+interface notifications {
+    use types.{host-error};
+
+    show: func(title: string, body: string) -> result<_, host-error>;
+}
+
+interface log {
+    enum level { trace, debug, info, warn, error }
+
+    write: func(level: level, message: string);
+}
+
+// Worlds
+
+world base {
+    include wasi:cli/imports@0.2.12;
+
+    import http;
+    import kv;
+    import credentials;
+    import exec;
+    import engine;
+    import net;
+    import progress;
+    import notifications;
+    import log;
+
+    export lifecycle;
+}
+
+world resolver-plugin       { include base; export resolver; }
+world signer-plugin         { include base; export request-signer; }
+world post-processor-plugin { include base; export post-processor; }
+world notifier-plugin       { include base; export notifier; }
+world event-plugin          { include base; export event-handler; }
+world scheduled-plugin      { include base; export scheduled; }

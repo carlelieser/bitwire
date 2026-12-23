@@ -85,6 +85,19 @@ signature.sigstore.json  Sigstore bundle over the package digest (required for r
 The **package digest** is the SHA-256 of the lines `<sha256-hex>  <path>\n`
 for every other file in the archive, sorted by path.
 
+The host reads a package strictly:
+
+- Only the files above, and a `locales/` folder entry, may appear; any other
+  file or folder, a duplicate path, a link, an encrypted entry, or a path
+  that is absolute, uses `\`, or climbs with `..` refuses the package.
+- At most 256 files, which unpack to at most 64 MiB together. Sizes are
+  counted on the bytes actually inflated, never on the sizes the archive
+  claims. The manifest is at most 64 KiB; locales are UTF-8.
+- `plugin.wasm` must be a component that validates, and its exports must
+  cover `lifecycle` and the interface of every `[[extension]]` kind, at the
+  `api` version.
+- Each refusal has a typed kind (`package` errors of `plugin.install`).
+
 ### 3.1 Manifest
 
 ```toml
@@ -129,7 +142,19 @@ memory   = "64MiB"
 timeout  = "10s"               # per call
 ```
 
-- The `bitwire.*` id namespace is reserved for first-party plugins.
+- `[plugin]` requires `id`, `name`, `version`, `api`, and `min-engine`;
+  `description`, `authors`, `license`, and `homepage` (an `http(s)` URL) are
+  optional here, and the registry requires a license ([§9.3](#93-review-policy-summary)).
+- `id` is at least two dot-separated labels of lowercase letters, digits,
+  and inner hyphens, at most 128 bytes.
+- The `bitwire.*` id namespace is reserved for first-party plugins; a
+  sideloaded package may not use it.
+- `api` must equal the `bitwire:plugin` version the engine implements while
+  the package is a release candidate ([§10](#10-versioning-and-compatibility));
+  `min-engine` is compared with the engine's own version.
+- A key the format does not define is refused, and so is a key of another
+  extension kind (`interval` on a resolver). Strings hold at most 1,024
+  bytes and lists at most 64 items; there are at most 64 extensions.
 - `name` is `[a-z0-9-]{1,32}`, unique per kind within the package, and
   defaults to `main`. `plugin:<id>` in a rule means `plugin:<id>/main`.
 - Every `[[extension]]` must correspond to an exported interface, or the
@@ -159,6 +184,22 @@ Keys per kind:
   after the core's probe reports that content type; `extensions`
   (e.g. `[".nzb"]`) matches local files and URL paths; `magnet = true`
   receives magnet links.
+- A `match` glob is `<scheme>://<host>[:<port>][<path>]`. The host is a
+  name, `*.` and a name (its subdomains, not the name itself), or `*` (any
+  host: a scheme-only glob). In the path, `*` matches any run of
+  characters, `/` included, against the path and query; a glob without a
+  path matches every path.
+- An `extensions` entry is `.` and up to 16 letters, digits, and dots,
+  matched without regard to case against the end of a file name or URL
+  path. Claims by `extensions` and `magnet` are scheme-level, so a built-in
+  that handles the same input wins ([ARCHITECTURE §6.6](ARCHITECTURE.md#66-adapter-registry)).
+- Each capability is a table: `notify = {}`, `files.read = {}` (a dotted
+  key), `engine = { jobs = "write" }`. `hosts` is a list of host patterns
+  like those of `match`, or the string `"*"`. `storage.quota` defaults to
+  the 1 MiB of [§3.2](#32-limits).
+- `[limits] timeout` sets the timeout of every call the plugin receives,
+  each capped at that call's host maximum; without it each call has its
+  default.
 - `events` lists engine event kinds: `job.added`, `job.state`, `job.updated`,
   `job.removed`, `job.completed`, `job.failed`.
 
@@ -400,10 +441,18 @@ verifier understands is shown as "Unsupported algorithm" and not enforced.
 
 ## 6. WIT package
 
-The package lives in `wit/bitwire-plugin.wit`; its WASI 0.2.9 dependencies are
-vendored under `wit/deps/`. Every call into an extension names the extension
-(`extension`), and most records end with `extra`
+The package lives in `wit/bitwire-plugin.wit`; its WASI 0.2.12 dependencies
+are vendored under `wit/deps/`, copied from the Wasmtime release the host
+pins, so the host's WASI imports and the vendored files are the same
+release. Components built against an earlier WASI 0.2 release link too:
+the host matches imports by semver. Every call into an extension names the
+extension (`extension`), and most records end with `extra`
 ([§10](#10-versioning-and-compatibility)).
+
+The checked-in package is `bitwire:plugin@1.0.0-rc.1`
+([§10](#10-versioning-and-compatibility)): the package below less the
+`protocol`, `verifier`, and `tls` interfaces and the `protocol-plugin` and
+`verifier-plugin` worlds, which arrive with `1.0.0-rc.2`.
 
 ```wit
 package bitwire:plugin@1.0.0;
@@ -860,7 +909,7 @@ interface net {
 }
 
 interface tls {
-    use wasi:io/streams@0.2.9.{input-stream, output-stream};
+    use wasi:io/streams@0.2.12.{input-stream, output-stream};
     use types.{host-error};
 
     connect: func(host: string, port: u16, alpn: list<string>)
@@ -889,7 +938,7 @@ interface log {
 // Worlds
 
 world base {
-    include wasi:cli/imports@0.2.9;
+    include wasi:cli/imports@0.2.12;
 
     import http;
     import kv;
@@ -915,9 +964,9 @@ world event-plugin          { include base; export event-handler; }
 world scheduled-plugin      { include base; export scheduled; }
 ```
 
-- CI resolves `wit/` against the vendored WASI 0.2.9 packages with
-  `wasm-tools component wit`, then builds and validates a dummy component
-  (`component embed --dummy` → `component new` → `validate`) for every world.
+- A test resolves `wit/` against the vendored WASI packages, then builds
+  and validates a dummy component (`wit-component`'s dummy module, embedded
+  and encoded as a component) for every world.
 - A plugin that provides several kinds, or `ui`, defines its own world:
   `world my-plugin { include bitwire:plugin/resolver-plugin@1.0.0; include bitwire:plugin/scheduled-plugin@1.0.0; export bitwire:plugin/ui@1.0.0; }`.
   The host does not look at world names; it accepts any component whose

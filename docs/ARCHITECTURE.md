@@ -1944,7 +1944,7 @@ deltas rather than full snapshots:
 
 Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
-- **Runtime**: Wasmtime with the Component Model and WASI 0.2 (WIT pinned to 0.2.9, vendored in `wit/deps/`); one `Store`
+- **Runtime**: Wasmtime with the Component Model and WASI 0.2 (WIT pinned to 0.2.12, the release of the pinned Wasmtime, vendored in `wit/deps/`); one `Store`
   per plugin instance; epoch interruption for wall-time limits, fuel for CPU
   budgets, a `ResourceLimiter` for memory.
 - **Isolation**: plugins have no ambient authority. Network, filesystem,
