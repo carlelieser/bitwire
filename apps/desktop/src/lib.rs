@@ -24,6 +24,7 @@ pub mod tray;
 #[cfg(target_os = "linux")]
 mod tray_host;
 pub mod update;
+mod web_link;
 mod window;
 
 use std::path::PathBuf;
@@ -87,7 +88,8 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         update::update_status,
         update::update_check,
         update::update_install,
-        data_folder::reveal_data_folder
+        data_folder::reveal_data_folder,
+        web_link::open_web_link
     ])
 }
 

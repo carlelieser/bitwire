@@ -61,6 +61,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     applySettings: (settings) => record(`applySettings ${JSON.stringify(settings)}`),
     openJobFile: async (id) => record(`openJobFile ${id}`),
     revealJobFile: async (id) => record(`revealJobFile ${id}`),
+    openWebLink: async (url) => record(`openWebLink ${url}`),
     hasTray: async () => true,
     onAddDownload: (listener) => (addListeners.add(listener), () => void addListeners.delete(listener)),
     takeAddText: async () => {

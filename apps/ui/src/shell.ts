@@ -45,6 +45,8 @@ export interface Shell {
   openJobFile(id: string): Promise<void>;
   /** Shows a finished job's file in the file manager; rejects with the reason when it can't. */
   revealJobFile(id: string): Promise<void>;
+  /** Opens an `http` or `https` address in the default browser; the shell refuses any other, with the reason. */
+  openWebLink(url: string): Promise<void>;
   /** Whether the desktop shows tray icons. */
   hasTray(): Promise<boolean>;
   /** Something outside the window asked for the add dialog: the tray menu, or links dropped on the Dock icon. */
@@ -109,6 +111,7 @@ export const tauriShell: Shell = {
   applySettings: (settings) => void invoke("apply_shell_settings", { settings: shellSettings(settings) }),
   openJobFile: (id) => invoke("open_job_file", { id }),
   revealJobFile: (id) => invoke("reveal_job_file", { id }),
+  openWebLink: (url) => invoke("open_web_link", { url }),
   hasTray: () => invoke<boolean>("has_tray"),
   onAddDownload: (listener) => subscribe("add-download", listener),
   takeAddText: () => invoke<string>("take_add_text"),
