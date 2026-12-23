@@ -33,14 +33,8 @@ pub(super) async fn announce(
     tracker: &Url,
     announce: &Announce,
 ) -> Result<AnnounceReply, TrackerError> {
-    let address = address(client, tracker).await?;
-    let socket = client.guard.network().bind(address).await;
-    let socket = socket.map_err(|_| unreachable("no socket for the tracker"))?;
-    let exchange = Exchange {
-        client,
-        socket,
-        tracker: address,
-    };
+    let exchange = Exchange::open(client, tracker).await?;
+    let address = exchange.tracker;
     let options = udp::url_data(tracker);
     let mut tries = 0;
     while tries < udp::MAX_TRIES {
@@ -49,14 +43,8 @@ pub(super) async fn announce(
             wait: udp::timeout(tries),
         };
         let Some(id) = client.connection(address) else {
-            match exchange
-                .ask(&udp::connect_request(attempt.transaction), attempt)
-                .await?
-            {
-                Some(answer) => {
-                    client.keep_connection(address, udp::read_connect(&answer, attempt.transaction)?)
-                }
-                None => tries += 1,
+            if !exchange.connect(attempt).await? {
+                tries += 1;
             }
             continue;
         };
@@ -90,7 +78,30 @@ async fn address(client: &TrackerClient, tracker: &Url) -> Result<SocketAddr, Tr
         .ok_or_else(|| unreachable("the tracker has no address"))
 }
 
-impl Exchange<'_> {
+impl<'a> Exchange<'a> {
+    /// A socket for the tracker's first public address.
+    async fn open(client: &'a TrackerClient, tracker: &Url) -> Result<Self, TrackerError> {
+        let address = address(client, tracker).await?;
+        let socket = client.guard.network().bind(address).await;
+        let socket = socket.map_err(|_| unreachable("no socket for the tracker"))?;
+        Ok(Self {
+            client,
+            socket,
+            tracker: address,
+        })
+    }
+
+    /// Asks for a connection id and keeps it; whether one came in time.
+    async fn connect(&self, attempt: Attempt) -> Result<bool, TrackerError> {
+        let request = udp::connect_request(attempt.transaction);
+        let Some(answer) = self.ask(&request, attempt).await? else {
+            return Ok(false);
+        };
+        let id = udp::read_connect(&answer, attempt.transaction)?;
+        self.client.keep_connection(self.tracker, id);
+        Ok(true)
+    }
+
     /// Sends `request` and waits the attempt's time for its answer; `None`
     /// when it does not come.
     async fn ask(&self, request: &[u8], attempt: Attempt) -> Result<Option<Vec<u8>>, TrackerError> {
