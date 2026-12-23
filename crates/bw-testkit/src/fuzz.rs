@@ -7,6 +7,7 @@ use bw_core::checksum::Digest;
 use bw_core::filename::sanitize;
 use bw_core::job::{Event, JobErrorKind, PauseReason, ResumeScope, State, StepIndex, transition};
 use bw_core::locator::Locator;
+use bw_core::text::invisible;
 
 /// Every target by name; the names match `fuzz/fuzz_targets/*.rs`.
 /// A fuzz target: takes arbitrary bytes, panics on a broken property.
@@ -100,6 +101,13 @@ const DEVICE_NAMES: [&str; 22] = [
     "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
+/// Invisible characters no context keeps; the joiners are kept where they
+/// join, which `invisible::keep` decides.
+const INVISIBLE: [char; 13] = [
+    '\u{ad}', '\u{200b}', '\u{200e}', '\u{200f}', '\u{2028}', '\u{2029}', '\u{2060}', '\u{2061}', '\u{2062}',
+    '\u{2063}', '\u{2064}', '\u{feff}', '\u{180e}',
+];
+
 /// A sanitized name is a single plain component that is safe on every
 /// platform, and sanitizing it again changes nothing.
 pub fn filename(data: &[u8]) {
@@ -129,6 +137,12 @@ pub fn filename(data: &[u8]) {
         "trailing dot or space in {cleaned:?}"
     );
     assert!(!DEVICE_NAMES.contains(&stem.as_str()), "device name {cleaned:?}");
+    assert!(!cleaned.contains(INVISIBLE), "invisible character in {cleaned:?}");
+    assert_eq!(
+        invisible::keep(&cleaned),
+        cleaned,
+        "rule not idempotent on {cleaned:?}"
+    );
     assert_eq!(sanitize(&cleaned), cleaned, "not a fixed point");
 }
 

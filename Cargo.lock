@@ -719,6 +719,7 @@ dependencies = [
  "async-trait",
  "bw-testkit",
  "bytes",
+ "icu_properties",
  "idna",
  "mime",
  "percent-encoding",

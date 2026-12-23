@@ -60,3 +60,17 @@ fn sanitizing_twice_changes_nothing() {
         assert_eq!(sanitize(&once), once, "{suggested:?}");
     }
 }
+
+#[test]
+fn characters_that_draw_nothing_are_left_out() {
+    assert_eq!(sanitize("re\u{200b}port\u{feff}.p\u{ad}df\u{2060}"), "report.pdf");
+    assert_eq!(sanitize("a\u{200e}\u{200f}\u{2064}b"), "ab");
+    assert_eq!(sanitize("\u{200d}\u{200c}"), "download");
+}
+
+#[test]
+fn invisible_characters_are_left_out_before_the_other_rules() {
+    assert_eq!(sanitize("NUL\u{200b}.txt"), "_NUL.txt");
+    assert_eq!(sanitize("CON\u{202e}"), "_CON");
+    assert_eq!(sanitize("cafe\u{200b}\u{301}.txt"), "caf\u{e9}.txt");
+}

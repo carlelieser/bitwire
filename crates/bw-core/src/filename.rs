@@ -2,43 +2,48 @@
 
 use unicode_normalization::UnicodeNormalization;
 
+use crate::text::invisible;
+
 const FALLBACK: &str = "download";
 /// The longest file name, in bytes, that fits every supported file system.
 pub const MAX_NAME_BYTES: usize = 255;
 const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
 const NUMBERED_DEVICES: [&str; 2] = ["COM", "LPT"];
 
-/// A safe file name for `suggested`: its last path component, NFC-normalized,
-/// without control or bidi-override characters or trailing dots and spaces,
-/// no Windows device name, at most 255 bytes; never empty, `.`, or `..`.
-/// Applying it to its own output changes nothing.
+/// A safe file name for `suggested`: without the characters the rule for
+/// invisible characters removes ([`invisible::keep`], on the name as given),
+/// its last path component, NFC-normalized, no Windows device name, without
+/// trailing dots and spaces, at most 255 bytes; never empty, `.`, or `..`.
+/// The rule runs again on its result until nothing changes, so a cut never
+/// leaves a joiner parted from what it joins, and applying it to its own
+/// output changes nothing (ARCHITECTURE §12.3).
 pub fn sanitize(suggested: &str) -> String {
-    let last = suggested.rsplit(['/', '\\']).next().unwrap_or_default();
-    let visible: String = last
-        .chars()
-        .filter(|&character| is_visible(character))
-        .nfc()
-        .collect();
-    let trimmed = trim_name(&visible);
-    let named = if is_device_name(trimmed) {
-        format!("_{trimmed}")
+    let mut name = pass(suggested);
+    loop {
+        let again = pass(&name);
+        if again == name {
+            return name;
+        }
+        name = again;
+    }
+}
+
+/// The rule once, in the order ARCHITECTURE §12.3 gives.
+fn pass(suggested: &str) -> String {
+    let visible = invisible::keep(suggested);
+    let last = visible.rsplit(['/', '\\']).next().unwrap_or_default();
+    let composed: String = last.nfc().collect();
+    let named = if is_device_name(&composed) {
+        format!("_{composed}")
     } else {
-        trimmed.to_owned()
+        composed
     };
-    let cut = trim_name(truncate(&named));
+    let cut = truncate(trim_name(&named));
     if cut.is_empty() {
         FALLBACK.to_owned()
     } else {
         cut.to_owned()
     }
-}
-
-fn is_visible(character: char) -> bool {
-    !character.is_control() && !is_bidi_override(character)
-}
-
-fn is_bidi_override(character: char) -> bool {
-    matches!(character, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 fn trim_name(name: &str) -> &str {

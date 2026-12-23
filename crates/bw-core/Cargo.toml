@@ -25,6 +25,8 @@ unicode-normalization = "0.1"
 ulid = { version = "3", default-features = false }
 percent-encoding = "2"
 idna = "1"
+# The tables of the rule for invisible characters (ARCHITECTURE §13).
+icu_properties = "2.4"
 url = "2"
 zeroize = "1"
 
