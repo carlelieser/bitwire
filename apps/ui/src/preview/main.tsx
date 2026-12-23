@@ -12,6 +12,7 @@ import { LimitWindow } from "../limits/LimitWindow";
 import { SettingsWindow } from "../settings/SettingsWindow";
 import { createClientSettingsFor } from "../settings/apply";
 import { FakeEngine } from "./engine";
+import { FakePlugins } from "./fakePlugins";
 import { measureScroll as measureViewport, type FrameReport, type ScrollRun } from "./frames";
 import { Launcher } from "./Launcher";
 import { parseQuery, type PreviewWindow, previewHref, seedStorage } from "./query";
@@ -45,12 +46,13 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   const channel = new BroadcastChannel("bitwire-preview");
   const { shell, showAdd, sendToAdd, desktop } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: query.text, updateResult: scenario.updateResult, openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
   transport.listen(desktop.hearEngine);
+  const plugins = scenario.hasPlugins === true ? new FakePlugins() : undefined;
   setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), scenario.progressEveryMs);
-  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd, desktop, measureScroll } });
+  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd, desktop, measureScroll, plugins } });
   render(() => {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {
-      return <SettingsWindow transport={transport} shell={shell} client={client} />;
+      return <SettingsWindow transport={transport} shell={shell} client={client} plugins={plugins} />;
     }
     if (window === "limit") {
       return <LimitWindow transport={transport} shell={shell} />;
@@ -61,7 +63,7 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
     if (query.isAddOpen) {
       setTimeout(showAdd, 500);
     }
-    return <App transport={transport} shell={shell} client={client} />;
+    return <App transport={transport} shell={shell} client={client} plugins={plugins} />;
   }, element);
 }
 

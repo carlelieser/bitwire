@@ -1,10 +1,17 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "solid-js";
 
+import { AttributedTitle } from "./PluginSource";
 import { focusMarked, rememberOpener } from "./sheetFocus";
 
 export interface SheetProps {
   title: string;
+  /**
+   * The plugin whose content the sheet shows. The app draws "From {plugin}"
+   * first in the title area, so nothing a plugin writes can start it or
+   * pass for the app's own words.
+   */
+  fromPlugin?: string | undefined;
   /** Pixels; 640 unless given. */
   width?: number;
   isOpen: boolean;
@@ -22,7 +29,9 @@ export function Sheet(props: SheetProps) {
         <Dialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position">
           <Dialog.Content class="bw-sheet" onOpenAutoFocus={focusMarked} onCloseAutoFocus={returnFocus} style={props.width === undefined ? undefined : { "--sheet-width": `${props.width}px` }}>
-            <Dialog.Title class="bw-sheet-title">{props.title}</Dialog.Title>
+            <Dialog.Title class="bw-sheet-title">
+              <AttributedTitle fromPlugin={props.fromPlugin}>{props.title}</AttributedTitle>
+            </Dialog.Title>
             <div class="bw-sheet-body">{props.children}</div>
             <div class="bw-sheet-footer">{props.footer}</div>
           </Dialog.Content>
