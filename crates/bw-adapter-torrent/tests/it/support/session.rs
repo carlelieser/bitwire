@@ -92,12 +92,12 @@ impl Side {
         let storage = Arc::new(MemoryStorage::default().with_folder(folder));
         let mut parts = Vec::new();
         let mut written = contents().into_iter();
-        for file in torrent.files() {
+        for (index, file) in torrent.files().iter().enumerate() {
             if !file.is_written() {
                 parts.push(None);
                 continue;
             }
-            let target = TargetPath::new(PathBuf::from(folder).join(file.path.join("_"))).expect("absolute");
+            let target = TargetPath::new(PathBuf::from(folder).join(torrent.path(index).join("_"))).expect("absolute");
             let part = storage.prepare(&target, Some(file.size), Preallocate::None).await;
             let part = part.expect("prepare");
             let data = written.next().expect("a content per written file");
