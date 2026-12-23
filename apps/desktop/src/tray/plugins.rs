@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{InvokeBody, Request};
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 use super::Tray;
@@ -210,6 +211,21 @@ impl Tray {
         let tokens = listed.tokens();
         self.change(|known| known.plugins = listed);
         Ok(tokens)
+    }
+
+    /// The page that listed the actions is gone, and with it what its
+    /// tokens stood for.
+    pub fn clear_plugins(&self) {
+        self.change(|known| known.plugins = Listed::none());
+    }
+}
+
+/// A page of a web view loads: when it is the main window's, what the page
+/// before it listed leaves the menu, whether it was reloaded, crashed, or
+/// replaced; the new page lists its own.
+pub fn on_page_load<R: Runtime>(app: &AppHandle<R>, label: &str, event: PageLoadEvent) {
+    if label == window::MAIN && event == PageLoadEvent::Started {
+        app.state::<Tray>().clear_plugins();
     }
 }
 

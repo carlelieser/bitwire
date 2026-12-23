@@ -48,11 +48,11 @@ mod listing {
 
     use bitwire_desktop::tray::Tray;
     use bitwire_desktop::tray::face::{Entry, Link};
-    use bitwire_desktop::tray::plugins::{MAX_BODY, set_tray_plugins};
+    use bitwire_desktop::tray::plugins::{MAX_BODY, on_page_load, set_tray_plugins};
     use serde_json::{Value, json};
     use tauri::ipc::{CallbackFn, InvokeBody};
     use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets};
-    use tauri::webview::InvokeRequest;
+    use tauri::webview::{InvokeRequest, PageLoadEvent};
     use tauri::{App, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
     struct Windows {
@@ -171,5 +171,26 @@ mod listing {
 
         assert_eq!(json, Err(json!({ "kind": "notBytes" })));
         assert_eq!(malformed, Err(json!({ "kind": "malformed" })));
+    }
+
+    #[test]
+    fn the_main_page_starting_to_load_empties_the_submenu() {
+        let windows = windows();
+        assert_eq!(call(&windows.main, one_action()), Ok(json!(["7.0"])));
+
+        on_page_load(windows.app.handle(), "main", PageLoadEvent::Started);
+
+        assert!(!listed(&windows.app));
+    }
+
+    #[test]
+    fn nothing_else_loading_empties_it() {
+        let windows = windows();
+        assert_eq!(call(&windows.main, one_action()), Ok(json!(["7.0"])));
+
+        on_page_load(windows.app.handle(), "main", PageLoadEvent::Finished);
+        on_page_load(windows.app.handle(), "settings", PageLoadEvent::Started);
+
+        assert!(listed(&windows.app));
     }
 }

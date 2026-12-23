@@ -125,6 +125,9 @@ pub fn run() {
             Ok(tray::start(app.handle())?)
         })
         .on_window_event(window::on_event)
+        .on_page_load(|webview, payload| {
+            tray::plugins::on_page_load(webview.app_handle(), webview.label(), payload.event());
+        })
         .on_menu_event(|app, event| tray::on_menu(app, event.id().as_ref()));
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);

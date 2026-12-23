@@ -37,8 +37,8 @@ function Follow(props: { shell: ReturnType<typeof fakeShell> }) {
 function mount(list: FakePlugin[]) {
   const window = pluginWindow();
   const fake = fakeShell();
-  render(() => window.wrap(() => <Follow shell={fake} />));
-  return { window, fake, loaded: () => answerReads(window.plugins, list) };
+  const { unmount } = render(() => window.wrap(() => <Follow shell={fake} />));
+  return { window, fake, unmount, loaded: () => answerReads(window.plugins, list) };
 }
 
 describe("the tray's Plugins submenu", () => {
@@ -47,6 +47,14 @@ describe("the tray's Plugins submenu", () => {
     expect(fake.tray.plugins()).toEqual([]);
     await loaded();
     expect(fake.tray.plugins()).toEqual([{ name: "GitHub Releases", items: [{ token: expect.stringMatching(/^\d+\.0$/) as string, label: "Open releases" }] }]);
+  });
+
+  it("empties the submenu when the window goes away", async () => {
+    const { fake, loaded, unmount } = mount([GITHUB]);
+    await loaded();
+    expect(fake.tray.plugins()).toHaveLength(1);
+    unmount();
+    expect(fake.tray.plugins()).toEqual([]);
   });
 
   it("runs a chosen item through the runner: the link it returns asks first, then opens", async () => {
