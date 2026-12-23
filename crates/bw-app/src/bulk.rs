@@ -1,6 +1,6 @@
 //! The rule every command on jobs named by id follows (ARCHITECTURE §9.2):
 //! each id is decided once, under the jobs lock, in batches of
-//! [`BATCH`]; a job the command cannot change is skipped with its reason
+//! `Settings::batch_size` ([`BATCH`] unless set); a job the command cannot change is skipped with its reason
 //! while the others change, and nothing that changed is reported as an
 //! error.
 
@@ -9,11 +9,19 @@ use std::future::Future;
 use bw_core::ids::JobId;
 use tokio::sync::broadcast;
 
-use crate::AppError;
+use crate::{AppError, Engine};
 
-/// How many ids one batch decides and stores in one transaction; the jobs
-/// lock is free for other changes between batches.
+/// How many ids one batch decides and stores in one transaction unless
+/// `Settings::batch_size` says otherwise; the jobs lock is free for other
+/// changes between batches.
 pub const BATCH: usize = 1_000;
+
+/// How a call splits its ids, and where it says that a batch failed.
+#[derive(Clone, Copy)]
+pub(crate) struct Batching<'a> {
+    pub size: usize,
+    pub warnings: &'a broadcast::Sender<String>,
+}
 
 /// Why a command left a job as it was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +34,16 @@ pub enum Skip {
     StateChanged,
     /// The batch that held the job failed, and the job is as it was.
     Failed(Refused),
+}
+
+impl Engine {
+    /// How a call made now splits its ids.
+    pub(crate) fn batching(&self) -> Batching<'_> {
+        Batching {
+            size: self.core.shared.settings.get().batch_size,
+            warnings: &self.core.warnings,
+        }
+    }
 }
 
 /// What refused a failed batch.
@@ -120,29 +138,26 @@ impl<T> Batches for Bulk<T> {
 }
 
 /// Runs `batch` over `ids` a batch at a time. When a batch fails, it
-/// and every later id are skipped as `Failed`, and `warnings` hears it
+/// and every later id are skipped as `Failed`, and the warnings hear it
 /// once; when it is the first, nothing changed, and its error is returned.
-pub(crate) async fn run<'a, A, F, Fut>(
-    ids: &'a [JobId],
-    warnings: &broadcast::Sender<String>,
-    mut batch: F,
-) -> Result<A, AppError>
+pub(crate) async fn run<'a, A, F, Fut>(ids: &'a [JobId], batching: Batching<'_>, mut batch: F) -> Result<A, AppError>
 where
     A: Batches,
     F: FnMut(&'a [JobId]) -> Fut,
     Fut: Future<Output = Result<A, AppError>>,
 {
     let mut all = A::default();
-    for (index, chunk) in ids.chunks(BATCH).enumerate() {
+    let size = batching.size.max(1);
+    for (index, chunk) in ids.chunks(size).enumerate() {
         match batch(chunk).await {
             Ok(one) => all.extend(one),
             Err(error) if index == 0 => return Err(error),
             Err(error) => {
-                let rest = &ids[index * BATCH..];
+                let rest = &ids[index * size..];
                 let refused = Refused::of(&error);
                 // Only the kind: the message may name a file.
                 let warning = format!("{} jobs skipped: their batch failed ({refused:?})", rest.len());
-                let _ = warnings.send(warning);
+                let _ = batching.warnings.send(warning);
                 all.skip_failed(rest, refused);
                 break;
             }

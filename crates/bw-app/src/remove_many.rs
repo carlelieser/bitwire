@@ -78,7 +78,7 @@ impl Engine {
         };
         let mut seen = HashSet::new();
         let ids: Vec<JobId> = ids.iter().copied().filter(|id| seen.insert(*id)).collect();
-        let mut removed: RemovedJobs = bulk::run(&ids, &self.core.warnings, |batch| {
+        let mut removed: RemovedJobs = bulk::run(&ids, self.batching(), |batch| {
             self.remove_whole(batch, removing)
         })
         .await?;
@@ -97,7 +97,7 @@ impl Engine {
             },
             undo: undo.id,
         };
-        let removed: RemovedJobs = bulk::run(ids, &self.core.warnings, |batch| {
+        let removed: RemovedJobs = bulk::run(ids, self.batching(), |batch| {
             self.remove_whole(batch, removing)
         })
         .await?;

@@ -13,7 +13,6 @@ use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite, Trashed};
 use bw_core::scheduler::holds_slot;
 
-use crate::bulk::BATCH;
 use crate::undo::{Removed, Restored};
 use crate::{AppError, Engine, category, jobs};
 
@@ -68,7 +67,8 @@ impl Engine {
     async fn restore_batch(&self, id: RemovalId) -> Result<Option<Restored>, AppError> {
         let removals = &self.core.shared.removals;
         let _one = self.core.restoring.lock().await;
-        let files = removals.settled_files(id, BATCH).await;
+        let size = self.batching().size.max(1);
+        let files = removals.settled_files(id, size).await;
         if files.is_empty() {
             return Ok(None);
         }

@@ -131,6 +131,9 @@ pub struct Settings {
     pub checkpoint_interval: Duration,
     /// How long `job.restore` can bring back what a `job.remove` took.
     pub undo_window: Duration,
+    /// How many jobs a bulk command decides and stores in one transaction
+    /// ([`BATCH`]).
+    pub batch_size: usize,
     /// `connections.per_job`: concurrent range requests per job.
     pub connections_per_job: usize,
     /// `connections.per_host` and `connections.global`: concurrent range
@@ -240,6 +243,7 @@ impl Settings {
             retry_max_after: Duration::from_secs(3_600),
             checkpoint_interval: Duration::from_secs(1),
             undo_window: Duration::from_secs(60),
+            batch_size: BATCH,
             connections_per_job: 8,
             connections_per_host: 16,
             connections_global: 64,
