@@ -15,6 +15,8 @@ mod history_plan;
 mod ids_search;
 mod last_response;
 mod log;
+mod plugin_migration;
+mod plugins;
 mod purge;
 mod schema_history;
 mod search_agreement;
