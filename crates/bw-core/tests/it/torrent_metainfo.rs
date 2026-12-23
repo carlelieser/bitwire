@@ -137,10 +137,11 @@ fn a_private_torrent_keeps_only_tracker_urls_it_can_use() {
         .tracker("udp://tracker.example:6969/announce")
         .tracker("wss://tracker.example/")
         .tracker("https://tracker.example/announce")
-        .tracker("https://tracker.example/announce");
-    let torrent = Metainfo::parse(&builder.build()).expect("parses");
+        .tracker("https://tracker.example/announce")
+        .tracker("https://user:secret@tracker.example/announce");
+    let (torrent, sources) = Metainfo::parse_with_sources(&builder.build()).expect("parses");
     assert!(torrent.is_private());
-    let tiers = torrent.trackers().tiers();
+    let tiers = sources.trackers.tiers();
     assert_eq!(
         tiers,
         [vec![
@@ -237,5 +238,5 @@ fn reads_an_info_dictionary_sent_for_a_magnet_link() {
     let (sha1, sha256) = builder.info_hashes();
     assert_eq!(torrent.info_hashes().v1(), Some(sha1));
     assert_eq!(torrent.info_hashes().v2(), Some(sha256));
-    assert!(torrent.trackers().is_empty());
+    assert_eq!(torrent.info_bytes().as_ref(), info_bytes.as_slice());
 }
