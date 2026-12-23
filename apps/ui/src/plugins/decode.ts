@@ -63,7 +63,9 @@ const globalActionOf = (entry: unknown, path: string): GlobalAction | undefined 
 };
 
 /** Add-dialog and step fields send their values to the plugin before any job exists, so none holds a secret, changes a grant, or acts (PLUGINS §7.5). */
-const isRefusedBeforeAdd = (field: Field) => field.type === "secret" || field.type === "path" || field.type === "button" || (field.type === "url" && field.grant !== undefined);
+const NEVER_BEFORE_ADD: ReadonlySet<string> = new Set(["secret", "path", "button"]);
+const isGranting = (field: Field) => field.type === "url" && field.grant !== undefined;
+const isRefusedBeforeAdd = (field: Field) => NEVER_BEFORE_ADD.has(field.type) || isGranting(field);
 
 const extensionOf = (entry: unknown, path: string): ExtensionFields => {
   const read = new JsonReader(entry, path);

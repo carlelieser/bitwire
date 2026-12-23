@@ -66,8 +66,8 @@ describe("FakePlugins", () => {
 
   it("fails its first option question and its first test, so Retry can be seen", async () => {
     const plugins = new FakePlugins();
-    await expect(answered(plugins.options({ id: GITHUB, fieldId: "repo", settings: { owner: "ada" } }))).rejects.toThrow("rate limiting");
-    expect((await answered(plugins.options({ id: GITHUB, fieldId: "repo", settings: { owner: "ada" } }))).choices[0]).toEqual({ value: "ada/bitwire", label: "ada/bitwire" });
+    await expect(answered(plugins.options({ id: GITHUB, fieldId: "repo", surface: "settings", settings: { owner: "ada" } }))).rejects.toThrow("rate limiting");
+    expect((await answered(plugins.options({ id: GITHUB, fieldId: "repo", surface: "settings", settings: { owner: "ada" } }))).choices[0]).toEqual({ value: "ada/bitwire", label: "ada/bitwire" });
     await expect(answered(plugins.invoke({ id: NTFY, actionId: "test", jobIds: [], values: {} }))).rejects.toThrow("401");
     expect((await answered(plugins.invoke({ id: NTFY, actionId: "test", jobIds: [], values: {} }))).effects).toHaveLength(1);
   });

@@ -65,6 +65,7 @@ function open(raw: Parameters<typeof formOf>[0] = EVERY_TYPE, pluginName = "ntfy
     gateway: plugins.gateway,
     scheduler,
     pluginId: "dev.ntfy",
+    surface: "form",
     form: startForm(form.fields),
     jobIds: [],
     send: (values) => new Promise((answer, refuse) => sends.push({ values, answer, refuse })),

@@ -7,8 +7,9 @@
 import { describe, expect, it } from "vitest";
 
 import sharedCases from "../../../../api/plugin-ui-cases.json";
-import { refusedValue, type ValueRefusal } from "./addFields";
+import { type AddRefusal, type CheckedAdd, refusedAdd, type RunningPlugin } from "./addChecks";
 import { type AddPlace, addPlace } from "./addPath";
+import { refusedValues, type ValueRefusal } from "./addValues";
 import { checkDescription, checkForm } from "./decode";
 import { fieldOf } from "./decodeFields";
 import { type Effect, effectsOf, isOpenable } from "./effects";
@@ -100,7 +101,28 @@ interface AddValuesCase {
   about: string;
   fields: unknown[];
   values: Record<string, unknown>;
+  job?: Partial<JobFacts>;
   refused: ValueRefusal | null;
+}
+
+interface AddChecksCase {
+  about: string;
+  params: CheckedAdd;
+  plugins: { id: string; extensions: RunningPlugin["extensions"]; document: unknown }[];
+  resolvers: { input: string; mime?: string; resolver: string }[];
+  defaultQueue: string;
+  refused: AddRefusal | null;
+}
+
+function worldOf(entry: AddChecksCase) {
+  const plugins = new Map(
+    entry.plugins.map((plugin) => {
+      const checked = plugin.document === null ? undefined : checkDescription(plugin.document);
+      return [plugin.id, { extensions: plugin.extensions, ...(checked?.isValid === true ? { description: checked.value } : {}) }] as const;
+    }),
+  );
+  const firstResolver = (input: string, mime: string | undefined) => entry.resolvers.find((each) => each.input === input && each.mime === mime)?.resolver;
+  return { plugins, firstResolver, defaultQueue: entry.defaultQueue };
 }
 
 interface GrantCase {
@@ -122,6 +144,7 @@ const cases = sharedCases as unknown as {
   links: LinkCase[];
   addPaths: AddPathCase[];
   addValues: AddValuesCase[];
+  addChecks: AddChecksCase[];
 };
 
 function factsOf(job: CaseJob): JobFacts {
@@ -202,7 +225,11 @@ describe("shared plugin UI cases", () => {
   it.each(cases.addValues)("add values: $about", (entry) => {
     const fields = entry.fields.flatMap((raw, index) => fieldOf(raw, `fields[${index}]`) ?? []);
     expect(fields).toHaveLength(entry.fields.length);
-    expect(refusedValue(fields, entry.values) ?? null).toEqual(entry.refused);
+    expect(refusedValues(fields, entry.values, entry.job === undefined ? undefined : { queue: "", tags: [], meta: {}, ...entry.job } as JobFacts) ?? null).toEqual(entry.refused);
+  });
+
+  it.each(cases.addChecks)("add checks: $about", (entry) => {
+    expect(refusedAdd(entry.params, worldOf(entry)) ?? null).toEqual(entry.refused);
   });
 
   it.each(cases.links)("link: $about", (entry) => {

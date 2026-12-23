@@ -1,28 +1,24 @@
-// Where the engine's refusal of a row's plugin values belongs (PLUGINS §7.5
-// "The add dialog"): `data.path` names the entry, the section, and maybe the
-// field, as `inputs[N].answers["<plugin id>"]["<field id>"]` or
-// `inputs[N].stepOptions["plugin:<id>/<name>"]["<field id>"]`.
+// Where the engine's refusal of plugin values in a `job.add` belongs (PLUGINS
+// §7.5 "The add dialog"): `data.path` names an entry's `answers` or
+// `stepOptions`, or the call's `options.stepOptions`, then maybe the
+// extension as `["plugin:<id>/<name>"]`, then maybe the field as `["<id>"]`.
 
 import { engineData } from "../engine/errors";
 import { isId } from "./json";
+import { extensionOfKey } from "./pluginId";
 import { pluginReason } from "./pluginText";
 
 export interface AddPlace {
-  /** The entry's index in the call. */
-  entry: number;
+  /** The entry's index in the call; none for the call's own `options.stepOptions`. */
+  entry?: number;
   field: "answers" | "stepOptions";
-  /** The plugin id for answers; the step's name for options. */
-  key: string;
+  /** `plugin:<id>/<name>`; none when the refusal is of the map itself. */
+  key?: string;
   /** None when the refusal is of the whole set. */
   fieldId?: string;
 }
 
-const PATH = /^inputs\[(0|[1-9]\d{0,5})\]\.(answers|stepOptions)\["([^"[\]]+)"\](?:\["([^"[\]]+)"\])?$/;
-
-function isStep(key: string): boolean {
-  const [plugin, name, ...rest] = key.startsWith("plugin:") ? key.slice("plugin:".length).split("/") : [];
-  return rest.length === 0 && isId(plugin) && isId(name);
-}
+const PATH = /^(?:inputs\[(0|[1-9]\d{0,5})\]\.(answers|stepOptions)|options\.(stepOptions))(?:\["([^"[\]]+)"\](?:\["([^"[\]]+)"\])?)?$/;
 
 /** The place a path names; any other path is none. */
 export function addPlace(path: string): AddPlace | undefined {
@@ -30,13 +26,21 @@ export function addPlace(path: string): AddPlace | undefined {
   if (match === null) {
     return undefined;
   }
-  const [, entry = "", field, key = "", fieldId] = match;
-  const isKey = field === "answers" ? isId(key) : isStep(key);
+  const [, entry, entryField, callField, key, fieldId] = match;
+  const isKey = key === undefined || extensionOfKey(key) !== undefined;
   const isField = fieldId === undefined || isId(fieldId);
   if (!isKey || !isField) {
     return undefined;
   }
-  return { entry: Number(entry), field: field as AddPlace["field"], key, ...(fieldId === undefined ? {} : { fieldId }) };
+  const field = (entryField ?? callField) as AddPlace["field"];
+  return { ...(entry === undefined ? {} : { entry: Number(entry) }), field, ...(key === undefined ? {} : { key }), ...(fieldId === undefined ? {} : { fieldId }) };
+}
+
+/** Writes a place as `data.path` does. */
+export function addPath(place: AddPlace): string {
+  const map = place.entry === undefined ? `options.${place.field}` : `inputs[${place.entry}].${place.field}`;
+  const key = place.key === undefined ? "" : `["${place.key}"]`;
+  return `${map}${key}${place.fieldId === undefined ? "" : `["${place.fieldId}"]`}`;
 }
 
 /** A refusal of plugin values, with the engine's words cleaned as a plugin's; none for any other refusal. */
