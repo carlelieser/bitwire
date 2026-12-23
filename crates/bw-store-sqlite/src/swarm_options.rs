@@ -2,7 +2,9 @@
 //! job's options JSON beside its other options, so the jobs table needs
 //! no column for them: `"seedRatio"` (thousandths, `null` for none),
 //! `"seedTime"` (milliseconds, `null` for none), `"uploadLimit"`,
-//! `"sequential"`, and `"seeding"`, each only when set.
+//! `"sequential"`, and `"seeding"`, each only when set. A ratio limit is at
+//! most [`Ratio::MAX`]: a larger one is stored as that, and a larger one
+//! read back is damaged.
 
 use std::time::Duration;
 
@@ -12,7 +14,9 @@ use serde_json::{Map, Value};
 
 pub fn encode(options: &mut Map<String, Value>, job: &JobRecord) {
     let swarm = &job.swarm;
-    let ratio = encode_limit(swarm.seed_ratio, |ratio| Value::from(ratio.thousandths()));
+    let ratio = encode_limit(swarm.seed_ratio, |ratio| {
+        Value::from(ratio.min(Ratio::MAX).thousandths())
+    });
     let time = encode_limit(swarm.seed_time, |time| Value::from(millis(time)));
     let entries = [
         ("seedRatio", ratio),
@@ -32,8 +36,8 @@ pub fn encode(options: &mut Map<String, Value>, job: &JobRecord) {
 pub fn decode_swarm(text: &str) -> Option<SwarmOptions> {
     let options: Value = serde_json::from_str(text).ok()?;
     let ratio = decode_limit(&options, "seedRatio", |value| {
-        let thousandths = u32::try_from(value.as_u64()?).ok()?;
-        Some(Ratio::from_thousandths(thousandths))
+        let ratio = Ratio::from_thousandths(u32::try_from(value.as_u64()?).ok()?);
+        (ratio <= Ratio::MAX).then_some(ratio)
     })?;
     let time = decode_limit(&options, "seedTime", |value| {
         value.as_u64().map(Duration::from_millis)

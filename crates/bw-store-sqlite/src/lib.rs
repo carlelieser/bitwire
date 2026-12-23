@@ -9,6 +9,7 @@ mod counts;
 mod counts_tests;
 mod find;
 mod jobs;
+mod kept_options;
 mod log;
 mod migrate;
 mod queries;
@@ -64,6 +65,7 @@ impl SqliteStore {
             )
             .map_err(codec::state_error)?;
         search_index::register(&connection).map_err(codec::state_error)?;
+        kept_options::register(&connection).map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;
         jobs::categorize_unsorted(&mut connection).map_err(codec::state_error)?;
         log::recount(&mut connection).map_err(codec::state_error)?;
