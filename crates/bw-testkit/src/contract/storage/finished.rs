@@ -33,7 +33,10 @@ async fn a_finished_file_reads_back(storage: &dyn StoragePort, root: &Path, file
     let again = storage.open_finished(root, "seeded/disc/one.iso").await;
     let again = again.expect("open_finished again");
     assert_eq!(again.modified, opened.modified, "an unchanged file changed time");
-    assert_eq!(again.identity, opened.identity, "an unchanged file changed identity");
+    assert_eq!(
+        again.identity, opened.identity,
+        "an unchanged file changed identity"
+    );
     storage.close(again.handle).await.expect("close");
     let read = storage.read_at(&opened.handle, 1..5).await.expect("read_at");
     assert_eq!(&read[..], b"EEDE", "a finished file read other bytes");
@@ -93,7 +96,10 @@ async fn a_replaced_file_is_told_apart(storage: &dyn StoragePort, root: &Path, f
     let replaced = replaced.expect("open_finished");
     storage.close(replaced.handle).await.expect("close");
     assert_eq!(replaced.size, first.size, "the replacement is as large");
-    assert_ne!(replaced.identity, first.identity, "a replaced file kept its identity");
+    assert_ne!(
+        replaced.identity, first.identity,
+        "a replaced file kept its identity"
+    );
 }
 
 async fn only_a_finished_file_opens(storage: &dyn StoragePort, root: &Path) {
