@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use async_trait::async_trait;
 use bw_core::plugin::PluginId;
-use bw_core::ports::{KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError, StateErrorKind};
+use bw_core::ports::{
+    KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError, StateErrorKind, kv_row_bytes,
+};
 use bw_core::time::Timestamp;
 
 use super::MemoryState;
@@ -34,25 +36,26 @@ fn missing(id: &PluginId) -> StateError {
 
 impl Plugins {
     fn set(&mut self, write: KvWrite) -> Result<KvSet, StateError> {
-        if !self.records.contains_key(&write.key.plugin) {
-            return Err(missing(&write.key.plugin));
+        let (quota, now, row) = (write.quota(), write.now(), write.row_bytes());
+        let entry = write.into_entry();
+        if !self.records.contains_key(&entry.key.plugin) {
+            return Err(missing(&entry.key.plugin));
         }
-        let store = self.stores.entry(write.key.plugin.clone()).or_default();
-        store.retain(|_, entry| entry.is_live(write.now));
-        let others: usize = store
+        let store = self.stores.entry(entry.key.plugin.clone()).or_default();
+        store.retain(|_, stored| stored.is_live(now));
+        let others: u64 = store
             .iter()
-            .filter(|(key, _)| **key != write.key.key)
-            .map(|(key, entry)| key.len() + entry.value.len())
+            .filter(|(key, _)| **key != entry.key.key)
+            .map(|(key, stored)| kv_row_bytes(key.len(), stored.value.len()))
             .sum();
-        let total = others + write.key.key.len() + write.value.len();
-        if u64::try_from(total).unwrap_or(u64::MAX) > write.quota {
+        if others.saturating_add(row) > quota {
             return Ok(KvSet::QuotaExceeded);
         }
-        let entry = Entry {
-            value: write.value,
-            expires_at: write.expires_at,
+        let stored = Entry {
+            value: entry.value,
+            expires_at: entry.expires_at,
         };
-        store.insert(write.key.key, entry);
+        store.insert(entry.key.key, stored);
         Ok(KvSet::Stored)
     }
 }

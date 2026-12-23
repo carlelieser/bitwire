@@ -249,6 +249,13 @@ Keys per kind:
 | `exec.spawn` output                     | streamed, unbounded | —       |
 | UI schema document / form document      | 64 KiB         | 64 KiB       |
 
+- The KV total counts every live key of the plugin as its key's bytes, its
+  value's bytes, and 64 bytes for the row, so a store of empty values is
+  bounded too. A key over 256 bytes or a value over 64 KiB is refused
+  (`host-error.invalid`) before it reaches the store. A write first drops
+  the plugin's expired keys, and they stay dropped when the write is then
+  refused for the quota (`host-error.quota-exceeded`).
+
 ## 4. Capabilities
 
 Capabilities are declared in the manifest, shown to the user at install, and

@@ -1,3 +1,5 @@
+use std::fmt;
+
 use async_trait::async_trait;
 
 use super::StateError;
@@ -27,8 +29,10 @@ pub trait PluginStatePort: Send + Sync {
     /// The value under `key`, unless it expired by `now`.
     async fn kv_get(&self, key: &KvKey, now: Timestamp) -> Result<Option<Vec<u8>>, StateError>;
 
-    /// Stores a value unless the plugin's live keys and values would then
-    /// hold more than `quota` bytes; expired keys count for nothing.
+    /// Stores a value unless the plugin's live rows would then count more
+    /// than the write's quota, each row its key, its value, and
+    /// [`KV_ROW_OVERHEAD_BYTES`]. The plugin's rows expired by the write's
+    /// `now` are removed first, whether or not the write is then stored.
     async fn kv_set(&self, write: KvWrite) -> Result<KvSet, StateError>;
 
     async fn kv_delete(&self, key: &KvKey) -> Result<(), StateError>;
@@ -78,9 +82,13 @@ pub struct PluginRecord {
     pub is_verified: bool,
     /// `None` while enabled.
     pub disabled: Option<DisabledReason>,
-    /// The capabilities the user granted, in their order.
+    /// The capabilities the user granted, in their order: names only. What
+    /// each one reaches (hosts, keys, programs, quota) is the scope the
+    /// stored `manifest` asks for, which the person approved with it.
     pub grants: Vec<Capability>,
-    /// The plugin's settings, a JSON object keyed by field id (PLUGINS §7.2).
+    /// The plugin's settings, a JSON object keyed by field id (PLUGINS
+    /// §7.2). Never a secret: a `secret` field's value lives in the
+    /// credential store, and this object holds no key for it.
     pub settings: String,
     pub installed_at: Timestamp,
     pub updated_at: Timestamp,
@@ -93,15 +101,88 @@ pub struct KvKey {
     pub key: String,
 }
 
+/// The longest key a store holds, in bytes (PLUGINS §3.2).
+pub const MAX_KV_KEY_BYTES: usize = 256;
+/// The largest value a store holds, in bytes (PLUGINS §3.2).
+pub const MAX_KV_VALUE_BYTES: usize = 64 << 10;
+/// What each stored key counts against the quota besides its key and
+/// value, so a store of empty values is bounded too (PLUGINS §3.2).
+pub const KV_ROW_OVERHEAD_BYTES: u64 = 64;
+
+/// What one row of a store counts against its quota.
+pub fn kv_row_bytes(key_bytes: usize, value_bytes: usize) -> u64 {
+    let stored = u64::try_from(key_bytes.saturating_add(value_bytes)).unwrap_or(u64::MAX);
+    stored.saturating_add(KV_ROW_OVERHEAD_BYTES)
+}
+
+/// A value to store under a key, before its limits are checked.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KvWrite {
+pub struct KvEntry {
     pub key: KvKey,
     pub value: Vec<u8>,
     /// When the value expires; `None` keeps it until it is replaced or deleted.
     pub expires_at: Option<Timestamp>,
-    /// The most bytes of keys and values the plugin's store may hold.
-    pub quota: u64,
-    pub now: Timestamp,
+}
+
+/// An entry within the key and value limits, with the quota it is held to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KvWrite {
+    entry: KvEntry,
+    quota: u64,
+    now: Timestamp,
+}
+
+/// Why an entry cannot be written at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KvLimit {
+    KeyTooLong,
+    ValueTooLarge,
+}
+
+impl fmt::Display for KvLimit {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::KeyTooLong => write!(formatter, "a key is at most {MAX_KV_KEY_BYTES} bytes"),
+            Self::ValueTooLarge => write!(formatter, "a value is at most {MAX_KV_VALUE_BYTES} bytes"),
+        }
+    }
+}
+
+impl std::error::Error for KvLimit {}
+
+impl KvWrite {
+    /// `entry`, held to `quota` bytes of the plugin's store at `now`.
+    pub fn new(entry: KvEntry, quota: u64, now: Timestamp) -> Result<Self, KvLimit> {
+        if entry.key.key.len() > MAX_KV_KEY_BYTES {
+            return Err(KvLimit::KeyTooLong);
+        }
+        if entry.value.len() > MAX_KV_VALUE_BYTES {
+            return Err(KvLimit::ValueTooLarge);
+        }
+        Ok(Self { entry, quota, now })
+    }
+
+    pub fn entry(&self) -> &KvEntry {
+        &self.entry
+    }
+
+    pub fn into_entry(self) -> KvEntry {
+        self.entry
+    }
+
+    /// The most bytes the plugin's store may count.
+    pub fn quota(&self) -> u64 {
+        self.quota
+    }
+
+    pub fn now(&self) -> Timestamp {
+        self.now
+    }
+
+    /// What the row counts against the quota once written.
+    pub fn row_bytes(&self) -> u64 {
+        kv_row_bytes(self.entry.key.key.len(), self.entry.value.len())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -3,10 +3,12 @@
 //! each store keeps its keys apart, honours expiry, and holds its quota.
 
 use bw_core::plugin::{Capability, PluginId};
-use bw_core::ports::{DisabledReason, KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort, StateErrorKind};
+use bw_core::ports::{
+    DisabledReason, KvEntry, KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort, StateErrorKind,
+};
 use bw_core::time::Timestamp;
 
-const NOW: Timestamp = Timestamp(1_700_000_000);
+pub(super) const NOW: Timestamp = Timestamp(1_700_000_000);
 
 /// Runs the suite; `state` must hold no plugins.
 pub async fn run(state: &dyn PluginStatePort) {
@@ -42,14 +44,21 @@ pub(super) fn key(plugin: &str, key: &str) -> KvKey {
     }
 }
 
-pub(super) fn write(plugin: &str, name: &str, value: &[u8]) -> KvWrite {
-    KvWrite {
+pub(super) fn entry(plugin: &str, name: &str, value: &[u8]) -> KvEntry {
+    KvEntry {
         key: key(plugin, name),
         value: value.to_vec(),
         expires_at: None,
-        quota: 1 << 20,
-        now: NOW,
     }
+}
+
+/// `entry` held to `quota` at `now`.
+pub(super) fn held(entry: KvEntry, quota: u64, now: Timestamp) -> KvWrite {
+    KvWrite::new(entry, quota, now).expect("within the key and value limits")
+}
+
+pub(super) fn write(plugin: &str, name: &str, value: &[u8]) -> KvWrite {
+    held(entry(plugin, name, value), 1 << 20, NOW)
 }
 
 pub(super) async fn put(state: &dyn PluginStatePort, record: PluginRecord, package: Option<&[u8]>) {
@@ -128,6 +137,9 @@ async fn a_package_stays_until_replaced(state: &dyn PluginStatePort) {
 
 async fn removing_a_plugin_removes_its_store(state: &dyn PluginStatePort) {
     put(state, record("dev.contract.gone"), Some(b"p")).await;
+    put(state, record("dev.contract.stays"), Some(b"p")).await;
+    let other = state.kv_set(write("dev.contract.stays", "k", b"w")).await;
+    assert_eq!(other.expect("set"), KvSet::Stored);
     let stored = state
         .kv_set(write("dev.contract.gone", "k", b"v"))
         .await
@@ -149,6 +161,16 @@ async fn removing_a_plugin_removes_its_store(state: &dyn PluginStatePort) {
         .await
         .expect("get");
     assert_eq!(gone, None, "a reinstalled plugin starts with an empty store");
+    let kept = state.kv_get(&key("dev.contract.stays", "k"), NOW).await;
+    assert_eq!(
+        kept.expect("get").as_deref(),
+        Some(&b"w"[..]),
+        "another plugin's store stays"
+    );
+    state
+        .delete_plugin(&id("dev.contract.stays"))
+        .await
+        .expect("delete");
     state
         .delete_plugin(&id("dev.contract.gone"))
         .await
