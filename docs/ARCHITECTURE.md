@@ -1576,6 +1576,12 @@ Conventions:
   default: an older client ignores them and, reading `jobs` alone, sees at
   most the first 1,000 jobs of a larger add; an older engine sends none of
   them, and a client then reads `jobs` as every added job.
+- No message the engine writes passes the frame limit. A reply that would
+  (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
+  is answered with `internal` and the reason in its place, and the
+  connection stays; a notification that would is replaced by
+  `events.resync` (§9.4). The engine closes a connection that sends a
+  larger message, as it cannot tell the call's id.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.
@@ -2000,7 +2006,8 @@ deltas rather than full snapshots:
   events and the connection's 256 waiting messages for a subscriber that
   is not reading; its feed then sends `events.resync` and goes on with the
   1,024 it still holds. The window's list reads its view again on
-  `events.resync`.
+  `events.resync`. A notification too large for one message is sent as
+  `events.resync` too.
 - The Rust client (`bw-rpc-client`) reads replies and notifications on one
   task and queues at most 1,024 notifications. Once the queue is full it
   stops reading the connection until the consumer takes one, so a stalled

@@ -26,7 +26,7 @@ impl Replies {
     async fn answer(&self, request: Request) {
         let outcome = names::preview(&self.config.engine, request.params).await;
         let Some(id) = request.id else { return };
-        if let Ok(bytes) = serde_json::to_vec(&respond(id, outcome)) {
+        if let Ok(bytes) = crate::frame::response_bytes(&respond(id, outcome)) {
             drop(self.outbound.send(bytes).await);
         }
     }

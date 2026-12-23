@@ -1,12 +1,13 @@
 //! A burst of `job.added` that a subscriber does not read: the engine
 //! keeps a bounded buffer for it and tells it to resync (ARCHITECTURE
-//! §9.4), however many jobs one call added.
+//! §9.4), however many jobs one call added; and an event too large for a
+//! message, sent as a resync.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::api::add::MAX_ADD_ROWS;
-use bw_core::api::{frame_header, frame_len};
+use bw_core::api::{MAX_FRAME_LEN, frame_header, frame_len};
 use bw_rpc::{ServerConfig, serve_connection};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
@@ -109,4 +110,23 @@ async fn a_subscriber_that_does_not_read_a_burst_is_told_to_resync() {
         announced < SUBSCRIBER_BUFFER,
         "{announced} announced before the resync"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_whose_event_would_not_fit_a_message_is_announced_as_a_resync() {
+    let (mut watcher, mut adder, held) = watched().await;
+    // The call holds the link and 200 bytes; the job's view holds it and more.
+    let base = "https://example.com/huge.bin?sig=";
+    let link = format!("{base}{}", "s".repeat(MAX_FRAME_LEN - 200 - base.len()));
+
+    let added = adder
+        .call(
+            "job.add",
+            json!({ "inputs": [link], "options": { "queue": held["id"] } }),
+        )
+        .await;
+
+    assert_eq!(added["ids"].as_array().map(Vec::len), Some(1));
+    assert_eq!(added["jobs"], json!([]));
+    assert_eq!(watcher.read().await["method"], "events.resync");
 }

@@ -118,7 +118,7 @@ async fn read_requests<R: AsyncRead + Unpin>(
         let Some(response) = session.handle(&message).await else {
             continue;
         };
-        let bytes = serde_json::to_vec(&response).map_err(std::io::Error::other)?;
+        let bytes = frame::response_bytes(&response)?;
         if outbound.send(bytes).await.is_err() {
             return Ok(());
         }

@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 use bw_app::Engine;
-use bw_core::api::Request;
 use bw_core::api::events::{
     JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, JobUpdatedEvent, LimitsEvent, ProgressEvent,
     ResyncEvent,
@@ -13,6 +12,7 @@ use bw_core::api::events::{
 use bw_core::api::job::JobView;
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
+use bw_core::api::{MAX_FRAME_LEN, Request};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::ports::DomainEvent;
@@ -195,13 +195,23 @@ impl Delivery {
         }
         self.seq += 1;
         let params = serde_json::to_value(event(self.seq)).map_err(|_| Closed)?;
-        let notification = Request {
-            jsonrpc: "2.0".to_owned(),
-            id: None,
-            method: method.to_owned(),
-            params,
-        };
-        let bytes = serde_json::to_vec(&notification).map_err(|_| Closed)?;
+        let mut bytes = notification(method, params)?;
+        if bytes.len() > MAX_FRAME_LEN {
+            self.progress.clear();
+            let resync = serde_json::to_value(ResyncEvent { seq: self.seq }).map_err(|_| Closed)?;
+            bytes = notification("events.resync", resync)?;
+        }
         self.feed.outbound.send(bytes).await.map_err(|_| Closed)
     }
+}
+
+/// One notification as a message.
+fn notification(method: &str, params: serde_json::Value) -> Result<Vec<u8>, Closed> {
+    let notification = Request {
+        jsonrpc: "2.0".to_owned(),
+        id: None,
+        method: method.to_owned(),
+        params,
+    };
+    serde_json::to_vec(&notification).map_err(|_| Closed)
 }

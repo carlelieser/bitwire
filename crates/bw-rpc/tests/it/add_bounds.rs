@@ -1,6 +1,6 @@
 //! `job.add`'s bounds: how many inputs one call takes, and an answer that
 //! fits one message however many jobs it added or how long their links
-//! are.
+//! are; and a reply too large for a message answered with an error.
 
 use bw_core::api::ErrorKind;
 use bw_core::api::add::{MAX_ADD_LISTED, MAX_ADD_LISTED_BYTES, MAX_ADD_ROWS};
@@ -91,4 +91,24 @@ async fn views_of_very_long_links_stop_at_the_listed_bytes_and_every_id_is_given
     assert!(bytes <= MAX_ADD_LISTED_BYTES, "{bytes} bytes of views");
     assert_eq!(added["ids"].as_array().map(Vec::len), Some(300));
     assert_eq!(added["addedCount"], json!(300));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_too_large_for_a_message_is_an_error_and_the_connection_stays() {
+    let mut peer = Peer::ready().await;
+    let queue = held_queue(&mut peer).await;
+    for half in 0..2 {
+        let inputs: Vec<String> = (0..500).map(|index| link(half * 500 + index, 17_000)).collect();
+        peer.ok(
+            "job.add",
+            json!({ "inputs": inputs, "options": { "queue": queue } }),
+        )
+        .await;
+    }
+
+    let listed = peer.call("job.list", json!({ "limit": 1_000 })).await;
+
+    let error = listed.error.expect("too large to send");
+    assert_eq!(error.code, ErrorKind::Internal.code());
+    assert_eq!(job_count(&mut peer).await, json!(1_000));
 }
