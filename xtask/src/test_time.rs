@@ -7,6 +7,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::settling;
+
 /// Test code that reads the real clock for a reason, by path from the root.
 pub const ALLOWED: &[(&str, &str)] = &[
     ("crates/bw-testkit/src/bench.rs", "benchmarks measure real time"),
@@ -93,15 +95,18 @@ fn check_file(relative: &Path, text: &str, first: usize) -> Vec<Finding> {
     let has_real_time_test = has_unpaused_tokio_test(text);
     let lines = text.lines().enumerate().skip(first);
     let code = lines.filter(|(_, line)| !line.trim_start().starts_with("//"));
-    code.filter_map(|(index, line)| {
-        let why = why_real_time(line, is_tokio_instant, has_real_time_test)?;
-        Some(Finding {
-            path: relative.to_path_buf(),
-            line: index + 1,
-            why,
+    let mut findings: Vec<Finding> = code
+        .filter_map(|(index, line)| {
+            let why = why_real_time(line, is_tokio_instant, has_real_time_test)?;
+            Some(Finding {
+                path: relative.to_path_buf(),
+                line: index + 1,
+                why,
+            })
         })
-    })
-    .collect()
+        .collect();
+    findings.extend(settling::check_file(relative, text, first));
+    findings
 }
 
 fn why_real_time(line: &str, is_tokio_instant: bool, has_real_time_test: bool) -> Option<&'static str> {
