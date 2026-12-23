@@ -222,6 +222,17 @@ describe("PluginFormSheet", () => {
 });
 
 describe("PluginFormSheet with many choices and groups", () => {
+  it("announces a switch's description and the engine's refusal of it with the switch", async () => {
+    const { sends } = open({ title: "T", submit: "Save", fields: [{ id: "loud", type: "bool", label: "Loud", description: "Rings on every download." }] });
+    const toggle = screen.getByRole("switch", { name: "Loud" });
+    expect(described(toggle)).toBe("Rings on every download.");
+    await person().click(screen.getByRole("button", { name: "Save" }));
+    sends[0]?.refuse(new EngineError({ code: 1104, message: "Loud needs a sound file.", data: { kind: "invalid_input", path: "values.loud" } }));
+    await settleReads();
+    expect(described(toggle)).toBe("Rings on every download. Loud needs a sound file.");
+    expect(toggle.getAttribute("aria-invalid")).toBe("true");
+  });
+
   it("puts a filter over more than six choices", async () => {
     const choices = Array.from({ length: 10 }, (_, index) => ({ value: `v${index}`, label: `Mirror ${index}` }));
     open({ title: "Pick", submit: "Use", fields: [{ id: "m", type: "multiselect", label: "Mirrors", options: choices }] });
