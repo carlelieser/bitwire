@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { fieldsAt } from "./decodeFields";
-import { carryOver, edit, optionsSettings, predicateSettings, problemsOf, refused, sentValues, shownFields, shownProblems, startForm } from "./form";
+import { carryOver, edit, pluginValues, predicateSettings, problemsOf, refused, sentValues, shownFields, shownProblems, startForm } from "./form";
 import { JsonReader } from "./json";
 import type { Field } from "./schema";
 
@@ -55,7 +55,7 @@ describe("plugin form", () => {
   });
 
   it("never gives an option source a secret", () => {
-    expect(optionsSettings(edit(startForm(FIELDS), "token", "abc"))).not.toHaveProperty("token");
+    expect(pluginValues(edit(startForm(FIELDS), "token", "abc"))).not.toHaveProperty("token");
   });
 
   it("drops the engine's refusal of a field once it changes", () => {

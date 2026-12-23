@@ -97,8 +97,9 @@ export function shownProblems(state: FormState, loaded: LoadedChoices = new Map(
 }
 
 /**
- * What is sent: the shown fields' values, without fields that hold nothing.
- * A secret left empty is left out, keeping a saved one.
+ * What a settings form saves through `plugin.setSettings`, the one call a
+ * secret goes to (PLUGINS §7.5): the shown fields' values, without fields
+ * that hold nothing. A secret left empty is left out, keeping a saved one.
  */
 export function sentValues(state: FormState): Record<string, unknown> {
   const entries = shownFields(state).flatMap((field) => {
@@ -109,8 +110,8 @@ export function sentValues(state: FormState): Record<string, unknown> {
   return Object.fromEntries(entries);
 }
 
-/** What an option source is asked with: the values, never a secret (PLUGINS §7.5). */
-export function optionsSettings(state: FormState): Record<string, unknown> {
+/** What the plugin itself may see, in `plugin.invoke` and `plugin.options`: the values, never a secret (PLUGINS §7.5). */
+export function pluginValues(state: FormState): Record<string, unknown> {
   const isSecret = new Set(state.fields.filter((field) => field.type === "secret").map((field) => field.id));
   return Object.fromEntries(Object.entries(sentValues(state)).filter(([id]) => !isSecret.has(id)));
 }

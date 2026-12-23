@@ -4,7 +4,7 @@
 
 import type { Scheduler } from "../engine/scheduler";
 import { type Effect, effectsOf } from "./effects";
-import { carryOver, edit, optionsSettings, problemsOf, refused, sentValues, shownFields, type FormState, submitted } from "./form";
+import { carryOver, edit, pluginValues, problemsOf, refused, sentValues, shownFields, type FormState, submitted } from "./form";
 import type { PluginGateway } from "./gateway";
 import { OptionsLoader, type OptionsState } from "./options";
 import { type InvokeFailure, invokeFailure } from "./refusal";
@@ -72,7 +72,7 @@ export class FormSession {
 
   private askOptions(): void {
     const shown = shownFields(this.state.form).map((field) => field.id);
-    this.options.show(sourceIds(this.state.form.fields).filter((id) => shown.includes(id)), optionsSettings(this.state.form));
+    this.options.show(sourceIds(this.state.form.fields).filter((id) => shown.includes(id)), pluginValues(this.state.form));
   }
 
   private get canCall(): boolean {
@@ -112,7 +112,7 @@ export class FormSession {
       return;
     }
     this.set({ pending: { kind: "button", fieldId }, failure: undefined });
-    const call = this.deps.gateway.invoke({ id: this.deps.pluginId, actionId: field.action, jobIds: [...this.deps.jobIds], values: sentValues(this.state.form) });
+    const call = this.deps.gateway.invoke({ id: this.deps.pluginId, actionId: field.action, jobIds: [...this.deps.jobIds], values: pluginValues(this.state.form) });
     this.settle(
       call.then((answer) => answer.effects),
       false,

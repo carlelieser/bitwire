@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import sharedCases from "../../../../api/plugin-ui-cases.json";
-import { checkDescription } from "./decode";
+import { checkDescription, checkForm } from "./decode";
 import { fieldOf } from "./decodeFields";
 import { type Effect, effectsOf } from "./effects";
 import { holds, isShownFor, type JobFacts, type PredicateScope, type PredicateSettings } from "./evaluate";
@@ -63,6 +63,12 @@ interface DocumentCase {
   globalActions?: string[];
 }
 
+interface FormCase {
+  about: string;
+  form: unknown;
+  isValid: boolean;
+}
+
 interface EffectCase {
   about: string;
   effects: unknown[];
@@ -75,6 +81,7 @@ const cases = sharedCases as unknown as {
   validations: ValidationCase[];
   patterns: PatternCase[];
   documents: DocumentCase[];
+  forms: FormCase[];
   effects: EffectCase[];
 };
 
@@ -134,6 +141,10 @@ describe("shared plugin UI cases", () => {
       expect(entry.columns ?? columns).toEqual(columns);
       expect(entry.globalActions ?? []).toEqual(entry.globalActions === undefined ? [] : checked.value.globalActions.map((action) => action.id));
     }
+  });
+
+  it.each(cases.forms)("form: $about", (entry) => {
+    expect(checkForm(entry.form).isValid).toBe(entry.isValid);
   });
 
   it.each(cases.effects)("effects: $about", (entry) => {

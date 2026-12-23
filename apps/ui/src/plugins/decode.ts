@@ -93,9 +93,15 @@ function descriptionOf(read: JsonReader): Description {
   };
 }
 
+/** A form's values reach the plugin, so it may hold no `secret` field (PLUGINS §7.5). */
 function formOf(read: JsonReader): FormDocument {
   const message = read.optionalText("message", "prose");
-  return { title: read.text("title", "label"), fields: fieldsAt(read, "fields"), submit: read.text("submit", "label"), ...(message === undefined ? {} : { message }) };
+  const fields = fieldsAt(read, "fields");
+  const secret = fields.findIndex((field) => field.type === "secret");
+  if (secret >= 0) {
+    throw new Malformed(`${read.path}.fields[${secret}].type`);
+  }
+  return { title: read.text("title", "label"), fields, submit: read.text("submit", "label"), ...(message === undefined ? {} : { message }) };
 }
 
 /** The size bound, checked before anything is read: a document past it is never walked. */

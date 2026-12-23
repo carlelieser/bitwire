@@ -106,6 +106,29 @@ describe("FormSession", () => {
     expect(closed()).toBe(0);
   });
 
+  it("never gives a button's action a typed secret, which only plugin.setSettings is sent", () => {
+    const { plugins, session } = setup(fieldsOf([{ id: "token", type: "secret", label: "Token" }, { id: "topic", type: "string", label: "Topic" }, { id: "test", type: "button", label: "Test", action: "test" }]));
+    session.edit("token", "hunter2");
+    session.edit("topic", "news");
+    session.press("test");
+    expect(plugins.take("invoke").params).toEqual([{ id: "dev.ntfy", actionId: "test", jobIds: ["j1"], values: { topic: "news" } }]);
+  });
+
+  it("never asks an option source with a typed secret", () => {
+    const { plugins, session } = setup(fieldsOf([{ id: "token", type: "secret", label: "Token" }, { id: "repo", type: "select", label: "Repo", optionsFrom: "repos" }]));
+    plugins.take("options");
+    session.edit("token", "hunter2");
+    session.retryOptions("repo");
+    expect(plugins.take("options").params).toEqual([{ id: "dev.ntfy", fieldId: "repo", settings: {} }]);
+  });
+
+  it("sends a typed secret with the settings it saves", async () => {
+    const { sends, session } = setup(fieldsOf([{ id: "token", type: "secret", label: "Token" }]));
+    session.edit("token", "hunter2");
+    session.submit();
+    expect(sends[0]?.values).toEqual({ token: "hunter2" });
+  });
+
   it("stops sending when the plugin is turned off, drops what was under way, and opens again when it is turned on", async () => {
     const { sends, effects, session, closed } = setup();
     session.edit("topic", "news");

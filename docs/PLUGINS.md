@@ -1227,6 +1227,15 @@ for each entry; `map` against `maxItems`, then each key (not empty,
 `keyPattern`), then repeated keys; `url` must be absolute and of one of
 `schemes`. The first problem found is the field's.
 
+**Secrets.** A `secret` field's value is sent only to `plugin.setSettings`,
+which stores it in the keychain under `credentialKey`; the plugin reads it
+there through `credentials`, never as a value. It is never in
+`plugin.invoke` values (a `button` of a settings form sends the other
+values), `plugin.options` settings, a predicate (a secret reads `'saved'`
+or `''`), a log entry, a toast, or an error's words. A form document
+(`show-form`, `needs-input`) sends its values to the plugin, so one with a
+`secret` field is refused, even one hidden by `visibleWhen`.
+
 **Effects.** At most 16 effects of one answer are performed, in order. One
 of a kind the client does not know, or malformed, is left out. `openUrl`
 and `beginSignIn` open only absolute `http` and `https` addresses; any
