@@ -141,6 +141,19 @@ describe("PluginContributions", () => {
     expect(plugins.waiting("list")).toHaveLength(0);
   });
 
+  it("keeps a loaded list when reading it again fails, and does not try again on its own", async () => {
+    const plugins = new GatedPlugins();
+    const scheduler = new ManualScheduler();
+    const contributions = new PluginContributions(plugins.gateway, scheduler);
+    contributions.start();
+    await loaded(plugins, [plugin("a")]);
+    contributions.reload();
+    plugins.take("list").refuse(new LinkError({ kind: "notConnected" }));
+    await flush();
+    expect(contributions.view.kind).toBe("loaded");
+    expect(scheduler.pending).toBe(0);
+  });
+
   it("stops listening and drops answers once stopped", async () => {
     const plugins = new GatedPlugins();
     const contributions = new PluginContributions(plugins.gateway, new ManualScheduler());

@@ -130,11 +130,12 @@ export class PluginContributions {
     }
   }
 
-  /** A list that never loaded says why and tries again on the detail pane's backoff; a loaded one stays. */
+  /** A list that never loaded says why and tries again on the detail pane's backoff; a loaded one stays as it is (FEATURES §5). */
   private failed(reason: string): void {
-    if (this.state.kind !== "loaded") {
-      this.set({ kind: "failed", reason });
+    if (this.state.kind === "loaded") {
+      return;
     }
+    this.set({ kind: "failed", reason });
     this.later(this.nextRetry(), () => this.reload());
   }
 
