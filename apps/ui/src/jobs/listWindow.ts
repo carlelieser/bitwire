@@ -2,11 +2,10 @@
 // ARCHITECTURE §9.2): the first read brings the start of the order with its
 // rows, the rest of the order is read a page of ids at a time as the person
 // scrolls, the rows in and near view are read by id, and only those are held. An answer to an earlier query is never applied.
+// What can be read of it as it stands is WindowState (listWindowState.ts).
 
-import type { WindowPhase } from "./listPhase";
-import { isSameReading, type ListParams, type ListQuery } from "./listQuery";
+import { isSameReading, type ListQuery } from "./listQuery";
 import { ListReader } from "./listReader";
-import type { ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
 import { LIST_SIZES, type ListSizes } from "./listSizes";
 import { NO_METER } from "./listOrder";
@@ -15,20 +14,16 @@ import { type Anchor, ViewAnchor } from "./listAnchor";
 import { PinCheck } from "./listPinned";
 import { ReadWaits } from "./listWaits";
 import type { WindowDeps } from "./listWindowDeps";
-import type { Row } from "./tableOrder";
+import { NOTHING, WindowState } from "./listWindowState";
 
 export type { WindowPhase } from "./listPhase";
 export type { WindowDeps } from "./listWindowDeps";
 
-const NOTHING: ListQuery = { params: null, live: null };
-
-export class ListWindow {
+export class ListWindow extends WindowState {
   private readonly deps: WindowDeps;
-  private readonly held: WindowRows;
-  private readonly reader: ListReader;
+  protected readonly held: WindowRows;
+  protected readonly reader: ListReader;
   private readonly sizes: ListSizes;
-  private query: ListQuery = NOTHING;
-  private range = { first: 0, last: 0 };
   /** The index the order must be read through, for a key that goes to the end. */
   private through = -1;
   private readonly anchor = new ViewAnchor();
@@ -41,6 +36,7 @@ export class ListWindow {
   private readonly waits = new ReadWaits();
 
   constructor(deps: WindowDeps) {
+    super();
     this.deps = deps;
     this.sizes = deps.sizes ?? LIST_SIZES;
     this.held = new WindowRows(deps.meter ?? NO_METER, this.sizes.maxRows);
@@ -51,63 +47,6 @@ export class ListWindow {
     const onChange = () => (this.reader.phase.isStopped ? this.pinCheck.letGo() : undefined, deps.onChange());
     const onPage = () => (this.findAnchor(), this.reader.isKeeping ? undefined : this.checkPinned(), this.waits.paged(this.reader.isAwaitingPage), more());
     this.reader = new ListReader({ source: { api: deps.api, sizes: this.sizes }, scheduler: deps.scheduler, held: this.held, onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
-  }
-
-  /** The ids read so far, in the list's order. */
-  ids(): readonly string[] {
-    return this.held.ids();
-  }
-
-  row(id: string): Row | undefined {
-    return this.held.row(id);
-  }
-
-  /** How many jobs the list holds in all, from the engine; `undefined` until the first page. */
-  get total(): number | undefined {
-    return this.held.count;
-  }
-
-  /** Bumps each time the engine gives the list's count, so what follows it can read again. */
-  get countReads(): number {
-    return this.held.countReads;
-  }
-
-  /** How many rows the list has, read or not: the jobs it holds and the selected ones kept on screen, marked, after they stopped matching. */
-  get extent(): number {
-    return Math.max(this.held.length, (this.held.count ?? 0) + this.held.outsideCount);
-  }
-
-  get phase(): WindowPhase {
-    return this.reader.phase.phase;
-  }
-
-  get lastFailure(): ReadFailure | null {
-    return this.reader.phase.failure;
-  }
-
-  /** The live sort in force, if any. */
-  get sort(): ListQuery["live"] {
-    return this.query.live;
-  }
-
-  /** What the reads are made with; `null` while nothing is listed. */
-  get params(): ListParams | null {
-    return this.query.params;
-  }
-
-  /** Whether every page of the order is in. */
-  get isComplete(): boolean {
-    return this.reader.pages.isComplete;
-  }
-
-  /** Whether the read under way has yet to bring its first page, so the order held is not yet its own. */
-  /** Where the next page of ids begins; `undefined` before the first page and after the last. */
-  get nextCursor(): string | undefined {
-    return this.reader.pages.nextCursor;
-  }
-
-  get isAwaitingPage(): boolean {
-    return this.reader.isAwaitingPage;
   }
 
   /** Runs `run` once the read under way brings its first page, in place of what was to run then. */
@@ -143,16 +82,6 @@ export class ListWindow {
   /** Counts the reads from the top and the live sorts that ordered the rows held, so work begun under one is not applied to the next. */
   get epoch(): number {
     return this.reader.generation + this.liveSorts;
-  }
-
-  /** The rows in view, as `show` last gave them. */
-  get view(): { first: number; last: number } {
-    return this.range;
-  }
-
-  /** The rows held and their marks, for events to change. */
-  get rows(): WindowRows {
-    return this.held;
   }
 
   /**
