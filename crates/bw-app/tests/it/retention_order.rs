@@ -112,9 +112,15 @@ async fn days_age_the_downloads_of_a_fast_day_from_then() {
         "aged from the fast time it was trusted at"
     );
     history.passes_until(completed + 2 * day + EVERY).await;
-    assert!(history.is_listed(new.id).await, "aged from the hold after the fast time");
+    assert!(
+        history.is_listed(new.id).await,
+        "aged from the hold after the fast time"
+    );
     history.passes_until(completed + 2 * day + HOUR + EVERY).await;
-    assert!(!history.is_listed(new.id).await, "two days and an hour after it completed");
+    assert!(
+        !history.is_listed(new.id).await,
+        "two days and an hour after it completed"
+    );
     assert!(!history.is_listed(fast.id).await);
 }
 

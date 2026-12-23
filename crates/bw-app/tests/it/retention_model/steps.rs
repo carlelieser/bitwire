@@ -20,7 +20,11 @@ pub enum Step {
     RemoveAndUndo(usize),
     /// The engine ends, the machine is off for `off`, and boots again: the
     /// clock that counts through sleep starts from zero.
-    Restart { ending: Ending, off: Duration, boot: Boot },
+    Restart {
+        ending: Ending,
+        off: Duration,
+        boot: Boot,
+    },
     /// The wall clock is set.
     Clock(Set),
     /// `history.retention` is set.
@@ -109,9 +113,9 @@ impl Sequence {
     pub fn is_clock_correct(&self) -> bool {
         self.start_error == 0
             && self.steps.iter().all(|step| match step {
-            Step::Clock(set) => *set == Set::Correct,
-            Step::Restart { boot, .. } => *boot == Boot::Kept,
-            _ => true,
-        })
+                Step::Clock(set) => *set == Set::Correct,
+                Step::Restart { boot, .. } => *boot == Boot::Kept,
+                _ => true,
+            })
     }
 }

@@ -115,7 +115,8 @@ impl Machine {
     /// Liveness: a job due by the ordinary schedule goes at the pass
     /// after, the next start's included.
     fn check_live(&mut self) -> Result<(), String> {
-        let (Some(live), Retention::Days(days), Some(last)) = (self.live.as_ref(), self.policy, self.last) else {
+        let (Some(live), Retention::Days(days), Some(last)) = (self.live.as_ref(), self.policy, self.last)
+        else {
             return Ok(());
         };
         let span = i64::from(days) * DAY;
@@ -124,14 +125,20 @@ impl Machine {
         let due: Vec<u64> = self
             .jobs
             .iter()
-            .filter(|job| live.starts(job.place).zip(ages_by).is_some_and(|(starts, at)| at >= starts + span))
+            .filter(|job| {
+                live.starts(job.place)
+                    .zip(ages_by)
+                    .is_some_and(|(starts, at)| at >= starts + span)
+            })
             .map(|job| job.place)
             .collect();
         self.due.retain(|(place, _, _)| due.contains(place));
         for place in due {
             match self.due.iter().find(|(due, _, _)| *due == place) {
                 Some((_, run, at)) if *run != self.run || now >= *at + EVERY + Duration::from_secs(1) => {
-                    return Err(format!("job at place {place} was due by the schedule and was not removed"));
+                    return Err(format!(
+                        "job at place {place} was due by the schedule and was not removed"
+                    ));
                 }
                 Some(_) => {}
                 None => self.due.push((place, self.run, now)),

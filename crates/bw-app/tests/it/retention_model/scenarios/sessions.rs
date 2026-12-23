@@ -52,7 +52,13 @@ fn crashes_lose_at_most_the_last_minute() {
 /// time watches across sessions.
 #[test]
 fn sessions_with_a_wrong_start() {
-    let wrong_once = [step_clock(5 * DAY), off(DAY, Boot::Kept), minutes(2), correct(), minutes(20)];
+    let wrong_once = [
+        step_clock(5 * DAY),
+        off(DAY, Boot::Kept),
+        minutes(2),
+        correct(),
+        minutes(20),
+    ];
     let reset = [off(DAY, Boot::FlatBattery), minutes(3), correct(), minutes(25)];
     for policy in [days(2), Retention::Items(1)] {
         let mut steps = vec![minutes(30), Step::Download];
@@ -72,9 +78,20 @@ fn sessions_with_a_wrong_start() {
 #[test]
 fn starts_ahead_of_the_watch() {
     let mut steps = daily(3, 15 * MINUTE, &[minutes(15)]);
-    steps.extend([step_clock(365 * DAY), next_day(15 * MINUTE), minutes(15), Step::Download]);
+    steps.extend([
+        step_clock(365 * DAY),
+        next_day(15 * MINUTE),
+        minutes(15),
+        Step::Download,
+    ]);
     steps.extend([correct(), next_day(15 * MINUTE), hours(2)]);
-    let ahead = [step_clock(2 * HOUR), next_day(30 * MINUTE), minutes(1), correct(), minutes(29)];
+    let ahead = [
+        step_clock(2 * HOUR),
+        next_day(30 * MINUTE),
+        minutes(1),
+        correct(),
+        minutes(29),
+    ];
     for _ in 0..3 {
         steps.extend(ahead);
     }
@@ -89,7 +106,12 @@ fn starts_ahead_of_the_watch() {
 /// watched at every start.
 #[test]
 fn a_clock_that_stands_still_while_off() {
-    let session = [minutes(10), Step::Download, minutes(20), off(DAY, Boot::StoodStill)];
+    let session = [
+        minutes(10),
+        Step::Download,
+        minutes(20),
+        off(DAY, Boot::StoodStill),
+    ];
     let mut steps = Vec::new();
     for _ in 0..4 {
         steps.extend(session);

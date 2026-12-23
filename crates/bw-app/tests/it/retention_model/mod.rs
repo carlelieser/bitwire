@@ -56,7 +56,9 @@ fn check(sequence: &Sequence) -> Result<(), String> {
         .build()
         .expect("a runtime");
     runtime.block_on(async {
-        let mut machine = Machine::begin(sequence).await.map_err(|error| format!("at start: {error}"))?;
+        let mut machine = Machine::begin(sequence)
+            .await
+            .map_err(|error| format!("at start: {error}"))?;
         for (index, step) in sequence.steps.iter().enumerate() {
             let at = machine.truth();
             machine
@@ -97,7 +99,12 @@ fn check_seeds(seeds: std::ops::RangeInclusive<u64>) {
             })
         })
         .collect();
-    assert!(failed.is_empty(), "{} seeds failed:\n{}", failed.len(), failed.join("\n"));
+    assert!(
+        failed.is_empty(),
+        "{} seeds failed:\n{}",
+        failed.len(),
+        failed.join("\n")
+    );
 }
 
 #[test]

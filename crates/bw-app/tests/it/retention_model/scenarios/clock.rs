@@ -11,7 +11,12 @@ fn days_items_and_forever_by_the_true_time() {
     let downloads = || vec![Step::Download, minutes(20), Step::Download, Step::Download];
     for policy in [days(1), Retention::Items(2), Retention::Forever] {
         let mut steps = downloads();
-        steps.extend([hours(25), Step::Policy(days(1)), Step::Policy(Retention::Items(1)), hours(1)]);
+        steps.extend([
+            hours(25),
+            Step::Policy(days(1)),
+            Step::Policy(Retention::Items(1)),
+            hours(1),
+        ]);
         passes(&Sequence {
             stored: vec![2 * DAY, 3 * HOUR],
             ..begin(policy, steps)
@@ -78,7 +83,14 @@ fn restarts_on_a_date_set_forward_or_wrong_at_boot() {
 #[test]
 fn a_first_start_on_a_wrong_date_held() {
     for start_error in [-30 * DAY, 30 * DAY] {
-        let steps = vec![hours(2), Step::Download, correct(), hours(3), Step::Download, hours(2)];
+        let steps = vec![
+            hours(2),
+            Step::Download,
+            correct(),
+            hours(3),
+            Step::Download,
+            hours(2),
+        ];
         passes(&Sequence {
             seen_lag: None,
             start_error,

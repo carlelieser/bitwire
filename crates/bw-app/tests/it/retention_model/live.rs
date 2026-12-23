@@ -63,7 +63,11 @@ impl Live {
     /// The belief a run starts from: `seen`, as the last run left it.
     pub fn starting(seen: Option<i64>) -> Self {
         Self {
-            trusted: seen.map(|wall| Line { wall, at: 0, place: 0 }),
+            trusted: seen.map(|wall| Line {
+                wall,
+                at: 0,
+                place: 0,
+            }),
             highest: seen,
             ..Self::default()
         }
@@ -71,7 +75,10 @@ impl Live {
 
     /// A job stored, at `place`, not yet ageing.
     pub fn stored(&mut self, place: u64, completed_at: i64) {
-        let job = Job { completed_at, starts: None };
+        let job = Job {
+            completed_at,
+            starts: None,
+        };
         self.jobs.insert(place, job);
     }
 
@@ -145,7 +152,11 @@ impl Live {
     }
 
     fn judge(&mut self, now: Reading, place: u64) {
-        let line = Line { wall: now.wall, at: now.at, place };
+        let line = Line {
+            wall: now.wall,
+            at: now.at,
+            place,
+        };
         let trusted = self.trusted.filter(|_| self.has_read);
         let is_in_step = trusted.is_some_and(|trusted| (now.wall - trusted.expected(now.at)).abs() <= SLACK);
         if !is_in_step {
@@ -177,7 +188,11 @@ impl Live {
             job.starts.get_or_insert(at.max(job.completed_at));
         }
         self.has_held |= !is_behind && (now.wall - belief).abs() <= SLACK;
-        self.trusted = Some(Line { wall: belief, at: now.at, place: through });
+        self.trusted = Some(Line {
+            wall: belief,
+            at: now.at,
+            place: through,
+        });
         self.watch = None;
     }
 }

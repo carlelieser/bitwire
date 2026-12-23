@@ -166,7 +166,9 @@ impl Machine {
         let place = self.place;
         self.jobs.push(Tracked { id, place, origin });
         let now = self.reading_now();
-        self.live.iter_mut().for_each(|live| live.completed(place, now, completed_at));
+        self.live
+            .iter_mut()
+            .for_each(|live| live.completed(place, now, completed_at));
     }
 
     async fn remove_and_undo(&mut self, nth: usize) -> Result<(), String> {
@@ -175,9 +177,17 @@ impl Machine {
         }
         let job = self.jobs.remove(nth % self.jobs.len());
         let engine = self.history().fixture.engine.clone();
-        let removed = engine.remove(job.id, Data::KeepFinished).await.map_err(|error| format!("remove: {error}"))?;
-        let undo = engine.keep_for_undo(removed.into_iter().collect()).ok_or("nothing to undo")?;
-        let restored = engine.restore(undo).await.map_err(|error| format!("undo: {error}"))?;
+        let removed = engine
+            .remove(job.id, Data::KeepFinished)
+            .await
+            .map_err(|error| format!("remove: {error}"))?;
+        let undo = engine
+            .keep_for_undo(removed.into_iter().collect())
+            .ok_or("nothing to undo")?;
+        let restored = engine
+            .restore(undo)
+            .await
+            .map_err(|error| format!("undo: {error}"))?;
         let back = restored.jobs.first().ok_or("nothing came back")?;
         self.readings = self.history().readings();
         self.live.iter_mut().for_each(|live| live.removed(job.place));
@@ -215,7 +225,10 @@ impl Machine {
         }
         let text = policy.to_string();
         let engine = self.history().fixture.engine.clone();
-        let counted = engine.count_expired(&text).await.map_err(|error| format!("count: {error}"))?;
+        let counted = engine
+            .count_expired(&text)
+            .await
+            .map_err(|error| format!("count: {error}"))?;
         self.readings = self.history().readings();
         self.history().patch(&text).await;
         self.policy = policy;

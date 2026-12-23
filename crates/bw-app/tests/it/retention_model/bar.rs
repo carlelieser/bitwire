@@ -70,7 +70,8 @@ impl Window {
             let is_credited = self.is_credited || now.at > self.anchor.at;
             return Some(Self { is_credited, ..self });
         }
-        let is_rechecked = !self.is_credited && self.recheck.is_some_and(|expected| now.wall >= expected - SLACK);
+        let is_rechecked =
+            !self.is_credited && self.recheck.is_some_and(|expected| now.wall >= expected - SLACK);
         is_rechecked.then_some(Self { anchor: now, ..self })
     }
 
