@@ -151,3 +151,27 @@ fn slow_clocks_and_late_downloads() {
     ];
     passes(&begin(days(1), steps));
 }
+
+/// A right clock held, then set three days back and held behind an hour
+/// later: a download then must not age from what that clock reads, though
+/// the bar alone would excuse it, but wait for a hold not behind the
+/// highest time believed, so once the clock is set right it goes no sooner
+/// than its day after it completed.
+#[test]
+fn a_clock_behind_then_set_right_never_makes_its_downloads_look_old() {
+    let removals = passes(&begin(
+        days(1),
+        vec![
+            hours(2),
+            Step::Download,
+            step_clock(-3 * DAY),
+            hours(2),
+            Step::Download,
+            correct(),
+            hours(26),
+        ],
+    ));
+    let download = removal(&removals, 2).expect("the download made behind is removed");
+    let after = download.at - download.origin;
+    assert!(after >= DAY, "the download made behind went {after}s after it completed");
+}

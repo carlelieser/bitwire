@@ -53,9 +53,17 @@
 //! the largest error ahead of a qualifying window, and goes by the first
 //! pass after its days and SLACK from then, while the run lasts.
 //!
+//! The body's stricter limit (`highest.rs`): no ageing start is seen
+//! written more than SLACK before a time the script knows the engine
+//! believed by the moment before: `history.seen` as the script stored it,
+//! and that plus the first run's running time to each reading that feeds
+//! the belief in its first hour, before any hold can come. So a clock
+//! behind that the bar holds never stamps a job with what it reads once a
+//! later time was believed.
+//!
 //! The oracle asserts after every moment: in days, no job goes earlier
 //! than its allowance permits, nor later than the bound above where it
-//! applies; items keep exactly the newest by the order they completed in,
+//! applies, nor starts to age before that limit; items keep exactly the newest by the order they completed in,
 //! after every pass that must have run; `forever` removes nothing;
 //! `history.countExpired` is what the pass a change of the policy runs
 //! removes. While the wall clock reads the true time throughout, a job due
@@ -89,6 +97,7 @@ mod checks;
 mod coverage;
 mod floors;
 mod generate;
+mod highest;
 mod live;
 mod machine;
 mod scenarios;

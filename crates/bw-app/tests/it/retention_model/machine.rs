@@ -14,6 +14,7 @@ use super::allowance::Stamp;
 use super::bar::{Bar, Reading};
 use super::checks::Moment;
 use super::coverage::Tally;
+use super::highest::Highest;
 use super::live::Live;
 use super::settled::Settled;
 use super::steps::{Boot, Ending, Sequence, Set, Step};
@@ -42,6 +43,7 @@ pub struct Machine {
     history: Option<History>,
     pub wall: Wall,
     pub bar: Bar,
+    pub highest: Highest,
     /// The schedule an ordinary machine's holds follow, while the wall
     /// clock reads the true time throughout.
     pub live: Option<Live>,
@@ -78,6 +80,7 @@ impl Machine {
             history: Some(history),
             wall: Wall::correct(START).stepped(START, sequence.start_error),
             bar: Bar::default(),
+            highest: Highest::starting(seen),
             live,
             policy: sequence.policy,
             run: 0,
