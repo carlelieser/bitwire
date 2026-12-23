@@ -32,7 +32,11 @@ impl Scene<'_> {
             7 => self.restore_while_moving(draw),
             8 => self.update_marked(draw),
             9 => self.finish_before_a_line(draw),
-            _ => self.resume_part(draw),
+            10 => self.resume_part(draw),
+            11 => self.past_stop_bound(draw),
+            12 => self.remove_running(draw),
+            13 => self.stop_untrashing(),
+            _ => self.stop_halting(draw),
         }
     }
 

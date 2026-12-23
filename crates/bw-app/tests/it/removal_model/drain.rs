@@ -142,8 +142,15 @@ fn is_file_left(oracle: &Oracle, file: &Path) -> bool {
             Outcome::Restorable { is_trashed: false } | Outcome::Refused(_) | Outcome::Cut
         );
         let is_finished = one.record.state == State::Complete;
-        one.file() == file && (is_finished && is_left || is_placed_unfinished(oracle, one))
+        let is_its = one.file() == file && (is_finished && is_left || is_placed_unfinished(oracle, one));
+        is_its || is_placed_before(oracle, one, file)
     })
+}
+
+/// A file the job placed under another name before, as a transfer paused
+/// while it placed its file does: its next run numbers its own around it.
+fn is_placed_before(oracle: &Oracle, one: &Taken, file: &Path) -> bool {
+    oracle.placed_by.get(file) == Some(&one.id()) && one.file() != file
 }
 
 /// Every file on disk is a finished job's, on the list or removed with its

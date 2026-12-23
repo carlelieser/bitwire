@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use bw_app::{Data, Group};
 use bw_core::ids::{JobId, RemovalId};
+use bw_core::job::State;
+use bw_core::ports::DomainEvent;
 
 use super::calls::{Calls, Kind};
 use super::ledger::{Entry, Noted};
@@ -33,7 +35,18 @@ impl Oracle {
                 on_disk::held(self, name, file.as_deref());
                 Ok(())
             }
-            Entry::Event(event) => self.mirror.take(event, &self.rows),
+            Entry::Event(event) => {
+                if let DomainEvent::JobState {
+                    job,
+                    previous: State::Verifying,
+                    current: State::Paused { .. },
+                    ..
+                } = event
+                {
+                    self.verify_paused.insert(*job);
+                }
+                self.mirror.take(event, &self.rows)
+            }
             Entry::Began(n) => {
                 self.began(*n, now);
                 Ok(())
@@ -73,10 +86,14 @@ impl Oracle {
                 self.stop_began = Some(now);
             }
             Some(Kind::Add(link)) => {
+                let wanted = super::on_others::plain(&link);
+                // A name maybe held as the add began may be let go before
+                // it answers, and its numbered name is then as right.
+                let is_disturbed = self.is_name_maybe_taken(&wanted, None, now);
                 let adding = super::oracle::Adding {
-                    wanted: super::on_others::plain(&link),
+                    wanted,
                     began: now,
-                    is_disturbed: false,
+                    is_disturbed,
                 };
                 self.adding.insert(n, adding);
             }

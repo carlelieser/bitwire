@@ -2,6 +2,8 @@
 //! stop, a restore of the removal moving its files, and an update of a job
 //! the removal surely has marked.
 
+use std::time::Duration;
+
 use bw_app::{Data, Removal};
 use bw_core::ids::JobId;
 use bw_core::job::State;
@@ -9,15 +11,106 @@ use bw_core::job::State;
 use super::calls::Kind;
 use super::draws::Scene;
 use super::fence::Gate;
+use super::invariants::STOP_BOUND;
 use super::rng::Draw;
 use super::steps::{DATA, Step};
+use super::taken::Outcome;
 
 impl Scene<'_> {
-    /// A stop while a restore waits at a gate, which the stop waits for.
+    /// A stop while a removal or a restore runs and only calls to the disk
+    /// wait at gates, which the stop waits for only till its bound: with
+    /// the store free, each call must answer by then.
     pub fn stop_beside_restore(&self) -> Option<Step> {
-        let is_restoring = !self.oracle.restoring.is_empty();
-        let is_held = !self.world.gates.held().is_empty();
-        (is_restoring && is_held).then_some(Step::Stop)
+        let oracle = self.oracle;
+        let is_running = !oracle.restoring.is_empty() || !oracle.removing.is_empty();
+        let is_disk_held = !self.world.gates.held().is_empty();
+        (is_running && is_disk_held && self.world.gates.is_store_quiet()).then(|| self.stop_or_past())
+    }
+
+    /// A stop while a restore waits to bring a file back from the Trash, or
+    /// such a restore of a removal open with files in the Trash.
+    pub fn stop_untrashing(&self) -> Option<Step> {
+        let oracle = self.oracle;
+        let is_untrashing = self.world.gates.held().contains(&Gate::Untrash);
+        if !oracle.restoring.is_empty() && is_untrashing && self.world.gates.is_store_quiet() {
+            return Some(self.stop_or_past());
+        }
+        let now = self.world.clock.elapsed();
+        let is_trashed = |one: &&super::taken::Taken| one.outcome == Outcome::Restorable { is_trashed: true };
+        let trashed = oracle
+            .taken
+            .iter()
+            .filter(is_trashed)
+            .filter(|one| super::oracle::is_held(one));
+        let mut open =
+            trashed.filter_map(|one| one.undo.filter(|undo| oracle.undos.is_surely_open(*undo, now)));
+        open.next().map(|undo| Step::Restore {
+            undo,
+            hold: Some(Gate::Untrash),
+            is_untrash_refused: false,
+        })
+    }
+
+    /// A stop while a removal halts a transfer that waits to hash its part,
+    /// or such a removal, or a link let finish with its hashing held.
+    pub fn stop_halting(&self, draw: &mut Draw) -> Option<Step> {
+        let oracle = self.oracle;
+        let hashing = |job: &bw_core::ports::JobRecord| {
+            let part = oracle
+                .rows
+                .part(job.id)
+                .map(|part| super::spec::path_in(job, part));
+            part.is_some_and(|part| oracle.held_parts.contains(&("read_at", part)))
+        };
+        let named = oracle.removing.values().flat_map(|removing| removing.ids.iter());
+        let mut named = named.filter_map(|id| oracle.rows.get(*id));
+        if named.any(hashing) && self.world.gates.is_store_quiet() {
+            return Some(self.stop_or_past());
+        }
+        if let Some(job) = draw.pick(&self.listed(hashing)) {
+            return Some(Step::Remove {
+                ids: vec![*job],
+                removal: Removal {
+                    data: Data::Keep,
+                    expect: None,
+                },
+                into: None,
+                hold: None,
+            });
+        }
+        let active = self.listed(|job| job.state == State::Active);
+        let made: Vec<JobId> = active
+            .into_iter()
+            .filter(|id| self.world.link_of(*id).is_some())
+            .collect();
+        Some(Step::Finish {
+            job: *draw.pick(&made)?,
+            hold: Some(Gate::Hash),
+        })
+    }
+
+    /// A stop, or the clock to just past the bound of one running.
+    fn stop_or_past(&self) -> Step {
+        let is_stopping = self.oracle.kinds.values().any(|kind| matches!(kind, Kind::Stop));
+        let began = self.oracle.stop_began.filter(|_| is_stopping);
+        let now = self.world.clock.elapsed();
+        match began.map(|began| began + STOP_BOUND).filter(|until| now < *until) {
+            Some(until) => Step::Advance(until - now + Duration::from_secs(1)),
+            None => Step::Stop,
+        }
+    }
+
+    /// The clock to just past a stop's bound while the stop runs, or a
+    /// second stop, which returns with the first.
+    pub fn past_stop_bound(&self, draw: &mut Draw) -> Option<Step> {
+        let is_stopping = self.oracle.kinds.values().any(|kind| matches!(kind, Kind::Stop));
+        let began = self.oracle.stop_began.filter(|_| is_stopping)?;
+        if draw.chance(1, 3) {
+            return Some(Step::Stop);
+        }
+        let until = began + STOP_BOUND;
+        let now = self.world.clock.elapsed();
+        (now < until).then(|| Step::Advance(until - now + Duration::from_secs(1)))
     }
 
     /// A restore of a removal whose batch still moves its files, or such
@@ -50,6 +143,26 @@ impl Scene<'_> {
             },
             into: Some(undo),
             hold: Some(Gate::Trash),
+        })
+    }
+
+    /// A removal of a running job with a job queued behind it, its part's
+    /// deletion held, so the slot is free while the batch deals with data.
+    pub fn remove_running(&self, draw: &mut Draw) -> Option<Step> {
+        let rows = &self.oracle.rows;
+        let is_lined = |job: &bw_core::ports::JobRecord| {
+            let mut jobs = rows.jobs.values();
+            jobs.any(|one| one.queue == job.queue && one.state == State::Queued)
+        };
+        let running = self.listed(|job| job.state == State::Active && is_lined(job));
+        Some(Step::Remove {
+            ids: vec![*draw.pick(&running)?],
+            removal: Removal {
+                data: Data::Delete,
+                expect: None,
+            },
+            into: None,
+            hold: Some(Gate::Discard),
         })
     }
 

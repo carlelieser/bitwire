@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_app::{Data, Group};
 use bw_core::ids::{JobId, RemovalId};
 use bw_testkit::fakes::MemoryStorage;
 
@@ -28,42 +27,8 @@ pub enum Open {
     Unknown,
 }
 
-/// A removal call as the model follows it.
-#[derive(Clone, Debug)]
-pub struct Removing {
-    /// Its ids, each once, in order: the engine batches these.
-    pub ids: Vec<JobId>,
-    pub data: Data,
-    pub expect: Option<Group>,
-    pub into: Option<RemovalId>,
-    pub into_open: Open,
-    /// Its jobs seen off the list while it ran.
-    pub absent: HashSet<JobId>,
-    /// Its jobs seen on the list outside the group it confirmed.
-    pub unfit: HashSet<JobId>,
-    /// Its jobs another removal named while it ran.
-    pub contested: HashSet<JobId>,
-    /// The first of its batches the store refused.
-    pub refused: Option<usize>,
-    /// Its client went away; the batch it was in runs on.
-    pub is_dropped: bool,
-}
-
-impl Removing {
-    /// The batch `id` is in.
-    pub fn batch_of(&self, id: JobId) -> Option<usize> {
-        let index = self.ids.iter().position(|one| *one == id)?;
-        Some(index / super::world::BATCH)
-    }
-
-    /// Whether one batch holds every job of `ids`.
-    pub fn batches_together(&self, ids: &[JobId]) -> bool {
-        let batches: HashSet<Option<usize>> = ids.iter().map(|id| self.batch_of(*id)).collect();
-        batches.len() == 1 && !batches.contains(&None)
-    }
-}
-
 pub use super::on_restored::Restoring;
+pub use super::removing::Removing;
 
 /// An add of a link as the model follows it.
 #[derive(Clone, Debug)]
@@ -106,6 +71,9 @@ pub struct Oracle {
     pub numbered: HashSet<JobId>,
     /// Parts a disk call holds at a gate, each with the call's operation.
     pub held_parts: Vec<(&'static str, PathBuf)>,
+    /// Jobs paused as they verified, whose transfer may wait for another's
+    /// placing, which no pause ends, as in main.
+    pub verify_paused: HashSet<JobId>,
     pub is_case_insensitive: bool,
     /// The disk, as the storage fake has it.
     pub disk: Arc<MemoryStorage>,
@@ -133,6 +101,7 @@ impl Oracle {
             placed_by: HashMap::default(),
             numbered: HashSet::default(),
             held_parts: Vec::new(),
+            verify_paused: HashSet::default(),
             is_case_insensitive,
             disk,
         }
@@ -145,7 +114,10 @@ impl Oracle {
         match step {
             Step::Clips(_) => self.has_clips = None,
             // Every call a gate holds goes on.
-            Step::Release | Step::Restart => self.held_parts.clear(),
+            Step::Release | Step::Restart => {
+                self.held_parts.clear();
+                self.verify_paused.clear();
+            }
             Step::Crash if self.is_alive => self.coverage.count("crash"),
             Step::Refuse(super::store::Refusal::TransferOf(_)) => self.coverage.count("transfer refused"),
             Step::Remove { ids, .. } if ids.iter().collect::<HashSet<_>>().len() > super::world::BATCH => {
@@ -155,6 +127,9 @@ impl Oracle {
                 if self.undos.get(*undo).is_some_and(|undo| undo.until == Some(now)) =>
             {
                 self.coverage.count("restore at the window's end");
+            }
+            Step::Advance(by) if self.is_past_stop_bound(world, now + *by) => {
+                self.coverage.count("stop past its bound")
             }
             _ => {}
         }
@@ -166,10 +141,10 @@ impl Oracle {
 
     /// Whether something may have the name `wanted`, besides job `except`:
     /// a job on the list, a job Undo may hold, or a file or part on disk.
-    pub fn is_name_maybe_taken(&self, wanted: &Path, except: JobId, now: Duration) -> bool {
+    pub fn is_name_maybe_taken(&self, wanted: &Path, except: Option<JobId>, now: Duration) -> bool {
         let key = self.fold(wanted);
         let is_key = |path: &Path| self.fold(path) == key;
-        let listed = self.rows.jobs.values().filter(|job| job.id != except);
+        let listed = self.rows.jobs.values().filter(|job| Some(job.id) != except);
         let is_listed = listed.into_iter().any(|job| {
             let part = self.rows.part(job.id).map(|part| super::spec::path_in(job, part));
             is_key(&super::spec::path_in(job, &job.name)) || part.is_some_and(|part| is_key(&part))
@@ -194,13 +169,20 @@ impl Oracle {
         held.filter(|one| is_held(one)).count()
     }
 
-    /// The jobs removal `undo` holds for sure.
-    pub fn owed(&self, undo: RemovalId) -> Vec<JobId> {
-        let held = self
-            .taken
-            .iter()
-            .filter(|one| one.undo == Some(undo) && is_held(one));
-        held.map(Taken::id).collect()
+    /// Whether a stop runs, with only disk calls held, and `until` is past
+    /// its bound, so the model sees whether it returned in time.
+    fn is_past_stop_bound(&self, world: &super::world::World, until: Duration) -> bool {
+        let is_stopping = self.kinds.values().any(|kind| matches!(kind, Kind::Stop));
+        let began = self.stop_began.filter(|_| is_stopping && self.is_alive);
+        let is_crossed = began.is_some_and(|began| until >= began + super::invariants::STOP_BOUND);
+        is_crossed && world.gates.is_store_quiet() && !world.gates.held().is_empty()
+    }
+
+    /// Where in `taken` the jobs removal `undo` holds for sure are.
+    pub fn owed(&self, undo: RemovalId) -> Vec<usize> {
+        let held = self.taken.iter().enumerate();
+        let held = held.filter(|(_, one)| one.undo == Some(undo) && is_held(one));
+        held.map(|(index, _)| index).collect()
     }
 
     /// Whether every job removal `undo` may hold is known to the model.

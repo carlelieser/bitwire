@@ -20,9 +20,10 @@ pub struct Restoring {
     pub open: Open,
     /// How many jobs the removal held as it began.
     pub held: usize,
-    /// Of those, the jobs it must bring back while no other restore of
-    /// the removal runs: a batch still moving their files is waited for.
-    pub owed: Vec<JobId>,
+    /// Of those, where in `taken` the jobs are that it must bring back
+    /// while no other restore of the removal runs: a batch still moving
+    /// their files is waited for.
+    pub owed: Vec<usize>,
     /// No other call used the removal while it ran.
     pub is_alone: bool,
     /// The store refused one of its batches.
@@ -101,14 +102,12 @@ fn paid(oracle: &Oracle, restoring: &Restoring) -> Result<(), String> {
     if restoring.is_refused || oracle.stop_began.is_some() {
         return Ok(());
     }
-    let is_left = |id: &&JobId| {
-        let latest = oracle.taken.iter().rev().find(|one| one.id() == **id);
-        latest.is_some_and(|one| one.undo == Some(restoring.undo) && super::oracle::is_held(one))
-    };
-    match restoring.owed.iter().find(is_left) {
-        Some(job) => Err(format!(
-            "restore of {} left {job}, which the removal held as it began",
-            restoring.undo
+    let owed = restoring.owed.iter().map(|index| &oracle.taken[*index]);
+    match owed.into_iter().find(|one| super::oracle::is_held(one)) {
+        Some(one) => Err(format!(
+            "restore of {} left {}, which the removal held as it began",
+            restoring.undo,
+            one.id()
         )),
         None => Ok(()),
     }

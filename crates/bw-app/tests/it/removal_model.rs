@@ -30,6 +30,7 @@ mod on_restored;
 mod on_tx;
 mod oracle;
 mod protocol;
+mod removing;
 mod rng;
 mod scenes;
 mod spec;

@@ -72,6 +72,10 @@ pub struct Taken {
     pub at: std::time::Duration,
     /// Each call that may have taken it opened a removal of its own.
     pub is_own_removal: bool,
+    /// The jobs its transaction took with it.
+    pub batch: Vec<JobId>,
+    /// Its batch began its data's work, so its transfer has let go.
+    pub is_halted: bool,
 }
 
 impl Taken {

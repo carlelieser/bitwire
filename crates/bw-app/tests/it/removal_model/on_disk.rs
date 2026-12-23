@@ -66,9 +66,10 @@ fn work(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
         .taken
         .iter_mut()
         .filter(|one| !one.is_ended)
-        .any(|one| one.learn(op));
-    if learned {
+        .position(|one| one.learn(op));
+    if let Some(index) = learned {
         oracle.coverage.storage(op);
+        halted(oracle, index, op.operation);
         return Ok(());
     }
     match op.operation {
@@ -78,6 +79,21 @@ fn work(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
         )),
         _ => Ok(()),
     }
+}
+
+/// A batch deals with its jobs' data once it halted each of their
+/// transfers, so its first call for it says they all let go. A transfer
+/// opens and empties its part only as it starts, so a call on the part of
+/// a job taken while starting can be its own.
+fn halted(oracle: &mut Oracle, index: usize, operation: &str) {
+    let one = &oracle.taken[index];
+    if operation != "trash" && one.record.state == bw_core::job::State::Starting {
+        return;
+    }
+    let batch = one.batch.clone();
+    let live = oracle.taken.iter_mut().filter(|other| !other.is_ended);
+    live.filter(|other| other.batch == batch)
+        .for_each(|other| other.is_halted = true);
 }
 
 /// A restore waits for the batch still moving its jobs' files, so none
@@ -132,7 +148,7 @@ fn written(oracle: &Oracle, op: &StorageOp) -> Result<(), String> {
         .taken
         .iter()
         .filter(is_its)
-        .any(|one| one.outcome == Outcome::Pending);
+        .any(|one| one.outcome == Outcome::Pending && !one.is_halted);
     let is_removed_part = !is_halting
         && oracle.taken.iter().filter(is_its).any(|one| {
             let is_final = matches!(one.outcome, Outcome::Final | Outcome::Cut);
@@ -163,8 +179,12 @@ pub fn held(oracle: &mut Oracle, name: &'static str, file: Option<&Path>) {
     let Some(file) = file.filter(|_| matches!(name, "trash" | "discard")) else {
         return;
     };
-    let live = oracle.taken.iter_mut().filter(|one| !one.is_ended);
-    if let Some(one) = live.into_iter().find(|one| one.is_work_on(file)) {
-        one.is_in_flight = true;
+    let live = oracle
+        .taken
+        .iter()
+        .position(|one| !one.is_ended && one.is_work_on(file));
+    if let Some(index) = live {
+        oracle.taken[index].is_in_flight = true;
+        halted(oracle, index, name);
     }
 }

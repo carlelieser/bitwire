@@ -43,12 +43,23 @@ pub fn answered(
             Err(AppError::Category(_) | AppError::UnknownJob(_)) => Ok(()),
             other => Err(format!("an update of {job} to no category answered {other:?}")),
         },
-        (Kind::Stop, Reply::Stopped) => {
-            oracle.coverage.count("stop");
-            Ok(())
-        }
+        (Kind::Stop, Reply::Stopped) => stopped(oracle, n),
         _ => Ok(()),
     }
+}
+
+/// A stop returns once every transfer ended, so none of their calls to
+/// the disk still waits at a gate; a second stop returns with the first.
+fn stopped(oracle: &mut Oracle, n: usize) -> Result<(), String> {
+    let is_transfers = |(name, _): &(&str, PathBuf)| matches!(*name, "finalize" | "read_at");
+    let is_waiting = oracle.held_parts.iter().any(is_transfers) || super::invariants::is_part_held(oracle);
+    if is_waiting {
+        return Err(format!(
+            "stop {n} returned while a transfer's call to the disk waits"
+        ));
+    }
+    oracle.coverage.count("stop");
+    Ok(())
 }
 
 /// The name a link gives a file, before anything has it.
@@ -70,7 +81,7 @@ fn added(oracle: &mut Oracle, (adding, job): (&Adding, &JobRecord), now: Duratio
         ));
     }
     let is_settled = !adding.is_disturbed && adding.began == now;
-    let is_free = is_settled && !oracle.is_name_maybe_taken(&adding.wanted, job.id, now);
+    let is_free = is_settled && !oracle.is_name_maybe_taken(&adding.wanted, Some(job.id), now);
     if is_free && path != adding.wanted {
         let wanted = adding.wanted.display();
         return Err(format!(

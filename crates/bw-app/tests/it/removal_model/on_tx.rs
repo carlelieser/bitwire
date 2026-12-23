@@ -101,6 +101,7 @@ fn took(
     oracle.pausing.took(record.id);
     let mut taken = new_taken(oracle, (record, part), options);
     taken.at = now;
+    taken.batch = ids.to_vec();
     taken.narrow(|_, _| true);
     oracle.coverage.took(record);
     let naming = oracle
@@ -146,6 +147,8 @@ fn new_taken(
         unsure: Vec::new(),
         at: Duration::ZERO,
         is_own_removal: intos.iter().all(Option::is_none),
+        batch: Vec::new(),
+        is_halted: false,
     }
 }
 

@@ -99,16 +99,21 @@ impl Gates {
         self.armed.lock().expect("gates").insert(gate);
     }
 
-    /// Whether some call waits at a gate now, or a gate is armed.
-    pub fn is_closed(&self, is_store: bool) -> bool {
-        let is_kind = |gate: &Gate| is_store == is_store_gate(*gate);
-        let armed = self.armed.lock().expect("gates");
-        let held = self.held.lock().expect("gates");
-        armed.iter().any(is_kind) || held.iter().any(is_kind)
-    }
-
     pub fn held(&self) -> Vec<Gate> {
         self.held.lock().expect("gates").clone()
+    }
+
+    /// Whether no call to the store waits at a gate, and no gate is armed
+    /// to hold one.
+    pub fn is_store_quiet(&self) -> bool {
+        let armed = self
+            .armed
+            .lock()
+            .expect("gates")
+            .iter()
+            .copied()
+            .any(is_store_gate);
+        !armed && !self.held().into_iter().any(is_store_gate)
     }
 
     /// Lets every held call go on, and disarms every gate.

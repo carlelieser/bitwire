@@ -44,7 +44,7 @@ impl Scene<'_> {
             // they weigh more.
             let weights = [
                 14, 8, 3, 3, 4, 3, 6, 2, 2, 2, 5, 3, 3, 8, 6, 2, 1, 2, 25, 20, 20, 10, 20, 10, 6, 15, 15, 10,
-                6,
+                6, 10, 10, 8, 8,
             ];
             if let Some(step) = self.pick(draw.weighted(&weights), draw) {
                 return step;

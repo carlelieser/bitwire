@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bw_core::job::State;
+use bw_core::ports::JobRecord;
 
 use super::fence::{Gate, is_store_gate};
 use super::oracle::Oracle;
@@ -34,7 +35,7 @@ fn answered_in_time(world: &World, oracle: &Oracle) -> Result<(), String> {
     let Some(began) = oracle.stop_began.filter(|_| oracle.is_alive) else {
         return Ok(());
     };
-    if world.clock.elapsed() < began + STOP_BOUND || world.gates.is_closed(true) {
+    if world.clock.elapsed() < began + STOP_BOUND || is_store_held(world) {
         return Ok(());
     }
     let removing = oracle.removing.iter().filter(|(_, one)| !one.is_dropped);
@@ -116,19 +117,22 @@ fn admitted(world: &World, oracle: &Oracle) -> Result<(), String> {
     };
     for (queue, slots) in world.queues.iter().zip(&world.slots) {
         let mut jobs = oracle.rows.jobs.values().filter(|job| job.queue == *queue);
-        let holding = jobs.clone().filter(|job| spec::holds_slot(job.state)).count();
-        // A job off the list holds its slot till its transfer lets go,
-        // which its batch waits for before it deals with the data.
-        let stopping = oracle.taken.iter().filter(|one| {
-            // Its own transfer may wait at a gate on its part.
-            let is_held = one
-                .part_path()
-                .is_some_and(|part| oracle.held_parts.iter().any(|(_, path)| *path == part));
-            let is_waited_for = (one.outcome == Outcome::Pending || is_held) && !one.is_ended;
-            is_waited_for && one.record.queue == *queue && spec::holds_slot(one.record.state)
-        });
+        // A transfer paused while it places its file runs on, as in main,
+        // and its slot with it, whatever its job's state; so does one paused
+        // as it verified, which waits for a file being placed to judge its own.
+        let is_finalizing = world.gates.held().contains(&Gate::Finalize);
+        let is_placing = |job: &&JobRecord| {
+            let is_waiting = is_finalizing && oracle.verify_paused.contains(&job.id);
+            oracle.is_placing(job.id) || is_waiting
+        };
+        let holding = jobs
+            .clone()
+            .filter(|job| spec::holds_slot(job.state) || is_placing(job))
+            .count();
+        let stopping = oracle.taken.iter().filter(|one| is_stopping(oracle, one, *queue));
         let holding = holding + stopping.count();
-        let waiting = jobs.find(|job| job.state == State::Queued && !is_named(job.id));
+        // A job whose last transfer runs on starts only once it ends.
+        let waiting = jobs.find(|job| job.state == State::Queued && !is_named(job.id) && !is_placing(job));
         if let Some(job) = waiting.filter(|_| holding < usize::from(*slots)) {
             return Err(format!(
                 "{} waits in {queue} with {holding} of its {slots} slots held",
@@ -234,7 +238,7 @@ fn stopped_in_time(world: &World, oracle: &Oracle, is_stop_live: bool) -> Result
     let Some(began) = oracle.stop_began.filter(|_| is_stop_live) else {
         return Ok(());
     };
-    let is_store_held = world.gates.is_closed(true);
+    let is_store_held = is_store_held(world);
     let is_transfer_held = world.gates.held().contains(&Gate::Finalize) || is_part_held(oracle);
     let is_late = world.clock.elapsed() >= began + STOP_BOUND;
     match is_late && !is_store_held && !is_transfer_held {
@@ -243,9 +247,27 @@ fn stopped_in_time(world: &World, oracle: &Oracle, is_stop_live: bool) -> Result
     }
 }
 
+/// Whether `one`, off the list, holds its slot in `queue` till its
+/// transfer lets go: its batch halts the transfer before any work on the
+/// data, and ends before its call answers; the transfer may wait at a gate
+/// on its part till then.
+fn is_stopping(oracle: &Oracle, one: &super::taken::Taken, queue: bw_core::ids::QueueId) -> bool {
+    let is_held = one
+        .part_path()
+        .is_some_and(|part| oracle.held_parts.iter().any(|(_, path)| *path == part));
+    let is_waited_for = !one.is_halted && (!one.is_reported || is_held) && !one.is_ended;
+    is_waited_for && one.record.queue == queue && spec::holds_slot(one.record.state)
+}
+
+/// Whether the store holds a call: a gate armed holds none till a call
+/// reaches it.
+fn is_store_held(world: &World) -> bool {
+    world.gates.held().into_iter().any(is_store_gate)
+}
+
 /// Whether a disk call a transfer makes on its listed job's part waits at
 /// a gate; the Trash's calls are a removal's or a restore's.
-fn is_part_held(oracle: &Oracle) -> bool {
+pub fn is_part_held(oracle: &Oracle) -> bool {
     let is_transfers = |name: &str| !matches!(name, "trash" | "restore");
     oracle.rows.jobs.values().any(|job| {
         let part = oracle.rows.part(job.id).map(|part| spec::path_in(job, part));

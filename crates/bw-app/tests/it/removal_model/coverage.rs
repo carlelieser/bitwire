@@ -9,7 +9,7 @@ use bw_core::ports::JobRecord;
 use bw_testkit::fakes::StorageOp;
 
 /// Every case the seeds of one test must reach at least once.
-pub const CASES: [&str; 42] = [
+pub const CASES: [&str; 43] = [
     "took queued",
     "took running",
     "took scheduled",
@@ -52,6 +52,7 @@ pub const CASES: [&str; 42] = [
     "stop beside a restore",
     "restore beside a removal into it",
     "slot passed a mark",
+    "stop past its bound",
 ];
 
 #[derive(Clone, Debug, Default)]
