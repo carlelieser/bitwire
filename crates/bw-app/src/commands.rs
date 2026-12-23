@@ -87,13 +87,7 @@ impl Engine {
             .jobs
             .unless_removing(id, "job.refreshSource")
             .await?;
-        if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
-            let reason = "the new link must not hold a user name or password; give them as credentials";
-            return Err(AppError::InvalidInput(reason.to_owned()));
-        }
-        if self.core.shared.protocol_for_input(&input).is_none() {
-            return Err(AppError::unsupported(&input));
-        }
+        self.check_new_link(&input)?;
         let _editing = self.core.shared.contexts.editing.lock().await;
         let job = self.job(id).await?;
         jobs::allowed(&job, Event::RefreshSource, COMMAND)?;
@@ -122,6 +116,18 @@ impl Engine {
         }
         self.core.kick();
         Ok(job)
+    }
+
+    /// Refuses a link that holds a login, or that no adapter takes.
+    fn check_new_link(&self, input: &Locator) -> Result<(), AppError> {
+        if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
+            let reason = "the new link must not hold a user name or password; give them as credentials";
+            return Err(AppError::InvalidInput(reason.to_owned()));
+        }
+        if self.core.shared.protocol_for_input(input).is_none() {
+            return Err(AppError::unsupported(input));
+        }
+        Ok(())
     }
 
     /// Removes the job for good, then overwrites what the store kept of it,
