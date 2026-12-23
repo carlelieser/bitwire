@@ -15,6 +15,7 @@ mod state;
 mod storage;
 mod swarm;
 mod verify;
+mod watched_storage;
 
 pub use changes::Changes;
 pub use clock::FakeClock;
@@ -29,3 +30,4 @@ pub use state::MemoryState;
 pub use storage::MemoryStorage;
 pub use swarm::{FakeSwarm, Script, Told};
 pub use verify::{FNV1A_32, FNV1A_64, FnvVerifier};
+pub use watched_storage::WatchedStorage;

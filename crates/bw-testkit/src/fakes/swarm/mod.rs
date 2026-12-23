@@ -1,11 +1,15 @@
 //! A deterministic swarm: torrents seeded from their contents, and
-//! sessions that move one step per event, with no peers, sockets, clock,
-//! or randomness. What each session was told is recorded for tests.
+//! sessions that move one step per event, with no sockets, clock, or
+//! randomness. What each session was told is recorded for tests, and a
+//! test can stand in for a peer that asks a session for pieces.
 
+mod fetch;
+mod serve;
 mod session;
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::collections::{HashMap, VecDeque};
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use bw_core::ids::{AdapterId, JobId};
@@ -16,8 +20,9 @@ use bw_core::ports::{
     SwarmSession,
 };
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
-use bw_core::torrent::{FilePriority, Metainfo};
+use bw_core::torrent::{FilePriority, InfoHashes, Metainfo};
 
+use crate::contract::swarm::Leecher;
 use session::FakeSession;
 
 /// How a seeded torrent's swarm behaves.
@@ -34,6 +39,9 @@ pub struct Script {
     pub seeds: u32,
     /// A session joined for metadata never gets it.
     pub withholds_metadata: bool,
+    /// A session joined for metadata gets an info dictionary of another
+    /// torrent, as a lying peer sends.
+    pub sends_wrong_metadata: bool,
 }
 
 pub(crate) struct Seeded {
@@ -44,58 +52,92 @@ pub(crate) struct Seeded {
     pub script: Script,
 }
 
-/// What the sessions of one job were told, for tests to read.
+/// What the sessions of one job were told and did, for tests to read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Told {
     pub joins: usize,
     pub is_live: bool,
     pub rates: Vec<(Option<u64>, Option<u64>)>,
     pub priorities: Vec<Vec<FilePriority>>,
+    /// Every peer address taken from `add_peers`, in order.
+    pub peers: Vec<SocketAddr>,
+    /// Whether a session found peers on its own, through DHT, PEX, or LSD.
+    pub has_discovered: bool,
 }
 
-pub(crate) type Records = Arc<Mutex<HashMap<JobId, Told>>>;
+/// What the fake's sessions share with it.
+#[derive(Default)]
+pub(crate) struct Shared {
+    pub told: HashMap<JobId, Told>,
+    /// Pieces a stand-in peer asked each job for, oldest first.
+    pub requests: HashMap<JobId, VecDeque<u32>>,
+    /// The bytes each job served for each piece.
+    pub received: HashMap<(JobId, u32), Vec<u8>>,
+}
+
+pub(crate) type Records = Arc<Mutex<Shared>>;
+
+pub(crate) fn lock(records: &Records) -> MutexGuard<'_, Shared> {
+    records.lock().expect("swarm lock")
+}
 
 /// Serves seeded torrents as `bittorrent`, to sessions of `SwarmPort`.
 #[derive(Default)]
 pub struct FakeSwarm {
-    torrents: Mutex<HashMap<String, Arc<Seeded>>>,
+    torrents: Mutex<Vec<Arc<Seeded>>>,
     records: Records,
 }
 
 impl FakeSwarm {
+    /// An address the fake's peers answer at, to give `add_peers`.
+    pub const PEER: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 6881);
+
     /// Seeds `torrent`, whose written files hold `contents` in order.
     /// Panics when the torrent does not parse or the contents do not fit.
     pub fn seed(&self, torrent: &[u8], contents: &[Vec<u8>], script: Script) -> Arc<Metainfo> {
         let torrent = Arc::new(Metainfo::parse(torrent).expect("a seeded torrent parses"));
         let files = files_of(&torrent, contents);
-        let key = torrent.info_hashes().primary_hex();
         let seeded = Seeded {
             torrent: Arc::clone(&torrent),
             files,
             script,
         };
-        self.torrents
-            .lock()
-            .expect("swarm lock")
-            .insert(key, Arc::new(seeded));
+        self.torrents.lock().expect("swarm lock").push(Arc::new(seeded));
         torrent
     }
 
     /// What the sessions of `job` were told so far.
     pub fn told(&self, job: JobId) -> Told {
-        let records = self.records.lock().expect("swarm lock");
-        records.get(&job).cloned().unwrap_or_default()
+        lock(&self.records).told.get(&job).cloned().unwrap_or_default()
     }
 
     /// Whether any job has a session now.
     pub fn is_any_live(&self) -> bool {
-        let records = self.records.lock().expect("swarm lock");
-        records.values().any(|told| told.is_live)
+        lock(&self.records).told.values().any(|told| told.is_live)
     }
 
-    fn seeded(&self, job: &SwarmJob) -> Option<Arc<Seeded>> {
+    /// The seeded torrent that carries every hash `named` has, as a swarm
+    /// answers a v1 link to a hybrid torrent.
+    fn seeded(&self, named: &InfoHashes) -> Option<Arc<Seeded>> {
         let torrents = self.torrents.lock().expect("swarm lock");
-        torrents.get(&job.info_hashes.primary_hex()).cloned()
+        let found = torrents
+            .iter()
+            .find(|seeded| seeded.torrent.info_hashes().is_same_torrent(named));
+        found.cloned()
+    }
+}
+
+impl Leecher for FakeSwarm {
+    fn request(&self, job: JobId, piece: u32) {
+        lock(&self.records)
+            .requests
+            .entry(job)
+            .or_default()
+            .push_back(piece);
+    }
+
+    fn received(&self, job: JobId, piece: u32) -> Option<Vec<u8>> {
+        lock(&self.records).received.get(&(job, piece)).cloned()
     }
 }
 
@@ -132,13 +174,13 @@ impl SwarmPort for FakeSwarm {
         job: SwarmJob,
         storage: Arc<dyn StoragePort>,
     ) -> Result<Box<dyn SwarmSession>, ProtocolError> {
-        let seeded = self.seeded(&job).ok_or_else(no_peers)?;
-        Ok(Box::new(FakeSession::new(
-            job,
+        let seeded = self.seeded(&job.info_hashes).ok_or_else(no_peers)?;
+        let context = session::Context {
             seeded,
             storage,
-            Arc::clone(&self.records),
-        )))
+            records: Arc::clone(&self.records),
+        };
+        Ok(Box::new(FakeSession::new(job, context)))
     }
 }
 

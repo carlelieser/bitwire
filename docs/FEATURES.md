@@ -543,6 +543,9 @@ Details the table leaves open.
 - **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
   or **High**; at least one file must download. A magnet link's `so`
   selects its files at Normal and skips the rest.
+  A skipped file's bytes in a piece it shares with a downloading file are
+  kept in the job's part store, not written into the skipped file, so the
+  piece can be seeded; selecting the file later moves them into it.
 - **Share ratio.** Uploaded bytes over downloaded bytes, or over the size
   of the selected files for a job that downloaded nothing (its files were
   already on disk). A job seeds until its ratio reaches the limit

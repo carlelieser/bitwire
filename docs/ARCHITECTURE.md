@@ -500,31 +500,78 @@ pub trait SwarmPort: Send + Sync {
 
 #[async_trait]
 pub trait SwarmSession: Send {
-    async fn next_event(&mut self) -> SwarmEvent;   // Metadata, PieceVerified, PieceFailed,
+    async fn next_event(&mut self) -> SwarmEvent;   // Metadata(Bytes), PieceVerified, PieceFailed,
                                                     // Stats, Finished, Failed, StorageFailed
     fn set_rates(&self, down: Option<u64>, up: Option<u64>);
     fn set_file_priorities(&self, priorities: &[FilePriority]);
+    fn add_peers(&self, peers: &[SocketAddr]);       // at most MAX_ADDED_PEERS (200) a call
     async fn leave(self: Box<Self>);
+}
+
+pub struct SwarmJob {
+    pub job: JobId,
+    pub info_hashes: InfoHashes,
+    pub torrent: Option<Arc<Metainfo>>,     // info dictionary bytes + v2 piece layers
+    pub parts: Vec<Option<PartHandle>>,     // one per file; None: padding, link, skipped
+    pub part_store: Option<PartHandle>,     // edge bytes of files without a part
+    pub priorities: Vec<FilePriority>,
+    pub have: PieceSet,                     // BEP 3 bitfield of pieces wholly on disk
+    pub down: Option<u64>,
+    pub up: Option<u64>,
 }
 ```
 
-- **Joining.** `SwarmJob` carries the info hashes, the torrent when its
-  metadata is known, trackers and magnet peers, one part per file (`None`
-  for padding and skipped files), the priorities, the pieces already
-  verified (a BEP 3 bitfield, `PieceSet`), and the starting rates. The
-  core prepares the parts, so it alone decides where bytes go. A job
-  without metadata joins with no parts: the session's first event is
-  `Metadata`, checked against the hashes, and the core leaves, lays the
-  files out, and joins again. A skipped file selected later has no part,
-  so the core joins again to give it one; other priority changes go
-  through `set_file_priorities`.
+- **Joining.** `SwarmJob` is what a session needs to join and to join
+  again after leaving, and what the resume state keeps: the info hashes;
+  the torrent when its metadata is known (`Metainfo` owns the info
+  dictionary's bytes as they were hashed, v1's piece hashes within them,
+  and the v2 piece layers a `.torrent` gave; a v2 torrent fetched for a
+  magnet link has none, and its session gets them from peers each time
+  it joins); one part per file; the part store; the priorities; the pieces
+  already verified (`PieceSet`); and the starting rates. It never carries
+  trackers or web seeds: `Metainfo::parse_with_sources` returns them
+  apart (`Sources`), the engine announces to the trackers itself under the
+  HTTP request rules (FEATURES F-2.10), and hands the peers they return,
+  and a magnet link's `x.pe`, to `add_peers`; a call takes at most
+  `MAX_ADDED_PEERS` and ignores the rest. The core prepares the parts, so
+  it alone decides where bytes go. A job without metadata joins with no
+  parts: its first event is `Metadata`, the info dictionary as peers sent
+  it, which the core checks with `Metainfo::from_fetched_info` (hashed
+  before it is decoded, and refused unless it carries every hash the job
+  names); the core then leaves, lays the files out, and joins again. A
+  skipped file selected later has no part, so the core joins again to
+  give it one; other priority changes go through `set_file_priorities`.
+- **Part store.** A piece can hold bytes of a skipped file and of a
+  selected one. The session then writes the skipped file's bytes into the
+  part store, one part the core prepares in the job's folder and gives as
+  a handle (never a path); `bw_core::torrent::PartStoreLayout` says where
+  each byte goes: one slot of a piece's length for each piece two or more
+  written files share, in piece order, a byte at its offset in the piece.
+  The layout depends on the torrent alone. So `have` always means that
+  every byte of the piece is on disk, in its file's part or in the store
+  (padding aside), and the piece can be seeded. When a skipped file is
+  selected, the core prepares its part and moves into it the store's
+  bytes for its verified pieces (`PartStoreLayout::spans_of_file`) before
+  joining again; removing the job discards the store. A torrent whose
+  files all start on a piece (v2, a padded hybrid) never uses it.
+- **Session rules.** `next_event` is cancel-safe: dropping its future
+  loses nothing. `Metadata`, `PieceVerified`, `Finished`, and
+  `StorageFailed` are never dropped; `Stats` may be merged. `set_rates`
+  with `Some(0)` moves no payload in that direction (`None` is
+  unlimited). Dropping a session without `leave` stops all of its traffic
+  and lets go of the storage before the drop returns. A private torrent's
+  session (BEP 27) never uses DHT, PEX, or LSD and connects only to peers
+  given through `add_peers`.
 - **Failures.** `Failed` carries a `ProtocolError` with its retry advice,
   as `ProtocolPort` does; `StorageFailed` carries the `StorageError` the
   session hit writing or reading a part, so `NoSpace` pauses the job with
   `disk_full` like any other job.
 - **Tests.** `bw_testkit::contract::swarm` is the suite every `SwarmPort`
-  passes; `bw_testkit::fakes::FakeSwarm` passes it with scripted swarms
-  (corrupt pieces, failures, uploads) that move one step per event.
+  passes, through the port alone and with every wait bounded by a count of
+  events; the fixture gives the swarm's peers and a `Leecher` that asks
+  sessions for pieces. `bw_testkit::fakes::FakeSwarm` passes it with
+  scripted swarms (corrupt pieces, failures, uploads, lying metadata) that
+  move one step per event.
 
 - **Storage.** The torrent adapter implements libtorrent's `disk_interface`
   on top of `StoragePort`, so every byte is written and read through the core.
