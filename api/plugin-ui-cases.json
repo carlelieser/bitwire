@@ -1,5 +1,5 @@
 {
-  "about": "Shared by the client and the engine: how ui-schema v1 documents, when predicates, field checks, patterns, action effects, and the hosts a url field's grant adds read (PLUGINS §4, §7).",
+  "about": "Shared by the client and the engine: how ui-schema v1 documents, when predicates, field checks, patterns, action effects, the hosts a url field's grant adds, and the links a plugin may open read (PLUGINS §4, §7); the desktop shell's open_web_link reads links too.",
   "predicates": [
     {"about": "state equals", "when": "job.state == 'paused'", "context": {"job": {"state": "paused", "paused_reason": "input_required", "host": "github.com", "scheme": "https", "ext": "iso", "mime": "video/mp4", "size": 2000, "queue": "main", "category": "video", "adapter": "http", "error": "http_status", "resources": 3, "tag": {"urgent": true}, "meta": {"release-tag": "v1.2.0", "title": "it's", "empty": ""}}, "selection": {"count": 1}, "settings": {"token": "saved", "missing": "", "enabled": true, "count": 4, "name": "Ada"}}, "holds": true},
     {"about": "state differs", "when": "job.state != 'paused'", "context": {"job": {"state": "paused", "paused_reason": "input_required", "host": "github.com", "scheme": "https", "ext": "iso", "mime": "video/mp4", "size": 2000, "queue": "main", "category": "video", "adapter": "http", "error": "http_status", "resources": 3, "tag": {"urgent": true}, "meta": {"release-tag": "v1.2.0", "title": "it's", "empty": ""}}, "selection": {"count": 1}, "settings": {"token": "saved", "missing": "", "enabled": true, "count": 4, "name": "Ada"}}, "holds": false},
@@ -320,5 +320,30 @@
     {"about": "a ws address takes port 80, wss 443", "capabilities": [], "fields": [{"grant": "sockets", "url": "ws://a.example/"}, {"grant": "sockets", "url": "wss://b.example/"}], "asked": [{"grant": "sockets", "host": "a.example", "port": 80}, {"grant": "sockets", "host": "b.example", "port": 443}]},
     {"about": "an IPv6 host of a tcp address is named as a web address names it", "capabilities": [], "fields": [{"grant": "sockets", "url": "tcp://[0:0::1]:9091"}], "asked": [{"grant": "sockets", "host": "[::1]", "port": 9091}]},
     {"about": "a host of right-to-left override and markup is no host", "capabilities": [], "fields": [{"grant": "sockets", "url": "tcp://%E2%80%AE<b>:7000"}], "asked": []}
+  ],
+  "links": [
+    {"about": "a web address opens", "url": "https://github.com/bitwire", "opens": true, "place": "github.com"},
+    {"about": "its port is named when the address gives one", "url": "http://ntfy.sh:8080/topic", "opens": true, "place": "ntfy.sh:8080"},
+    {"about": "the scheme's own port is not named", "url": "https://example.com:443/", "opens": true, "place": "example.com"},
+    {"about": "an @ in the path is not a user name", "url": "https://example.com/a@b", "opens": true, "place": "example.com"},
+    {"about": "an address after an @ in the path is not the host", "url": "https://example.com/@evil.example", "opens": true, "place": "example.com"},
+    {"about": "an @ in the query is not a user name", "url": "https://example.com/?next=https://u:p@evil.example/", "opens": true, "place": "example.com"},
+    {"about": "a user name before the host is refused", "url": "https://github.com@evil.example/", "opens": false},
+    {"about": "a user name and password are refused", "url": "https://user:pass@example.com/", "opens": false},
+    {"about": "a password alone is refused", "url": "http://:secret@example.com/", "opens": false},
+    {"about": "an international host is named in Punycode", "url": "https://bücher.example/", "opens": true, "place": "xn--bcher-kva.example"},
+    {"about": "an international host in upper case, with a port", "url": "https://BÜCHER.Example:8443/", "opens": true, "place": "xn--bcher-kva.example:8443"},
+    {"about": "a Punycode host is named as it is", "url": "https://xn--bcher-kva.example/", "opens": true, "place": "xn--bcher-kva.example"},
+    {"about": "the scheme and host are read in any case", "url": "HTTPS://Example.COM/", "opens": true, "place": "example.com"},
+    {"about": "a right-to-left override in the path leaves the host as it is", "url": "https://example.com/‮gpj.exe", "opens": true, "place": "example.com"},
+    {"about": "an IPv6 host is named in brackets", "url": "https://[::1]:8080/", "opens": true, "place": "[::1]:8080"},
+    {"about": "javascript is refused", "url": "javascript:alert(1)", "opens": false},
+    {"about": "a local file is refused", "url": "file:///etc/passwd", "opens": false},
+    {"about": "mail is refused", "url": "mailto:someone@example.com", "opens": false},
+    {"about": "ftp is refused", "url": "ftp://example.com/file", "opens": false},
+    {"about": "another app's scheme is refused", "url": "bitwire://add", "opens": false},
+    {"about": "text that is no address is refused", "url": "not a link", "opens": false},
+    {"about": "a scheme without a host is refused", "url": "http://", "opens": false},
+    {"about": "a space in the host is refused", "url": "https://exa mple.com/", "opens": false}
   ]
 }

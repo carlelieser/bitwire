@@ -94,6 +94,40 @@ mod tests {
         );
     }
 
+    /// One case of `links` in `api/plugin-ui-cases.json`, which the client reads too.
+    #[derive(serde::Deserialize)]
+    struct LinkCase {
+        about: String,
+        url: String,
+        opens: bool,
+        place: Option<String>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Cases {
+        links: Vec<LinkCase>,
+    }
+
+    /// Where the confirmation says a link goes: the host, and its port when the address gives one.
+    fn place_of(link: &Url) -> String {
+        let host = link.host_str().unwrap_or_default();
+        link.port().map_or_else(|| host.to_owned(), |port| format!("{host}:{port}"))
+    }
+
+    #[test]
+    fn links_open_as_the_shared_cases_say() {
+        let cases: Cases =
+            serde_json::from_str(include_str!("../../../api/plugin-ui-cases.json")).expect("the shared cases are JSON");
+        assert!(!cases.links.is_empty());
+        for case in cases.links {
+            let opened = web_link(&case.url);
+            assert_eq!(opened.is_ok(), case.opens, "{}: {}", case.about, case.url);
+            if let Ok(link) = opened {
+                assert_eq!(Some(place_of(&link)), case.place, "{}", case.about);
+            }
+        }
+    }
+
     #[test]
     fn text_that_is_no_address_and_a_flood_are_refused() {
         assert!(web_link("not a link").is_err());

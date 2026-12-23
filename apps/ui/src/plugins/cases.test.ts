@@ -1,17 +1,19 @@
 // The client reads ui-schema documents, `when` predicates, field values,
-// patterns, action effects, and the hosts a url field grants as the cases shared with the engine say
-// (api/plugin-ui-cases.json), so the two cannot drift.
+// patterns, action effects, the hosts a url field grants, and the links a
+// plugin may open as the cases shared with the engine and the desktop shell
+// say (api/plugin-ui-cases.json), so they cannot drift.
 
 import { describe, expect, it } from "vitest";
 
 import sharedCases from "../../../../api/plugin-ui-cases.json";
 import { checkDescription, checkForm } from "./decode";
 import { fieldOf } from "./decodeFields";
-import { type Effect, effectsOf } from "./effects";
+import { type Effect, effectsOf, isOpenable } from "./effects";
 import { type GrantedAddress, newPlaces, type Place } from "./grants";
 import { holds, isShownFor, type JobFacts, type PredicateScope, type PredicateSettings } from "./evaluate";
 import { compilePattern, matches } from "./patternMatch";
 import { parsePredicate } from "./predicate";
+import { placeOf } from "./runner";
 import type { FieldValue } from "./schema";
 import { checkValue } from "./validate";
 import type { CapabilityView } from "./wire";
@@ -77,6 +79,14 @@ interface EffectCase {
   applied: unknown[];
 }
 
+interface LinkCase {
+  about: string;
+  url: string;
+  opens: boolean;
+  /** Where the confirmation says it goes. */
+  place?: string;
+}
+
 interface GrantCase {
   about: string;
   capabilities: { name: CapabilityView["name"]; scope: CapabilityView["scope"]; state: CapabilityView["state"] }[];
@@ -93,6 +103,7 @@ const cases = sharedCases as unknown as {
   forms: FormCase[];
   effects: EffectCase[];
   grants: GrantCase[];
+  links: LinkCase[];
 };
 
 function factsOf(job: CaseJob): JobFacts {
@@ -164,5 +175,12 @@ describe("shared plugin UI cases", () => {
   it.each(cases.grants)("grant: $about", (entry) => {
     const capabilities = entry.capabilities.map((capability): CapabilityView => ({ ...capability, risk: "medium", isOptional: false }));
     expect(newPlaces(entry.fields, capabilities)).toEqual(entry.asked);
+  });
+
+  it.each(cases.links)("link: $about", (entry) => {
+    expect(isOpenable(entry.url)).toBe(entry.opens);
+    if (entry.opens) {
+      expect(placeOf(entry.url)).toBe(entry.place);
+    }
   });
 });
