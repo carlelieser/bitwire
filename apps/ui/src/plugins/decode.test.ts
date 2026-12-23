@@ -38,6 +38,14 @@ describe("checkDescription", () => {
     expect(label.endsWith("…")).toBe(true);
   });
 
+  it("keeps an info field's text to the long bound and other descriptions to the prose bound", () => {
+    const long = "z".repeat(5_000);
+    const checked = checkDescription({ version: 1, settings: [{ id: "i", type: "info", label: "I", description: long }, { id: "s", type: "string", label: "S", description: long }] });
+    const [info, other] = checked.isValid ? checked.value.settings : [];
+    expect([...(info?.description ?? "")]).toHaveLength(TEXT_BOUNDS.long);
+    expect([...(other?.description ?? "")]).toHaveLength(TEXT_BOUNDS.prose);
+  });
+
   it("says where a value is wrong without quoting it", () => {
     expect(checkDescription({ version: 1, columns: [{ id: "c", label: "secret-value", metaKey: 5 }] })).toEqual({ isValid: false, problem: "`document.columns[0].metaKey` is not valid" });
   });
