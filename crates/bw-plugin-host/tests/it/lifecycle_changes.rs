@@ -211,3 +211,21 @@ async fn on_uninstall_runs_before_the_plugin_and_its_data_go() {
     assert!(during.is_some(), "still stored while on-uninstall ran");
     assert!(plugins.state.plugin(&plugin).await.expect("store").is_none());
 }
+
+#[tokio::test]
+async fn a_capability_this_engine_does_not_provide_cannot_be_granted() {
+    let plugins = Plugins::new();
+    let tail = "[capabilities]\nnotify = { optional = true }";
+    plugins.install(&Guest::new().build(), tail).await.expect("installed");
+    let grant = Grant {
+        capability: Capability::Notify,
+        is_granted: true,
+    };
+
+    let refusal = plugins.lifecycle.set_grant(&id(), grant).await.expect_err("refused");
+
+    assert_eq!(refusal.kind, PluginRefusalKind::UnsupportedCapability);
+    assert_eq!(refusal.capability, Some(Capability::Notify));
+    let record = plugins.state.plugin(&id()).await.expect("store").expect("stored");
+    assert_eq!(record.grants, Vec::new());
+}

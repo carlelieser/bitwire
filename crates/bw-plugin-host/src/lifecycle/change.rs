@@ -119,6 +119,12 @@ impl Lifecycle {
                 .of(id)
                 .about(capability));
         }
+        if grant.is_granted && !PROVIDED.contains(&capability) {
+            let reason = format!("it needs a newer version of Bitwire to {}", capability.action());
+            return Err(PluginRefusal::new(PluginRefusalKind::UnsupportedCapability, reason)
+                .of(id)
+                .about(capability));
+        }
         record.grants.retain(|granted| *granted != capability);
         if grant.is_granted {
             record.grants.push(capability);

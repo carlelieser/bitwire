@@ -1952,16 +1952,18 @@ How the engine runs the rows above for a package installed from a file:
   (`capability_denied`, 1402, otherwise). A running plugin is shut down and
   started again under the new grants; it is compiled again before the
   change lock is taken. A capability whose imports this engine does not
-  provide yet shows `unavailable` and answers `unsupported` even when
-  granted.
+  provide yet shows `unavailable`, granting it is refused as `plugin`
+  (1401) with `data.capability` and the same message as at install, and
+  its imports answer `unsupported`.
 - **Uninstall** runs `on-uninstall` only for a running plugin, then removes
   the package, the key-value store, the log, and the counters.
   `keepCredentials` changes nothing until the `credentials` import exists.
 - **Errors**: an unreadable `path` is `invalid_input` (1104) with
   `data.path` `path`; an unknown id is `not_found` (1101) and an installed
   one `duplicate` (1103), both with `data.pluginId`; a refused package, a
-  changed hash, sideloading off, a required capability not provided, and
-  a missing plugin host are `plugin` (1401).
+  changed hash, sideloading off, a required capability not provided, a
+  grant of a capability not provided, and a missing plugin host are
+  `plugin` (1401).
 - **Strings** a plugin chose are cut before a client sees them: `name` to 64
   characters; `description`, `publisher.name`, and `license` to 280;
   `homepage` to 2,048; each scope entry to 255, and each scope list to 64
