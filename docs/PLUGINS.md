@@ -1872,7 +1872,16 @@ How the engine runs the rows above for a package installed from a file:
   runs. It then starts the plugin; if `init` fails the plugin stays installed
   and off, and `plugin.changed` reports `installed` and then `faulted`.
 - **Status**: off by the person is `disabled`; off after a failed `init`,
-  or on but not running, is `faulted`.
+  or on but not running, is `faulted`. A plugin whose stored manifest no
+  longer reads is listed as `faulted`, named by its id, with the reason
+  as its description, and the rest are listed as usual.
+- **Faults** are counted where each call ends, a refused `init`
+  included. Once a plugin has 5 within 10 minutes every call to it is
+  refused, and a start that brings it there stores it off for its faults
+  (`faulted`) with the reason in its log. Enabling it again forgives them.
+- **Disable** saves the plugin as off before calling its `shutdown`, so
+  an engine that stops in between does not start it again. A stored
+  package starts only if its digest is the one recorded at install.
 - **Engine start and exit**: the engine starts the plugins that were on in
   the background once it serves, so `plugin.*` answers meanwhile; a plugin
   whose package is missing or whose `init` fails or runs past its timeout
