@@ -8,8 +8,14 @@ import type { Skips } from "./skipped";
 /** The most ids one engine call takes: `bw_core::api::select::MAX_COMMAND_IDS`, which the schema states only in prose (ARCHITECTURE §9.2). */
 export const MAX_COMMAND_IDS = 250_000;
 
-/** The most entries a result lists of each kind; counts say how many in all. */
+/** The most entries a result lists of each kind, and the most ids beside them; counts say how many in all. */
 const LISTED = 1_000;
+const LISTED_IDS = 100_000;
+
+/** The first ids of two results, in order. */
+function mergedIds(left: { ids?: string[] }, right: { ids?: string[] }): string[] {
+  return [...(left.ids ?? []), ...(right.ids ?? [])].slice(0, LISTED_IDS);
+}
 
 /** `ids` in runs of at most `size`, in order. */
 export function chunks<T>(ids: readonly T[], size: number = MAX_COMMAND_IDS): T[][] {
@@ -34,7 +40,7 @@ function unreached(ids: readonly string[]): Skips {
 
 function mergedJobs(left: JobsResult, right: JobsResult): JobsResult {
   const changedCount = (left.changedCount ?? left.jobs.length) + (right.changedCount ?? right.jobs.length);
-  return { jobs: changedCount <= LISTED ? [...left.jobs, ...right.jobs] : [], changedCount, ...mergedSkips(left, right) };
+  return { jobs: [...left.jobs, ...right.jobs].slice(0, LISTED), changedCount, ids: mergedIds(left, right), ...mergedSkips(left, right) };
 }
 
 /** Sends `call` for each run of `ids`. The first call's failure is the command's; a later one's leaves its ids and the rest skipped. */
@@ -59,12 +65,12 @@ export async function sendRuns(runs: readonly string[][], call: (ids: string[]) 
 }
 
 function mergedRemovals(left: RemoveResult, right: RemoveResult): RemoveResult {
-  const removedCount = (left.removedCount ?? left.removed.length) + (right.removedCount ?? right.removed.length);
+  const changedCount = (left.changedCount ?? 0) + (right.changedCount ?? 0);
   const dataKept = [...(left.dataKept ?? []), ...(right.dataKept ?? [])].slice(0, LISTED);
   const undo = right.undo ?? left.undo;
   return {
-    removed: removedCount <= LISTED ? [...left.removed, ...right.removed] : [],
-    removedCount,
+    changedCount,
+    ids: mergedIds(left, right),
     trashedCount: (left.trashedCount ?? 0) + (right.trashedCount ?? 0),
     dataKeptCount: (left.dataKeptCount ?? 0) + (right.dataKeptCount ?? 0),
     ...(dataKept.length === 0 ? {} : { dataKept }),

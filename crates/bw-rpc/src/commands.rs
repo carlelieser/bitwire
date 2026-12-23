@@ -12,7 +12,7 @@ use bw_core::api::commands::{
 };
 use bw_core::api::job::{JobLogView, JobView, JobsResult};
 use bw_core::api::request::RequestView;
-use bw_core::api::select::{MAX_LISTED, Skips};
+use bw_core::api::select::{MAX_LISTED, MAX_LISTED_IDS, Skips};
 use bw_core::ids::JobId;
 use bw_core::ports::JobRecord;
 use serde_json::Value;
@@ -144,15 +144,24 @@ pub async fn resume_all(engine: &Engine) -> Outcome {
     jobs_result(engine, &resumed, Skips::default())
 }
 
-/// The changed jobs, when no more than [`MAX_LISTED`] changed, their
-/// count, and the jobs the command skipped.
+/// The first [`MAX_LISTED`] changed jobs, their count, the ids of the
+/// first [`MAX_LISTED_IDS`], and the jobs the command skipped.
 pub fn jobs_result(engine: &Engine, jobs: &[JobRecord], skips: Skips) -> Outcome {
-    let listed = if jobs.len() <= MAX_LISTED { jobs } else { &[] };
+    let listed = jobs.iter().take(MAX_LISTED);
     reply(&JobsResult {
-        jobs: listed.iter().map(|job| job_view(engine, job)).collect(),
+        jobs: listed.map(|job| job_view(engine, job)).collect(),
         changed_count: count(jobs.len()),
+        ids: first_ids(jobs.iter().map(|job| job.id)),
         skips,
     })
+}
+
+/// The first [`MAX_LISTED_IDS`] of `ids`, in order, as the wire has them.
+pub fn first_ids(ids: impl IntoIterator<Item = JobId>) -> Vec<String> {
+    ids.into_iter()
+        .take(MAX_LISTED_IDS)
+        .map(|id| id.to_string())
+        .collect()
 }
 
 fn wire_count(count: usize) -> u32 {

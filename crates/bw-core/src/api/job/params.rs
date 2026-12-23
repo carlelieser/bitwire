@@ -39,12 +39,16 @@ pub struct MoveParams {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JobsResult {
-    /// The changed jobs, when no more than 1,000 changed; empty past
-    /// that, as the events carry each change.
+    /// The first changed jobs, in the order they changed: at most 1,000;
+    /// the events carry each change.
     pub jobs: Vec<JobView>,
     /// How many jobs changed.
     #[serde(default)]
     pub changed_count: u64,
+    /// The ids of the first 100,000 changed jobs, in the same order; every
+    /// one while `changedCount` is no more.
+    #[serde(default)]
+    pub ids: Vec<String>,
     #[serde(flatten)]
     pub skips: Skips,
 }

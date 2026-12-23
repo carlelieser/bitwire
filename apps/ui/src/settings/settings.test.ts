@@ -266,7 +266,7 @@ describe("actions", () => {
     const calls: unknown[][] = [];
     const jobs = [{ state: "complete" }, { state: "paused" }, { state: "complete" }] as JobView[];
     const api = new EngineApi({
-      call: (method, params) => (calls.push([method, params]), Promise.resolve(method === "job.list" ? { jobs } : { removed: ["a", "b"], removedCount: 2, trashedCount: 0, skippedCount: 0 })),
+      call: (method, params) => (calls.push([method, params]), Promise.resolve(method === "job.list" ? { jobs } : { changedCount: 2, ids: ["a", "b"], trashedCount: 0, skippedCount: 0 })),
     });
 
     expect(await countCompleted(api)).toBe(2);
@@ -296,7 +296,7 @@ describe("revealDataFolder", () => {
 describe("clearCompleted toast", () => {
   it("says how many downloads were cleared in a toast", async () => {
     const queue = new ToastQueue();
-    const api = new EngineApi({ call: () => Promise.resolve({ removed: ["a", "b", "c"], removedCount: 3, trashedCount: 0, skippedCount: 0 }) });
+    const api = new EngineApi({ call: () => Promise.resolve({ changedCount: 3, ids: ["a", "b", "c"], trashedCount: 0, skippedCount: 0 }) });
 
     await clearCompleted(api, queue);
 
@@ -308,7 +308,7 @@ describe("clearCompleted toast", () => {
     const calls: string[] = [];
     const call = (method: string) => {
       calls.push(method);
-      return Promise.resolve(method === "job.remove" ? { removed: ["a"], removedCount: 1, trashedCount: 0, skippedCount: 0, undo: "u1" } : { jobs: [], restoredCount: 0, filesNotRestored: [], filesNotRestoredCount: 0 });
+      return Promise.resolve(method === "job.remove" ? { changedCount: 1, ids: ["a"], trashedCount: 0, skippedCount: 0, undo: "u1" } : { jobs: [], changedCount: 0, filesNotRestored: [], filesNotRestoredCount: 0 });
     };
     await clearCompleted(new EngineApi({ call }), queue);
     queue.items[0]?.action?.onClick();
@@ -319,8 +319,8 @@ describe("clearCompleted toast", () => {
 
   it("uses the singular and the zero count in the toast", async () => {
     const queue = new ToastQueue();
-    await clearCompleted(new EngineApi({ call: () => Promise.resolve({ removed: ["a"], removedCount: 1, trashedCount: 0, skippedCount: 0 }) }), queue);
-    await clearCompleted(new EngineApi({ call: () => Promise.resolve({ removed: [], removedCount: 0, trashedCount: 0, skippedCount: 0 }) }), queue);
+    await clearCompleted(new EngineApi({ call: () => Promise.resolve({ changedCount: 1, ids: ["a"], trashedCount: 0, skippedCount: 0 }) }), queue);
+    await clearCompleted(new EngineApi({ call: () => Promise.resolve({ changedCount: 0, ids: [], trashedCount: 0, skippedCount: 0 }) }), queue);
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Cleared 1 download.", "Cleared 0 downloads."]);
   });

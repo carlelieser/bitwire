@@ -192,7 +192,7 @@ describe("undo", () => {
 
     const restored = await engine.jobRestore({ undo: removed.undo ?? "" });
 
-    expect(restored.filesNotRestored).toEqual(removed.removed);
+    expect(restored.filesNotRestored).toEqual(removed.ids);
   });
 
   it("refuses an undo that comes too late as the engine does", async () => {

@@ -17,7 +17,7 @@ use bw_core::request_rules;
 use bw_core::scheduler::holds_slot;
 use serde_json::Value;
 
-use crate::commands::jobs_result;
+use crate::commands::{first_ids, jobs_result};
 use crate::errors::{app_error, invalid_params};
 use crate::request::{app_error_within, refused, request_context};
 use crate::select::{Selected, count};
@@ -107,17 +107,12 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
     })
 }
 
-/// The ids a removal took off the list, when no more than
-/// [`MAX_LISTED`], their count, and the jobs it skipped.
+/// How many jobs a removal took off the list, the ids of the first, and
+/// the jobs it skipped.
 pub fn removed_result(selected: &Selected, removed: &Bulk<JobId>) -> RemoveResult {
-    let listed = if removed.done.len() <= MAX_LISTED {
-        &removed.done[..]
-    } else {
-        &[]
-    };
     RemoveResult {
-        removed: listed.iter().map(ToString::to_string).collect(),
-        removed_count: count(removed.done.len()),
+        changed_count: count(removed.done.len()),
+        ids: first_ids(removed.done.iter().copied()),
         trashed_count: 0,
         skips: selected.skips(&removed.skipped),
         data_kept: Vec::new(),
@@ -130,15 +125,12 @@ pub async fn restore(engine: &Engine, params: Value) -> Outcome {
     let params: RestoreParams = parse(params)?;
     let removal = undo_id(&params.undo)?;
     let restored = engine.restore(removal).await.map_err(app_error)?;
-    let jobs = if restored.jobs.len() <= MAX_LISTED {
-        &restored.jobs[..]
-    } else {
-        &[]
-    };
+    let jobs = restored.jobs.iter().take(MAX_LISTED);
     let not_restored = restored.files_not_restored.iter().take(MAX_LISTED);
     reply(&RestoreResult {
-        jobs: jobs.iter().map(|job| job_view(engine, job)).collect(),
-        restored_count: count(restored.jobs.len()),
+        jobs: jobs.map(|job| job_view(engine, job)).collect(),
+        changed_count: count(restored.jobs.len()),
+        ids: first_ids(restored.jobs.iter().map(|job| job.id)),
         files_not_restored: not_restored.map(ToString::to_string).collect(),
         files_not_restored_count: count(restored.files_not_restored.len()),
         remaining_count: count(restored.remaining),

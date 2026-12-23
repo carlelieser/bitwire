@@ -2,7 +2,7 @@
 // dialogs"), going the way the scenario says.
 
 import type { JobRemoveParams, JobRestoreParams, RemoveResult, RestoreResult } from "../engine/rpc.gen";
-import { isInGroup, LISTED, removeResult, type SkipOf } from "./fakeBulk";
+import { isInGroup, LISTED, LISTED_IDS, removeResult, type SkipOf } from "./fakeBulk";
 import type { FakeJobs } from "./fakeJobs";
 import type { Taken } from "./fakeJobTypes";
 import { refused } from "./refusals";
@@ -65,8 +65,8 @@ export class FakeUndo {
     const jobs = this.jobs.putBack(held.taken);
     const isGone = held.isTrashed && this.plan === "filesGone";
     const filesNotRestored = isGone ? jobs.filter((entry) => entry.state === "complete").map((entry) => entry.id) : [];
-    const listed = jobs.length <= LISTED ? jobs : [];
-    return { jobs: listed, restoredCount: jobs.length, filesNotRestored: filesNotRestored.slice(0, LISTED), filesNotRestoredCount: filesNotRestored.length, remainingCount: 0 };
+    const ids = jobs.slice(0, LISTED_IDS).map((entry) => entry.id);
+    return { jobs: jobs.slice(0, LISTED), changedCount: jobs.length, ids, filesNotRestored: filesNotRestored.slice(0, LISTED), filesNotRestoredCount: filesNotRestored.length, remainingCount: 0 };
   }
 }
 

@@ -809,8 +809,13 @@ export interface JobsResult {
    */
   changedCount?: number;
   /**
-   * The changed jobs, when no more than 1,000 changed; empty past
-   * that, as the events carry each change.
+   * The ids of the first 100,000 changed jobs, in the same order; every
+   * one while `changedCount` is no more.
+   */
+  ids?: string[];
+  /**
+   * The first changed jobs, in the order they changed: at most 1,000;
+   * the events carry each change.
    */
   jobs: JobView[];
   /**
@@ -1265,6 +1270,10 @@ export type RemoteChange = "restart" | "fail" | "trust";
  */
 export interface RemoveResult {
   /**
+   * How many jobs were removed.
+   */
+  changedCount?: number;
+  /**
    * Removed jobs whose file would not go to the Trash, or whose part
    * would not be deleted: the data stays where it was, and `undo`
    * brings the job back. The first 1,000.
@@ -1275,14 +1284,10 @@ export interface RemoveResult {
    */
   dataKeptCount?: number;
   /**
-   * The removed jobs' ids, when no more than 1,000 were removed; empty
-   * past that.
+   * The ids of the first 100,000 removed jobs, in order; every one
+   * while `changedCount` is no more.
    */
-  removed: string[];
-  /**
-   * How many jobs were removed.
-   */
-  removedCount?: number;
+  ids?: string[];
   /**
    * The first 1,000 it skipped.
    */
@@ -1414,6 +1419,10 @@ export interface ResponseHeader {
 
 export interface RestoreResult {
   /**
+   * How many jobs came back.
+   */
+  changedCount?: number;
+  /**
    * Why the batch that did not come back failed, as a refused call
    * says it; absent when every job came back.
    */
@@ -1429,8 +1438,13 @@ export interface RestoreResult {
    */
   filesNotRestoredCount?: number;
   /**
-   * The restored jobs, when no more than 1,000 came back; empty past
-   * that, as each is announced with `job.added`.
+   * The ids of the first 100,000 restored jobs, in the same order; every
+   * one while `changedCount` is no more.
+   */
+  ids?: string[];
+  /**
+   * The first restored jobs, in order: at most 1,000; each is announced
+   * with `job.added`.
    */
   jobs: JobView[];
   /**
@@ -1439,10 +1453,6 @@ export interface RestoreResult {
    * open, and they keep their names until then.
    */
   remainingCount?: number;
-  /**
-   * How many jobs came back.
-   */
-  restoredCount?: number;
 }
 
 /**

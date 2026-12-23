@@ -47,12 +47,13 @@ pub enum StateGroup {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoveResult {
-    /// The removed jobs' ids, when no more than 1,000 were removed; empty
-    /// past that.
-    pub removed: Vec<String>,
     /// How many jobs were removed.
     #[serde(default)]
-    pub removed_count: u64,
+    pub changed_count: u64,
+    /// The ids of the first 100,000 removed jobs, in order; every one
+    /// while `changedCount` is no more.
+    #[serde(default)]
+    pub ids: Vec<String>,
     /// How many of their files went to the Trash.
     #[serde(default)]
     pub trashed_count: u64,
@@ -92,12 +93,16 @@ pub struct RestoreParams {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreResult {
-    /// The restored jobs, when no more than 1,000 came back; empty past
-    /// that, as each is announced with `job.added`.
+    /// The first restored jobs, in order: at most 1,000; each is announced
+    /// with `job.added`.
     pub jobs: Vec<JobView>,
     /// How many jobs came back.
     #[serde(default)]
-    pub restored_count: u64,
+    pub changed_count: u64,
+    /// The ids of the first 100,000 restored jobs, in the same order; every
+    /// one while `changedCount` is no more.
+    #[serde(default)]
+    pub ids: Vec<String>,
     /// Ids of restored jobs whose files did not come back: a file has the
     /// name now, so the file stays in the Trash, or the Trash no longer holds
     /// it. The first 1,000.

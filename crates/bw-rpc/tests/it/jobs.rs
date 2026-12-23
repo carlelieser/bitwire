@@ -119,7 +119,7 @@ async fn pause_resume_and_remove_change_the_job() {
     assert_eq!(paused["jobs"][0]["pausedReason"], "user");
     assert_eq!(again["skipped"], json!([{ "id": id, "reason": "not_allowed" }]));
     assert_ne!(resumed["jobs"][0]["state"], "paused");
-    assert_eq!(removed["removed"], json!([id]));
+    assert_eq!(removed["ids"], json!([id]));
     assert_eq!(error_kind(&gone), Some(ErrorKind::NotFound));
 }
 

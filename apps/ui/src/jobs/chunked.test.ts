@@ -63,7 +63,8 @@ describe("commands on more jobs than one call takes", () => {
     expect(calls.map((call) => call.params.ids?.length)).toEqual([MAX_COMMAND_IDS, MANY - MAX_COMMAND_IDS]);
     expect(result.skippedCount).toBe(0);
     expect(result.changedCount).toBe(MANY);
-    expect(result.jobs).toEqual([]);
+    expect(result.jobs).toHaveLength(1_000);
+    expect(result.ids).toEqual(rows.slice(0, 100_000).map((row) => row.job.id));
   });
 
   it("moves the last run to the top first, so the runs keep their order", async () => {

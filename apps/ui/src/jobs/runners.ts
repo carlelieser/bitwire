@@ -33,7 +33,7 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
     for (const { isFinished, params } of removalRequests(plan, checked)) {
       try {
         const result = await removeChunked(api, params);
-        const count = result.removedCount ?? result.removed.length;
+        const count = result.changedCount ?? 0;
         const kept = result.dataKeptCount ?? result.dataKept?.length ?? 0;
         const removed = removalToast(count, result.trashedCount ?? 0);
         const message = isFinished ? removed && removed + keptNote(kept) : cancelToast(count, kept);

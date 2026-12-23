@@ -1550,18 +1550,22 @@ Conventions:
   nobody was asked about; without `expect` each job is removed as it is
   then. A client that removes finished and unfinished jobs with different
   choices sends one call for each, each with its `expect`.
-- A bulk result lists at most 1,000 entries of each kind: `jobs` (the
-  changed jobs) and `removed` (their ids) are empty past 1,000, and
-  `changedCount` and `removedCount` say how many in all; `job.remove` also
-  says `trashedCount`, the files that went to the Trash. `job.restore`
-  does the same with `jobs` and `restoredCount`, and lists the first
-  1,000 `filesNotRestored` with `filesNotRestoredCount`. The events carry
-  every change (`job.state`, `job.updated`, `job.removed`, `job.added`), so a client
-  that changed more than 1,000 jobs learns each from them, or from
-  `events.resync` and `job.list` when its buffer fills (§9.4). So a
-  result's size does not grow with the number of jobs past 1,000: 1,000
-  job views came to 343 KB in the 100,000-job test, and a reply with
-  none, to under 1 KB.
+- A bulk result lists the first entries of each kind, at most 1,000,
+  with a count of them all beside each list, and the ids of the first
+  100,000 jobs it changed (`MAX_LISTED_IDS`), in order: `jobs`, the views
+  of the first changed jobs, `changedCount`, how many changed, and `ids`.
+  `job.remove` and `job.forget` answer with `changedCount` and `ids` for
+  the jobs they took off the list, and `job.remove` also says
+  `trashedCount`, the files that went to the Trash; `job.restore` answers
+  with `jobs`, `changedCount`, and `ids` for the jobs that came back, and
+  lists the first 1,000 `filesNotRestored` with `filesNotRestoredCount`.
+  The events carry every change (`job.state`, `job.updated`,
+  `job.removed`, `job.added`), so a client that changed more than 1,000
+  jobs learns each from them, or from `events.resync` and `job.list`
+  when its buffer fills (§9.4). So a result's size grows with the jobs
+  only up to 1,000 views and 100,000 ids: 1,000 job views came to 343 KB
+  in the 100,000-job test, and 100,000 ids, about 29 bytes each, to
+  under 3 MiB.
 - `engine.setLimits { download? }` sets `limits.download` in bytes per
   second, `null` for unlimited, as `settings.patch` would; an absent field
   leaves its limit as it is. It answers the limits in effect, absent being

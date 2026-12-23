@@ -1,11 +1,13 @@
 // What the fake engine's commands on jobs named by id answer, under the
 // engine's rule (ARCHITECTURE §9.2): a job they cannot change is skipped
-// with its reason, the rest change, and a result lists at most 1,000 of each.
+// with its reason, the rest change, and a result lists the first 1,000 of
+// each, with the ids of the first 100,000 it changed.
 
 import type { JobView, JobsResult, RemoveResult, SkipReason, SkippedJob, StateGroup } from "../engine/rpc.gen";
 import type { Selection } from "./fakeJobTypes";
 
 export const LISTED = 1_000;
+export const LISTED_IDS = 100_000;
 
 /** Why the command skipped the job `id`, or `undefined` when it changed it. */
 export type SkipOf = (id: string) => SkipReason | undefined;
@@ -23,12 +25,12 @@ export function skipsOf(selection: Selection, skipOf: SkipOf): { skipped?: Skipp
 export function jobsResult(selection: Selection, changed: JobView[], exists: (id: string) => boolean): JobsResult {
   const ids = new Set(changed.map((entry) => entry.id));
   const skipOf: SkipOf = (id) => (ids.has(id) ? undefined : exists(id) ? "not_allowed" : "gone");
-  return { jobs: changed.length <= LISTED ? changed : [], changedCount: changed.length, ...skipsOf(selection, skipOf) };
+  return { jobs: changed.slice(0, LISTED), changedCount: changed.length, ids: changed.slice(0, LISTED_IDS).map((entry) => entry.id), ...skipsOf(selection, skipOf) };
 }
 
 /** `job.remove` and `job.forget`. */
 export function removeResult(selection: Selection, removed: string[], skipOf: SkipOf): RemoveResult {
-  return { removed: removed.length <= LISTED ? removed : [], removedCount: removed.length, trashedCount: 0, dataKeptCount: 0, ...skipsOf(selection, skipOf) };
+  return { changedCount: removed.length, ids: removed.slice(0, LISTED_IDS), trashedCount: 0, dataKeptCount: 0, ...skipsOf(selection, skipOf) };
 }
 
 /** Whether a job in `state` is in the group a removal's `expect` names. */

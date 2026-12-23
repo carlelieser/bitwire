@@ -138,7 +138,7 @@ async fn jobs_are_renamed_reordered_and_forgotten() {
     assert!(position(&second).as_i64() < position(&first).as_i64());
 
     let forgotten = peer.ok("job.forget", json!({ "ids": [first] })).await;
-    assert_eq!(forgotten["removed"], json!([first]));
+    assert_eq!(forgotten["ids"], json!([first]));
     let gone = peer.call("job.get", json!({ "id": first })).await;
     assert_eq!(kind(&gone), Some(ErrorKind::NotFound));
 }

@@ -44,6 +44,11 @@ fn size(value: &Value) -> usize {
     serde_json::to_vec(value).expect("JSON").len()
 }
 
+/// How many entries `result` lists under `key`.
+fn listed(result: &Value, key: &str) -> usize {
+    result[key].as_array().map_or(0, Vec::len)
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_unknown_id_or_a_job_in_the_wrong_state_leaves_the_rest_to_change() {
     let mut peer = Peer::ready().await;
@@ -70,7 +75,7 @@ async fn a_job_that_finished_since_the_client_saw_it_keeps_its_file() {
     let params = json!({ "ids": [done], "deleteData": true, "expect": "unfinished" });
     let removed = peer.ok("job.remove", params).await;
 
-    assert_eq!(removed["removedCount"], 0);
+    assert_eq!(removed["changedCount"], 0);
     assert_eq!(removed["trashedCount"], 0);
     assert_eq!(reasons(&removed), [(done, json!("state_changed"))]);
     assert_eq!(peer.storage.file(&file).as_deref(), Some(&b"twelve bytes"[..]));
@@ -91,8 +96,8 @@ async fn an_id_named_twice_counts_once_and_its_removal_can_be_undone() {
     let counts = |result: &Value| (result["changedCount"].clone(), result["skippedCount"].clone());
     assert_eq!(counts(&paused), (json!(1), json!(0)));
     assert_eq!(counts(&resumed), (json!(1), json!(0)));
-    assert_eq!(removed["removed"], json!([first, second]));
-    assert_eq!(restored["restoredCount"], 2);
+    assert_eq!(removed["ids"], json!([first, second]));
+    assert_eq!(restored["changedCount"], 2);
     let listed = peer.ok("job.list", json!({ "limit": 10 })).await;
     assert_eq!(listed["total"], 2);
 }
@@ -167,7 +172,16 @@ async fn a_hundred_thousand_jobs_change_in_one_call_whose_reply_stays_small() {
     assert_eq!(reasons(&none).len(), 1_000, "the first 1,000 are listed");
     assert_eq!(first["jobs"].as_array().map(Vec::len), Some(1_000));
     assert_eq!(rest["changedCount"], MANY, "a paused job takes a pause again");
-    assert_eq!(rest["jobs"], json!([]), "past 1,000 the events carry the jobs");
+    assert_eq!(
+        listed(&rest, "jobs"),
+        1_000,
+        "past 1,000 the events carry the jobs"
+    );
+    assert_eq!(
+        rest["ids"],
+        json!(ids),
+        "every id while there are no more than 100,000"
+    );
     watcher.notification_named("events.resync").await;
 }
 
@@ -189,11 +203,15 @@ async fn a_hundred_thousand_removed_jobs_come_back_with_one_undo() {
         size(&removed),
         size(&restored)
     );
-    assert_eq!(removed["removedCount"], MANY + 1);
+    assert_eq!(removed["changedCount"], MANY + 1);
     assert_eq!(removed["skippedCount"], 0);
-    assert_eq!(removed["removed"], json!([]));
-    assert_eq!(restored["restoredCount"], MANY + 1);
-    assert!(size(&removed) < 1_024 && size(&restored) < 1_024);
+    assert_eq!(removed["ids"], json!(ids[..100_000]), "the first 100,000 ids");
+    assert_eq!(restored["changedCount"], MANY + 1);
+    assert_eq!(listed(&restored, "jobs"), 1_000);
+    assert_eq!(listed(&restored, "ids"), 100_000);
+    // 100,000 ids of about 29 bytes, beside at most 1,000 views.
+    assert!(size(&removed) < 3 * 1024 * 1024, "{}", size(&removed));
+    assert!(size(&restored) < 4 * 1024 * 1024, "{}", size(&restored));
     let listed = peer.ok("job.list", json!({ "limit": 1 })).await;
     assert_eq!(listed["total"], MANY + 1);
 }
