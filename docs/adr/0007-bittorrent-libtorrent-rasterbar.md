@@ -154,6 +154,10 @@ file in the trees changes. The check costs about 2 to 5 seconds per run
 (17,082 files, 195 MB, hashed on a 10-core M-series Mac); a run of the
 build script with sccache serving every C++ object took 4.2 seconds in
 all.
+The check has one window it does not close: a process running as the same
+user could rewrite a source file between the build script's hash pass and
+the compiler reading it. The check protects against a poisoned cache or
+archive, not against a hostile process of the same user.
 
 It compiles every `.cpp` file of the folders libtorrent's CMake build
 compiles (`src`, `src/kademlia`, `src/ed25519`, and the two files of
