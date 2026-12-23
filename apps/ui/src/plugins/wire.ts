@@ -107,8 +107,10 @@ export interface PluginUiResult {
 export interface PluginOptionsParams {
   id: string;
   fieldId: string;
+  surface: OptionSurface;
   /** The form's values now, without secrets. */
   settings: Record<string, unknown>;
+  row?: OptionRow;
 }
 
 export interface WireChoice {
@@ -219,4 +221,14 @@ export type PluginValues = Record<string, unknown>;
 export interface AddEntryPluginFields {
   answers?: Record<string, PluginValues>;
   stepOptions?: Record<string, PluginValues>;
+}
+
+/** Where a plugin's option source is asked from (PLUGINS §6 `options-request`). */
+export type OptionSurface = "settings" | "form" | `addDialog/${string}` | `stepOptions/${string}`;
+
+/** The add-dialog row a source's field is about, bounded by what the extension is given anyway. */
+export interface OptionRow {
+  link?: string;
+  name?: string;
+  mime?: string;
 }

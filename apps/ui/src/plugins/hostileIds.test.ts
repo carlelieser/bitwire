@@ -36,6 +36,7 @@ function open(saved: Record<string, unknown> = {}) {
     gateway: plugins.gateway,
     scheduler: new ManualScheduler(),
     pluginId: "dev.hostile",
+    surface: "settings",
     form: startForm(FIELDS, saved),
     jobIds: [],
     send: (values) => {
