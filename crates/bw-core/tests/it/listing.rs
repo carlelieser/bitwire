@@ -42,9 +42,15 @@ fn a_list_takes_entries_up_to_its_bytes_exactly_and_no_further() {
     };
 
     let listed = rule.first(entries(5)).expect("listed");
+    let short = Listing {
+        max_bytes: fitting - 1,
+        ..rule
+    };
 
     assert_eq!(listed, vec![json!(ENTRY); 3]);
     assert_eq!(encoded_len(&listed), fitting);
+    // A byte short, the commas between them leave room for two.
+    assert_eq!(short.first(entries(5)).expect("listed").len(), 2);
 }
 
 #[test]
