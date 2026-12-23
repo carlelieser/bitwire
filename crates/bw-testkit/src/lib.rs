@@ -6,6 +6,7 @@
 //! - [`contract`]: one suite per port; every adapter of a port must pass it.
 //! - [`executable`]: programs a test writes and then runs.
 //! - [`fuzz`]: fuzz target bodies for cargo-fuzz and the smoke test.
+//! - [`fuzz_smoke`]: runs fuzz targets on seeds and mutations on stable Rust.
 //! - [`server`]: an HTTP server that drops, stalls, corrupts, and lies on cue.
 
 // The one library that may print: it runs only in tests and benchmarks,
@@ -17,4 +18,5 @@ pub mod contract;
 pub mod executable;
 pub mod fakes;
 pub mod fuzz;
+pub mod fuzz_smoke;
 pub mod server;

@@ -835,10 +835,25 @@ export interface JobView {
 }
 
 /**
- * Results that list jobs: `job.pause`, `job.resume`, `job.move`,
- * `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
+ * Results that list the jobs a command changed: `job.pause`,
+ * `job.resume`, `job.move`, `job.retry`, `engine.pauseAll`,
+ * `engine.resumeAll`. Its size does not grow with the jobs past what it
+ * lists ([`listing`](crate::api::listing)).
  */
 export interface JobsResult {
+  /**
+   * How many jobs the command changed.
+   */
+  changedCount?: number;
+  /**
+   * The ids of the first 100,000 changed jobs, in the same order; every
+   * one while `changedCount` is no more.
+   */
+  ids?: string[];
+  /**
+   * The first changed jobs, in the order they changed: at most 1,000,
+   * and fewer when their views would pass 4 MiB.
+   */
   jobs: JobView[];
 }
 

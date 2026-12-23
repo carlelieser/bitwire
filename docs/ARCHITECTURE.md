@@ -1234,8 +1234,8 @@ implementations where available.
 | `request_ctx`   | Encrypted request contexts                            |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
-| `plugins`       | Installed plugins, granted capabilities, settings     |
-| `plugin_kv`     | Per-plugin key-value store                            |
+| `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, and settings (JSON). Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
+| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
@@ -1580,11 +1580,23 @@ Conventions:
   1,000 (`MAX_LISTED`) and at most 4 MiB of them as JSON
   (`MAX_LISTED_BYTES`), each encoded once, with a count of them all
   beside the list. A list stops before the entry that would pass either
-  bound, so a few very long links list fewer than 1,000. The names say
-  what an entry is: `jobs` and `skipped` list job views (`skipped`: the
-  existing jobs an add left in place), and a command's jobs that it left
-  as they were are listed as `unchanged`, each `{ id, reason }`, with
-  `unchangedCount`; no method uses one name for both.
+  bound, so a few very long links list fewer than 1,000. Beside the views
+  a result gives the ids of the first 100,000 (`MAX_LISTED_IDS`), about 29
+  bytes each, in the same order: every id of an add, which takes at most
+  10,000 inputs. So the largest listing result is under 8 MiB. The names
+  say what an entry is: `jobs` and `skipped` list job views (`skipped`:
+  the existing jobs an add left in place).
+- The commands that change many jobs, `job.pause`, `job.resume`,
+  `job.retry`, `job.move`, `engine.pauseAll`, and `engine.resumeAll`,
+  answer by the same rule: `jobs`, the views of the first jobs they
+  changed, `changedCount`, how many they changed, and `ids`, the ids of the
+  first 100,000 of them, all in the order they changed. So pausing 25,000
+  jobs answers with the first views and their count rather than a reply
+  past the frame limit after every job was paused; a client learns each
+  change from `job.state` and `job.updated`, or reads the jobs again after
+  `events.resync`. `changedCount` and `ids` are new in API version 1 and
+  read as `0` and `[]` from an engine that sends neither, which lists
+  every changed job in `jobs`.
 - **A job's texts are bounded** (`text_bounds`, `checksum`), so one job's
   view is a small part of a listing and of a frame:
 
@@ -2172,7 +2184,7 @@ deltas rather than full snapshots:
 
 Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
-- **Runtime**: Wasmtime with the Component Model and WASI 0.2 (WIT pinned to 0.2.9, vendored in `wit/deps/`); one `Store`
+- **Runtime**: Wasmtime with the Component Model and WASI 0.2 (WIT pinned to 0.2.12, the release of the pinned Wasmtime, vendored in `wit/deps/`); one `Store`
   per plugin instance; epoch interruption for wall-time limits, fuel for CPU
   budgets, a `ResourceLimiter` for memory.
 - **Isolation**: plugins have no ambient authority. Network, filesystem,

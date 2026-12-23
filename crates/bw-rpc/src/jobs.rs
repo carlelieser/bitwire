@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use bw_app::{AppError, Data, Engine};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{JobView, ProbeParams, ProbeResult, PublishedChecksum};
+use bw_core::api::listing::Listing;
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin, MAX_CHECKSUM_TEXT_BYTES};
@@ -17,8 +18,8 @@ use bw_core::scheduler::holds_slot;
 use bw_core::text_bounds::{self, JobText};
 use serde_json::Value;
 
-use crate::commands::jobs_result;
 use crate::errors::{app_error, invalid_params, too_long};
+use crate::listed::jobs_result;
 use crate::request::{app_error_within, refused, request_context};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
@@ -63,22 +64,22 @@ pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     })
 }
 
-pub async fn pause(engine: &Engine, params: Value) -> Outcome {
+pub async fn pause(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let selected = Selected::find(engine, &parse(params)?).await?;
     let mut changed = Vec::new();
     for id in &selected.ids {
         changed.extend(selected.outcome(engine.pause(*id).await)?);
     }
-    jobs_result(engine, &changed)
+    jobs_result(engine, &changed, listing)
 }
 
-pub async fn resume(engine: &Engine, params: Value) -> Outcome {
+pub async fn resume(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let selected = Selected::find(engine, &parse(params)?).await?;
     let mut changed = Vec::new();
     for id in &selected.ids {
         changed.extend(selected.outcome(engine.resume(*id).await)?);
     }
-    jobs_result(engine, &changed)
+    jobs_result(engine, &changed, listing)
 }
 
 pub async fn remove(engine: &Engine, params: Value) -> Outcome {
