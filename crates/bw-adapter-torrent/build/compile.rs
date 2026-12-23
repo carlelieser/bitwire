@@ -21,7 +21,9 @@ type Define = (&'static str, Option<&'static str>);
 
 /// For libtorrent and every file that includes its headers: CMake's public
 /// definitions, without the parts Bitwire leaves out (deprecated calls,
-/// I2P, logging alerts, torrents that share files with other torrents).
+/// I2P, logging alerts, torrents that share files with other torrents,
+/// piece deadlines, and libtorrent's memory-mapped storage, which the
+/// adapter's own storage replaces), with libtorrent's asserts off.
 const PUBLIC: &[Define] = &[
     ("BOOST_ASIO_ENABLE_CANCELIO", None),
     ("BOOST_ASIO_NO_DEPRECATED", None),
@@ -29,6 +31,8 @@ const PUBLIC: &[Define] = &[
     ("TORRENT_USE_I2P", Some("0")),
     ("TORRENT_DISABLE_LOGGING", None),
     ("TORRENT_DISABLE_MUTABLE_TORRENTS", None),
+    ("TORRENT_DISABLE_STREAMING", None),
+    ("TORRENT_HAVE_MMAP", Some("0")),
     ("NDEBUG", None),
 ];
 /// CMake's definitions for Windows, Windows 10 and later.
