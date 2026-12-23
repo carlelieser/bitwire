@@ -45,6 +45,8 @@ export interface Placement {
   after: Map<string, string | null>;
   /** Touched jobs that match and sort after every row read while more are to come: a later page brings them. */
   pastRead: string[];
+  /** Touched jobs that sort after every row of the base while more are to come, the last id read being touched or gone, so they may come before where the next page begins: they go last and wait for a page that may bring them. */
+  awaited: string[];
   /** Touched jobs that matched the first read and not a later one: they changed again, and are checked again. */
   again: string[];
   /** Touched jobs the first read found matching; the others no longer match. */
@@ -52,7 +54,7 @@ export interface Placement {
 }
 
 export function noPlacement(): Placement {
-  return { after: new Map(), pastRead: [], again: [], matched: new Set() };
+  return { after: new Map(), pastRead: [], awaited: [], again: [], matched: new Set() };
 }
 
 /** Which of the named jobs match, in the engine's order; at most PAGE ids. */
@@ -138,16 +140,55 @@ function narrowGroup(answer: readonly string[], group: Group, index: ReadonlyMap
  * naming the base between its bounds, or samples of it, with the jobs,
  * several groups to a read of at most PAGE ids.
  */
-async function narrowed(read: ReadOrder, base: readonly string[], index: ReadonlyMap<string, number>, first: Map<string, Bounds>, placement: Placement): Promise<void> {
+async function narrowed(read: ReadOrder, base: Base, index: Map<string, number>, first: Map<string, Bounds>): Promise<Placement> {
+  const placement = noPlacement();
   for (let bounds = first; bounds.size > 0; ) {
-    const groups = grouped(bounds, base, placement);
-    const named = groups.map((group) => namedOf(base, group));
+    const groups = grouped(bounds, base.ids, placement);
+    const named = groups.map((group) => namedOf(base.ids, group));
     const next = new Map<string, Bounds>();
     for (const members of packed(named)) {
       const answer = await read(members.flatMap((at) => named[at] as string[]));
-      members.forEach((at) => narrowGroup(answer, groups[at] as Group, index, base, placement).forEach((around, id) => next.set(id, around)));
+      forgetUnsure(index, base.unsure);
+      members.forEach((at) => narrowGroup(answer, groups[at] as Group, index, base.ids, placement).forEach((around, id) => next.set(id, around)));
     }
     bounds = next;
+  }
+  return placement;
+}
+
+/** The order read without the touched jobs, and where its reading ends. */
+export interface Base {
+  ids: readonly string[];
+  /** Whether the whole order is read. */
+  isComplete: boolean;
+  /** The last id read, where the next page begins after. */
+  last: string | undefined;
+  /** The ids events touched since the check began: their places in the base no longer hold, so none bounds a job's place; the next check places them. */
+  unsure: () => Iterable<string>;
+}
+
+/** Takes the base ids events touched since the check began out of `index`, so no answer places a job by them. */
+function forgetUnsure(index: Map<string, number>, unsure: Base["unsure"]): void {
+  for (const id of unsure()) {
+    index.delete(id);
+  }
+}
+
+/** Jobs past the last row of `base` while more is to come: left to their page, unless the base lacks the last id read, or its place no longer holds, when they go last and wait for it. */
+function placePast(first: Map<string, Bounds>, base: Base, index: ReadonlyMap<string, number>, placement: Placement): void {
+  const size = base.ids.length;
+  const isEndHeld = base.ids[size - 1] === base.last && index.has(base.last ?? "");
+  for (const [id, around] of first) {
+    if (around.before !== size || base.isComplete) {
+      continue;
+    }
+    first.delete(id);
+    if (isEndHeld) {
+      placement.pastRead.push(id);
+    } else {
+      placement.after.set(id, base.ids[size - 1] ?? null);
+      placement.awaited.push(id);
+    }
   }
 }
 
@@ -156,18 +197,15 @@ async function narrowed(read: ReadOrder, base: readonly string[], index: Readonl
  * read names them with samples of the base spread through it, and reads of
  * the base between the samples around each find its exact place.
  */
-export async function placeTouched(read: ReadOrder, base: readonly string[], touched: readonly string[], isComplete: boolean): Promise<Placement> {
-  const placement = noPlacement();
-  const index = new Map(base.map((id, at) => [id, at]));
-  const answer = await read([...touched, ...samplesOf(base, PAGE - touched.length)]);
-  const first = boundsIn(index, base.length, answer, new Set(touched));
-  first.forEach((_, id) => placement.matched.add(id));
-  for (const [id, around] of first) {
-    if (around.before === base.length && !isComplete) {
-      placement.pastRead.push(id);
-      first.delete(id);
-    }
-  }
-  await narrowed(read, base, index, first, placement);
-  return placement;
+export async function placeTouched(read: ReadOrder, touched: readonly string[], base: Base): Promise<Placement> {
+  const index = new Map(base.ids.map((id, at) => [id, at]));
+  const answer = await read([...touched, ...samplesOf(base.ids, PAGE - touched.length)]);
+  forgetUnsure(index, base.unsure);
+  const first = boundsIn(index, base.ids.length, answer, new Set(touched));
+  const past = noPlacement();
+  first.forEach((_, id) => past.matched.add(id));
+  placePast(first, base, index, past);
+  const placement = await narrowed(read, base, index, first);
+  past.after.forEach((anchor, id) => placement.after.set(id, anchor));
+  return { ...placement, pastRead: past.pastRead, awaited: past.awaited, matched: past.matched };
 }
