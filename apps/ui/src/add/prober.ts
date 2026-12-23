@@ -9,7 +9,7 @@ import type { EngineApi } from "../engine/rpc.gen";
 import { blankDraft, hasWholeSignIn, probeParams, typedHeaders, typedSignIn } from "../request/model";
 import { placeOf, refusalAt } from "../request/refusal";
 import { type Entry, probed, refusedStatus } from "./model";
-import { isSignInNeeded, probeFailure } from "./probeFailure";
+import { hostBusy, isSignInNeeded, probeFailure } from "./probeFailure";
 import { createProbeQueue } from "./probeQueue";
 
 /** Typing settles this long before the dialog probes what changed. */
@@ -17,8 +17,12 @@ export const PROBE_DELAY_MS = 300;
 
 export type Update = (input: string, change: (entry: Entry) => Entry) => void;
 
-/** A failed probe: the refusal of an option stays on the row, whose own the probe's `options` are; any other failure fails it. */
+/** A failed probe: the refusal of an option stays on the row, whose own the probe's `options` are; a busy host leaves it checked; any other failure fails it. */
 function failedProbe(entry: Entry, error: unknown): Entry {
+  const busy = hostBusy(error);
+  if (busy !== undefined) {
+    return probed(entry, { kind: "busy", reason: busy });
+  }
   const place = placeOf(error);
   const failed = { kind: "failed", reason: probeFailure(error), ...(isSignInNeeded(error) ? { needsSignIn: true } : {}) } as const;
   return place === undefined ? probed(entry, failed) : { ...probed(entry, refusedStatus(entry)), refusals: refusalAt({ ...place, scope: "own" }, typedHeaders(entry.request)) };

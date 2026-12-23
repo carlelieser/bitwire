@@ -32,7 +32,9 @@ export type Status =
   | { kind: "ready"; probe: ProbeResult }
   /** The engine refused an Advanced option; the refusal is on the entry, under its field. */
   | { kind: "refused"; /** What the probe found before the refusal, kept so clearing it needs no new probe. */ probe?: ProbeResult }
-  | { kind: "failed"; reason: string; /** The server asked for a sign-in. */ needsSignIn?: boolean };
+  | { kind: "failed"; reason: string; /** The server asked for a sign-in. */ needsSignIn?: boolean }
+  /** The engine sent no probe, as the host had no connection free or asked to wait; the row stays checked. */
+  | { kind: "busy"; reason: string };
 
 /** What to do with an input that is already a job. */
 export type DuplicateChoice = Exclude<OnDuplicate, "error">;
