@@ -312,7 +312,11 @@ failure: libtorrent's fences take no error.
 gave it; padding, and the gaps v2 leaves before each file, read as zeros
 and are never written. A byte of a file without a part is refused. v1
 pieces hash with SHA-1 over the whole piece, and v2 blocks with SHA-256.
-Back-pressure follows libtorrent's own watermark: written bytes not yet
+Clearing a failed piece, checking files, and setting file priorities
+go through the worker in order, after the torrent's jobs before them. A
+read or hash result of another size than libtorrent asked for fails its
+job, and no allocation failure on the network thread lets an exception
+out of the disk interface. Back-pressure follows libtorrent's own watermark: written bytes not yet
 done count against `max_queued_disk_bytes`, and peers resume once the
 count falls to half. A failed write or read reaches libtorrent as an
 error code, and the storage's own `StorageError` is kept for the session
@@ -335,8 +339,26 @@ interface outgoing connections bind to is a setting no caller sets yet.
 
 **Rates.** libtorrent reads a limit of 0 as no limit, so `Some(0)` is
 mapped explicitly: no download puts the torrent in upload mode, where no
-piece is requested; no upload holds every read for peers until uploading
-is on again, so no payload byte is sent.
+piece is requested; no upload holds the reads peers ask for until
+uploading is on again, so no payload byte is sent. Each held read keeps
+its peer's connection in memory, so a torrent holds at most
+`max_held_reads` (256) and refuses the oldest past it; libtorrent rejects
+that request, and the peer may ask again later. A job never run, refused
+or at the end, reaches libtorrent as aborted, so it pauses no torrent and
+reports no error.
+
+**Adding.** A torrent is added once: a second add is refused, and an add
+whose caller stopped waiting removes its torrent again. libtorrent's
+reading of the torrent must match the core's (piece length and count,
+each file's size and place), or the add is refused: the layout and the
+priorities are the core's. Calls on a running torrent never wait on the
+network thread; the session keeps each torrent's file list itself.
+
+**Selection.** A torrent with every piece it wants keeps its connections
+to seeds (libtorrent would close them, and not dial them again for a
+minute), since the core may select more files at any time. Local peers
+may share one address, as several on one machine do; public ones may
+not.
 
 ## Alternatives considered
 
