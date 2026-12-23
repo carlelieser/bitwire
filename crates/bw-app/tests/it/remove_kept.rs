@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use crate::support::gated_state::GatedState;
 use crate::support::{Fixture, GatedProtocol, Setup, URL, idle, settings};
-use bw_app::{AddJob, AppError, Removal, Settings};
+use bw_app::{AddJob, AppError, JobChange, Removal, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{AdapterFailure, DomainEvent, Retry, StateWrite};
+use bw_core::ports::{AdapterFailure, DomainEvent, Retry, StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 use std::sync::Arc;
 
@@ -80,4 +80,38 @@ async fn a_running_job_a_refused_removal_leaves_runs_on() {
     assert!(matches!(refused, Err(AppError::State(_))), "{refused:?}");
     let after = &states_of(&fixture, id)[before..];
     assert!(!after.contains(&State::Starting), "it started over: {after:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_update_to_a_job_being_removed_changes_nothing() {
+    let state = Arc::new(MemoryState::default());
+    let port = Arc::new(GatedState::new(Arc::clone(&state)));
+    let setup = Setup {
+        state,
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_over(setup, GatedProtocol::held(), port.clone()).await;
+    let add = AddJob {
+        input: Locator::parse(URL).expect("URL"),
+        directory: None,
+        queue: None,
+    };
+    let id = fixture.engine.add(add).await.expect("add").id;
+    let before = fixture.wait_for_state(id, State::Active).await;
+    let engine = fixture.engine.clone();
+    port.hold_next_read_of(id);
+    let removing = tokio::spawn(async move { engine.remove_jobs(&[id], Removal::default()).await });
+    port.read_held().await;
+
+    let change = JobChange {
+        name: Some("renamed.bin".to_owned()),
+        ..JobChange::default()
+    };
+    let updated = fixture.engine.update_job(id, change).await;
+    let job = fixture.state.job(id).await.expect("read").expect("still listed");
+    port.release();
+    removing.await.expect("task").expect("remove");
+
+    assert!(matches!(updated, Err(AppError::NotAllowed { .. })), "{updated:?}");
+    assert_eq!((job.state, job.name), (State::Active, before.name));
 }

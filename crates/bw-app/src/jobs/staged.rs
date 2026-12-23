@@ -36,7 +36,7 @@ impl Jobs {
         at: Timestamp,
     ) -> Result<Staged, AppError> {
         let (id, previous) = (job.id, job.state);
-        if removing::starts(change.event) && self.is_being_removed(id) {
+        if removing::is_refused(change.event, change.command) && self.is_being_removed(id) {
             return Err(AppError::NotAllowed {
                 job: id,
                 state: previous,

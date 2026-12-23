@@ -155,7 +155,7 @@ async fn one_job_removed_while_a_slot_frees_for_it_is_removed() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_job_paused_while_its_removal_runs_is_still_removed() {
+async fn a_job_its_removal_runs_on_refuses_a_pause_and_is_removed() {
     let (fixture, port) = gated(GatedProtocol::held()).await;
     let (_, queued) = one_slot_taken(&fixture).await;
     let engine = fixture.engine.clone();
@@ -167,10 +167,11 @@ async fn a_job_paused_while_its_removal_runs_is_still_removed() {
     port.hold_next_read_of(queued);
     let removing = tokio::spawn(async move { engine.remove_jobs(&[queued], removal).await });
     port.read_held().await;
-    fixture.engine.pause(queued).await.expect("pause");
+    let paused = fixture.engine.pause(queued).await;
     port.release();
     let removed = removing.await.expect("task").expect("remove");
 
+    assert!(matches!(paused, Err(bw_app::AppError::NotAllowed { .. })), "{paused:?}");
     assert_eq!(removed.jobs.done, [queued], "still in the group confirmed");
     assert!(removed.jobs.skipped.is_empty(), "{:?}", removed.jobs.skipped);
 }

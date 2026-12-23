@@ -22,6 +22,7 @@ impl Engine {
     /// earlier verification found no longer counts, and the server's
     /// `Content-Digest` is checked again.
     pub async fn retry(&self, id: JobId, is_restart: bool) -> Result<JobRecord, AppError> {
+        self.core.shared.jobs.unless_removing(id, "job.retry").await?;
         let extra = if is_restart {
             self.empty_maps(id).await?
         } else {
@@ -81,6 +82,7 @@ impl Engine {
     /// login the old link still holds counts as the job's credentials and
     /// moves into its context.
     pub async fn refresh_source(&self, id: JobId, input: Locator) -> Result<JobRecord, AppError> {
+        self.core.shared.jobs.unless_removing(id, "job.refreshSource").await?;
         if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
             let reason = "the new link must not hold a user name or password; give them as credentials";
             return Err(AppError::InvalidInput(reason.to_owned()));

@@ -1474,8 +1474,15 @@ Conventions:
   1. Under the jobs lock, the batch's jobs are marked as being removed.
      From then until the batch is stored or given back, none of them
      starts, resumes, waits out a retry, or is queued again: the
-     scheduler, the retry and host timers, `job.resume`, `job.retry`, and
-     the transfer's own start all refuse a marked job. A mark belongs to
+     scheduler, the retry and host timers, and the transfer's own start
+     all refuse a marked job. A client command on a marked job is refused
+     with `not_allowed` before it changes anything: `job.update`,
+     `job.pause`, `job.resume`, `job.retry`, and `job.refreshSource`
+     check at their entry, and the bulk ones (`job.pause`, `job.resume`,
+     `job.retry` on many, `engine.pauseAll`, `engine.resumeAll`,
+     `queue.pause`, `queue.resume`) skip it as `not_allowed`.
+     `job.move` only renumbers and moves it regardless. A marked job's
+     own transfer runs on until the batch stops it. A mark belongs to
      the batch that made it, and only that batch unmarks it: a job another
      call's batch has marked is skipped as `state_changed`, and that batch
      alone decides it. A call names each job once; repeats are dropped.
