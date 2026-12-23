@@ -14,6 +14,7 @@ mod integrity_types;
 mod job_category_wire;
 mod job_wire;
 mod locators_and_ids;
+mod name_folding;
 mod ports;
 mod probe_response;
 mod request_rules;
