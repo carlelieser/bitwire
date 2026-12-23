@@ -109,6 +109,25 @@ fn login_moved(mut new: NewJob) -> Result<NewJob, RequestRefusal> {
     Ok(new)
 }
 
+/// `new` with its login moved, its options checked, and a magnet link
+/// read as a torrent row when it has none, refused as row `index`.
+fn checked(
+    new: NewJob,
+    torrent: Option<TorrentRow>,
+    index: usize,
+) -> Result<(NewJob, Option<TorrentRow>), AppError> {
+    let mut new = login_moved(new).map_err(AppError::RequestOption)?;
+    request_rules::check(&new.context).map_err(AppError::RequestOption)?;
+    request_rules::check_sent_to(&new.context, &new.job.input).map_err(AppError::RequestOption)?;
+    check_connections(new.max_connections).map_err(AppError::RequestOption)?;
+    check_limit(new.download_limit, LimitField::DownloadLimit)?;
+    let torrent = match torrent {
+        Some(torrent) => Some(torrent),
+        None => magnet_row(&mut new).map_err(|error| error.at_row(index))?,
+    };
+    Ok((new, torrent))
+}
+
 /// What `Engine::add_all` did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Added {
@@ -145,17 +164,13 @@ impl Engine {
         adds: Vec<impl Into<NewJob>>,
         on_duplicate: OnDuplicate,
     ) -> Result<Added, AppError> {
-        let mut rows = Vec::with_capacity(adds.len());
-        for (index, add) in adds.into_iter().enumerate() {
-            let mut new: NewJob = add.into();
-            let torrent = magnet_row(&mut new).map_err(|error| error.at_row(index))?;
-            rows.push((new, torrent));
-        }
+        let rows = adds.into_iter().map(|add| (add.into(), None)).collect();
         self.add_rows(rows, on_duplicate).await
     }
 
     /// Adds every row or, when one is refused, none; a row with a torrent
-    /// stores it with its job.
+    /// stores it with its job, and a magnet link without one is read as
+    /// one. A refused row is the first by position, whatever refused it.
     pub(crate) async fn add_rows(
         &self,
         rows: Vec<(NewJob, Option<TorrentRow>)>,
@@ -191,11 +206,7 @@ impl Engine {
         let mut extras = Extras::default();
         let mut contexts = HashMap::new();
         for (index, (new, torrent)) in rows.into_iter().enumerate() {
-            let new = login_moved(new).map_err(AppError::RequestOption)?;
-            request_rules::check(&new.context).map_err(AppError::RequestOption)?;
-            request_rules::check_sent_to(&new.context, &new.job.input).map_err(AppError::RequestOption)?;
-            check_connections(new.max_connections).map_err(AppError::RequestOption)?;
-            check_limit(new.download_limit, LimitField::DownloadLimit)?;
+            let (new, torrent) = checked(new, torrent, index)?;
             let context = new.context.clone();
             let suggested = torrent.as_ref().map(|torrent| torrent.name.as_str());
             let (mut record, chosen_name) = self

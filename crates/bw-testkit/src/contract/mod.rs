@@ -30,5 +30,6 @@ pub mod sort_cases;
 pub mod state;
 pub mod storage;
 pub mod swarm;
+pub mod torrent_hashes;
 pub mod torrents;
 pub mod verify;
