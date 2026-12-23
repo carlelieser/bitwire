@@ -89,6 +89,24 @@ describe("the job context menu", () => {
     expect(menuItems()).not.toContain("Copy checksums");
   });
 
+  it("runs an action on every selected job, though the list holds the row of only one", async () => {
+    const more = [2, 3].map((index) => job(`j${index}`, { name: `disk${index}.iso`, state: "complete", completedBytes: 1, totalBytes: 1 }));
+    const { plugins } = await openMenu([GITHUB], [iso], [iso, ...more]);
+
+    await person().click(screen.getByRole("menuitem", { name: "Copy checksums" }));
+
+    expect(plugins.take("invoke").params).toEqual([{ id: "gh", actionId: "copy-sums", jobIds: ["j1", "j2", "j3"], values: {} }]);
+  });
+
+  it("runs nothing when a selected job the list does not hold fails the action's predicate", async () => {
+    const zip = job("j2", { name: "files.zip", state: "complete", completedBytes: 1, totalBytes: 1 });
+    const { plugins } = await openMenu([GITHUB], [iso], [iso, zip]);
+
+    await person().click(screen.getByRole("menuitem", { name: "Copy checksums" }));
+
+    expect(plugins.waiting("invoke")).toHaveLength(0);
+  });
+
   it("draws markup in labels as text, and leaves out a description with 10,000 actions", async () => {
     const { plugins } = await openMenu([HOSTILE, FLOOD]);
     const item = screen.getByRole("menuitem", { name: "<img src=x onerror=alert(1)>Run" });

@@ -27,11 +27,15 @@ export function JobMenu(props: JobMenuProps) {
   const model = createMemo(() => menuModel(menuGroups(props.rows, props.isDimmed, props.queues)));
   const plugins = usePlugins();
   const forPlugins = createMemo(() => pluginMenu(plugins === undefined || props.isDimmed ? [] : contextItems(contributors(plugins.entries()), props.rows.map((row) => row.job), plugins.gateway.jobFields)));
+  /** A plugin's action acts on every selected job: its `when` is weighed again on all their rows, and it runs only if it holds for each. */
   const runPlugin = (id: string) => {
-    const call = forPlugins().calls.get(id);
-    if (call !== undefined) {
-      void plugins?.runner.run(call);
+    if (plugins === undefined || !forPlugins().calls.has(id)) {
+      return;
     }
+    props.withSelected((rows) => {
+      const call = pluginMenu(contextItems(contributors(plugins.entries()), rows.map((row) => row.job), plugins.gateway.jobFields)).calls.get(id);
+      return call === undefined ? undefined : void plugins.runner.run(call);
+    });
   };
   const select = (id: string) => {
     const choice = model().choices.get(id);

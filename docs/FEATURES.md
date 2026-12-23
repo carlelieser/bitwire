@@ -2441,7 +2441,11 @@ closes on success or after 10 minutes.
 **Plugin surfaces in the main window.** A plugin's context actions are
 listed, with the labels it gives, when their `when` holds for every
 selected job (PLUGINS §7.3), and act on all of them; they are left out
-while the engine is away. The palette's **Plugin actions** follow
+while the engine is away. The menu lists them by the selected rows the
+list holds; a chosen one first reads the rows of every selected job, as
+the bulk actions do, weighs its `when` on all of them again, and runs on
+every selected job only if it still holds for each, doing nothing
+otherwise. The palette's **Plugin actions** follow
 **Commands** in the empty palette too. A plugin panel leaves out a row
 the job has no value for, and a panel with none; a `url` row shows its
 address as text with **Open** beside it when it is an `http` or `https`
