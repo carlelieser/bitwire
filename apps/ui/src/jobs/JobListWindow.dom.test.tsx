@@ -50,6 +50,35 @@ describe("a list longer than the rows it holds", () => {
     expect(reads.some((read) => (read.ids?.length ?? 0) > 0)).toBe(true);
   });
 
+  it("draws the rows in view after a live sort clicked deep in the list orders the rows it holds", async () => {
+    await manyJobs();
+    await scrollTo(6_000);
+    const progress = within(grid()).getByRole("columnheader", { name: /Progress/ });
+
+    fireEvent.click(within(progress).getByRole("button"));
+    await readThrough();
+
+    expect(progress.getAttribute("aria-sort")).toBe("ascending");
+    const names = [6_000, 6_001, 6_002].map((index) => rowAt(index)?.querySelector(".file-name")?.textContent ?? "");
+    expect(names.every((name) => /\.(zip|iso)$/.test(name)), names.join(", ")).toBe(true);
+  });
+
+  it("stays at the place it was scrolled to when a live sort gives way to one the engine applies, reading the rows now there", async () => {
+    const { engine } = await manyJobs();
+    await scrollTo(6_000);
+    const header = (name: RegExp) => within(within(grid()).getByRole("columnheader", { name })).getByRole("button");
+    fireEvent.click(header(/Progress/));
+    await readThrough();
+    const top = viewport().scrollTop;
+
+    fireEvent.click(header(/Size/));
+    await readThrough();
+
+    const order = (await engine.jobList({ sort: { by: "size", direction: "ascending" }, fields: "ids", limit: 6_010 })).ids ?? [];
+    expect(viewport().scrollTop).toBe(top);
+    expect([6_000, 6_001].map((index) => rowAt(index)?.id)).toEqual([`job-${order[6_000]}`, `job-${order[6_001]}`]);
+  });
+
   it("asks the engine for a column's order when its header is clicked, and says so on the header", async () => {
     const { reads } = await manyJobs();
     const size = within(grid()).getByRole("columnheader", { name: /Size/ });

@@ -1411,8 +1411,10 @@ the code and data.
   order. Clicking the header again re-sorts. Going from such a sort to one
   the engine applies, the default included, reads the list again from the
   top, the rows shown staying until the first page comes, as the rows held
-  are no longer in the order read. The header of the column sorted
-  by carries `aria-sort`.
+  are no longer in the order read. The list stays scrolled where it was,
+  as for any other change of sort, and the rows the new order puts there
+  are read: no row of the live sort's order is looked for in the new one.
+  The header of the column sorted by carries `aria-sort`.
 - The engine sorts by Added, Name, Size, State, and Checksum, the values
   it stores, and by queue position, a queue view's default order
   (`job.list` `sort`, ARCHITECTURE §9.2). Progress, Speed, ETA, and Connections change live and only the
