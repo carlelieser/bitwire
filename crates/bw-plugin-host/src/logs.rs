@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Mutex;
 
 use bw_core::plugin::PluginId;
+use bw_core::plugin::text::shown;
 use bw_core::time::Timestamp;
 use url::Url;
 
@@ -116,10 +117,12 @@ impl CallLog {
 }
 
 /// `message` with each URL cut to its origin, as the job log keeps URLs
-/// (ARCHITECTURE §8.1), control characters replaced, and its length capped.
+/// (ARCHITECTURE §8.1), shown by the one rule for plugin text (so a line
+/// break or a bidirectional override cannot forge or reorder a line), and
+/// its length capped. Best effort: a secret written without a URL stays.
 pub fn redacted(message: &str) -> String {
     let words: Vec<String> = message.split(' ').map(redacted_word).collect();
-    let line: String = words.join(" ").chars().map(printable).collect();
+    let line = shown(&words.join(" "));
     cut(&line, MAX_LINE_BYTES).to_owned()
 }
 
@@ -136,10 +139,6 @@ fn redacted_word(word: &str) -> String {
         Some(port) => format!("{}://{host}:{port}", url.scheme()),
         None => format!("{}://{host}", url.scheme()),
     }
-}
-
-fn printable(character: char) -> char {
-    if character.is_control() { ' ' } else { character }
 }
 
 /// The longest prefix of `text` within `limit` bytes that ends on a

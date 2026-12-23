@@ -2,6 +2,7 @@
 //! plugins place in the tray. The main window sends them; a native menu never
 //! trusts what a web view says, so every text is cleaned and cut here again.
 
+use bw_core::plugin::text::shown_within;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::webview::PageLoadEvent;
@@ -17,7 +18,6 @@ pub const MAX_ITEMS: usize = 32;
 pub const MAX_TEXT: usize = 80;
 /// Bytes of the token an item carries back.
 const MAX_TOKEN: usize = 24;
-const ELLIPSIS: char = '…';
 /// Bytes of the list the window sends, read before any of it is parsed. The
 /// window sends at most 32 actions, each a token (at most 24 bytes), a label
 /// of at most 80 characters (320 bytes), and the JSON around them (about 40),
@@ -137,47 +137,7 @@ pub fn is_token(text: &str) -> bool {
 /// cleaning, at `MAX_TEXT` characters, with an ellipsis. A text is never more
 /// than the body it came in, which `MAX_BODY` bounds.
 fn plain(raw: &str) -> String {
-    let shown: String = raw.chars().filter(|letter| !is_unshown(*letter)).collect();
-    let text = shown.trim();
-    if text.chars().nth(MAX_TEXT).is_none() {
-        return text.to_owned();
-    }
-    let kept: String = text.chars().take(MAX_TEXT - 1).collect();
-    format!("{kept}{ELLIPSIS}")
-}
-
-/// Controls, line and paragraph separators, and the formatting characters
-/// (general category Cf) a menu draws as nothing: the bidirectional marks and
-/// isolates among them.
-fn is_unshown(letter: char) -> bool {
-    const FORMAT: &[(u32, u32)] = &[
-        (0x00AD, 0x00AD),
-        (0x0600, 0x0605),
-        (0x061C, 0x061C),
-        (0x06DD, 0x06DD),
-        (0x070F, 0x070F),
-        (0x0890, 0x0891),
-        (0x08E2, 0x08E2),
-        (0x180E, 0x180E),
-        (0x200B, 0x200F),
-        (0x2028, 0x202E),
-        (0x2060, 0x2064),
-        (0x2066, 0x206F),
-        (0xFEFF, 0xFEFF),
-        (0xFFF9, 0xFFFB),
-        (0x110BD, 0x110BD),
-        (0x110CD, 0x110CD),
-        (0x13430, 0x1343F),
-        (0x1BCA0, 0x1BCA3),
-        (0x1D173, 0x1D17A),
-        (0xE0001, 0xE0001),
-        (0xE0020, 0xE007F),
-    ];
-    let code = u32::from(letter);
-    letter.is_control()
-        || FORMAT
-            .iter()
-            .any(|(first, last)| (*first..=*last).contains(&code))
+    shown_within(raw, MAX_TEXT)
 }
 
 /// Why a list of actions was not taken.
