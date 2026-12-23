@@ -4,7 +4,7 @@
 // PLUGINS §4). The words come from the scope, already cleaned.
 
 import { formatSize } from "../../jobs/format";
-import type { CapabilityView } from "../wire";
+import type { CapabilityView, PluginExtension } from "../wire";
 
 const list = (items: readonly string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(items);
 
@@ -66,3 +66,31 @@ export function understanding(capabilities: readonly CapabilityView[]): string |
 }
 
 export const lowerFirst = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+
+/** How often a scheduled task runs, in the largest whole unit. */
+export function every(seconds: number): string {
+  const units: readonly [number, string][] = [
+    [86_400, "day"],
+    [3_600, "hour"],
+    [60, "minute"],
+  ];
+  const [size, unit] = units.find(([length]) => seconds >= length && seconds % length === 0) ?? [1, "second"];
+  const count = seconds / size;
+  return count === 1 ? `every ${unit}` : `every ${count} ${unit}s`;
+}
+
+const EXTENSIONS: Readonly<Record<PluginExtension["kind"], (extension: PluginExtension) => string>> = {
+  resolver: (extension) => `Link resolver: ${extension.name}`,
+  protocol: (extension) => `Downloads over ${extension.name}`,
+  postProcessor: (extension) => `Processes finished downloads: ${extension.name}`,
+  verifier: (extension) => `Verifies downloads: ${extension.name}`,
+  signer: (extension) => `Signs requests: ${extension.name}`,
+  events: (extension) => `Event handler: ${extension.name}`,
+  scheduled: (extension) => `Background task ${extension.name}${extension.intervalSeconds === undefined ? "" : `, ${every(extension.intervalSeconds)}`}`,
+  ui: () => "Actions and settings in Bitwire",
+};
+
+/** What a package adds, one line each (FEATURES §5 "Install review"). */
+export function extensionLine(extension: PluginExtension): string {
+  return EXTENSIONS[extension.kind](extension);
+}

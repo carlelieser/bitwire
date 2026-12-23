@@ -14,7 +14,7 @@ export interface GatedCall {
 
 type Method = Exclude<keyof PluginGateway, "isAvailable" | "jobFields" | "listen">;
 
-const METHODS: readonly Method[] = ["list", "ui", "options", "invoke", "getSettings", "setSettings", "enable", "disable", "uninstall", "grant", "revoke", "update", "install", "logs", "run", "answer"];
+const METHODS: readonly Method[] = ["list", "ui", "options", "invoke", "getSettings", "setSettings", "enable", "disable", "uninstall", "grant", "revoke", "update", "inspect", "install", "logs", "run", "answer"];
 
 export class GatedPlugins {
   readonly calls: GatedCall[] = [];

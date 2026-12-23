@@ -3,7 +3,7 @@
 // gives a fake one.
 
 import type { JobView } from "../engine/rpc.gen";
-import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInvokeParams, PluginInvokeResult, PluginListResult, PluginLogsResult, PluginOptionsParams, PluginOptionsResult, PluginSettingsResult, PluginUiResult } from "./wire";
+import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInspectResult, PluginInvokeParams, PluginInvokeResult, PluginListResult, PluginLogsResult, PluginOptionsParams, PluginOptionsResult, PluginSettingsResult, PluginUiResult } from "./wire";
 
 export interface PluginGateway {
   /** Whether the engine has plugins at all; when it does not, nothing of them is shown. */
@@ -21,8 +21,10 @@ export interface PluginGateway {
   grant(id: string, capability: CapabilityName): Promise<void>;
   revoke(id: string, capability: CapabilityName): Promise<void>;
   update(id: string): Promise<void>;
-  /** Installs a `.bwx` package from a path on this device. */
-  install(path: string): Promise<void>;
+  /** Reads a `.bwx` package on this device for the install review; installs nothing. */
+  inspect(path: string): Promise<PluginInspectResult>;
+  /** Installs the package at `path` the person reviewed: the engine refuses it when its hash is no longer `packageHash`. */
+  install(path: string, packageHash: string): Promise<void>;
   logs(id: string): Promise<PluginLogsResult>;
   /** Runs a scheduled task now. */
   run(id: string, task: string): Promise<void>;

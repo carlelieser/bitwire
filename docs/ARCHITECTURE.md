@@ -1417,7 +1417,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`, `plugin.options` (option source of a field); params and results in [PLUGINS §7.5](PLUGINS.md#75-client-contract) | `read`    | v0.2  |
 | `plugin`   | `plugin.invoke` (context or global action, button, form submit; returns effects)            | `control` | v0.2  |
 | `plugin`   | `plugin.run` (run a scheduled task now)                                                      | `admin`   | v0.2  |
-| `plugin`   | `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.getSettings`, `plugin.setSettings` | `admin` | v0.2 |
+| `plugin`   | `plugin.inspect` (read a package for the install review; installs nothing), `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.getSettings`, `plugin.setSettings` | `admin` | v0.2 |
 | `registry` | `registry.search` (`read`), `registry.refresh` (`admin`)                                     | —         | v0.3  |
 | `token`    | `token.create`, `token.list`, `token.revoke`                                                 | `admin`   | v0.4  |
 | `fs`       | `fs.freeSpace` (free space and volume name for the folder a download would use)             | `admin`   | v0.1  |

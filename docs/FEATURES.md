@@ -2230,8 +2230,12 @@ Settings lists the **Plugins** section only while the engine has plugins
 (PLUGINS §7.5), and the palette's "Go to Settings: Plugins" with it. A
 plugin's name opens its page. A refused switch, grant, revoke, update, or
 **Run now** says so in a toast ("Couldn't turn on {plugin}: {reason}"); a
-refused install shows "Couldn't install {file}: {reason}" under
-**Install from file…**, which offers only `.bwx` files. The Settings tab
+**Install from file…**, which offers only `.bwx` files, installs nothing
+by itself: it reads the chosen package with `plugin.inspect` and opens the
+install review, and only the review's **Install** installs it, by the hash
+the review read. A package Bitwire can't read shows "Couldn't install
+{file}: {reason}" under **Install from file…**; an install refused from the
+review shows the same words in the review, which stays open. The Settings tab
 saves with **Save** and then reads "Saved."; it starts again when a secret
 is saved elsewhere, as by **Sign in**, which runs the plugin's
 `signInAction`. A plugin that is off reads "Turn on {plugin} to change its
@@ -2356,9 +2360,10 @@ arrives; one lost to a dropped engine link is asked again on the same
 backoff, and one the engine or the plugin refuses turns that plugin's
 contributions off.
 
-**Install review** (sheet): title "Install {name}?"; publisher line with
-the Verified badge, or for sideloads an inline alert, warning,
-"Unverified plugin. Bitwire can't confirm who made it."; one row per
+**Install review** (sheet): title "Install {name}?"; version and
+publisher line with the Verified badge, or for a package not signed by a
+verified publisher the Unverified badge and an inline alert, warning,
+"Unverified plugin. Bitwire can't confirm who made it."; the description; one row per
 capability with icon, sentence, and risk chip (PLUGINS §4):
 
 | Capability | Sentence |
@@ -2376,11 +2381,15 @@ capability with icon, sentence, and risk chip (PLUGINS §4):
 | `engine.jobs` | "See your downloads" (`read`), "See, add, and label downloads" (`write`), "Control and remove your downloads and speed limits" (`control`) |
 | `notify` | "Show notifications" |
 
-Optional capabilities carry an "Optional" chip. The sheet also lists what
-the plugin adds (link resolvers, background tasks with their interval,
-event handlers), one line each. High-risk capabilities add an inline alert, warning, listing them, and
-**Install** stays disabled until "I understand this plugin can {…}" is
-checked. Buttons: **Cancel**, **Install**.
+Optional capabilities carry an "Optional" chip, and one the device lacks
+"Not available on this device". The sheet also lists what the plugin adds,
+one line each: "Link resolver: {name}", "Downloads over {name}",
+"Processes finished downloads: {name}", "Verifies downloads: {name}",
+"Signs requests: {name}", "Event handler: {name}", "Background task
+{name}, every {interval}", and "Actions and settings in Bitwire". High-risk capabilities add an inline alert, warning, "High risk: {plugin}
+can {sentences}.", and **Install** stays disabled until "I understand this
+plugin can {sentences}" is checked. Buttons: **Cancel**, **Install**
+(primary).
 
 An update adding capabilities posts an OS notification "{plugin} update
 needs your approval"; its sheet lists only the new capabilities with **Keep

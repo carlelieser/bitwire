@@ -63,17 +63,6 @@ describe("the plugin list", () => {
     expect(toasts.items.map((toast) => toast.message)).toEqual(["Couldn't turn on Torrent Bridge: it faulted again."]);
   });
 
-  it("installs a chosen package, and says why one was refused", async () => {
-    const { plugins } = await showSection([]);
-    expect(screen.getByText("No plugins installed.")).toBeTruthy();
-    await person().click(screen.getByRole("button", { name: "Install from file…" }));
-    const install = plugins.take("install");
-    expect(install.params).toEqual([PACKAGE]);
-    install.refuse(new EngineError({ code: 1401, message: "The package's signature doesn't match", data: { kind: "plugin" } }));
-    await settleReads();
-    expect(screen.getByText("Couldn't install feeds.bwx: The package's signature doesn't match.")).toBeTruthy();
-  });
-
   it("offers no install where sideloading is off", async () => {
     await showSection([NTFY], false);
     expect(screen.queryByRole("button", { name: "Install from file…" })).toBeNull();

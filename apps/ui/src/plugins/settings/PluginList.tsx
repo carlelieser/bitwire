@@ -10,6 +10,9 @@ import { Button, FieldMessage, InlineAlert, Switch } from "../../components";
 import { endSentence, reasonOf } from "../../engine/errors";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
+import { pluginReason } from "../pluginText";
+import type { PluginInspectResult } from "../wire";
+import { fileName, InstallReview, reviewOf } from "./InstallReview";
 import { PublisherLine } from "./PublisherBadge";
 import { statusRow } from "./rows";
 
@@ -58,10 +61,12 @@ function Row(props: { entry: PluginEntry; toggle: ReturnType<typeof createToggle
   );
 }
 
+/** **Install from file…**: the chosen package is read with `plugin.inspect` and reviewed; nothing installs until **Install**. */
 function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<string | null> }) {
   const [isBusy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string>();
-  const install = async () => {
+  const [reviewing, setReviewing] = createSignal<{ path: string; review: PluginInspectResult }>();
+  const choose = async () => {
     const path = await props.choosePackage();
     if (path === null) {
       return;
@@ -69,19 +74,22 @@ function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<s
     setBusy(true);
     setProblem(undefined);
     try {
-      await props.plugins.gateway.install(path);
+      setReviewing({ path, review: reviewOf(await props.plugins.gateway.inspect(path)) });
     } catch (error: unknown) {
-      setProblem(`Couldn't install ${path.split(/[\\/]/).at(-1) ?? path}: ${endSentence(reasonOf(error))}`);
+      setProblem(`Couldn't install ${fileName(path)}: ${endSentence(pluginReason(error))}`);
     } finally {
       setBusy(false);
     }
   };
   return (
     <div class="plugin-install">
-      <Button isBusy={isBusy()} onClick={() => void install()}>
+      <Button isBusy={isBusy()} onClick={() => void choose()}>
         Install from file…
       </Button>
       <Show when={problem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
+      <Show when={reviewing()} keyed>
+        {(shown) => <InstallReview plugins={props.plugins} path={shown.path} review={shown.review} onClose={() => setReviewing(undefined)} />}
+      </Show>
     </div>
   );
 }

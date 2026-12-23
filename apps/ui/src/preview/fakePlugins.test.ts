@@ -9,6 +9,7 @@ import type { PluginChangedEvent } from "../plugins/wire";
 import { FakePlugins } from "./fakePlugins";
 import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, hostileDoc, MIRROR_QUESTION, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
 import { ACTION_EFFECTS } from "./pluginList";
+import { PACKAGE_PATHS, PACKAGES } from "./pluginPackages";
 import { SCENARIOS } from "./scenario";
 
 beforeEach(() => vi.useFakeTimers());
@@ -85,4 +86,16 @@ describe("FakePlugins", () => {
   it("is in the plugins scenario only", () => {
     expect(Object.entries(SCENARIOS).filter(([, scenario]) => "hasPlugins" in scenario && scenario.hasPlugins === true).map(([name]) => name)).toEqual(["plugins"]);
   });
+
+  it("reads each preview package for review, and installs one only by the hash it was reviewed with", async () => {
+    const plugins = new FakePlugins();
+    const [path] = PACKAGE_PATHS;
+    const review = await answered(plugins.inspect(path ?? ""));
+    await expect(answered(plugins.install(path ?? "", "0".repeat(64)))).rejects.toThrow("The package changed after it was reviewed");
+    await answered(plugins.install(path ?? "", review.packageHash));
+    expect((await answered(plugins.list())).plugins.map((plugin) => plugin.id)).toContain(review.plugin.id);
+    await expect(answered(plugins.inspect("/tmp/notes.txt"))).rejects.toThrow("is not a Bitwire plugin package");
+    expect(new Set([...PACKAGES.values()].map((each) => each.verification))).toEqual(new Set(["verified", "unsigned", "signed"]));
+  });
 });
+

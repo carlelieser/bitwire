@@ -8,6 +8,7 @@ import type { PluginGateway } from "../plugins/gateway";
 import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInvokeParams, PluginOptionsParams, PluginView } from "../plugins/wire";
 import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, HOSTILE, hostileDoc, MEDIA, MIRROR_QUESTION, MIRRORS, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
 import { ACTION_EFFECTS, pluginViews, sampleLogs } from "./pluginList";
+import { PACKAGES } from "./pluginPackages";
 
 const ANSWER_MS = 250;
 /** The preview plugins' secret fields. */
@@ -149,12 +150,26 @@ export class FakePlugins implements PluginGateway {
     });
   }
 
-  install(path: string) {
+  /** The preview's packages read as the engine would; any other file is refused. */
+  inspect(path: string) {
     return wait(() => {
-      if (!path.endsWith(".bwx")) {
+      const found = PACKAGES.get(path);
+      if (found === undefined) {
         throw refusal(`${path} is not a Bitwire plugin package`, { kind: "plugin" });
       }
-      throw refusal("The package's signature doesn't match its publisher", { kind: "plugin" });
+      return structuredClone(found);
+    });
+  }
+
+  /** Installs a reviewed package, off until turned on; one whose hash changed since the review is refused. */
+  install(path: string, packageHash: string) {
+    return wait(() => {
+      const found = PACKAGES.get(path);
+      if (found?.packageHash !== packageHash) {
+        throw refusal("The package changed after it was reviewed; review it again", { kind: "plugin" });
+      }
+      this.plugins = [...this.plugins.filter((plugin) => plugin.id !== found.plugin.id), structuredClone(found.plugin)];
+      this.emit(found.plugin.id, "installed");
     });
   }
 
