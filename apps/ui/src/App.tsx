@@ -10,7 +10,8 @@ import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
 import { createSearchInput } from "./jobs/searchLive";
 import { StatusLimit } from "./limits/StatusLimit";
-import { PluginsProvider } from "./plugins/context";
+import { PluginsProvider, usePlugins } from "./plugins/context";
+import { followTray } from "./plugins/followTray";
 import { engineJobs } from "./plugins/signInRetry";
 import type { PluginGateway } from "./plugins/gateway";
 import { createSpeedLimit } from "./limits/speedLimit";
@@ -67,6 +68,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
   const searchInput = createSearchInput();
   onCleanup(props.shell.onShowView(sidebar.selectKey));
   reportShownView(sidebar.view, props.shell.viewShown);
+  followTray(usePlugins(), props.shell);
   const connection = () => props.engine.connection();
   const isDimmed = () => isListDimmed(connection());
   const api = new EngineApi(props.transport);
