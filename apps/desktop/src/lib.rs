@@ -26,10 +26,11 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
+pub use window::Dock;
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, RunEvent, Runtime, WebviewWindow};
+use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 /// Asks for a folder, starting in `current`; `None` when cancelled.
@@ -100,6 +101,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         window::apply_shell_settings,
         window::has_tray,
         window::view_shown,
+        tray::plugins::set_tray_plugins,
         update::update_status,
         update::update_check,
         update::update_install,
@@ -124,6 +126,9 @@ pub fn run() {
             Ok(tray::start(app.handle())?)
         })
         .on_window_event(window::on_event)
+        .on_page_load(|webview, payload| {
+            tray::plugins::on_page_load(webview.app_handle(), webview.label(), payload.event());
+        })
         .on_menu_event(|app, event| tray::on_menu(app, event.id().as_ref()));
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);

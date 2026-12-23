@@ -4,6 +4,7 @@ use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem,
 use tauri::{AppHandle, Wry};
 
 use super::face::{Action, COMPLETED_VIEW, DOWNLOADING_VIEW, Entry, FAILED_VIEW};
+use super::plugins::is_token;
 
 /// A drawn menu, whose texts can change while it is open.
 pub struct Drawn {
@@ -159,6 +160,7 @@ fn name(action: &Action) -> String {
         Action::Show => "show".into(),
         Action::ShowJob(id) => format!("job:{id}"),
         Action::ShowView(key) => format!("view:{key}"),
+        Action::Plugin(token) => format!("plugin:{token}"),
         Action::Add => "add".into(),
         Action::PauseAll => "pause-all".into(),
         Action::ResumeAll => "resume-all".into(),
@@ -187,6 +189,7 @@ pub fn parse(name: &str) -> Option<Action> {
                 "off" => Some(Action::SetLimit(None)),
                 _ => id.parse().ok().map(|rate| Action::SetLimit(Some(rate))),
             },
+            "plugin" => is_token(&id).then_some(Action::Plugin(id)),
             "open" => Some(Action::OpenFile(id)),
             "reveal" => Some(Action::RevealFile(id)),
             _ => None,
@@ -208,7 +211,14 @@ pub fn parse(name: &str) -> Option<Action> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, COMPLETED_VIEW, DOWNLOADING_VIEW, FAILED_VIEW, name, parse};
+    use super::{Action, COMPLETED_VIEW, DOWNLOADING_VIEW, FAILED_VIEW, literal, name, parse};
+
+    #[test]
+    fn writes_an_ampersand_as_a_letter_not_a_shortcut_mark() {
+        assert_eq!(literal("Fish & Chips"), "Fish && Chips");
+        assert_eq!(literal("&Quit"), "&&Quit");
+        assert_eq!(literal("No marks"), "No marks");
+    }
 
     #[test]
     fn reads_back_every_action() {
@@ -219,6 +229,7 @@ mod tests {
             Action::ShowView(DOWNLOADING_VIEW),
             Action::ShowView(COMPLETED_VIEW),
             Action::ShowView(FAILED_VIEW),
+            Action::Plugin("12.3".to_owned()),
             Action::Add,
             Action::PauseAll,
             Action::ResumeAll,
@@ -236,5 +247,6 @@ mod tests {
         }
         assert_eq!(parse("copy"), None);
         assert_eq!(parse("limit:fast"), None);
+        assert_eq!(parse("plugin:not a token"), None);
     }
 }
