@@ -117,7 +117,7 @@ describe("the file-conflict setting", () => {
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 
-  it("asks before the person changes it to Overwrite, and cancel keeps the old value", async () => {
+  it("asks before the person changes it to Overwrite, and Keep current setting leaves the old value", async () => {
     const { user, engine } = await open("all");
 
     await user.click(trigger());
@@ -126,7 +126,7 @@ describe("the file-conflict setting", () => {
     expect(within(asked() as HTMLElement).getByText("Overwrite existing files?")).toBeTruthy();
     expect((await engine.settingsGet())["storage.conflict"]).toBe("rename");
 
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Keep current setting" }));
     await flush();
 
     expect(asked()).toBeNull();
@@ -157,7 +157,7 @@ describe("the file-conflict setting", () => {
     await user.keyboard("{Enter}");
     await flush();
     expect(asked()).not.toBeNull();
-    expect(document.activeElement?.textContent).toBe("Cancel");
+    expect(document.activeElement?.textContent).toBe("Keep current setting");
     await user.tab();
     await user.keyboard("{Enter}");
     await flush();
