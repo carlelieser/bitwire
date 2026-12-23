@@ -133,11 +133,11 @@ export class WindowRows {
     this.outside.clear();
   }
 
-  /** The first page read again: its ids lead the order, the rest keep theirs, and its count is the list's. */
+  /** The first page read again: its ids lead the order, the rest keep theirs, and its count is the list's; a job it moves, or one moved before, is not where a page put it. */
   lead(ids: readonly string[], jobs: readonly JobView[], count: number | undefined): void {
     const first = new Set(ids);
-    ids.forEach((id) => this.moved.delete(id));
-    this.order.replace([...ids, ...this.order.ids().filter((id) => !first.has(id))]);
+    const next = [...ids, ...this.order.ids().filter((id) => !first.has(id))];
+    this.arrange(next, relocated(this.order, ids));
     this.take(jobs);
     this.count = count;
   }
