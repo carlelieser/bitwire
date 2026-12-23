@@ -75,6 +75,14 @@ fn only_a_normalization_blind_volume_joins_composed_and_decomposed_forms() {
     assert_ne!(IGNORES_CASE.key("\u{e9}"), IGNORES_CASE.key("e\u{301}"));
 }
 
+#[test]
+fn the_strictest_folding_joins_composed_and_decomposed_forms() {
+    assert_eq!(
+        NameFolding::STRICTEST.key("\u{c5}"),
+        NameFolding::STRICTEST.key("a\u{30a}")
+    );
+}
+
 fn tricky() -> impl Strategy<Value = String> {
     let mut pieces = vec![
         "a", "A", "S", "s", "\u{17f}", "\u{df}", "\u{1e9e}", "\u{3c2}", "\u{3a3}", "\u{3c3}", "\u{b5}",
