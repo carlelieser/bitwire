@@ -11,6 +11,7 @@ mod counts;
 mod credentials;
 mod duplicates;
 mod entry_options;
+mod event_burst;
 mod fs;
 mod handshake;
 mod idle_exit;

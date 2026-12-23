@@ -1995,7 +1995,12 @@ deltas rather than full snapshots:
   subscriber for what only the sidebar needs.
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
-  `events.resync` and must re-fetch with `job.list`.
+  `events.resync` and must re-fetch with `job.list`. So a burst, such as
+  the 10,000 `job.added` of one `job.add`, holds at most those 1,024
+  events and the connection's 256 waiting messages for a subscriber that
+  is not reading; its feed then sends `events.resync` and goes on with the
+  1,024 it still holds. The window's list reads its view again on
+  `events.resync`.
 - The Rust client (`bw-rpc-client`) reads replies and notifications on one
   task and queues at most 1,024 notifications. Once the queue is full it
   stops reading the connection until the consumer takes one, so a stalled
