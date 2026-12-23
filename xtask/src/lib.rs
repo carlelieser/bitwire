@@ -6,6 +6,7 @@ pub mod feed;
 mod layers;
 mod library_time;
 mod metadata;
+pub mod paused_sockets;
 mod settling;
 pub mod test_time;
 pub mod vendor;

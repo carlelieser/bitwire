@@ -2458,9 +2458,9 @@ A portable run must therefore skip it, which leaves its toasts answerable
 only on the screen as an elevated run's are, or undo it when it quits; the
 icon would then live in the portable folder.
 
-The `torrent` cargo feature compiles the vendored libtorrent with Boost's
-headers and no OpenSSL (ADR-0007 addendum); builds without it stay pure
-Rust.
+`bw-adapter-torrent`'s `libtorrent` cargo feature compiles the vendored
+libtorrent with Boost's headers and no OpenSSL (ADR-0007 addendum); builds
+without it stay pure Rust.
 
 ## 14. Testing strategy
 

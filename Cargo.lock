@@ -749,6 +749,7 @@ dependencies = [
 name = "bw-engine"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "bw-adapter-digest",
  "bw-adapter-fs",
  "bw-adapter-http",
@@ -759,6 +760,7 @@ dependencies = [
  "bw-runtime",
  "bw-store-sqlite",
  "bw-testkit",
+ "bytes",
  "chacha20poly1305",
  "dirs",
  "getrandom 0.4.4",
