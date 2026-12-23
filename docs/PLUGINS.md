@@ -411,8 +411,8 @@ Rules:
   injected clock, fires however little fuel the guest spends. One
   instruction, such as a `memory.copy` of the whole memory, runs to its
   end; the memory cap bounds how long that takes. A host import costs
-  1,000 units of fuel plus one per byte it handles, and the guest also
-  yields every 100,000 units. A component may create at most 64
+  1,000 units of fuel, `log.write` and the `kv` imports one more per byte
+  they handle, and the guest also yields every 100,000 units. A component may create at most 64
   instances, 64 tables of 2²⁰ elements, and 16 memories; a store holds at
   most 1,024 resources (streams, pollables); one `get-random-bytes` call
   returns at most 64 KiB; the native stack is 512 KiB, and deeper
