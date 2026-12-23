@@ -5,8 +5,10 @@
 
 use crate::remove_races::{add_to, gated};
 use crate::support::{GatedProtocol, URL, folder, idle};
-use bw_app::{Data, Removal};
+use bw_app::{Data, Group, Removal};
 use bw_core::job::State;
+
+const OTHER: &str = "https://example.com/files/other.bin";
 
 const TRASH: Removal = Removal {
     data: Data::Delete,
@@ -66,4 +68,41 @@ async fn a_job_marked_before_it_places_its_file_never_places_it() {
         Vec::<std::path::PathBuf>::new(),
         "its part is deleted"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_batch_lets_go_only_of_the_marks_it_still_holds() {
+    let (fixture, port) = gated(GatedProtocol::held()).await;
+    let finished = fixture.engine.add(add_to(URL, None)).await.expect("add").id;
+    fixture.protocol.release();
+    fixture.wait_for_state(finished, State::Complete).await;
+    fixture.protocol.hold();
+    let running = fixture.engine.add(add_to(OTHER, None)).await.expect("add").id;
+    fixture.wait_for_state(running, State::Active).await;
+
+    // The first batch gives the running job back and works on the other's
+    // file while a second batch marks the running job and waits at its read.
+    fixture.storage.hold_next_trash();
+    let finished_only = Removal {
+        data: Data::Delete,
+        expect: Some(Group::Finished),
+    };
+    let engine = fixture.engine.clone();
+    let first = tokio::spawn(async move { engine.remove_jobs(&[finished, running], finished_only).await });
+    fixture.storage.trash_held().await;
+    port.hold_next_read_of(running);
+    let engine = fixture.engine.clone();
+    let second = tokio::spawn(async move { engine.remove_jobs(&[running], TRASH).await });
+    port.read_held().await;
+    fixture.storage.release_trash();
+    first.await.expect("task").expect("remove");
+
+    fixture.protocol.release();
+    idle().await;
+    let none = Vec::<std::path::PathBuf>::new();
+    assert_eq!(fixture.storage.files(), none, "still marked, it places no file");
+    port.release();
+    let removed = second.await.expect("task").expect("remove");
+    assert_eq!(removed.jobs.done, [running]);
+    assert_eq!(fixture.storage.files(), none, "no file is left with no job");
 }

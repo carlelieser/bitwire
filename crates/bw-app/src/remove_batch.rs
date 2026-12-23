@@ -46,8 +46,11 @@ impl Engine {
         removing: Removing,
     ) -> Result<BatchRemoved, AppError> {
         let owned = self.core.shared.jobs.mark_removing(&ids).await;
-        let removed = self.remove_marked(&owned, removing).await;
-        self.unmark(&owned).await;
+        // Only the marks it still holds are the batch's to take away: a job
+        // it gave back may be another batch's by now.
+        let mut held = owned.clone();
+        let removed = self.remove_marked(&owned, removing, &mut held).await;
+        self.unmark(&held).await;
         // Whatever happened, a job passed over while marked may start now.
         self.core.kick();
         let mut removed = removed?;
@@ -61,10 +64,17 @@ impl Engine {
         Ok(removed)
     }
 
-    async fn remove_marked(&self, ids: &[JobId], removing: Removing) -> Result<BatchRemoved, AppError> {
+    async fn remove_marked(
+        &self,
+        ids: &[JobId],
+        removing: Removing,
+        held: &mut Vec<JobId>,
+    ) -> Result<BatchRemoved, AppError> {
         let mut skips = HashMap::new();
         let settled = self.settled(ids, &mut skips).await;
+        self.let_go(held, &skips).await;
         let candidates = self.removable(&settled, removing.removal, &mut skips).await?;
+        self.let_go(held, &skips).await;
         let taken = self.commit_removals(&candidates, removing, &mut skips).await?;
         // Only a job off the list is stopped, so one that stays runs on as it was.
         for (id, _) in &taken {
@@ -93,8 +103,15 @@ impl Engine {
         for id in &placing {
             skips.insert(*id, Skip::Failed(Refused::Engine));
         }
-        self.unmark(&placing).await;
         ids.iter().filter(|id| !placing.contains(id)).copied().collect()
+    }
+
+    /// Takes the jobs of `held` that `skips` gives back off it, and lets
+    /// them start again.
+    async fn let_go(&self, held: &mut Vec<JobId>, skips: &HashMap<JobId, Skip>) {
+        let (skipped, kept): (Vec<JobId>, Vec<JobId>) = held.iter().partition(|id| skips.contains_key(id));
+        *held = kept;
+        self.unmark(&skipped).await;
     }
 
     /// Lets the jobs of `ids` start again, and pauses those `engine.pauseAll`
@@ -108,7 +125,7 @@ impl Engine {
     }
 
     /// The jobs of `ids` still there and in the group the client confirmed;
-    /// the others are skipped and free to start again.
+    /// the others are skipped.
     async fn removable(
         &self,
         ids: &[JobId],
@@ -118,8 +135,6 @@ impl Engine {
         let jobs = &self.core.shared.jobs;
         let found = jobs.state.jobs_by_ids(ids).await?;
         let kept = removal.judged(ids, found, skips);
-        let left: Vec<JobId> = ids.iter().filter(|id| skips.contains_key(id)).copied().collect();
-        self.unmark(&left).await;
         Ok(kept.iter().map(|job| job.id).collect())
     }
 
