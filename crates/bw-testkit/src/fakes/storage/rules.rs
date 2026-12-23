@@ -86,4 +86,20 @@ impl State {
         }
         Ok(())
     }
+
+    /// Takes `target`'s bytes off the disk; a handle still open on it
+    /// keeps writing to nothing, as one does after its file is unlinked.
+    pub(super) fn unlink(&mut self, target: &Path) {
+        self.closed.remove(target);
+        let open = self.parts.values_mut().filter(|part| part.target == target);
+        open.for_each(|part| part.is_unlinked = true);
+    }
+
+    /// Fails when another handle discarded the part's target meanwhile.
+    pub(super) fn linked(&self, part: &Part, target: &Path) -> Result<(), StorageError> {
+        if part.is_unlinked {
+            return Err(error(StorageErrorKind::NotFound, "finalize", Some(target)));
+        }
+        Ok(())
+    }
 }

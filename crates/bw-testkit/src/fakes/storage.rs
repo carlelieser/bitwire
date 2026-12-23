@@ -56,6 +56,9 @@ struct State {
 struct Part {
     target: PathBuf,
     data: Vec<u8>,
+    /// Another handle discarded the target: as on a disk, this one still
+    /// takes writes, and its bytes go nowhere once it closes.
+    is_unlinked: bool,
 }
 
 impl MemoryStorage {
@@ -98,6 +101,7 @@ impl StoragePort for MemoryStorage {
         let part = Part {
             target: target.as_path().to_owned(),
             data,
+            is_unlinked: false,
         };
         state.parts.insert(id, part);
         Ok(PartHandle::new(id))
@@ -136,7 +140,9 @@ impl StoragePort for MemoryStorage {
         let mut state = self.lock();
         let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("close"))?;
         state.note("close", &part.target, &Ok::<(), StorageError>(()));
-        state.closed.insert(part.target, part.data);
+        if !part.is_unlinked {
+            state.closed.insert(part.target, part.data);
+        }
         Ok(())
     }
 
@@ -146,6 +152,7 @@ impl StoragePort for MemoryStorage {
         let part = state.parts.remove(&part.id()).expect("part checked above");
         let destination = state
             .fail_if_asked("finalize", &target)
+            .and_then(|()| state.linked(&part, &target))
             .and_then(|()| state.destination(&target, policy));
         match destination {
             Ok(destination) => {
@@ -156,7 +163,9 @@ impl StoragePort for MemoryStorage {
             Err(refused) => {
                 let refused = Err(refused);
                 state.note("finalize", &target, &refused);
-                state.closed.insert(target, part.data);
+                if !part.is_unlinked {
+                    state.closed.insert(target, part.data);
+                }
                 refused
             }
         }
@@ -168,7 +177,7 @@ impl StoragePort for MemoryStorage {
         let is_open = state
             .parts
             .values()
-            .any(|part| part.target == from || part.target == to);
+            .any(|part| !part.is_unlinked && (part.target == from || part.target == to));
         let is_taken = state.closed.contains_key(to) || state.files.contains_key(to);
         if is_open || is_taken {
             return Err(error(StorageErrorKind::AlreadyExists, "relocate", Some(to)));
@@ -186,6 +195,8 @@ impl StoragePort for MemoryStorage {
         state.note("discard", &part.target, &refused);
         if refused.is_err() {
             state.closed.insert(part.target, part.data);
+        } else {
+            state.unlink(&part.target);
         }
         refused
     }
@@ -196,7 +207,7 @@ impl StoragePort for MemoryStorage {
         let refused = state.fail_if_asked("part_size", path);
         state.note("part_size", path, &refused);
         refused?;
-        let open = state.parts.values().find(|part| part.target == path);
+        let open = state.parts.values().find(|part| !part.is_unlinked && part.target == path);
         let data = open.map(|part| &part.data).or_else(|| state.closed.get(path));
         Ok(data.map(|data| data.len() as u64))
     }
