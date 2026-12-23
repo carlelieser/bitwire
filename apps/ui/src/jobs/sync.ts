@@ -2,17 +2,18 @@
 // Events that arrive while the list loads wait, then apply on top of it,
 // so a change made during loading is never lost.
 
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { EngineApi, JobListParams, JobView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import type { Change, JobTable } from "./table";
 
 const PAGE = 1000;
 
-export async function loadAll(api: EngineApi): Promise<JobView[]> {
+/** Every job that `filter` keeps, page after page. */
+export async function loadAll(api: EngineApi, filter: Pick<JobListParams, "states"> = {}): Promise<JobView[]> {
   const jobs: JobView[] = [];
   let cursor: string | undefined;
   do {
-    const page = await api.jobList(cursor === undefined ? { limit: PAGE } : { limit: PAGE, cursor });
+    const page = await api.jobList(cursor === undefined ? { ...filter, limit: PAGE } : { ...filter, limit: PAGE, cursor });
     jobs.push(...page.jobs);
     cursor = page.nextCursor;
   } while (cursor !== undefined);

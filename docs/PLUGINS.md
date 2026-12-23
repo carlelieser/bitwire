@@ -269,9 +269,31 @@ Rules:
   `grant = "sockets"` adds its host (and port) to the grant when the user
   saves it, after a confirmation that names the host. Changing the field
   replaces that host; the Permissions tab lists it. The place is the URL's
-  host in Punycode, lower case, without a user name or password; `network`
+  host in Punycode, lower case, without a user name or password and without
+  one trailing dot (`example.com.` is `example.com`), read the same way for
+  every scheme: the host of a `tcp`, `udp`, `irc`, or `ssh` address, as
+  typed with its percent-escapes, is read as the host of an `http` address
+  would be, never decoded first. So an escape of a character no host may
+  hold makes it no host (`tcp://evil.com%2F.good.com:1`,
+  `tcp://good.com%40evil.com:1`, `tcp://evil.com%3A80:1`, `tcp://a%00b:1`):
+  the field refuses it (`notAUrl`) and it adds no place. So does a host
+  with an empty label once the one trailing dot is dropped (`tcp://..:1`,
+  `tcp://good.com..:1`, `https://a..b/`): it is no host, never `.` or
+  `good.com.`. A numeric host is
+  shown and granted in its canonical dotted form (`tcp://2130706433:22` and
+  `tcp://0x7f.1:22` are `127.0.0.1`), an IPv6 one in brackets as the WHATWG
+  URL Standard serializes it: lower case, RFC 5952's shortest form, and
+  every group in hexadecimal, an IPv4-mapped address included
+  (`[::ffff:127.0.0.1]` is `[::ffff:7f00:1]`, never the dotted tail an
+  operating system may print). The address the plugin later connects to
+  (an `http` request's URL, a `sockets` connection's host) is read by this
+  same rule before it is compared with the grant, so `tcp://exa%6dple.com:1`
+  and `tcp://example.com:1` are one place. Port 0 reaches nothing, so the field refuses it
+  (`portZero`) and it adds no place. `network`
   grants the host on any port, `sockets` the host on the URL's port, or the
-  scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`). A place is
+  scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`); every other
+  scheme has none, so a `sockets` field's address of one must name its port
+  (`portRequired` until it does) and adds no place without one. A place is
   already reached when a `hosts` entry names it (`*` any host, `*.example.com`
   any host under `example.com` but not `example.com` itself) with, for
   `sockets`, its port in `ports` (no `ports`: any port), when `network = "*"`
@@ -1144,6 +1166,12 @@ Fields: `job.state`, `job.paused_reason`, `job.host`, `job.scheme`,
 `job.adapter`, `job.error`, `job.resources`, `job.tag.<name>` (true when the
 tag is set), `job.meta.<key>`, `selection.count`, `settings.<id>`. `=~` is a
 glob match. An unknown field or a type mismatch evaluates to false.
+`settings.<id>` of a `url` field reads the address's origin alone, in every
+client and at every scope: `scheme://host`, with `:port` when the address
+names one, the host as §4 reads it (`https://discord.com/api/webhooks/1/t`
+reads `'https://discord.com'`), and `''` for an address with no host. A
+client without `admin` scope is given no more than that (§7.5), so a
+predicate holds alike in a `read` client and an `admin` one.
 
 ### 7.4 Actions and effects
 
@@ -1218,6 +1246,15 @@ as the default (`start`, `text`, `info`), and a global action whose
 out. `options` entries are strings (value and label alike) or
 `{ value, label }` objects.
 
+**Bounds on a value.** These bound a value a field holds, not the
+document: a value beyond one is refused under its field ("Field checks"
+below), and the document and the field's other values stay as they are.
+
+| Bound on a value | Limit |
+| ----- | ----- |
+| Pattern steps of one check of a `list` or `map` field, all its matches together (`tooMuchWork`) | 1,048,576 |
+| A `list` entry, a `map` key, a `map` value, with a pattern or without (`itemTooLong`, `keyTooLong`, `valueTooLong`) | 4,096 characters each |
+
 **Text.** Labels and every other plugin string are text, never markup.
 The client leaves out invisible formatting (Unicode category Cf), control
 characters, lone surrogates, and, outside multi-line text, line and
@@ -1257,8 +1294,8 @@ and `job.paused_reason` read the API's names (`post_processing`,
 `job.ext` is the name's last extension lowercased without its dot,
 `job.size` is the total size (unknown until known), `job.error` the
 failure's kind. `settings.<id>` reads the form's current value; a `secret`
-reads `''` when none is saved or typed and `'saved'` otherwise, and a list
-or map is unknown.
+reads `''` when none is saved or typed and `'saved'` otherwise, a `url` its
+origin alone (§7.3), and a list or map is unknown.
 
 **Patterns.** `pattern` and `keyPattern` are a small language of their
 own, which both sides run in time linear in the text. It reads like a
@@ -1307,9 +1344,20 @@ repeat of an item that adds no states still costs its count, so
 A match steps through each state of the pattern at most once per position
 of the text, so it takes at most size × (length + 1) steps. A pattern is
 compiled for the longest text its field takes (`maxLength`, else 4,096
-characters, which is also the most for a `list` entry or a `map` key), and
+characters, which is also the most for a `list` entry, a `map` key, or a
+`map` value), and
 one whose size × (that length + 1) passes 1,048,576 is refused with its
-document; a longer text never matches it.
+document; a longer text never matches it. Every match one check of a `list`
+or `map` field makes is charged against one budget of 1,048,576 steps, so
+checking a whole field costs no more than matching one text; a check that
+would pass the budget stops there and refuses the value (`tooMuchWork`,
+with the budget), whose message names the pattern's cost, not the field's
+size. Nothing else bounds a field's text in all: a field without a pattern,
+and a map's values, cost no steps, and are bounded only by each entry's,
+key's, and value's own 4,096 characters. The engine charges the same budget when
+it checks a value, so a value it saved passes the client's check and can be
+saved again unchanged, while the rules it was saved by hold ("Saved values
+under later rules" below).
 
 **Field checks.** An empty value (`""`, no value, an empty list or map)
 passes unless `required`; a `bool` is never empty. Then: `string` against
@@ -1317,12 +1365,58 @@ passes unless `required`; a `bool` is never empty. Then: `string` against
 (§7.2 gives it no other bound, so a `minLength` or `pattern` on it is
 ignored); `number` against `min`,
 `max`, then `step`, counted from `min` (or 0); `select` and `multiselect`
-against the choices, once loaded; `list` against `maxItems`, then `pattern`
-for each entry; `map` against `maxItems`, then each key (not empty,
-`keyPattern`), then repeated keys; `url` must be absolute and of one of
-`schemes`. The first problem found is the field's.
+against the choices, once loaded; `list` against `maxItems`, then each
+entry (at most 4,096 characters, `itemTooLong`, then `pattern`); `map`
+against `maxItems`, then each key (not empty, at most 4,096 characters,
+`keyTooLong`, then `keyPattern`), then repeated keys, then each value (at
+most 4,096 characters, `valueTooLong`); `url` must be absolute and of one of
+`schemes`, then a host that reads as one (§4; `notAUrl`) when it has a host
+or a `grant`, then no user name or password (`userInfo`, below), then a
+port other than 0 (`portZero`), then, for `sockets`, a port
+(`portRequired`). The first problem found is the field's. The engine checks
+a value `plugin.setSettings` sends the same way and refuses it with the
+same problem (`validations` in `api/plugin-ui-cases.json`).
 
-**Secrets.** A `secret` field's value is sent only to `plugin.setSettings`,
+**Saved values under later rules.** A value the engine saved can break a
+rule added after it was saved, by an update of the plugin (a new `pattern`,
+a choice dropped) or of Bitwire (a `url` with a user name or password).
+`plugin.getSettings` never returns a user name or password, at any scope:
+the engine takes them out of a saved `url` value as it reads it and names
+the field in `userInfoRemoved`; the form shows the cleaned address with a
+note that they were taken out (FEATURES §5 "Plugins"), and **Save** stores
+it cleaned. Any other saved value loads as the engine saved it, whatever
+the client's check says: its field shows its problem from the start, and
+while the person leaves it as it is it stops no save, so **Save** sends the
+other fields and leaves that one out, and the engine keeps it as saved.
+Once the person changes it, it is checked as any edited value. An empty
+saved value is no value to keep, so a `required` field left empty still
+stops **Save**. `plugin.setSettings` checks only the values it is sent and
+keeps every field it is not sent as saved.
+
+**Secrets.** Only a `secret` field holds a secret. Every other field's
+value is plain settings: the plugin reads it as a value, the form shows it,
+and `plugin.getSettings` returns it with `read` scope, a `url` value to a
+client without `admin` scope as its origin alone. Of the other types only
+`url` has places for a secret in its own syntax. A user name and password
+before the host (`tcp://user:pw@nas:7000`,
+`https://u:token@ntfy.example/`) are refused: a `url` value with either, a
+user name alone included, is refused (`userInfo`) by the client and the
+engine, and a `default` with one refuses its document; the field's message
+sends the person to the plugin's password or token field. A path, query,
+or fragment can hold a token too (a webhook address,
+`https://discord.com/api/webhooks/{id}/{token}`, or `?token=`), and the
+client cannot tell one from an ordinary path, so `plugin.getSettings`
+returns a `url` value's path, query, and fragment only at `admin` scope;
+below it the value is its origin (scheme, host, port; §7.3), as a `secret`
+is only whether one is saved. `string`, `text`, `list`, `map`, `number`,
+`select`, `multiselect`, `bool`, and `path` have no such place: their text
+means what the plugin says it means, so a plugin that asks for a secret in
+one, or that asks for an address whose path, query, or fragment carries a
+token in a `url` field rather than a `secret` one, is refused at review
+(§9.3, credential exfiltration), as the client cannot tell a secret from
+other text.
+
+A `secret` field's value is sent only to `plugin.setSettings`,
 which stores it in the keychain under `credentialKey`; the plugin reads it
 there through `credentials`, never as a value. It is never in
 `plugin.invoke` values (a `button` of a settings form sends the other
@@ -1340,7 +1434,8 @@ and `copyText` of more than 64 Ki characters. A toast without a `tone` is
 at most 8 KiB, and carries no user name or password (`https://github.com@evil.com/`
 goes to `evil.com`); the desktop opens it through the shell's
 `open_web_link` command, which checks all of this again and refuses with
-the reason. The client opens nothing a plugin asks for until the person
+the reason. The client and the shell read links as `links` in
+`api/plugin-ui-cases.json` says, which also names where each goes. The client opens nothing a plugin asks for until the person
 confirms a dialog that names the address's host and port (FEATURES §5
 "Plugins").
 
@@ -1356,13 +1451,18 @@ them.
 | `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
 | `plugin.options` | `{ id, fieldId, settings }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret |
 | `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
-| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved |
-| `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it |
+| `plugin.getSettings` | `{ id }` | `{ values, userInfoRemoved? }`, `values` by field id; `userInfoRemoved` names the `url` fields whose saved user name and password the engine took out before answering; a `secret` is `true` when one is saved, and to a client without `admin` scope a `url` is its origin alone (scheme, host, port), its path, query, and fragment left out. `read` scope: it holds no secret's text, since a secret's value is never in it, a `url` value never carries a user name or password, and below `admin` none carries a path, query, or fragment ("Secrets" above); every client's `settings.<id>` predicates read a `url`'s origin (§7.3), so a read-only client's predicates read what an admin's do |
+| `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it; a field not in `values` keeps its saved value ("Saved values under later rules" above) |
 | `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
 | `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |
 
-`plugin.enable`, `plugin.disable`, and `plugin.update` take `{ id }`;
-`plugin.uninstall` takes `{ id, keepCredentials }`; `plugin.grant` and
+`plugin.enable` and `plugin.disable` take `{ id }`; `plugin.update` takes
+`{ id, version }`, the version the person reviewed (`update.version` as
+`plugin.list` gave it), and the engine refuses it when that is no longer
+the update on offer, so what installs is what was approved; the client
+asks for approval when `update.addsCapabilities` is true or
+`update.newCapabilities` lists any, and approves neither when the two
+disagree; `plugin.uninstall` takes `{ id, keepCredentials }`; `plugin.grant` and
 `plugin.revoke` take `{ id, capability }`; `plugin.install` takes
 `{ path, packageHash }` (a `.bwx` on this device, and the `packageHash`
 `plugin.inspect` gave for it: the engine refuses the install when the file's
@@ -1404,7 +1504,7 @@ discover ─► download ─► verify signature ─► review capabilities ─�
 | Install          | Verify signature & digest; check required capabilities exist on this platform; show manifest + capability review (`plugin.inspect`); user approves; install the reviewed package by its hash (`plugin.install`) |
 | Enable           | Compile/cache, instantiate, call `lifecycle.init`; failures keep it disabled   |
 | Update available | Background check (if enabled); auto-update only if capabilities unchanged      |
-| Update applied   | `migrate(from-version)` once, before the first `init` of the new version; failure rolls back to the previous version |
+| Update applied   | `plugin.update` names the reviewed version and is refused for any other; `migrate(from-version)` once, before the first `init` of the new version; failure rolls back to the previous version |
 | Settings change  | `on-settings-changed`; invalid settings rejected with the plugin's message    |
 | Disable / engine exit | `shutdown` (5 s, best effort); in-flight calls finish or time out; adapters deregistered; jobs using it move to `Paused` |
 | Uninstall        | `on-uninstall` (10 s, grants still active, e.g. to revoke remote tokens); remove package, cache, KV store, cookie jars; optionally keep credentials (asked) |
@@ -1456,10 +1556,14 @@ The registry is a signed static index reviewed in Git and served from a CDN
 
 ### 9.2 Sideloading
 
-Installing a local `.bwx` or URL is allowed with a clear "unverified" warning;
-a signature is optional. Organizations can enforce
-`plugins.allow_sideload = false` and a private registry through managed
-policy ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)).
+Installing a local `.bwx` or URL is allowed with a clear "unverified" warning
+(none for a package signed by a verified publisher); a signature is
+optional. Organizations can enforce `plugins.allow_sideload = false` and a
+private registry through managed policy
+([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)): the engine then
+refuses every package that comes from no registry, signed or not, and
+`plugin.list` reports `canSideload` false, so the client offers no way to
+install from a file.
 `bitwire plugin dev ./my-plugin` sideloads a build directory and hot-reloads it.
 
 ### 9.3 Review policy (summary)

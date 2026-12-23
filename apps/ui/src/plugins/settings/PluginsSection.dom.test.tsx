@@ -181,6 +181,21 @@ describe("a plugin's page", () => {
     expect(plugins.take("setSettings").params).toEqual(["bridge", { daemon: "tcp://nas.local:9092", name: "home" }]);
   });
 
+  it("does not ask about a url field that visibleWhen hides, whose value is not sent", async () => {
+    const RELAY: FakePlugin = {
+      id: "relay",
+      name: "Relay",
+      document: { version: 1, settings: [{ id: "custom", type: "bool", label: "Use my server" }, { id: "server", type: "url", label: "Server", grant: "network", visibleWhen: "settings.custom" }] },
+      settings: { custom: false, server: "https://hidden.example" },
+      view: { capabilities: [{ name: "network", scope: {}, risk: "medium", isOptional: false, state: "granted" }] },
+    };
+    const { plugins } = await showSection([RELAY]);
+    await openPage("Relay");
+    await person().click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(plugins.take("setSettings").params).toEqual(["relay", { custom: false }]);
+  });
+
   it("shows a value the plugin refused under its field, without asking about a known host", async () => {
     const { plugins } = await showSection([NTFY]);
     await openPage("ntfy");
