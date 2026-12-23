@@ -43,6 +43,8 @@ pub(crate) struct Jobs {
     pub bandwidth: Arc<Bandwidth>,
     lock: Mutex<()>,
     running: Running,
+    /// How many jobs are tracked, for the checkpointer to wait on.
+    tracking: tokio::sync::watch::Sender<usize>,
 }
 
 impl Jobs {
@@ -54,6 +56,7 @@ impl Jobs {
             clock,
             lock: Mutex::new(()),
             running: Running::default(),
+            tracking: tokio::sync::watch::Sender::new(0),
         }
     }
 

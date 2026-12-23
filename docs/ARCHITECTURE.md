@@ -754,7 +754,8 @@ struct that implements the same trait (see
   positional writes. Each job gets a bounded write queue (16 MiB);
   backpressure from a slow disk throttles network reads instead of growing
   memory.
-- **`Checkpointer` task** runs once per second: for every job with new
+- **`Checkpointer` task** runs once per second while a job writes (with
+  none it sets no timer, so an idle engine never wakes): for every job with new
   blocks it syncs the part file, then commits all changed segment maps in one
   SQLite transaction. The write queue is drained first.
 - **`StateWriter` thread** is the only SQLite writer; reads use a small

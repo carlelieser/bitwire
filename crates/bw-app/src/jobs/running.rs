@@ -16,11 +16,20 @@ pub(super) type Running = std::sync::Mutex<HashMap<JobId, Arc<Progress>>>;
 
 impl Jobs {
     pub fn track(&self, progress: Arc<Progress>) {
-        self.running().insert(progress.job, progress);
+        let mut running = self.running();
+        running.insert(progress.job, progress);
+        self.tracking.send_replace(running.len());
     }
 
     pub fn untrack(&self, job: JobId) {
-        self.running().remove(&job);
+        let mut running = self.running();
+        running.remove(&job);
+        self.tracking.send_replace(running.len());
+    }
+
+    /// Sees how many jobs are tracked, as it changes.
+    pub fn tracking(&self) -> tokio::sync::watch::Receiver<usize> {
+        self.tracking.subscribe()
     }
 
     /// The progress of `job` while it runs.
