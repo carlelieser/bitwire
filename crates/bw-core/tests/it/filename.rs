@@ -16,11 +16,33 @@ fn dot_names_and_empty_names_become_the_fallback() {
 
 #[test]
 fn windows_device_names_are_made_ordinary() {
-    for suggested in ["CON", "nul.txt", "Com1", "LPT9.tar.gz", "aux .log"] {
+    let devices = [
+        "CON",
+        "nul.txt",
+        "Com1",
+        "LPT9.tar.gz",
+        "aux .log",
+        "COM0",
+        "lpt0.bin",
+        "COM\u{b9}",
+        "lpt\u{b2}.txt",
+        "COM\u{b3}",
+        "CONIN$",
+        "conout$.log",
+    ];
+    for suggested in devices {
         let cleaned = sanitize(suggested);
         assert_eq!(cleaned, format!("_{}", suggested.trim()), "{suggested:?}");
     }
-    for suggested in ["CONSOLE", "COM0", "COM10", "LPT", "con.d/readme"] {
+    for suggested in [
+        "CONSOLE",
+        "COM10",
+        "COM\u{b9}0",
+        "COM\u{2074}",
+        "LPT",
+        "CONIN",
+        "con.d/readme",
+    ] {
         assert_ne!(sanitize(suggested).chars().next(), Some('_'), "{suggested:?}");
     }
 }
