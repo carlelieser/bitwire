@@ -115,20 +115,7 @@ impl Lifecycle {
     ) -> Result<PluginChange, PluginRefusal> {
         let mut record = self.record(id).await?;
         let capability = grant.capability;
-        if stored_manifest(&record)?.request(capability).is_none() {
-            let reason = format!("{id} does not ask for {capability}");
-            return Err(PluginRefusal::new(PluginRefusalKind::NotRequested, reason)
-                .of(id)
-                .about(capability));
-        }
-        if grant.is_granted && !PROVIDED.contains(&capability) {
-            let reason = format!("it needs a newer version of Bitwire to {}", capability.action());
-            return Err(
-                PluginRefusal::new(PluginRefusalKind::UnsupportedCapability, reason)
-                    .of(id)
-                    .about(capability),
-            );
-        }
+        check_grantable(id, &record, grant)?;
         record.grants.retain(|granted| *granted != capability);
         if grant.is_granted {
             record.grants.push(capability);
@@ -153,6 +140,27 @@ impl Lifecycle {
             other => other,
         })
     }
+}
+
+/// Refuses a grant change the manifest does not ask for, and a grant of
+/// a capability this engine does not provide.
+fn check_grantable(id: &PluginId, record: &PluginRecord, grant: Grant) -> Result<(), PluginRefusal> {
+    let capability = grant.capability;
+    if stored_manifest(record)?.request(capability).is_none() {
+        let reason = format!("{id} does not ask for {capability}");
+        return Err(PluginRefusal::new(PluginRefusalKind::NotRequested, reason)
+            .of(id)
+            .about(capability));
+    }
+    if grant.is_granted && !PROVIDED.contains(&capability) {
+        let reason = format!("it needs a newer version of Bitwire to {}", capability.action());
+        return Err(
+            PluginRefusal::new(PluginRefusalKind::UnsupportedCapability, reason)
+                .of(id)
+                .about(capability),
+        );
+    }
+    Ok(())
 }
 
 /// What installing grants (PLUGINS §4, §8): each required capability
