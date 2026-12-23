@@ -183,6 +183,10 @@ fn ranges_past_the_bound_are_read_in_cells_never_showing_more_done_than_is() {
         vec![32 * BLOCK_SIZE..size],
         "half-done cells are not complete"
     );
-    assert_eq!(view.failed, vec![0..cell], "a cell with any failed byte is failed");
+    assert_eq!(
+        view.failed,
+        vec![0..cell],
+        "a cell with any failed byte is failed"
+    );
     assert!(view.complete.len() <= 4 && view.failed.len() <= 4);
 }
