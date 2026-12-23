@@ -29,47 +29,37 @@ const DEFAULT_PORTS: ReadonlyMap<string, number> = new Map([
   ["wss:", 443],
 ]);
 
-/** Schemes whose host the URL parser already puts in Punycode and lower case. */
-const SPECIAL_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "ws:", "wss:", "ftp:"]);
-
-function decoded(host: string): string | undefined {
-  try {
-    return decodeURIComponent(host);
-  } catch (error: unknown) {
-    if (error instanceof URIError) {
-      return undefined;
-    }
-    throw error;
-  }
-}
-
 /**
  * The host as a grant names it, whatever the scheme: Punycode, lower case,
- * without one trailing dot. Only `http`-like schemes have their host read
- * that way by the URL parser; for `tcp`, `udp`, `irc`, or `ssh` it is read
- * here as a web address's host would be.
+ * numbers in dotted form, without one trailing dot. The URL parser reads
+ * only an `http`-like scheme's host so; a `tcp`, `udp`, `irc`, or `ssh` host
+ * it keeps as typed, escapes and all, so that text is read here as an
+ * `http` address's host, never decoded first: an escape of a character no
+ * host may hold (`%2F`, `%40`, `%3A`, `%00`) makes it no host.
  */
 export function grantedHost(url: URL): string | undefined {
-  const raw = SPECIAL_SCHEMES.has(url.protocol) ? url.hostname : decoded(url.hostname);
-  const asWeb = raw === undefined || raw === "" ? undefined : `http://${raw}/`;
-  const host = asWeb !== undefined && URL.canParse(asWeb) ? new URL(asWeb).hostname : "";
+  const asWeb = `http://${url.hostname}/`;
+  const host = url.hostname !== "" && URL.canParse(asWeb) ? new URL(asWeb).hostname : "";
   const bare = host.endsWith(".") ? host.slice(0, -1) : host;
   return bare === "" ? undefined : bare;
 }
+
+/** Port 0 is no port a connection reaches, so an address naming it adds no place. */
+export const hasPortZero = (url: URL) => url.port === "0";
 
 /** The port a socket grant takes: the address's own, else its scheme's; `undefined` when it has neither. */
 export function grantedPort(url: URL): number | undefined {
   return url.port === "" ? DEFAULT_PORTS.get(url.protocol) : Number(url.port);
 }
 
-/** The place an address adds; none when it has no host, or for a socket grant no port. */
+/** The place an address adds; none when it has no host or names port 0, or for a socket grant has no port. */
 export function placeOf(address: GrantedAddress): Place | undefined {
   if (!URL.canParse(address.url)) {
     return undefined;
   }
   const url = new URL(address.url);
   const host = grantedHost(url);
-  if (host === undefined) {
+  if (host === undefined || hasPortZero(url)) {
     return undefined;
   }
   if (address.grant === "network") {
