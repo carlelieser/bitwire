@@ -70,4 +70,23 @@ describe("the rows of an action on the selection", () => {
     expect(ran).toEqual([]);
     expect(toasts.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't read the selected downloads: the engine is busy"]);
   });
+
+  it("is reading while rows are read, so the grid is busy, and no longer once they come or fail", async () => {
+    const list = new GatedList(jobs(3_000));
+    const withRows = createWithRows(list.api, () => undefined);
+    list.isShut = true;
+
+    withRows(["j1", "j2"], () => undefined);
+    expect(withRows.isReading()).toBe(true);
+    list.isShut = false;
+    list.answer();
+    await answered(list);
+    expect(withRows.isReading()).toBe(false);
+
+    list.failures.push(new Error("gone"));
+    withRows(["j3"], () => undefined);
+    expect(withRows.isReading()).toBe(true);
+    await answered(list);
+    expect(withRows.isReading()).toBe(false);
+  });
 });

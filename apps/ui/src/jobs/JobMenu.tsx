@@ -1,6 +1,6 @@
 import { createMemo } from "solid-js";
 
-import { Menu, type MenuAnchor } from "../components";
+import { Menu, type MenuAnchor, toasts } from "../components";
 import { entryIds, type JobAction, menuGroups, type QueueChoice } from "./actions";
 import { menuModel } from "./menuItems";
 import type { Row } from "./table";
@@ -22,19 +22,23 @@ export interface JobMenuProps {
   onClose: () => void;
 }
 
+/** A plugin's action whose `when` fails for a selected job the list did not hold (FEATURES §5 "Plugin surfaces in the main window"). */
+export const notForEvery = (label: string) => `${label} doesn't apply to every selected download, so it wasn't run.`;
+
 /** The context menu of the selected jobs (FEATURES §5 "Context menu"). */
 export function JobMenu(props: JobMenuProps) {
   const model = createMemo(() => menuModel(menuGroups(props.rows, props.isDimmed, props.queues)));
   const plugins = usePlugins();
   const forPlugins = createMemo(() => pluginMenu(plugins === undefined || props.isDimmed ? [] : contextItems(contributors(plugins.entries()), props.rows.map((row) => row.job), plugins.gateway.jobFields)));
-  /** A plugin's action acts on every selected job: its `when` is weighed again on all their rows, and it runs only if it holds for each. */
+  /** A plugin's action acts on every selected job: its `when` is weighed again on all their rows, and it runs only if it holds for each; if not, a toast says so. */
   const runPlugin = (id: string) => {
-    if (plugins === undefined || !forPlugins().calls.has(id)) {
+    const listed = forPlugins().calls.get(id);
+    if (plugins === undefined || listed === undefined) {
       return;
     }
     props.withSelected((rows) => {
       const call = pluginMenu(contextItems(contributors(plugins.entries()), rows.map((row) => row.job), plugins.gateway.jobFields)).calls.get(id);
-      return call === undefined ? undefined : void plugins.runner.run(call);
+      return call === undefined ? toasts.show({ message: notForEvery(listed.label) }) : void plugins.runner.run(call);
     });
   };
   const select = (id: string) => {

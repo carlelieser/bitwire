@@ -1590,7 +1590,7 @@ it is given: a job added since is not among them, and a selected job that
 has since left the list is, shown dimmed (**Sorting and order**). It acts
 on every one of them, though the list holds the rows of only some: before
 it runs, the rows the list lacks are read from the engine by id, 1,000 a
-read (100 reads for 100,000 jobs), and a read that fails refuses the whole
+read (100 reads for 100,000 jobs), the grid busy meanwhile, and a read that fails refuses the whole
 action with the toast "Bitwire couldn't read the selected downloads:
 {reason}", so none acts on part of the selection. So do `Space`, `Delete`,
 `⌘/Ctrl+C`, Reveal, the details' buttons, the context menu, and the command
@@ -2505,9 +2505,10 @@ listed, with the labels it gives, when their `when` holds for every
 selected job (PLUGINS §7.3), and act on all of them; they are left out
 while the engine is away. The menu lists them by the selected rows the
 list holds; a chosen one first reads the rows of every selected job, as
-the bulk actions do, weighs its `when` on all of them again, and runs on
-every selected job only if it still holds for each, doing nothing
-otherwise. The palette's **Plugin actions** follow
+the bulk actions do, the grid busy while they are read, weighs its `when`
+on all of them again, and runs on every selected job only if it still
+holds for each; otherwise it does nothing, and the toast "{label} doesn't
+apply to every selected download, so it wasn't run." says so. The palette's **Plugin actions** follow
 **Commands** in the empty palette too. A plugin panel leaves out a row
 the job has no value for, and a panel with none; a `url` row shows its
 address as text with **Open** beside it when it is an `http` or `https`
