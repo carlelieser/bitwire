@@ -1237,7 +1237,7 @@ implementations where available.
 | `plugins`       | Installed plugins, granted capabilities, settings     |
 | `plugin_kv`     | Per-plugin key-value store                            |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
-| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.ageing`, `history.completions`) |
+| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
 **Job log.** Every entry in `events` today belongs to a job and makes up
@@ -1412,7 +1412,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `engine`   | `engine.diagnostics`, `engine.shutdown`                                                      | `admin`   | v0.1  |
 | `capture`  | `capture.listRecent` (jobs added with the `capture` scope; name, progress, state only), `capture.getSettings` (`capture.min_size`, `capture.site_rules`, add-dialog mode), `capture.setSiteRule` | `capture` | v0.1 |
 | `settings` | `settings.get` (`read`), `settings.patch`, `settings.reset` (`admin`)                        | —         | v0.1  |
-| `history`  | `history.countExpired` (dry run: how many finished downloads a `history.retention` value would remove now, by the selection the pass acts on, and while the wall clock is watched how many once it is believed: `pending { count, remainingSeconds }`; it removes nothing, but first writes to the store the ageing starts a hold owes, as the pass would, and a second call changes nothing) | `read` | v0.1 |
+| `history`  | `history.countExpired` (dry run: how many finished downloads a `history.retention` value would remove now, by the selection the pass acts on, and while the wall clock is watched how many once it is believed: `pending { count, remainingSeconds }`; it removes nothing, but first writes to the store the ageing starts a hold owes, as the pass would, and the wall clock reading it acted on as `history.read`; a second call changes nothing else) | `read` | v0.1 |
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule an add with the given facts would apply)                   | `read`    | v0.2  |
 | `job`      | `job.answer` (answers for a job paused with `input_required`)                               | `control` | v0.2  |
