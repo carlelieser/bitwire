@@ -8,18 +8,19 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, State, transition};
 use bw_core::log::{JobLog, LogEvent};
-use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, ProtocolPort, StatePort, StateWrite};
+use bw_core::ports::{ClockPort, EventSink, JobRecord, ProtocolPort, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use tokio::sync::Mutex;
 
 use crate::bandwidth::{Bandwidth, Paced};
 use crate::progress::Progress;
-use crate::{AppError, log};
+use crate::AppError;
 
 mod arrange;
 mod held;
 mod running;
+mod staged;
 
 pub(crate) use arrange::Edit;
 pub use arrange::Placement;
@@ -93,38 +94,10 @@ impl Jobs {
         change: Change<impl FnOnce(&mut JobRecord)>,
     ) -> Result<JobRecord, AppError> {
         let _guard = self.lock.lock().await;
-        let mut job = self.get(id).await?;
-        let previous = job.state;
-        let current = allowed(&job, change.event, change.command)?;
-        if previous != current {
-            forget_the_last_state(&mut job);
-        }
-        let before = job.checksums.clone();
-        (change.edit)(&mut job);
-        job.state = current;
-        let at = self.clock.wall();
-        stamp(&mut job, previous, at);
-        let logged = log::transition(change.event, previous, &job);
-        let waiting = Waiting::take(self.progress(id));
-        let mut writes = change.extra;
-        writes.extend(stored(&job, &before));
-        writes.extend(waiting.writes(id));
-        let notes = change.notes.into_iter().chain(logged);
-        writes.extend(notes.map(|event| log::note(id, at, event)));
-        if let Err(error) = self.state.commit(writes).await {
-            waiting.restore();
-            return Err(error.into());
-        }
-        self.bandwidth.follow(&job);
-        if previous != current {
-            self.events.publish(DomainEvent::JobState {
-                job: id,
-                previous,
-                current,
-                at,
-            });
-        }
-        Ok(job)
+        let job = self.get(id).await?;
+        let staged = self.staged(job, change, self.clock.wall())?;
+        let mut stored = self.store(vec![staged]).await?;
+        Ok(stored.remove(0))
     }
 
     /// Changes fields other than the state, with `extra` writes in the same batch.
