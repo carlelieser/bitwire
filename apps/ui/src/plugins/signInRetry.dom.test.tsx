@@ -33,7 +33,7 @@ afterEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
 
 /** The pane over `rows`, mounted while `isShown`, whose **Retry** retries as the window's does; the engine's jobs are `jobs()` whenever it is asked. */
 async function showPane(jobs: () => readonly JobView[], retryRefusal?: unknown) {
-  const engine = failedJobsEngine(jobs, retryRefusal);
+  const engine = failedJobsEngine(jobs, retryRefusal === undefined ? {} : { retryRefusal });
   const window = pluginWindow(engine.jobs);
   window.plugins.fields = (entry) => (FAILED_BY[entry.id] === undefined ? {} : { plugin: { id: FAILED_BY[entry.id] ?? "", name: "GitHub Releases" } });
   const [rows, setRows] = createSignal<readonly Row[]>([rowOf(CLICKED)]);
