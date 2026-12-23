@@ -34,6 +34,8 @@ async fn a_finished_file_reads_back(storage: &dyn StoragePort, root: &Path, file
     storage.close(again.handle).await.expect("close");
     let read = storage.read_at(&opened.handle, 1..5).await.expect("read_at");
     assert_eq!(&read[..], b"EEDE", "a finished file read other bytes");
+    let size = storage.part_size(file).await.expect("part_size");
+    assert_eq!(size, None, "an open finished file read as a part");
     storage.flush(&opened.handle).await.expect("flush");
     storage.close(opened.handle).await.expect("close");
     assert_eq!(storage.exists(file).await, Ok(true), "closing took the file away");
