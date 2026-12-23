@@ -6,3 +6,5 @@
 # everyone who runs the test benefits from these saved cases.
 cc 12ffa941c7ece9768a61db58b1127e21037bd841769757acc256a26d1169bf9a # shrinks to name = "ﬃ"
 cc c5d1dacfc7cd3506c809d5ed1c7c7e42778f7eed87ca777b945c4334ff2a9bfa # shrinks to name = "ϐ"
+cc 2b2b483f455365b0c5330588c88b12ba02475d3a9becdc0987d4a222b8458c15 # shrinks to name = "A"
+cc 8e44d6b7abe39cb64b84ad3c1dcc41b95af32e789e0ffdf1fae1ff8974dca266 # shrinks to name = "s"
