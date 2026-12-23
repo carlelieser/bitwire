@@ -17,9 +17,11 @@ use bw_core::torrent::{Metainfo, Selection, TorrentRecord};
 use super::add::fresh_progress;
 use crate::actor::{Halt, Stop};
 use crate::halt::{app_failure, invalid_target, state_failure, storage_halt};
+use crate::torrent::announce::{AnnounceSources, parse_stored};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
 pub(crate) use parts::{discard_stored, finished_files};
+use session::Joining;
 use tally::Tally;
 
 /// What one attempt works on.
@@ -39,7 +41,9 @@ impl Attempt<'_> {
         let Some(stored) = torrent.metainfo.clone() else {
             return Err(fatal("the torrent's metadata is not known yet"));
         };
-        let metainfo = Arc::new(stored.parse().map_err(|error| fatal(&error.to_string()))?);
+        let (metainfo, sources) = parse_stored(&stored).map_err(|error| fatal(&error.to_string()))?;
+        let sources = AnnounceSources::of(&torrent, Some((&metainfo, &sources)), &metainfo.info_hashes());
+        let metainfo = Arc::new(metainfo);
         let progress = progress.unwrap_or_else(|| fresh_progress(&metainfo, Selection::all(&metainfo)));
         let folder = self.folder_of(&record);
         let mut job = Job {
@@ -51,7 +55,10 @@ impl Attempt<'_> {
         let mut tally = Tally::new(metainfo, progress);
         self.check_room(&job, &tally).await?;
         let mut parts = self.open_parts(&job, &tally).await?;
-        match self.swarm_run(swarm, &mut tally, &parts).await {
+        match self
+            .swarm_run(Joining { swarm, sources }, &mut tally, &parts)
+            .await
+        {
             Ok(()) => self.finish_torrent(&mut job, &mut tally, parts).await,
             Err(halt) => Err(self.release_torrent(halt, &mut tally, &mut parts).await),
         }

@@ -11,7 +11,29 @@ use super::tally::Tally;
 use super::{Parts, unfinished};
 use crate::actor::Halt;
 use crate::halt::{app_failure, protocol_failure, storage_halt};
+use crate::torrent::announce::{AnnounceSources, Announcer, Figures, Step};
 use crate::transfer::{Attempt, stopped};
+
+/// What the swarm is joined with: the swarm, and the trackers and peers
+/// the job was given (FEATURES F-2.10, "Trackers and web seeds").
+pub(super) struct Joining<'a> {
+    pub swarm: &'a dyn SwarmPort,
+    pub sources: AnnounceSources,
+}
+
+/// A joined session and the announces made for it.
+struct Joined<'a> {
+    session: Box<dyn SwarmSession>,
+    announcer: Announcer,
+    swarm: &'a dyn SwarmPort,
+}
+
+/// What woke the attempt.
+enum Wake {
+    Timer,
+    Event(SwarmEvent),
+    Announce(Step),
+}
 
 /// What one event leaves the attempt to do.
 enum Next {
@@ -22,10 +44,11 @@ enum Next {
 
 impl Attempt<'_> {
     /// Joins the swarm and follows it until every selected piece is
-    /// verified; the session has left by the time this returns.
+    /// verified, announcing to the torrent's trackers meanwhile; the
+    /// session has left by the time this returns.
     pub(super) async fn swarm_run(
         &mut self,
-        swarm: &dyn SwarmPort,
+        joining: Joining<'_>,
         tally: &mut Tally,
         parts: &Parts,
     ) -> Result<(), Halt> {
@@ -36,7 +59,7 @@ impl Attempt<'_> {
         if tally.is_done() {
             return Ok(());
         }
-        let joining = SwarmJob {
+        let job = SwarmJob {
             job: self.id,
             info_hashes: tally.torrent.info_hashes(),
             torrent: Some(std::sync::Arc::clone(&tally.torrent)),
@@ -48,16 +71,29 @@ impl Attempt<'_> {
             up: None,
         };
         let storage = std::sync::Arc::clone(&self.shared.storage);
-        let mut session = swarm.join(joining, storage).await.map_err(protocol_failure)?;
+        let session = joining.swarm.join(job, storage).await.map_err(protocol_failure)?;
         tally.rejoined();
-        let outcome = self.follow(&mut *session, tally, parts).await;
-        session.leave().await;
+        let mut joined = Joined {
+            announcer: Announcer::new(self.id, &joining.sources, self.shared),
+            session,
+            swarm: joining.swarm,
+        };
+        if !joining.sources.peers.is_empty() {
+            joined.session.add_peers(&joining.sources.peers);
+        }
+        let outcome = self.follow(&mut joined, tally, parts).await;
+        if outcome.is_ok() {
+            joined.announcer.completed();
+        }
+        let figures = figures(tally, joined.swarm);
+        joined.session.leave().await;
+        joined.announcer.leave(&figures).await;
         outcome
     }
 
     async fn follow(
         &mut self,
-        session: &mut dyn SwarmSession,
+        joined: &mut Joined<'_>,
         tally: &mut Tally,
         parts: &Parts,
     ) -> Result<(), Halt> {
@@ -66,13 +102,18 @@ impl Attempt<'_> {
         let mut last = clock.now();
         loop {
             let wait = due_in(tally, last, clock.now(), interval);
-            let event = tokio::select! {
+            let wake = tokio::select! {
                 biased;
                 stop = stopped(self.stop) => return Err(Halt::Stopped(stop)),
-                () = sleep_or_never(&*clock, wait) => None,
-                event = session.next_event() => Some(event),
+                () = sleep_or_never(&*clock, wait) => Wake::Timer,
+                step = joined.announcer.next() => Wake::Announce(step),
+                event = joined.session.next_event() => Wake::Event(event),
             };
-            let next = event.map_or(Next::Go, |event| handle(tally, event));
+            let next = match wake {
+                Wake::Timer => Next::Go,
+                Wake::Event(event) => handle(tally, event),
+                Wake::Announce(step) => announced(joined, tally, step),
+            };
             if is_due(tally, last, clock.now(), interval) {
                 self.checkpoint_torrent(tally, parts).await?;
                 last = clock.now();
@@ -114,6 +155,27 @@ impl Attempt<'_> {
             verified_bytes: None,
         });
         Ok(())
+    }
+}
+
+/// Sends the announce due, or hands the session the peers a tracker gave;
+/// a tracker never halts the attempt.
+fn announced(joined: &mut Joined<'_>, tally: &Tally, step: Step) -> Next {
+    match step {
+        Step::Due => joined.announcer.launch(&figures(tally, joined.swarm)),
+        Step::Settled(peers) if !peers.is_empty() => joined.session.add_peers(&peers),
+        Step::Settled(_) => {}
+    }
+    Next::Go
+}
+
+/// What an announce says of the session now.
+fn figures(tally: &Tally, swarm: &dyn SwarmPort) -> Figures {
+    Figures {
+        port: swarm.listen_port(),
+        uploaded: tally.stats.uploaded,
+        downloaded: tally.stats.downloaded,
+        left: tally.selected_bytes().saturating_sub(tally.completed_bytes()),
     }
 }
 

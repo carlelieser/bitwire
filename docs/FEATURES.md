@@ -578,6 +578,33 @@ Details the table leaves open.
   announces its v2 hash cut to 20 bytes, and a hybrid announces both
   hashes. A magnet link whose metadata has not arrived announces 16 KiB
   left, so trackers count it as downloading.
+- **When the engine announces.** A torrent announces only while its job's
+  session is joined: `started` as it joins, then again at the tracker's
+  interval, never sooner than its minimum interval, and always between
+  1 minute and 1 day apart whatever the tracker asks; `completed` once
+  every selected file is complete; and `stopped` as the session leaves
+  (pause, removal, failure, or the engine stopping), sent only to trackers
+  that answered during the session and given at most 5 s on the engine's
+  clock in all, so a dead tracker never holds a pause or a shutdown.
+  Trackers follow their BEP 12 tiers in the order the torrent lists them
+  (they are not shuffled, so announces are reproducible): the first tier's
+  trackers are asked in turn, the next tier only once each failed, and a
+  tracker that answers moves to the front of its tier. Each round
+  announces every hash the torrent has. A tracker that fails waits 30 s
+  before it is asked again, twice as long after each further failure in a
+  row, up to 1 hour; a failure never fails the job, and a torrent whose
+  trackers all fail keeps its swarm and its queue slot. One announce of a
+  torrent is in flight at a time, at most 8 over the engine, each given at
+  most 4 minutes. The port announced is the one the swarm listens on;
+  while it listens on none nothing is announced (never port 0), looked at
+  again every minute. Announces ask for 50 peers (`stopped` for none) and
+  report the bytes sent and received since the session joined. The peer
+  id is `-BW0000-` and 12 random characters, new each time the engine
+  starts; the key is random for each torrent, the same across its
+  announces in one run of the engine. Neither comes from the computer or
+  the person. A client sees each tracker by its origin, its tier, and
+  what it last said while the job runs: its peer, seeder, and leecher
+  counts and warning, or its failure's kind and reason, cleaned as below.
 - **Where a torrent may reach.** Trackers must be on the public internet:
   an address on this computer, on a private, shared (CGNAT), or
   link-local network, or a reserved, documentation, or multicast one is

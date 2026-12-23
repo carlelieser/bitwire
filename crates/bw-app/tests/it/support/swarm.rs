@@ -7,7 +7,9 @@ use bw_core::api::add::OnDuplicate;
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::ports::JobRecord;
-use bw_testkit::fakes::{FakeSwarm, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script};
+use bw_testkit::fakes::{
+    FakeSwarm, FakeTracker, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script,
+};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
 use super::{Setup, Watch, folder};
@@ -17,6 +19,7 @@ pub struct SwarmFixture {
     pub state: Arc<MemoryState>,
     pub storage: Arc<MemoryStorage>,
     pub swarm: Arc<FakeSwarm>,
+    pub tracker: Arc<FakeTracker>,
     pub events: Arc<RecordingSink>,
     woke: tokio::sync::watch::Receiver<u64>,
 }
@@ -28,6 +31,12 @@ impl SwarmFixture {
 
     /// An engine on `setup` over `swarm`, which may hold torrents already.
     pub async fn start_with(setup: Setup, swarm: Arc<FakeSwarm>) -> Self {
+        let tracker = Arc::new(FakeTracker::on(setup.clock.clone()));
+        Self::start_tracked(setup, swarm, tracker).await
+    }
+
+    /// An engine on `setup` over `swarm`, announcing to `tracker`.
+    pub async fn start_tracked(setup: Setup, swarm: Arc<FakeSwarm>, tracker: Arc<FakeTracker>) -> Self {
         let events = Arc::new(RecordingSink::default());
         let ports = Ports {
             state: setup.state.clone(),
@@ -38,7 +47,7 @@ impl SwarmFixture {
             net_env: setup.net_env,
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: setup.credentials,
-            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+            trackers: tracker.clone(),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await
@@ -48,13 +57,14 @@ impl SwarmFixture {
             state: setup.state,
             storage: setup.storage,
             swarm,
+            tracker,
             events,
             woke: setup.woke,
         }
     }
 
-    /// Stops the engine and starts another on the same state, storage, and
-    /// swarm, as a restart does.
+    /// Stops the engine and starts another on the same state, storage,
+    /// swarm, and tracker, as a restart does.
     pub async fn restart(self, settings: bw_app::Settings) -> Self {
         self.engine.stop().await;
         let setup = Setup {
@@ -63,7 +73,7 @@ impl SwarmFixture {
             settings,
             ..Setup::default()
         };
-        Self::start_with(setup, self.swarm).await
+        Self::start_tracked(setup, self.swarm, self.tracker).await
     }
 
     /// Seeds the torrent `builder` makes and returns its bytes.
@@ -94,6 +104,7 @@ impl SwarmFixture {
             self.state.commits(),
             self.events.published(),
             self.woke.clone(),
+            self.tracker.changes(),
         ])
     }
 

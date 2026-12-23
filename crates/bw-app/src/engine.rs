@@ -22,6 +22,7 @@ use crate::contexts::Contexts;
 use crate::jobs::Jobs;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
+use crate::torrent::Announcing;
 use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, schedule};
@@ -50,6 +51,7 @@ pub(crate) struct Shared {
     /// against checksums older than the job's.
     pub placing: tokio::sync::Mutex<()>,
     pub removals: Removals,
+    pub announcing: Arc<Announcing>,
 }
 
 impl Shared {
@@ -139,6 +141,7 @@ impl Engine {
             queues: tokio::sync::Mutex::default(),
             placing: tokio::sync::Mutex::default(),
             removals: Removals::default(),
+            announcing: Arc::new(Announcing::new(ports.trackers)),
         };
         let core = Arc::new(Core {
             shared,

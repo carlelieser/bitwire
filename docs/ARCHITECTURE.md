@@ -497,6 +497,7 @@ adapter may therefore also return a `SwarmPort` (ADR-0004):
 pub trait SwarmPort: Send + Sync {
     async fn join(&self, job: SwarmJob, storage: Arc<dyn StoragePort>)
         -> Result<Box<dyn SwarmSession>, ProtocolError>;
+    fn listen_port(&self) -> Option<u16> { None }    // what trackers are told; None: none
 }
 
 #[async_trait]
@@ -606,6 +607,16 @@ pub struct SwarmJob {
   Re-download empties the bitfield but keeps the selection and the totals
   sent and received, and a torrent job's link cannot be replaced
   (`job.refreshSource` refuses it), since it names the torrent.
+- **Trackers.** While a session is joined, the job's announcer (`bw-app`
+  `torrent::announce`) runs beside it on the engine's clock through
+  `TrackerPort`, as FEATURES F-2.10 "Announces" sets out: it hands the
+  peers trackers return to `add_peers`, and gives `x.pe` peers once at
+  join to a torrent not known to be private. A tracker's failure only
+  changes that tracker's backoff: it never fails or retries the job.
+  `SwarmPort::listen_port` says which port to announce; an adapter that
+  listens on none, or does not say, has nothing announced for it.
+  `Engine::torrent_trackers` reads each tracker by origin with what it
+  last said while the job runs.
 - **Bandwidth.** The swarm owns its own pacing. The core recomputes the job's
   share of its download and upload buckets every second and applies it with
   `set_rates` ([§7.4](#74-bandwidth-control)).

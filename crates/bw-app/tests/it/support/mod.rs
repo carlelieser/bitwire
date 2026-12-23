@@ -1,5 +1,6 @@
 //! An engine on paused time, wired to fakes and the gated protocol.
 
+pub mod announcing;
 mod breaking;
 mod counting;
 pub mod faulty_state;
