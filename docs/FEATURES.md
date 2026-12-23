@@ -617,7 +617,8 @@ Details the table leaves open.
   address: never loopback, link-local, private-network (`10/8`,
   `172.16/12`, `192.168/16`, `100.64/10`, `fc00::/7`), unspecified,
   multicast, or broadcast, and never on a port below 1024, wherever the
-  address came from (tracker, DHT, PEX, LSD, a magnet link's `x.pe`).
+  address came from; an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) is
+  judged as the IPv4 address it carries (tracker, DHT, PEX, LSD, a magnet link's `x.pe`).
   Two cases allow local addresses for one torrent, from any source: its
   tracker is itself at a local address (a tracker on the user's network
   hands out the user's network), or the user turned on

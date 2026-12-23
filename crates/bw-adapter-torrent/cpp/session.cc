@@ -70,24 +70,34 @@ lt::settings_pack settings_of(SessionConfig const& c) {
   return pack;
 }
 
-// Refuses every address that is not public (F-2.10 "Peer addresses").
+// The IPv4 addresses that are not public (F-2.10 "Peer addresses").
+constexpr char const* kLocalV4[][2] = {
+    {"0.0.0.0", "0.255.255.255"},     {"10.0.0.0", "10.255.255.255"},   {"100.64.0.0", "100.127.255.255"},
+    {"127.0.0.0", "127.255.255.255"}, {"169.254.0.0", "169.254.255.255"}, {"172.16.0.0", "172.31.255.255"},
+    {"192.168.0.0", "192.168.255.255"}, {"224.0.0.0", "255.255.255.255"},
+};
+
+// Refuses every address that is not public. libtorrent filters IPv4 and
+// IPv6 apart, so each IPv4 range is refused in its IPv4-mapped IPv6 form
+// (`::ffff:a.b.c.d`) too, which reaches the same host.
 lt::ip_filter public_only() {
   lt::ip_filter filter;
-  auto block = [&filter](char const* first, char const* last) {
-    filter.add_rule(lt::make_address(first), lt::make_address(last), lt::ip_filter::blocked);
+  auto block = [&filter](lt::address const& first, lt::address const& last) {
+    filter.add_rule(first, last, lt::ip_filter::blocked);
   };
-  block("0.0.0.0", "0.255.255.255");
-  block("10.0.0.0", "10.255.255.255");
-  block("100.64.0.0", "100.127.255.255");
-  block("127.0.0.0", "127.255.255.255");
-  block("169.254.0.0", "169.254.255.255");
-  block("172.16.0.0", "172.31.255.255");
-  block("192.168.0.0", "192.168.255.255");
-  block("224.0.0.0", "255.255.255.255");
-  block("::", "::1");
-  block("fc00::", "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff");
-  block("fe80::", "febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff");
-  block("ff00::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff");
+  auto mapped = [](lt::address const& v4) {
+    return lt::address(boost::asio::ip::make_address_v6(boost::asio::ip::v4_mapped, v4.to_v4()));
+  };
+  for (auto const& range : kLocalV4) {
+    auto const first = lt::make_address(range[0]);
+    auto const last = lt::make_address(range[1]);
+    block(first, last);
+    block(mapped(first), mapped(last));
+  }
+  block(lt::make_address("::"), lt::make_address("::1"));
+  block(lt::make_address("fc00::"), lt::make_address("fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"));
+  block(lt::make_address("fe80::"), lt::make_address("febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff"));
+  block(lt::make_address("ff00::"), lt::make_address("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"));
   return filter;
 }
 

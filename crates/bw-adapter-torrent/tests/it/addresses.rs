@@ -1,6 +1,7 @@
 //! Which peers a session reaches (FEATURES F-2.10 "Peer addresses"): one
-//! that allows only public peers refuses a peer on loopback until the
-//! torrent allows local peers, and no session dials a privileged port.
+//! that allows only public peers refuses a peer on loopback, written as
+//! IPv4 or as IPv4-mapped IPv6, until the torrent allows local peers, and
+//! no session dials a privileged port.
 
 use std::net::SocketAddr;
 
@@ -52,6 +53,21 @@ async fn a_public_session_refuses_a_loopback_peer() {
     let (seeder, leecher, _seeding, _leeching, id, address) = swarm(&public_only()).await;
 
     leecher.add_peers(id, &[address]);
+
+    blocked(&leecher, id).await;
+    leecher.shutdown().await;
+    seeder.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_public_session_refuses_a_loopback_peer_written_as_ipv6() {
+    let (seeder, leecher, _seeding, _leeching, id, address) = swarm(&public_only()).await;
+    let SocketAddr::V4(v4) = address else {
+        panic!("the seeder listens on IPv4")
+    };
+    let mapped = SocketAddr::from((v4.ip().to_ipv6_mapped(), v4.port()));
+
+    leecher.add_peers(id, &[mapped]);
 
     blocked(&leecher, id).await;
     leecher.shutdown().await;
