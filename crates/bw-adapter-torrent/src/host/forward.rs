@@ -19,9 +19,11 @@ impl Forward {
         let Err(error) = result else {
             return DiskErrorCode::None;
         };
-        // A job never run because its worker stopped is no storage failure.
-        let disk = self.disk.upgrade().filter(|_| !is_stopped(error));
-        if let Some(disk) = disk {
+        // A job never run is no storage failure.
+        if is_stopped(error) {
+            return DiskErrorCode::Stopped;
+        }
+        if let Some(disk) = self.disk.upgrade() {
             disk.failed(error);
         }
         match error.kind {

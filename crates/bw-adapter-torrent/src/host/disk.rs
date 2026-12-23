@@ -20,6 +20,7 @@ pub struct TorrentDisk {
     failure: Mutex<Option<StorageError>>,
     pub(super) io: Mutex<Io>,
     wake: Arc<Notify>,
+    max_held_reads: usize,
 }
 
 #[derive(Default)]
@@ -59,7 +60,20 @@ impl TorrentDisk {
             failure: Mutex::new(None),
             io: Mutex::new(Io::default()),
             wake,
+            max_held_reads: usize::MAX,
         }
+    }
+
+    /// Holds at most `max` reads while uploading is off.
+    pub fn with_held_reads(self, max: usize) -> Self {
+        Self {
+            max_held_reads: max,
+            ..self
+        }
+    }
+
+    pub fn held_reads(&self) -> usize {
+        lock(&self.io).held.as_ref().map_or(0, Vec::len)
     }
 
     /// The first write or read that failed, which stopped the torrent.
@@ -108,11 +122,20 @@ impl TorrentDisk {
 
     pub(super) fn submit(&self, job: DiskJob) -> bool {
         let mut io = lock(&self.io);
-        if let (DiskJob::Read { .. }, Some(held)) = (&job, io.held.as_mut()) {
-            held.push(job);
-            return true;
+        if !matches!(job, DiskJob::Read { .. }) || io.held.is_none() {
+            return io.queue.as_ref().is_some_and(|queue| queue.submit(job));
         }
-        io.queue.as_ref().is_some_and(|queue| queue.submit(job))
+        let held = io.held.get_or_insert_with(Vec::new);
+        held.push(job);
+        if held.len() > self.max_held_reads {
+            // Refused as a job never run: no storage failure, and libtorrent
+            // rejects the request.
+            let oldest = held.remove(0);
+            if let Some(completions) = &io.completions {
+                completions.complete(disk::stopped(oldest));
+            }
+        }
+        true
     }
 
     pub(super) fn failed(&self, error: &StorageError) {

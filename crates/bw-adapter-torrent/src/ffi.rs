@@ -137,6 +137,8 @@ mod bridge {
         PermissionDenied,
         NotFound,
         Other,
+        /// The job was never run: its worker stopped, or it was refused.
+        Stopped,
     }
 
     /// A disk job as libtorrent sends it. `len` is the read's length, or

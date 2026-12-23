@@ -12,6 +12,8 @@ mod alerts;
 mod build;
 mod disk;
 #[cfg(feature = "libtorrent")]
+mod rates;
+#[cfg(feature = "libtorrent")]
 mod session;
 #[cfg(feature = "libtorrent")]
 mod shutdown;

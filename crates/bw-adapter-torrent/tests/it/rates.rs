@@ -1,0 +1,110 @@
+//! A torrent's rates and selection while it runs: a rate of zero moves no
+//! piece in that direction until it is lifted, a stopped upload holds only
+//! so many reads, and a skipped file is fetched once it is selected.
+
+use std::net::SocketAddr;
+
+use bw_adapter_torrent::session::{Alert, Session, Settings, TorrentId};
+use bw_core::torrent::FilePriority;
+use bw_testkit::torrent::Version;
+
+use crate::support::session::{Side, tick, torrent, within_ticks};
+
+/// Ticks a stopped direction is watched; the whole test torrent moves in
+/// far fewer.
+const WATCHED_TICKS: u32 = 30;
+
+/// A seeder and a leecher not yet given the seeder's address.
+struct Pair {
+    seeder: Session,
+    leecher: Session,
+    seeded: TorrentId,
+    id: TorrentId,
+    peer: SocketAddr,
+    _sides: (Side, Side),
+}
+
+impl Pair {
+    async fn start(seeder: &Settings, priorities: &[FilePriority]) -> Self {
+        let seeding = Side::new(torrent(Version::V1), "/seed", true).await;
+        let mut leeching = Side::new(torrent(Version::V1), "/leech", false).await;
+        leeching.priorities = priorities.to_vec();
+        let seeder = Session::start(seeder).await.expect("starts");
+        let leecher = Session::start(&Settings::loopback()).await.expect("starts");
+        let seeded = seeding.add(&seeder, &[]).await;
+        let id = leeching.add(&leecher, &[]).await;
+        let port = seeder.listen_port().await.expect("listens");
+        let peer = SocketAddr::from(([127, 0, 0, 1], port));
+        let _sides = (seeding, leeching);
+        Self {
+            seeder,
+            leecher,
+            seeded,
+            id,
+            peer,
+            _sides,
+        }
+    }
+
+    fn connect(&self) {
+        self.leecher.add_peers(self.id, &[self.peer]);
+    }
+
+    /// Fails the test if a piece of `pieces` finishes in the leecher within
+    /// [`WATCHED_TICKS`]; `each_tick` runs on every tick.
+    async fn watch(&self, pieces: &[u32], mut each_tick: impl FnMut()) {
+        let mut ticks = 0;
+        while ticks < WATCHED_TICKS {
+            for alert in self.leecher.alerts().await {
+                match alert {
+                    Alert::Tick => {
+                        tick(&mut ticks, "watch");
+                        each_tick();
+                    }
+                    Alert::PieceFinished(_, piece) if pieces.contains(&piece) => {
+                        panic!("piece {piece} moved")
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    async fn end(self) {
+        within_ticks("leecher end", self.leecher.shutdown()).await;
+        within_ticks("seeder end", self.seeder.shutdown()).await;
+    }
+}
+
+const ALL: [u32; 4] = [0, 1, 2, 3];
+
+#[tokio::test]
+async fn a_stopped_upload_holds_no_more_reads_than_its_limit() {
+    let settings = Settings {
+        max_held_reads: 1,
+        ..Settings::loopback()
+    };
+    let pair = Pair::start(&settings, &[]).await;
+    pair.seeder.set_rates(pair.seeded, None, Some(0));
+    // Each leecher asks for a block at least, so three ask for more than
+    // the one read the seeder may hold.
+    let mut others = Vec::new();
+    for folder in ["/second", "/third"] {
+        let side = Side::new(torrent(Version::V1), folder, false).await;
+        let session = Session::start(&Settings::loopback()).await.expect("starts");
+        side.add(&session, &[pair.peer]).await;
+        others.push((session, side));
+    }
+    pair.connect();
+
+    let mut most = 0;
+    pair.watch(&ALL, || most = most.max(pair.seeder.held_reads(pair.seeded)))
+        .await;
+
+    assert_eq!(most, 1, "one read was held, and the rest refused");
+    for (session, _) in others {
+        within_ticks("leecher end", session.shutdown()).await;
+    }
+    // The seeder ends with a read still held.
+    pair.end().await;
+}

@@ -70,6 +70,7 @@ pub struct Session {
     core: Option<Arc<Core>>,
     host: Arc<HostState>,
     wake: Arc<Notify>,
+    max_held_reads: usize,
     disks: Arc<Mutex<Disks>>,
     tick: Duration,
     next_tick: Mutex<Instant>,
@@ -110,6 +111,7 @@ impl Session {
             wake,
             disks: Arc::new(Mutex::new(HashMap::new())),
             tick: settings.tick,
+            max_held_reads: settings.max_held_reads,
             next_tick: Mutex::new(Instant::now() + settings.tick),
             ended,
         })

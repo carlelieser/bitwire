@@ -43,6 +43,10 @@ lt::storage_error storage_error(DiskErrorCode code, lt::operation_t op) noexcept
       return lt::storage_error(errc::make_error_code(errc::permission_denied), op);
     case DiskErrorCode::NotFound:
       return lt::storage_error(errc::make_error_code(errc::no_such_file_or_directory), op);
+    case DiskErrorCode::Stopped:
+      // What libtorrent itself gives a job it never ran: no torrent pauses
+      // for it.
+      return lt::storage_error(boost::asio::error::operation_aborted, op);
     default:
       return lt::storage_error(errc::make_error_code(errc::io_error), op);
   }

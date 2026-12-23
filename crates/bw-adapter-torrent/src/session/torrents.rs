@@ -45,7 +45,8 @@ impl Session {
             peers: endpoints(torrent.peers),
             is_private: metainfo.is_private(),
         };
-        let disk = TorrentDisk::new(Some(layout), torrent.storage, Arc::clone(&self.wake));
+        let disk = TorrentDisk::new(Some(layout), torrent.storage, Arc::clone(&self.wake))
+            .with_held_reads(self.max_held_reads);
         self.add_request(storage_key(metainfo.info_hashes()), disk, request)
             .await
     }
@@ -125,6 +126,11 @@ impl Session {
         self.core()
             .session
             .set_priorities(id.0, &priorities(metainfo, list));
+    }
+
+    /// Reads waiting for this torrent's uploading to resume.
+    pub fn held_reads(&self, id: TorrentId) -> usize {
+        self.disk(id).map_or(0, |disk| disk.held_reads())
     }
 
     /// Whether this torrent may reach peers at local addresses (F-2.10

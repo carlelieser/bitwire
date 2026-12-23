@@ -35,6 +35,10 @@ pub struct Settings {
     /// How often `alerts` reports a tick, whether or not libtorrent posted
     /// anything: the pace of stats, and what bounds every wait.
     pub tick: Duration,
+    /// Reads a torrent holds while its uploading is off; past it, the
+    /// oldest is refused. Each held read keeps its peer's connection in
+    /// memory, closed or not, so this bounds what a stopped upload costs.
+    pub max_held_reads: usize,
 }
 
 /// What a session tells peers it is: no version, so a peer cannot pick
@@ -75,6 +79,7 @@ impl Settings {
             alert_queue_size: 4096,
             max_queued_disk_bytes: 4 * 1024 * 1024,
             tick: Duration::from_millis(100),
+            max_held_reads: 256,
         }
     }
 

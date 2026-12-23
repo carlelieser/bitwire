@@ -40,6 +40,9 @@ lt::settings_pack settings_of(SessionConfig const& c) {
   pack.set_int(sp::dht_max_dht_items, 1);
   // No peer on a privileged port, wherever its address came from.
   pack.set_bool(sp::no_connect_privileged_ports, true);
+  // Local peers often share one address (this machine, or one NAT); public
+  // ones may not, so that no host takes many connection slots.
+  pack.set_bool(sp::allow_multiple_connections_per_ip, c.is_local_peers);
   pack.set_bool(sp::enable_outgoing_utp, c.is_utp);
   pack.set_bool(sp::enable_incoming_utp, c.is_utp);
   pack.set_bool(sp::enable_outgoing_tcp, c.is_tcp);
@@ -157,6 +160,8 @@ rust::Vec<AlertRecord> Session::pop_alerts() const noexcept {
         r.kind = AlertKind::TorrentError;
         r.message = text(e->error.message());
       } else if (auto const* fe = lt::alert_cast<lt::file_error_alert>(a)) {
+        // A job never run (a refused read, or one at the end) is no error.
+        if (fe->error == boost::asio::error::operation_aborted) continue;
         r.kind = AlertKind::TorrentError;
         r.message = text(fe->error.message());
       } else if (lt::alert_cast<lt::torrent_removed_alert>(a)) {
