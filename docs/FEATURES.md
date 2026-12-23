@@ -659,7 +659,8 @@ User-editable.
   not a whole number), or `tooLarge` / `tooSmall` with the `range` it may
   keep (`unit` `days` or `items`, `min`, `max`). `history.countExpired
   { retention }` answers `{ count, pending? }`, removing none, by the same
-  selection the pass acts on now: `count`, how many finished downloads
+  selection the pass acts on now, after writing the ageing starts a hold
+  owes as the pass does first: `count`, how many finished downloads
   that value would remove now (for days while a wall clock reading is
   watched, by the lower bound below); and while one is watched, for days,
   `pending { count, remainingSeconds }`: `count`, how many it would remove

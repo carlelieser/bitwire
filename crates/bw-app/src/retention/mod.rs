@@ -62,7 +62,15 @@ impl Engine {
         let jobs = &self.core.shared.jobs;
         let mut trust = jobs.belief().await?;
         let completions = jobs.last_completion().await?;
-        let selection = policy.select(trust.observe(jobs.reading(), completions));
+        let verdict = trust.observe(jobs.reading(), completions);
+        // The ageing starts owed are written first, as the pass writes them
+        // before it removes: counted unwritten, the jobs they start would
+        // be missed. Each is a start the belief's rules give for this
+        // reading, so writing it from this copy ages no job sooner.
+        if let Some(ageing) = trust.owed() {
+            pass::start_ageing(self, ageing).await?;
+        }
+        let selection = policy.select(verdict);
         let count = match selection.now {
             Some(cut) => jobs.state.count_history(cut).await?,
             None => 0,

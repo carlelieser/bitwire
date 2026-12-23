@@ -74,7 +74,7 @@ async fn pass(engine: &Engine, failing: &mut Failing) -> Result<Option<Duration>
 /// time that was wrong in the past never makes a job older than its
 /// completion time says. Ends between batches once the engine stops; what
 /// is owed stays stored, and a later pass starts the rest.
-async fn start_ageing(engine: &Engine, ageing: Ageing) -> Result<(), AppError> {
+pub(super) async fn start_ageing(engine: &Engine, ageing: Ageing) -> Result<(), AppError> {
     let jobs = &engine.core.shared.jobs;
     let batch = engine
         .core
