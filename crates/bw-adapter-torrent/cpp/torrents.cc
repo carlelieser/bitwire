@@ -120,8 +120,9 @@ AddResult Session::add_torrent(AddTorrent const& t) const noexcept {
         p.info_hashes.v2 = lt::sha256_hash(reinterpret_cast<char const*>(t.v2.data()));
       }
       // Only the metadata is wanted: no piece is requested, and the torrent
-      // pauses once it has it.
-      p.flags |= lt::torrent_flags::upload_mode | lt::torrent_flags::stop_when_ready;
+      // pauses once it has it (`pop_alerts`). Not `stop_when_ready`, which
+      // pauses it as soon as it starts fetching the metadata.
+      p.flags |= lt::torrent_flags::upload_mode;
     }
     p.save_path = ".";
     p.trackers.clear();
