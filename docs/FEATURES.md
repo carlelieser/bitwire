@@ -583,6 +583,42 @@ Details the table leaves open.
   libtorrent sets with no setting to change it. UPnP and NAT-PMP are off:
   no port is opened on the user's router.
 
+- **Listening.** While a torrent job is active the swarm listens for
+  peers on one TCP and uTP port (`torrent.listen_port`, default 0: the
+  system picks a free one each time the swarm starts, and trackers are
+  told the port it got) on every interface, IPv4 and IPv6. Once Binding
+  is built, a job bound to an interface listens and connects on that
+  interface alone, and with its kill switch on sends nothing while the
+  interface is down; until then the setting has no effect on torrents.
+- **DHT.** The DHT starts empty with each swarm, so nothing of an earlier
+  session's routing is kept, and bootstraps from
+  `router.bittorrent.com:6881`, `dht.transmissionbt.com:6881`,
+  `router.utorrent.com:6881`, and `dht.libtorrent.org:25401`, whose names
+  the swarm library looks up through the system resolver (not the
+  proxy). It stores peers for other nodes' torrents, as every DHT node
+  does, but at most one BEP 44 item of each kind (immutable, mutable)
+  for strangers, so the user's machine is no store for others' data.
+- **Peer addresses.** A peer is dialled, or accepted, only at a public
+  address: never loopback, link-local, private-network (`10/8`,
+  `172.16/12`, `192.168/16`, `100.64/10`, `fc00::/7`), unspecified,
+  multicast, or broadcast, and never on a port below 1024, wherever the
+  address came from (tracker, DHT, PEX, LSD, a magnet link's `x.pe`).
+  Two cases allow local addresses for one torrent, from any source: its
+  tracker is itself at a local address (a tracker on the user's network
+  hands out the user's network), or the user turned on
+  `torrent.allow_local_peers` (off). Privileged ports stay refused in
+  both. LSD is off unless local peers are allowed, since it finds only
+  them.
+- **Proxies.** Trackers go through the proxy as HTTP jobs do. Peer and
+  DHT traffic goes through a manual SOCKS5 proxy (`proxy.manual`), with
+  host names resolved by it; through it no peer can connect in, so the
+  swarm then neither listens nor runs LSD, and uTP and the DHT go through
+  its UDP relay. A manual HTTP or HTTPS proxy carries peer connections by
+  `CONNECT`, over TCP alone; the DHT and uTP are then off, since such a
+  proxy carries no UDP. With the system proxy (including PAC), whose
+  choice the swarm library cannot follow, peer traffic goes direct, and
+  the job's detail says "Peers connect directly, not through the proxy".
+  Proxy credentials go to the proxy only, as for HTTP jobs.
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the
   combined HTTP + torrent rate stays within ±5%; with the bound interface
