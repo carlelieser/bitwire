@@ -1,4 +1,4 @@
-import { ArrowRight, CircleCheck, Download, History, Plus, Zap } from "lucide-solid";
+import { ArrowRight, CircleCheck, Download, History, Plus, Puzzle, Zap } from "lucide-solid";
 import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
@@ -24,7 +24,7 @@ interface Row {
 
 const MAX_ROWS = 8;
 
-const ICONS: Record<GroupName, typeof Zap> = { Top: Plus, Recent: History, Selection: CircleCheck, Downloads: Download, "Go to": ArrowRight, Commands: Zap };
+const ICONS: Record<GroupName, typeof Zap> = { Top: Plus, Recent: History, Selection: CircleCheck, Downloads: Download, "Go to": ArrowRight, Commands: Zap, "Plugin actions": Puzzle };
 
 function withHeadings(items: readonly Item[]): Row[] {
   return items.map((item, index) => ({ item, heading: item.group !== "Top" && item.group !== items[index - 1]?.group ? item.group : undefined }));

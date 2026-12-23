@@ -13,6 +13,8 @@ export interface StepperProps {
   value: number;
   min: number;
   max: number;
+  /** How far a button or arrow key moves the value; 1 unless given. */
+  step?: number;
   disabled?: boolean;
   isInvalid: boolean;
   describedBy?: string;
@@ -21,10 +23,10 @@ export interface StepperProps {
   onCommit: (text: string) => void;
 }
 
-/** A whole number, typed or stepped one at a time. */
+/** A number, typed or stepped: one at a time unless `step` says otherwise. */
 export function Stepper(props: StepperProps) {
   const step = (by: number) => {
-    const next = props.value + by;
+    const next = Number((props.value + by * (props.step ?? 1)).toPrecision(12));
     if (next >= props.min && next <= props.max) {
       props.onCommit(String(next));
     }

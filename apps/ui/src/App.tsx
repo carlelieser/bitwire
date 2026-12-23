@@ -10,6 +10,8 @@ import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
 import { createListInput } from "./jobs/listLive";
 import { StatusLimit } from "./limits/StatusLimit";
+import { PluginsProvider } from "./plugins/context";
+import type { PluginGateway } from "./plugins/gateway";
 import { createSpeedLimit } from "./limits/speedLimit";
 import { createQueueControls } from "./sidebar/queueControls";
 import { Sidebar } from "./sidebar/Sidebar";
@@ -23,6 +25,8 @@ export interface AppProps {
   transport: EngineTransport;
   shell: Shell;
   client: ClientSettingsStore;
+  /** The engine's plugins; without, the engine's gateway, which has none yet. */
+  plugins?: PluginGateway | undefined;
 }
 
 /** The window draws at once; the engine connection fills in (FEATURES §5). */
@@ -30,7 +34,13 @@ export function App(props: AppProps) {
   const engine = createConnection(props.transport);
   createSettingsShortcut(props.shell);
   return (
-    <Switch fallback={<Window {...props} engine={engine} />}>
+    <Switch
+      fallback={
+        <PluginsProvider gateway={props.plugins} ports={props.shell}>
+          <Window {...props} engine={engine} />
+        </PluginsProvider>
+      }
+    >
       <Match when={engine.connection().kind === "failed" && engine.connection()}>
         {(failed) => <StartFailed failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.start} />}
       </Match>

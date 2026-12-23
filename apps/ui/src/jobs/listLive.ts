@@ -106,8 +106,8 @@ function createReadState(data: JobsData, window: ListWindow, read: { environment
     isFiltered,
     isActive,
     phase,
-    /** A search's first page, or a key's ids, are still to come: the field's icon pulses and the grid is busy. */
-    isReading: () => phase() === "pending" || isWaiting(),
+    /** A search's first page, a key's ids, or the check of the selected jobs a new query lacks, are still to come: the field's icon pulses and the grid is busy. */
+    isReading: () => phase() === "pending" || isWaiting() || (revision(), window.isPlacing),
     setWaiting,
     problem: () => (revision(), listProblem(window, environment.input.sort())),
   };

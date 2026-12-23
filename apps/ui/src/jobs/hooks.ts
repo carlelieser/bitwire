@@ -50,16 +50,14 @@ export interface Handlers {
 
 const MOVES: ReadonlySet<JobAction> = new Set(["moveTop", "moveBottom", "moveToQueue"]);
 
-/** Sends each action where it is done: the engine, the shell for files, or `handlers` for the questions and the clipboard. */
-/** Actions that lose a job's data or the job: they act only on jobs the list has drawn, never on a selected job a new filter hid before the list marked it. */
-const DESTRUCTIVE: ReadonlySet<JobAction> = new Set(["cancel", "remove", "restart"]);
-
-export function onlyShown(window: { rows: { isRead: (id: string) => boolean } }, run: ActionRun): ActionRun {
-  return (action, ids, queue) => run(action, DESTRUCTIVE.has(action) ? ids.filter((id) => window.rows.isRead(id)) : ids, queue);
-}
-
 type ActionRun = (action: JobAction, ids: string[], queue?: string) => void;
 
+/** Every action acts on every selected job; while a new query is yet to say which of them it does not match, the action waits for it, so its question counts them right. */
+export function oncePlaced(window: { whenPlaced: (run: () => void) => void }, run: ActionRun): ActionRun {
+  return (action, ids, queue) => window.whenPlaced(() => run(action, ids, queue));
+}
+
+/** Sends each action where it is done: the engine, the shell for files, or `handlers` for the questions and the clipboard. */
 export function actionRunner(api: EngineApi, shell: Shell, handlers: Handlers) {
   const command = commandRunner(api);
   const file = fileRunner(shell);

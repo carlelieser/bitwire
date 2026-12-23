@@ -6,7 +6,7 @@ import { parseRate } from "../limits/rate";
 import { rank } from "./match";
 
 /** `Top` is the typed link, listed first with no heading. */
-export type GroupName = "Top" | "Recent" | "Selection" | "Downloads" | "Go to" | "Commands";
+export type GroupName = "Top" | "Recent" | "Selection" | "Downloads" | "Go to" | "Commands" | "Plugin actions";
 
 export interface Item {
   id: string;
@@ -27,6 +27,8 @@ export interface Sources {
   selection: readonly Item[];
   goTo: readonly Item[];
   commands: readonly Item[];
+  /** Plugins' global actions with placement `palette`, each prefixed by its plugin's name. */
+  pluginActions?: readonly Item[];
   /** Up to five jobs whose names match. */
   downloads: (query: string) => Item[];
   /** The item that adds a link the person typed. */
@@ -54,7 +56,7 @@ const texts = (item: Item) => [item.label, ...(item.aliases ?? [])];
 export function whenEmpty(sources: Sources, recent: readonly string[]): Item[] {
   const recents = recent.flatMap((id) => sources.commands.find((command) => command.id === id) ?? []);
   const listed = new Set(recents.map((item) => item.id));
-  return [...recents.map((item): Item => ({ ...item, group: "Recent" })), ...sources.commands.filter((item) => !listed.has(item.id))];
+  return [...recents.map((item): Item => ({ ...item, group: "Recent" })), ...sources.commands.filter((item) => !listed.has(item.id)), ...(sources.pluginActions ?? [])];
 }
 
 /** A link first, then each group's matches in the spec's order; when nothing matches, the search fallback. */
@@ -65,7 +67,7 @@ export function results(query: string, sources: Sources, recent: readonly string
   }
   const top = [...(URL_PATTERN.test(text) ? [sources.addLink(text)] : []), ...typedLimit(text, sources)];
   const listed = new Set(top.map((item) => item.id));
-  const rest = [...rank(sources.selection, text, texts), ...sources.downloads(text), ...rank(sources.goTo, text, texts), ...rank(sources.commands, text, texts)];
+  const rest = [...rank(sources.selection, text, texts), ...sources.downloads(text), ...rank(sources.goTo, text, texts), ...rank(sources.commands, text, texts), ...rank(sources.pluginActions ?? [], text, texts)];
   const listing = [...top, ...rest.filter((item) => !listed.has(item.id))];
   return listing.length === 0 ? [sources.searchDownloads(text)] : listing;
 }

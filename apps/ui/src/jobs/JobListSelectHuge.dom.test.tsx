@@ -55,6 +55,18 @@ describe("every job of 100,000 selected, the table never loaded", () => {
     expect(await count({})).toBe(0);
   });
 
+  it("asks to remove all 100,000 after pausing them, though the events that brought read the order again only to the view", async () => {
+    const { user } = await everySelected();
+    await user.keyboard(" ");
+    await readThrough();
+
+    await user.keyboard("{Delete}");
+    await readThrough();
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByRole("heading").textContent).toBe(`Remove ${HUGE_JOBS} downloads?`);
+  });
+
   it("pauses every job that can be paused with Space", async () => {
     const { user, count } = await everySelected();
     const pausable: JobListParams = { states: ["queued", "waiting", "active"] };

@@ -48,6 +48,10 @@ export interface PaletteContext {
   /** The engine's limit, `undefined` until it is known, and its presets, slowest first. */
   speedLimit: { current: number | null | undefined; presets: readonly number[] };
   actions: Actions;
+  /** The Plugin actions group's items, none while the engine has no plugins. */
+  pluginActions?: readonly Item[];
+  /** The engine has plugins, so Settings has a Plugins section. */
+  hasPlugins?: boolean;
 }
 
 const ACTIVE_STATES: readonly ViewState[] = ["downloading", "queued", "waiting"];
@@ -94,7 +98,7 @@ function viewItems(context: PaletteContext): Item[] {
 function settingsItems(context: PaletteContext): Item[] {
   const { actions } = context;
   const hint = context.isMac ? "⌘," : "Ctrl+,";
-  const sections = sectionsFor(navigator.platform).map(({ id, label }): Item => ({ id: `go:settings:${id}`, group: "Go to", label: `Go to Settings: ${label}`, aliases: [label], run: () => void actions.openSettings(id) }));
+  const sections = sectionsFor(navigator.platform, context.hasPlugins === true).map(({ id, label }): Item => ({ id: `go:settings:${id}`, group: "Go to", label: `Go to Settings: ${label}`, aliases: [label], run: () => void actions.openSettings(id) }));
   return [{ id: "go:settings", group: "Go to", label: "Go to Settings", hint, aliases: ["preferences"], run: () => void actions.openSettings() }, ...sections];
 }
 
@@ -173,6 +177,7 @@ export function buildSources(context: PaletteContext): Sources {
     selection: selectionItems(context),
     goTo: [...viewItems(context), ...settingsItems(context)],
     commands: commandItems(context),
+    pluginActions: context.isDimmed ? [] : (context.pluginActions ?? []),
     downloads: (query) => downloadItems(context, query),
     addLink: (url) => ({ id: "add-link", group: "Top", label: `Add ${url}`, run: () => context.actions.add(url) }),
     speedLimit: (rate) => typedLimit(context, rate),
