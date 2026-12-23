@@ -129,7 +129,16 @@ struct SessionState {
   // Held from popping libtorrent's alerts until they are copied out: the
   // next pop frees them.
   mutable std::mutex alerts_mutex;
-  std::map<std::uint32_t, lt::torrent_handle> torrents;
+  // What calls on a torrent need, kept here so that none of them waits on
+  // the network thread, as `torrent_handle::torrent_file` would.
+  struct Torrent {
+    lt::torrent_handle handle;
+    // libtorrent's index of each file but padding, in order; empty while
+    // the torrent has only its info hashes.
+    std::vector<lt::file_index_t> files;
+    int file_count = 0;
+  };
+  std::map<std::uint32_t, Torrent> torrents;
   int max_torrent_bytes = 0;
   int max_pieces = 0;
   int max_decode_depth = 0;
@@ -140,7 +149,13 @@ struct SessionState {
   lt::torrent_handle find(std::uint32_t id) const {
     std::lock_guard<std::mutex> lock(mutex);
     auto it = torrents.find(id);
-    return it == torrents.end() ? lt::torrent_handle() : it->second;
+    return it == torrents.end() ? lt::torrent_handle() : it->second.handle;
+  }
+
+  Torrent torrent(std::uint32_t id) const {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = torrents.find(id);
+    return it == torrents.end() ? Torrent{} : it->second;
   }
 };
 

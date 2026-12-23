@@ -39,16 +39,24 @@ rust::Vec<std::uint8_t> to_vec(char const* data, std::size_t len) {
   return out;
 }
 
-void set_file_priorities(lt::add_torrent_params& p, lt::file_storage const& files,
-                         rust::Slice<std::uint8_t const> priorities) {
-  p.file_priorities.assign(static_cast<std::size_t>(files.num_files()), lt::dont_download);
-  std::size_t next = 0;
+std::vector<lt::file_index_t> real_files(lt::file_storage const& files) {
+  std::vector<lt::file_index_t> out;
   for (auto const f : files.file_range()) {
-    if (files.pad_file_at(f)) continue;
-    if (next < priorities.size()) p.file_priorities[static_cast<std::size_t>(static_cast<int>(f))] =
-        lt::download_priority_t(priorities[next]);
-    ++next;
+    if (!files.pad_file_at(f)) out.push_back(f);
   }
+  return out;
+}
+
+// libtorrent's priority of each of its files: `priorities` gives the real
+// ones, in order, and padding is never fetched.
+std::vector<lt::download_priority_t> file_priorities(SessionState::Torrent const& t,
+                                                     rust::Slice<std::uint8_t const> priorities) {
+  std::vector<lt::download_priority_t> out(static_cast<std::size_t>(t.file_count), lt::dont_download);
+  auto const count = std::min(t.files.size(), priorities.size());
+  for (std::size_t i = 0; i < count; ++i) {
+    out[static_cast<std::size_t>(static_cast<int>(t.files[i]))] = lt::download_priority_t(priorities[i]);
+  }
+  return out;
 }
 
 // Whether libtorrent reads the torrent as the core did: the same pieces,
@@ -77,6 +85,7 @@ bool is_same_shape(lt::torrent_info const& ti, TorrentShape const& shape) {
 AddResult Session::add_torrent(AddTorrent const& t) const noexcept {
   try {
     lt::add_torrent_params p;
+    SessionState::Torrent torrent;
     if (!t.torrent.empty()) {
       lt::load_torrent_limits limits;
       // The core's bounds, which it checked already.
@@ -93,7 +102,9 @@ AddResult Session::add_torrent(AddTorrent const& t) const noexcept {
       }
       ti->clear_trackers();
       ti->set_web_seeds({});
-      set_file_priorities(p, ti->files(), rust::Slice<std::uint8_t const>(t.priorities.data(), t.priorities.size()));
+      torrent.files = real_files(ti->files());
+      torrent.file_count = ti->files().num_files();
+      p.file_priorities = file_priorities(torrent, rust::Slice<std::uint8_t const>(t.priorities.data(), t.priorities.size()));
       int const pieces = ti->num_pieces();
       p.have_pieces.resize(pieces, false);
       for (int i = 0; i < pieces; ++i) {
@@ -127,9 +138,10 @@ AddResult Session::add_torrent(AddTorrent const& t) const noexcept {
     auto handle = state->session->add_torrent(std::move(p), ec);
     if (ec) return AddResult{0, text(ec.message())};
     auto const id = handle.id();
+    torrent.handle = handle;
     {
       std::lock_guard<std::mutex> lock(state->mutex);
-      state->torrents[id] = handle;
+      state->torrents[id] = std::move(torrent);
     }
     return AddResult{id, rust::String()};
   } catch (std::exception const& e) {
@@ -146,7 +158,7 @@ void Session::remove_torrent(std::uint32_t id) const noexcept {
       std::lock_guard<std::mutex> lock(state->mutex);
       auto it = state->torrents.find(id);
       if (it == state->torrents.end()) return;
-      handle = it->second;
+      handle = it->second.handle;
       state->torrents.erase(it);
     }
     state->session->remove_torrent(handle);
@@ -156,13 +168,16 @@ void Session::remove_torrent(std::uint32_t id) const noexcept {
 
 void Session::set_limits(std::uint32_t id, Limits const& limits) const noexcept {
   try {
-    auto handle = state->find(id);
+    auto const torrent = state->torrent(id);
+    auto const& handle = torrent.handle;
     if (!handle.is_valid()) return;
     handle.set_download_limit(limits.download);
     handle.set_upload_limit(limits.upload);
+    // A torrent of info hashes only stays in upload mode: it fetches its
+    // metadata and nothing else.
     if (limits.is_download_off) {
       handle.set_flags(lt::torrent_flags::upload_mode);
-    } else if (handle.torrent_file()) {
+    } else if (torrent.file_count > 0) {
       handle.unset_flags(lt::torrent_flags::upload_mode);
     }
   } catch (...) {
@@ -171,12 +186,9 @@ void Session::set_limits(std::uint32_t id, Limits const& limits) const noexcept 
 
 void Session::set_priorities(std::uint32_t id, rust::Slice<std::uint8_t const> priorities) const noexcept {
   try {
-    auto handle = state->find(id);
-    auto ti = handle.is_valid() ? handle.torrent_file() : nullptr;
-    if (!ti) return;
-    lt::add_torrent_params p;
-    set_file_priorities(p, ti->files(), priorities);
-    handle.prioritize_files(p.file_priorities);
+    auto const torrent = state->torrent(id);
+    if (!torrent.handle.is_valid() || torrent.file_count == 0) return;
+    torrent.handle.prioritize_files(file_priorities(torrent, priorities));
   } catch (...) {
   }
 }
