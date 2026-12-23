@@ -57,8 +57,9 @@ export class IdPages {
 
   /**
    * The last page of ids that began at or before `index`, `indexOf` finding
-   * where each began in the order now; a page whose id before it has left
-   * the order gives way to the one before it.
+   * where each began in the order now (-1 for nowhere); a page whose id
+   * before it has left the order, or been moved, gives way to the one
+   * before it.
    */
   checkpointAt(index: number, indexOf: (id: string) => number): Checkpoint | undefined {
     const before = this.checkpoints.filter((checkpoint) => {
