@@ -15,15 +15,15 @@ import { capabilityRow } from "./rows";
 const at = (seconds: number) => new Date(seconds * 1000).toLocaleString();
 
 export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; toast: (message: string) => void }) {
-  const [pending, setPending] = createSignal<CapabilityName>();
+  const [pending, setPending] = createSignal<ReadonlySet<CapabilityName>>(new Set());
   const change = async (name: CapabilityName, isGrant: boolean) => {
-    setPending(name);
+    setPending((names) => new Set([...names, name]));
     try {
       await (isGrant ? props.plugins.gateway.grant(props.plugin.id, name) : props.plugins.gateway.revoke(props.plugin.id, name));
     } catch (error: unknown) {
       props.toast(`Couldn't ${isGrant ? "allow" : "revoke"} this for ${props.plugin.name}: ${endSentence(reasonOf(error))}`);
     } finally {
-      setPending(undefined);
+      setPending((names) => new Set([...names].filter((each) => each !== name)));
     }
   };
   return (
@@ -38,12 +38,12 @@ export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; to
                 <span class="plugin-list-meta">{[row().scope, row().risk].filter((part) => part !== "").join(" · ")}</span>
               </div>
               <Show when={row().state === "granted"}>
-                <Button isBusy={pending() === capability.name} label={`Revoke ${row().title}`} onClick={() => void change(capability.name, false)}>
+                <Button isBusy={pending().has(capability.name)} label={`Revoke ${row().title}`} onClick={() => void change(capability.name, false)}>
                   Revoke
                 </Button>
               </Show>
               <Show when={row().state === "revoked"}>
-                <Button isBusy={pending() === capability.name} label={`Allow ${row().title}`} onClick={() => void change(capability.name, true)}>
+                <Button isBusy={pending().has(capability.name)} label={`Allow ${row().title}`} onClick={() => void change(capability.name, true)}>
                   Allow
                 </Button>
               </Show>

@@ -96,6 +96,21 @@ describe("a plugin's page", () => {
     expect(plugins.take("grant").params).toEqual(["ntfy", "notify"]);
   });
 
+  it("keeps each permission busy until its own change is answered", async () => {
+    const { plugins } = await showSection([NTFY]);
+    await openPage("ntfy");
+    await person().click(screen.getByRole("tab", { name: "Permissions" }));
+    await person().click(screen.getByRole("button", { name: "Revoke Connect to the internet" }));
+    await person().click(screen.getByRole("button", { name: "Allow Show notifications" }));
+    plugins.take("revoke").answer();
+    await settleReads();
+    expect(screen.getByRole("button", { name: "Revoke Connect to the internet" }).getAttribute("aria-busy")).not.toBe("true");
+    expect(screen.getByRole("button", { name: "Allow Show notifications" }).getAttribute("aria-busy")).toBe("true");
+    plugins.take("grant").answer();
+    await settleReads();
+    expect(screen.getByRole("button", { name: "Allow Show notifications" }).getAttribute("aria-busy")).not.toBe("true");
+  });
+
   it("shows activity as text and runs a task now", async () => {
     const { plugins } = await showSection([NTFY]);
     await openPage("ntfy");
