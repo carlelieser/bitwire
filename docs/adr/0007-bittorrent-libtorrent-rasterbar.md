@@ -68,7 +68,7 @@ unpacked:
 
 | Source | Archive | Bytes | SHA-256 | License |
 | --- | --- | --- | --- | --- |
-| libtorrent-rasterbar 2.0.16 | `github.com/arvidn/libtorrent/releases/download/v2.0.16/libtorrent-rasterbar-2.0.16.tar.gz` | 4,797,821 | `8463b8d786141c3923dbf54ab34e5c3312af9913b591239cb0e30f66ead34b9b` | BSD-3-Clause |
+| libtorrent-rasterbar 2.0.16 | `github.com/arvidn/libtorrent/releases/download/v2.0.16/libtorrent-rasterbar-2.0.16.tar.gz` | 4,797,821 | `8463b8d786141c3923dbf54ab34e5c3312af9913b591239cb0e30f66ead34b9b` | BSD-3-Clause, with parts under others (see Notices) |
 | Boost 1.93.0, headers | `github.com/boostorg/boost/releases/download/boost-1.93.0/boost-1.93.0-b2-nodocs.tar.gz` | 75,910,393 | `cf649f7bb8113fcafbe5741727e70b39101c231247d20155a180de6c8f4ddb1d` | BSL-1.0 |
 
 Each unpacked tree is pinned as well, by the SHA-256 of its manifest
@@ -231,11 +231,36 @@ cargo clippy -p bw-adapter-torrent --features libtorrent --all-targets --locked 
 cargo nextest run -p bw-adapter-torrent --features libtorrent --locked --no-fail-fast
 ```
 
-**Notices.** cargo-deny sees only crates, so these two are listed by hand:
-a package built with the feature carries libtorrent's `COPYING` and
-Boost's `LICENSE_1_0.txt` in `THIRD_PARTY_LICENSES` (ARCHITECTURE §15,
-RELEASING "Third-party notices"). Both licenses are compatible with MIT
-distribution (SPEC §9).
+**Notices.** cargo-deny sees only crates, so the C++ is listed by hand in
+RELEASING, "Third-party notices", which a package built with the feature
+carries in `THIRD_PARTY_LICENSES` (ARCHITECTURE §15). What each platform
+compiles, read from the vendored sources:
+
+| Code | License | Compiled on |
+| --- | --- | --- |
+| libtorrent | BSD-3-Clause | every platform |
+| `src/puff.cpp` (Mark Adler's inflate) | zlib-style (`include/libtorrent/puff.hpp`) | every platform |
+| `src/ed25519` | zlib (Orson Peters) and public domain | every platform |
+| `deps/try_signal` | BSD-3-Clause | every platform |
+| Boost headers | BSL-1.0 | every platform |
+| `src/sha1.cpp`, `src/sha256.cpp` | public domain | Linux only: macOS hashes with CommonCrypto and Windows with CNG, and both files compile to nothing there |
+| `include/libtorrent/aux_/route.h` | APSL-2.0 and 4-clause BSD (with the advertising clause) | Apple targets only |
+
+BSD-3-Clause, BSL-1.0, zlib, and public domain code are compatible with
+MIT distribution (SPEC §9). `route.h` is not settled. `src/enum_net.cpp`
+includes it when `TORRENT_USE_SYSCTL` is set, which `config.hpp` sets on
+Apple targets with no override, and picks it over the SDK's
+`<net/route.h>` whenever `TARGET_OS_IPHONE` is defined, which macOS's
+`TargetConditionals.h` does (as 0); a preprocessor run of `enum_net.cpp`
+with the build's definitions confirms it. No documented libtorrent option
+avoids it without changing behaviour: turning sysctl off drops the route
+table libtorrent reads when it opens its listen sockets.
+The SDK's own `<net/route.h>` is the same Apple header under the same
+APSL-2.0. Linux uses netlink and Windows `GetIpForwardTable`, so neither
+compiles it. Whether a macOS package may ship it is the maintainer's
+decision before one does (TODO, "Needs the maintainer"); until then
+`deny.toml`'s allow list, which covers crates only, does not name
+APSL-2.0.
 
 ## Alternatives considered
 
