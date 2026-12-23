@@ -69,6 +69,8 @@ export interface ActionCall {
   /** The label the person chose, for the failure's words. */
   label: string;
   jobIds: readonly string[];
+  /** Run from a download the plugin failed for want of a sign-in: one the action begins retries, once done, the downloads that wait on it. */
+  isFromFailedJob?: boolean;
 }
 
 /** Runs an action with no form and performs its effects; a failure is a toast with the engine's reason. */

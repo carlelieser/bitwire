@@ -43,9 +43,11 @@ export class FakeEngine implements EngineMethods {
   private readonly undo: FakeUndo;
   private readonly space: Scenario["space"];
   private readonly hadJobsAtStart: boolean;
+  private readonly pluginSignIns: ReadonlySet<string>;
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
+    this.pluginSignIns = new Set(sample.pluginSignIns ?? []);
     const queueList = scenario.queues();
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");
     this.jobs.seedRequests(sample.requests ?? new Map());
@@ -153,7 +155,7 @@ export class FakeEngine implements EngineMethods {
   };
   jobRetry: EngineApi["jobRetry"] = async (params = {}) => {
     this.signIns.checkRetry(this.jobs.select(params));
-    for (const entry of this.jobs.select(params).filter((each) => each.state === "failed" && isSignInRequest(each.error))) {
+    for (const entry of this.jobs.select(params).filter((each) => each.state === "failed" && isSignInRequest(each.error) && !this.pluginSignIns.has(each.id))) {
       this.signIns.attempt(entry.id, entry.error as JobErrorView, entry.input);
     }
     return { jobs: this.jobs.retry(params, params.isRestart === true) };

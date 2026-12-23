@@ -12,6 +12,7 @@ import { createSearchInput } from "./jobs/searchLive";
 import { StatusLimit } from "./limits/StatusLimit";
 import { PluginsProvider, usePlugins } from "./plugins/context";
 import { followTray } from "./plugins/followTray";
+import { engineJobs } from "./plugins/signInRetry";
 import type { PluginGateway } from "./plugins/gateway";
 import { createSpeedLimit } from "./limits/speedLimit";
 import { createQueueControls } from "./sidebar/queueControls";
@@ -37,7 +38,7 @@ export function App(props: AppProps) {
   return (
     <Switch
       fallback={
-        <PluginsProvider gateway={props.plugins} ports={props.shell}>
+        <PluginsProvider gateway={props.plugins} ports={props.shell} jobs={engineJobs(new EngineApi(props.transport))}>
           <Window {...props} engine={engine} />
         </PluginsProvider>
       }

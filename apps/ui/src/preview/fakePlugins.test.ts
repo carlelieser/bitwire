@@ -3,14 +3,20 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import sharedCases from "../../../../api/plugin-ui-cases.json";
+import { fieldOf } from "../plugins/decodeFields";
 import { checkDescription, checkForm } from "../plugins/decode";
 import { effectsOf } from "../plugins/effects";
 import type { PluginChangedEvent } from "../plugins/wire";
+import { FakeEngine } from "./engine";
 import { FakePlugins } from "./fakePlugins";
-import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, hostileDoc, MIRROR_QUESTION, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
+import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, hostileDoc, MIRROR_QUESTION, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES, TORRENT } from "./pluginDocs";
 import { ACTION_EFFECTS } from "./pluginList";
 import { PACKAGE_PATHS, PACKAGES } from "./pluginPackages";
 import { SCENARIOS } from "./scenario";
+import { readSettings } from "./settingsRead";
+
+const NOW = 1_800_000_000;
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -91,6 +97,24 @@ describe("FakePlugins", () => {
     expect(heard.map((event) => event.change)).toEqual(["settings", "disabled"]);
   });
 
+  it.each(sharedCases.settingsReads)("returns a url setting's origin alone below admin scope, and its user info at none, as the shared cases say: $about", (entry) => {
+    const field = fieldOf(entry.field, "field");
+    const fields = field === undefined ? [] : [field];
+    const removed = "isUserInfoRemoved" in entry && entry.isUserInfoRemoved ? ["f"] : undefined;
+    expect([readSettings(fields, { f: entry.saved }, "read"), readSettings(fields, { f: entry.saved }, "admin")]).toEqual([
+      { values: { f: entry.read }, ...(removed === undefined ? {} : { userInfoRemoved: removed }) },
+      { values: { f: entry.admin }, ...(removed === undefined ? {} : { userInfoRemoved: removed }) },
+    ]);
+  });
+
+  it("answers a read-scope client with a url's origin and an admin client with the whole address", async () => {
+    const [reader, admin] = [new FakePlugins(true, "read"), new FakePlugins(true, "admin")];
+    const webhook = "https://ntfy.example/bitwire?auth=tk_1";
+    await Promise.all([answered(reader.setSettings(NTFY, { server: webhook })), answered(admin.setSettings(NTFY, { server: webhook }))]);
+    const [read, full] = await Promise.all([answered(reader.getSettings(NTFY)), answered(admin.getSettings(NTFY))]);
+    expect([read.values["server"], read.values["topic"], full.values["server"]]).toEqual(["https://ntfy.example", "bitwire-downloads", webhook]);
+  });
+
   it("is in the plugins scenario only", () => {
     expect(Object.entries(SCENARIOS).filter(([, scenario]) => "hasPlugins" in scenario && scenario.hasPlugins === true).map(([name]) => name)).toEqual(["plugins"]);
   });
@@ -105,5 +129,31 @@ describe("FakePlugins", () => {
     await expect(answered(plugins.inspect("/tmp/notes.txt"))).rejects.toThrow("is not a Bitwire plugin package");
     expect(new Set([...PACKAGES.values()].map((each) => each.verification))).toEqual(new Set(["verified", "unsigned", "signed"]));
   });
-});
 
+  it("updates only to the version on offer, as the engine refuses any other", async () => {
+    const plugins = new FakePlugins();
+    await expect(answered(plugins.update(TORRENT, "0.4.9"))).rejects.toThrow("Version 0.4.9 is no longer the update on offer");
+    await answered(plugins.update(TORRENT, "0.5.0"));
+    const updated = (await answered(plugins.list())).plugins.find((plugin) => plugin.id === TORRENT);
+    expect([updated?.version, updated?.update]).toEqual(["0.5.0", undefined]);
+  });
+
+  it("finishes each GitHub sign-in, by its own id, only once the browser reached it, and the engine then runs the download it failed", async () => {
+    const plugins = new FakePlugins();
+    const heard: PluginChangedEvent[] = [];
+    plugins.listen((event) => heard.push(event));
+    const [begin] = (await answered(plugins.invoke({ id: GITHUB, actionId: "sign-in", jobIds: [], values: {} }))).effects as { url: string }[];
+    await vi.runAllTimersAsync();
+    expect(heard.filter((event) => event.change === "signIn")).toEqual([]);
+    plugins.browserOpened(begin?.url ?? "");
+    await vi.runAllTimersAsync();
+    expect(heard.filter((event) => event.change === "signIn").map((event) => event.signIn?.signInId)).toEqual([(begin as { signInId?: string } | undefined)?.signInId]);
+    const [again] = (await answered(plugins.invoke({ id: GITHUB, actionId: "sign-in", jobIds: [], values: {} }))).effects as { signInId: string }[];
+    expect(again?.signInId).not.toBe((begin as { signInId?: string } | undefined)?.signInId);
+    const engine = new FakeEngine(SCENARIOS.plugins, NOW);
+    const failed = (await engine.jobList()).jobs.find((entry) => entry.error?.kind === "auth_required" && entry.id.startsWith("gh"));
+    await engine.jobRetry({ ids: [failed?.id ?? ""] });
+    engine.tick(NOW + 1);
+    expect((await engine.jobGet({ id: failed?.id ?? "" })).state).not.toBe("failed");
+  });
+});

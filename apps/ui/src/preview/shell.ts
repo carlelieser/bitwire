@@ -22,6 +22,8 @@ export interface ShellDeps {
   desktop: DesktopPlan;
   /** Waiting for the add dialog when the window starts, as when the Dock icon received a drop. */
   addText: string;
+  /** A link the window asked the browser to open, as a sign-in's. */
+  onOpenWebLink?: (url: string) => void;
 }
 
 const CLIENT_SETTINGS = "client-settings";
@@ -90,7 +92,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     applySettings: (settings) => record(`applySettings ${JSON.stringify(settings)}`),
     openJobFile: async (id) => record(`openJobFile ${id}`),
     revealJobFile: async (id) => record(`revealJobFile ${id}`),
-    openWebLink: async (url) => record(`openWebLink ${url}`),
+    openWebLink: async (url) => (record(`openWebLink ${url}`), deps.onOpenWebLink?.(url)),
     hasTray: async () => true,
     onAddDownload: (listener) => (addListeners.add(listener), () => void addListeners.delete(listener)),
     takeAddText: async () => {

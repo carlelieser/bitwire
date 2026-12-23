@@ -3,11 +3,19 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
+import type { JobView } from "../engine/rpc.gen";
+import { job } from "../sidebar/fixtures";
 import { flush, GatedPlugins } from "../testing/gatedPlugins";
-import { placeOf, PluginRunner } from "./runner";
+import { effectsOf } from "./effects";
+import { PluginRunner } from "./runner";
+import { placeOf } from "./signIns";
+
+/** Every job the engine has failed is one `gh` failed for want of a sign-in. */
+const WAITING: JobView[] = [job("j1", { state: "failed", error: { kind: "auth_required", message: "sign in" } } as Partial<JobView>)];
 
 function setup(isOpenRefused = false) {
   const plugins = new GatedPlugins();
+  plugins.fields = () => ({ plugin: { id: "gh", name: "GitHub Releases" } });
   const done: string[] = [];
   let reloads = 0;
   const runner = new PluginRunner({
@@ -16,9 +24,12 @@ function setup(isOpenRefused = false) {
     ports: { openWebLink: async (url) => (isOpenRefused ? Promise.reject(new Error("Bitwire opens only web links")) : void done.push(`open ${url}`)) },
     toast: (message) => void done.push(`toast ${message}`),
     copy: async (text) => void done.push(`copy ${text}`),
+    jobs: { failed: async () => WAITING, retry: async (ids) => void done.push(`retry ${ids.join(" ")}`) },
   });
   return { plugins, runner, done, reloads: () => reloads };
 }
+
+const signInEvent = (signInId: string, outcome: "done" | "failed" = "done") => ({ seq: 1, id: "gh", change: "signIn" as const, signIn: { signInId, outcome, effects: [{ kind: "showToast", message: `${signInId} ${outcome}` }] } });
 
 const GITHUB = { pluginId: "gh", pluginName: "GitHub Releases", actionId: "notes", label: "Release notes…", jobIds: ["j1"] };
 const NOTES = { title: "v2.3.0", submit: "Mark as read", fields: [{ id: "note", type: "text", label: "Notes" }] };
@@ -148,6 +159,67 @@ describe("PluginRunner", () => {
     runner.confirmLink();
     await flush();
     expect(done).toEqual(["open https://github.com/bitwire"]);
+  });
+
+  it("asks a second sign-in after the first is answered, in the order they came, and keeps each until its own end", async () => {
+    const { runner, done } = setup();
+    runner.portsFor({ ...GITHUB, isFromFailedJob: true }).beginSignIn("s1", "https://github.com/login/1");
+    runner.portsFor(GITHUB).beginSignIn("s2", "https://github.com/login/2");
+    expect(runner.link?.signIn?.signInId).toBe("s1");
+    runner.confirmLink();
+    expect([runner.signIn?.signInId, runner.link?.signIn?.signInId]).toEqual(["s1", "s2"]);
+    runner.confirmLink();
+    expect([runner.signIn?.signInId, runner.link]).toEqual(["s1", undefined]);
+    runner.heard(signInEvent("s2", "failed"));
+    runner.heard(signInEvent("s1"));
+    await flush();
+    expect(runner.signIn).toBeUndefined();
+    expect(done).toEqual(["open https://github.com/login/1", "open https://github.com/login/2", "toast Signing in to GitHub Releases didn't finish.", "toast s1 done", "retry j1"]);
+  });
+
+  it("keeps a sign-in begun while another's sheet is open, and finds each when it is done, the first's retry included", async () => {
+    const { runner, done } = setup();
+    runner.portsFor({ ...GITHUB, isFromFailedJob: true }).beginSignIn("s1", "https://github.com/login/1");
+    runner.confirmLink();
+    runner.portsFor(GITHUB).beginSignIn("s2", "https://github.com/login/2");
+    runner.confirmLink();
+    expect(runner.signIn?.signInId).toBe("s1");
+    runner.heard(signInEvent("s2"));
+    await flush();
+    expect(runner.signIn?.signInId).toBe("s1");
+    runner.heard(signInEvent("s1"));
+    await flush();
+    expect(done.filter((entry) => !entry.startsWith("open"))).toEqual(["toast s2 done", "toast s1 done", "retry j1"]);
+  });
+
+  it("cancels only the sign-in whose sheet is cancelled", async () => {
+    const { runner, done } = setup();
+    const ports = runner.portsFor({ ...GITHUB, isFromFailedJob: true });
+    ports.beginSignIn("s1", "https://github.com/login/1");
+    runner.confirmLink();
+    ports.beginSignIn("s2", "https://github.com/login/2");
+    runner.confirmLink();
+    runner.closeSignIn("s1");
+    expect(runner.signIn?.signInId).toBe("s2");
+    runner.heard(signInEvent("s1"));
+    runner.heard(signInEvent("s2"));
+    await flush();
+    expect(done.filter((entry) => !entry.startsWith("open"))).toEqual(["toast s2 done", "retry j1"]);
+  });
+
+  it("retries the failed downloads after a sign-in begun from a form that a failed download's sign-in action showed", async () => {
+    const { plugins, runner, done } = setup();
+    const running = runner.run({ ...GITHUB, actionId: "sign-in", isFromFailedJob: true });
+    plugins.take("invoke").answer({ effects: [{ kind: "showForm", form: { title: "Account", submit: "Continue", fields: [] } }] });
+    await running;
+    const form = runner.form;
+    const sent = form?.send({});
+    plugins.take("invoke").answer({ effects: [{ kind: "beginSignIn", signInId: "s1", url: "https://github.com/login" }] });
+    await runner.perform(effectsOf((await sent) ?? []), form ?? GITHUB);
+    runner.confirmLink();
+    runner.heard(signInEvent("s1"));
+    await flush();
+    expect(done).toEqual(["open https://github.com/login", "toast s1 done", "retry j1"]);
   });
 
   it("names the host in Punycode with the port the address gives", () => {

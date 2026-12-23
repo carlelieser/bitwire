@@ -9,7 +9,7 @@ import { checkDescription } from "./decode";
 import { cleanPluginView, pluginReason } from "./pluginText";
 import type { PluginGateway } from "./gateway";
 import type { Description } from "./schema";
-import type { PluginChangedEvent, PluginListResult, PluginView } from "./wire";
+import type { PluginChangedEvent, PluginListResult, PluginSettingsResult, PluginView } from "./wire";
 
 /** A plugin, its checked description and saved settings; `problem` says why either could not be read, `isLoading` that they have not arrived. */
 export interface PluginEntry {
@@ -17,6 +17,8 @@ export interface PluginEntry {
   description?: Description;
   /** As `plugin.getSettings` answered: what `settings.<id>` predicates read. */
   settings?: Readonly<Record<string, unknown>>;
+  /** `url` fields whose saved user name and password the engine took out of `settings`. */
+  userInfoRemoved?: readonly string[];
   problem?: string;
   isLoading?: boolean;
 }
@@ -36,9 +38,9 @@ export const RUNNING: ReadonlySet<PluginView["status"]> = new Set(["enabled", "u
 const hasContribution = (plugin: PluginView) => plugin.hasUi && RUNNING.has(plugin.status);
 
 /** A description that fails its check turns its plugin's contribution off alone. */
-function described(plugin: PluginView, document: unknown, settings: Readonly<Record<string, unknown>>): PluginEntry {
+function described(plugin: PluginView, document: unknown, saved: PluginSettingsResult): PluginEntry {
   const checked = checkDescription(document);
-  return checked.isValid ? { plugin, description: checked.value, settings } : { plugin, problem: checked.problem };
+  return checked.isValid ? { plugin, description: checked.value, settings: saved.values, userInfoRemoved: saved.userInfoRemoved ?? [] } : { plugin, problem: checked.problem };
 }
 
 /** One read of the list, and the backoff of a description asked again after the link dropped. */
@@ -112,7 +114,7 @@ export class PluginContributions {
 
   private describe(plugin: PluginView, asking: Asking): void {
     Promise.all([this.gateway.ui(plugin.id), this.gateway.getSettings(plugin.id)]).then(
-      ([answer, saved]) => asking.read === this.read && this.replace(described(plugin, answer.document, saved.values)),
+      ([answer, saved]) => asking.read === this.read && this.replace(described(plugin, answer.document, saved)),
       (error: unknown) => asking.read === this.read && this.undescribed(plugin, error, asking),
     );
   }

@@ -13,6 +13,8 @@ export const PATTERN_BOUNDS = {
   steps: 1_048_576,
   /** The longest text a pattern is matched against when its field sets no `maxLength`. */
   textLength: 4_096,
+  /** The most steps all the matches of one `list` or `map` field take together: no more than one text's. */
+  fieldSteps: 1_048_576,
 } as const;
 
 const CHAR = 0;
@@ -238,10 +240,11 @@ class Walk {
   }
 }
 
-/** Whether the text matches, and the steps it took. */
+/** Whether the text matches, and the steps it took; `isOverBudget` when it stopped at its budget, without an answer. */
 export interface PatternRun {
   isMatch: boolean;
   steps: number;
+  isOverBudget: boolean;
 }
 
 /**
@@ -249,10 +252,10 @@ export interface PatternRun {
  * the start's states are entered first, then the previous position's
  * transitions are followed, so no state is counted twice at one position.
  */
-export function runPattern(matcher: Matcher, text: string): PatternRun {
+export function runPattern(matcher: Matcher, text: string, budget: number = PATTERN_BOUNDS.steps): PatternRun {
   const points = [...text].map((char) => char.codePointAt(0) ?? 0);
   if (points.length > matcher.maxLength) {
-    return { isMatch: false, steps: 0 };
+    return { isMatch: false, steps: 0, isOverBudget: false };
   }
   const walk = new Walk(matcher, points.length);
   let previous = new Active(0);
@@ -266,11 +269,14 @@ export function runPattern(matcher: Matcher, text: string): PatternRun {
       }
     }
     if (current.isMatch) {
-      return { isMatch: true, steps: walk.steps };
+      return { isMatch: true, steps: walk.steps, isOverBudget: false };
+    }
+    if (walk.steps > budget) {
+      return { isMatch: false, steps: walk.steps, isOverBudget: true };
     }
     previous = current;
   }
-  return { isMatch: false, steps: walk.steps };
+  return { isMatch: false, steps: walk.steps, isOverBudget: false };
 }
 
 /** Whether the text matches anywhere. */
