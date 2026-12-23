@@ -30,6 +30,8 @@ pub struct Removed {
     pub(crate) target: TargetPath,
     /// How its file left for the Trash, when it did.
     pub(crate) trashed: Option<Trashed>,
+    /// A torrent's files, each with how it left for the Trash.
+    pub(crate) files: Vec<(TargetPath, Trashed)>,
 }
 
 /// What [`Engine::restore`] brought back.
@@ -173,13 +175,23 @@ impl Engine {
         Ok(returned)
     }
 
-    /// Whether the job's file is out of the Trash, or never went there.
+    /// Whether the job's files are out of the Trash, or never went there.
     async fn untrash(&self, removed: &Removed) -> bool {
+        let files = removed.files.iter().map(|(file, trashed)| (file, Some(trashed)));
+        let all = std::iter::once((&removed.target, removed.trashed.as_ref())).chain(files);
+        let mut is_back = true;
+        for (file, trashed) in all {
+            is_back &= self.untrash_one(file, trashed).await;
+        }
+        is_back
+    }
+
+    async fn untrash_one(&self, file: &TargetPath, trashed: Option<&Trashed>) -> bool {
         let storage = &self.core.shared.storage;
-        match &removed.trashed {
+        match trashed {
             None => true,
             Some(Trashed::Final) => false,
-            Some(Trashed::Restorable(trashed)) => storage.restore(trashed, &removed.target).await.is_ok(),
+            Some(Trashed::Restorable(trashed)) => storage.restore(trashed, file).await.is_ok(),
         }
     }
 }

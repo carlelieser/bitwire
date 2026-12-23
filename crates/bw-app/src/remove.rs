@@ -67,10 +67,12 @@ impl Engine {
         } else {
             shared.claimed_target(&job).await?
         };
-        let trashed = if is_complete && data == Data::Delete && !job.is_file_replaced {
-            self.trash_file(&target).await?
-        } else {
-            None
+        let is_trashed = is_complete && data == Data::Delete && !job.is_file_replaced;
+        let torrent_files = crate::torrent::finished_files(shared, &job).await?;
+        let (trashed, files) = match torrent_files {
+            Some(files) if is_trashed => (None, self.trash_files(files).await?),
+            None if is_trashed => (self.trash_file(&target).await?, Vec::new()),
+            _ => (None, Vec::new()),
         };
         Ok(Removed {
             job,
@@ -79,6 +81,7 @@ impl Engine {
             log,
             target,
             trashed,
+            files,
         })
     }
 
@@ -125,8 +128,21 @@ impl Engine {
         }
     }
 
+    /// Moves each of a torrent's files to the Trash, keeping how each can
+    /// come back; one already gone needs nothing.
+    async fn trash_files(&self, files: Vec<TargetPath>) -> Result<Vec<(TargetPath, Trashed)>, AppError> {
+        let mut trashed = Vec::with_capacity(files.len());
+        for file in files {
+            if let Some(went) = self.trash_file(&file).await? {
+                trashed.push((file, went));
+            }
+        }
+        Ok(trashed)
+    }
+
     async fn discard_part(&self, job: &JobRecord) -> Result<(), AppError> {
         let shared = &self.core.shared;
+        crate::torrent::discard_stored(shared, job).await?;
         let Some(resource) = shared.jobs.state.resources(job.id).await?.into_iter().next() else {
             return Ok(());
         };

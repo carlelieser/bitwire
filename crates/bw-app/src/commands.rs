@@ -8,6 +8,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StateWrite};
 use bw_core::request_rules;
 use bw_core::segment::SegmentMap;
+use bw_core::torrent::PieceSet;
 
 use crate::jobs::{self, Change};
 use crate::{AppError, Data, Engine};
@@ -57,6 +58,10 @@ impl Engine {
         let _editing = self.core.shared.contexts.editing.lock().await;
         let job = self.job(id).await?;
         jobs::allowed(&job, Event::RefreshSource, COMMAND)?;
+        if crate::torrent::hashes_of(&job.input).is_some() {
+            let reason = "a torrent job's link names its torrent and cannot be replaced";
+            return Err(AppError::InvalidInput(reason.to_owned()));
+        }
         let moved = self.moved_context(&job, &input).await?;
         let had_login = job.input.has_login();
         let revision = moved.as_ref().map(|(revision, _)| *revision);
@@ -104,6 +109,15 @@ impl Engine {
             writes.push(StateWrite::PutSegmentMap {
                 resource: resource.id,
                 map: map.encode(),
+            });
+        }
+        // A torrent's pieces are fetched and hashed again; its selection
+        // and the totals it sent and received stay.
+        if let Some(mut progress) = self.core.shared.jobs.state.torrent_progress(id).await? {
+            progress.have = PieceSet::empty(progress.have.len());
+            writes.push(StateWrite::PutTorrentProgress {
+                job: id,
+                progress: Box::new(progress),
             });
         }
         Ok(writes)

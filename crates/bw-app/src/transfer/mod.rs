@@ -58,6 +58,11 @@ impl Attempt<'_> {
             let moving = link_logins::move_one(self.shared, self.id);
             job = self.until_stopped(moving).await?.map_err(app_failure)?;
         }
+        if let Some(protocol) = self.shared.protocol_for(&job)
+            && let Some(swarm) = protocol.swarm()
+        {
+            return self.run_torrent(job, swarm).await;
+        }
         let (previous, source) = self.source(&job).await?;
         let source_id = source.id;
         let outcome = self.fetch(&job, previous, source).await;

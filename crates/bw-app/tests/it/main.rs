@@ -95,6 +95,7 @@ mod stalled;
 mod stop;
 mod support;
 mod torrent_add;
+mod torrent_run;
 mod tuning;
 mod unchecked;
 mod undigested;

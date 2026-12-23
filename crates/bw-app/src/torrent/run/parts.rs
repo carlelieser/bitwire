@@ -1,0 +1,208 @@
+//! Where a torrent job's bytes go: one part per selected file at the path
+//! it was placed at below the job's folder, and the part store for the
+//! bytes of skipped files that share a piece with a selected one
+//! (ARCHITECTURE §6.3, "Part store").
+
+use std::path::Path;
+
+use bw_core::path::{PartHandle, TargetPath};
+use bw_core::ports::{JobRecord, Preallocate, StorageError, StoragePort};
+use bw_core::torrent::{FilePriority, Layout, Metainfo, PartStoreLayout, TorrentFile};
+
+use crate::AppError;
+use crate::engine::Shared;
+
+/// The extension of a torrent job's part store, beside its files.
+const PART_STORE_EXTENSION: &str = "parts";
+
+/// Where each file of `torrent` goes below the job's folder, its first
+/// component the job's name, so a name the add numbered moves every file
+/// with it; empty for a file that is never written.
+pub(crate) fn placements(torrent: &Metainfo, root: &str) -> Vec<String> {
+    let mut layout = Layout::default();
+    let mut place = |file: &TorrentFile| {
+        let Some((_, below)) = file.path.split_first() else {
+            return String::new();
+        };
+        let rooted: Vec<String> = std::iter::once(root.to_owned())
+            .chain(below.iter().cloned())
+            .collect();
+        layout.place(&rooted).join("/")
+    };
+    torrent.files().iter().map(&mut place).collect()
+}
+
+/// The target of a placed path below `folder`.
+pub(crate) fn target(folder: &Path, placed: &str) -> Result<TargetPath, AppError> {
+    let path = placed
+        .split('/')
+        .fold(folder.to_path_buf(), |path, part| path.join(part));
+    TargetPath::new(path).map_err(AppError::from)
+}
+
+/// The part store's target: beside the job's files, named after the job.
+pub(crate) fn store_target(folder: &Path, job: &JobRecord) -> Result<TargetPath, AppError> {
+    let name = format!("{}.{PART_STORE_EXTENSION}", job.name);
+    TargetPath::new(folder.join(name)).map_err(AppError::from)
+}
+
+/// The parts a session joins with.
+#[derive(Debug, Default)]
+pub(crate) struct Parts {
+    pub files: Vec<Option<PartHandle>>,
+    pub store: Option<PartHandle>,
+}
+
+impl Parts {
+    pub fn all(&self) -> impl Iterator<Item = PartHandle> + '_ {
+        self.files.iter().flatten().chain(&self.store).copied()
+    }
+
+    /// Flushes every part, so the pieces written so far survive a crash.
+    pub async fn flush(&self, storage: &dyn StoragePort) -> Result<(), StorageError> {
+        for part in self.all() {
+            storage.flush(&part).await?;
+        }
+        Ok(())
+    }
+
+    /// Closes every part, keeping its bytes for the next attempt.
+    pub async fn close(&mut self, storage: &dyn StoragePort) -> Result<(), StorageError> {
+        let parts: Vec<PartHandle> = self.take();
+        let mut outcome = Ok(());
+        for part in parts {
+            let closed = storage.close(part).await;
+            outcome = outcome.and(closed);
+        }
+        outcome
+    }
+
+    /// Deletes every part, as a removal does.
+    pub async fn discard(&mut self, storage: &dyn StoragePort) -> Result<(), StorageError> {
+        let parts: Vec<PartHandle> = self.take();
+        let mut outcome = Ok(());
+        for part in parts {
+            let discarded = storage.discard(part).await;
+            outcome = outcome.and(discarded);
+        }
+        outcome
+    }
+
+    fn take(&mut self) -> Vec<PartHandle> {
+        let parts = self.all().collect();
+        *self = Self::default();
+        parts
+    }
+}
+
+/// What `prepare` opens parts for.
+pub(crate) struct Opening<'a> {
+    pub torrent: &'a Metainfo,
+    pub placed: &'a [String],
+    pub priorities: &'a [FilePriority],
+    pub folder: &'a Path,
+    pub store: TargetPath,
+}
+
+/// Opens a part for each selected file and, when a skipped file shares a
+/// piece with one, the part store. A part already there keeps its bytes.
+pub(crate) async fn prepare(
+    storage: &dyn StoragePort,
+    opening: Opening<'_>,
+    preallocate: Preallocate,
+) -> Result<Parts, (Parts, PrepareError)> {
+    let mut parts = Parts::default();
+    for (index, file) in opening.torrent.files().iter().enumerate() {
+        let is_selected = opening
+            .priorities
+            .get(index)
+            .is_some_and(|priority| priority.is_selected());
+        if !(is_selected && file.is_written()) {
+            parts.files.push(None);
+            continue;
+        }
+        let placed = opening.placed.get(index).map_or("", String::as_str);
+        let opened = match target(opening.folder, placed) {
+            Ok(target) => storage.prepare(&target, Some(file.size), preallocate).await,
+            Err(error) => return Err((parts, PrepareError::Target(error))),
+        };
+        match opened {
+            Ok(part) => parts.files.push(Some(part)),
+            Err(error) => return Err((parts, PrepareError::Storage(error))),
+        }
+    }
+    if needs_store(opening.torrent, &parts) {
+        match storage.prepare(&opening.store, None, Preallocate::None).await {
+            Ok(store) => parts.store = Some(store),
+            Err(error) => return Err((parts, PrepareError::Storage(error))),
+        }
+    }
+    Ok(parts)
+}
+
+/// Why parts could not be opened.
+pub(crate) enum PrepareError {
+    Target(AppError),
+    Storage(StorageError),
+}
+
+/// Whether some written file without a part shares a piece with a file
+/// that has one, so its bytes there need the part store.
+fn needs_store(torrent: &Metainfo, parts: &Parts) -> bool {
+    let layout = PartStoreLayout::of(torrent);
+    let files = torrent.files();
+    let is_left_out = |index: usize| {
+        let has_part = parts.files.get(index).is_some_and(Option::is_some);
+        files[index].is_written() && !has_part
+    };
+    let has_left_out = (0..files.len()).any(is_left_out);
+    has_left_out && !layout.is_empty()
+}
+
+/// Deletes the parts a torrent job that is not running left on disk: its
+/// selected files' and its part store.
+pub(crate) async fn discard_stored(shared: &Shared, job: &JobRecord) -> Result<(), AppError> {
+    let Some(mut targets) = finished_files(shared, job).await? else {
+        return Ok(());
+    };
+    let folder = job
+        .directory
+        .clone()
+        .unwrap_or_else(|| shared.settings.get().default_dir.clone());
+    targets.push(store_target(&folder, job)?);
+    let storage = shared.storage.as_ref();
+    for target in targets {
+        let part = storage.prepare(&target, None, Preallocate::None).await;
+        let part = part.map_err(AppError::Storage)?;
+        storage.discard(part).await.map_err(AppError::Storage)?;
+    }
+    Ok(())
+}
+
+/// Where a complete torrent job's files are, one per selected file; `None`
+/// for a job that is not a torrent's.
+pub(crate) async fn finished_files(
+    shared: &Shared,
+    job: &JobRecord,
+) -> Result<Option<Vec<TargetPath>>, AppError> {
+    let state = &shared.jobs.state;
+    let Some(torrent) = state.torrent(job.id).await? else {
+        return Ok(None);
+    };
+    let priorities = state
+        .torrent_progress(job.id)
+        .await?
+        .map(|progress| progress.priorities);
+    let folder = job
+        .directory
+        .clone()
+        .unwrap_or_else(|| shared.settings.get().default_dir.clone());
+    let selected = torrent.placed.iter().zip(priorities.unwrap_or_default());
+    let mut files = Vec::new();
+    for (placed, priority) in selected {
+        if priority.is_selected() && !placed.is_empty() {
+            files.push(target(&folder, placed)?);
+        }
+    }
+    Ok(Some(files))
+}

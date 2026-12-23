@@ -4,15 +4,21 @@ use std::sync::Arc;
 
 use bw_app::{Engine, NewTorrent, Ports, TorrentSource};
 use bw_core::api::add::OnDuplicate;
+use bw_core::ids::JobId;
+use bw_core::job::State;
 use bw_core::ports::JobRecord;
-use bw_testkit::fakes::{FakeSwarm, FnvVerifier, MemoryState, RecordingSink};
+use bw_testkit::fakes::{FakeSwarm, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
-use super::Setup;
+use super::{Setup, Watch, folder};
 
 pub struct SwarmFixture {
     pub engine: Engine,
     pub state: Arc<MemoryState>,
+    pub storage: Arc<MemoryStorage>,
+    pub swarm: Arc<FakeSwarm>,
+    pub events: Arc<RecordingSink>,
+    woke: tokio::sync::watch::Receiver<u64>,
 }
 
 impl SwarmFixture {
@@ -39,7 +45,31 @@ impl SwarmFixture {
         Self {
             engine,
             state: setup.state,
+            storage: setup.storage,
+            swarm,
+            events,
+            woke: setup.woke,
         }
+    }
+
+    /// Stops the engine and starts another on the same state, storage, and
+    /// swarm, as a restart does.
+    pub async fn restart(self, settings: bw_app::Settings) -> Self {
+        self.engine.stop().await;
+        let setup = Setup {
+            state: self.state,
+            storage: self.storage,
+            settings,
+            ..Setup::default()
+        };
+        Self::start_with(setup, self.swarm).await
+    }
+
+    /// Seeds the torrent `builder` makes and returns its bytes.
+    pub fn seed(&self, builder: &TorrentBuilder, contents: &[Vec<u8>], script: Script) -> Arc<Vec<u8>> {
+        let bytes = builder.build();
+        self.swarm.seed(&bytes, contents, script);
+        Arc::new(bytes)
     }
 
     /// Holds every job of the default queue where it is.
@@ -57,6 +87,30 @@ impl SwarmFixture {
         let added = self.engine.add_torrents(vec![new], OnDuplicate::Add).await;
         added.expect("torrent added").jobs.remove(0)
     }
+
+    pub fn watch(&self) -> Watch {
+        Watch::new(vec![
+            self.state.commits(),
+            self.events.published(),
+            self.woke.clone(),
+        ])
+    }
+
+    /// Waits until the job satisfies `condition`.
+    pub async fn wait_for(&self, id: JobId, condition: impl Fn(&JobRecord) -> bool) -> JobRecord {
+        let look = async || {
+            let job = self.engine.job(id).await.expect("job exists");
+            // A job that ended another way never gets there: say so now.
+            let has_ended = matches!(job.state, State::Failed(_) | State::Complete);
+            assert!(condition(&job) || !has_ended, "the job ended elsewhere: {job:?}");
+            if condition(&job) {
+                Ok(job)
+            } else {
+                Err(format!("{job:?}"))
+            }
+        };
+        self.watch().until("the job get there", look).await
+    }
 }
 
 /// A torrent of two files whose pieces straddle them, as `version` builds it.
@@ -67,4 +121,9 @@ pub fn two_files(version: Version) -> (TorrentBuilder, Vec<Vec<u8>>) {
         .file(&["a.bin"], first.clone())
         .file(&["b.bin"], second.clone());
     (builder, vec![first, second])
+}
+
+/// Where the job's file at `placed` below its folder is.
+pub fn placed(path: &str) -> std::path::PathBuf {
+    folder().join(path)
 }

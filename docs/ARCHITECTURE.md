@@ -587,6 +587,25 @@ pub struct SwarmJob {
   files' size. The piece hashes are the files' checksums, so `Verifying`
   only confirms that every piece holding a byte of a selected file is in
   the bitfield.
+- **Run path.** At its first run a torrent job lays its files out below
+  its folder with the job's name as their first component (so a name the
+  add numbered moves every file), and keeps each placed path in
+  `TorrentRecord::placed`, which later changes to name cleaning never
+  move; its part store is `<job name>.parts` beside them. It refuses to
+  join, pausing with `disk_full`, when the volume cannot hold the selected
+  bytes not yet verified. The bitfield is checkpointed on the job's
+  checkpoint interval and whenever the attempt ends. An attempt that
+  flushed new pieces before failing restarts its retry count, as bytes
+  do for other jobs; one that flushed none counts against it, so a swarm
+  that never completes the job runs out of retries. Once every selected
+  piece is verified the session leaves, each file is finalized under the
+  job's conflict policy (a renamed one keeps its new placed path), and the
+  part store is discarded. Pause, removal, Undo, and restart act as for
+  any job: removal deletes every part and the store, removal with data
+  moves each finished file to the Trash and Undo brings each back,
+  Re-download empties the bitfield but keeps the selection and the totals
+  sent and received, and a torrent job's link cannot be replaced
+  (`job.refreshSource` refuses it), since it names the torrent.
 - **Bandwidth.** The swarm owns its own pacing. The core recomputes the job's
   share of its download and upload buckets every second and applies it with
   `set_rates` ([§7.4](#74-bandwidth-control)).
