@@ -11,6 +11,7 @@ mod exit_code;
 mod idle_exit;
 mod insecure_hosts;
 mod link_logins;
+mod plugin_resume;
 mod refreshed_origin;
 mod request_changes;
 mod request_context;

@@ -4,6 +4,7 @@
 
 pub mod capped;
 pub mod deadline;
+pub mod plugin;
 pub mod sign_in;
 pub mod stored;
 pub mod tap;

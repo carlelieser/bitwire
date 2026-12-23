@@ -32,6 +32,7 @@ toml = "1"
 
 [dev-dependencies]
 async-trait = "0.1"
+bw-rpc-client.workspace = true
 bw-testkit.workspace = true
 bytes = "1"
 chacha20poly1305 = "0.11"
@@ -42,6 +43,7 @@ sha2 = "0.11"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
 url = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [[bench]]
 name = "boot"
