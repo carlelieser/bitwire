@@ -18,6 +18,7 @@ base64 = "0.22"
 bw-core.workspace = true
 bw-runtime.workspace = true
 bytes = "1"
+futures-util = { version = "0.3", default-features = false }
 http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "http2", "server"] }
