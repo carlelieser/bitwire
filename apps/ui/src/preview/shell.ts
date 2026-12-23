@@ -3,6 +3,7 @@
 
 import type { Shell } from "../shell";
 import { createFakeDesktop, type DesktopPlan, type FakeDesktop } from "./fakeDesktop";
+import { PACKAGE_PATHS } from "./pluginPackages";
 import type { LeftOver } from "../settings/leftOver";
 import type { UpdateStatus } from "../update/status";
 
@@ -37,7 +38,14 @@ export interface FakeShell {
   desktop: FakeDesktop;
 }
 
+/** Each choice offers the next of the preview's packages, so every install review can be seen. */
+function packageChooser(): () => string {
+  let chosen = 0;
+  return () => PACKAGE_PATHS[chosen++ % PACKAGE_PATHS.length] ?? "";
+}
+
 export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
+  const nextPackage = packageChooser();
   const addListeners = new Set<() => void>();
   let waiting = deps.addText;
   const updateListeners = new Set<(status: UpdateStatus) => void>();
@@ -53,6 +61,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     openSettings: async (section) => deps.openSettings(section),
     onShowSection: () => () => undefined,
     chooseFolder: async (current) => (record(`chooseFolder ${current}`), FOLDER),
+    choosePluginPackage: async () => (record("choosePluginPackage"), nextPackage()),
     announceClientSettings: () => deps.channel.postMessage(CLIENT_SETTINGS),
     onClientSettings: (listener) => {
       deps.channel.addEventListener("message", listener);
@@ -61,6 +70,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     applySettings: (settings) => record(`applySettings ${JSON.stringify(settings)}`),
     openJobFile: async (id) => record(`openJobFile ${id}`),
     revealJobFile: async (id) => record(`revealJobFile ${id}`),
+    openWebLink: async (url) => record(`openWebLink ${url}`),
     hasTray: async () => true,
     onAddDownload: (listener) => (addListeners.add(listener), () => void addListeners.delete(listener)),
     takeAddText: async () => {

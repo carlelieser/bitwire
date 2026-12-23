@@ -261,7 +261,16 @@ Rules:
 - **User-chosen hosts.** A `url` settings field with `grant = "network"` or
   `grant = "sockets"` adds its host (and port) to the grant when the user
   saves it, after a confirmation that names the host. Changing the field
-  replaces that host; the Permissions tab lists it.
+  replaces that host; the Permissions tab lists it. The place is the URL's
+  host in Punycode, lower case, without a user name or password; `network`
+  grants the host on any port, `sockets` the host on the URL's port, or the
+  scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`). A place is
+  already reached when a `hosts` entry names it (`*` any host, `*.example.com`
+  any host under `example.com` but not `example.com` itself) with, for
+  `sockets`, its port in `ports` (no `ports`: any port), when `network = "*"`
+  covers it (not for `sockets`), or when a field added it before; a
+  capability the device lacks reaches nothing. Client and engine read this
+  the same way (`grants` in `api/plugin-ui-cases.json`).
 - `sockets` traffic does not pass through the engine's HTTP stack or proxy;
   the install dialog says so. `net.proxy-for` tells a plugin which proxy
   applies so it can tunnel itself; proxy credentials are never exposed.
@@ -1055,7 +1064,7 @@ and `bitwire plugin action <id> <action> [job…]`.
 | ------------------ | -------------------------------------------------------------------------------------------- |
 | `groups[]`         | `id`, `label`, optional `description`; settings render in group order, ungrouped first       |
 | `settings[]`       | A field ([§7.2](#72-fields)) stored as plugin settings                                       |
-| `columns[]`        | `id`, `label`, `metaKey` (a key of the plugin's job metadata), optional `align`, `format`    |
+| `columns[]`        | `id`, `label`, `metaKey` (a key of the plugin's job metadata), optional `align` (`start`, the default, or `end`), `format` |
 | `jobPanels[]`      | `id`, `label`, optional `when`, `fields[]` of `label`, `metaKey`, optional `format`; a section in the job detail pane's Overview |
 | `contextActions[]` | `id`, `label`, optional `when`; per selected jobs, invoked through `ui.on-action`            |
 | `globalActions[]`  | `id`, `label`, `placement` (`palette`, the command palette, or `tray`, the tray menu); no job selection               |
@@ -1141,12 +1150,229 @@ document.
 
 **Sign-in.** For `begin-sign-in` the engine opens a single-use loopback
 listener at `http://127.0.0.1:<random>/callback`, replaces `{redirect_uri}` in
-`authorize-url`, and opens it in the browser. The first request to the
+`authorize-url`, and hands the address to the client as `beginSignIn
+{ signInId, url }`; the client opens it in the browser (the desktop
+through the shell's `open_web_link`), since the engine may run on another
+machine than the person's browser. The first request to the
 callback path (within 10 minutes) is passed to `ui.on-sign-in`, which
 exchanges the code over `http` and stores tokens with `credentials`; the
 browser tab is shown "You can close this tab." The plugin checks the OAuth
 `state` value it generated. Device-code flows need no host support: the
 plugin shows the code with `show-form` and polls.
+
+### 7.5 Client contract
+
+What every client does with a document, and the `plugin.*` methods it
+reads them through ([ARCHITECTURE §9.2](ARCHITECTURE.md#92-protocol)).
+`api/plugin-ui-cases.json` holds cases for predicates, field checks,
+patterns, documents, and effects that the client and the engine both run.
+A case's context names what it holds as predicates read it: `job` with
+`state`, `paused_reason`, … and `tag` (`{ <name>: true }`) and `meta`,
+`selection` with `count`, and `settings`.
+
+**Checking a document.** The client checks a description or form document
+again, whatever the engine did, and refuses it whole when any of these
+fails; a refused description turns the plugin's UI contribution off and
+changes nothing else.
+
+| Bound | Limit |
+| ----- | ----- |
+| JSON text | 64 KiB (§3.2), measured before any key is read |
+| Nesting of objects and lists | 8 levels, measured without recursion |
+| Fields in one list (`settings`, a form, one extension's fields) | 64 |
+| `groups`, `columns`, `jobPanels` (each with 32 rows), `contextActions`, `globalActions` | 32, 16, 16, 32, 32 |
+| `addDialog`, `stepOptions` | 16 each |
+| Fixed choices of a field | 500 |
+| `maxItems` of a `list` or `map` | 1,000; 100 when not given |
+| `maxLength` and `minLength` | 4,096 characters, also the length of any text field without one |
+| Ids (`id`, `group`, `metaKey`, `action`, `optionsFrom`, `extension`, `credentialKey`) | `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` |
+
+Two fields of one list, or two groups, columns, panels, or actions, with
+one id are refused. A key of the wrong type is refused; a key the client
+does not know is ignored, and a field of a `type` it does not know is
+left out (§10). A field whose bounds cannot all hold (`min` above `max`,
+`minLength` above `maxLength`, a `step` of 0 or less), or whose `default`
+fails its own field check below (against fixed choices only), is refused
+with its document. A value a later minor version may add is treated the same
+way: an `align`, `format`, or toast `tone` the client does not know reads
+as the default (`start`, `text`, `info`), and a global action whose
+`placement`, or a `url` field whose `grant`, it does not know is left
+out. `options` entries are strings (value and label alike) or
+`{ value, label }` objects.
+
+**Text.** Labels and every other plugin string are text, never markup.
+The client leaves out invisible formatting (Unicode category Cf), control
+characters, lone surrogates, and, outside multi-line text, line and
+paragraph separators; then it cuts the text, counted in code points, and
+ends a cut one with "…": labels, titles, choices, submit labels, and
+column headings at 80; descriptions, a form's `message`, and toasts at
+500; an `info` field's text (its `description`) and the README at 4,000; a metadata value in a column or
+panel at 200. The engine resolves `@` labels from the plugin's Fluent files
+before it sends a document, so an `@` the client sees is shown as typed.
+
+The same cleaning applies, once, where the client reads a plugin's words
+from outside a document: from `plugin.list`, the name, version, publisher
+name, an update's version, and each word of a capability's scope (hosts,
+keys, programs; at most 64 of each) at 80, a chosen folder at 200, the
+description, `blockReason`, and a credential's `purpose` at 500, and the
+README at 4,000; from `plugin.logs`, each message at 500 (the newest 200
+entries) and each task name at 80; a job's `plugin.name` at 80; and the
+message of a refusal the plugin may have written (1401, 1402, a field's
+1104) at 500.
+
+**Attribution.** Whatever a plugin writes is shown as the plugin's. Every
+sheet, form, and dialog with a plugin's content starts its title area with
+a line the client draws, "From {plugin}" (the name as `plugin.list` gives
+it), which the document cannot remove, restyle, or come before; the
+document's title follows it as plain text.
+
+**Predicates.** A predicate longer than 256 characters, or one that does
+not follow the grammar of §7.3, never holds; the document keeps it. Literals
+are single-quoted strings (`\` escapes the next character), numbers
+(`-1.5`), `true` and `false`. `==` and `!=` compare two values of one type,
+and ordering compares two numbers; any other pair, and any unknown field,
+makes the comparison false, so `!` before it makes it true. An operand alone
+holds only when it is the boolean `true`. `=~` matches the whole text against
+a glob (`*` any run of characters, `?` one), case-sensitively. `job.state`
+and `job.paused_reason` read the API's names (`post_processing`,
+`input_required`); `job.host` and `job.scheme` come from the job's link,
+`job.ext` is the name's last extension lowercased without its dot,
+`job.size` is the total size (unknown until known), `job.error` the
+failure's kind. `settings.<id>` reads the form's current value; a `secret`
+reads `''` when none is saved or typed and `'saved'` otherwise, and a list
+or map is unknown.
+
+**Patterns.** `pattern` and `keyPattern` are a small language of their
+own, which both sides run in time linear in the text. It reads like a
+regular expression but is not one: what follows is the whole of it, and
+anything else is refused with its document, as is a pattern of more than
+256 characters or whose size passes 4,000. It works on code points, has no
+flags, and is case-sensitive.
+
+```text
+pattern    = branch { "|" branch }
+branch     = { piece }
+piece      = atom [ quantifier [ "?" ] ] | "^" | "$"
+quantifier = "*" | "+" | "?" | "{" count "}" | "{" count ",}" | "{" count "," count "}"
+atom       = literal | "." | escape | class | "(" pattern ")" | "(?:" pattern ")"
+escape     = "\d" | "\D" | "\w" | "\W" | "\s" | "\S" | "\n" | "\r" | "\t" | "\" punct
+class      = "[" [ "^" ] item { item } "]"
+item       = char [ "-" char ] | "\d" | "\w" | "\s"
+char       = any code point but "\" and "]" | "\n" | "\r" | "\t" | "\" punct
+punct      = one of  \ ^ $ . | ? * + ( ) [ ] { } / -
+literal    = any code point but  \ ^ $ . | ? * + ( ) [ ] { }
+count      = digits, at most 1,000; in "{n,m}", n ≤ m
+```
+
+- `.` is any code point but U+000A; `\d` is `0`–`9`; `\w` is `A`–`Z`,
+  `a`–`z`, `0`–`9`, and `_`; `\s` is U+0009–U+000D and U+0020; `\D \W \S`
+  are everything else, and are refused inside a class.
+- A class matches one code point in any of its items, or with `^` first,
+  one in none of them. A `]` in a class is written `\]`, so `[]`, `[^]`,
+  and `[]a]` are refused. An unescaped `-` is itself only as the first or
+  last item; elsewhere it makes a range, whose ends are single characters
+  in order (`[z-a]`, `[a-b-c]`, `[0-\d]` are refused).
+- `^` and `$` hold only at the start and end of the whole text and take no
+  quantifier. Groups do not capture. A lazy `?` after a quantifier is
+  accepted and changes nothing.
+- A pattern matches anywhere in the text unless `^` and `$` pin it.
+
+A pattern's size is the work of building it, read from its tree before
+anything is built: 1 for a literal, `.`, class, `^`, or `$`; 1 plus the
+sizes of its items for a sequence (an empty one, as in `()`, is 1); the
+sizes of the branches plus one less than their number for `|`; and for an
+item of size s repeated, 1 + n·s + (m − n)·(s + 1) for `{n,m}` and
+1 + n·s + s + 1 for `{n,}` (`*` is `{0,}`, `+` `{1,}`, `?` `{0,1}`). A
+repeat of an item that adds no states still costs its count, so
+`((){1000}){1000}` is refused.
+
+A match steps through each state of the pattern at most once per position
+of the text, so it takes at most size × (length + 1) steps. A pattern is
+compiled for the longest text its field takes (`maxLength`, else 4,096
+characters, which is also the most for a `list` entry or a `map` key), and
+one whose size × (that length + 1) passes 1,048,576 is refused with its
+document; a longer text never matches it.
+
+**Field checks.** An empty value (`""`, no value, an empty list or map)
+passes unless `required`; a `bool` is never empty. Then: `string` against
+`maxLength`, `minLength`, then `pattern`; `text` against `maxLength` only
+(§7.2 gives it no other bound, so a `minLength` or `pattern` on it is
+ignored); `number` against `min`,
+`max`, then `step`, counted from `min` (or 0); `select` and `multiselect`
+against the choices, once loaded; `list` against `maxItems`, then `pattern`
+for each entry; `map` against `maxItems`, then each key (not empty,
+`keyPattern`), then repeated keys; `url` must be absolute and of one of
+`schemes`. The first problem found is the field's.
+
+**Secrets.** A `secret` field's value is sent only to `plugin.setSettings`,
+which stores it in the keychain under `credentialKey`; the plugin reads it
+there through `credentials`, never as a value. It is never in
+`plugin.invoke` values (a `button` of a settings form sends the other
+values), `plugin.options` settings, a predicate (a secret reads `'saved'`
+or `''`), a log entry, a toast, or an error's words. A form document
+(`show-form`, `needs-input`) sends its values to the plugin, so one with a
+`secret` field is refused, even one hidden by `visibleWhen`.
+
+**Effects.** At most 16 effects of one answer are performed, in order. One
+of a kind the client does not know, or malformed, is left out. `openUrl`
+and `beginSignIn` open only absolute `http` and `https` addresses; any
+other is refused, and so are `showForm` with a form that fails its check
+and `copyText` of more than 64 Ki characters. A toast without a `tone` is
+`info`. An address opens only when it is `http` or `https` with a host,
+at most 8 KiB, and carries no user name or password (`https://github.com@evil.com/`
+goes to `evil.com`); the desktop opens it through the shell's
+`open_web_link` command, which checks all of this again and refuses with
+the reason. The client opens nothing a plugin asks for until the person
+confirms a dialog that names the address's host and port (FEATURES §5
+"Plugins").
+
+**Methods.** The client's side of the `plugin.*` methods; names are
+camelCase on the wire, as in every other method. Until the engine ships
+them, the desktop's plugin gateway reports no plugins and calls none of
+them.
+
+| Method | Params | Result |
+| ------ | ------ | ------ |
+| `plugin.list` | — | `{ plugins: PluginView[], canSideload }`; a `PluginView` is `id`, `name`, `version`, `description`, `publisher?` `{ name, isVerified }`, `homepage?`, `license?`, `readme?`, `status` (`enabled`, `disabled`, `updateNeedsApproval`, `faulted`, `blocklisted`), `blockReason?`, `isSideloaded`, `hasUi`, `capabilities[]` (`name`, `scope`, `risk`, `isOptional`, `state`: `granted`, `revoked`, `unavailable`; `scope` has `hosts?`, `ports?`, `isAnyHost?`, `isLocal?`, `fieldHosts?` `{ fieldId, host, port? }[]`, `isFromFields?` when a `url` field adds hosts, `keys?`, `purpose?`, `quota?`, `programs?`, `access?`, `folders?`), `update?` `{ version, addsCapabilities, newCapabilities[] }`, `newCapabilities` being those the new version asks for that this one doesn't (each a capability as above, `state` `revoked`) |
+| `plugin.inspect` | `{ path }` | `{ plugin: PluginView, extensions[] { kind, name, intervalSeconds? }, verification, packageHash }`: what the `.bwx` at `path` on this device would install, read and checked without installing anything. `plugin` is the row `plugin.list` would show once installed (`status` `disabled`, `isSideloaded` true), its `capabilities` those the manifest asks for; `kind` is `resolver`, `protocol`, `postProcessor`, `verifier`, `signer`, `events`, `scheduled`, or `ui`; `verification` is `verified` (signed by a verified publisher, so `publisher.isVerified`), `signed`, or `unsigned`; `packageHash` is the package's SHA-256, lower-case hex. A file that is no plugin package, or one that can't install on this device, is refused with the reason |
+| `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
+| `plugin.options` | `{ id, fieldId, settings }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret |
+| `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
+| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved |
+| `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it |
+| `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
+| `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |
+
+`plugin.enable`, `plugin.disable`, and `plugin.update` take `{ id }`;
+`plugin.uninstall` takes `{ id, keepCredentials }`; `plugin.grant` and
+`plugin.revoke` take `{ id, capability }`; `plugin.install` takes
+`{ path, packageHash }` (a `.bwx` on this device, and the `packageHash`
+`plugin.inspect` gave for it: the engine refuses the install when the file's
+hash is no longer that one, so what installs is what the person reviewed);
+`plugin.run` takes `{ id, task }`. Each answers `{}` and is followed by
+`plugin.changed`. The client installs nothing without the install review
+(FEATURES §5 "Install review") of the package `plugin.inspect` read.
+
+A value a field refuses is `invalid_input` (1104) with `data.path`
+`values.<field id>`, and the client shows its message under that field.
+Any other refusal of the plugin's own (`on-settings-changed`, `on-action`
+returning an error, `ui.options` failing) is `plugin` (1401) with the
+plugin's message as `message`; a missing capability is
+`capability_denied` (1402) with `data.capability`. `data.pluginId` names
+the plugin in both. The client never reads either message for its kind.
+
+`plugin.changed` carries `{ seq, id, change }`, `change` being `installed`,
+`uninstalled`, `enabled`, `disabled`, `updated`, `settings`, `faulted`, or
+`signIn`, which also has `signIn { signInId, outcome: done | failed |
+expired, effects[] }`; the engine expires a sign-in after 10 minutes, so
+the client keeps no timer for it.
+
+`job.get` and `job.list` report, for a job a plugin touched, `plugin`
+`{ id, name }` (where an `input_required` or `adapter_disabled` pause or
+an `auth_required` failure came from), `inputForm` (the `needs-input`
+form document), `pluginMeta` (each plugin's metadata, by plugin id),
+`adapter`, and `resources` (their count), which predicates, columns, and
+panels read.
 
 ## 8. Lifecycle
 
@@ -1157,7 +1383,7 @@ discover ─► download ─► verify signature ─► review capabilities ─�
 
 | Event            | Host behavior                                                                 |
 | ---------------- | ----------------------------------------------------------------------------- |
-| Install          | Verify signature & digest; check required capabilities exist on this platform; show manifest + capability review; user approves |
+| Install          | Verify signature & digest; check required capabilities exist on this platform; show manifest + capability review (`plugin.inspect`); user approves; install the reviewed package by its hash (`plugin.install`) |
 | Enable           | Compile/cache, instantiate, call `lifecycle.init`; failures keep it disabled   |
 | Update available | Background check (if enabled); auto-update only if capabilities unchanged      |
 | Update applied   | `migrate(from-version)` once, before the first `init` of the new version; failure rolls back to the previous version |
