@@ -21,6 +21,7 @@ use super::{Changes, job_match};
 #[derive(Debug, Default)]
 pub struct MemoryState {
     data: Mutex<Data>,
+    pub(super) plugins: Mutex<super::plugin_state::Plugins>,
     commits: Changes,
     checksum_writes: AtomicUsize,
     job_list_reads: AtomicUsize,

@@ -12,6 +12,7 @@ mod events;
 mod failure;
 mod job_query;
 mod net_env;
+mod plugin_state;
 mod policy;
 mod protocol;
 mod resolver;
@@ -30,6 +31,7 @@ pub use job_query::{
     TimeRange, checksum_rank,
 };
 pub use net_env::NetEnvPort;
+pub use plugin_state::{DisabledReason, KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort};
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};

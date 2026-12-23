@@ -1221,8 +1221,8 @@ implementations where available.
 | `request_ctx`   | Encrypted request contexts                            |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
-| `plugins`       | Installed plugins, granted capabilities, settings     |
-| `plugin_kv`     | Per-plugin key-value store                            |
+| `plugins`       | Installed plugins (PLUGINS §8) from schema v19: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, and settings (JSON). Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
+| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key and value bytes of its live keys) in one transaction, so instances writing at once cannot overrun it |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
