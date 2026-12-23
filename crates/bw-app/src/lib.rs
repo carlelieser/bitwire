@@ -73,6 +73,7 @@ pub use engine::Engine;
 pub use error::AppError;
 pub use jobs::Placement;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
+pub use inspect::PROBE_WAIT;
 pub use published::SIDECAR_DEADLINE;
 pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};

@@ -53,6 +53,8 @@ pub struct Peer {
     pub credentials: Arc<MemoryCredentials>,
     /// What `engine.shutdown` sets.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
+    /// The engine the server serves, to reach without a connection.
+    pub engine: Engine,
 }
 
 pub fn folder() -> PathBuf {
@@ -121,6 +123,7 @@ impl Peer {
         let credentials = Arc::new(MemoryCredentials::default());
         let config = boot(protocol.clone(), storage.clone(), (credentials.clone(), layers)).await;
         let shutdown = config.shutdown.subscribe();
+        let engine = config.engine.clone();
         let (client, server) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve_connection(server, config));
         Self {
@@ -131,6 +134,7 @@ impl Peer {
             storage,
             credentials,
             shutdown,
+            engine,
         }
     }
 

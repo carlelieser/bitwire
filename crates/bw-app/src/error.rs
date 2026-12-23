@@ -1,5 +1,6 @@
 use std::fmt;
 
+use bw_core::api::HostBusy;
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
 use bw_core::category::CategoryRefusal;
@@ -61,6 +62,9 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
+    /// `job.probe` found no connection to the host: its limits stayed
+    /// taken, or it is quiet after a `Retry-After`.
+    HostBusy(HostBusy),
     /// The request context could not be sealed: the credential store is
     /// unavailable, or the key is missing; the failure's detail says which.
     Credentials(AdapterFailure),
@@ -116,6 +120,12 @@ impl fmt::Display for AppError {
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
+            Self::HostBusy(HostBusy::Connections) => {
+                formatter.write_str("every connection to the host stayed taken")
+            }
+            Self::HostBusy(HostBusy::Quiet) => {
+                formatter.write_str("the host asked to be left alone for a while")
+            }
         }
     }
 }

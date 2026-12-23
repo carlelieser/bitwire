@@ -66,6 +66,7 @@ mod offline;
 mod order;
 mod overwrite;
 mod pieces;
+mod probe_busy;
 mod queue_order;
 mod queues;
 mod quiet_release;

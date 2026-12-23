@@ -346,9 +346,16 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 - HTTP/1.1 and HTTP/2 (multiplexed ranges on one connection when the server prefers it).
 - Default up to 8 connections per job, 16 per host, 64 global; all configurable.
-  The per-host and global limits count every request the engine sends:
-  probes, range requests and their retries, and sidecar checksum lookups,
-  for jobs and for `job.probe` alike ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)).
+  The per-host and global limits count every request the engine sends
+  through a protocol adapter for a job or for `job.probe`: probes, range
+  requests and their retries, and sidecar checksum lookups
+  ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)). A request counts
+  against the host of the link it was sent for, redirects included.
+  BitTorrent's tracker announces and peers, and plugins' own requests, have
+  bounds of their own and do not count.
+  `job.probe` waits for a connection at most 3 seconds on the engine's
+  clock, and not at all while the host is quiet after a `Retry-After`; then
+  it sends nothing and answers that the host is busy.
   A job that wants a connection on a host and holds none there, with or
   without a speed limit, gets the next one to come free: until it does, no
   other job takes more there, so it waits at most until a range of another
@@ -3251,10 +3258,10 @@ they move between the job list's column titles; `Space` acts on the control
 focused, so moving to a treatment does not choose it.
 
 **Probing many rows.** The dialog keeps at most two `job.probe` calls out
-and sends the next as one answers: the engine answers a connection's calls
-one after another (ARCHITECTURE §9.2), so more would only wait on the
-connection ahead of the window's own calls, a Download or a Pause among
-them. Probes go in this order: first one the person asks for (**Retry**,
+and sends the next as one answers: the engine runs two of a connection's
+probes at once, apart from its other calls (ARCHITECTURE §9.2), so more
+would only wait behind them, and a Download or a Pause never waits on a
+probe. Probes go in this order: first one the person asks for (**Retry**,
 **Sign in**, an edited option); then the selected row and the rows drawn in
 the list, top to bottom, so a row scrolled into view or picked is probed
 next rather than after the rest of a paste; then the other rows waiting, in
@@ -3285,6 +3292,7 @@ by the name `/Volumes` lists.
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
+| Host busy (probe answered `host_busy`: the host's connections stayed taken for 3 seconds, or it asked to wait with `Retry-After`) | Row status, warning | Status column; on the second line "All its connections are in use", or "The server asked to wait" for a quiet host | "Host busy" | **Retry** in the row | Row stays checked; the download is added and probes when it runs |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Rows that keep Download disabled (options or a category refused, options not valid, a checksum not recognized, a plugin's values refused or not valid) | Inline alert, error | Below the list | "{n} rows need a change before Download."; one: "1 row needs a change before Download." | **Show next**: selects the next such row after the selected one (round to the first), scrolls it into view, and moves focus to its checkbox, however far outside the drawn rows it is | Disabled |
