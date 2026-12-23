@@ -56,6 +56,14 @@ describe("the list window read again under a live sort", () => {
     await expectEvery(window, drain);
   });
 
+  it("reads the rows the live sort brings into view, the view not moving", async () => {
+    const { window, drain, byProgress } = await scrolled();
+    byProgress();
+    await drain();
+
+    expect(window.ids().slice(2_110, 2_131).filter((id) => window.row(id) === undefined)).toEqual([]);
+  });
+
   it("keeps every job when a live sort moves the id a read again began after, before that read answers", async () => {
     const { list, window, drain, byProgress } = await scrolled();
     list.isShut = true;
