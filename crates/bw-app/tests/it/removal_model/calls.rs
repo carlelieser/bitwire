@@ -26,6 +26,10 @@ pub enum Kind {
     Pause,
     PauseAll,
     Resume(JobId),
+    Update {
+        job: JobId,
+        is_marked: bool,
+    },
     /// An add of a link, as the person adds the same file again.
     Add(String),
     /// Adds the user category for `.mp4` files, or drops it.
@@ -42,6 +46,7 @@ pub enum Reply {
     Paused,
     PausedAll(Result<Bulk<JobRecord>, AppError>),
     Resumed,
+    Updated(Box<Result<JobRecord, AppError>>),
     Added(Box<Result<JobRecord, AppError>>),
     Patched(Result<(), AppError>),
     Stopped,

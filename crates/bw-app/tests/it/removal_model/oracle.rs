@@ -63,20 +63,7 @@ impl Removing {
     }
 }
 
-/// A restore call as the model follows it.
-#[derive(Clone, Debug)]
-pub struct Restoring {
-    pub undo: RemovalId,
-    pub open: Open,
-    /// How many jobs the removal held as it began.
-    pub held: usize,
-    /// No other call used the removal while it ran.
-    pub is_alone: bool,
-    /// The store refused one of its batches.
-    pub is_refused: bool,
-    /// Its client went away; the batch it was in runs on.
-    pub is_dropped: bool,
-}
+pub use super::on_restored::Restoring;
 
 /// An add of a link as the model follows it.
 #[derive(Clone, Debug)]
@@ -205,6 +192,15 @@ impl Oracle {
     pub fn held(&self, undo: RemovalId) -> usize {
         let held = self.taken.iter().filter(|one| one.undo == Some(undo));
         held.filter(|one| is_held(one)).count()
+    }
+
+    /// The jobs removal `undo` holds for sure.
+    pub fn owed(&self, undo: RemovalId) -> Vec<JobId> {
+        let held = self
+            .taken
+            .iter()
+            .filter(|one| one.undo == Some(undo) && is_held(one));
+        held.map(Taken::id).collect()
     }
 
     /// Whether every job removal `undo` may hold is known to the model.

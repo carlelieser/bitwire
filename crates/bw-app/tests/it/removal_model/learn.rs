@@ -66,7 +66,12 @@ impl Oracle {
                 into,
             }) => self.remove_began(n, (ids, data, expect), (into, now)),
             Some(Kind::Restore(undo)) => self.begin_restore(n, undo, now),
-            Some(Kind::Stop) => self.stop_began = Some(now),
+            Some(Kind::Stop) => {
+                if !self.restoring.is_empty() {
+                    self.coverage.count("stop beside a restore");
+                }
+                self.stop_began = Some(now);
+            }
             Some(Kind::Add(link)) => {
                 let adding = super::oracle::Adding {
                     wanted: super::on_others::plain(&link),
@@ -136,13 +141,21 @@ impl Oracle {
     fn begin_restore(&mut self, n: usize, undo: RemovalId, now: Duration) {
         let open = self.use_undo(undo, now);
         let is_alone = !self.restoring.values().any(|other| other.undo == undo);
+        if self.removing.values().any(|one| one.into == Some(undo)) {
+            self.coverage.count("restore beside a removal into it");
+        }
         for other in self.restoring.values_mut().filter(|other| other.undo == undo) {
             other.is_alone = false;
+            other.owed.clear();
         }
         let restoring = Restoring {
             undo,
             open,
             held: self.held(undo),
+            owed: match is_alone && open == Open::Surely {
+                true => self.owed(undo),
+                false => Vec::new(),
+            },
             is_alone: is_alone && !self.removing.values().any(|one| one.into == Some(undo)),
             is_refused: false,
             is_dropped: false,

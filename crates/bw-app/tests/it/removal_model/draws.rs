@@ -43,7 +43,7 @@ impl Scene<'_> {
             // The scenes draw only when the world has what they need, so
             // they weigh more.
             let weights = [
-                14, 8, 3, 3, 4, 3, 6, 2, 2, 2, 5, 3, 3, 8, 6, 2, 1, 2, 25, 20, 20, 10, 20, 10,
+                14, 8, 3, 3, 4, 3, 6, 2, 2, 2, 5, 3, 3, 8, 6, 2, 1, 2, 25, 20, 20, 10, 20, 10, 6, 15, 15,
             ];
             if let Some(step) = self.pick(draw.weighted(&weights), draw) {
                 return step;

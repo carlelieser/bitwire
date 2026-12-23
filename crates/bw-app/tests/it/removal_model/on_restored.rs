@@ -10,8 +10,26 @@ use bw_core::ids::{JobId, RemovalId};
 use bw_core::ports::JobRecord;
 
 use super::calls::Reply;
-use super::oracle::{Open, Oracle, Restoring};
+use super::oracle::{Open, Oracle};
 use super::taken::Taken;
+
+/// A restore call as the model follows it.
+#[derive(Clone, Debug)]
+pub struct Restoring {
+    pub undo: RemovalId,
+    pub open: Open,
+    /// How many jobs the removal held as it began.
+    pub held: usize,
+    /// Of those, the jobs it must bring back while no other restore of
+    /// the removal runs: a batch still moving their files is waited for.
+    pub owed: Vec<JobId>,
+    /// No other call used the removal while it ran.
+    pub is_alone: bool,
+    /// The store refused one of its batches.
+    pub is_refused: bool,
+    /// Its client went away; the batch it was in runs on.
+    pub is_dropped: bool,
+}
 
 pub fn answered(oracle: &mut Oracle, n: usize, reply: Reply, now: Duration) -> Result<(), String> {
     let Reply::Restored(outcome) = reply else {
@@ -21,10 +39,18 @@ pub fn answered(oracle: &mut Oracle, n: usize, reply: Reply, now: Duration) -> R
         .restoring
         .remove(&n)
         .ok_or(format!("restore {n} never began"))?;
+    let is_owed_kept = match &*outcome {
+        Ok(restored) => restored.failure.is_none(),
+        Err(error) => matches!(error, AppError::UnknownRemoval(_)),
+    };
     let checked = match *outcome {
         Ok(restored) => restored_jobs(oracle, (n, &restoring), &restored),
         Err(error) => failed(oracle, (n, &restoring), &error),
     };
+    let checked = checked.and_then(|()| match is_owed_kept {
+        true => paid(oracle, &restoring),
+        false => Ok(()),
+    });
     if restoring.open == Open::Surely {
         let held = oracle.held(restoring.undo);
         if let Some(undo) = oracle.undos.get_mut(restoring.undo) {
@@ -66,6 +92,26 @@ fn restored_jobs(
         ));
     }
     left(oracle, restoring, restored)
+}
+
+/// Each job the restore owed is back, or its part went and the removal
+/// let it go; a stop or a refusal excuses it. A job still held, its file
+/// still moving, is one the restore did not wait for.
+fn paid(oracle: &Oracle, restoring: &Restoring) -> Result<(), String> {
+    if restoring.is_refused || oracle.stop_began.is_some() {
+        return Ok(());
+    }
+    let is_left = |id: &&JobId| {
+        let latest = oracle.taken.iter().rev().find(|one| one.id() == **id);
+        latest.is_some_and(|one| one.undo == Some(restoring.undo) && super::oracle::is_held(one))
+    };
+    match restoring.owed.iter().find(is_left) {
+        Some(job) => Err(format!(
+            "restore of {} left {job}, which the removal held as it began",
+            restoring.undo
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Takes `job`, which restore call `n` of `undo` says came back, as the

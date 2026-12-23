@@ -48,6 +48,12 @@ pub enum Step {
     FailNextOpen(JobId),
     Pause(JobId),
     Resume(JobId),
+    /// An update to a category no one has, of a job a removal surely has
+    /// marked when `is_marked`.
+    Update {
+        job: JobId,
+        is_marked: bool,
+    },
     PauseAll,
     AddAgain(JobId),
     /// Adds the user category for `.mp4` files, or drops it.
@@ -112,6 +118,12 @@ fn call_of(world: &World, engine: Engine, step: &Step) -> Option<(Kind, Work)> {
                 drop(engine.resume_jobs(&[job]).await);
                 Reply::Resumed
             }),
+        ),
+        Step::Update { job, is_marked } => (
+            Kind::Update { job, is_marked },
+            Box::pin(
+                async move { Reply::Updated(Box::new(engine.update_job(job, unknown_category()).await)) },
+            ),
         ),
         Step::PauseAll => (
             Kind::PauseAll,
@@ -207,6 +219,13 @@ async fn restart(world: &World, step: &Step) {
         Step::Advance(by) => world.clock.advance(*by),
         Step::Finish { job, .. } => world.protocol.finish(&world.link_of(*job).expect("a link")),
         _ => {}
+    }
+}
+
+fn unknown_category() -> bw_app::JobChange {
+    bw_app::JobChange {
+        category: Some(Some("no such category".to_owned())),
+        ..bw_app::JobChange::default()
     }
 }
 

@@ -27,7 +27,10 @@ impl Scene<'_> {
             2 => self.add_again_dropped(draw),
             3 => self.remove_waiting(draw),
             4 => self.retry_while_marked(),
-            _ => self.remove_refused(draw),
+            5 => self.remove_refused(draw),
+            6 => self.stop_beside_restore(),
+            7 => self.restore_while_moving(draw),
+            _ => self.update_marked(draw),
         }
     }
 
@@ -81,7 +84,7 @@ impl Scene<'_> {
     }
 
     /// The listed jobs `is_wanted` picks, in a fixed order.
-    fn listed(&self, is_wanted: impl Fn(&JobRecord) -> bool) -> Vec<JobId> {
+    pub fn listed(&self, is_wanted: impl Fn(&JobRecord) -> bool) -> Vec<JobId> {
         let mut ids: Vec<JobId> = self
             .oracle
             .rows
@@ -147,7 +150,9 @@ impl Scene<'_> {
                     .all(|call| call.is_some_and(|call| call.is_dropped))
         };
         let held = oracle.taken.iter().filter(|one| is_held(one));
-        let ids: Vec<JobId> = held.filter(is_dropped).map(|one| one.id()).collect();
+        let ids = held.filter(is_dropped).map(|one| one.id());
+        // Only the model's own jobs have a link it knows.
+        let ids: Vec<JobId> = ids.filter(|id| self.world.link_of(*id).is_some()).collect();
         draw.pick(&ids).copied().map(Step::AddAgain)
     }
 

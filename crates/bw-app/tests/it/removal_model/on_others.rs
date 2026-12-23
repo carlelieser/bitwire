@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bw_app::AppError;
 use bw_core::ports::JobRecord;
 
 use super::calls::{Kind, Reply};
@@ -30,6 +31,18 @@ pub fn answered(
             Ok(())
         }
         (Kind::PauseAll, Reply::PausedAll(paused)) => oracle.paused_all(n, &paused),
+        (Kind::Update { job, is_marked }, Reply::Updated(updated)) => match *updated {
+            // A job a removal marks refuses the update before its fields.
+            Err(AppError::NotAllowed { .. }) => {
+                oracle.coverage.count("update refused");
+                Ok(())
+            }
+            other if is_marked => Err(format!(
+                "an update of {job}, which a removal marks, answered {other:?}"
+            )),
+            Err(AppError::Category(_) | AppError::UnknownJob(_)) => Ok(()),
+            other => Err(format!("an update of {job} to no category answered {other:?}")),
+        },
         (Kind::Stop, Reply::Stopped) => {
             oracle.coverage.count("stop");
             Ok(())

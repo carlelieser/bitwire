@@ -8,6 +8,7 @@
 //! `REMOVAL_MODEL_SEED=n` runs seed `n` alone and, should it fail, prints
 //! everything the fakes recorded.
 
+mod beside;
 mod calls;
 mod coverage;
 mod describe;
