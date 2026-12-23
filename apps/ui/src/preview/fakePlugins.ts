@@ -4,17 +4,20 @@
 
 import type { ErrorData, JobView } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
+import { checkDescription } from "../plugins/decode";
 import type { PluginGateway } from "../plugins/gateway";
 import { type GrantedAddress, newPlaces, type Place } from "../plugins/grants";
 import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInvokeParams, PluginOptionsParams, PluginView } from "../plugins/wire";
 import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, HOSTILE, hostileDoc, MEDIA, MIRROR_QUESTION, MIRRORS, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
 import { ACTION_EFFECTS, pluginViews, sampleLogs } from "./pluginList";
 import { PACKAGES } from "./pluginPackages";
+import { type ClientScope, readSettings } from "./settingsRead";
 
 const ANSWER_MS = 250;
 /** The preview plugins' secret fields. */
 const SECRETS: ReadonlySet<string> = new Set(["token"]);
 const SIGN_IN_MS = 3_000;
+const SIGN_IN_URL = "https://github.com/login/oauth/authorize?client_id=preview";
 
 const DOCUMENTS: Readonly<Record<string, () => unknown>> = { [GITHUB]: () => GITHUB_DOC, [NTFY]: () => NTFY_DOC, [MIRRORS]: () => MIRRORS_DOC, [MEDIA]: () => ({ version: 1 }), [HOSTILE]: hostileDoc, [BROKEN]: () => BROKEN_DOC };
 
@@ -22,6 +25,7 @@ const DOCUMENTS: Readonly<Record<string, () => unknown>> = { [GITHUB]: () => GIT
 export const PLUGIN_JOB_FIELDS: Readonly<Record<string, JobPluginFields>> = {
   "bitwire-2.3.0-universal.dmg": { pluginMeta: { [GITHUB]: { release: "v2.3.0", publishedAt: "1765000000", releaseUrl: "https://github.com/bitwire/bitwire/releases/tag/v2.3.0", assetBytes: "48213004" } } },
   "bitwire-2.3.0-x86_64.AppImage": { pluginMeta: { [GITHUB]: { release: "v2.3.0", assetBytes: "61002113" } } },
+  "bitwire-2.3.0-private-symbols.zip": { plugin: { id: GITHUB, name: "GitHub Releases" }, pluginMeta: { [GITHUB]: { release: "v2.3.0" } } },
   "paused-needs-input.bin": { plugin: { id: MIRRORS, name: "Mirror Finder" }, inputForm: MIRROR_QUESTION },
   "paused-downloader-off.bin": { plugin: { id: MEDIA, name: "Media Info" }, adapter: "mediainfo" },
 };
@@ -48,13 +52,18 @@ const refusal = (message: string, data: Refusal) => new EngineError({ code: data
 export class FakePlugins implements PluginGateway {
   readonly isAvailable = true;
   private plugins: PluginView[] = pluginViews();
-  private readonly settings: Record<string, Record<string, unknown>> = { [GITHUB]: { owner: "bitwire", token: false }, [NTFY]: { topic: "bitwire-downloads", token: true } };
+  /** Mirror Finder's were saved by an older version: a region it no longer offers, and a relay with a user name and password, which the engine takes out when it reads them. */
+  private readonly settings: Record<string, Record<string, unknown>> = { [GITHUB]: { owner: "bitwire", token: false }, [NTFY]: { topic: "bitwire-downloads", token: true }, [MIRRORS]: { region: "af", relay: "tcp://mirror:hunter2@relay.lan:7000" } };
   private readonly listeners = new Set<(event: PluginChangedEvent) => void>();
   private seq = 0;
   private optionsAsked = 0;
   private testsSent = 0;
+  private signIns = 0;
 
-  constructor(private readonly canSideload = true) {}
+  constructor(
+    private readonly canSideload = true,
+    private readonly scope: ClientScope = "admin",
+  ) {}
 
   list() {
     return wait(() => ({ plugins: structuredClone(this.plugins), canSideload: this.canSideload }));
@@ -86,8 +95,8 @@ export class FakePlugins implements PluginGateway {
       return { effects: [{ kind: "showForm", form: RELEASE_NOTES }] };
     }
     if (key === `${GITHUB}/sign-in`) {
-      setTimeout(() => this.signedIn(params.id), SIGN_IN_MS);
-      return { effects: [{ kind: "beginSignIn", signInId: "preview-sign-in", url: "https://github.com/login/oauth/authorize?client_id=preview" }] };
+      this.signIns += 1;
+      return { effects: [{ kind: "beginSignIn", signInId: `preview-sign-in-${this.signIns}`, url: `${SIGN_IN_URL}&state=${this.signIns}` }] };
     }
     if (key === `${GITHUB}/show-latest`) {
       return { effects: [{ kind: "revealJob", jobId: "gh1" }] };
@@ -104,13 +113,27 @@ export class FakePlugins implements PluginGateway {
     return { effects: [...(ACTION_EFFECTS[key] ?? [{ kind: "showToast", tone: "info", message: "Done." }])] };
   }
 
-  private signedIn(id: string): void {
-    this.settings[id] = { ...this.settings[id], token: true };
-    this.emit(id, "signIn", { signInId: "preview-sign-in", outcome: "done", effects: [{ kind: "showToast", tone: "success", message: "Signed in to GitHub as preview-user." }] });
+  /** The person's browser reached a sign-in: it finishes a while later, as a person signing in would; each sign-in has its own id, named by `state`. */
+  browserOpened(url: string): void {
+    const state = url.startsWith(`${SIGN_IN_URL}&state=`) ? url.slice(SIGN_IN_URL.length + "&state=".length) : undefined;
+    if (state !== undefined) {
+      setTimeout(() => this.signedIn(GITHUB, `preview-sign-in-${state}`), SIGN_IN_MS);
+    }
   }
 
+  private signedIn(id: string, signInId: string): void {
+    this.settings[id] = { ...this.settings[id], token: true };
+    this.emit(id, "signIn", { signInId, outcome: "done", effects: [{ kind: "showToast", tone: "success", message: "Signed in to GitHub as preview-user." }] });
+  }
+
+  /** As the engine answers a client of this fake's scope: a `url` value without user info, and below `admin` its origin alone. */
   getSettings(id: string) {
-    return wait(() => ({ values: { ...this.settings[id] } }));
+    return wait(() => readSettings(this.fieldsOf(id), this.settings[id] ?? {}, this.scope));
+  }
+
+  private fieldsOf(id: string) {
+    const checked = checkDescription(DOCUMENTS[id]?.() ?? { version: 1 });
+    return checked.isValid ? checked.value.settings : [];
   }
 
   /** A topic of `taken` is refused under its field, as the plugin's own check would. A secret is kept as saved, never as its text. */
@@ -151,10 +174,17 @@ export class FakePlugins implements PluginGateway {
     return this.capability(id, capability, "revoked");
   }
 
-  update(id: string) {
+  /** Updates to the version reviewed; one no longer on offer is refused, as the engine would. */
+  update(id: string, version: string) {
+    const offered = this.plugins.find((plugin) => plugin.id === id)?.update?.version;
+    if (offered !== version) {
+      return wait(() => {
+        throw refusal(`Version ${version} is no longer the update on offer; review it again`, { kind: "plugin", pluginId: id });
+      });
+    }
     return this.change(id, "updated", (plugin) => {
-      const { update, ...rest } = plugin;
-      return { ...rest, version: update?.version ?? rest.version, status: rest.status === "faulted" ? "enabled" : rest.status };
+      const { update: _offer, ...rest } = plugin;
+      return { ...rest, version, status: rest.status === "faulted" ? "enabled" : rest.status };
     });
   }
 

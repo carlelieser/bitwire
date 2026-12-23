@@ -5,20 +5,21 @@
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
-import { answerReads, type FakePlugin, pluginWindow } from "../../testing/pluginWindow";
+import { answerReads, type FakePlugin, pluginView, pluginWindow } from "../../testing/pluginWindow";
 import { person, settle } from "../../testing/user";
 import type { CapabilityView } from "../wire";
 import { PluginsSection } from "./PluginsSection";
 
 const asked = (name: CapabilityView["name"], scope: CapabilityView["scope"], risk: CapabilityView["risk"]): CapabilityView => ({ name, scope, risk, isOptional: false, state: "revoked" });
 
-function bridge(newCapabilities: CapabilityView[], name = "Torrent Bridge"): FakePlugin {
+function bridge(newCapabilities: CapabilityView[] | undefined, name = "Torrent Bridge", addsCapabilities = true): FakePlugin {
+  const update = { version: "0.5.0", addsCapabilities, ...(newCapabilities === undefined ? {} : { newCapabilities }) };
   return {
     id: "torrent",
     name,
     status: "updateNeedsApproval",
     document: { version: 1 },
-    view: { version: "0.4.0", capabilities: [{ name: "sockets", scope: { hosts: ["localhost"], ports: [9091] }, risk: "medium", isOptional: false, state: "granted" }], update: { version: "0.5.0", addsCapabilities: true, newCapabilities } },
+    view: { version: "0.4.0", capabilities: [{ name: "sockets", scope: { hosts: ["localhost"], ports: [9091] }, risk: "medium", isOptional: false, state: "granted" }], update },
   };
 }
 
@@ -45,7 +46,7 @@ describe("an update that needs approval", () => {
     const approve = within(screen.getByRole("alertdialog")).getByRole("button", { name: "Approve and update" });
     expect(approve.getAttribute("data-variant")).toBe("primary");
     await person().click(approve);
-    expect(plugins.take("update").params).toEqual(["torrent"]);
+    expect(plugins.take("update").params).toEqual(["torrent", "0.5.0"]);
   });
 
   it("needs a new high-risk permission understood, by keyboard, before it updates, with a hostile name cleaned", async () => {
@@ -59,6 +60,28 @@ describe("an update that needs approval", () => {
     await person().keyboard(" ");
     approve.focus();
     await person().keyboard("{Enter}");
-    expect(plugins.take("update").params).toEqual(["torrent"]);
+    expect(plugins.take("update").params).toEqual(["torrent", "0.5.0"]);
+  });
+
+  it.each([
+    ["says it adds permissions but lists none", undefined, true],
+    ["lists new permissions but says it adds none", [asked("notify", {}, "low")], false],
+  ] as const)("refuses an offer that %s, with no way to approve it", async (_about, listed, addsCapabilities) => {
+    const { plugins } = await openApproval(bridge(listed === undefined ? undefined : [...listed], "Torrent Bridge", addsCapabilities));
+    const sheet = screen.getByRole("alertdialog", { name: "From Torrent Bridge Update Torrent Bridge to 0.5.0?" });
+    expect(within(sheet).getByText("Bitwire can't tell which permissions Torrent Bridge 0.5.0 asks for, so it can't update it.")).toBeTruthy();
+    const approve = within(sheet).getByRole("button", { name: "Approve and update" }) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    await person().click(approve);
+    expect(plugins.waiting("update")).toEqual([]);
+  });
+
+  it("updates to the version reviewed, even when another is offered while the sheet is open", async () => {
+    const { plugins } = await openApproval(bridge([asked("notify", {}, "low")]));
+    plugins.emit({ seq: 1, id: "torrent", change: "updated" });
+    plugins.take("list").answer({ plugins: [pluginView({ ...bridge([asked("notify", {}, "low")]), view: { version: "0.4.0", capabilities: [], update: { version: "0.6.0", addsCapabilities: true, newCapabilities: [asked("exec", { programs: ["rm"] }, "high")] } } })], canSideload: true });
+    settle();
+    await person().click(within(screen.getByRole("alertdialog", { name: /to 0\.5\.0\?$/u })).getByRole("button", { name: "Approve and update" }));
+    expect(plugins.take("update").params).toEqual(["torrent", "0.5.0"]);
   });
 });

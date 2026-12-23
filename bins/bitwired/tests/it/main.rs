@@ -1,0 +1,13 @@
+//! The integration tests: one test binary for the crate, one module per
+//! file (CONTRIBUTING.md, "Tests").
+
+mod boot;
+mod config_dir;
+mod download;
+mod endpoint_record;
+mod machine_policy;
+mod policy;
+mod portable_flag;
+mod settings;
+mod stderr_closed;
+mod support;
