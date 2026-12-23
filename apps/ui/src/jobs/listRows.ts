@@ -127,10 +127,10 @@ export class WindowRows {
     return this.pages;
   }
 
-  /** The order up to `index`, to be read again from there on; the rows stay until read again. */
+  /** The order up to `index`, to be read again from there on; the rows stay until read again, and those kept keep their marks. */
   cut(index: number): void {
     this.arrange(this.order.ids().slice(0, index), []);
-    this.outside.clear();
+    [...this.outside].filter((id) => !this.order.has(id)).forEach((id) => this.outside.delete(id));
   }
 
   /** The first page read again: its ids lead the order, the rest keep theirs, and its count is the list's; a job it moves, or one moved before, is not where a page put it. */

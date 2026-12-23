@@ -37,4 +37,18 @@ describe("the row of a selected job the list no longer matches", () => {
     expect(list.calls.slice(before).filter((call) => call.ids?.includes("j2000"))).toEqual([{ sort: { by: "name", direction: "ascending" }, ids: ["j2000"], limit: 1 }]);
     expect(window.row("j2000")?.job.state).toBe("paused");
   });
+
+  it("stays marked when lost events read the list again from the page after it", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list, { view: { kind: "state", state: "downloading" }, first: 150, last: 170 });
+    window.pin(new Set(["j100"]));
+    await list.engine.jobPause({ ids: ["j100"] });
+    await settle();
+    expect([window.rows.isOutside("j100"), window.ids().indexOf("j100")]).toEqual([true, 99]);
+
+    list.engine.bus.emit("events.resync", {});
+    await drain();
+
+    expect([window.rows.isOutside("j100"), window.ids().indexOf("j100")]).toEqual([true, 100]);
+  });
 });
