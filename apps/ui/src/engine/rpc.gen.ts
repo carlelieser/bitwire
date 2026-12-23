@@ -513,6 +513,11 @@ export interface ErrorData {
    */
   rule?: LimitRule;
   /**
+   * `invalid_input` of a link or folder longer than a job's may be
+   * (ARCHITECTURE §9.2): how long it was, and the most it may be.
+   */
+  size?: SizeExceeded;
+  /**
    * `storage`: what went wrong on disk.
    */
   storage?: StorageErrorKind;
@@ -527,7 +532,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "input" | "directory";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -674,6 +679,11 @@ export interface JobStateEvent {
 }
 
 /**
+ * A text of a job that has a bound, as a view and a refusal name it.
+ */
+export type JobText = "input" | "directory" | "errorMessage" | "mime" | "diskFullVolume";
+
+/**
  * `job.updated`.
  */
 export interface JobUpdatedEvent {
@@ -816,6 +826,12 @@ export interface JobView {
    */
   targetConnections?: number;
   totalBytes?: number;
+  /**
+   * The texts shown cut to their bound (ARCHITECTURE §9.2): of a job
+   * stored before the bounds, or what a server or the engine wrote.
+   * Absent when none was cut.
+   */
+  truncated?: JobText[];
 }
 
 /**
@@ -1535,6 +1551,14 @@ export interface SettingsView {
    * Whether the desktop app looks for updates by itself.
    */
   "update.check": boolean;
+}
+
+/**
+ * How many bytes a refused value held, and the most it may hold.
+ */
+export interface SizeExceeded {
+  bytes: number;
+  maxBytes: number;
 }
 
 export type SortDirection = "ascending" | "descending";
