@@ -45,12 +45,17 @@ async function livePlacement(api: EngineApi, params: ListParams, window: ListWin
  * Jobs past the rows read while the last id read was touched, which may sort
  * before where the next page begins, as that page starts after the key the
  * last id had when it was read: the first id of that page tells. Those
- * before it go last now and stay awaited; those at or after it are left to
- * the pages that bring them; one that no longer matches is checked again.
+ * before it, or all when no page is left, go last now and wait for no page,
+ * as none brings them; those at or after it are left to the pages that
+ * bring them; one that no longer matches is checked again.
  */
 async function settleAwaited(api: EngineApi, params: ListParams, cursor: string | undefined, placement: Placement): Promise<void> {
   const awaited = placement.awaited;
-  const next = awaited.length === 0 || cursor === undefined ? undefined : await readNextId(api, params, cursor);
+  if (awaited.length === 0 || cursor === undefined) {
+    return;
+  }
+  placement.awaited = [];
+  const next = await readNextId(api, params, cursor);
   if (next === undefined) {
     return;
   }
@@ -58,7 +63,6 @@ async function settleAwaited(api: EngineApi, params: ListParams, cursor: string 
   const at = answer.indexOf(next);
   const isPast = (id: string) => at < 0 || id === next || answer.indexOf(id) > at;
   const past = awaited.filter(isPast);
-  placement.awaited = awaited.filter((id) => !isPast(id));
   past.forEach((id) => placement.after.delete(id));
   past.forEach((id) => (at >= 0 && answer.includes(id) ? placement.pastRead.push(id) : placement.again.push(id)));
 }
@@ -109,6 +113,7 @@ export function applyCheck(window: ListWindow, touched: readonly string[], found
     return anchor === null || rows.isRead(anchor) ? after.set(id, anchor) : again.push(id);
   });
   const past = placement.pastRead.filter((id) => !since.removed.has(id));
+  touched.forEach((id) => rows.unawait(id));
   const awaited = placement.awaited.filter((id) => after.has(id));
   if (since.hasGrown) {
     again.push(...past, ...awaited);

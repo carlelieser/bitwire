@@ -180,6 +180,11 @@ export class WindowRows {
     this.awaiting.add(id);
   }
 
+  /** A job a check places anew waits for no page it waited for before. */
+  unawait(id: string): void {
+    this.awaiting.delete(id);
+  }
+
   /** How many pages of ids have come, so a check can tell whether the order grew under it. */
   get pageCount(): number {
     return this.pages;
