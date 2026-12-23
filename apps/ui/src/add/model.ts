@@ -69,9 +69,14 @@ export function checking(input: string, existing?: JobView): Entry {
   return existing === undefined ? entry : { ...entry, duplicate: { of: existing, choice: "skip" } };
 }
 
-/** The checked rows that add something; a skipped duplicate adds nothing. */
+/** Whether the row is checked and adds something; a skipped duplicate adds nothing. */
+export function isToAdd(entry: Entry): boolean {
+  return entry.isChecked && entry.duplicate?.choice !== "skip";
+}
+
+/** The checked rows that add something. */
 export function toAdd(entries: readonly Entry[]): Entry[] {
-  return entries.filter((entry) => entry.isChecked && entry.duplicate?.choice !== "skip");
+  return entries.filter(isToAdd);
 }
 
 /** Whether the row's last probe was told to sign in. */

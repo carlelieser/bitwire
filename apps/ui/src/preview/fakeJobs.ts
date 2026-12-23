@@ -9,7 +9,7 @@ import { listPage } from "./fakeList";
 import { detailOf } from "./jobs";
 import { positionOf } from "./fakeSort";
 import { placed } from "./order";
-import { probeOf } from "./probes";
+import { factsAtAdd, probeOf } from "./probes";
 import { type Planned, checkProbe, checkUpdate, planAdd, updatedView, withoutLogin } from "./fakeRequest";
 import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
 import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkAddCategories, checkCategory, withCategory } from "./categories";
@@ -285,7 +285,7 @@ export class FakeJobs {
   private create(given: AddEntry, placement: Placement, plan: Planned): JobView {
     const { input } = given;
     const { queue, checksums } = placement;
-    const probe = probeOf(input);
+    const probe = factsAtAdd(input);
     const id = `j${this.nextId++}`;
     const name = given.name ?? probe.suggestedName ?? input;
     const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(probe.mime === undefined ? {} : { mime: probe.mime }), ...(checksums.length === 0 ? {} : { checksums }) };

@@ -1,8 +1,6 @@
 //! `job.previewNames` over the wire: the typed answers, the refusals it
 //! shares with `job.add`, and that it adds nothing.
 
-use std::time::Duration;
-
 use crate::support::{Peer, URL, folder};
 use bw_core::api::{Id, Request};
 use bw_testkit::fakes::MemoryStorage;
@@ -138,7 +136,7 @@ async fn an_input_no_protocol_takes_or_a_gone_queue_is_refused_as_job_add_refuse
 #[tokio::test(start_paused = true)]
 async fn a_preview_waiting_on_the_volume_holds_up_no_later_call() {
     let slow = folder().join("slow.pdf");
-    let storage = MemoryStorage::default().with_exists_rendezvous(&slow, Duration::from_secs(60));
+    let storage = MemoryStorage::default().with_exists_rendezvous(&slow);
     let mut peer = Peer::ready_on(storage).await;
     let preview = Request::new(
         Id::Number(100),
@@ -152,6 +150,7 @@ async fn a_preview_waiting_on_the_volume_holds_up_no_later_call() {
             .await;
     }
     let first = peer.receive().await;
+    peer.storage.release_rendezvous();
     let second = peer.receive().await;
 
     assert_eq!(first.id, Some(Id::Number(101)), "{first:?}");
@@ -165,7 +164,7 @@ async fn a_preview_waiting_on_the_volume_holds_up_no_later_call() {
 #[tokio::test(start_paused = true)]
 async fn a_newer_preview_replaces_the_waiting_one_and_waits_for_the_running_one() {
     let slow = folder().join("slow.pdf");
-    let storage = MemoryStorage::default().with_exists_rendezvous(&slow, Duration::from_secs(60));
+    let storage = MemoryStorage::default().with_exists_rendezvous(&slow);
     let mut peer = Peer::ready_on(storage).await;
     let params = json!({ "inputs": [{ "input": URL, "name": "slow.pdf" }] });
     let previews = (100..103).map(|id| Request::new(Id::Number(id), "job.previewNames", params.clone()));
@@ -176,7 +175,10 @@ async fn a_newer_preview_replaces_the_waiting_one_and_waits_for_the_running_one(
             .await;
     }
     let mut responses = Vec::new();
-    for _ in 0..4 {
+    for answered in 0..4 {
+        if answered == 2 {
+            peer.storage.release_rendezvous();
+        }
         responses.push(peer.receive().await);
     }
 

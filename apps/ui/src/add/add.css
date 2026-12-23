@@ -37,6 +37,19 @@
   border-radius: var(--radius-md);
 }
 
+/* As tall as all the rows, so the scroll bar is the whole list's. */
+.add-entries-space {
+  position: relative;
+}
+
+/* Each drawn row is placed where it sits in the whole list; the one holding focus stays drawn when scrolled out of view. */
+.add-entry-slot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+
 .add-entry {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) 72px 96px 132px;
@@ -80,7 +93,8 @@
   white-space: nowrap;
 }
 
-.add-entry + .add-entry {
+/* Every row but the list's first has its rule, so a row is as tall wherever the drawn rows start. */
+.add-entry:not([aria-posinset="1"]) {
   border-top: 1px solid var(--border);
 }
 
