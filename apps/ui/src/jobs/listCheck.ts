@@ -17,9 +17,9 @@ export interface CheckResult {
 
 export type Anchor = CheckResult["anchor"];
 
-/** The ids of the order read without the touched jobs, so their places are found among the rest. */
+/** The ids of the order read without the touched jobs, so their places are found among the rest; a selected job waiting for its page is out of the order read, and says nothing of where another goes. */
 function baseOf(window: ListWindow, touched: ReadonlySet<string>): string[] {
-  return window.ids().filter((id) => !touched.has(id));
+  return window.ids().filter((id) => !touched.has(id) && !window.rows.isAwaiting(id));
 }
 
 /** Under a live sort rows do not move: a job that came to match goes first, unless it sorts past the rows read, which its page brings. */

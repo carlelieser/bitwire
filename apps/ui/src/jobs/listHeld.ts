@@ -12,6 +12,8 @@ export interface FreshRead {
   read: Set<string>;
   count: number | undefined;
   edge: readonly string[];
+  /** Whether it reads the list the order shown is of, whose marks then still hold. */
+  isSameList: boolean;
 }
 
 /** The state the window's rows are in, and what can be read of it. */
@@ -37,10 +39,11 @@ export class HeldRows {
   /** The most rows held; past it, rows far from view are let go. */
   protected readonly maxRows: number;
 
-  constructor(meter: Meter, maxRows: number) {
+  /** `onOrder`: the order shown changed, however it did. */
+  constructor(meter: Meter, maxRows: number, onOrder: () => void) {
     this.meter = meter;
     this.maxRows = maxRows;
-    this.order = new IdOrder(meter);
+    this.order = new IdOrder(meter, onOrder);
   }
 
   ids(): readonly string[] {
@@ -122,8 +125,14 @@ export class HeldRows {
     return this.order.has(id) || this.rows.has(id);
   }
 
-  /** The order sorted anew, as a live sort does. */
+  /** Whether the selected job waits where it was for the page that brings it, out of the order read. */
+  isAwaiting(id: string): boolean {
+    return this.awaiting.has(id);
+  }
+
+  /** The order sorted anew, as a live sort does: every row it orders keeps its place, so none waits for a page any more. */
   reorder(order: readonly string[]): void {
     this.order.replace(order);
+    this.awaiting.clear();
   }
 }

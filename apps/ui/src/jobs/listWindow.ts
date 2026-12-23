@@ -34,12 +34,14 @@ export class ListWindow extends WindowState {
   private liveSorts = 0;
   /** Runs once the read under way brings its first page. */
   private readonly waits = new ReadWaits();
+  /** A change of the order is told once the work that made it is done. */
+  private isOrderTold = false;
 
   constructor(deps: WindowDeps) {
     super();
     this.deps = deps;
     this.sizes = deps.sizes ?? LIST_SIZES;
-    this.held = new WindowRows(deps.meter ?? NO_METER, this.sizes.maxRows);
+    this.held = new WindowRows(deps.meter ?? NO_METER, this.sizes.maxRows, () => this.orderChanged());
     const more = () => (deps.onChange(), this.pump());
     const onLetGo = () => (deps.onLetGo?.(), deps.onChange());
     this.pinCheck = new PinCheck({ api: deps.api, held: this.held, onMarked: () => this.changed(), onFailed: (error) => this.noteCheck(error), onPlaced: deps.onChange, onLetGo });
@@ -102,7 +104,7 @@ export class ListWindow extends WindowState {
       return;
     }
     const isSameSearch = before.params !== null && next.params !== null && before.params.query === next.params.query;
-    this.restart(null, isSameSearch ? 0 : null);
+    this.restart(null, isSameSearch ? 0 : null, isSame);
   }
 
   /** Reads `next` from the top and goes to the job `id`, as a list built again after the engine's return does. */
@@ -136,14 +138,16 @@ export class ListWindow extends WindowState {
    * lost events, when the engine no longer takes a cursor, or when too many
    * jobs changed to check: nothing read before is trusted. The order and
    * rows shown stay until the new read reaches past the view, then it takes
-   * their place at once, and the view goes back to the row it was on. Under
+   * their place at once, and the view goes back to the row it was on; an
+   * older list's, shown while a new one's first page has not come, still
+   * go when that page comes. Under
    * a live sort the new read comes in the order the list is read in.
    */
   rebuild(): void {
     this.held.distrust();
     const id = this.held.ids()[this.range.first];
     const until = this.range.last + this.sizes.lookahead;
-    this.restart(id === undefined ? null : { id, until }, until);
+    this.restart(id === undefined ? null : { id, until }, this.reader.keepFor(until), true);
   }
 
   stop(): void {
@@ -179,9 +183,27 @@ export class ListWindow extends WindowState {
     this.pump();
   }
 
-  /** `keepThrough`: the rows shown stay until the new read holds more ids than that, as a new sort or filter of the same search keeps them until its first page; `null`: they go at once. */
-  private restart(anchor: Anchor | null, keepThrough: number | null): void {
-    this.reader.restart(this.query.params, keepThrough);
+  /**
+   * The order shown changed, by whatever changed it: it is shown again, and
+   * what it now puts in and near view is read, once the work that changed it
+   * is done, so no caller can leave rows unread by forgetting to ask. Changes
+   * until the scheduler's next turn are told once, so a burst of removals
+   * still costs one pass over the order.
+   */
+  private orderChanged(): void {
+    if (this.isOrderTold) {
+      return;
+    }
+    this.isOrderTold = true;
+    this.deps.scheduler.after(0, () => {
+      this.isOrderTold = false;
+      this.changed();
+    });
+  }
+
+  /** `keepThrough`: the rows shown stay until the new read holds more ids than that, as a new sort or filter of the same search keeps them until its first page; `null`: they go at once. `isSameList`: a read again of the list shown, which keeps its marks. */
+  private restart(anchor: Anchor | null, keepThrough: number | null, isSameList = false): void {
+    this.reader.restart(this.query.params, keepThrough, isSameList);
     this.pinCheck.begin(this.reader.generation);
     if (this.query.params === null) {
       this.checkPinned();

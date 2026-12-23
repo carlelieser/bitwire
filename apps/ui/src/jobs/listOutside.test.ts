@@ -9,6 +9,8 @@ import { QUEUE_DEFAULT } from "../preview/queues";
 import { job } from "../sidebar/fixtures";
 import { GatedList } from "../testing/gatedList";
 import { expectEngineOrder, watched } from "../testing/watchedList";
+import { ALL } from "../sidebar/views";
+import { listQuery } from "./listQuery";
 
 function jobs(count: number): JobView[] {
   return Array.from({ length: count }, (_, index) => job(`j${index + 1}`, { name: `n${String(index + 1).padStart(5, "0")}.iso`, createdAt: index + 1, state: "active", queue: QUEUE_DEFAULT }));
@@ -98,5 +100,20 @@ describe("the row of a selected job the list no longer matches", () => {
     window.reach(Number.MAX_SAFE_INTEGER);
 
     await expectEngineOrder(list, window, drain);
+  });
+
+  it("is no longer marked under a new list that matches it", async () => {
+    const list = new GatedList(jobs(300));
+    const { window, settle, drain } = await watched(list, { view: { kind: "state", state: "downloading" } });
+    window.pin(new Set(["j10"]));
+    await list.engine.jobPause({ ids: ["j10"] });
+    await settle();
+    expect(window.rows.isOutside("j10")).toBe(true);
+
+    window.setQuery(listQuery(null, { view: ALL, filters: {}, query: "", sort: null }));
+    await drain();
+
+    /** Newest first, j10 is past the first page: it shows where the page of ids after it puts it, unmarked. */
+    expect([window.rows.isOutside("j10"), window.ids().indexOf("j10")]).toEqual([false, 290]);
   });
 });

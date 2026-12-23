@@ -272,4 +272,17 @@ describe("the list window", () => {
 
     expect([window.total, window.ids(), list.calls]).toEqual([0, [], []]);
   });
+
+  it("reads the rows a removal from the order brings into view, whatever removed them", async () => {
+    const list = new GatedList(jobs(2_500));
+    const { window, drain } = opened(list);
+    window.setQuery(query());
+    window.show(0, 20);
+    await drain();
+
+    window.ids().slice(0, 100).forEach((id) => window.rows.remove(id));
+    await drain();
+
+    expect(window.ids().slice(0, 21).filter((id) => window.row(id) === undefined)).toEqual([]);
+  });
 });

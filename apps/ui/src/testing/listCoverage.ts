@@ -30,10 +30,16 @@ export interface Coverage {
   reorders: number;
   /** Bulk actions given on a selection. */
   bulkActions: number;
+  /** Steps ended with a selected job waiting for its page where it was. */
+  awaitedSteps: number;
+  /** Selected jobs deselected while they waited for their page. */
+  deselectedWaiting: number;
+  /** Lost events while rows were marked as no longer matching. */
+  resyncsMarked: number;
 }
 
 export function noCoverage(): Coverage {
-  return { deepViews: 0, resyncs: 0, movesAcrossView: 0, outOfOrder: 0, refusals: 0, cursorRefusals: 0, busy: 0, liveSorts: 0, ticks: 0, ranges: 0, reorders: 0, bulkActions: 0 };
+  return { deepViews: 0, resyncs: 0, movesAcrossView: 0, outOfOrder: 0, refusals: 0, cursorRefusals: 0, busy: 0, liveSorts: 0, ticks: 0, ranges: 0, reorders: 0, bulkActions: 0, awaitedSteps: 0, deselectedWaiting: 0, resyncsMarked: 0 };
 }
 
 export function addCoverage(total: Coverage, run: Coverage): void {

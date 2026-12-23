@@ -6,7 +6,7 @@
 import type { JobView } from "../engine/rpc.gen";
 import { HeldRows } from "./listHeld";
 import { IdOrder } from "./listOrder";
-import { readRow } from "./rowUpdates";
+import { stateRow } from "./rowUpdates";
 import type { Row } from "./tableOrder";
 
 /** How many of the last page's ids mark where the order read ends. */
@@ -45,8 +45,8 @@ export class WindowRows extends HeldRows {
   }
 
   /** A read from the top begins behind the order shown, which stays until `adopt`. */
-  beginFresh(): void {
-    this.fresh = { order: new IdOrder(this.meter), read: new Set(), count: undefined, edge: [] };
+  beginFresh(isSameList: boolean): void {
+    this.fresh = { order: new IdOrder(this.meter), read: new Set(), count: undefined, edge: [], isSameList };
   }
 
   /**
@@ -63,7 +63,8 @@ export class WindowRows extends HeldRows {
       return;
     }
     this.fresh = null;
-    const marked = [...this.outside].filter((id) => this.pinned.has(id) && !fresh.order.has(id));
+    /** Marks say a job no longer matches this list: a new list's are its own to make. */
+    const marked = fresh.isSameList ? [...this.outside].filter((id) => this.pinned.has(id) && !fresh.order.has(id)) : [];
     this.order.replace([...marked, ...fresh.order.ids()]);
     this.outside.clear();
     marked.forEach((id) => (this.outside.add(id), this.stale.add(id)));
@@ -135,7 +136,7 @@ export class WindowRows extends HeldRows {
   }
 
   take(jobs: readonly JobView[]): void {
-    jobs.forEach((job) => this.rows.set(job.id, readRow(job, this.rows.get(job.id))));
+    jobs.forEach((job) => this.rows.set(job.id, stateRow(job, this.rows.get(job.id))));
     jobs.forEach((job) => (this.stale.delete(job.id), this.fresh?.read.add(job.id)));
   }
 

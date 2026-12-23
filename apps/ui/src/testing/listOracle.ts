@@ -4,38 +4,18 @@
 // of the query, every row in view is read and shows its job as the engine
 // has it, as does every row held, the count is the engine's, and the rows
 // marked as no longer matching are selected jobs that still exist and that
-// the list does not match. While reads are under way, no job shows twice,
+// the list does not match; and each row's live values are those of its
+// job's last progress the window heard, or none. While reads are under way,
+// no job shows twice, no row of a list older than the one shown shows (the
+// engine's answers, as the gate saw them, say which list each row is of),
 // and a new search text shows nothing until its first page.
 
 import { expect } from "vitest";
 
-import { expectLiveOrder } from "./listLiveModel";
-import type { ModelState } from "./listModel";
+import { liveOf, type ModelState } from "./listModel";
+import { expectListed } from "./listOrderModel";
 import { paramsOf } from "./listRecord";
 import { shown, type Truth, truthOf } from "./listTruth";
-
-/**
- * Under a stored sort, the ids read are the start of the engine's order,
- * besides selected jobs that sort past the rows read: FEATURES keeps each
- * where it was until its page comes. Each such job is found where the order
- * read first parts from the engine's.
- */
-function expectStoredOrder(model: ModelState, listed: readonly string[], truth: Truth): void {
-  const awaited = new Set<string>();
-  let placed = [...listed];
-  for (let at = mismatchOf(placed, truth); at >= 0 && model.selected.has(placed[at] as string); at = mismatchOf(placed, truth)) {
-    awaited.add(placed[at] as string);
-    placed = placed.filter((id) => !awaited.has(id));
-  }
-  expect(placed, "the order read is the start of the engine's").toEqual(truth.ids.slice(0, placed.length));
-  const early = [...awaited].filter((id) => (truth.index.get(id) ?? Number.POSITIVE_INFINITY) < placed.length);
-  expect(early, "a selected job waits where it was only while it sorts past the rows read").toEqual([]);
-}
-
-/** The first index where `placed` parts from the engine's order; -1 for none. */
-function mismatchOf(placed: readonly string[], truth: Truth): number {
-  return placed.findIndex((id, at) => truth.ids[at] !== id);
-}
 
 /** Rows marked as no longer matching are selected jobs that still exist and that the list does not match; with `isEveryOneShown`, every such job. */
 function expectOutside(model: ModelState, outside: readonly string[], truth: Truth): void {
@@ -60,6 +40,20 @@ function expectRows(model: ModelState, truth: Truth, outside: number): void {
   const rows = held.map((id) => shown((window.row(id) as NonNullable<ReturnType<typeof window.row>>).job));
   const jobs = held.map((id) => (truth.jobs.has(id) ? shown(truth.jobs.get(id) as never) : { id, gone: true }));
   expect(rows, "every row held shows its job as the engine has it").toEqual(jobs);
+  expectLive(model, held, truth);
+}
+
+/** Every row held shows the live values of the last progress the window heard of its job, or none: a job not downloading shows none. */
+function expectLive(model: ModelState, held: readonly string[], truth: Truth): void {
+  const { window } = model;
+  const wrong = held.filter((id) => {
+    const row = window.row(id) as NonNullable<ReturnType<typeof window.row>>;
+    const job = truth.jobs.get(id);
+    const expected = job === undefined ? { speed: 0, connections: 0 } : liveOf(model, job);
+    const isNone = row.speed === 0 && row.connections === 0;
+    return !isNone && (row.speed !== expected.speed || row.connections !== expected.connections);
+  });
+  expect(wrong, "every row held shows the live values heard of its job, and none once it stops downloading").toEqual([]);
 }
 
 /** Once nothing is left to read: the window against the engine for the model's record of the query. */
@@ -82,18 +76,8 @@ export async function expectIdle(model: ModelState): Promise<void> {
     return;
   }
   model.refusals.isStuck = false;
-  if (model.live !== null && model.live.epoch !== window.epoch) {
-    model.live = null;
-  }
   expect(window.phase).toBe("ready");
-  const listed = ids.filter((id) => !window.rows.isOutside(id));
-  if (model.live === null) {
-    expectStoredOrder(model, listed, truth);
-  } else {
-    expectLiveOrder(listed, model.live.order, truth, new Set([...model.shifted, ...model.selected]));
-    /** A marked row keeps its place, and keeps it when its job matches again. */
-    model.live.order = [...ids];
-  }
+  expectListed(model, ids, truth);
   expect(window.total, "the count is the engine's").toBe(truth.ids.length);
   expectRows(model, truth, outside.length);
 }
@@ -107,4 +91,6 @@ export function expectInFlight(model: ModelState): void {
   if (model.isSearchPending && window.total === undefined) {
     expect(ids, "a new search text shows nothing until its first page").toEqual([]);
   }
+  const older = ids.filter((id) => !window.rows.isOutside(id) && !model.reads.isOfShown(id));
+  expect(older, "no row of a list older than the one shown shows").toEqual([]);
 }

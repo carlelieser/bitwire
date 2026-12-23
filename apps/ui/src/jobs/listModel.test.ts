@@ -11,10 +11,9 @@ import { afterAll, describe, it } from "vitest";
 
 import { addCoverage, expectCoverage, noCoverage } from "../testing/listCoverage";
 import { CHANGES } from "../testing/listChanges";
-import { COMMON, type ModelState, type Operation, runStep, setInput, settle } from "../testing/listModel";
+import { COMMON, newModel, type Operation, runStep, setInput, settle } from "../testing/listModel";
 import { MODEL_JOBS, MODEL_SIZES, modelJobs, VIEW_ROWS } from "../testing/listModelJobs";
 import { expectIdle } from "../testing/listOracle";
-import { FIRST_RECORD } from "../testing/listRecord";
 import { GatedList } from "../testing/gatedList";
 import { ManualScheduler } from "../testing/manualScheduler";
 import { seeded } from "../testing/seeded";
@@ -44,7 +43,7 @@ describe("the list window, modelled", () => {
     /** The list scrolls to the row a read from the top went back to, as the grid does once it hears. */
     const onAnchor = (index: number) => queueMicrotask(() => model.window.show(index, index + VIEW_ROWS - 1));
     const window = new ListWindow({ api: list.api, scheduler, onChange: () => undefined, onAnchor, sizes: MODEL_SIZES });
-    const model: ModelState = { window, list, scheduler, random: seeded(seed), record: FIRST_RECORD, query: null, selected: new Set(), live: null, shifted: new Set(), isSearchPending: false, isEveryOutsideShown: false, refusals: { isArmed: false, isStuck: false }, coverage: noCoverage(), added: 0, now: NOW };
+    const model = newModel({ window, list, scheduler, random: seeded(seed), now: NOW });
     setInput(model, {});
     window.show(0, VIEW_ROWS - 1);
     await settle(model);
