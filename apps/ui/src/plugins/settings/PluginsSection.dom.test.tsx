@@ -156,6 +156,24 @@ describe("a plugin's page", () => {
 });
 
 describe("a hostile plugin", () => {
+  it("draws a log level from the fixed set only, and runs a task by its own name while showing it cleaned", async () => {
+    const { plugins } = await showSection([NTFY]);
+    await openPage("ntfy");
+    await person().click(screen.getByRole("tab", { name: "Activity" }));
+    const hostileTask = `\u202Echeck${"k".repeat(500)}`;
+    plugins.take("logs").answer({ ...LOGS, entries: [{ at: 1_800_000_000, level: "error bw-sheet-source\u202E", message: "spoof" }, { at: 1_800_000_001, level: "warn", message: "w" }], tasks: [{ name: hostileTask }] });
+    await settleReads();
+    const entries = [...screen.getByRole("list", { name: "Log" }).querySelectorAll("li")];
+    expect(entries.map((entry) => [entry.className, entry.querySelector(".plugin-log-level")?.textContent])).toEqual([
+      ["plugin-log-entry plugin-log-info", "info"],
+      ["plugin-log-entry plugin-log-warn", "warn"],
+    ]);
+    const run = screen.getByRole("button", { name: /^Run check/ });
+    expect(run.getAttribute("aria-label") ?? "").not.toContain("\u202E");
+    await person().click(run);
+    expect(plugins.take("run").params).toEqual(["ntfy", hostileTask]);
+  });
+
   const many = Array.from({ length: 10_000 }, (_, index) => ({ id: `f${index}`, type: "string", label: "F" }));
   const wide: CapabilityView = { name: "exec", scope: { programs: ["x".repeat(1_000_000)] }, risk: "high", isOptional: false, state: "granted" };
   const HOSTILE: FakePlugin = {

@@ -8,11 +8,9 @@ import { endSentence, reasonOf } from "../../engine/errors";
 import { formatSize } from "../../jobs/format";
 import type { Plugins } from "../context";
 import { shownText } from "../text";
-import type { CapabilityName, PluginLogsResult, PluginView } from "../wire";
+import { cleanLogs, pluginReason, type ShownLogs, type ShownTask } from "../pluginText";
+import type { CapabilityName, PluginView } from "../wire";
 import { capabilityRow } from "./rows";
-
-/** The log shows its newest entries; older ones stay in the engine's log. */
-const MAX_LOG_ENTRIES = 200;
 
 const at = (seconds: number) => new Date(seconds * 1000).toLocaleString();
 
@@ -72,17 +70,17 @@ function Counters(props: { calls: number; faults: number; peak: number; dropped:
   );
 }
 
-function Tasks(props: { tasks: PluginLogsResult["tasks"]; onRun: (task: string) => void }) {
+function Tasks(props: { tasks: readonly ShownTask[]; onRun: (task: ShownTask) => void }) {
   return (
     <ul class="plugin-tasks" aria-label="Scheduled tasks">
       <For each={props.tasks}>
         {(task) => (
           <li class="plugin-capability">
             <div class="plugin-capability-text">
-              <span class="plugin-capability-title">{shownText(task.name, "label")}</span>
+              <span class="plugin-capability-title">{task.label}</span>
               <span class="plugin-list-meta">{`Last run ${task.lastRunAt === undefined ? "never" : at(task.lastRunAt)} · Next ${task.nextRunAt === undefined ? "not scheduled" : at(task.nextRunAt)}`}</span>
             </div>
-            <Button label={`Run ${shownText(task.name, "label")} now`} onClick={() => props.onRun(task.name)}>
+            <Button label={`Run ${task.label} now`} onClick={() => props.onRun(task)}>
               Run now
             </Button>
           </li>
@@ -92,13 +90,13 @@ function Tasks(props: { tasks: PluginLogsResult["tasks"]; onRun: (task: string) 
   );
 }
 
-function Log(props: { entries: PluginLogsResult["entries"] }) {
+function Log(props: { entries: ShownLogs["entries"] }) {
   return (
     <ol class="plugin-log" aria-label="Log">
-      <For each={props.entries.slice(-MAX_LOG_ENTRIES)} fallback={<li class="settings-empty">Nothing logged yet.</li>}>
+      <For each={props.entries} fallback={<li class="settings-empty">Nothing logged yet.</li>}>
         {(entry) => (
           <li class={`plugin-log-entry plugin-log-${entry.level}`}>
-            <time>{at(entry.at)}</time> <span class="plugin-log-level">{entry.level}</span> {shownText(entry.message, "prose")}
+            <time>{at(entry.at)}</time> <span class="plugin-log-level">{entry.level}</span> {entry.message}
           </li>
         )}
       </For>
@@ -107,11 +105,11 @@ function Log(props: { entries: PluginLogsResult["entries"] }) {
 }
 
 export function ActivityTab(props: { plugins: Plugins; plugin: PluginView; toast: (message: string) => void }) {
-  const [logs, { refetch }] = createResource(() => props.plugins.gateway.logs(props.plugin.id));
-  const runNow = (task: string) =>
-    props.plugins.gateway.run(props.plugin.id, task).then(
+  const [logs, { refetch }] = createResource(() => props.plugins.gateway.logs(props.plugin.id).then(cleanLogs));
+  const runNow = (task: ShownTask) =>
+    props.plugins.gateway.run(props.plugin.id, task.name).then(
       () => void refetch(),
-      (error: unknown) => props.toast(`Couldn't run ${shownText(task, "label")}: ${endSentence(reasonOf(error))}`),
+      (error: unknown) => props.toast(`Couldn't run ${task.label}: ${endSentence(pluginReason(error))}`),
     );
   return (
     <div class="plugin-activity">
