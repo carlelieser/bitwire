@@ -243,16 +243,11 @@ impl HostCaps {
     /// A permit, if both caps have one free that no earlier request waits for.
     pub fn try_acquire(&self) -> Option<Permit> {
         let host = match &self.host {
-            Some(cap) => Some(cap.try_acquire(self.owner)?),
+            Some(cap) => Some(cap.try_acquire()?),
             None => None,
         };
-        let global = self.global.try_acquire(self.owner)?;
-        Some(Permit {
-            _host: host,
-            _global: global,
-            source: Arc::clone(&self.source),
-            quieting: self.quieting(),
-        })
+        let global = self.global.try_acquire()?;
+        Some(self.permit(host, global, self.quieting()))
     }
 
     /// Waits first come, first served for the host's cap, then the global
@@ -263,18 +258,29 @@ impl HostCaps {
         let quieting = self.quieting();
         let claims = self.claim();
         Box::pin(async move {
-            let host = match caps.host {
-                Some(cap) => Some(cap.acquire(caps.owner).await),
+            let host = match &caps.host {
+                Some(cap) => Some(Arc::clone(cap).acquire().await),
                 None => None,
             };
-            let global = caps.global.acquire(caps.owner).await;
+            let global = Arc::clone(&caps.global).acquire().await;
+            let permit = caps.permit(host, global, quieting);
             drop(claims);
-            Permit {
-                _host: host,
-                _global: global,
-                quieting,
-                source: caps.source,
-            }
+            permit
         })
+    }
+
+    /// The permit of places taken under both caps, each the owner's from
+    /// now on.
+    fn permit(&self, mut host: Option<Place>, mut global: Place, quieting: Option<Quieting>) -> Permit {
+        if let Some(job) = self.owner {
+            host.iter_mut().for_each(|place| place.own(job));
+            global.own(job);
+        }
+        Permit {
+            _host: host,
+            _global: global,
+            source: Arc::clone(&self.source),
+            quieting,
+        }
     }
 }
