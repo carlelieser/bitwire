@@ -583,8 +583,9 @@ User-editable.
   characters, trailing dots or spaces, device names such as `CON`, or
   names shaped like a Windows short name such as `REPORT~1`).
   Within a list ids are each used once, and across both lists names are,
-  compared in NFC and ignoring case, so no two categories share a default
-  folder; a person's name that repeats a built-in one is refused at the
+  compared as the folders' names a volume that ignores case and
+  normalization would hold as one (`NameFolding::STRICTEST`, ARCHITECTURE
+  §6.4), so no two categories share a default folder; a person's name that repeats a built-in one is refused at the
   person's entry. Each is replaced whole, like other
   list settings; **Restore built-in categories** is `settings.reset` of
   `categories.builtin`, which keeps the person's.
@@ -2186,8 +2187,8 @@ digits, up to 16, is left out and named under the field), and **Folder** (blank,
 or a full path, with **Choose…**). **Save** (**Add** for a new category) is off
 while a name or folder is wrong. The window checks what the engine checks, and
 says it under the field before sending: a name that is not 1 to 64 characters,
-cannot be a folder's name, or that another category has (in NFC, ignoring case,
-across both lists), and a folder that is not a full path, which it says as
+cannot be a folder's name, or that another category has (as the engine folds
+it, across both lists), and a folder that is not a full path, which it says as
 "Enter a full path." and not as a folder that does not exist: a full path is
 one the engine reads as such, so a drive (`C:\Media`) or `\\` on Windows and
 one from the root (`/Volumes/Media`) everywhere else, by the platform the

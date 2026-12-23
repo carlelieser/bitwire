@@ -547,7 +547,9 @@ on a volume that ignores case the key upper-cases each character alone,
 as NTFS does through its `$UpCase` table, then applies full Unicode case
 folding, as APFS does, so it is at least as coarse as either (`ς` and
 `σ`, `ß` and `ss`, `ı` and `i` are one name); on one that ignores
-normalization it compares the composed form. Windows may also give a
+normalization it compares the composed form. A category's default folder,
+whose volume is not known, compares by the strictest folding
+(`NameFolding::STRICTEST`, both at once). Windows may also give a
 long name an 8.3 short name (`REPORT~1.PDF`) that opens the same file,
 and no other volume does; rather than learn those names, the sanitizer
 never lets a name take that shape (§12.3), so a new name never opens an
