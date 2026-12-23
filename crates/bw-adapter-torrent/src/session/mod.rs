@@ -2,6 +2,7 @@
 //! network thread run on the blocking pool, so none holds up the engine's
 //! runtime; ending a session waits for that thread to end.
 
+mod adding;
 mod alert;
 mod request;
 mod settings;
@@ -62,20 +63,20 @@ impl Drop for Core {
 }
 
 /// Each torrent's disk, and the key libtorrent opens its storage by.
-type Disks = HashMap<TorrentId, (StorageKey, Arc<TorrentDisk>)>;
+pub(super) type Disks = HashMap<TorrentId, (StorageKey, Arc<TorrentDisk>)>;
 
 /// A started libtorrent session.
 pub struct Session {
     core: Option<Arc<Core>>,
     host: Arc<HostState>,
     wake: Arc<Notify>,
-    disks: Mutex<Disks>,
+    disks: Arc<Mutex<Disks>>,
     tick: Duration,
     next_tick: Mutex<Instant>,
     ended: Arc<watch::Sender<bool>>,
 }
 
-fn blocking_error(error: &tokio::task::JoinError) -> SessionError {
+pub(super) fn blocking_error(error: &tokio::task::JoinError) -> SessionError {
     SessionError(format!("the session's call did not finish: {error}"))
 }
 
@@ -107,7 +108,7 @@ impl Session {
             core: Some(Arc::new(core)),
             host,
             wake,
-            disks: Mutex::new(HashMap::new()),
+            disks: Arc::new(Mutex::new(HashMap::new())),
             tick: settings.tick,
             next_tick: Mutex::new(Instant::now() + settings.tick),
             ended,
@@ -226,14 +227,14 @@ impl Drop for Session {
     /// and its network thread is joined on a thread of its own.
     fn drop(&mut self) {
         for (_, (key, disk)) in self.lock_disks().drain() {
-            self.host.forget(&key);
+            self.host.forget(&key, &disk);
             disk.abort();
         }
         drop(self.core.take());
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     // No change behind these locks is left half done by a panic.
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

@@ -92,8 +92,9 @@ AddResult Session::add_torrent(AddTorrent const& t) const noexcept {
     p.trackers.clear();
     p.url_seeds.clear();
     p.flags |= lt::torrent_flags::override_trackers | lt::torrent_flags::override_web_seeds;
-    p.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused |
-                 lt::torrent_flags::duplicate_is_error);
+    p.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
+    // A second add of one torrent is refused, never merged into the first.
+    p.flags |= lt::torrent_flags::duplicate_is_error;
     if (t.is_private) {
       p.flags |= lt::torrent_flags::disable_dht | lt::torrent_flags::disable_lsd | lt::torrent_flags::disable_pex;
     }

@@ -51,12 +51,23 @@ impl HostState {
     }
 
     /// The storage libtorrent will open as `key` is `disk`.
-    pub fn expect(&self, key: StorageKey, disk: Arc<TorrentDisk>) {
-        lock(&self.expected).insert(key, disk);
+    /// `false`, and nothing changes, when `key` is expected already: one
+    /// torrent is added once.
+    pub fn expect(&self, key: StorageKey, disk: Arc<TorrentDisk>) -> bool {
+        let mut expected = lock(&self.expected);
+        if expected.contains_key(&key) {
+            return false;
+        }
+        expected.insert(key, disk);
+        true
     }
 
-    pub fn forget(&self, key: &StorageKey) {
-        lock(&self.expected).remove(key);
+    /// Forgets `key`, if it is still `disk`'s.
+    pub fn forget(&self, key: &StorageKey, disk: &Arc<TorrentDisk>) {
+        let mut expected = lock(&self.expected);
+        if expected.get(key).is_some_and(|known| Arc::ptr_eq(known, disk)) {
+            expected.remove(key);
+        }
     }
 
     fn storage(&self, storage: u32) -> Option<Arc<TorrentDisk>> {

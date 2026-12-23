@@ -8,6 +8,7 @@ use bw_core::path::PartHandle;
 use bw_core::ports::StoragePort;
 use bw_core::torrent::{FilePriority, InfoHashes, Metainfo, PieceSet};
 
+use super::adding::Adding;
 use super::request::{bitfield, endpoints, priorities, storage_key, targets};
 use super::{Session, SessionError, TorrentId};
 use crate::disk::Layout;
@@ -75,23 +76,14 @@ impl Session {
         disk: TorrentDisk,
         request: ffi::AddTorrent,
     ) -> Result<TorrentId, SessionError> {
-        let disk = Arc::new(disk);
-        self.host.expect(key, Arc::clone(&disk));
-        let added = self.blocking(move |session| session.add_torrent(&request)).await;
-        let added = match added {
-            Ok(added) if added.error.is_empty() => added,
-            Ok(added) => {
-                self.host.forget(&key);
-                return Err(SessionError(added.error));
-            }
-            Err(error) => {
-                self.host.forget(&key);
-                return Err(error);
-            }
+        let adding = Adding {
+            key,
+            disk: Arc::new(disk),
+            core: Arc::clone(self.core()),
+            host: Arc::clone(&self.host),
+            disks: Arc::clone(&self.disks),
         };
-        let id = TorrentId(added.id);
-        self.lock_disks().insert(id, (key, disk));
-        Ok(id)
+        adding.run(request).await
     }
 
     /// Removes a torrent and waits until its disk jobs are done and its
@@ -100,7 +92,7 @@ impl Session {
         let removed = self.lock_disks().remove(&id);
         self.core().session.remove_torrent(id.0);
         if let Some((key, disk)) = removed {
-            self.host.forget(&key);
+            self.host.forget(&key, &disk);
             disk.close().await;
         }
     }

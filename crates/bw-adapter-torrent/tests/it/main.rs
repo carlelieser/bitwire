@@ -3,6 +3,8 @@
 //! with the `libtorrent` feature.
 
 #[cfg(feature = "libtorrent")]
+mod adding;
+#[cfg(feature = "libtorrent")]
 mod addresses;
 #[cfg(feature = "libtorrent")]
 mod alerts;

@@ -83,6 +83,7 @@ pub struct Side {
     pub watched: Arc<WatchedStorage>,
     pub parts: Vec<Option<PartHandle>>,
     pub have: PieceSet,
+    pub priorities: Vec<FilePriority>,
 }
 
 impl Side {
@@ -111,7 +112,9 @@ impl Side {
             true => PieceSet::full(pieces),
             false => PieceSet::empty(pieces),
         };
+        let priorities = vec![FilePriority::Normal; torrent.files().len()];
         Self {
+            priorities,
             torrent,
             watched: WatchedStorage::new(storage.clone()),
             storage,
@@ -124,19 +127,24 @@ impl Side {
         self.have.len()
     }
 
-    /// Adds the torrent to `session`, every file at normal priority.
-    pub async fn add(&self, session: &Session, peers: &[SocketAddr]) -> TorrentId {
-        let priorities = vec![FilePriority::Normal; self.torrent.files().len()];
+    /// What adding the torrent with `peers` asks, every file at normal
+    /// priority.
+    pub fn request<'a>(&'a self, peers: &'a [SocketAddr]) -> AddTorrent<'a> {
         let storage: Arc<dyn StoragePort> = self.watched.clone();
-        let added = session.add(AddTorrent {
+        AddTorrent {
             metainfo: &self.torrent,
             parts: &self.parts,
-            priorities: &priorities,
+            priorities: &self.priorities,
             have: &self.have,
             peers,
             storage,
-        });
-        added.await.expect("the torrent is added")
+        }
+    }
+
+    /// Adds the torrent to `session`.
+    pub async fn add(&self, session: &Session, peers: &[SocketAddr]) -> TorrentId {
+        let added = session.add(self.request(peers)).await;
+        added.expect("the torrent is added")
     }
 }
 
