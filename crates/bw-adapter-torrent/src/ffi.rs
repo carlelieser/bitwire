@@ -27,8 +27,12 @@ mod bridge {
         listen_interfaces: String,
         /// Empty binds outgoing connections to no interface in particular.
         outgoing_interfaces: String,
+        /// The peer id's prefix; libtorrent draws the rest at random.
         peer_fingerprint: String,
+        /// HTTP's `User-Agent`.
         user_agent: String,
+        /// The extension handshake's client name.
+        client_name: String,
         is_dht: bool,
         is_lsd: bool,
         /// Whether local addresses are let through the session's filter.

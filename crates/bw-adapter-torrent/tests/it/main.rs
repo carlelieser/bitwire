@@ -11,6 +11,7 @@ mod alerts;
 #[cfg(feature = "libtorrent")]
 mod build;
 mod disk;
+mod identity;
 #[cfg(feature = "libtorrent")]
 mod magnet;
 #[cfg(feature = "libtorrent")]

@@ -29,7 +29,7 @@ lt::settings_pack settings_of(SessionConfig const& c) {
   pack.set_str(sp::outgoing_interfaces, std::string(c.outgoing_interfaces));
   pack.set_str(sp::peer_fingerprint, std::string(c.peer_fingerprint));
   pack.set_str(sp::user_agent, std::string(c.user_agent));
-  pack.set_str(sp::handshake_client_version, std::string(c.user_agent));
+  pack.set_str(sp::handshake_client_version, std::string(c.client_name));
   pack.set_bool(sp::enable_dht, c.is_dht);
   pack.set_bool(sp::enable_lsd, c.is_lsd);
   pack.set_bool(sp::enable_upnp, false);

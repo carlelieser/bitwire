@@ -19,7 +19,7 @@ use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
 pub use alert::{Alert, Stats};
-pub use settings::{PEER_FINGERPRINT, Settings, USER_AGENT};
+pub use settings::Settings;
 pub use torrents::AddTorrent;
 
 use crate::ffi;

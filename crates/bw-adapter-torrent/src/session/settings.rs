@@ -7,6 +7,7 @@ use std::time::Duration;
 use bw_core::torrent::limits::{DECODE, MAX_METAINFO_BYTES, MAX_PIECES};
 
 use crate::ffi;
+use crate::identity::{CLIENT_NAME, PEER_ID_PREFIX, USER_AGENT};
 
 /// How a session reaches peers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,11 +41,6 @@ pub struct Settings {
     /// memory, closed or not, so this bounds what a stopped upload costs.
     pub max_held_reads: usize,
 }
-
-/// What a session tells peers it is: no version, so a peer cannot pick
-/// out Bitwire's release (FEATURES F-2.10 "Peer identity").
-pub const PEER_FINGERPRINT: &str = "-BW0000-";
-pub const USER_AGENT: &str = "Bitwire";
 
 /// The DHT's bootstrap nodes (F-2.10 "DHT").
 pub const DHT_BOOTSTRAP: &str = "router.bittorrent.com:6881,dht.transmissionbt.com:6881,router.utorrent.com:6881,dht.libtorrent.org:25401";
@@ -97,8 +93,9 @@ impl Settings {
         ffi::SessionConfig {
             listen_interfaces: listen,
             outgoing_interfaces: self.outgoing_interface.clone().unwrap_or_default(),
-            peer_fingerprint: PEER_FINGERPRINT.to_owned(),
+            peer_fingerprint: PEER_ID_PREFIX.to_owned(),
             user_agent: USER_AGENT.to_owned(),
+            client_name: CLIENT_NAME.to_owned(),
             is_dht: self.is_dht,
             is_lsd: self.is_lsd && self.is_local_peers,
             is_local_peers: self.is_local_peers,

@@ -584,10 +584,15 @@ Details the table leaves open.
 - **Logs.** A tracker's URL is logged as its origin alone, since a private
   tracker's path or query holds the user's passkey; peer addresses are
   never logged.
-- **Peer identity.** Peers see the peer-id prefix `-BW0000-` and the
-  client name `Bitwire`, with no version, so a peer cannot tell which
-  Bitwire release a user runs from them. They do not hide the swarm
-  library: the extension handshake lists libtorrent's own extensions
+- **Peer identity.** Peers and trackers see which client and release
+  they talk to, as with every BitTorrent client, so trackers that admit
+  only known clients admit Bitwire: the peer id starts `-BV` followed by
+  the major, minor, and patch versions (one character each, `0`–`9` then
+  `A`–`Z`) and `0` for a release or `Z` for a pre-release, as `-BV0300-`
+  for 0.3.0, and ends in 12 random characters drawn again each time the
+  engine starts; the client name in the extension handshake is
+  `Bitwire 0.3.0`, and HTTP announces send `User-Agent: Bitwire/0.3.0`.
+  Neither hides the swarm library: the extension handshake lists libtorrent's own extensions
   (`lt_donthave`, `upload_only`, `ut_holepunch`), and every DHT message
   carries libtorrent's version field (`LT` and its release), which
   libtorrent sets with no setting to change it. UPnP and NAT-PMP are off:

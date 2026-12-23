@@ -28,7 +28,7 @@ tokio = { version = "1", features = ["rt", "sync", "time"] }
 
 [dev-dependencies]
 bw-testkit.workspace = true
-tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread"] }
 
 [build-dependencies]
 cc = { version = "1", features = ["parallel"], optional = true }
