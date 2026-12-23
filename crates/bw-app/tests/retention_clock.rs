@@ -121,7 +121,10 @@ async fn a_restart_holds_a_date_set_forward_while_off_for_an_hour() {
         ..Begin::new(Retention::Days(30))
     })
     .await;
-    second.passes_until(HOUR - EVERY).await;
+    // The start resumes the watch the first start stored, whose hold
+    // believes that start's reading plus the hour; the reading a year
+    // ahead is then watched anew.
+    second.passes_until(2 * HOUR - EVERY).await;
     assert!(
         second.is_listed(young).await,
         "a long shutdown is held like a jump"

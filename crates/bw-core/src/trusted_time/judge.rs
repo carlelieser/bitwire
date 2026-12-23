@@ -20,9 +20,9 @@ impl Followed {
 
 impl TrustedTime {
     /// A reading with no watch under way: believed in step, followed down
-    /// behind, and watched ahead or when nothing is known.
+    /// behind, and watched ahead, when nothing is known, or first in a run.
     pub(super) fn judge(&mut self, now: Reading, completions: u64) -> Verdict {
-        let Some(trusted) = self.trusted else {
+        let Some(trusted) = self.trusted.filter(|_| self.has_read) else {
             return self.begin_watch(now, completions);
         };
         if trusted.keeps_pace(now) {

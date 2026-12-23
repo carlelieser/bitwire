@@ -30,8 +30,16 @@ async fn the_count_is_what_the_value_would_remove_and_nothing_goes() {
     }
     history.pass_after(EVERY).await;
 
+    // The start is watched: days say what goes once it is believed too.
     let now = |count| CountExpiredResult { count, pending: None };
-    assert_eq!(counts, [2, 2, 1, 0, 0].map(now));
+    let watched = |count| CountExpiredResult {
+        count,
+        pending: Some(PendingExpiry {
+            count,
+            remaining_seconds: 3_600,
+        }),
+    };
+    assert_eq!(counts, [watched(2), now(2), now(1), watched(0), now(0)]);
     for id in ids {
         assert!(history.is_listed(id).await, "{id} stays");
     }

@@ -10,9 +10,10 @@
 //! | Belief before                   | The reading                         | Belief after; what the history ages by |
 //! |---------------------------------|-------------------------------------|----------------------------------------|
 //! | nothing trusted, no watch       | any                                 | watch it from nothing; nothing ages    |
-//! | trusted, no watch               | in step                             | believe it; age by it; follow it in step from it, unless already followed from an earlier reading it is in step with |
-//! | trusted, no watch               | behind beyond the slack             | stop following in step; follow it down: age by it, and follow it from this reading unless already followed from one it is in step with |
-//! | trusted, no watch               | ahead beyond the slack              | stop following in step; watch it from nothing; age by the lower bound |
+//! | no watch, no reading yet in this run | any                            | watch it from nothing; age by the lower bound |
+//! | trusted, no watch, read in this run | in step                         | believe it; age by it; follow it in step from it, unless already followed from an earlier reading it is in step with |
+//! | trusted, no watch, read in this run | behind beyond the slack         | stop following in step; follow it down: age by it, and follow it from this reading unless already followed from one it is in step with |
+//! | trusted, no watch, read in this run | ahead beyond the slack          | stop following in step; watch it from nothing; age by the lower bound |
 //! | watch the last run stored       | not behind its expected time beyond the slack | resume it from this reading with its watched time |
 //! | watch the last run stored       | behind its expected time beyond the slack | drop it; take the reading as with no watch |
 //! | watch read in this run          | in step with it                     | add the running time since; age by the lower bound |
@@ -80,6 +81,10 @@ pub struct TrustedTime {
     owed: Option<Ageing>,
     /// A hold was reached in this run; never cleared within it.
     has_held: bool,
+    /// A reading was taken in this run: the first is always watched, as
+    /// the time the engine was off is not known, so a clock that stood
+    /// still while it was off reads in step with the belief stored.
+    has_read: bool,
 }
 
 impl TrustedTime {
@@ -114,6 +119,7 @@ impl TrustedTime {
             None => self.judge(now, completions),
         };
         self.highest = self.highest.max(self.lower_bound(now.at));
+        self.has_read = true;
         verdict
     }
 

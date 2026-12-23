@@ -749,9 +749,11 @@ User-editable.
   earlier time removes less, and is believed again as soon as it is back
   in step; one that keeps step with itself behind it for an hour was put
   right, and becomes the trusted time. A wall clock ahead of it by more
-  than 2 minutes is watched before it is believed: one that jumped while
-  the engine ran, and the one every start finds after a shutdown longer
-  than that, since the time the engine was off is not known. The engine
+  than 2 minutes is watched before it is believed, as one that jumped
+  while the engine ran is. The first reading of each run is watched
+  whatever it reads, since the time the engine was off is not known: a
+  clock that stood still while it was off, as one that restores at boot
+  the time it last saved does, reads in step with the time last believed. The engine
   keeps the watched reading in `history.pending` (the reading first
   watched, the wall time it is next expected at, the running time
   watched so far, and the last place in the completion order handed out
