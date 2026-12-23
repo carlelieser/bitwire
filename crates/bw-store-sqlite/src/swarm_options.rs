@@ -12,6 +12,8 @@ use bw_core::ports::JobRecord;
 use bw_core::torrent::{Ratio, SeedLimit, Seeding, SwarmOptions};
 use serde_json::{Map, Value};
 
+use crate::option_keys as key;
+
 pub fn encode(options: &mut Map<String, Value>, job: &JobRecord) {
     let swarm = &job.swarm;
     let ratio = encode_limit(swarm.seed_ratio, |ratio| {
@@ -19,11 +21,11 @@ pub fn encode(options: &mut Map<String, Value>, job: &JobRecord) {
     });
     let time = encode_limit(swarm.seed_time, |time| Value::from(millis(time)));
     let entries = [
-        ("seedRatio", ratio),
-        ("seedTime", time),
-        ("uploadLimit", swarm.upload_limit.map(Value::from)),
-        ("sequential", swarm.is_sequential.then_some(Value::Bool(true))),
-        ("seeding", job.seeding.map(|seeding| to_value(&seeding))),
+        (key::SEED_RATIO, ratio),
+        (key::SEED_TIME, time),
+        (key::UPLOAD_LIMIT, swarm.upload_limit.map(Value::from)),
+        (key::SEQUENTIAL, swarm.is_sequential.then_some(Value::Bool(true))),
+        (key::SEEDING, job.seeding.map(|seeding| to_value(&seeding))),
     ];
     for (key, value) in entries {
         if let Some(value) = value {
@@ -35,18 +37,18 @@ pub fn encode(options: &mut Map<String, Value>, job: &JobRecord) {
 /// The options from stored JSON; `None` when it is damaged.
 pub fn decode_swarm(text: &str) -> Option<SwarmOptions> {
     let options: Value = serde_json::from_str(text).ok()?;
-    let ratio = decode_limit(&options, "seedRatio", |value| {
+    let ratio = decode_limit(&options, key::SEED_RATIO, |value| {
         let ratio = Ratio::from_thousandths(u32::try_from(value.as_u64()?).ok()?);
         (ratio <= Ratio::MAX).then_some(ratio)
     })?;
-    let time = decode_limit(&options, "seedTime", |value| {
+    let time = decode_limit(&options, key::SEED_TIME, |value| {
         value.as_u64().map(Duration::from_millis)
     })?;
-    let upload_limit = match options.get("uploadLimit") {
+    let upload_limit = match options.get(key::UPLOAD_LIMIT) {
         None => None,
         Some(value) => Some(value.as_u64()?),
     };
-    let is_sequential = match options.get("sequential") {
+    let is_sequential = match options.get(key::SEQUENTIAL) {
         None => false,
         Some(value) => value.as_bool()?,
     };
@@ -61,7 +63,7 @@ pub fn decode_swarm(text: &str) -> Option<SwarmOptions> {
 /// Where the job is with seeding; `None` when the JSON is damaged.
 pub fn decode_seeding(text: &str) -> Option<Option<Seeding>> {
     let options: Value = serde_json::from_str(text).ok()?;
-    match options.get("seeding") {
+    match options.get(key::SEEDING) {
         None => Some(None),
         Some(value) => serde_json::from_value(value.clone()).ok().map(Some),
     }
