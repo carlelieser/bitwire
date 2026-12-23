@@ -292,14 +292,21 @@ calls, and destroys it only after that thread has been joined.
 
 **Every job completes.** libtorrent cannot finish shutting down while a
 peer waits on a disk job, so every job it hands over completes: one
-queued when its worker stops, or when the runtime is dropped, completes
-as a failure, and so do reads held back while uploading is off. Without
-this, a session dropped mid-transfer never ends.
+queued when its worker stops, and the one it is in the middle of when its
+worker is dropped (with the runtime, say), complete as failures, and so do
+reads held back while uploading is off. Such failures are not the
+storage's, so none becomes the torrent's storage failure. Without this, a
+session dropped mid-transfer never ends.
 
-**Shutdown.** `Session::shutdown` aborts libtorrent through its session
-proxy, joins the network thread on the blocking pool, and then waits for
-every disk worker to finish and flush its parts. A session dropped without
-it does the same on the blocking pool, so traffic still stops.
+**Shutdown.** `Session::shutdown` removes each torrent, waiting until its
+jobs are done and its parts flushed, then aborts libtorrent through its
+session proxy and waits until the network thread has ended
+(`Session::ended`). A session dropped without it waits for nothing: every
+disk job fails at once, and the network thread is joined on a thread of
+its own, not the blocking pool, since a runtime that is ending runs no new
+blocking task (tokio drops one spawned after its shutdown began, on the
+caller's thread). A flushing fence that fails is the torrent's storage
+failure: libtorrent's fences take no error.
 
 **The disk.** Each torrent's piece space maps onto the parts the core
 gave it; padding, and the gaps v2 leaves before each file, read as zeros
