@@ -182,6 +182,11 @@ export class WindowRows {
     this.awaiting.add(id);
   }
 
+  /** Whether the selected job waits where it was for the page that brings it, out of the order read. */
+  isAwaiting(id: string): boolean {
+    return this.awaiting.has(id);
+  }
+
   /** A job a check places anew waits for no page it waited for before. */
   unawait(id: string): void {
     this.awaiting.delete(id);
