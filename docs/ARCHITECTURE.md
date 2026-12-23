@@ -755,8 +755,9 @@ permit's source, so a permit counts for one host, and the gateway borrows
 the permit for as long as the request or its response lasts, so one
 permit backs one request at a time. A reply with `Retry-After` quiets the
 host before the gateway hands the permit back, so no request waiting for
-that place sends before the quiet period is in force. A request waits for
-its place first come, first served, for the host's cap and then the
+that place sends before the quiet period is in force. Quiet periods are
+kept in memory and end with the engine; a restart starts every host free
+to send (FEATURES F-2.3). A request waits for its place first come, first served, for the host's cap and then the
 global one, behind every request, of any job or `job.probe`, that asked
 before it; so no job on a host waits for ever while others start. A job's
 probe lets go of its place as the probe returns, before the job plans its
@@ -772,9 +773,15 @@ no other job that holds a place there takes another, and one granted a
 place while it does gives the place back, unless enough places stand free
 for every such job. Each job keeps what it holds; the next place to come
 free, at the latest when another job's range ends, goes to the job
-without. A job counts in the speed limiter's shares
-([§7.4](#74-bandwidth-control)) from the start of its attempt, before its
-probe waits, so the jobs under a limit trim to make room for it.
+without. A place counts for its job only once the request holds both:
+one held while the request waits for the other cap holds no job back. A
+lowered limit retires places as they come back, and a request holding
+the host's place while it waits for a global one gives its host place up
+as retired once the global one comes, then waits for both again; so no
+request is sent past a lowered limit, and those open go on. A job counts
+in the speed limiter's shares ([§7.4](#74-bandwidth-control)) from the
+start of its attempt, before its probe waits, so the jobs under a limit
+trim to make room for it.
 
 ### 7.3 Resume and validation
 

@@ -360,6 +360,10 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
   without a speed limit, gets the next one to come free: until it does, no
   other job takes more there, so it waits at most until a range of another
   job on the host ends.
+  A limit changed while the engine runs applies at once: a raised one lets
+  waiting requests through, and a lowered one holds back every request not
+  yet sent, one that already has its place under the other limit
+  included, while requests already open go on until they end.
 - Dynamic re-segmentation and slow-connection replacement ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)).
 - Adaptive connection count with per-host learning.
 - **Accept:** NFR-P1 on the benchmark harness; a server limiting 1 MB/s per
@@ -381,6 +385,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 - Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
 - Honors `Retry-After`. A request already under way goes on, but no connection sends a new one while the job or its host is quiet: one asking for a file piece by piece (F-4.1) ends before its next piece instead, and the rest of its range waits in line, holding no connection, until the period is over; the job's own period lasts at least the 250 ms retry gap (NFR-R3), even after `Retry-After: 0`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
+- A quiet period lives as long as the engine runs: the engine keeps it in memory, and a restart starts with every host and job free to send, as it queues each interrupted job again with no `retryAt` (ARCHITECTURE §8.1). A host that still wants quiet says so again in reply to the next request.
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
 - The retries above are automatic and come before a job fails. A job that has failed stays `Failed` until a person's action retries it: **Retry**, or another action that queues it again, such as **Update link…** or a sign-in begun from its alert (§5 "Plugins"); the engine never retries a failed job on its own.
 - **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
