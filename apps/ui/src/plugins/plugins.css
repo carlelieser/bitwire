@@ -1,0 +1,110 @@
+/* Plugin forms: the app's own fields, spaced as other sheets space theirs. */
+
+.plugin-form,
+.plugin-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.plugin-field {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plugin-message,
+.plugin-info {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.plugin-info {
+  color: var(--ink-muted);
+}
+
+.plugin-hint {
+  white-space: pre-line;
+}
+
+.plugin-textarea {
+  height: auto;
+  min-height: 5rem;
+  padding-block: var(--space-2);
+  resize: vertical;
+}
+
+.plugin-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.plugin-group-title {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font: var(--type-title-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+}
+
+.plugin-group-label {
+  margin-bottom: var(--space-1);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+}
+
+.plugin-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.plugin-switch-label {
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+}
+
+.plugin-path,
+.plugin-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.plugin-path .bw-input,
+.plugin-row .bw-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.plugin-rows,
+.plugin-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.plugin-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.plugin-choice-list[data-is-scrolling="true"] {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.plugin-add {
+  align-self: flex-start;
+}
+
+.plugin-loading,
+.plugin-failed {
+  margin: 0;
+}
