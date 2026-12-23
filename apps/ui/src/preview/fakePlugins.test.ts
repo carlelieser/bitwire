@@ -70,6 +70,13 @@ describe("FakePlugins", () => {
     expect((await answered(plugins.ui(BROKEN))).document).toEqual(BROKEN_DOC);
   });
 
+  it("offers a release's assets for the platform asked with and the version the row's link names", async () => {
+    const plugins = new FakePlugins();
+    const row = { link: "https://github.com/bitwire/bitwire/releases/download/v2.4.1/bitwire.dmg" };
+    const choices = (await answered(plugins.options({ id: GITHUB, fieldId: "asset", surface: "addDialog/releases", row, settings: { platform: "macos" } }))).choices;
+    expect(choices.map((choice) => choice.value)).toEqual(["bitwire-2.4.1-universal.dmg", "bitwire-2.4.1-universal.pkg"]);
+  });
+
   it("fails its first option question and its first test, so Retry can be seen", async () => {
     const plugins = new FakePlugins();
     await expect(answered(plugins.options({ id: GITHUB, fieldId: "repo", surface: "settings", settings: { owner: "ada" } }))).rejects.toThrow("rate limiting");

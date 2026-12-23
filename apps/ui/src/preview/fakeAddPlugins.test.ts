@@ -1,62 +1,78 @@
-// The preview engine's plugin answers for the add dialog: which plugin takes
-// a link, and the values a `job.add` entry may send it.
+// The preview engine's plugin answers for the add dialog: which running
+// plugin's resolver takes a link, the steps its rules plan, and the values
+// a `job.add` may send, checked as the client's model of the engine checks
+// them and no other way.
 
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
 import type { JobAddParams } from "../engine/rpc.gen";
 import { probePluginFields } from "../plugins/addFields";
-import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
-import { GITHUB, HOSTILE, NTFY } from "./pluginDocs";
+import { checkPluginValues, planRows, probePlugins } from "./fakeAddPlugins";
+import { pluginViews } from "./pluginList";
+import { BROKEN, GITHUB, HOSTILE, MEDIA, NTFY } from "./pluginDocs";
 
 const RELEASE = "https://github.com/bitwire/bitwire/releases/download/v2.3.0/bitwire.dmg";
 const UPDATED = "https://github.com/bitwire/bitwire/releases/download/v2.3.0/release-updated.dmg";
-const STEP = `plugin:${GITHUB}/verify-assets`;
+const PLAIN = "https://files.example/plain.zip";
+const ANSWERS = `plugin:${GITHUB}/releases`;
+const VERIFY = `plugin:${GITHUB}/verify-assets`;
 const SUMMARY = `plugin:${NTFY}/summary`;
 
-function refusal(params: JobAddParams): unknown {
+function refusal(params: unknown): unknown {
   try {
-    checkPluginValues(params);
+    checkPluginValues(params as JobAddParams, "q-default");
     return undefined;
   } catch (error) {
-    return error instanceof EngineError ? { code: error.code, data: error.data } : error;
+    return error instanceof EngineError ? ((error.data as { path?: string }).path ?? "refused, with no path") : error;
   }
 }
 
-const adding = (...inputs: unknown[]) => ({ inputs }) as unknown as JobAddParams;
-
-describe("the preview engine's plugins in the add dialog", () => {
-  it("names a release page's resolver and the steps its job runs, and nothing for another link", () => {
-    expect(probePluginFields(probePlugins(RELEASE))).toEqual({
-      plugin: { id: GITHUB, extension: "releases" },
-      steps: [
-        { pluginId: GITHUB, extension: "verify-assets", scope: "job" },
-        { pluginId: NTFY, extension: "summary", scope: "batch" },
-      ],
-    });
-    expect(probePlugins("https://files.example/plain.zip")).toEqual({});
+describe("the preview engine's probe", () => {
+  it("names a release page's resolver alone, and nothing for another link", () => {
+    expect(probePlugins(RELEASE)).toEqual({ plugin: { id: GITHUB, extension: "releases" } });
+    expect(probePlugins(PLAIN)).toEqual({});
   });
 
-  it("answers a hostile plugin's steps with ones the client leaves out", () => {
-    const steps = probePluginFields(probePlugins("https://example.com/hostile.bin")).steps ?? [];
-    expect(steps.every((step) => step.pluginId !== HOSTILE)).toBe(true);
-    expect(steps.length).toBeLessThanOrEqual(16);
+  it("names only plugins the engine runs, one of which the list read before still shows off", () => {
+    const named = ["mediainfo", "refused-panel", "hostile", "/releases/"].map((word) => probePluginFields(probePlugins(`https://example.com${word}x.bin`)).plugin?.id);
+    expect(named).toEqual([MEDIA, BROKEN, HOSTILE, GITHUB]);
+    expect(pluginViews().find((view) => view.id === MEDIA)?.status).toBe("disabled");
+  });
+});
+
+describe("the preview engine's rules", () => {
+  it("plan a release's signature check, but not in Documents, and ntfy's summary for its batch", () => {
+    expect(planRows([{ input: RELEASE }, { input: RELEASE, category: "documents" }, { input: PLAIN }]).rows).toEqual([
+      { steps: [{ pluginId: GITHUB, extension: "verify-assets", scope: "job" }, { pluginId: NTFY, extension: "summary", scope: "batch" }] },
+      { steps: [{ pluginId: NTFY, extension: "summary", scope: "batch" }] },
+      { steps: [] },
+    ]);
+  });
+});
+
+describe("the preview engine's check of an add", () => {
+  it("takes the values its plugins describe, a batch step's in the call", () => {
+    const params = { inputs: [{ input: RELEASE, answers: { [ANSWERS]: { platform: "linux" } }, stepOptions: { [VERIFY]: { requireSignature: true } } }, PLAIN], options: { stepOptions: { [SUMMARY]: { title: "Done" } } } };
+    expect(refusal(params)).toBeUndefined();
   });
 
-  it("takes values its plugins describe, for the plugins the link runs", () => {
-    const entry = { input: RELEASE, answers: { [GITHUB]: { platform: "linux", prerelease: true } }, stepOptions: { [STEP]: { requireSignature: true }, [SUMMARY]: { title: "Done" } } };
-    expect(refusal(adding(entry, { input: RELEASE, stepOptions: { [SUMMARY]: { title: "Done" } } }))).toBeUndefined();
+  it("checks the call's own step options first, refusing a job step's there", () => {
+    const params = { inputs: [{ input: PLAIN, answers: { [ANSWERS]: { platform: "macos" } } }], options: { stepOptions: { [VERIFY]: { requireSignature: true } } } };
+    expect(refusal(params)).toBe(`options.stepOptions["${VERIFY}"]`);
   });
 
-  it("refuses a value the plugin no longer offers at its path", () => {
-    const entry = { input: UPDATED, answers: { [GITHUB]: { platform: "linux" } } };
-    expect(refusal(adding("https://files.example/plain.zip", entry))).toEqual({ code: 1104, data: { kind: "invalid_input", field: "answers", path: `inputs[1].answers["${GITHUB}"]["platform"]` } });
+  it("refuses a value the updated plugin no longer offers, at its path", () => {
+    expect(refusal({ inputs: [PLAIN, { input: UPDATED, answers: { [ANSWERS]: { platform: "linux" } } }] })).toBe(`inputs[1].answers["${ANSWERS}"]["platform"]`);
   });
 
-  it("refuses values for a plugin the link doesn't run, and batch values that differ", () => {
-    expect(refusal(adding({ input: "https://files.example/plain.zip", answers: { [GITHUB]: { platform: "macos" } } }))).toEqual({ code: 1104, data: { kind: "invalid_input", field: "answers", path: `inputs[0].answers["${GITHUB}"]` } });
-    expect(refusal(adding({ input: "https://example.com/refused-panel.bin", answers: { [HOSTILE]: { pick: "a" } } }))).toEqual({ code: 1104, data: { kind: "invalid_input", field: "answers", path: `inputs[0].answers["${HOSTILE}"]` } });
-    const differing = adding({ input: RELEASE, stepOptions: { [SUMMARY]: { title: "A" } } }, { input: RELEASE, stepOptions: { [SUMMARY]: { title: "B" } } });
-    expect(refusal(differing)).toEqual({ code: 1104, data: { kind: "invalid_input", field: "stepOptions", path: `inputs[1].stepOptions["${SUMMARY}"]` } });
+  it("refuses answers for a resolver that isn't the link's, and a batch step's values on an entry", () => {
+    expect(refusal({ inputs: [{ input: PLAIN, answers: { [ANSWERS]: { platform: "macos" } } }] })).toBe(`inputs[0].answers["${ANSWERS}"]`);
+    expect(refusal({ inputs: [{ input: RELEASE, stepOptions: { [SUMMARY]: { title: "A" } } }] })).toBe(`inputs[0].stepOptions["${SUMMARY}"]`);
+  });
+
+  it("is no stricter than the engine: entries of one call may send a job step's values that differ", () => {
+    const entry = (level: boolean) => ({ input: RELEASE, stepOptions: { [VERIFY]: { requireSignature: level } } });
+    expect(refusal({ inputs: [entry(true), entry(false)] })).toBeUndefined();
   });
 });

@@ -148,7 +148,7 @@ export class FakeEngine implements EngineMethods {
   };
   jobAdd: EngineApi["jobAdd"] = async (params) => {
     if (this.hasPlugins) {
-      checkPluginValues(params);
+      checkPluginValues(params, this.jobs.defaultQueue);
     }
     return this.jobs.add(params, this.settings.get()["storage.conflict"]);
   };
