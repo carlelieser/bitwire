@@ -1766,7 +1766,7 @@ them, reads no plugin in a `job.probe` answer, and plans no steps.
 | Method | Params | Result |
 | ------ | ------ | ------ |
 | `plugin.list` | — | `{ plugins: PluginView[], canSideload }`; a `PluginView` is `id`, `name`, `version`, `description`, `publisher?` `{ name, isVerified }`, `homepage?`, `license?`, `readme?`, `status` (`enabled`, `disabled`, `updateNeedsApproval`, `faulted`, `blocklisted`), `blockReason?`, `isSideloaded`, `hasUi`, `capabilities[]` (`name`, `scope`, `risk`, `isOptional`, `state`: `granted`, `revoked`, `unavailable`; `scope` has `hosts?`, `ports?`, `isAnyHost?`, `isLocal?`, `fieldHosts?` `{ fieldId, host, port? }[]`, `isFromFields?` when a `url` field adds hosts, `keys?`, `purpose?`, `quota?`, `programs?`, `access?`, `folders?`), `update?` `{ version, addsCapabilities, newCapabilities[] }`, `newCapabilities` being those the new version asks for that this one doesn't (each a capability as above, `state` `revoked`) |
-| `plugin.inspect` | `{ path }` | `{ plugin: PluginView, extensions[] { kind, name, intervalSeconds? }, verification, packageHash }`: what the `.bwx` at `path` on this device would install, read and checked without installing anything. `plugin` is the row `plugin.list` would show once installed (`status` `disabled`, `isSideloaded` true), its `capabilities` those the manifest asks for; `kind` is `resolver`, `protocol`, `postProcessor`, `verifier`, `signer`, `events`, `scheduled`, or `ui`; `verification` is `verified` (signed by a verified publisher, so `publisher.isVerified`), `signed`, or `unsigned`; `packageHash` is the package's SHA-256, lower-case hex. A file that is no plugin package, or one that can't install on this device, is refused with the reason |
+| `plugin.inspect` | `{ path }` | `{ plugin: PluginView, extensions[] { kind, name, intervalSeconds? }, verification, packageHash }`: what the `.bwx` at `path` on this device would install, read and checked without installing anything. `plugin` is the row `plugin.list` would show once installed (`status` `disabled`, `isSideloaded` true), its `capabilities` those the manifest asks for; `kind` is one of §2's kinds: `resolver`, `protocol`, `signer`, `verifier`, `postProcessor`, `notifier`, `events`, `scheduled`, or `ui`; `verification` is `verified` (signed by a verified publisher, so `publisher.isVerified`), `signed`, or `unsigned`; `packageHash` is the package's SHA-256, lower-case hex. A file that is no plugin package, or one that can't install on this device, is refused with the reason |
 | `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
 | `plugin.options` | `{ id, fieldId, surface, settings, row? { link?, name?, mime? } }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret; `surface` and `row` as `options-request` (§6, above "The add dialog") |
 | `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
@@ -1841,19 +1841,46 @@ key=value…` answers `needs-input`.
 How the engine runs the rows above for a package installed from a file:
 
 - **Inspect** reads the file (an absolute path to a regular file of at most
-  32 MiB), checks it as an install would, and runs none of its code.
+  32 MiB), checks it as an install would, and runs none of its code. On
+  Unix the file is opened without blocking and the open handle, not the
+  path, must be a regular file, so a named pipe is refused at once; on
+  Windows a network share (`\\server\share`, `\\?\`, `\\.\`) or a device
+  name (`NUL`, `COM1`…) is refused before anything is opened.
   `packageHash` is the package's content digest (§3). `verification` is
   `unsigned` for every package until the engine checks signatures.
 - **Install** refuses when `plugins.allow_sideload` is off, when the hash
   changed, when the id is installed, and when the package declares a kind
   this engine does not run yet. It compiles and links the component before
   storing anything, so one importing outside WASI and `bitwire:plugin` is
-  never stored. It grants the capabilities the manifest requires, which
-  the review showed and the person approved; optional ones start revoked.
-  It then starts the plugin; if `init` fails the plugin stays installed
+  never stored. A required capability this engine does not provide refuses
+  the install (`plugin`, 1401, with `data.capability`). It grants each
+  required capability that is not high risk ([§4](#4-capabilities)); a
+  high-risk one, and every optional one, starts revoked until
+  `plugin.grant`. `packageHash` is the consent the engine checks: it is
+  the digest of the package whose manifest the person reviewed, and any
+  other package is refused. A capability that a newer engine provides is
+  never granted by the engine's update: it waits for a new approval.
+  Reading, checking, and compiling the package happen before the engine's
+  change lock is taken, so a slow file or compilation holds no other
+  `plugin.*` change; the lock covers storing the plugin and its `init`.
+  Compiling cannot be cancelled; it is bounded by the 32 MiB package and
+  by the limits of Wasmtime's validator (wasmparser 0.263: at most
+  1,000,000 functions, 7,654,321 bytes per function body, and 50,000
+  locals per function), which Wasmtime offers no setting to lower. The type of each export is checked
+  when the component is instantiated, before any of its code runs: one of
+  the right name and the wrong type is stored off as `faulted` and never
+  runs. It then starts the plugin; if `init` fails the plugin stays installed
   and off, and `plugin.changed` reports `installed` and then `faulted`.
 - **Status**: off by the person is `disabled`; off after a failed `init`,
   or on but not running, is `faulted`.
+- **Engine start and exit**: the engine starts the plugins that were on in
+  the background once it serves, so `plugin.*` answers meanwhile; a plugin
+  whose package is missing or whose `init` fails or runs past its timeout
+  stays off with the reason in its log and lists as `faulted`, and the
+  rest still start. If the plugin host itself cannot be created, the
+  engine runs without it: `plugin.list` is empty and every other
+  `plugin.*` call is `plugin` (1401) saying why. On exit each running
+  plugin's `shutdown` runs (5 s each).
 - **Grant and revoke** take only capabilities the manifest asks for
   (`capability_denied`, 1402, otherwise). A running plugin is shut down and
   started again under the new grants. A capability whose imports this
@@ -1865,11 +1892,17 @@ How the engine runs the rows above for a package installed from a file:
 - **Errors**: an unreadable `path` is `invalid_input` (1104) with
   `data.path` `path`; an unknown id is `not_found` (1101) and an installed
   one `duplicate` (1103), both with `data.pluginId`; a refused package, a
-  changed hash, and sideloading off are `plugin` (1401).
+  changed hash, sideloading off, a required capability not provided, and
+  a missing plugin host are `plugin` (1401).
 - **Strings** a plugin chose are cut before a client sees them: `name` to 64
   characters; `description`, `publisher.name`, and `license` to 280;
   `homepage` to 2,048; each scope entry to 255, and each scope list to 64
-  entries. Control, bidirectional, and zero-width characters become spaces.
+  entries. Each is first shown by the [§7.5](#75-client-contract) text
+  rule (`bw_core::plugin::text`): Cc, Cf, Zl, and Zp left out, ends
+  trimmed.
+- **Scopes**: `plugin.list` and `plugin.logs` are `read` methods
+  (ARCHITECTURE §9); neither holds a secret, and every string in them is
+  cleaned as above. The other `plugin.*` methods need `admin`.
 - **Counters** in `plugin.logs`: `calls` counts every call since the engine
   started, instantiating included; `faults` those that faulted in the last
   10 minutes; `peakMemoryBytes` the most linear memory an instance held.
