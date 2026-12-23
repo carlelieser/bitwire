@@ -82,6 +82,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
+| `many-links` | The add dialog (`window=add`, or `window=main&add=1`) starts with 10,000 links of each size the fake knows, some failing; the engine takes 5 ms to answer each probe, so rows are seen checked two at a time. For the list's window, its keys, and its long tasks |
 | `request-options` | Downloads with saved headers and cookies, a user agent, a referrer, a connection limit, and a speed limit, for the editor: one with all of them (its speed limit 2.5 MB/s), headers only, a cookie only, none, one downloading (its speed limit 750 KB/s, which a save changes at once), four with a sign-in (`options-signed-in`, `options-token-saved`, and two on an `http` link: `options-signed-in-http` with the sign-in allowed over it and `options-http` with none),  and four whose keychain fails reading (`keychain-read-locked`, `keychain-read-lost`) or saving (`keychain-save-locked`, `keychain-save-lost`) the options, as the word in the name says; in the add dialog a link with `limit-capped` in it refuses an own speed limit above 2 MB/s, as an engine with a lower cap would |
 | `request` | The Request tab, with these downloads: `options-all-saved` (every option saved), `options-headers-only`, `options-cookie-only`, `options-none`, `options-while-downloading`, `options-signed-in` and `options-token-saved` (a saved sign-in of each kind), `options-signed-in-http` and `options-http` (an `http` link, with a sign-in allowed over it or none), `options-finished` (a referrer, no **Edit…**), `options-slow-read` (every read takes 4 s: the loading line), `options-keychain-read-locked` and `options-keychain-read-lost` (reading the options fails and stays failed), `options-keychain-read-recovers` (a locked keychain: four reads fail, the fifth, **Retry** after the automatic ones, answers), and `options-keychain-save-locked` and `options-keychain-save-lost` (their reads answer; saving in the editor fails). |
 | `low-space` | 2 GB free, for the add dialog's warning |
@@ -183,6 +184,14 @@ node and test pure code: models, reducers, formatting. `*.dom.test.tsx` files
 run in jsdom and render a component with `@solidjs/testing-library`. The split
 is by file name, so a pure test never pays for a DOM, and a test that needs one
 cannot forget to ask for it.
+
+A UI test proves a bound on work by counting: the calls into a fake gateway, the
+rows drawn, the runs of an effect, at two sizes with the exact counts expected,
+never by timing, and never by processing 10,000 rows where a few hundred show
+the same. No test or config raises vitest's time limit (`timeout` options, a
+number after the test function, `testTimeout`, `vi.setConfig`):
+`src/testing/testTimeouts.test.ts` fails on one unless the file is in
+`ALLOWED_OVERRIDES` in `src/testing/testTimeouts.ts`, with its reason.
 
 A test belongs in the DOM environment when what it checks exists only once a
 component is rendered: the order Tab moves focus, where focus goes after a
