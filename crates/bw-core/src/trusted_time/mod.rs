@@ -121,7 +121,10 @@ impl TrustedTime {
             pending: stored.pending.map(Pending::stored),
             highest: stored.highest.max(stored.seen),
             owed: stored.ageing,
-            start_floor: [expected, stored.seen, stored.read.time()].into_iter().flatten().max(),
+            start_floor: [expected, stored.seen, stored.read.time()]
+                .into_iter()
+                .flatten()
+                .max(),
             is_read_lost: stored.read == LastRead::Unreadable,
             ..Self::default()
         }

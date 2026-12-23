@@ -7,9 +7,7 @@ use std::str::FromStr;
 use bw_core::ports::Ageing;
 use bw_core::ports::StateWrite;
 use bw_core::time::Timestamp;
-use bw_core::trusted_time::{
-    LastRead, Reading, Stored, StoredAgeing, StoredPending, TrustedTime, Verdict,
-};
+use bw_core::trusted_time::{LastRead, Reading, Stored, StoredAgeing, StoredPending, TrustedTime, Verdict};
 
 use super::Jobs;
 use crate::AppError;

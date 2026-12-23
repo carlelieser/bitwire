@@ -173,5 +173,8 @@ fn a_clock_behind_then_set_right_never_makes_its_downloads_look_old() {
     ));
     let download = removal(&removals, 2).expect("the download made behind is removed");
     let after = download.at - download.origin;
-    assert!(after >= DAY, "the download made behind went {after}s after it completed");
+    assert!(
+        after >= DAY,
+        "the download made behind went {after}s after it completed"
+    );
 }

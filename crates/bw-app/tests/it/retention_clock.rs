@@ -205,7 +205,10 @@ async fn an_unreadable_seen_time_is_reported_and_held() {
 async fn an_unreadable_last_reading_is_taken_as_a_start_behind_it() {
     let setup = Setup::default();
     let marks = [
-        ("history.pending", format!("{} {} 3000 0", START - DAY, START - 600)),
+        (
+            "history.pending",
+            format!("{} {} 3000 0", START - DAY, START - 600),
+        ),
         ("history.read", "soon".to_owned()),
     ];
     let writes = marks.map(|(key, value)| StateWrite::PutSetting {
