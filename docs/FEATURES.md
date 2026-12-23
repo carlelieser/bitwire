@@ -359,6 +359,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 - Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
 - Honors `Retry-After`. A request already under way goes on, but no connection sends a new one while the job or its host is quiet: one asking for a file piece by piece (F-4.1) ends before its next piece instead, and the rest of its range waits in line, holding no connection, until the period is over; the job's own period lasts at least the 250 ms retry gap (NFR-R3), even after `Retry-After: 0`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
+- The retries above are automatic and come before a job fails. A job that has failed stays `Failed` until a person's action retries it: **Retry**, or another action that queues it again, such as **Update link…** or a sign-in begun from its alert (§5 "Plugins"); the engine never retries a failed job on its own.
 - **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
 - A server that sends nothing for `connections.read_timeout` (default 30 s, a range of 5 s to 10 min), for a response or mid-body, fails that connection with a transient error, and its range is retried from the last byte received. A body that keeps sending, however slowly, never times out. A changed value applies from the next attempt.
 - Network-down detection pauses retry counting until connectivity returns. The engine asks `NetEnvPort` whether the machine is online after a network failure; the OS adapter says offline when the system has no route to the internet over IPv4 or IPv6, checked without sending a packet. Only an answer that names a missing route (network unreachable, host unreachable, address not available) counts; any other error leaves the machine online, so a failure that is not about routing never waives a retry. Offline, the failure uses no attempt of the job or of a connection, and the job shows as `Waiting` with no retry time until the network is back. A failure while online counts as before, so a reachable network with an unreachable host still fails the job.
@@ -1511,7 +1512,7 @@ are not updated until scrolled into view.
 
    | Error | Text | Action |
    | --- | --- | --- |
-   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` from an origin the link's credentials are sent to | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` from an origin the link's credentials are sent to | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries every download that plugin failed for want of it (§5 "Plugin surfaces in the main window") |
    | `auth_required` without a `challenge`, or with one that offers no scheme Bitwire answers (`schemes` empty) | "The server asked for a sign-in that Bitwire can't answer." | — |
    | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
@@ -2198,8 +2199,13 @@ when something fixes that list.
 **Plugins** (v0.2; Browse v0.3)
 
 List of installed plugins: icon, name, version, publisher with **Verified**
-badge, status, enable switch. Above it, **Install from file…** (hidden when
-`plugins.allow_sideload` is false) and, from v0.3, **Installed** and
+badge, status, enable switch. The badge is the app's own chip with its
+icon, beside the publisher's name and never part of it: "Verified" only
+when the engine checked the package's signature against a verified
+publisher (PLUGINS §9.1; `publisher.isVerified`), and "Unverified" for
+every other sideloaded plugin (§9.2), whatever its publisher's name says. Above it, **Install from file…** (hidden when
+`plugins.allow_sideload` is false, when the engine refuses every package
+from no registry, signed or not) and, from v0.3, **Installed** and
 **Browse** tabs.
 
 | Status | Row | Switch |
@@ -2222,6 +2228,39 @@ memory, last and next scheduled run with **Run now**, dropped events),
 footer **Update** when available and **Uninstall…** (confirmation with
 "Keep saved credentials", off).
 
+Settings lists the **Plugins** section only while the engine has plugins
+(PLUGINS §7.5), and the palette's "Go to Settings: Plugins" with it. A
+plugin's name opens its page. A refused switch, grant, revoke, update, or
+**Run now** says so in a toast ("Couldn't turn on {plugin}: {reason}"); a
+**Install from file…**, which offers only `.bwx` files, installs nothing
+by itself: it reads the chosen package with `plugin.inspect` and opens the
+install review, and only the review's **Install** installs it, by the hash
+the review read. A package Bitwire can't read shows "Couldn't install
+{file}: {reason}" under **Install from file…**; an install refused from the
+review shows the same words in the review, which stays open. The Settings tab
+saves with **Save** and then reads "Saved."; it starts again when a secret
+is saved elsewhere, as by **Sign in**, which runs the plugin's
+`signInAction`. A plugin that is off reads "Turn on {plugin} to change its
+settings."; one whose description fails its check reads "{plugin} sent
+settings Bitwire can't show." Each capability has a title ("Connect to the
+internet", "Use saved credentials", "Keep its own data", "Read downloaded
+files", "Change downloaded files", "Use folders you choose", "Run
+programs", "See and manage downloads", "Show notifications", "Open network
+connections"), its scope in words, and its risk; a granted one offers
+**Revoke**, a revoked one **Allow**. **Allow** on a revoked high-risk
+capability asks first (PLUGINS §4: high-risk capabilities show an explicit
+warning): "Allow {plugin} to {sentence}?" with the install review's sentence
+for it, "You turned this permission off before.", an inline alert, warning,
+"High risk: {plugin} can then {sentence}.", and the checkbox "I understand
+this plugin can {sentence}", off, which **Allow** (primary) needs; **Cancel**
+keeps it revoked. Activity shows the newest 200 log entries. **Save** with a `url` field whose `grant` would add a place the
+plugin can't reach yet asks first, once the form's own checks pass: "Allow
+{plugin} to connect to {places}?", body "{plugin} can then reach {places}.
+You can revoke this in Permissions.", each place as it will be granted (the
+host in Punycode, never a user name or password, and for `sockets` its
+port, the scheme's default when the address gives none); **Allow**
+(primary) saves, and the engine adds them. **Uninstall…** asks "Uninstall {plugin}?" and returns to the list.
+
 | ui-schema type | Control |
 | --- | --- |
 | `string` | Text field, validated against `pattern` |
@@ -2233,7 +2272,7 @@ footer **Update** when available and **Uninstall…** (confirmation with
 | `list` | Editable list with **Add** and a remove button per row |
 | `map` | Key/value table with **Add** and a remove button per row |
 | `secret` | Password field reading "Saved" once set |
-| `url` | URL field; with `grant`, saving a new host asks "Allow {plugin} to connect to {host}?" (**Cancel**, **Allow**) |
+| `url` | URL field; with `grant`, saving a new place asks "Allow {plugin} to connect to {places}?" (**Cancel**, **Allow**) |
 | `path` | Path and **Choose…**; the choice is the `files.fs` grant |
 | `button` | Secondary button running the action; its effects apply (PLUGINS §7.4) |
 | `info` | Read-only text |
@@ -2243,13 +2282,143 @@ plugin rejects shows its message in an inline alert, error, atop the
 Settings tab; the value reverts. Plugin columns appear in the job list
 column picker under the plugin's name. Plugin forms (`show-form`,
 `needs-input`) open as a sheet with the form's title, message, fields,
-**Cancel**, and the submit label. A sign-in opens the browser and shows a
-sheet "Finish signing in to {plugin} in your browser." with **Cancel**; it
-closes on success or after 10 minutes.
+**Cancel**, and the submit label. Every sheet, form, and dialog that shows a
+plugin's content starts its title with a line the app draws, "From
+{plugin}" with the plugin icon, in a style no plugin text takes; the
+plugin's own title follows it, so a form titled "Bitwire needs your
+password" reads as the plugin's. A sign-in first asks "Sign in to
+{plugin}?" as any link from a plugin does (below); **Open** opens the
+browser and shows a sheet "Finish signing in to {plugin} in your browser."
+with **Cancel**; it closes on success or after 10 minutes.
 
-**Install review** (sheet): title "Install {name}?"; publisher line with
-the Verified badge, or for sideloads an inline alert, warning,
-"Unverified plugin. Bitwire can't confirm who made it."; one row per
+**Plugin surfaces in the main window.** A plugin's context actions are
+listed, with the labels it gives, when their `when` holds for every
+selected job (PLUGINS §7.3), and act on all of them; they are left out
+while the engine is away. The palette's **Plugin actions** follow
+**Commands** in the empty palette too. A plugin panel leaves out a row
+the job has no value for, and a panel with none; a `url` row shows its
+address as text with **Open** beside it when it is an `http` or `https`
+address. **Answer…** opens the job's question as a plugin form whose
+submit sends `job.answer`; a question that fails its check shows the
+toast "{plugin} asked a question Bitwire can't show." **Turn on
+{plugin}** sends `plugin.enable`; a refusal shows "Couldn't turn on
+{plugin}: {reason}". A download a plugin failed with `auth_required`
+(`job.plugin` names it, PLUGINS §7.5), while that plugin runs and declares
+`signInAction`, shows the alert "{plugin} needs you to sign in." with
+**Sign in to {plugin}** in place of the app's own: it runs the action with
+the download's id, as the plugin page's **Sign in** runs it (the question
+naming the host, then the browser and the sheet). Once `plugin.changed` says
+that sign-in is `done` and its effects ran, the window reads the failed
+downloads from the engine (`job.list`) and retries, in one `job.retry`,
+every one that plugin failed with `auth_required`, the one the sign-in was
+started from among them: a person signs in once, and every download that
+waited on that sign-in goes on. A failed download stays failed until a
+person's action retries it (F-2.3), and the sign-in begun from a download's
+alert is that action for each download that waits on it; one begun from the plugin page retries nothing, and so
+does one that failed or expired (it says so as below) or was cancelled at
+the question or the sheet. What the window shows or selects by then
+changes nothing: a download removed meanwhile, or no longer failed, is not
+retried and nothing is said. When one is removed or retried elsewhere
+between the read and the retry, an engine that refuses the whole
+`job.retry` for it (`not_found`), or stops there (`invalid_state`), has the
+window read the failed downloads again and retry the rest, once; an engine
+that skips such a download needs nothing more. A refused retry shows "Signed in to {plugin},
+but Bitwire couldn't retry its downloads: {reason}". A plugin turned off or
+uninstalled while its sign-in is asked about or open ends it: the question
+or the sheet closes, "Signing in to {plugin} stopped: it was turned off."
+(or "…: it was uninstalled.") shows, and nothing is retried. Sign-ins are
+kept apart by their id: a second one's question waits until the one asked
+before it is answered, the questions coming one at a time in the order
+they came, and each sign-in opened waits for its own end, which closes it,
+performs its effects, and retries what it was begun for, whichever sheet
+is showing; the sheet shows the oldest still open, out of the way while
+a question is asked so only one asks at a time, and **Cancel** closes only
+that one. A sign-in begun from a form the sign-in action showed is
+begun from the download as the action was. A plain link a plugin asks to
+open while a question is asked is dropped, so the question can't change
+under the pointer. The sign-in sheet is titled "Sign in to {plugin}";
+**Cancel** only closes it (the engine ends the flow), a failed sign-in
+shows "Signing in to {plugin} didn't finish.", an expired one "Signing in
+to {plugin} stopped after 10 minutes.", and a browser that can't be
+opened "Bitwire couldn't open the sign-in: {reason}". `revealJob` from
+the Settings window does nothing, as that window has no list.
+
+**Plugin field messages.** A value the client refuses shows under its
+field once the field was edited or the form was sent, and focus goes to the
+first refused field when a send is stopped: "Enter a value." ("Choose an
+option." for a select, "Choose a folder." for a path), "This isn't in the
+form the plugin expects.", "Use at least {n} characters.", "Use at most {n}
+characters.", "Enter a number.", "Enter {min} or more.", "Enter {max} or
+less.", "Enter a value in steps of {step}.", "Choose one of the options.",
+"Use at most {n} entries.", "Checking these entries against the plugin's
+pattern takes more than {n} steps, the most Bitwire spends on one field. Use
+fewer or shorter entries." (PLUGINS §7.5),
+"Entry {n} isn't in the form the plugin expects.", "Key {n} is empty or isn't in the form the plugin expects.",
+"Key {n} is used twice.", "Entry {n} is longer than {max} characters.",
+"Key {n} is longer than {max} characters.", "The value of key {n} is
+longer than {max} characters." (each at most 4,096 characters, PLUGINS
+§7.5), "Enter a full address, such as
+https://example.com.", "Use an address that starts with {schemes}.",
+"Take the user name and password out of the address. Enter them in the
+plugin's password or token field instead." (a `url` field's address with
+either, which only a secret field holds, PLUGINS §7.5), "Add
+the port to the address, such as example.com:7000." (a `sockets` field's
+address whose scheme has no default port, PLUGINS §4), "Use a port from 1
+to 65,535." (port 0). A value
+the engine refuses shows its words under the field until the field changes.
+A saved value that breaks a rule added after it was saved shows its message
+from the start, and while it is left as it is **Save** sends the other
+fields and the engine keeps it; a saved address that held a user name or
+password shows without them, with the note "Bitwire took the user name and
+password out of this address. Enter them in the plugin's password or token
+field." until the field is edited (PLUGINS §7.5 "Saved values under later
+rules").
+An option source that is loading reads "Loading choices…"; one that failed
+reads "Couldn't load the choices: {reason}" with **Retry**. A select with
+nothing chosen reads its placeholder, else "Choose…". A form whose plugin is
+turned off or removed while it is open keeps what was typed, locks its
+fields and its submit button, and says "{plugin} was turned off, so this
+form can't be sent." or "{plugin} was removed, so this form can't be
+sent."; turning the plugin on again unlocks it. An update of the plugin
+gives an open form the new description's fields, keeping the values of
+fields that kept their id and type, and leaves a locked form locked; when
+the new description fails its check, the form locks for good and says
+"{plugin} sent settings Bitwire can't show." A send or a `button` that
+fails for another reason shows an alert in the sheet: "{plugin} couldn't do
+this: {reason}", "{plugin} isn't allowed to do this: {reason}" with **Open
+Permissions**, or "This didn't go through: {reason}".
+
+**Plugin actions and effects.** A context action, a global action, and a
+`button` field run at once; their effects follow in order (PLUGINS §7.4,
+§7.5). A failed action shows the toast "{plugin} couldn't run {action}:
+{reason}". A toast effect shows the plugin's message in the app's toast,
+which has no tone, so `tone` changes nothing shown. `copy-text` copies
+without a toast of its own (the plugin adds one if it wants); a failed copy
+shows "Couldn't copy the text: {reason}", a failed open "Bitwire couldn't
+open the link: {reason}". Before a link or a sign-in from a plugin opens,
+a dialog names where it goes, as the browser's own consent dialogs do:
+title "Open a link from {plugin}?" (or "Sign in to {plugin}?"), body
+"{plugin} wants to open {host} in your browser." with the host as the
+address names it (Punycode, never a user name or password) and its port
+when the address gives one, and **Cancel** and **Open** (primary). Only
+**Open** opens it; a sign-in that is cancelled is not started. An effect the client refuses says so in a toast:
+"Bitwire didn't open a link from {plugin}: only web links open.",
+"Bitwire didn't open the sign-in from {plugin}: only web links open.",
+"{plugin} sent a form Bitwire can't show.", "{plugin} sent more text than
+Bitwire copies." The plugin list is read again on each `plugin.changed`
+that adds, removes, turns on or off, updates, or faults a plugin, and after
+a `refresh` effect; a list that fails to load before it ever loaded tries
+again after 1 s, doubling to 30 s, as the detail pane's tabs do, and one
+that fails to load again keeps what it showed until the next change. Each
+plugin's description is read on its own and its contributions show as it
+arrives; one lost to a dropped engine link is asked again on the same
+backoff, and one the engine or the plugin refuses turns that plugin's
+contributions off.
+
+**Install review** (sheet): title "Install {name}?"; version and
+publisher line with the Verified badge, or for a package not signed by a
+verified publisher the Unverified badge and an inline alert, warning,
+"Unverified plugin. Bitwire can't confirm who made it."; the description; one row per
 capability with icon, sentence, and risk chip (PLUGINS §4):
 
 | Capability | Sentence |
@@ -2267,15 +2436,30 @@ capability with icon, sentence, and risk chip (PLUGINS §4):
 | `engine.jobs` | "See your downloads" (`read`), "See, add, and label downloads" (`write`), "Control and remove your downloads and speed limits" (`control`) |
 | `notify` | "Show notifications" |
 
-Optional capabilities carry an "Optional" chip. The sheet also lists what
-the plugin adds (link resolvers, background tasks with their interval,
-event handlers), one line each. High-risk capabilities add an inline alert, warning, listing them, and
-**Install** stays disabled until "I understand this plugin can {…}" is
-checked. Buttons: **Cancel**, **Install**.
+Optional capabilities carry an "Optional" chip, and one the device lacks
+"Not available on this device". The sheet also lists what the plugin adds,
+one line each: "Link resolver: {name}", "Downloads over {name}",
+"Processes finished downloads: {name}", "Verifies downloads: {name}",
+"Signs requests: {name}", "Event handler: {name}", "Background task
+{name}, every {interval}", and "Actions and settings in Bitwire". High-risk capabilities add an inline alert, warning, "High risk: {plugin}
+can {sentences}.", and **Install** stays disabled until "I understand this
+plugin can {sentences}" is checked. Buttons: **Cancel**, **Install**
+(primary).
 
 An update adding capabilities posts an OS notification "{plugin} update
-needs your approval"; its sheet lists only the new capabilities with **Keep
-current version** and **Approve and update**. Auto-disable after 5 faults
+needs your approval"; the plugin page's **Update to {version}…** opens its
+sheet, "Update {plugin} to {version}?", "{plugin} {version} asks for new
+permissions. Until you approve them, {plugin} {current version} keeps
+running.", which lists only the new capabilities (`update.newCapabilities`),
+each as in the install review, with the same high-risk alert and "I
+understand…" checkbox, and **Keep current version** and **Approve and
+update** (primary), which the checkbox gates and which updates to the
+version the sheet named (`plugin.update { id, version }`), even when
+another was offered since. An offer that says it adds capabilities
+(`addsCapabilities`) but lists none, or lists some but says it adds none,
+also opens the sheet, with the inline alert, error, "Bitwire can't tell
+which permissions {plugin} {version} asks for, so it can't update it." in
+place of the list, and **Approve and update** off. Auto-disable after 5 faults
 in 10 minutes posts an OS notification; the plugin page shows an inline
 alert with **Turn on again** and **View activity**.
 

@@ -1420,10 +1420,10 @@ the connection's scope, or fails with `version_unsupported`.
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule matches a URL)                                              | `read`    | v0.2  |
 | `job`      | `job.answer` (answers for a job paused with `input_required`)                               | `control` | v0.2  |
-| `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`, `plugin.options` (option source of a field)       | `read`    | v0.2  |
+| `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`, `plugin.options` (option source of a field), `plugin.getSettings` (no secret's text: only whether a secret is saved, no `url` value carries a user name or password, and below `admin` scope a `url` value is its origin alone); params and results in [PLUGINS §7.5](PLUGINS.md#75-client-contract) | `read`    | v0.2  |
 | `plugin`   | `plugin.invoke` (context or global action, button, form submit; returns effects)            | `control` | v0.2  |
 | `plugin`   | `plugin.run` (run a scheduled task now)                                                      | `admin`   | v0.2  |
-| `plugin`   | `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.getSettings`, `plugin.setSettings` | `admin` | v0.2 |
+| `plugin`   | `plugin.inspect` (read a package for the install review; installs nothing), `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.setSettings` | `admin` | v0.2 |
 | `registry` | `registry.search` (`read`), `registry.refresh` (`admin`)                                     | —         | v0.3  |
 | `token`    | `token.create`, `token.list`, `token.revoke`                                                 | `admin`   | v0.4  |
 | `fs`       | `fs.freeSpace` (free space and volume name for the folder a download would use)             | `admin`   | v0.1  |
@@ -1935,7 +1935,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
-| 1401 | `plugin`              | Plugin fault or rejected package                     |
+| 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
 | 1502 | `superseded`          | A newer call of the same kind on the connection replaced this one before it ran (`job.previewNames`) |
@@ -2260,7 +2260,7 @@ is the empty list.
 | `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |
 | `extract.max_ratio`, `extract.max_size` | `100`, `"64GiB"` | Archive-bomb limits for the `extract` step |
 | `extract.passwords`            | empty         | Global archive password list; values held in `CredentialPort`, config stores references |
-| `plugins.allow_sideload`       | `true`        | Permit unsigned local packages                       |
+| `plugins.allow_sideload`       | `true`        | Permit packages that come from no registry (a local file or URL, signed or not); `false` refuses them all and hides **Install from file…** ([PLUGINS §9.2](PLUGINS.md#92-sideloading)) |
 | `plugins.auto_update`          | `true`        | Auto-install updates with unchanged capabilities     |
 | `plugins.registry_url`, `plugins.registry_keys` | official registry | Index location and trusted keys |
 | `remote.enabled`, `remote.listen` | `false`, `"127.0.0.1:8617"` | Remote mode                         |
