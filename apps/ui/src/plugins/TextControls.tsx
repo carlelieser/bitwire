@@ -83,9 +83,9 @@ export function NumberControl(props: ControlProps) {
 /** `bool`: a switch beside its label. */
 export function BoolControl(props: ControlProps) {
   return (
-    <div class="plugin-switch" aria-describedby={props.describedBy}>
+    <div class="plugin-switch">
       <span class="plugin-switch-label">{props.field.label}</span>
-      <Switch label={props.field.label} isOn={props.value === true} disabled={props.isDisabled} onChange={props.onChange} />
+      <Switch label={props.field.label} isOn={props.value === true} disabled={props.isDisabled} describedBy={props.describedBy} isInvalid={props.isInvalid} onChange={props.onChange} />
     </div>
   );
 }

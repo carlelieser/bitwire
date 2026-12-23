@@ -56,7 +56,7 @@ function signIn(read: JsonReader): Effect {
 }
 
 const READERS: Readonly<Record<string, (read: JsonReader) => Effect>> = {
-  showToast: (read) => ({ kind: "showToast", tone: read.oneOf("tone", TONES) ?? "info", message: shownText(read.optional("message", isString) ?? "", "prose") }),
+  showToast: (read) => ({ kind: "showToast", tone: read.choiceOr("tone", TONES, "info"), message: shownText(read.optional("message", isString) ?? "", "prose") }),
   copyText: copied,
   openUrl: opened,
   revealJob: (read) => ({ kind: "revealJob", jobId: read.id("jobId") }),

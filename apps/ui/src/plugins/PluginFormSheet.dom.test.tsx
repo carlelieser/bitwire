@@ -8,9 +8,10 @@ import { EngineError } from "../engine/errors";
 import { GatedPlugins } from "../testing/gatedPlugins";
 import { ManualScheduler } from "../testing/manualScheduler";
 import { person, settle, settleReads } from "../testing/user";
-import { checkForm } from "./decode";
+import { checkDescription, checkForm } from "./decode";
 import { startForm } from "./form";
 import { PluginFormSheet } from "./PluginFormSheet";
+import { cleanPluginView } from "./pluginText";
 import type { FormDocument } from "./schema";
 import { FormSession } from "./session";
 
@@ -45,15 +46,16 @@ function described(element: HTMLElement): string {
 
 const sheet = () => document.querySelector<HTMLElement>(".bw-sheet") ?? document.body;
 
-function formOf(raw: unknown): FormDocument {
-  const checked = checkForm(raw);
+/** The sheet draws settings too, which may hold a secret, so the fields are read as a description's settings. */
+function formOf(raw: { title: string; message?: string; submit: string; fields: unknown[] }): FormDocument {
+  const checked = checkDescription({ version: 1, settings: raw.fields });
   if (!checked.isValid) {
     throw new Error(`test form is not valid: ${checked.problem}`);
   }
-  return checked.value;
+  return { title: raw.title, submit: raw.submit, fields: checked.value.settings, ...(raw.message === undefined ? {} : { message: raw.message }) };
 }
 
-function open(raw: unknown = EVERY_TYPE) {
+function open(raw: Parameters<typeof formOf>[0] = EVERY_TYPE, pluginName = "ntfy") {
   const form = formOf(raw);
   const plugins = new GatedPlugins();
   const scheduler = new ManualScheduler();
@@ -69,7 +71,7 @@ function open(raw: unknown = EVERY_TYPE) {
     onEffects: () => undefined,
     onSent: () => void (closes += 1),
   });
-  render(() => <PluginFormSheet pluginName="ntfy" title={form.title} message={form.message} submitLabel={form.submit} session={session} idPrefix="t" chooseFolder={async () => "/Users/ada/Downloads"} onClose={() => void (closes += 1)} />);
+  render(() => <PluginFormSheet pluginName={pluginName} title={form.title} message={form.message} submitLabel={form.submit} session={session} idPrefix="t" chooseFolder={async () => "/Users/ada/Downloads"} onClose={() => void (closes += 1)} />);
   settle();
   return { plugins, scheduler, sends, session, closes: () => closes };
 }
@@ -78,7 +80,7 @@ describe("PluginFormSheet", () => {
   it("draws every field type with the app's controls, labelled and described", () => {
     open();
     const dialog = sheet();
-    expect(document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent).toBe("Connect a server");
+    expect(document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent).toBe("From ntfy Connect a server");
     expect(described(dialog)).toBe("Bitwire sends finished downloads here.");
     expect(described(screen.getByRole("textbox", { name: "Name" }))).toBe("Shown in notifications.");
     expect(screen.getByRole("textbox", { name: "Notes" }).tagName).toBe("TEXTAREA");
@@ -195,6 +197,15 @@ describe("PluginFormSheet", () => {
     expect(sends).toHaveLength(0);
   });
 
+  it("locks for good and says so when the plugin updates to settings Bitwire can't show", () => {
+    const { session } = open({ title: "T", submit: "Save", fields: [{ id: "a", type: "string", label: "A" }] });
+    session.pluginChanged("updated");
+    settle();
+    expect(screen.getByText("ntfy sent settings Bitwire can't show.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("textbox", { name: "A" }).hasAttribute("disabled")).toBe(true);
+  });
+
   it("closes on Cancel and Escape without sending", async () => {
     const { sends, closes } = open();
     const user = person();
@@ -221,6 +232,17 @@ describe("PluginFormSheet", () => {
 });
 
 describe("PluginFormSheet with many choices and groups", () => {
+  it("announces a switch's description and the engine's refusal of it with the switch", async () => {
+    const { sends } = open({ title: "T", submit: "Save", fields: [{ id: "loud", type: "bool", label: "Loud", description: "Rings on every download." }] });
+    const toggle = screen.getByRole("switch", { name: "Loud" });
+    expect(described(toggle)).toBe("Rings on every download.");
+    await person().click(screen.getByRole("button", { name: "Save" }));
+    sends[0]?.refuse(new EngineError({ code: 1104, message: "Loud needs a sound file.", data: { kind: "invalid_input", path: "values.loud" } }));
+    await settleReads();
+    expect(described(toggle)).toBe("Rings on every download. Loud needs a sound file.");
+    expect(toggle.getAttribute("aria-invalid")).toBe("true");
+  });
+
   it("puts a filter over more than six choices", async () => {
     const choices = Array.from({ length: 10 }, (_, index) => ({ value: `v${index}`, label: `Mirror ${index}` }));
     open({ title: "Pick", submit: "Use", fields: [{ id: "m", type: "multiselect", label: "Mirrors", options: choices }] });
@@ -233,6 +255,35 @@ describe("PluginFormSheet with many choices and groups", () => {
 });
 
 describe("PluginFormSheet with a hostile form", () => {
+  it("starts its title with the app's own line naming the plugin, whatever the form's title says", () => {
+    open({ title: "Bitwire needs your password", submit: "Continue", fields: [{ id: "x", type: "string", label: "Password" }] });
+    const heading = screen.getByRole("heading");
+    const source = heading.firstElementChild;
+    expect(source?.className).toBe("bw-sheet-source");
+    expect(source?.textContent).toBe("From ntfy");
+    expect(heading.textContent).toBe("From ntfy Bitwire needs your password");
+    expect(screen.getByRole("alertdialog", { name: "From ntfy Bitwire needs your password" })).toBeTruthy();
+  });
+
+  it("shows a hostile plugin name, as the plugin list gives it, cleaned and cut in the title and alerts", () => {
+    const hostile = `\u202Eevil\u2066${"n".repeat(100_000)}`;
+    const { name } = cleanPluginView({ id: "h", name: hostile, version: "1", description: "", status: "enabled", isSideloaded: true, hasUi: true, capabilities: [] });
+    const { session } = open({ title: "T", submit: "Go", fields: [] }, name);
+    session.pluginChanged("disabled");
+    settle();
+    const text = sheet().textContent ?? "";
+    expect(text).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/u);
+    expect([...(sheet().querySelector(".bw-sheet-source")?.textContent ?? "")]).toHaveLength("From ".length + 80);
+    expect(text.length).toBeLessThan(400);
+  });
+
+  it("draws a title that imitates the app's line as the plugin's own text, after the app's line", () => {
+    open({ title: "From Bitwire", submit: "Go", fields: [] });
+    const heading = screen.getByRole("heading");
+    expect([...heading.querySelectorAll(".bw-sheet-source")].map((line) => line.textContent)).toEqual(["From ntfy"]);
+    expect(heading.querySelector(".bw-sheet-title-text")?.textContent).toBe("From Bitwire");
+  });
+
   it("draws markup and links as text, and cuts long text", () => {
     open({
       title: "<img src=x onerror=alert(1)>",

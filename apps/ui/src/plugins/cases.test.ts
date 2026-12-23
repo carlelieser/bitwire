@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import sharedCases from "../../../../api/plugin-ui-cases.json";
-import { checkDescription } from "./decode";
+import { checkDescription, checkForm } from "./decode";
 import { fieldOf } from "./decodeFields";
 import { type Effect, effectsOf } from "./effects";
 import { holds, isShownFor, type JobFacts, type PredicateScope, type PredicateSettings } from "./evaluate";
@@ -14,17 +14,26 @@ import { parsePredicate } from "./predicate";
 import type { FieldValue } from "./schema";
 import { checkValue } from "./validate";
 
+/** A job as the cases write it: keys named as predicates read them (`job.paused_reason`, `job.tag.<name>`). */
+type CaseJob = Omit<JobFacts, "pausedReason" | "tags"> & { paused_reason?: string; tag: Record<string, boolean> };
+
+interface CaseContext {
+  job?: CaseJob;
+  selection?: { count: number };
+  settings?: PredicateSettings;
+}
+
 interface PredicateCase {
   about: string;
   when: string;
-  context: PredicateScope;
+  context: CaseContext;
   holds: boolean;
 }
 
 interface ActionCase {
   about: string;
   when?: string;
-  jobs: JobFacts[];
+  jobs: CaseJob[];
   settings?: PredicateSettings;
   shown: boolean;
 }
@@ -38,6 +47,8 @@ interface ValidationCase {
 
 interface PatternCase {
   pattern: string;
+  /** The field's longest text; 4,096 when not given. */
+  maxLength?: number;
   text?: string;
   matches?: boolean;
   isRefused?: boolean;
@@ -48,6 +59,14 @@ interface DocumentCase {
   document: unknown;
   isValid: boolean;
   settings?: string[];
+  columns?: { id: string; align: string; format: string }[];
+  globalActions?: string[];
+}
+
+interface FormCase {
+  about: string;
+  form: unknown;
+  isValid: boolean;
 }
 
 interface EffectCase {
@@ -62,8 +81,23 @@ const cases = sharedCases as unknown as {
   validations: ValidationCase[];
   patterns: PatternCase[];
   documents: DocumentCase[];
+  forms: FormCase[];
   effects: EffectCase[];
 };
+
+function factsOf(job: CaseJob): JobFacts {
+  const { paused_reason: pausedReason, tag, ...rest } = job;
+  const tags = Object.keys(tag).filter((name) => tag[name] === true);
+  return { ...rest, tags, ...(pausedReason === undefined ? {} : { pausedReason }) };
+}
+
+function scopeOf(context: CaseContext): PredicateScope {
+  return {
+    ...(context.job === undefined ? {} : { job: factsOf(context.job) }),
+    ...(context.selection === undefined ? {} : { selectionCount: context.selection.count }),
+    ...(context.settings === undefined ? {} : { settings: context.settings }),
+  };
+}
 
 /** A form's fields are compared by id, as the cases name them. */
 function comparable(effect: Effect): unknown {
@@ -72,12 +106,12 @@ function comparable(effect: Effect): unknown {
 
 describe("shared plugin UI cases", () => {
   it.each(cases.predicates)("predicate: $about ($when)", (entry) => {
-    expect(holds(parsePredicate(entry.when), entry.context)).toBe(entry.holds);
+    expect(holds(parsePredicate(entry.when), scopeOf(entry.context))).toBe(entry.holds);
   });
 
   it.each(cases.actions)("action: $about", (entry) => {
     const predicate = entry.when === undefined ? undefined : parsePredicate(entry.when);
-    expect(isShownFor(predicate, entry.jobs, entry.settings)).toBe(entry.shown);
+    expect(isShownFor(predicate, entry.jobs.map(factsOf), entry.settings)).toBe(entry.shown);
   });
 
   it.each(cases.validations)("field: $about", (entry) => {
@@ -90,7 +124,7 @@ describe("shared plugin UI cases", () => {
   });
 
   it.each(cases.patterns)("pattern: $pattern", (entry) => {
-    const matcher = compilePattern(entry.pattern);
+    const matcher = compilePattern(entry.pattern, entry.maxLength);
     if (entry.isRefused === true) {
       expect(matcher).toBeUndefined();
     } else {
@@ -103,7 +137,14 @@ describe("shared plugin UI cases", () => {
     expect(checked.isValid).toBe(entry.isValid);
     if (checked.isValid) {
       expect(checked.value.settings.map((field) => field.id)).toEqual(entry.settings);
+      const columns = checked.value.columns.map(({ id, align, format }) => ({ id, align, format }));
+      expect(entry.columns ?? columns).toEqual(columns);
+      expect(entry.globalActions ?? []).toEqual(entry.globalActions === undefined ? [] : checked.value.globalActions.map((action) => action.id));
     }
+  });
+
+  it.each(cases.forms)("form: $about", (entry) => {
+    expect(checkForm(entry.form).isValid).toBe(entry.isValid);
   });
 
   it.each(cases.effects)("effects: $about", (entry) => {

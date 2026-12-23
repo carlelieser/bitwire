@@ -2243,7 +2243,11 @@ plugin rejects shows its message in an inline alert, error, atop the
 Settings tab; the value reverts. Plugin columns appear in the job list
 column picker under the plugin's name. Plugin forms (`show-form`,
 `needs-input`) open as a sheet with the form's title, message, fields,
-**Cancel**, and the submit label. A sign-in opens the browser and shows a
+**Cancel**, and the submit label. Every sheet, form, and dialog that shows a
+plugin's content starts its title with a line the app draws, "From
+{plugin}" with the plugin icon, in a style no plugin text takes; the
+plugin's own title follows it, so a form titled "Bitwire needs your
+password" reads as the plugin's. A sign-in opens the browser and shows a
 sheet "Finish signing in to {plugin} in your browser." with **Cancel**; it
 closes on success or after 10 minutes.
 
@@ -2265,7 +2269,11 @@ nothing chosen reads its placeholder, else "Choose…". A form whose plugin is
 turned off or removed while it is open keeps what was typed, locks its
 fields and its submit button, and says "{plugin} was turned off, so this
 form can't be sent." or "{plugin} was removed, so this form can't be
-sent."; turning the plugin on again unlocks it. A send or a `button` that
+sent."; turning the plugin on again unlocks it. An update of the plugin
+gives an open form the new description's fields, keeping the values of
+fields that kept their id and type, and leaves a locked form locked; when
+the new description fails its check, the form locks for good and says
+"{plugin} sent settings Bitwire can't show." A send or a `button` that
 fails for another reason shows an alert in the sheet: "{plugin} couldn't do
 this: {reason}", "{plugin} isn't allowed to do this: {reason}" with **Open
 Permissions**, or "This didn't go through: {reason}".
@@ -2284,7 +2292,12 @@ open the link: {reason}". An effect the client refuses says so in a toast:
 Bitwire copies." The plugin list is read again on each `plugin.changed`
 that adds, removes, turns on or off, updates, or faults a plugin, and after
 a `refresh` effect; a list that fails to load before it ever loaded tries
-again after 1 s, doubling to 30 s, as the detail pane's tabs do.
+again after 1 s, doubling to 30 s, as the detail pane's tabs do, and one
+that fails to load again keeps what it showed until the next change. Each
+plugin's description is read on its own and its contributions show as it
+arrives; one lost to a dropped engine link is asked again on the same
+backoff, and one the engine or the plugin refuses turns that plugin's
+contributions off.
 
 **Install review** (sheet): title "Install {name}?"; publisher line with
 the Verified badge, or for sideloads an inline alert, warning,
