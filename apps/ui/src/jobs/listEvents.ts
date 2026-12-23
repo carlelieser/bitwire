@@ -52,6 +52,8 @@ export class ListEvents {
   /** Set while a failed check waits to try again, for the read from the top it failed in: events, those during the failing check too, add to it and do not bring it forward. */
   private retryEpoch: number | null = null;
   private backoff = createBackoff();
+  /** The read from the top the backoff counts failures in; a new one starts it again from the first delay. */
+  private backoffEpoch: number | null = null;
   private running: Running | null = null;
   /** A check fell due while one ran: it runs once that one is done. */
   private isDue = false;
@@ -215,6 +217,10 @@ export class ListEvents {
     this.deps.window.noteCheck(error);
     this.cancel();
     this.isDue = false;
+    if (this.backoffEpoch !== running.epoch) {
+      this.backoff = createBackoff();
+      this.backoffEpoch = running.epoch;
+    }
     this.retryEpoch = running.epoch;
     this.cancelPause = this.deps.scheduler.after(this.backoff(), () => void this.check());
   }

@@ -9,9 +9,11 @@ import { RETRY_FIRST_MS } from "../detail/retry";
 import { EngineError } from "../engine/errors";
 import type { JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
+import { ALL } from "../sidebar/views";
 import { GatedList } from "../testing/gatedList";
 import { watched } from "../testing/watchedList";
 import { EVENT_PAUSE_MS } from "./listEvents";
+import { listQuery } from "./listQuery";
 
 const busy = () => new EngineError({ code: -32010, message: "busy", data: { kind: "busy" } });
 
@@ -73,5 +75,28 @@ describe("the list window's failed checks", () => {
     const gaps = starts.slice(1).map((start, at) => start - (starts[at] as number));
     expect(starts[0]).toBe(1_000);
     expect(gaps).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
+  });
+
+  it("waits the first delay again after a failed check once the list is read again from the top", async () => {
+    const list = new GatedList(jobs(5));
+    const { window, scheduler, drain } = await watched(list);
+    const failing = async (ms: number) => (list.failures.push(busy()), scheduler.advance(ms), await drain());
+    await list.engine.jobUpdate({ id: "j1", name: "n00009.iso" });
+    await failing(EVENT_PAUSE_MS);
+    await failing(RETRY_FIRST_MS);
+    expect(checks(list)).toBe(2);
+
+    window.setQuery(listQuery(null, { view: ALL, filters: {}, query: "", sort: { key: "name", direction: "descending" } }));
+    await drain();
+    await list.engine.jobUpdate({ id: "j2", name: "n00008.iso" });
+    await failing(EVENT_PAUSE_MS);
+    expect(checks(list)).toBe(3);
+    scheduler.advance(RETRY_FIRST_MS - 1);
+    await drain();
+    expect(checks(list)).toBe(3);
+    scheduler.advance(1);
+    await drain();
+
+    expect(checks(list)).toBe(4);
   });
 });
