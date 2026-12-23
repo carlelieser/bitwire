@@ -1,8 +1,8 @@
 // The client reads ui-schema documents, `when` predicates, field values,
 // patterns, action effects, the hosts a url field grants, the links a
-// plugin may open, and the add dialog's plugin values as the cases shared
-// with the engine and the desktop shell say (api/plugin-ui-cases.json), so
-// they cannot drift.
+// plugin may open, a url setting in a predicate, and the add dialog's plugin
+// values as the cases shared with the engine and the desktop shell say
+// (api/plugin-ui-cases.json), so they cannot drift.
 
 import { describe, expect, it } from "vitest";
 
@@ -18,9 +18,12 @@ import { holds, isShownFor, type JobFacts, type PredicateScope, type PredicateSe
 import { compilePattern, matches } from "./patternMatch";
 import { parsePredicate } from "./predicate";
 import { placeOf } from "./runner";
-import type { FieldValue } from "./schema";
+import type { Description, FieldValue } from "./schema";
+import { predicateSettings, startForm } from "./form";
+import { contributors } from "./surfaces";
+import type { PluginEntry } from "./contributions";
 import { checkValue } from "./validate";
-import type { CapabilityView } from "./wire";
+import type { CapabilityView, PluginView } from "./wire";
 
 /** A job as the cases write it: keys named as predicates read them (`job.paused_reason`, `job.tag.<name>`). */
 type CaseJob = Omit<JobFacts, "pausedReason" | "tags"> & { paused_reason?: string; tag: Record<string, boolean> };
@@ -132,6 +135,17 @@ interface GrantCase {
   asked: Place[];
 }
 
+/** A url setting as the engine saved it, and as `plugin.getSettings` returns it below `admin` scope and at it. */
+interface SettingsReadCase {
+  about: string;
+  field: unknown;
+  saved: string;
+  read: string;
+  admin: string;
+  /** The engine took a user name or password out, at both scopes, and names the field. */
+  isUserInfoRemoved?: boolean;
+}
+
 const cases = sharedCases as unknown as {
   predicates: PredicateCase[];
   actions: ActionCase[];
@@ -142,10 +156,23 @@ const cases = sharedCases as unknown as {
   effects: EffectCase[];
   grants: GrantCase[];
   links: LinkCase[];
+  settingsReads: SettingsReadCase[];
   addPaths: AddPathCase[];
   addValues: AddValuesCase[];
   addChecks: AddChecksCase[];
 };
+
+/** What `settings.f` reads, in a form and in the main window, given the value a client of either scope was sent. */
+function settingRead(raw: unknown, sent: string): unknown[] {
+  const field = fieldOf(raw, "field");
+  if (field === undefined) {
+    throw new Error(`the case's field ${JSON.stringify(raw)} was refused`);
+  }
+  const description: Description = { groups: [], settings: [field], contextActions: [], globalActions: [], columns: [], jobPanels: [], addDialog: [], stepOptions: [] };
+  const plugin: PluginView = { id: "p", name: "P", version: "1", description: "", status: "enabled", isSideloaded: false, hasUi: true, capabilities: [] };
+  const entry: PluginEntry = { plugin, description, settings: { f: sent } };
+  return [predicateSettings(startForm([field], { f: sent }))["f"], contributors([entry])[0]?.settings["f"]];
+}
 
 function factsOf(job: CaseJob): JobFacts {
   const { paused_reason: pausedReason, tag, ...rest } = job;
@@ -216,6 +243,10 @@ describe("shared plugin UI cases", () => {
   it.each(cases.grants)("grant: $about", (entry) => {
     const capabilities = entry.capabilities.map((capability): CapabilityView => ({ ...capability, risk: "medium", isOptional: false }));
     expect(newPlaces(entry.fields, capabilities)).toEqual(entry.asked);
+  });
+
+  it.each(cases.settingsReads)("url setting in a predicate: $about", (entry) => {
+    expect([...settingRead(entry.field, entry.admin), ...settingRead(entry.field, entry.read)]).toEqual([entry.read, entry.read, entry.read, entry.read]);
   });
 
   it.each(cases.addPaths)("add path: $about", (entry) => {

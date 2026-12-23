@@ -1,7 +1,8 @@
 // A list or map field is checked on every edit, so the work of checking it
 // is bounded for the whole field, not per entry (PLUGINS §7.5): its entries
-// share one budget of pattern steps, and without a pattern they cost none,
-// however much text they hold. Counted in steps, never in time.
+// share one budget of pattern steps, and without a pattern they cost none;
+// each entry, key, and value is at most 4,096 characters. Counted in steps,
+// never in time.
 
 import { describe, expect, it } from "vitest";
 
@@ -58,15 +59,19 @@ describe("the work of checking one list or map field", () => {
     expect(checked.steps).toBeLessThanOrEqual(PATTERN_BOUNDS.fieldSteps);
   });
 
-  it("charges nothing for a map's values, however long", () => {
+  it("charges nothing for a map's values, up to 4,096 characters each", () => {
     const keyed = (value: string) => checkValueCounted(field({ type: "map", keyPattern: "^[a-z]+$" }), { key: value });
     expect(keyed("").problem).toBeUndefined();
-    expect(keyed("v".repeat(100_000))).toEqual(keyed(""));
+    expect(keyed("v".repeat(4_096))).toEqual(keyed(""));
   });
 
-  it("refuses a 100 KB entry of invisible formatting and markup as not matching, before any step", () => {
+  it("refuses a 100 KB entry, key, or value as too long before any step, with a pattern or without", () => {
     const hostile = `\u202E<b>${"\u202E".repeat(100_000)}</b>`;
-    expect(checkValueCounted(field({ type: "list", pattern: SLOW }), [hostile])).toEqual({ problem: { kind: "itemPattern", index: 0 }, steps: 0 });
+    const tooLong = (kind: string, index: number) => ({ problem: { kind, index, max: 4_096 }, steps: 0 });
+    expect(checkValueCounted(field({ type: "list", pattern: SLOW }), [hostile])).toEqual(tooLong("itemTooLong", 0));
+    expect(checkValueCounted(field({ type: "list" }), ["a", hostile])).toEqual(tooLong("itemTooLong", 1));
+    expect(checkValueCounted(field({ type: "map" }), [[hostile, "v"]])).toEqual(tooLong("keyTooLong", 0));
+    expect(checkValueCounted(field({ type: "map" }), [["a", "v"], ["b", hostile]])).toEqual(tooLong("valueTooLong", 1));
   });
 
   it("names the first refused key, empty or not in the form, in order", () => {
