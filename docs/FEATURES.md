@@ -3234,6 +3234,19 @@ The folder is not remembered; resolution decides it.
 
 **Keyboard:** `Enter` activates **Download**, `Esc` cancels, `⌘/Ctrl+Enter`
 activates **Add paused**; in the list, `Space` toggles the focused row.
+The list is one stop for `Tab`, on the selected row's checkbox (else the
+first shown row's); `↑`, `↓`, `Home`, `End`, `Page Up`, and `Page Down` move
+focus between rows from any of a row's controls, selecting the row they
+reach, scrolling it into view, and focusing its checkbox. `←` and `→` move
+focus among the focused row's own controls (its checkbox, **Retry** or
+**Sign in**, and a duplicate's **Skip**, **Add again**, and **Replace**), as
+they move between the job list's column titles; `Space` acts on the control
+focused, so moving to a treatment does not choose it.
+
+**Many rows.** The list draws only the rows in view and eight beyond them,
+as the job list does, so a paste of 10,000 links draws a screenful; each row
+tells a screen reader its place in the whole list (`aria-posinset`,
+`aria-setsize`), and the row holding focus stays drawn when scrolled away.
 
 **Messages:**
 
@@ -3254,6 +3267,7 @@ by the name `/Volumes` lists.
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
+| Rows that keep Download disabled (options or a category refused, options not valid, a checksum not recognized, a plugin's values refused or not valid) | Inline alert, error | Below the list | "{n} rows need a change before Download."; one: "1 row needs a change before Download." | **Show next**: selects the next such row after the selected one (round to the first), scrolls it into view, and moves focus to its checkbox, however far outside the drawn rows it is | Disabled |
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job (the engine decides, `job.checkDuplicates`: links are compared as it stores them, without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |

@@ -8,7 +8,7 @@ import { addRefusal } from "./addRefusal";
 import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, type Entry, toAdd } from "./model";
-import type { RowReader } from "./rows";
+import { nextWhere, type RowReader } from "./rows";
 import { sizeShare } from "./space";
 import { createTally } from "./tally";
 import { type AddPlugins, NO_PLUGINS } from "./pluginForms";
@@ -73,7 +73,9 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob,
       setSubmitting(false);
     }
   };
-  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, tally, count: () => list.order().length };
+  /** The next row after `after` that keeps Download disabled. */
+  const nextBlocked = (after: string | undefined) => nextWhere(list, after, isBlocked);
+  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, tally, nextBlocked, count: () => list.order().length };
 }
 
 export type AddForm = ReturnType<typeof createAddForm>;
