@@ -40,11 +40,19 @@ async function livePlacement(api: ListApi, params: ListParams, window: ListWindo
   return placement;
 }
 
-export async function checkTouched(api: ListApi, window: ListWindow, params: ListParams, touched: readonly string[]): Promise<{ placement: Placement; total: number }> {
+/** What a check asks: the jobs events touched, under the list's params, and the ids events touched since, whose places no longer hold. */
+export interface CheckAsk {
+  params: ListParams;
+  touched: readonly string[];
+  unsure: () => Iterable<string>;
+}
+
+export async function checkTouched(api: ListApi, window: ListWindow, ask: CheckAsk): Promise<{ placement: Placement; total: number }> {
+  const { params, touched } = ask;
   const read = (ids: readonly string[]) => readOrder(api, params, ids);
-  const set = new Set(touched);
   const isLive = window.sort !== null;
-  const placement = touched.length === 0 ? noPlacement() : isLive ? await livePlacement(api, params, window, touched) : await placeTouched(read, baseOf(window, set), touched, window.isComplete);
+  const base = { ids: baseOf(window, new Set(touched)), isComplete: window.isComplete, last: window.rows.edge[window.rows.edge.length - 1], unsure: ask.unsure };
+  const placement = touched.length === 0 ? noPlacement() : isLive ? await livePlacement(api, params, window, touched) : await placeTouched(read, touched, base);
   const total = await readTotal(api, params);
   return { placement, total };
 }
@@ -77,8 +85,12 @@ export function applyCheck(window: ListWindow, touched: readonly string[], found
     return anchor === null || rows.isRead(anchor) ? after.set(id, anchor) : again.push(id);
   });
   const past = placement.pastRead.filter((id) => !since.removed.has(id));
+  const awaited = placement.awaited.filter((id) => after.has(id));
   if (since.hasGrown) {
-    again.push(...past);
+    again.push(...past, ...awaited);
+    awaited.forEach((id) => after.delete(id));
+  } else {
+    awaited.forEach((id) => rows.awaitPage(id));
   }
   const stays = (id: string) => rows.isPinned(id) && rows.isRead(id);
   const gone = touched.filter((id) => !placement.matched.has(id) && !since.removed.has(id));

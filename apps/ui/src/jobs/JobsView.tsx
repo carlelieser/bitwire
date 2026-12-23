@@ -5,6 +5,7 @@ import { onCleanup } from "solid-js";
 
 import { createDesktopAlerts } from "../alerts/desktopAlerts";
 import { DropHint } from "../add/DropHint";
+import { usePlugins } from "../plugins/context";
 import { createAddFlow } from "../add/flow";
 import { CategoriesProvider } from "../categories/context";
 import { toasts } from "../components";
@@ -19,7 +20,7 @@ import type { ClientSettingsStore } from "../settings/client";
 import { entryIds, type JobAction, menuGroups, queueChoices } from "./actions";
 import { createJobsData } from "./data";
 import { sizeBase } from "./format";
-import { actionRunner, createDialogs, onlyShown, whileConnected } from "./hooks";
+import { actionRunner, createDialogs, oncePlaced, whileConnected } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
 import { ListTop } from "./ListTop";
 import { JobSheets } from "./JobSheets";
@@ -56,7 +57,7 @@ function createJobActions(props: JobsViewProps, data: ReturnType<typeof createJo
   const listed = { row: (id: string) => search.window.row(id) ?? table.row(id), isOutside: (id: string) => search.window.rows.isOutside(id) };
   const withRows = createWithRows(api, (id) => search.window.row(id));
   const dialogs = createDialogs(api, table, { revision: data.refresh.revision, jobs: { withRows, isOutside: listed.isOutside } });
-  const onAction = onlyShown(search.window, whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers)));
+  const onAction = oncePlaced(search.window, whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers)));
   const reorder: RowMoves = {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: search.sort(), isDimmed: props.isDimmed(), isSearching: search.isActive() })),
     move: (params) => void sendMove(api, params),
@@ -88,6 +89,7 @@ export function JobsView(props: JobsViewProps) {
   };
   const onAdd = (queue?: string) => adder.open("", queue);
   onCleanup(props.shell.onShowJob(reveal.showId));
+  onCleanup(usePlugins()?.runner.onReveal(reveal.showId) ?? (() => undefined));
   onCleanup(props.shell.onShowJobs(reveal.showIds));
   createDesktopAlerts({ shell: props.shell, add: (text) => void route(text) });
   const { listed, withRows, dialogs, onAction, reorder } = createJobActions(props, data, search);

@@ -4,6 +4,9 @@ import { Menu, type MenuAnchor } from "../components";
 import { entryIds, type JobAction, menuGroups, type QueueChoice } from "./actions";
 import { menuModel } from "./menuItems";
 import type { Row } from "./table";
+import { usePlugins } from "../plugins/context";
+import { contextItems, contributors } from "../plugins/surfaces";
+import { isPluginItem, pluginMenu, withPluginGroup } from "../plugins/menu";
 
 export interface JobMenuProps {
   /** The rows the list holds of the selected jobs: what the menu lists. */
@@ -22,11 +25,24 @@ export interface JobMenuProps {
 /** The context menu of the selected jobs (FEATURES §5 "Context menu"). */
 export function JobMenu(props: JobMenuProps) {
   const model = createMemo(() => menuModel(menuGroups(props.rows, props.isDimmed, props.queues)));
+  const plugins = usePlugins();
+  const forPlugins = createMemo(() => pluginMenu(plugins === undefined || props.isDimmed ? [] : contextItems(contributors(plugins.entries()), props.rows.map((row) => row.job), plugins.gateway.jobFields)));
+  /** A plugin's action acts on every selected job: its `when` is weighed again on all their rows, and it runs only if it holds for each. */
+  const runPlugin = (id: string) => {
+    if (plugins === undefined || !forPlugins().calls.has(id)) {
+      return;
+    }
+    props.withSelected((rows) => {
+      const call = pluginMenu(contextItems(contributors(plugins.entries()), rows.map((row) => row.job), plugins.gateway.jobFields)).calls.get(id);
+      return call === undefined ? undefined : void plugins.runner.run(call);
+    });
+  };
   const select = (id: string) => {
     const choice = model().choices.get(id);
     if (choice !== undefined) {
       props.withSelected((rows) => props.onAction(choice.action, entryIds(menuGroups(rows, props.isDimmed, props.queues), choice), choice.queue));
     }
   };
-  return <Menu label="Download actions" anchor={model().groups.length === 0 ? null : props.anchor} groups={model().groups} onSelect={select} onClose={props.onClose} />;
+  const groups = () => withPluginGroup(model().groups, forPlugins().group);
+  return <Menu label="Download actions" anchor={groups().length === 0 ? null : props.anchor} groups={groups()} onSelect={(id) => (isPluginItem(id) ? runPlugin(id) : select(id))} onClose={props.onClose} />;
 }
