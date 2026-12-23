@@ -37,12 +37,15 @@ pub fn learn(oracle: &mut Oracle, ended: Ended, now: Duration) -> Result<(), Str
 
 fn answered(oracle: &mut Oracle, kind: Kind, reply: Reply, now: Duration) -> Result<(), String> {
     match (kind, reply) {
-        (Kind::Remove { data, .. }, Reply::Removed(Ok(removed))) => removed_jobs(oracle, &removed, data, now),
+        (Kind::Remove { data, .. }, Reply::Removed(removed)) => match *removed {
+            Ok(removed) => removed_jobs(oracle, &removed, data, now),
+            Err(_) => Ok(()),
+        },
         (Kind::Restore { undo, expected }, Reply::Restored(outcome)) => {
             if expected.is_some() {
                 unpin(oracle, undo);
             }
-            restored(oracle, (undo, expected), outcome, now)
+            restored(oracle, (undo, expected), *outcome, now)
         }
         (Kind::Pause, Reply::Paused(Ok(paused))) => {
             let by_person = paused.done.iter().filter(|job| is_paused_by_person(job.state));
@@ -55,20 +58,26 @@ fn answered(oracle: &mut Oracle, kind: Kind, reply: Reply, now: Duration) -> Res
             }
             Ok(())
         }
-        (Kind::Add { link }, Reply::Added(Ok(added))) => {
-            let held = oracle.surely_held(now);
-            let taken = held
-                .iter()
-                .find(|gone| gone.record.input.to_string() == link && gone.record.name == added.name);
-            match taken {
-                Some(gone) => Err(format!(
-                    "I3: an add took {}, the name of {}, which Undo holds",
-                    added.name, gone.record.id
-                )),
-                None => Ok(()),
-            }
-        }
+        (Kind::Add { link }, Reply::Added(added)) => match *added {
+            Ok(added) => added_name(oracle, (&link, &added.name), now),
+            Err(_) => Ok(()),
+        },
         _ => Ok(()),
+    }
+}
+
+/// I3: an add never takes the name of a job Undo surely holds.
+fn added_name(oracle: &Oracle, (link, name): (&str, &str), now: Duration) -> Result<(), String> {
+    let held = oracle.surely_held(now);
+    let taken = held
+        .iter()
+        .find(|gone| gone.record.input.to_string() == link && gone.record.name == name);
+    match taken {
+        Some(gone) => Err(format!(
+            "I3: an add took {name}, the name of {}, which Undo holds",
+            gone.record.id
+        )),
+        None => Ok(()),
     }
 }
 
@@ -92,12 +101,7 @@ fn removed_jobs(oracle: &mut Oracle, removed: &RemovedJobs, data: Data, now: Dur
             continue;
         };
         let has_kept_data = removed.data_kept.iter().any(|(id, _)| id == job);
-        let keeps = if has_kept_data {
-            Some(true)
-        } else {
-            keeps_by(&gone.record, data)
-        };
-        let keeps = keeps.unwrap_or(false);
+        let keeps = has_kept_data || keeps_by(&gone.record, data).unwrap_or(false);
         gone.keeps = Some(keeps);
         gone.undo = removed.undo.filter(|_| keeps);
         kept += usize::from(keeps);

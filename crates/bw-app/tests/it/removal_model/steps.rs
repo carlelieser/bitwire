@@ -144,13 +144,16 @@ fn call(world: &World, calls: &mut Calls, gates: &mut Gates, step: &Step) {
                 data: removal.data,
                 into,
             };
-            let work = async move { Reply::Removed(engine.remove_jobs_into(&ids, removal, into).await) };
+            let work =
+                async move { Reply::Removed(Box::new(engine.remove_jobs_into(&ids, removal, into).await)) };
             calls.spawn(kind, work);
         }
         Step::Restore { undo, hold, expected } => {
             gates.close(world, hold);
             let kind = Kind::Restore { undo, expected };
-            calls.spawn(kind, async move { Reply::Restored(engine.restore(undo).await) });
+            calls.spawn(kind, async move {
+                Reply::Restored(Box::new(engine.restore(undo).await))
+            });
         }
         _ => unreachable!("a call step"),
     }
@@ -174,7 +177,7 @@ fn person(world: &World, calls: &mut Calls, gates: &mut Gates, step: &Step) {
                 directory: None,
                 queue: None,
             };
-            let work = async move { Reply::Added(engine.add(add).await) };
+            let work = async move { Reply::Added(Box::new(engine.add(add).await)) };
             calls.spawn(Kind::Add { link }, work);
         }
         Step::Stop => {

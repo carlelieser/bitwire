@@ -42,11 +42,11 @@ pub struct Expected {
 
 /// What a call answered.
 pub enum Reply {
-    Removed(Result<RemovedJobs, AppError>),
-    Restored(Result<Restored, AppError>),
+    Removed(Box<Result<RemovedJobs, AppError>>),
+    Restored(Box<Result<Restored, AppError>>),
     Paused(Result<Bulk<JobRecord>, AppError>),
     Resumed(Result<Bulk<JobRecord>, AppError>),
-    Added(Result<JobRecord, AppError>),
+    Added(Box<Result<JobRecord, AppError>>),
     Stopped,
 }
 

@@ -110,21 +110,23 @@ impl Oracle {
                 previous,
                 current,
                 ..
-            } => {
-                let listed = self
-                    .shadow
-                    .get_mut(job)
-                    .ok_or(format!("I7: {job} changed while not listed"))?;
-                if listed != previous {
-                    return Err(format!(
-                        "I7: {job} went {previous:?} -> {current:?}, but the events left it {listed:?}"
-                    ));
-                }
-                *listed = *current;
-                Ok(())
-            }
+            } => self.changed(*job, (*previous, *current)),
             _ => Ok(()),
         }
+    }
+
+    fn changed(&mut self, job: JobId, (previous, current): (State, State)) -> Result<(), String> {
+        let listed = self
+            .shadow
+            .get_mut(&job)
+            .ok_or(format!("I7: {job} changed while not listed"))?;
+        if *listed != previous {
+            return Err(format!(
+                "I7: {job} went {previous:?} -> {current:?}, but the events left it {listed:?}"
+            ));
+        }
+        *listed = current;
+        Ok(())
     }
 
     pub fn undo_mut(&mut self, id: RemovalId) -> Option<&mut Undo> {

@@ -119,6 +119,23 @@ fn check_defaults(settings: &Settings) -> Result<(), AppError> {
     }
 }
 
+impl Core {
+    fn new(shared: Shared, kick: mpsc::UnboundedSender<()>) -> Self {
+        Self {
+            shared,
+            running: Mutex::new(HashMap::new()),
+            kick,
+            is_stopping: AtomicBool::new(false),
+            batches: tokio::sync::RwLock::default(),
+            stop_asked: watch::Sender::new(None),
+            adding: tokio::sync::Mutex::default(),
+            restoring: tokio::sync::Mutex::default(),
+            activity: watch::Sender::new(()),
+            warnings: broadcast::Sender::new(WARNINGS_KEPT),
+        }
+    }
+}
+
 impl Engine {
     /// Recovers jobs a previous run left mid-transfer and starts scheduling.
     /// `settings` are the built-in defaults, under `layers`.
@@ -147,18 +164,7 @@ impl Engine {
             placing: tokio::sync::Mutex::default(),
             removals: Removals::default(),
         };
-        let core = Arc::new(Core {
-            shared,
-            running: Mutex::new(HashMap::new()),
-            kick,
-            is_stopping: AtomicBool::new(false),
-            batches: tokio::sync::RwLock::default(),
-            stop_asked: watch::Sender::new(None),
-            adding: tokio::sync::Mutex::default(),
-            restoring: tokio::sync::Mutex::default(),
-            activity: watch::Sender::new(()),
-            warnings: broadcast::Sender::new(WARNINGS_KEPT),
-        });
+        let core = Arc::new(Core::new(shared, kick));
         run_beside(&core, kicks);
         core.kick();
         Ok(Self { core, default_queue })
