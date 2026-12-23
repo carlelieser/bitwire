@@ -44,6 +44,7 @@ impl TrustedTime {
         let pending = Pending::begin(now, completions);
         self.pending = Some(pending);
         self.in_step = None;
+        self.lower = None;
         self.watch(pending, now, completions)
     }
 
