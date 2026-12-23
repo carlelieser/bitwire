@@ -45,10 +45,10 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   const calls: ShellCalls = [];
   const channel = new BroadcastChannel("bitwire-preview");
   const plugins = scenario.hasPlugins === true ? new FakePlugins() : undefined;
-  const { shell, showAdd, sendToAdd, desktop } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: query.text, updateResult: scenario.updateResult, onOpenWebLink: (url) => plugins?.browserOpened(url), openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
+  const { shell, showAdd, sendToAdd, desktop, tray } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: query.text, updateResult: scenario.updateResult, onOpenWebLink: (url) => plugins?.browserOpened(url), openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
   transport.listen(desktop.hearEngine);
   setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), scenario.progressEveryMs);
-  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd, desktop, measureScroll, plugins } });
+  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd, desktop, tray, measureScroll, plugins } });
   render(() => {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {
@@ -58,7 +58,7 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
       return <LimitWindow transport={transport} shell={shell} />;
     }
     if (window === "add") {
-      return <AddWindow transport={transport} shell={shell} />;
+      return <AddWindow transport={transport} shell={shell} plugins={plugins} />;
     }
     if (query.isAddOpen) {
       setTimeout(showAdd, 500);

@@ -6,13 +6,13 @@ import { describe, expect, it } from "vitest";
 import { EngineError } from "../engine/errors";
 import { flush, GatedPlugins } from "../testing/gatedPlugins";
 import { ManualScheduler } from "../testing/manualScheduler";
-import { choicesFrom, OPTIONS_DELAY_MS, OptionsLoader, type OptionsState } from "./options";
+import { choicesFrom, OPTIONS_DELAY_MS, type OptionsDeps, OptionsLoader, type OptionsState } from "./options";
 
-function setup() {
+function setup(where: Pick<OptionsDeps, "surface" | "row"> = { surface: "settings" }) {
   const plugins = new GatedPlugins();
   const scheduler = new ManualScheduler();
   const states: Record<string, OptionsState> = {};
-  const loader = new OptionsLoader({ gateway: plugins.gateway, scheduler, pluginId: "dev.example", onChange: (id, state) => void (states[id] = state) });
+  const loader = new OptionsLoader({ gateway: plugins.gateway, scheduler, pluginId: "dev.example", ...where, onChange: (id, state) => void (states[id] = state) });
   return { plugins, scheduler, states, loader };
 }
 
@@ -24,10 +24,16 @@ describe("OptionsLoader", () => {
     loader.show(["repo"], { owner: "ada" });
     expect(states.repo).toEqual({ kind: "loading" });
     const call = plugins.take("options");
-    expect(call.params).toEqual([{ id: "dev.example", fieldId: "repo", settings: { owner: "ada" } }]);
+    expect(call.params).toEqual([{ id: "dev.example", fieldId: "repo", surface: "settings", settings: { owner: "ada" } }]);
     call.answer(choices("a"));
     await flush();
     expect(states.repo).toEqual({ kind: "loaded", choices: [{ value: "a", label: "A" }] });
+  });
+
+  it("tells the source where its field is and, for an add-dialog row, the row", () => {
+    const { plugins, loader } = setup({ surface: "addDialog/releases", row: { link: "https://github.com/a/b/releases/tag/v1", mime: "text/html" } });
+    loader.show(["asset"], { platform: "linux" });
+    expect(plugins.take("options").params).toEqual([{ id: "dev.example", fieldId: "asset", surface: "addDialog/releases", row: { link: "https://github.com/a/b/releases/tag/v1", mime: "text/html" }, settings: { platform: "linux" } }]);
   });
 
   it("keeps an answer until the settings change, then asks again once they hold still", async () => {
@@ -42,7 +48,7 @@ describe("OptionsLoader", () => {
     scheduler.advance(OPTIONS_DELAY_MS - 1);
     expect(plugins.waiting("options")).toHaveLength(0);
     scheduler.advance(1);
-    expect(plugins.take("options").params).toEqual([{ id: "dev.example", fieldId: "repo", settings: { owner: "bo" } }]);
+    expect(plugins.take("options").params).toEqual([{ id: "dev.example", fieldId: "repo", surface: "settings", settings: { owner: "bo" } }]);
   });
 
   it("drops an answer to an older question", async () => {
@@ -109,7 +115,7 @@ describe("OptionsLoader", () => {
     loader.show(["repo"], { owner: "bob" });
     loader.show([], { owner: "bob" });
     loader.show(["repo"], { owner: "bob" });
-    expect(plugins.take("options").params).toEqual([{ id: "dev.example", fieldId: "repo", settings: { owner: "bob" } }]);
+    expect(plugins.take("options").params).toEqual([{ id: "dev.example", fieldId: "repo", surface: "settings", settings: { owner: "bob" } }]);
   });
 });
 
