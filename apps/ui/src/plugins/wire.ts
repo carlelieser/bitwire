@@ -162,9 +162,11 @@ export interface PluginLogsResult {
   tasks: { name: string; lastRunAt?: number; nextRunAt?: number }[];
 }
 
-/** `plugin.getSettings`: values by field id; a secret is `true` when one is saved. */
+/** `plugin.getSettings`: values by field id; a secret is `true` when one is saved, and below `admin` scope a `url` is its origin alone (`urlOrigin`). */
 export interface PluginSettingsResult {
   values: Record<string, unknown>;
+  /** `url` fields whose saved value had a user name or password, which the engine took out before answering, at every scope. */
+  userInfoRemoved?: string[];
 }
 
 /** `plugin.changed`: what happened to which plugin. */
