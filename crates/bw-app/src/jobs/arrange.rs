@@ -1,7 +1,7 @@
 //! Moving jobs in the list and between queues, numbering every job's
 //! position afresh.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{JobRecord, StateWrite};
@@ -15,6 +15,13 @@ pub(crate) struct Edit<F> {
     pub edit: F,
     pub extra: Vec<StateWrite>,
     pub queue: Option<QueueId>,
+}
+
+/// A job whose record changed, and whether it is now in another queue or
+/// category than it was.
+pub struct Changed {
+    pub job: JobRecord,
+    pub has_moved: bool,
 }
 
 /// Where [`Jobs::arrange`] puts jobs: first or last of all, or just
@@ -35,13 +42,16 @@ impl Jobs {
         ids: &[JobId],
         placement: Placement,
         queue: Option<QueueId>,
-    ) -> Result<Vec<JobRecord>, AppError> {
+    ) -> Result<Vec<Changed>, AppError> {
         let _guard = self.lock.lock().await;
         let changed = self.arranged(ids, placement, queue).await?;
-        self.state
-            .commit(changed.iter().cloned().map(StateWrite::put_job).collect())
-            .await?;
-        changed.iter().for_each(|job| self.bandwidth.follow(job));
+        let puts = changed
+            .iter()
+            .map(|changed| StateWrite::put_job(changed.job.clone()));
+        self.state.commit(puts.collect()).await?;
+        changed
+            .iter()
+            .for_each(|changed| self.bandwidth.follow(&changed.job));
         Ok(changed)
     }
 
@@ -51,22 +61,28 @@ impl Jobs {
         &self,
         id: JobId,
         change: Edit<impl FnOnce(&mut JobRecord)>,
-    ) -> Result<Vec<JobRecord>, AppError> {
+    ) -> Result<Vec<Changed>, AppError> {
         let _guard = self.lock.lock().await;
         let mut changed = match change.queue {
             Some(queue) => self.arranged(&[id], Placement::Bottom, Some(queue)).await?,
-            None => vec![self.get(id).await?],
+            None => vec![Changed {
+                job: self.get(id).await?,
+                has_moved: false,
+            }],
         };
-        let job = changed.iter_mut().find(|job| job.id == id);
-        let job = job.ok_or(AppError::UnknownJob(id))?;
-        let before = job.checksums.clone();
-        (change.edit)(job);
+        let edited = changed.iter_mut().find(|changed| changed.job.id == id);
+        let edited = edited.ok_or(AppError::UnknownJob(id))?;
+        let (before, category) = (edited.job.checksums.clone(), edited.job.category.clone());
+        (change.edit)(&mut edited.job);
+        edited.has_moved |= edited.job.category != category;
         let mut writes = change.extra;
-        writes.extend(stored(job, &before));
-        let others = changed.iter().filter(|other| other.id != id);
-        writes.extend(others.cloned().map(StateWrite::put_job));
+        writes.extend(stored(&edited.job, &before));
+        let others = changed.iter().filter(|other| other.job.id != id);
+        writes.extend(others.map(|other| StateWrite::put_job(other.job.clone())));
         self.state.commit(writes).await?;
-        changed.iter().for_each(|job| self.bandwidth.follow(job));
+        changed
+            .iter()
+            .for_each(|changed| self.bandwidth.follow(&changed.job));
         Ok(changed)
     }
 
@@ -77,7 +93,7 @@ impl Jobs {
         ids: &[JobId],
         placement: Placement,
         queue: Option<QueueId>,
-    ) -> Result<Vec<JobRecord>, AppError> {
+    ) -> Result<Vec<Changed>, AppError> {
         let chosen: HashSet<JobId> = ids.iter().copied().collect();
         let (mut moved, mut rest): (Vec<JobRecord>, Vec<JobRecord>) = self
             .state
@@ -89,11 +105,20 @@ impl Jobs {
             return Err(AppError::UnknownJob(*missing));
         }
         let at = slot(&rest, placement, &chosen)?;
+        let was_in: HashMap<JobId, QueueId> = moved.iter().map(|job| (job.id, job.queue)).collect();
         for job in &mut moved {
             job.queue = queue.unwrap_or(job.queue);
         }
         rest.splice(at..at, moved);
-        Ok(renumber(rest, &chosen))
+        let has_moved = |job: &JobRecord| was_in.get(&job.id).is_some_and(|was| *was != job.queue);
+        let changed = renumber(rest, &chosen);
+        Ok(changed
+            .into_iter()
+            .map(|job| Changed {
+                has_moved: has_moved(&job),
+                job,
+            })
+            .collect())
     }
 }
 
