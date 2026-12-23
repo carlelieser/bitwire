@@ -1,12 +1,12 @@
-//! Named view cases (frozen live keys, M13) and its cost at scale,
+//! Named view cases (frozen live keys, T1-c, M13) and its cost at scale,
 //! counted in work, never timed.
 
-use bw_app::views::{Emitted, LiveBy, LiveSort, MAX_OPS, Op, View, ViewQuery, ViewSort};
+use bw_app::views::{Emitted, LiveBy, LiveSort, MAX_OPS, Op, Reading, View, ViewQuery, ViewSort};
 use bw_core::ids::JobId;
 use bw_core::job::JobState;
 use bw_core::ports::{Direction, JobMatch, JobOrder, SortBy};
 
-use crate::support::view_jobs::{Jobs, job, state};
+use crate::support::view_jobs::{Jobs, at_speed, job, state};
 
 fn by_name() -> ViewQuery {
     let order = JobOrder {
@@ -39,7 +39,7 @@ fn jobs(count: u64) -> Jobs {
     let mut jobs = Jobs::default();
     for number in 1..=count {
         let name = char::from(b'a' + u8::try_from(number - 1).expect("few")).to_string();
-        jobs.put(job(number, &name), number);
+        jobs.put(job(number, &name), at_speed(number));
     }
     jobs
 }
@@ -65,14 +65,14 @@ fn a_frozen_member_keeps_its_index_and_newcomers_go_first() {
     let query = by_speed();
     let mut view = open(&query, &jobs);
     assert_eq!(view.rows(0, 9), [id(4), id(3), id(2), id(1)]);
-    jobs.set_live(id(1), 99);
+    jobs.set_reading(id(1), at_speed(99));
     jobs.get_mut(id(1)).completed_bytes = 5;
     view.refresh(jobs.seen(id(1), &query.filter));
     assert_eq!(view.take(), None);
     jobs.get_mut(id(3)).state = state(1);
     view.refresh(jobs.seen(id(3), &query.filter));
     for number in [5, 6] {
-        jobs.put(job(number, "late"), 0);
+        jobs.put(job(number, "late"), Reading::default());
         view.refresh(jobs.seen(id(number), &query.filter));
     }
     let expected = [
@@ -84,12 +84,38 @@ fn a_frozen_member_keeps_its_index_and_newcomers_go_first() {
     assert_eq!(view.rows(0, 9), [id(6), id(5), id(4), id(2), id(1)]);
 }
 
+/// T1-c (A-1.1), without the selection: under a frozen live sort a member
+/// that changes and still matches keeps its index and is told as changed
+/// in the window; one that stops matching is removed.
+#[test]
+fn a_changed_member_keeps_its_index_under_a_frozen_sort() {
+    let mut jobs = jobs(4);
+    let query = by_speed();
+    let mut view = open(&query, &jobs);
+    view.set_window(0, 2);
+    for (number, speed) in [(3, 99), (1, 50)] {
+        jobs.set_reading(id(number), at_speed(speed));
+        jobs.get_mut(id(number)).completed_bytes = 7;
+        view.refresh(jobs.seen(id(number), &query.filter));
+    }
+    jobs.get_mut(id(4)).state = state(1);
+    view.refresh(jobs.seen(id(4), &query.filter));
+    let expected = Emitted::Changed {
+        base: 1,
+        version: 2,
+        ops: vec![Op::Remove { at: 0 }],
+        changed: vec![id(3)],
+    };
+    assert_eq!(view.take(), Some(expected));
+    assert_eq!(view.rows(0, 9), [id(3), id(2), id(1)]);
+}
+
 #[test]
 fn choosing_the_same_live_sort_orders_by_the_values_then() {
     let mut jobs = jobs(3);
     let query = by_speed();
     let mut view = open(&query, &jobs);
-    jobs.set_live(id(1), 10);
+    jobs.set_reading(id(1), at_speed(10));
     assert!(view.update(query.clone(), &jobs.members(&query.filter)));
     assert_eq!(view.take(), Some(Emitted::Reset { version: 2 }));
     assert_eq!(view.rows(0, 9), [id(1), id(3), id(2)]);
@@ -109,13 +135,13 @@ fn a_batch_of_more_than_max_ops_is_one_reset() {
     let mut jobs = jobs(0);
     let mut view = open(&by_name(), &jobs);
     for number in 1..=u64::try_from(MAX_OPS).expect("small") {
-        jobs.put(job(number, "same"), 0);
+        jobs.put(job(number, "same"), Reading::default());
         view.refresh(jobs.seen(id(number), &JobMatch::default()));
     }
     assert_eq!(ops(view.take()).len(), MAX_OPS);
     jobs.remove(id(1));
     view.refresh(jobs.seen(id(1), &JobMatch::default()));
-    jobs.put(job(1, "same"), 0);
+    jobs.put(job(1, "same"), Reading::default());
     for _ in 0..MAX_OPS {
         view.refresh(jobs.seen(id(1), &JobMatch::default()));
     }
@@ -128,7 +154,7 @@ fn a_batch_of_more_than_max_ops_is_one_reset() {
 fn many(count: u64) -> (Jobs, View) {
     let mut jobs = Jobs::default();
     for number in 1..=count {
-        jobs.put(job(number, &format!("job {number:06}")), 0);
+        jobs.put(job(number, &format!("job {number:06}")), Reading::default());
     }
     let view = open(&by_name(), &jobs);
     (jobs, view)

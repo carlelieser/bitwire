@@ -10,7 +10,7 @@ const SEEDS: std::ops::Range<u64> = 0..300;
 const STEPS: usize = 60;
 const AT_LEAST: u64 = 20;
 
-const KINDS: [&str; 14] = [
+const KINDS: [&str; 22] = [
     "add",
     "remove",
     "rename",
@@ -25,6 +25,14 @@ const KINDS: [&str; 14] = [
     "same stored query",
     "window",
     "reset",
+    "flood",
+    "oversized batch",
+    "live freeze",
+    "unknown at freeze",
+    "tie at freeze",
+    "arrival",
+    "descending arrival",
+    "in place",
 ];
 
 #[test]
@@ -43,4 +51,5 @@ fn view_equals_its_recompute_after_every_step() {
         let count = seen.get(what).copied().unwrap_or(0);
         assert!(count >= AT_LEAST, "{what} happened {count} times: {seen:?}");
     }
+    println!("coverage over seeds {SEEDS:?}: {seen:?}");
 }

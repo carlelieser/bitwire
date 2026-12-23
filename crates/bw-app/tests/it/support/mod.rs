@@ -23,6 +23,7 @@ pub mod verifying;
 pub mod view_jobs;
 pub mod view_model;
 pub mod view_oracle;
+mod view_replica;
 mod view_steps;
 mod wait;
 

@@ -24,17 +24,19 @@ impl View {
             return self.join(job);
         };
         let ViewSort::Stored(order) = self.query.sort else {
-            return;
+            return self.pending.changed_in_place(job.id);
         };
         let entry = Entry::Stored(JobCursor::after(job, order));
         if entry == *old {
-            return;
+            return self.pending.changed_in_place(job.id);
         }
         let from = self.take_out(job.id).expect("a member");
         let to = self.put_member(entry);
-        if from != to {
-            self.push(Op::Move { from, to });
+        if from == to {
+            return self.pending.changed_in_place(job.id);
         }
+        self.pending.left_place(job.id);
+        self.push(Op::Move { from, to });
     }
 
     /// A job that was not in the view comes to match: at its key, or under
@@ -42,7 +44,7 @@ impl View {
     fn join(&mut self, job: &JobRecord) {
         let entry = match self.query.sort {
             ViewSort::Stored(order) => Entry::Stored(JobCursor::after(job, order)),
-            ViewSort::Live(_) => Entry::Late {
+            ViewSort::Live(_) => Entry::Arrived {
                 seq: self.next_seq(),
                 id: job.id,
             },
@@ -53,6 +55,7 @@ impl View {
 
     fn forget(&mut self, id: JobId) {
         if let Some(at) = self.take_out(id) {
+            self.pending.left_place(id);
             self.push(Op::Remove { at });
         }
     }

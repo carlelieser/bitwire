@@ -1,9 +1,9 @@
-//! Jobs for the view tests: the records a store holds, the live value each
+//! Jobs for the view tests: the records a store holds, the transfer each
 //! has now, and how a refresh reads one, by the store's per-row match.
 
 use std::collections::HashMap;
 
-use bw_app::views::{Member, Seen};
+use bw_app::views::{Member, Reading, Seen};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::ports::{JobMatch, JobRecord};
@@ -52,11 +52,19 @@ pub fn job(number: u64, name: &str) -> JobRecord {
     job
 }
 
+/// A transfer at `bytes_per_second` over no connection.
+pub fn at_speed(bytes_per_second: u64) -> Reading {
+    Reading {
+        bytes_per_second,
+        connections: 0,
+    }
+}
+
 #[derive(Default)]
 pub struct Jobs {
     records: Vec<JobRecord>,
     at: HashMap<JobId, usize>,
-    live: HashMap<JobId, u64>,
+    readings: HashMap<JobId, Reading>,
 }
 
 impl Jobs {
@@ -64,8 +72,8 @@ impl Jobs {
         &self.records
     }
 
-    pub fn put(&mut self, job: JobRecord, live: u64) {
-        self.live.insert(job.id, live);
+    pub fn put(&mut self, job: JobRecord, reading: Reading) {
+        self.readings.insert(job.id, reading);
         match self.at.get(&job.id) {
             Some(at) => self.records[*at] = job,
             None => {
@@ -89,15 +97,15 @@ impl Jobs {
         if let Some(moved) = self.records.get(at) {
             self.at.insert(moved.id, at);
         }
-        self.live.remove(&id);
+        self.readings.remove(&id);
     }
 
-    pub fn live(&self, id: JobId) -> u64 {
-        self.live[&id]
+    pub fn reading(&self, id: JobId) -> Reading {
+        self.readings[&id]
     }
 
-    pub fn set_live(&mut self, id: JobId, live: u64) {
-        self.live.insert(id, live);
+    pub fn set_reading(&mut self, id: JobId, reading: Reading) {
+        self.readings.insert(id, reading);
     }
 
     /// The jobs `filter` matches, as a view takes them in whole.
@@ -106,7 +114,7 @@ impl Jobs {
         found
             .map(|job| Member {
                 job,
-                live: self.live(job.id),
+                reading: self.reading(job.id),
             })
             .collect()
     }

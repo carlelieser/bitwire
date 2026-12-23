@@ -2,9 +2,9 @@
 //! query, or read a window. After each, a client replica built only from
 //! the emitted ops must show what the oracle shows.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use bw_app::views::{Emitted, LiveBy, LiveSort, Op, View, ViewQuery, ViewSort};
+use bw_app::views::{LiveBy, LiveSort, Reading, View, ViewQuery, ViewSort};
 use bw_core::ids::JobId;
 use bw_core::job::JobState;
 use bw_core::ports::{Direction, JobMatch, JobOrder, SortBy};
@@ -34,8 +34,12 @@ pub struct Model {
     pub oracle: Oracle,
     names: Vec<String>,
     next: u64,
-    replica: Vec<JobId>,
-    version: u64,
+    pub replica: Vec<JobId>,
+    pub version: u64,
+    /// The window set on the view, as offset and count.
+    pub window: (usize, usize),
+    /// The jobs refreshed since the last change was taken.
+    pub touched: HashSet<JobId>,
     /// How often each step kind and each event that matters happened.
     pub seen: HashMap<String, u64>,
 }
@@ -57,8 +61,12 @@ impl Model {
             next: 1,
             replica: Vec::new(),
             version: 1,
+            window: (0, 0),
+            touched: HashSet::new(),
             seen: HashMap::new(),
         };
+        let count = model.rng.usize(1..=20);
+        model.set_window(0, count);
         for _ in 0..12 {
             model.add();
         }
@@ -74,7 +82,12 @@ impl Model {
         *self.seen.entry(what.to_owned()).or_default() += 1;
     }
 
-    /// A new job, of a random name, state, size, and place.
+    pub fn set_window(&mut self, offset: usize, count: usize) {
+        self.view.set_window(offset, count);
+        self.window = (offset, count);
+    }
+
+    /// A new job, of a random name, state, size, place, and transfer.
     pub fn add(&mut self) -> JobId {
         let name = self.name();
         let mut record = job(self.next, &name);
@@ -83,10 +96,18 @@ impl Model {
         record.total_bytes = self.rng.bool().then(|| self.rng.u64(0..50));
         record.position = self.rng.i64(0..20);
         let id = record.id;
-        let live = self.rng.u64(0..8);
-        self.jobs.put(record, live);
+        let reading = self.reading();
+        self.jobs.put(record, reading);
         self.refresh(id);
         id
+    }
+
+    /// A transfer as measured, idle at times, with values that often tie.
+    pub fn reading(&mut self) -> Reading {
+        Reading {
+            bytes_per_second: self.rng.u64(0..8),
+            connections: self.rng.u32(0..4),
+        }
     }
 
     pub fn name(&mut self) -> String {
@@ -94,11 +115,27 @@ impl Model {
         format!("{}{name}", ["", "x "][self.rng.usize(..2)])
     }
 
-    /// The view and the oracle both learn that job `id` changed.
-    pub fn refresh(&mut self, id: JobId) {
+    /// The view and the oracle both learn that job `id` changed; returns
+    /// whether it arrived under a live sort.
+    pub fn relay(&mut self, id: JobId) -> bool {
         let seen = self.jobs.seen(id, &self.view.query().filter);
         self.view.refresh(seen);
-        self.oracle.observe(id, &self.jobs);
+        self.touched.insert(id);
+        self.oracle.observe(id, &self.jobs)
+    }
+
+    /// As [`relay`](Self::relay), counting arrivals.
+    pub fn refresh(&mut self, id: JobId) {
+        if self.relay(id) {
+            self.count("arrival");
+            if let ViewSort::Live(LiveSort {
+                direction: Direction::Descending,
+                ..
+            }) = self.view.query().sort
+            {
+                self.count("descending arrival");
+            }
+        }
     }
 
     pub fn random_job(&mut self) -> Option<JobId> {
@@ -131,55 +168,5 @@ impl Model {
             ViewSort::Stored(JobOrder { by, direction })
         };
         ViewQuery { filter, sort }
-    }
-
-    /// Takes the view's change, applies it to the replica, and compares
-    /// the replica with the oracle.
-    pub fn check(&mut self, step: &str) {
-        let step = &format!("seed {}, {step}", self.seed);
-        match self.view.take() {
-            None => {}
-            Some(Emitted::Changed { base, version, ops }) => self.apply(step, (base, version), &ops),
-            Some(Emitted::Reset { version }) => {
-                assert_eq!(version, self.version + 1, "{step}: a reset's version");
-                self.count("reset");
-                self.version = version;
-                self.replica = self.view.rows(0, usize::MAX);
-            }
-        }
-        let shown = self.shown();
-        assert_eq!(self.replica, shown, "{step}: the replica");
-        assert_eq!(self.view.total(), shown.len(), "{step}: total");
-        assert_eq!(self.view.version(), self.version, "{step}: version");
-    }
-
-    fn apply(&mut self, step: &str, (base, version): (u64, u64), ops: &[Op]) {
-        assert_eq!(base, self.version, "{step}: a change's base");
-        assert_eq!(version, base + 1, "{step}: a change's version");
-        assert!(!ops.is_empty(), "{step}: a change without ops");
-        self.version = version;
-        for op in ops {
-            self.apply_op(step, *op);
-        }
-    }
-
-    fn apply_op(&mut self, step: &str, op: Op) {
-        let len = self.replica.len();
-        match op {
-            Op::Insert { at, id } => {
-                assert!(at <= len, "{step}: {op:?} past the end");
-                self.replica.insert(at, id);
-            }
-            Op::Remove { at } => {
-                assert!(at < len, "{step}: {op:?} past the end");
-                self.replica.remove(at);
-            }
-            Op::Move { from, to } => {
-                let is_inside = from < len && to < len;
-                assert!(is_inside, "{step}: {op:?} past the end");
-                let id = self.replica.remove(from);
-                self.replica.insert(to, id);
-            }
-        }
     }
 }

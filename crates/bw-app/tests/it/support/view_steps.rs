@@ -1,14 +1,15 @@
 //! The model's steps (A-1 "Test strategy"). Each returns the name it is
 //! counted under, and whether it did what it names.
 
-use bw_app::views::ViewSort;
+use bw_app::views::{MAX_OPS, ViewSort};
 use bw_core::ids::JobId;
 use bw_core::ports::JobRecord;
 
 use super::view_jobs::state;
 use super::view_model::Model;
+use super::view_replica::FLOOD;
 
-const KINDS: usize = 10;
+const KINDS: usize = 11;
 const CHANGES: [&str; 7] = ["add", "remove", "rename", "state", "size", "reorder", "progress"];
 
 impl Model {
@@ -27,6 +28,7 @@ impl Model {
             0..7 => self.change_job(kind),
             7 => self.query(),
             8 => self.window(),
+            9 if self.rng.u8(..8) == 0 => self.flood(),
             _ => {
                 for _ in 0..self.rng.usize(2..6) {
                     let kind = self.rng.usize(..CHANGES.len());
@@ -104,10 +106,10 @@ impl Model {
         self.edit(id, |_, job| job.position = place)
     }
 
-    /// The job's live value and bytes done change.
+    /// The job's transfer and bytes done change.
     fn progress(&mut self, id: JobId) -> bool {
-        let live = self.rng.u64(0..8);
-        self.jobs.set_live(id, live);
+        let reading = self.reading();
+        self.jobs.set_reading(id, reading);
         let done = self.rng.u64(0..10);
         self.edit(id, |_, job| job.completed_bytes += done);
         matches!(self.view.query().sort, ViewSort::Live(_))
@@ -133,6 +135,9 @@ impl Model {
         if is_updated {
             self.oracle.update(query, &self.jobs);
         }
+        if is_live {
+            self.count_freeze();
+        }
         let name = match (is_same, is_live) {
             (true, true) => "same live query",
             (true, false) => "same stored query",
@@ -141,6 +146,18 @@ impl Model {
         (name, true)
     }
 
+    fn count_freeze(&mut self) {
+        self.count("live freeze");
+        let (has_unknown, has_tie) = self.oracle.frozen_facts();
+        if has_unknown {
+            self.count("unknown at freeze");
+        }
+        if has_tie {
+            self.count("tie at freeze");
+        }
+    }
+
+    /// Reads a window, and makes it the one the view tells changes in.
     fn window(&mut self) -> (&'static str, bool) {
         let shown = self.shown();
         let offset = self.rng.usize(..=shown.len());
@@ -148,6 +165,27 @@ impl Model {
         let end = shown.len().min(offset + count);
         let at = format!("seed {}, window {offset}+{count}", self.seed());
         assert_eq!(self.view.rows(offset, count), shown[offset..end], "{at}");
+        let count = self.rng.usize(1..=20);
+        self.set_window(offset, count);
         ("window", true)
+    }
+
+    /// A shown job leaves and comes back until one batch holds more than
+    /// `MAX_OPS` ops.
+    fn flood(&mut self) -> (&'static str, bool) {
+        let shown = self.shown();
+        if shown.is_empty() {
+            return ("empty", false);
+        }
+        let id = shown[self.rng.usize(..shown.len())];
+        let record = self.jobs.get(id).expect("a job").clone();
+        let reading = self.jobs.reading(id);
+        for _ in 0..=MAX_OPS / 2 {
+            self.jobs.remove(id);
+            self.relay(id);
+            self.jobs.put(record.clone(), reading);
+            self.relay(id);
+        }
+        (FLOOD, true)
     }
 }
