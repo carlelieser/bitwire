@@ -72,7 +72,11 @@ pub(super) fn to_index(offset: u64) -> usize {
 }
 
 impl State {
-    pub(super) fn part(&mut self, part: &PartHandle, operation: &'static str) -> Result<&mut Part, StorageError> {
+    pub(super) fn part(
+        &mut self,
+        part: &PartHandle,
+        operation: &'static str,
+    ) -> Result<&mut Part, StorageError> {
         self.parts.get_mut(&part.id()).ok_or_else(|| unknown(operation))
     }
 

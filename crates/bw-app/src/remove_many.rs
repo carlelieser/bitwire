@@ -78,10 +78,8 @@ impl Engine {
         };
         let mut seen = HashSet::new();
         let ids: Vec<JobId> = ids.iter().copied().filter(|id| seen.insert(*id)).collect();
-        let mut removed: RemovedJobs = bulk::run(&ids, self.batching(), |batch| {
-            self.remove_whole(batch, removing)
-        })
-        .await?;
+        let mut removed: RemovedJobs =
+            bulk::run(&ids, self.batching(), |batch| self.remove_whole(batch, removing)).await?;
         removed.undo = undo.finish();
         Ok(removed)
     }
@@ -97,10 +95,8 @@ impl Engine {
             },
             undo: undo.id,
         };
-        let removed: RemovedJobs = bulk::run(ids, self.batching(), |batch| {
-            self.remove_whole(batch, removing)
-        })
-        .await?;
+        let removed: RemovedJobs =
+            bulk::run(ids, self.batching(), |batch| self.remove_whole(batch, removing)).await?;
         // Ending a final removal forgets it.
         drop(undo);
         if !removed.jobs.done.is_empty() {

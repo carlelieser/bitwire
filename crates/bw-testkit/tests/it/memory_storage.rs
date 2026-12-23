@@ -22,12 +22,24 @@ async fn a_discard_takes_the_part_from_a_handle_still_open_on_it() {
     let root = root();
     let storage = MemoryStorage::default().with_folder(&root);
     let target = target(&root);
-    let writer = storage.prepare(&target, None, Preallocate::None).await.expect("prepare");
-    storage.write_at(&writer, 0, Bytes::from_static(b"bytes")).await.expect("write");
+    let writer = storage
+        .prepare(&target, None, Preallocate::None)
+        .await
+        .expect("prepare");
+    storage
+        .write_at(&writer, 0, Bytes::from_static(b"bytes"))
+        .await
+        .expect("write");
 
-    let other = storage.prepare(&target, None, Preallocate::None).await.expect("prepare");
+    let other = storage
+        .prepare(&target, None, Preallocate::None)
+        .await
+        .expect("prepare");
     storage.discard(other).await.expect("discard");
-    storage.write_at(&writer, 5, Bytes::from_static(b"more")).await.expect("write");
+    storage
+        .write_at(&writer, 5, Bytes::from_static(b"more"))
+        .await
+        .expect("write");
     storage.close(writer).await.expect("close");
 
     assert_eq!(storage.part_size(&target).await.expect("part_size"), None);
@@ -39,8 +51,14 @@ async fn an_ended_process_leaves_its_open_parts_on_disk() {
     let root = root();
     let storage = MemoryStorage::default().with_folder(&root);
     let target = target(&root);
-    let writer = storage.prepare(&target, None, Preallocate::None).await.expect("prepare");
-    storage.write_at(&writer, 0, Bytes::from_static(b"bytes")).await.expect("write");
+    let writer = storage
+        .prepare(&target, None, Preallocate::None)
+        .await
+        .expect("prepare");
+    storage
+        .write_at(&writer, 0, Bytes::from_static(b"bytes"))
+        .await
+        .expect("write");
 
     storage.close_all();
 

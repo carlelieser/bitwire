@@ -25,7 +25,12 @@ pub struct StorageOp {
 
 impl State {
     /// Notes `operation` on `path` as it ended.
-    pub(super) fn note<T>(&mut self, operation: &'static str, path: &Path, outcome: &Result<T, StorageError>) {
+    pub(super) fn note<T>(
+        &mut self,
+        operation: &'static str,
+        path: &Path,
+        outcome: &Result<T, StorageError>,
+    ) {
         self.ops.push(StorageOp {
             operation,
             path: path.to_owned(),
@@ -106,7 +111,10 @@ impl MemoryStorage {
     /// is one; looking is no operation.
     pub fn part_len(&self, path: &Path) -> Option<u64> {
         let state = self.lock();
-        let open = state.parts.values().find(|part| !part.is_unlinked && part.target == path);
+        let open = state
+            .parts
+            .values()
+            .find(|part| !part.is_unlinked && part.target == path);
         let data = open.map(|part| &part.data).or_else(|| state.closed.get(path));
         data.map(|data| data.len() as u64)
     }

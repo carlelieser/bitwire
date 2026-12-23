@@ -140,7 +140,11 @@ impl<T> Batches for Bulk<T> {
 /// Runs `batch` over `ids` a batch at a time. When a batch fails, it
 /// and every later id are skipped as `Failed`, and the warnings hear it
 /// once; when it is the first, nothing changed, and its error is returned.
-pub(crate) async fn run<'a, A, F, Fut>(ids: &'a [JobId], batching: Batching<'_>, mut batch: F) -> Result<A, AppError>
+pub(crate) async fn run<'a, A, F, Fut>(
+    ids: &'a [JobId],
+    batching: Batching<'_>,
+    mut batch: F,
+) -> Result<A, AppError>
 where
     A: Batches,
     F: FnMut(&'a [JobId]) -> Fut,
