@@ -359,6 +359,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 - Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
 - Honors `Retry-After`. A request already under way goes on, but no connection sends a new one while the job or its host is quiet: one asking for a file piece by piece (F-4.1) ends before its next piece instead, and the rest of its range waits in line, holding no connection, until the period is over; the job's own period lasts at least the 250 ms retry gap (NFR-R3), even after `Retry-After: 0`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
+- The retries above are automatic and come before a job fails. A job that has failed stays `Failed` until a person's action retries it: **Retry**, or another action that queues it again, such as **Update link…** or a sign-in begun from its alert (§5 "Plugins"); the engine never retries a failed job on its own.
 - **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
 - A server that sends nothing for `connections.read_timeout` (default 30 s, a range of 5 s to 10 min), for a response or mid-body, fails that connection with a transient error, and its range is retried from the last byte received. A body that keeps sending, however slowly, never times out. A changed value applies from the next attempt.
 - Network-down detection pauses retry counting until connectivity returns. The engine asks `NetEnvPort` whether the machine is online after a network failure; the OS adapter says offline when the system has no route to the internet over IPv4 or IPv6, checked without sending a packet. Only an answer that names a missing route (network unreachable, host unreachable, address not available) counts; any other error leaves the machine online, so a failure that is not about routing never waives a retry. Offline, the failure uses no attempt of the job or of a connection, and the job shows as `Waiting` with no retry time until the network is back. A failure while online counts as before, so a reachable network with an unreachable host still fails the job.
@@ -2311,9 +2312,9 @@ that sign-in is `done` and its effects ran, the window reads the failed
 downloads from the engine (`job.list`) and retries, in one `job.retry`,
 every one that plugin failed with `auth_required`, the one the sign-in was
 started from among them: a person signs in once, and every download that
-waited on that sign-in goes on. Retry needs a person's action (F-2.3), and
-the sign-in begun from a download's alert is that action for each download
-that waits on it; one begun from the plugin page retries nothing, and so
+waited on that sign-in goes on. A failed download stays failed until a
+person's action retries it (F-2.3), and the sign-in begun from a download's
+alert is that action for each download that waits on it; one begun from the plugin page retries nothing, and so
 does one that failed or expired (it says so as below) or was cancelled at
 the question or the sheet. What the window shows or selects by then
 changes nothing: a download removed meanwhile, or no longer failed, is not
