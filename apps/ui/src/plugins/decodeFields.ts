@@ -2,9 +2,9 @@
 // read from a plugin's JSON. A field of a type this client does not know is
 // left out, as a newer minor version may add types (PLUGINS §10).
 
-import { isBoolean, isNumber, isObject, isString, JsonReader, Malformed } from "./json";
+import { isBoolean, isNumber, isObject, isString, JsonReader, Malformed, UNKNOWN_CHOICE } from "./json";
 import { compilePattern } from "./patternMatch";
-import type { Choice, ChoiceSource, Field, FieldType, Pattern } from "./schema";
+import type { Choice, ChoiceSource, Field, FieldType, Pattern, UrlField } from "./schema";
 import { shownText, TEXT_BOUNDS } from "./text";
 
 export const FIELD_BOUNDS = {
@@ -19,6 +19,7 @@ export const FIELD_BOUNDS = {
 } as const;
 
 const SCHEME = /^[a-z][a-z0-9+.-]{0,31}$/;
+const GRANTS: readonly NonNullable<UrlField["grant"]>[] = ["network", "sockets"];
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.length <= FIELD_BOUNDS.items && value.every(isString);
 const isStringMap = (value: unknown): value is Record<string, string> => isObject(value) && Object.values(value).every(isString);
@@ -61,6 +62,12 @@ function schemesAt(read: JsonReader): string[] {
   return schemes;
 }
 
+/** Read only once `fieldOf` has left out a field whose grant this client does not know. */
+function grantOf(read: JsonReader): UrlField["grant"] {
+  const grant = read.choice("grant", GRANTS);
+  return grant === UNKNOWN_CHOICE ? undefined : grant;
+}
+
 /** The entries whose value is set. */
 function defined(entries: Record<string, unknown>): object {
   return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
@@ -83,7 +90,7 @@ const EXTRAS: Readonly<Record<FieldType, (read: JsonReader) => object>> = {
   list: (read) => defined({ default: read.optional("default", isStrings), pattern: patternAt(read, "pattern"), maxItems: itemsOf(read) }),
   map: (read) => defined({ default: read.optional("default", isStringMap), keyPattern: patternAt(read, "keyPattern"), maxItems: itemsOf(read) }),
   secret: (read) => defined({ credentialKey: read.optionalId("credentialKey") }),
-  url: (read) => defined({ default: read.optional("default", isString), schemes: schemesAt(read), grant: read.oneOf("grant", ["network", "sockets"]) }),
+  url: (read) => defined({ default: read.optional("default", isString), schemes: schemesAt(read), grant: grantOf(read) }),
   path: (read) => defined({ default: read.optional("default", isString) }),
   button: (read) => ({ action: read.id("action") }),
   info: () => ({}),
@@ -91,11 +98,12 @@ const EXTRAS: Readonly<Record<FieldType, (read: JsonReader) => object>> = {
 
 const isFieldType = (value: unknown): value is FieldType => typeof value === "string" && Object.hasOwn(EXTRAS, value);
 
-/** The field at `path`, or `undefined` for a type this client does not know. */
+/** The field at `path`, or `undefined` for a type, or a `url` field's `grant`, this client does not know. */
 export function fieldOf(entry: unknown, path: string): Field | undefined {
   const read = new JsonReader(entry, path);
   const type = read.optional("type", isString);
-  if (!isFieldType(type)) {
+  const isUnknownGrant = type === "url" && read.choice("grant", GRANTS) === UNKNOWN_CHOICE;
+  if (!isFieldType(type) || isUnknownGrant) {
     return undefined;
   }
   const common = defined({

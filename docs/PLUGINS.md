@@ -1006,7 +1006,7 @@ and `bitwire plugin action <id> <action> [job…]`.
 | ------------------ | -------------------------------------------------------------------------------------------- |
 | `groups[]`         | `id`, `label`, optional `description`; settings render in group order, ungrouped first       |
 | `settings[]`       | A field ([§7.2](#72-fields)) stored as plugin settings                                       |
-| `columns[]`        | `id`, `label`, `metaKey` (a key of the plugin's job metadata), optional `align`, `format`    |
+| `columns[]`        | `id`, `label`, `metaKey` (a key of the plugin's job metadata), optional `align` (`start`, the default, or `end`), `format` |
 | `jobPanels[]`      | `id`, `label`, optional `when`, `fields[]` of `label`, `metaKey`, optional `format`; a section in the job detail pane's Overview |
 | `contextActions[]` | `id`, `label`, optional `when`; per selected jobs, invoked through `ui.on-action`            |
 | `globalActions[]`  | `id`, `label`, `placement` (`palette`, the command palette, or `tray`, the tray menu); no job selection               |
@@ -1129,7 +1129,11 @@ changes nothing else.
 Two fields of one list, or two groups, columns, panels, or actions, with
 one id are refused. A key of the wrong type is refused; a key the client
 does not know is ignored, and a field of a `type` it does not know is
-left out (§10). `options` entries are strings (value and label alike) or
+left out (§10). A value a later minor version may add is treated the same
+way: an `align`, `format`, or toast `tone` the client does not know reads
+as the default (`start`, `text`, `info`), and a global action whose
+`placement`, or a `url` field whose `grant`, it does not know is left
+out. `options` entries are strings (value and label alike) or
 `{ value, label }` objects.
 
 **Text.** Labels and every other plugin string are text, never markup.

@@ -59,6 +59,8 @@ interface DocumentCase {
   document: unknown;
   isValid: boolean;
   settings?: string[];
+  columns?: { id: string; align: string; format: string }[];
+  globalActions?: string[];
 }
 
 interface EffectCase {
@@ -128,6 +130,9 @@ describe("shared plugin UI cases", () => {
     expect(checked.isValid).toBe(entry.isValid);
     if (checked.isValid) {
       expect(checked.value.settings.map((field) => field.id)).toEqual(entry.settings);
+      const columns = checked.value.columns.map(({ id, align, format }) => ({ id, align, format }));
+      expect(entry.columns ?? columns).toEqual(columns);
+      expect(entry.globalActions ?? []).toEqual(entry.globalActions === undefined ? [] : checked.value.globalActions.map((action) => action.id));
     }
   });
 

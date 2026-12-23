@@ -10,6 +10,9 @@ export type JsonObject = Readonly<Record<string, unknown>>;
 /** Ids of fields, groups, actions, and metadata keys. */
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
+/** A choice this client does not know, as `JsonReader.choice` reads it. */
+export const UNKNOWN_CHOICE = Symbol("unknown choice");
+
 /** A value that is not what the ui-schema allows; `path` says where it is. */
 export class Malformed extends Error {
   constructor(readonly path: string) {
@@ -98,9 +101,19 @@ export class JsonReader {
     return value === undefined ? undefined : parsePredicate(value);
   }
 
-  oneOf<T extends string>(key: string, allowed: readonly T[]): T | undefined {
+  /** A value from `allowed`; another string, which a later minor version may define (PLUGINS §10), is `UNKNOWN_CHOICE`. */
+  choice<T extends string>(key: string, allowed: readonly T[]): T | typeof UNKNOWN_CHOICE | undefined {
     const value = this.optional(key, isString);
-    return value === undefined || allowed.includes(value as T) ? (value as T | undefined) : this.refuse(key);
+    if (value === undefined) {
+      return undefined;
+    }
+    return allowed.includes(value as T) ? (value as T) : UNKNOWN_CHOICE;
+  }
+
+  /** A value from `allowed`, or `fallback` when there is none or it is one this client does not know. */
+  choiceOr<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+    const value = this.choice(key, allowed);
+    return value === undefined || value === UNKNOWN_CHOICE ? fallback : value;
   }
 
   /** A missing list is empty; one longer than its bound is refused. */
