@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { EngineError } from "../engine/errors";
 import { EngineApi, type FsFreeSpaceParams } from "../engine/rpc.gen";
 import { checking, type Entry, probed } from "./model";
-import { createFreeSpace, shortage, shortageText, type SpaceState } from "./space";
+import { createFreeSpace, shortage, shortageText, sizeShare, type SpaceState } from "./space";
+import { sumOf } from "./tally";
 
 const MISSING = "free_space failed for /nowhere: no such folder";
 
@@ -15,15 +16,18 @@ function sized(input: string, size: number | undefined): Entry {
   return probed(checking(input), { kind: "ready", probe: { hasRanges: true, ...(size === undefined ? {} : { size }) } });
 }
 
+/** The checked total of `entries`, as the dialog keeps it. */
+const totalOf = (entries: readonly Entry[]) => sumOf(entries.map(sizeShare));
+
 const known = (freeBytes: number): SpaceState => ({ kind: "known", space: { volume: "Backup", freeBytes } });
 
 describe("shortage", () => {
   it("warns when the volume has less free than the checked rows add up to", () => {
     const entries = [sized("https://a.example/1", 3 * GB), sized("https://a.example/2", 2 * GB)];
 
-    expect(shortage(entries, known(5 * GB - 1))).toEqual({ volume: "Backup", total: 5 * GB, free: 5 * GB - 1, hasUnknownSizes: false });
-    expect(shortage(entries, known(5 * GB))).toBeUndefined();
-    expect(shortage(entries, known(9 * GB))).toBeUndefined();
+    expect(shortage(totalOf(entries), known(5 * GB - 1))).toEqual({ volume: "Backup", total: 5 * GB, free: 5 * GB - 1, hasUnknownSizes: false });
+    expect(shortage(totalOf(entries), known(5 * GB))).toBeUndefined();
+    expect(shortage(totalOf(entries), known(9 * GB))).toBeUndefined();
   });
 
   it("counts only the rows that would be added", () => {
@@ -31,25 +35,25 @@ describe("shortage", () => {
     const skipped = { ...sized("https://a.example/3", 4 * GB), duplicate: { of: {} as never, choice: "skip" as const } };
     const entries = [sized("https://a.example/1", 3 * GB), unchecked, skipped];
 
-    expect(shortage(entries, known(3 * GB))).toBeUndefined();
-    expect(shortage(entries, known(3 * GB - 1))?.total).toBe(3 * GB);
+    expect(shortage(totalOf(entries), known(3 * GB))).toBeUndefined();
+    expect(shortage(totalOf(entries), known(3 * GB - 1))?.total).toBe(3 * GB);
   });
 
   it("says when some sizes are unknown, adding up the ones that are known", () => {
     const entries = [sized("https://a.example/1", 3 * GB), sized("https://a.example/2", undefined), checking("https://a.example/3")];
 
-    expect(shortage(entries, known(GB))).toEqual({ volume: "Backup", total: 3 * GB, free: GB, hasUnknownSizes: true });
+    expect(shortage(totalOf(entries), known(GB))).toEqual({ volume: "Backup", total: 3 * GB, free: GB, hasUnknownSizes: true });
   });
 
   it("stays quiet when every size is unknown, since nothing is known to be too big", () => {
-    expect(shortage([sized("https://a.example/1", undefined)], known(0))).toBeUndefined();
+    expect(shortage(totalOf([sized("https://a.example/1", undefined)]), known(0))).toBeUndefined();
   });
 
   it("stays quiet while the free space is unknown", () => {
     const entries = [sized("https://a.example/1", 3 * GB)];
 
-    expect(shortage(entries, { kind: "checking" })).toBeUndefined();
-    expect(shortage(entries, { kind: "unavailable", reason: "No such folder" })).toBeUndefined();
+    expect(shortage(totalOf(entries), { kind: "checking" })).toBeUndefined();
+    expect(shortage(totalOf(entries), { kind: "unavailable", reason: "No such folder" })).toBeUndefined();
   });
 });
 

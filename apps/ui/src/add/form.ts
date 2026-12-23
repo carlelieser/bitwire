@@ -8,6 +8,8 @@ import { addRefusal } from "./addRefusal";
 import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, type Entry, toAdd } from "./model";
+import { sizeShare } from "./space";
+import { createTally } from "./tally";
 import { type AddPlugins, NO_PLUGINS } from "./pluginForms";
 import { type Added, submit } from "./submit";
 
@@ -41,14 +43,15 @@ function refuser(plugins: AddPlugins, list: ReturnType<typeof createEntries>, se
 
 export function createAddForm(api: EngineApi, initial: string, findJob: FindJob, pluginsFor?: PluginsFor) {
   const list = createEntries(api, initial, findJob);
-  const selection = createSelection(list.entries);
-  const shown = () => (list.entries().length === 1 ? list.entries()[0] : selection.selected());
+  const selection = createSelection(list);
+  const shown = selection.selected;
   const plugins = pluginsFor?.({ entries: list.entries, shown, reprobe: list.retry }) ?? NO_PLUGINS;
   const field = createFolderField(() => list.forgetOverwrites());
   const [failure, setFailure] = createSignal<string | null>(null);
   const [isSubmitting, setSubmitting] = createSignal(false);
   const isBlocked = (entry: Entry) => blocksAdding(entry) || plugins.blocker(entry) !== undefined;
-  const isReady = () => toAdd(list.entries()).length > 0 && !list.entries().some(isBlocked) && !plugins.blocksShared();
+  const tally = createTally(list, (entry) => ({ toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, ...sizeShare(entry) }));
+  const isReady = () => tally.amount("toAdd") > 0 && tally.amount("blocked") === 0 && !plugins.blocksShared();
   const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
   const refuse = refuser(plugins, list, setFailure);
   const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
@@ -69,7 +72,7 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob,
       setSubmitting(false);
     }
   };
-  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins };
+  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, tally, count: () => list.order().length };
 }
 
 export type AddForm = ReturnType<typeof createAddForm>;
