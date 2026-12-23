@@ -32,6 +32,8 @@ pub enum MetainfoErrorKind {
     InvalidPieceLayers,
     /// A hybrid torrent's v1 files and v2 files disagree.
     HybridMismatch,
+    /// Metadata peers sent is not of the torrent the job names.
+    InfoHashMismatch,
 }
 
 impl MetainfoErrorKind {
@@ -53,6 +55,7 @@ impl MetainfoErrorKind {
             Self::InvalidPieces | Self::InvalidPieceLayers => "the torrent's piece hashes are invalid",
             Self::TooManyPieces => "the torrent has too many pieces",
             Self::HybridMismatch => "the torrent's v1 and v2 file lists disagree",
+            Self::InfoHashMismatch => "the metadata peers sent is of another torrent",
         }
     }
 }
