@@ -6,14 +6,13 @@ mod central;
 mod digest;
 mod error;
 mod exports;
-
-use semver::Version;
+mod target;
 
 use self::archive::Entry;
 pub use self::digest::PackageDigest;
 pub use self::error::{PackageError, PackageErrorKind};
+pub use self::target::{Origin, Target};
 use crate::manifest::Manifest;
-use crate::wit::API_VERSION;
 
 /// The largest archive (PLUGINS §3).
 pub const MAX_ARCHIVE_BYTES: usize = 32 << 20;
@@ -25,8 +24,12 @@ pub const MAX_FILES: usize = 256;
 pub(crate) const MANIFEST: &str = "bitwire-plugin.toml";
 pub(crate) const COMPONENT: &str = "plugin.wasm";
 pub(crate) const SIGNATURE: &str = "signature.sigstore.json";
+pub(crate) const ICON: &str = "icon.svg";
+/// The largest `icon.svg` once unpacked (PLUGINS §3).
+pub const MAX_ICON_BYTES: usize = 64 << 10;
 
-/// A package whose layout, manifest, and component exports checked out.
+/// A package whose layout, manifest, and component exports checked out,
+/// and that the engine it was read for may install and run.
 #[derive(Clone, Debug)]
 pub struct Package {
     pub manifest: Manifest,
@@ -41,8 +44,8 @@ pub struct Package {
 }
 
 impl Package {
-    /// Reads a package from the bytes of its archive.
-    pub fn read(archive: &[u8]) -> Result<Self, PackageError> {
+    /// Reads a package from the bytes of its archive, for `target`.
+    pub fn read(archive: &[u8], target: &Target) -> Result<Self, PackageError> {
         if archive.len() > MAX_ARCHIVE_BYTES {
             let reason = format!("the archive is larger than {MAX_ARCHIVE_BYTES} bytes");
             return Err(PackageError::new(PackageErrorKind::TooLarge, reason));
@@ -53,6 +56,7 @@ impl Package {
             PackageError::new(PackageErrorKind::MissingManifest, "it has no bitwire-plugin.toml")
         })?;
         let manifest = Manifest::parse(&utf8(MANIFEST, text)?)?;
+        target.check(&manifest)?;
         let component = take(&mut entries, COMPONENT)
             .ok_or_else(|| PackageError::new(PackageErrorKind::MissingComponent, "it has no plugin.wasm"))?;
         let names = exports::exports(&component)?;
@@ -62,27 +66,9 @@ impl Package {
             component,
             digest,
             signature: take(&mut entries, SIGNATURE),
-            icon: take(&mut entries, "icon.svg"),
+            icon: take(&mut entries, ICON),
             locales: locales(entries)?,
         })
-    }
-
-    /// Refuses a package this engine may not install or run: one built for
-    /// another `bitwire:plugin` version, or one needing a newer engine.
-    pub fn check_compatible(&self, engine: &Version) -> Result<(), PackageError> {
-        let info = &self.manifest.plugin;
-        if info.api.to_string() != API_VERSION {
-            let reason = format!(
-                "it targets bitwire:plugin@{}; this engine runs {API_VERSION}",
-                info.api
-            );
-            return Err(PackageError::new(PackageErrorKind::ApiMismatch, reason));
-        }
-        if info.min_engine > *engine {
-            let reason = format!("it needs engine {} or newer; this is {engine}", info.min_engine);
-            return Err(PackageError::new(PackageErrorKind::EngineTooOld, reason));
-        }
-        Ok(())
     }
 }
 
@@ -110,5 +96,10 @@ fn locales(entries: Vec<Entry>) -> Result<Vec<(String, String)>, PackageError> {
         locales.push((tag, utf8(&entry.path, entry.bytes)?));
     }
     locales.sort();
+    let tags: Vec<String> = locales.iter().map(|(tag, _)| tag.to_ascii_lowercase()).collect();
+    if let Some(index) = (1..tags.len()).find(|index| tags[..*index].contains(&tags[*index])) {
+        let reason = format!("locale {} appears twice, ignoring case", locales[index].0);
+        return Err(PackageError::new(PackageErrorKind::DuplicateFile, reason));
+    }
     Ok(locales)
 }

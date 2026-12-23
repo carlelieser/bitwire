@@ -770,6 +770,7 @@ dependencies = [
  "bw-testkit",
  "mime",
  "semver",
+ "serde_json",
  "sha2",
  "toml",
  "url",
