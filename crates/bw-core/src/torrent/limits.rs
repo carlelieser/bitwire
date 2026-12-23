@@ -1,0 +1,45 @@
+//! Bounds on what a torrent, a magnet link, or a peer may make the engine
+//! hold (FEATURES F-2.10, "Untrusted metadata"). Every one is checked
+//! before the memory it guards is taken.
+
+use super::bencode::DecodeLimits;
+
+/// The largest `.torrent` file, and the largest info dictionary a peer may
+/// announce for a magnet link (`metadata_size`, BEP 9).
+pub const MAX_METAINFO_BYTES: usize = 32 * 1024 * 1024;
+
+/// Nesting and value counts of one decode: a torrent of [`MAX_FILES`]
+/// files with long paths fits.
+pub const DECODE: DecodeLimits = DecodeLimits {
+    max_depth: 64,
+    max_values: 8_000_000,
+};
+
+/// Files in one torrent, padding files included.
+pub const MAX_FILES: usize = 500_000;
+
+/// Folders a file may sit in below the torrent's own folder.
+pub const MAX_PATH_DEPTH: usize = 64;
+
+/// Pieces in one torrent (libtorrent's own bound).
+pub const MAX_PIECES: u64 = 0x0020_0000;
+
+/// The smallest piece; v2 requires it, and smaller v1 pieces are refused too.
+pub const MIN_PIECE_LENGTH: u64 = 16 * 1024;
+
+pub const MAX_PIECE_LENGTH: u64 = 512 * 1024 * 1024;
+
+/// Tracker URLs kept, over every tier, from a torrent or a magnet link.
+pub const MAX_TRACKERS: usize = 256;
+
+/// Web seeds kept from a torrent or a magnet link.
+pub const MAX_WEB_SEEDS: usize = 64;
+
+/// Peer addresses kept from a magnet link (`x.pe`).
+pub const MAX_MAGNET_PEERS: usize = 64;
+
+/// The longest tracker or web seed URL kept.
+pub const MAX_URL_BYTES: usize = 2048;
+
+/// The longest magnet link accepted.
+pub const MAX_MAGNET_BYTES: usize = 64 * 1024;

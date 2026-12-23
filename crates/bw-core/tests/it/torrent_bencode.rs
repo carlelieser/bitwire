@@ -1,0 +1,121 @@
+//! Bencode: every value round-trips byte for byte, and every form with a
+//! second spelling, or past a bound, is refused where it starts.
+
+use bw_core::torrent::bencode::{DecodeErrorKind, DecodeLimits, Dict, Value, decode, encode};
+use proptest::prelude::*;
+
+const LIMITS: DecodeLimits = DecodeLimits {
+    max_depth: 8,
+    max_values: 1_000,
+};
+
+fn refusal(input: &[u8]) -> (DecodeErrorKind, usize) {
+    let error = decode(input, LIMITS).expect_err("refused");
+    (error.kind, error.offset)
+}
+
+#[test]
+fn decodes_each_kind_and_keeps_where_a_dictionary_lies() {
+    let input = b"d1:ai-42e1:bl3:xyze1:cd0:0:ee";
+    let Value::Dict(root) = decode(input, LIMITS).expect("decodes") else {
+        panic!("not a dictionary");
+    };
+    assert_eq!(root.integer("a"), Some(-42));
+    assert_eq!(root.list("b"), Some(&[Value::Bytes(b"xyz")][..]));
+    let inner = root.dict("c").expect("inner dictionary");
+    assert_eq!(&input[inner.span()], b"d0:0:e");
+    assert_eq!(root.span(), 0..input.len());
+}
+
+#[test]
+fn refuses_numbers_with_a_second_spelling() {
+    assert_eq!(refusal(b"i03e"), (DecodeErrorKind::InvalidInteger, 1));
+    assert_eq!(refusal(b"i-0e"), (DecodeErrorKind::InvalidInteger, 1));
+    assert_eq!(refusal(b"ie"), (DecodeErrorKind::InvalidInteger, 1));
+    assert_eq!(refusal(b"i+1e"), (DecodeErrorKind::InvalidInteger, 1));
+    assert_eq!(
+        refusal(b"i9223372036854775808e"),
+        (DecodeErrorKind::InvalidInteger, 1)
+    );
+    assert_eq!(refusal(b"01:a"), (DecodeErrorKind::InvalidLength, 0));
+}
+
+#[test]
+fn refuses_what_runs_past_the_input_or_follows_it() {
+    assert_eq!(refusal(b"5:abc"), (DecodeErrorKind::UnexpectedEnd, 0));
+    assert_eq!(
+        refusal(b"99999999999999999999:"),
+        (DecodeErrorKind::InvalidLength, 0)
+    );
+    assert_eq!(refusal(b"l1:a"), (DecodeErrorKind::UnexpectedEnd, 4));
+    assert_eq!(refusal(b"i1ei2e"), (DecodeErrorKind::TrailingData, 3));
+    assert_eq!(refusal(b"x"), (DecodeErrorKind::UnexpectedByte, 0));
+    assert_eq!(refusal(b""), (DecodeErrorKind::UnexpectedEnd, 0));
+}
+
+#[test]
+fn refuses_a_repeated_key_in_or_out_of_order() {
+    assert_eq!(refusal(b"d1:ai1e1:ai2ee").0, DecodeErrorKind::DuplicateKey);
+    assert_eq!(refusal(b"d1:bi1e1:ai2e1:bi3ee").0, DecodeErrorKind::DuplicateKey);
+    assert!(
+        decode(b"d1:bi1e1:ai2ee", LIMITS).is_ok(),
+        "out of order but unique"
+    );
+    assert_eq!(refusal(b"di1ei2ee").0, DecodeErrorKind::KeyNotBytes);
+}
+
+#[test]
+fn refuses_nesting_and_value_counts_past_the_limits() {
+    let deep = format!("{}{}", "l".repeat(9), "e".repeat(9));
+    assert_eq!(refusal(deep.as_bytes()), (DecodeErrorKind::TooDeep, 8));
+    let fine = format!("{}{}", "l".repeat(8), "e".repeat(8));
+    assert!(decode(fine.as_bytes(), LIMITS).is_ok());
+    let many = format!("l{}e", "i1e".repeat(1_000));
+    assert_eq!(refusal(many.as_bytes()).0, DecodeErrorKind::TooManyValues);
+}
+
+/// Values whose dictionaries have unique keys, in any order.
+fn values() -> impl Strategy<Value = OwnedValue> {
+    let leaf = prop_oneof![
+        any::<i64>().prop_map(OwnedValue::Integer),
+        proptest::collection::vec(any::<u8>(), 0..8).prop_map(OwnedValue::Bytes),
+    ];
+    leaf.prop_recursive(4, 32, 4, |inner| {
+        prop_oneof![
+            proptest::collection::vec(inner.clone(), 0..4).prop_map(OwnedValue::List),
+            proptest::collection::hash_map(proptest::collection::vec(any::<u8>(), 0..4), inner, 0..4)
+                .prop_map(|entries| OwnedValue::Dict(entries.into_iter().collect())),
+        ]
+    })
+}
+
+#[derive(Clone, Debug)]
+enum OwnedValue {
+    Integer(i64),
+    Bytes(Vec<u8>),
+    List(Vec<OwnedValue>),
+    Dict(Vec<(Vec<u8>, OwnedValue)>),
+}
+
+fn borrowed(value: &OwnedValue) -> Value<'_> {
+    match value {
+        OwnedValue::Integer(number) => Value::Integer(*number),
+        OwnedValue::Bytes(bytes) => Value::Bytes(bytes),
+        OwnedValue::List(items) => Value::List(items.iter().map(borrowed).collect()),
+        OwnedValue::Dict(entries) => Value::Dict(Dict::from_entries(
+            entries
+                .iter()
+                .map(|(key, item)| (key.as_slice(), borrowed(item)))
+                .collect(),
+        )),
+    }
+}
+
+proptest! {
+    #[test]
+    fn every_value_round_trips_byte_for_byte(value in values()) {
+        let bytes = encode(&borrowed(&value));
+        let decoded = decode(&bytes, LIMITS).expect("an encoded value decodes");
+        prop_assert_eq!(encode(&decoded), bytes);
+    }
+}

@@ -25,5 +25,7 @@ mod segments;
 mod sidebar_groups;
 mod sidecar;
 mod support;
+mod torrent_bencode;
+mod torrent_info_hash;
 mod transition_properties;
 mod transition_table;

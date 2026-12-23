@@ -1,0 +1,131 @@
+//! The hashes that name a torrent: SHA-1 of its info dictionary for v1,
+//! SHA-256 for v2 (BEP 52); a hybrid torrent has both.
+
+use std::fmt;
+
+use data_encoding::BASE32;
+use sha1::Sha1;
+use sha2::{Digest as _, Sha256};
+
+use crate::checksum::Digest;
+
+/// Which BitTorrent versions a torrent speaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TorrentVersion {
+    V1,
+    V2,
+    Hybrid,
+}
+
+impl TorrentVersion {
+    /// The wire name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::V1 => "v1",
+            Self::V2 => "v2",
+            Self::Hybrid => "hybrid",
+        }
+    }
+}
+
+/// A torrent's info hashes; at least one is present.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct InfoHashes {
+    v1: Option<[u8; 20]>,
+    v2: Option<[u8; 32]>,
+}
+
+impl InfoHashes {
+    /// `None` when both are absent.
+    pub fn new(v1: Option<[u8; 20]>, v2: Option<[u8; 32]>) -> Option<Self> {
+        (v1.is_some() || v2.is_some()).then_some(Self { v1, v2 })
+    }
+
+    /// The hashes of the info dictionary `info`, as sent: v1 when the
+    /// torrent has a v1 file list, v2 when it has a file tree.
+    pub fn of_info(info: &[u8], version: TorrentVersion) -> Self {
+        let has_v1 = version != TorrentVersion::V2;
+        let has_v2 = version != TorrentVersion::V1;
+        Self {
+            v1: has_v1.then(|| Sha1::digest(info).into()),
+            v2: has_v2.then(|| Sha256::digest(info).into()),
+        }
+    }
+
+    pub fn v1(&self) -> Option<[u8; 20]> {
+        self.v1
+    }
+
+    pub fn v2(&self) -> Option<[u8; 32]> {
+        self.v2
+    }
+
+    pub fn version(&self) -> TorrentVersion {
+        match (self.v1, self.v2) {
+            (Some(_), Some(_)) => TorrentVersion::Hybrid,
+            (None, Some(_)) => TorrentVersion::V2,
+            _ => TorrentVersion::V1,
+        }
+    }
+
+    /// Whether the two name the same torrent: a hash they both have agrees,
+    /// and they share at least one.
+    pub fn is_same_torrent(&self, other: &Self) -> bool {
+        let v1 = agree(self.v1, other.v1);
+        let v2 = agree(self.v2, other.v2);
+        let has_conflict = v1 == Some(false) || v2 == Some(false);
+        let has_shared = v1.is_some() || v2.is_some();
+        !has_conflict && has_shared
+    }
+
+    /// The v2 hash when there is one, else the v1 hash, as lowercase hex:
+    /// the one name of the torrent, the same for every client.
+    pub fn primary_hex(&self) -> String {
+        match (self.v2, self.v1) {
+            (Some(v2), _) => Digest::from_bytes(v2.to_vec()).to_hex(),
+            (None, Some(v1)) => Digest::from_bytes(v1.to_vec()).to_hex(),
+            (None, None) => String::new(),
+        }
+    }
+
+    pub fn v1_hex(&self) -> Option<String> {
+        self.v1.map(|hash| Digest::from_bytes(hash.to_vec()).to_hex())
+    }
+
+    pub fn v2_hex(&self) -> Option<String> {
+        self.v2.map(|hash| Digest::from_bytes(hash.to_vec()).to_hex())
+    }
+}
+
+fn agree<T: PartialEq>(one: Option<T>, other: Option<T>) -> Option<bool> {
+    Some(one? == other?)
+}
+
+impl fmt::Debug for InfoHashes {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("InfoHashes")
+            .field("v1", &self.v1_hex())
+            .field("v2", &self.v2_hex())
+            .finish()
+    }
+}
+
+/// A v1 hash written as 40 hex digits or 32 base32 letters (`urn:btih:`).
+pub fn parse_v1(text: &str) -> Option<[u8; 20]> {
+    let bytes = match text.len() {
+        40 => Digest::from_hex(text)?.as_bytes().to_vec(),
+        32 => BASE32.decode(text.to_ascii_uppercase().as_bytes()).ok()?,
+        _ => return None,
+    };
+    bytes.try_into().ok()
+}
+
+/// A v2 hash written as a SHA-256 multihash in hex (`urn:btmh:1220…`).
+pub fn parse_v2(text: &str) -> Option<[u8; 32]> {
+    let hex = text.strip_prefix("1220")?;
+    if hex.len() != 64 {
+        return None;
+    }
+    Digest::from_hex(hex)?.as_bytes().try_into().ok()
+}
