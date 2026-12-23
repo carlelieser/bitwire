@@ -97,6 +97,29 @@ fn a_hold_on_a_clock_that_stood_still_lets_no_download_age_at_once() {
     ));
 }
 
+/// Found by the model (seed 359): a job Undo brings back three days into
+/// a run that is still watching its first reading is placed after it, and
+/// the run ends before the hour. The next start reads a flat battery's
+/// date and is held behind the highest time believed, which is the last
+/// run's start, three days before the Undo: that hold must not start the
+/// job ageing there.
+#[test]
+fn a_hold_behind_the_highest_time_owes_no_job_of_a_run_that_watched() {
+    passes(&begin(
+        days(2),
+        vec![
+            Step::Download,
+            hours(1),
+            off(3 * DAY, Boot::Kept),
+            Step::RemoveAndUndo(0),
+            off(4 * HOUR, Boot::FlatBattery),
+            minutes(66),
+            correct(),
+            hours(2),
+        ],
+    ));
+}
+
 /// The lateness W3's fix allows: a clock two hours ahead at every start,
 /// stepped back a minute into each 30-minute run, is never held, and the
 /// history ages by the lower bound alone.

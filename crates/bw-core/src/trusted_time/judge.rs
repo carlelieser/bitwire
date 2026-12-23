@@ -91,21 +91,25 @@ impl TrustedTime {
     /// Believes `belief`, and owes the jobs placed up to `through` an
     /// ageing start at it, or at the highest time ever believed where that
     /// is later. A belief behind that time beyond the slack, as a clock
-    /// that restored a stale time at boot gives, owes only the jobs placed
-    /// before this run's first reading, which completed before the time
-    /// last believed, and lets no job age as it completes; so does one the
-    /// reading `now` it is reached at does not keep pace with, as a watch
-    /// resumed across a shutdown believes a time behind the clock by the
-    /// time the engine was off.
+    /// that restored a stale time at boot gives, owes nothing and lets no
+    /// job age as it completes: a job it would owe may have completed long
+    /// after that highest time, in a run that ended while watching. So
+    /// does one the reading `now` it is reached at does not keep pace
+    /// with, as a watch resumed across a shutdown believes a time behind
+    /// the clock by the time the engine was off, but that one still owes.
     fn hold(&mut self, belief: Reading, now: Reading, through: u64) {
         let is_behind = self.is_behind_highest(belief.wall);
-        let through = match self.first_place {
-            Some(first) if is_behind => through.min(first),
-            _ => through,
-        };
-        let at = self
-            .highest
-            .map_or(belief.wall, |highest| highest.max(belief.wall));
+        if !is_behind {
+            self.owe(belief.wall, through);
+        }
+        self.has_held |= !is_behind && belief.keeps_pace(now);
+        self.believe(belief);
+    }
+
+    /// Owes the jobs placed up to `through` an ageing start at `time`, or
+    /// at the highest time ever believed where that is later.
+    fn owe(&mut self, time: Timestamp, through: u64) {
+        let at = self.highest.map_or(time, |highest| highest.max(time));
         self.owed = Some(match self.owed {
             Some(owed) => Ageing {
                 at: owed.at.max(at),
@@ -113,8 +117,6 @@ impl TrustedTime {
             },
             None => Ageing { at, through },
         });
-        self.has_held |= !is_behind && belief.keeps_pace(now);
-        self.believe(belief);
     }
 
     fn believe(&mut self, now: Reading) {

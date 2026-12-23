@@ -690,9 +690,9 @@ User-editable.
   written, so a stop or a crash in between leaves it to the next start's
   pass. A hold that believes a time more than 2 minutes behind
   `history.highest`, as one of a clock that restored a stale time at boot
-  does, owes only the jobs placed before the run's first reading, which
-  completed before the time last believed: a download of that run may have
-  completed long after `history.highest`. A job that completes while a hold
+  does, owes nothing: a job it would owe may have completed long after
+  `history.highest`, in a run that ended while a reading was watched, so
+  it waits for a hold not behind it. A job that completes while a hold
   not behind `history.highest` by more than 2 minutes, whose wall clock
   reading was within 2 minutes of the time it believes, and not of a watch
   a start went on with from `history.pending` (that believes a time behind

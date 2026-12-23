@@ -31,8 +31,7 @@
 //! believed, or the job's own completion time, whichever is latest. Jobs
 //! placed later, as while a watch was under way, wait for the next hold.
 //! A hold that believes a time behind the highest time ever believed
-//! beyond the slack owes only the jobs placed before the run's first
-//! reading. What a hold owes is stored until it is written. A job that
+//! beyond the slack owes nothing. What a hold owes is stored until it is written. A job that
 //! completes starts to age at once only while a hold not behind the
 //! highest time ever believed beyond the slack, whose reading kept pace
 //! with the time it believes, and not of a watch a start found stored, was
@@ -93,10 +92,6 @@ pub struct TrustedTime {
     /// `highest` and that its reading kept pace with; never cleared within
     /// it.
     has_held: bool,
-    /// The last place in the completion order handed out as this run's
-    /// first reading was taken: a hold behind `highest` owes only the jobs
-    /// placed up to it, which completed in earlier runs.
-    first_place: Option<u64>,
     /// A reading was taken in this run: the first is always watched, as
     /// the time the engine was off is not known, so a clock that stood
     /// still while it was off reads in step with the belief stored.
@@ -129,7 +124,6 @@ impl TrustedTime {
     /// the last place in the completion order handed out, and says what
     /// to age by.
     pub fn observe(&mut self, now: Reading, completions: u64) -> Verdict {
-        self.first_place.get_or_insert(completions);
         let floor = self.lower_bound(now.at);
         self.pending = self.pending.and_then(|pending| pending.follow(now, floor));
         let verdict = match self.pending {
