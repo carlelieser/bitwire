@@ -1,7 +1,7 @@
 //! The protocol the RPC tests run against: [`Example`], serving registered
 //! bodies and answering every probe with [`ANSWER`].
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use bw_core::checksum::Digest;
@@ -22,9 +22,16 @@ use url::Url;
 /// answers a probe under `/unsized/` without a size and stalls once it has
 /// sent its body, so a job there holds bytes and no size. Each
 /// response under `/bad/` sends other bytes than the last, under a content
-/// digest none of them match.
+/// digest none of them match. It counts the probes it gets.
 #[derive(Default)]
-pub struct Example(pub(super) MemoryProtocol, AtomicU8);
+pub struct Example(pub(super) MemoryProtocol, AtomicU8, AtomicUsize);
+
+impl Example {
+    /// The probes it got so far, answered or not.
+    pub fn probes(&self) -> usize {
+        self.2.load(Ordering::SeqCst)
+    }
+}
 
 pub const HANGING: &str = "https://example.com/hang/file.bin";
 pub const SLOW: &str = "https://example.com/slow/file.bin";
@@ -62,6 +69,7 @@ impl ProtocolPort for Example {
         context: &RequestContext,
         options: RequestOptions,
     ) -> Result<Probe, ProtocolError> {
+        self.2.fetch_add(1, Ordering::SeqCst);
         if hangs(&source.locator) {
             std::future::pending::<()>().await;
         }

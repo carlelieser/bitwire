@@ -33,10 +33,11 @@ pub enum ErrorKind {
     CapabilityDenied,
     Busy,
     Superseded,
+    HostBusy,
 }
 
 impl ErrorKind {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::ParseError,
         Self::InvalidRequest,
         Self::MethodNotFound,
@@ -55,6 +56,7 @@ impl ErrorKind {
         Self::CapabilityDenied,
         Self::Busy,
         Self::Superseded,
+        Self::HostBusy,
     ];
 
     pub fn code(self) -> i64 {
@@ -89,6 +91,7 @@ impl ErrorKind {
             Self::CapabilityDenied => (1402, "capability_denied"),
             Self::Busy => (1501, "busy"),
             Self::Superseded => (1502, "superseded"),
+            Self::HostBusy => (1503, "host_busy"),
         }
     }
 }
@@ -138,6 +141,20 @@ pub struct ErrorData {
     /// `job.checkDuplicates` takes, when `inputs` held more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
+    /// `host_busy`: what kept the host from taking the call's request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_busy: Option<HostBusy>,
+}
+
+/// Why `job.probe` answered `host_busy` (ARCHITECTURE §9.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HostBusy {
+    /// The host's or the global connection limit stayed taken for as long
+    /// as the call waits for a connection.
+    Connections,
+    /// The host asked, with `Retry-After`, to be left alone for a while.
+    Quiet,
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
@@ -254,6 +271,7 @@ impl ErrorData {
             locked: None,
             allowed: None,
             max_rows: None,
+            host_busy: None,
         }
     }
 }
