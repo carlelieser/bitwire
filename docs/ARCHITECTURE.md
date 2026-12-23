@@ -114,9 +114,10 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
   an engine that idles out before a pass falls due misses none. A pass in
   progress when the engine stops is either one store transaction, so a
   stop leaves it done or not begun, or is awaited by the stop before the
-  engine exits. Every periodic pass follows this rule. A removal's file
-  work is awaited only for a bounded time (§9.2), after which what is
-  left of it stays undone.
+  engine exits. Every periodic pass follows this rule. A removal or a
+  restore batch is not periodic: the stop waits for its commit, but for
+  its work on the disk and its jobs' transfers only a bounded time
+  (§9.2), after which what is left of that work stays undone.
 
 ## 3. Layers
 
@@ -1484,8 +1485,18 @@ Conventions:
      `job.retry` on many, `engine.pauseAll`, `engine.resumeAll`,
      `queue.pause`, `queue.resume`) skip it as `not_allowed`.
      `job.move` only renumbers and moves it regardless. A marked job's
-     own transfer runs on until the batch stops it. A mark belongs to
-     the batch that made it, and only that batch unmarks it: a job another
+     own transfer runs on until the batch stops it, and its task, where
+     it would start the job again (a retry or wait ending, an attempt
+     beginning), waits for the unmark instead and then goes on: a mark
+     refuses starts and changes nothing, and nothing that meets it ends
+     the task, so a job the batch gives back goes on exactly as it was.
+     `engine.pauseAll` counts a marked job in `skippedCount`, and pauses
+     it as the batch gives it back. A job begins placing its file (the
+     move of its part into place and its last steps, through `complete`)
+     only under the jobs lock and only while unmarked, and the batch waits
+     for a job of its own that began first, so the batch judges each job
+     before its file exists or once it is complete, never between. A mark
+     belongs to the batch that made it, and only that batch unmarks it: a job another
      call's batch has marked is skipped as `state_changed`, and that batch
      alone decides it. A call names each job once; repeats are dropped.
   2. Under the jobs lock, each job still there is read again and the
@@ -1495,8 +1506,11 @@ Conventions:
      here is judged by its group, not its exact state: one that paused or
      failed meanwhile is still unfinished. A job gone, or in the other
      group, is skipped and never touched, so it goes on exactly as it was.
-  3. Each job the commit took off the list is stopped; its transfer can
-     no longer store anything, since its row is gone.
+  3. Each job the commit took off the list is stopped, and the batch
+     waits until its transfer has let go of its part, so it writes no more
+     to the disk. Only a stop's bound (below) ends that wait sooner; the
+     batch then begins no work on the job's data, so nothing touches a
+     part a transfer still holds.
   4. Only then, and only for those jobs, are
      files moved to the Trash and parts deleted. A job whose file or part
      the disk will not let go is still removed: its data stays where it
@@ -1507,14 +1521,19 @@ Conventions:
   part; when it is the first, the call fails with the store's error. A
   batch, once begun, runs to its end even when the call is dropped, and
   `engine.stop` waits for it and begins no other, so a stop finds each
-  batch done, commit and files together, or not begun (§2). The wait for
-  file work is bounded: 2 s on the engine's clock after the stop is
-  asked, well within the 5 s a client gives the engine to exit. Past it,
-  a batch moves no more files and deletes no more parts; the jobs it has
-  not reached are reported in `dataKept`, their data where it was, and the
-  stop goes on. A file step already under way when the bound passes is no
-  longer awaited, so its file may or may not have moved; the Undo that
-  would say where ends with the engine anyway. The Undo is
+  batch's commit made or not begun (§2). Every other wait of a batch ends
+  2 s on the engine's clock after the stop is asked, well within the 5 s
+  a client gives the engine to exit: the wait for a job of the batch that
+  is placing its file, which is then skipped (`failed`, refused by the
+  engine) for the stop to wait for; the wait for each job's transfer,
+  which the stop then waits for itself; and the file work. Past the
+  bound a batch begins no move to the Trash and no deletion of a part:
+  a job whose data needed one is reported in `dataKept`, its data where
+  it was, and Undo holds it while the engine runs. A move or deletion
+  already under way is no longer awaited and may still finish, so the
+  result counts its job in neither `trashedCount` nor `dataKept`, and
+  Undo no longer holds it. A job whose data needs nothing (kept, or no
+  part) is never in `dataKept`. The Undo is
   made before the first batch and holds each batch's jobs as it commits;
   each batch uses it until the batch ends, so a call dropped before a
   batch commits still keeps an Undo for what that batch removes, and an
@@ -1843,12 +1862,13 @@ Conventions:
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
   memory only, for 60 s on its clock, so a restart makes every removal
-  final. A crash after a batch's commit and before its file work ends
-  leaves that work undone: the jobs are off the list for good, a finished
-  file stays in its folder instead of the Trash, and a part stays on
-  disk with no job to resume it. Nothing sweeps such parts at start; they
-  are the person's to delete, like any file in the folder. A job whose partial data was deleted is
-  final at once, and so is every forgotten job; `undo` is absent when no
+  final. A crash after a batch's commit and before its file work ends,
+  or a stop that passes its bound there, leaves that work undone: the
+  jobs are off the list for good, a finished file stays in its folder
+  instead of the Trash, and a part stays on disk with no job to resume
+  it. That part is a leak: nothing records it, so nothing removes it at
+  the next start, and it stays until the person deletes it. A job whose
+  partial data was deleted is final at once, and so is every forgotten job; `undo` is absent when no
   removed job can come back. One `undo` covers every job of the call,
   however many: the engine holds each job's row, files, maps, and log
   until the window closes. `job.restore` stores them again in batches of
@@ -1860,15 +1880,22 @@ Conventions:
   the two leaves files in their folders and no listed job without its
   file, where the other order would list jobs whose files are still in
   the Trash. A file back in its folder stays there if the commit fails,
-  and a later restore stores its job without moving it again. A restore
-  waits for a batch of its removal that is still dealing with its files,
-  then brings those jobs back too, so it never stops short with no error. A removal stays open
+  and a later restore stores its job without moving it again. Past a
+  stop's bound a restore batch begins no move out of the Trash and no
+  longer awaits one under way: it stores only the jobs before the first
+  such file, and the rest stay with the removal, which ends with the
+  engine, their files where they are or where that move leaves them. A
+  restore waits for a batch of its removal that is still dealing with its
+  files, then brings those jobs back too, so it never stops short with no error. A removal stays open
   while anything uses it, the call that removes, each of its batches, or a
   restore, whatever its window; its 60 s window starts again when the last of them
   ends and it still holds jobs, so a restore that stops early leaves the
   rest a full window. A restore that stops after its first batch answers
   what came back, `remainingCount` (what the removal still holds), and
-  `error`; one that brings nothing back fails with the error.
+  `error`; one that brings nothing back fails with the error. A removal
+  call still running can add jobs to the removal after a restore found it
+  empty: the restore answers them in `remainingCount` with no `error`, and
+  they stay removed under the same Undo.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query` (FEATURES F-3.4), and filters that each narrow the page: `states`
   (any of them, at least one), `queue` and `category` (an unknown one is
