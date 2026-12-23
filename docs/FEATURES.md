@@ -1462,7 +1462,9 @@ the code and data.
   once, in an info inline alert above it, "The action wasn't done: it was
   waiting for the list to read which selected downloads it acts on.",
   until the next action is given. While the list's read is refused or
-  failed, an action given waits for nothing and acts on the jobs selected.
+  failed, an action given waits for nothing and acts on the jobs selected;
+  so it does when the list's view and filters can list nothing (a queue
+  filter in another queue's view), as no read is to place them.
 
 **Reading the list:**
 
