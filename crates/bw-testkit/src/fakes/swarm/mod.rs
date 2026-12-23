@@ -9,6 +9,7 @@ mod session;
 
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
@@ -86,11 +87,21 @@ pub(crate) fn lock(records: &Records) -> MutexGuard<'_, Shared> {
 pub struct FakeSwarm {
     torrents: Mutex<Vec<Arc<Seeded>>>,
     records: Records,
+    /// Whether the swarm listens on no port.
+    is_deaf: AtomicBool,
 }
 
 impl FakeSwarm {
     /// An address the fake's peers answer at, to give `add_peers`.
     pub const PEER: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 6881);
+
+    /// The port the fake listens on, unless told to stop.
+    pub const LISTEN_PORT: u16 = 51_413;
+
+    /// Makes the fake listen on no port, or on [`FakeSwarm::LISTEN_PORT`] again.
+    pub fn set_listening(&self, is_listening: bool) {
+        self.is_deaf.store(!is_listening, Ordering::SeqCst);
+    }
 
     /// Seeds `torrent`, whose written files hold `contents` in order.
     /// Panics when the torrent does not parse or the contents do not fit.
@@ -181,6 +192,11 @@ impl SwarmPort for FakeSwarm {
             records: Arc::clone(&self.records),
         };
         Ok(Box::new(FakeSession::new(job, context)))
+    }
+
+    fn listen_port(&self) -> Option<u16> {
+        let is_listening = !self.is_deaf.load(Ordering::SeqCst);
+        is_listening.then_some(Self::LISTEN_PORT)
     }
 }
 
