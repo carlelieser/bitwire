@@ -2,7 +2,7 @@
 // their order in another: a change to one row reaches what reads that row and
 // nothing else, so a probe answer for one of 10,000 rows costs one row's work.
 
-import { type Accessor, batch, createSignal, type Setter, untrack } from "solid-js";
+import { type Accessor, batch, createComputed, createMemo, createRoot, createSignal, getOwner, on, onCleanup, type Setter, untrack } from "solid-js";
 
 import type { Entry } from "./model";
 
@@ -27,6 +27,16 @@ export interface RowStore {
 /** What reads the rows without changing them. */
 export type RowReader = Pick<RowStore, "order" | "row">;
 
+/** Makes the cells say `inputs`: a cell kept keeps its row, one that goes says none, a new one starts as `make` gives it. */
+function reconcile(cells: Map<string, Cell>, inputs: readonly string[], make: (input: string) => Entry) {
+  const kept = new Set(inputs);
+  for (const [input, cell] of [...cells].filter(([input]) => !kept.has(input))) {
+    cells.delete(input);
+    cell[1](undefined);
+  }
+  inputs.filter((input) => !cells.has(input)).forEach((input) => cells.set(input, createSignal<Entry | undefined>(make(input))));
+}
+
 export function createRowStore(): RowStore {
   const cells = new Map<string, Cell>();
   const [order, setOrder] = createSignal<readonly string[]>([]);
@@ -47,12 +57,7 @@ export function createRowStore(): RowStore {
   };
   const replace = (inputs: readonly string[], make: (input: string) => Entry) =>
     batch(() => {
-      const kept = new Set(inputs);
-      for (const [input, cell] of [...cells].filter(([input]) => !kept.has(input))) {
-        cells.delete(input);
-        cell[1](undefined);
-      }
-      inputs.filter((input) => !cells.has(input)).forEach((input) => cells.set(input, createSignal<Entry | undefined>(make(input))));
+      reconcile(cells, inputs, make);
       setOrder(inputs);
     });
   const entries = () => order().flatMap((input) => row(input) ?? []);
@@ -71,4 +76,34 @@ export function createRowStore(): RowStore {
   };
   const updateAll = (change: (entry: Entry) => Entry) => batch(() => untrack(order).forEach((input) => update(input, change)));
   return { order, row, entries, first, update, updateAll, replace };
+}
+
+/** Runs `watch` for each row while it is in the list, in a root of its own that goes when the row leaves or the caller's owner does. */
+export function forEachRow(rows: RowReader, watch: (input: string) => void) {
+  const owner = getOwner();
+  const watched = new Map<string, () => void>();
+  const start = (input: string) => createRoot((dispose) => (watch(input), dispose), owner);
+  createComputed(
+    on(rows.order, (order) =>
+      batch(() => {
+        const kept = new Set(order);
+        [...watched].filter(([input]) => !kept.has(input)).forEach(([input, dispose]) => {
+          watched.delete(input);
+          dispose();
+        });
+        order.filter((input) => !watched.has(input)).forEach((input) => watched.set(input, start(input)));
+      }),
+    ),
+  );
+  onCleanup(() => watched.forEach((dispose) => dispose()));
+}
+
+/** As `forEachRow`, only while `isWanted` holds: until then no row is looked at. */
+export function forEachRowWhile(rows: RowReader, isWanted: () => boolean, watch: (input: string) => void) {
+  const wanted = createMemo(isWanted);
+  createComputed(() => {
+    if (wanted()) {
+      untrack(() => forEachRow(rows, watch));
+    }
+  });
 }
