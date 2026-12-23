@@ -1,4 +1,4 @@
--- Schema v20: what a torrent job keeps beside its row (FEATURES F-2.10,
+-- Schema v21: what a torrent job keeps beside its row (FEATURES F-2.10,
 -- ARCHITECTURE §8.1). `torrents` holds the torrent, written when the job
 -- is added or a magnet link's metadata arrives: a `.torrent` file's bytes
 -- (`kind` 'torrent') or the info dictionary peers sent ('info'), and the

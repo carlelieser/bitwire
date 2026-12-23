@@ -1299,11 +1299,11 @@ implementations where available.
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
-| `torrents`      | A torrent job's torrent (schema v20): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10), and where each file was placed below the job's folder, so a later change to how names are cleaned never moves a resumed torrent's files; written at the add and when metadata arrives, never by a checkpoint; one priority byte per file (`skip`, `low`, `normal`, `high`), rewritten alone when the selection changes; deleted with its job |
+| `torrents`      | A torrent job's torrent (schema v21): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10), and where each file was placed below the job's folder, so a later change to how names are cleaned never moves a resumed torrent's files; written at the add and when metadata arrives, never by a checkpoint; one priority byte per file (`skip`, `low`, `normal`, `high`), rewritten alone when the selection changes; deleted with its job |
 | `torrent_progress` | What a torrent job has done: the verified pieces as a BEP 3 bitfield with their count, each recorded only once its bytes are flushed to disk, the payload bytes sent and received over its life, which never go down, and the time it has seeded; written at checkpoints; deleted with its job. A torrent job's own options (`seedRatio`, `seedTime`, `uploadLimit`, `sequential`) and where it is with seeding (`seeding`) are in its options JSON, so the `jobs` table has no column for them |
 | `host_profiles` | Learned per-host connection/speed data                |
-| `plugins`       | Installed plugins, granted capabilities, settings     |
-| `plugin_kv`     | Per-plugin key-value store                            |
+| `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, and settings (JSON). Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
+| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
@@ -2157,7 +2157,7 @@ deltas rather than full snapshots:
 
 Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
-- **Runtime**: Wasmtime with the Component Model and WASI 0.2 (WIT pinned to 0.2.9, vendored in `wit/deps/`); one `Store`
+- **Runtime**: Wasmtime with the Component Model and WASI 0.2 (WIT pinned to 0.2.12, the release of the pinned Wasmtime, vendored in `wit/deps/`); one `Store`
   per plugin instance; epoch interruption for wall-time limits, fuel for CPU
   budgets, a `ResourceLimiter` for memory.
 - **Isolation**: plugins have no ambient authority. Network, filesystem,

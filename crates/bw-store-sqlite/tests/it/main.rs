@@ -13,6 +13,8 @@ mod ids_search;
 mod kept_options;
 mod last_response;
 mod log;
+mod plugin_migration;
+mod plugins;
 mod purge;
 mod schema_history;
 mod search_agreement;
