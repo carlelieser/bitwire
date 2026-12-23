@@ -2,6 +2,7 @@
 // read from a plugin's JSON. A field of a type this client does not know is
 // left out, as a newer minor version may add types (PLUGINS §10).
 
+import { contradiction } from "./fieldBounds";
 import { isBoolean, isNumber, isObject, isString, JsonReader, Malformed, UNKNOWN_CHOICE } from "./json";
 import { compilePattern } from "./patternMatch";
 import type { Choice, ChoiceSource, Field, FieldType, Pattern, UrlField } from "./schema";
@@ -116,7 +117,12 @@ export function fieldOf(entry: unknown, path: string): Field | undefined {
     placeholder: read.optionalText("placeholder", "label"),
     visibleWhen: read.predicate("visibleWhen"),
   });
-  return { ...common, ...EXTRAS[type](read) } as Field;
+  const field = { ...common, ...EXTRAS[type](read) } as Field;
+  const wrong = contradiction(field);
+  if (wrong !== undefined) {
+    throw new Malformed(`${path}.${wrong}`);
+  }
+  return field;
 }
 
 /** A list of fields; two with one id are refused, as a form keys its values by id. */

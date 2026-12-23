@@ -1129,7 +1129,10 @@ changes nothing else.
 Two fields of one list, or two groups, columns, panels, or actions, with
 one id are refused. A key of the wrong type is refused; a key the client
 does not know is ignored, and a field of a `type` it does not know is
-left out (§10). A value a later minor version may add is treated the same
+left out (§10). A field whose bounds cannot all hold (`min` above `max`,
+`minLength` above `maxLength`, a `step` of 0 or less), or whose `default`
+fails its own field check below (against fixed choices only), is refused
+with its document. A value a later minor version may add is treated the same
 way: an `align`, `format`, or toast `tone` the client does not know reads
 as the default (`start`, `text`, `info`), and a global action whose
 `placement`, or a `url` field whose `grant`, it does not know is left
