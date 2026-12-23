@@ -583,7 +583,8 @@ Details the table leaves open.
   5 minutes, libtorrent's documented `min_announce_interval`, to an hour,
   Bitwire's own ceiling since BEP 3, BEP 15, and the clients checked
   (libtorrent, Transmission) set none, so a tracker can neither make the
-  engine announce in a loop nor silence it for good. At most 200 peers are
+  engine announce in a loop nor silence it for good; once held, an
+  `interval` shorter than the `min interval` is raised to it. At most 200 peers are
   asked for, over HTTP or UDP; a UDP reply longer than 200 IPv6 peers
   is refused, the same on every system. A UDP announce carries its
   tracker URL's path and query as URL data (BEP 41), so a passkey there
