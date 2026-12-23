@@ -179,7 +179,7 @@ impl Oracle {
     /// is, and every Undo goes with it.
     pub fn ended(&mut self) {
         self.is_alive = false;
-        self.placing.clear();
+        self.held_parts.clear();
         // A pause owed lives in the process.
         self.pausing = super::on_pause::Pausing::default();
         for one in &mut self.taken {

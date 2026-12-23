@@ -139,7 +139,7 @@ fn data(oracle: &mut Oracle, n: usize, removed: &RemovedJobs) -> Result<(), Stri
     match removed.trashed == trashed {
         true => Ok(()),
         false => Err(format!(
-            "{} trashed, says the reply; the disk says {trashed}",
+            "{} trashed, says removal {n}; the disk says {trashed}",
             removed.trashed
         )),
     }
@@ -169,7 +169,11 @@ fn outcomes(oracle: &mut Oracle, n: usize) -> Result<(BTreeMap<JobId, StorageErr
             (Outcome::Refused(kind), ..) => {
                 kept.insert(one.id(), *kind);
             }
-            (Outcome::Restorable { is_trashed }, ..) => trashed += usize::from(*is_trashed),
+            // A restore may have brought the file back before the call answered.
+            (Outcome::Restorable { is_trashed }, ..) => {
+                let was_trashed = *is_trashed || one.untrash.is_some_and(|untrash| untrash.is_ok());
+                trashed += usize::from(was_trashed);
+            }
             _ => {}
         }
     }

@@ -2,10 +2,12 @@
 //! with what work for their data; which restore brought which back, and
 //! whether each came back as it should.
 
-use bw_core::ids::JobId;
+use bw_core::ids::{JobId, RemovalId};
+use bw_core::job::State;
 use bw_core::ports::{JobRecord, StateWrite};
 
-use super::oracle::Oracle;
+use super::det::HashMap;
+use super::oracle::{Oracle, Restoring};
 use super::spec;
 use super::taken::{Outcome, Taken};
 use super::truth::Landed;
@@ -89,6 +91,8 @@ fn took(
             record.id, record.state
         ));
     }
+    // A job the removal takes is the pause's to skip, not to pause later.
+    oracle.pausing.owed.remove(&record.id);
     let mut taken = new_taken(oracle, (record, part), options);
     taken.narrow(|_, _| true);
     oracle.coverage.took(record);
@@ -160,12 +164,7 @@ fn came_back(oracle: &mut Oracle, record: &JobRecord) -> Result<(), String> {
     if let Some(field) = differs(&expected, record, has_clips) {
         return Err(format!("{} came back with {field} changed", record.id));
     }
-    let by: Vec<_> = oracle
-        .restoring
-        .iter()
-        .filter(|(_, restoring)| one.undo.is_none_or(|undo| undo == restoring.undo))
-        .map(|(n, restoring)| (*n, restoring.undo))
-        .collect();
+    let by = restores_of(&oracle.restoring, one.undo);
     let Some((_, first)) = by.first().copied() else {
         return Err(format!(
             "{} came back, and no restore of its removal runs",
@@ -181,6 +180,14 @@ fn came_back(oracle: &mut Oracle, record: &JobRecord) -> Result<(), String> {
         oracle.coverage.count("category dropped");
     }
     Ok(())
+}
+
+/// The restores running that can bring back a job of removal `undo`, each
+/// with the removal it restores.
+fn restores_of(restoring: &HashMap<usize, Restoring>, undo: Option<RemovalId>) -> Vec<(usize, RemovalId)> {
+    let can_restore = |restoring: &&Restoring| undo.is_none_or(|undo| undo == restoring.undo);
+    let by = restoring.iter().filter(|(_, restoring)| can_restore(restoring));
+    by.map(|(n, restoring)| (*n, restoring.undo)).collect()
 }
 
 /// The first field `came` has that a job coming back as `expected` would not.
@@ -213,6 +220,11 @@ fn differs(expected: &JobRecord, came: &JobRecord, has_clips: Option<bool>) -> O
 
 /// A removal that saw a job outside the group it confirmed may skip it.
 fn changed(oracle: &mut Oracle, landed: &Landed) {
+    for record in &landed.changed {
+        if record.state == State::Starting && is_passed_over(oracle, record) {
+            oracle.coverage.count("slot passed a mark");
+        }
+    }
     for record in landed.changed.iter().chain(&landed.added) {
         for removing in oracle.removing.values_mut() {
             let is_named = removing.ids.contains(&record.id);
@@ -221,4 +233,19 @@ fn changed(oracle: &mut Oracle, landed: &Landed) {
             }
         }
     }
+}
+
+/// Whether `record` starts while a job queued ahead of it waits on a
+/// removal that named it.
+fn is_passed_over(oracle: &Oracle, record: &JobRecord) -> bool {
+    let is_named = |id| {
+        oracle
+            .removing
+            .values()
+            .any(|removing| removing.ids.contains(&id))
+    };
+    oracle.rows.jobs.values().any(|job| {
+        let is_ahead = job.queue == record.queue && job.position < record.position;
+        is_ahead && job.state == State::Queued && is_named(job.id)
+    })
 }

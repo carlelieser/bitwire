@@ -37,7 +37,6 @@ pub fn op(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
 /// placed leaves the job paused and its file on disk, and a file numbered
 /// at the finalize can take a name another job has.
 fn placed(oracle: &mut Oracle, op: &StorageOp) {
-    oracle.placing.remove(&op.path);
     let (Ok(()), Some(to)) = (op.outcome, &op.to) else {
         return;
     };
@@ -117,12 +116,14 @@ fn written(oracle: &Oracle, op: &StorageOp) -> Result<(), String> {
 
 /// A call waits at a gate: when it is a removal's work, that work is in
 /// flight.
-pub fn held(oracle: &mut Oracle, name: &str, file: Option<&Path>) {
+pub fn held(oracle: &mut Oracle, name: &'static str, file: Option<&Path>) {
     if name == "after removal" {
         oracle.coverage.count("held after commit");
     }
-    if let Some(file) = file.filter(|_| name == "finalize") {
-        oracle.placing.insert(file.to_owned());
+    if let Some(file) = file {
+        oracle.held_parts.push((name, file.to_owned()));
+    }
+    if name == "finalize" {
         oracle.meet_placing();
     }
     let Some(file) = file.filter(|_| matches!(name, "trash" | "discard")) else {

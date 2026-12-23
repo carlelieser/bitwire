@@ -117,8 +117,8 @@ pub struct Oracle {
     pub placed_by: HashMap<PathBuf, JobId>,
     /// Jobs whose finalize numbered their file away from its planned name.
     pub numbered: HashSet<JobId>,
-    /// Parts held in their finalize, as their job places its file.
-    pub placing: HashSet<PathBuf>,
+    /// Parts a disk call holds at a gate, each with the call's operation.
+    pub held_parts: Vec<(&'static str, PathBuf)>,
     pub is_case_insensitive: bool,
     /// The disk, as the storage fake has it.
     pub disk: Arc<MemoryStorage>,
@@ -145,7 +145,7 @@ impl Oracle {
             pausing: Pausing::default(),
             placed_by: HashMap::default(),
             numbered: HashSet::default(),
-            placing: HashSet::default(),
+            held_parts: Vec::new(),
             is_case_insensitive,
             disk,
         }
@@ -157,6 +157,8 @@ impl Oracle {
         let now = world.clock.elapsed();
         match step {
             Step::Clips(_) => self.has_clips = None,
+            // Every call a gate holds goes on.
+            Step::Release | Step::Restart => self.held_parts.clear(),
             Step::Crash if self.is_alive => self.coverage.count("crash"),
             Step::Refuse(super::store::Refusal::TransferOf(_)) => self.coverage.count("transfer refused"),
             Step::Remove { ids, .. } if ids.iter().collect::<HashSet<_>>().len() > super::world::BATCH => {
@@ -212,24 +214,30 @@ impl Oracle {
             let intos = one.options.iter().map(|(call, _)| self.undo_of(*call));
             intos.into_iter().any(|into| into.is_none_or(|into| into == undo))
         });
+        // A restore running stores its jobs before it lets go of their
+        // records, and a batch running lets go of a job whose part is gone
+        // only as it ends, so a call can find such records still held.
+        let is_restoring = self.restoring.values().any(|restoring| restoring.undo == undo);
+        let is_settling = self.taken.iter().any(|one| {
+            let is_running = one.call().is_some_and(|call| self.removing.contains_key(&call));
+            one.undo == Some(undo) && one.outcome == super::taken::Outcome::Final && is_running
+        });
         let undo = self.undos.get(undo);
-        !is_ambiguous && undo.is_some_and(|undo| !undo.is_uncertain)
+        let is_uncertain = is_ambiguous || is_restoring || is_settling;
+        !is_uncertain && undo.is_some_and(|undo| !undo.is_uncertain)
     }
 
     /// Whether job `id`, on the list, is placing its file at a gate.
     pub fn is_placing(&self, id: JobId) -> bool {
         let job = self.rows.get(id);
         let part = job.and_then(|job| self.rows.part(job.id).map(|part| spec_path(job, part)));
-        part.is_some_and(|part| self.placing.contains(&part))
+        part.is_some_and(|part| self.held_parts.contains(&("finalize", part)))
     }
 
     /// Counts a removal running that names a job placing its file.
     pub fn meet_placing(&mut self) {
-        let removals = self.removing.values();
-        if removals
-            .flat_map(|removing| removing.ids.iter())
-            .any(|id| self.is_placing(*id))
-        {
+        let mut named = self.removing.values().flat_map(|removing| removing.ids.iter());
+        if named.any(|id| self.is_placing(*id)) {
             self.coverage.count("met a job placing");
         }
     }

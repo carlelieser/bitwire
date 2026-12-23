@@ -27,6 +27,7 @@ const ROUNDS: usize = 6;
 impl Model {
     pub async fn drain(&mut self, world: &World) -> Result<(), String> {
         world.gates.open_all();
+        self.oracle.held_parts.clear();
         *world.store.refusal.lock().expect("refusal") = None;
         for (_, link) in world.made() {
             world.protocol.finish(&link);
@@ -72,6 +73,9 @@ impl Model {
             .iter()
             .filter(|one| !one.is_back)
             .map(|one| one.id())
+            // The model knows links only by the jobs it made, not by those an
+            // add of the same link made again.
+            .filter(|id| world.link_of(*id).is_some())
             .collect();
         for id in removed.into_iter().take(4) {
             self.take(world, &Step::AddAgain(id)).await?;
@@ -107,13 +111,13 @@ fn stalled(oracle: &Oracle) -> Result<(), String> {
     }
 }
 
-/// A fault of the engine outside removals, which the model excuses: a
-/// pause that lands while the job places its file leaves it paused with
-/// its file in place, which a removal then leaves, as it takes the job as
-/// unfinished and deals only with a part.
-fn is_placed_paused(oracle: &Oracle, one: &Taken) -> bool {
-    let is_paused = matches!(one.record.state, State::Paused { .. });
-    is_paused && oracle.placed_by.get(&one.file()) == Some(&one.id())
+/// Faults of the engine outside removals, which the model excuses: a
+/// pause that lands while the job places its file, or a store that refuses
+/// the job's write of its completion, leaves it unfinished with its file in
+/// place, which a removal then leaves, as it takes the job as unfinished
+/// and deals only with a part.
+fn is_placed_unfinished(oracle: &Oracle, one: &Taken) -> bool {
+    one.record.state != State::Complete && oracle.placed_by.get(&one.file()) == Some(&one.id())
 }
 
 /// Whether `file` is a listed job's, by its name or as the one it placed.
@@ -138,7 +142,7 @@ fn is_file_left(oracle: &Oracle, file: &Path) -> bool {
             Outcome::Restorable { is_trashed: false } | Outcome::Refused(_) | Outcome::Cut
         );
         let is_finished = one.record.state == State::Complete;
-        one.file() == file && (is_finished && is_left || is_placed_paused(oracle, one))
+        one.file() == file && (is_finished && is_left || is_placed_unfinished(oracle, one))
     })
 }
 

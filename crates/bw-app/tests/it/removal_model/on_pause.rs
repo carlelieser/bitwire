@@ -73,11 +73,13 @@ impl Oracle {
     }
 
     /// A removal answered: each job it skipped that a pauseAll passed over
-    /// is paused, or has left the running, unless a removal still marks it.
+    /// is paused, or has left the running, unless a removal still marks it
+    /// or the store refused the job's own writes, the pause's among them.
     pub fn paid(&mut self, skipped: &[Skipped]) -> Result<(), String> {
         for Skipped { job, .. } in skipped {
             let is_marked = self.removing.values().any(|removing| removing.ids.contains(job));
-            if is_marked || !self.pausing.owed.remove(job) {
+            let is_owed = self.pausing.owed.remove(job) && !self.stranded.contains(job);
+            if is_marked || !is_owed {
                 continue;
             }
             let state = self.rows.get(*job).map(|row| row.state);

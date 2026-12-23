@@ -43,8 +43,10 @@ use std::io::Write;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
 
-/// Sequences per test; the tests run seeds `0..4 * SEQUENCES` between them.
-const SEQUENCES: u64 = 75;
+/// The sequences the test runs, one after another: ids are made from a
+/// clock that only moves forward across the process, so sequences run in
+/// parallel would draw them in an order that varies from run to run.
+const SEQUENCES: u64 = 300;
 /// Names the one seed to replay.
 pub const REPLAY: &str = "REMOVAL_MODEL_SEED";
 
@@ -80,21 +82,15 @@ fn panicked(panic: &(dyn std::any::Any + Send)) -> String {
     format!("panicked: {}", text.unwrap_or_default())
 }
 
-/// Runs the sequences of the `part`th quarter of the seeds; every failure
-/// is listed with its seed, then each with its steps. The seeds together
-/// reach every case the model means to cover.
-fn run_part(part: u64) {
-    let mut seeds = part * SEQUENCES..(part + 1) * SEQUENCES;
+/// Runs every sequence, or only the one `REMOVAL_MODEL_SEED` names; every
+/// failure is listed with its seed, then each with its steps. The seeds
+/// together reach every case the model means to cover.
+#[test]
+fn removals_keep_every_invariant_and_together_reach_every_case() {
     let replay = std::env::var(REPLAY)
         .ok()
         .map(|only| only.parse::<u64>().expect("a seed"));
-    if let Some(only) = replay {
-        seeds = if seeds.contains(&only) {
-            only..only + 1
-        } else {
-            0..0
-        };
-    }
+    let seeds = replay.map_or(0..SEQUENCES, |only| only..only + 1);
     let mut covered = coverage::Coverage::default();
     let mut failures = Vec::new();
     for seed in seeds {
@@ -124,24 +120,4 @@ fn run_part(part: u64) {
         covered.counts()
     );
     drop(writeln!(std::io::stderr().lock(), "reached {}", covered.counts()));
-}
-
-#[test]
-fn removals_keep_every_invariant_in_the_first_quarter_of_the_seeds() {
-    run_part(0);
-}
-
-#[test]
-fn removals_keep_every_invariant_in_the_second_quarter_of_the_seeds() {
-    run_part(1);
-}
-
-#[test]
-fn removals_keep_every_invariant_in_the_third_quarter_of_the_seeds() {
-    run_part(2);
-}
-
-#[test]
-fn removals_keep_every_invariant_in_the_fourth_quarter_of_the_seeds() {
-    run_part(3);
 }

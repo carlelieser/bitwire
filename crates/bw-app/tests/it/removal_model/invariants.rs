@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use bw_core::job::State;
 
-use super::fence::Gate;
+use super::fence::{Gate, is_store_gate};
 use super::oracle::Oracle;
 use super::spec::{self, Work};
 use super::taken::{Outcome, Taken};
@@ -20,6 +20,7 @@ pub fn check(world: &World, oracle: &Oracle, is_stop_live: bool) -> Result<(), S
     let now = world.clock.elapsed();
     names(oracle, now)?;
     slots(world, oracle)?;
+    admitted(world, oracle)?;
     placed(oracle, now)?;
     listed_by_events(world, oracle)?;
     stopped_in_time(world, oracle, is_stop_live)
@@ -67,6 +68,50 @@ fn slots(world: &World, oracle: &Oracle) -> Result<(), String> {
         let running = jobs.filter(|job| spec::holds_slot(job.state)).count();
         if running > usize::from(*slots) {
             return Err(format!("{running} jobs hold the {slots} slots of {queue}"));
+        }
+    }
+    Ok(())
+}
+
+/// While the engine runs and only calls to the disk are held, which hold
+/// no lock a start needs, no queue has a free slot and a queued job it
+/// could start: a job a removal names is passed over, so the slot goes to
+/// the next (ARCHITECTURE §6.1).
+fn admitted(world: &World, oracle: &Oracle) -> Result<(), String> {
+    let is_running = oracle.is_alive && oracle.stop_began.is_none();
+    // A fault of main the model excuses: a start whose write the store
+    // refused leaves its slot unused until something else frees one.
+    let is_free_to_start =
+        oracle.stranded.is_empty() && world.gates.held().into_iter().all(|gate| !is_store_gate(gate));
+    if !is_running || !is_free_to_start {
+        return Ok(());
+    }
+    let is_named = |id| {
+        oracle
+            .removing
+            .values()
+            .any(|removing| removing.ids.contains(&id))
+    };
+    for (queue, slots) in world.queues.iter().zip(&world.slots) {
+        let mut jobs = oracle.rows.jobs.values().filter(|job| job.queue == *queue);
+        let holding = jobs.clone().filter(|job| spec::holds_slot(job.state)).count();
+        // A job off the list holds its slot till its transfer lets go,
+        // which its batch waits for before it deals with the data.
+        let stopping = oracle.taken.iter().filter(|one| {
+            // Its own transfer may wait at a gate on its part.
+            let is_held = one
+                .part_path()
+                .is_some_and(|part| oracle.held_parts.iter().any(|(_, path)| *path == part));
+            let is_waited_for = (one.outcome == Outcome::Pending || is_held) && !one.is_ended;
+            is_waited_for && one.record.queue == *queue && spec::holds_slot(one.record.state)
+        });
+        let holding = holding + stopping.count();
+        let waiting = jobs.find(|job| job.state == State::Queued && !is_named(job.id));
+        if let Some(job) = waiting.filter(|_| holding < usize::from(*slots)) {
+            return Err(format!(
+                "{} waits in {queue} with {holding} of its {slots} slots held",
+                job.id
+            ));
         }
     }
     Ok(())

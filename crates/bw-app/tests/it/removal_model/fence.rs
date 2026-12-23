@@ -149,6 +149,7 @@ impl Gates {
     }
 }
 
-fn is_store_gate(gate: Gate) -> bool {
+/// Whether `gate` holds a call to the store, which may hold the jobs lock.
+pub fn is_store_gate(gate: Gate) -> bool {
     matches!(gate, Gate::ReadOf(_) | Gate::Queues | Gate::AfterRemoval)
 }
