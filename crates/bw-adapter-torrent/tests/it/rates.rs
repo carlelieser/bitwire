@@ -5,7 +5,7 @@
 use std::net::SocketAddr;
 
 use bw_adapter_torrent::session::{Alert, Session, Settings, TorrentId};
-use bw_core::torrent::FilePriority;
+use bw_core::torrent::{FilePriority, PieceSet};
 use bw_testkit::torrent::Version;
 
 use crate::support::session::{Side, tick, torrent, within_ticks};
@@ -70,6 +70,21 @@ impl Pair {
         }
     }
 
+    /// Waits until every piece of `pieces` has finished in the leecher.
+    async fn finish(&self, pieces: &[u32]) {
+        let mut finished = PieceSet::empty(4);
+        let mut ticks = 0;
+        while pieces.iter().any(|piece| !finished.contains(*piece)) {
+            for alert in self.leecher.alerts().await {
+                match alert {
+                    Alert::PieceFinished(_, piece) => _ = finished.insert(piece),
+                    Alert::Tick => tick(&mut ticks, "pieces"),
+                    _ => {}
+                }
+            }
+        }
+    }
+
     async fn end(self) {
         within_ticks("leecher end", self.leecher.shutdown()).await;
         within_ticks("seeder end", self.seeder.shutdown()).await;
@@ -106,5 +121,22 @@ async fn a_stopped_upload_holds_no_more_reads_than_its_limit() {
         within_ticks("leecher end", session.shutdown()).await;
     }
     // The seeder ends with a read still held.
+    pair.end().await;
+}
+
+#[tokio::test]
+async fn a_skipped_file_is_fetched_once_selected() {
+    let skipped = [FilePriority::Normal, FilePriority::Skip];
+    let pair = Pair::start(&Settings::loopback(), &skipped).await;
+    pair.connect();
+
+    // Pieces 0 to 2 hold bytes of the first file; piece 3 only the second's.
+    pair.finish(&[0, 1, 2]).await;
+    pair.watch(&[3], || {}).await;
+    let metainfo = torrent(Version::V1);
+    pair.leecher
+        .set_priorities(pair.id, &metainfo, &[FilePriority::Normal; 2]);
+
+    pair.finish(&[3]).await;
     pair.end().await;
 }

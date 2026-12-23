@@ -40,6 +40,10 @@ lt::settings_pack settings_of(SessionConfig const& c) {
   pack.set_int(sp::dht_max_dht_items, 1);
   // No peer on a privileged port, wherever its address came from.
   pack.set_bool(sp::no_connect_privileged_ports, true);
+  // A torrent with every piece it wants keeps its seeds: the core may
+  // select more files at any time, and a closed peer is not dialled again
+  // for a minute.
+  pack.set_bool(sp::close_redundant_connections, false);
   // Local peers often share one address (this machine, or one NAT); public
   // ones may not, so that no host takes many connection slots.
   pack.set_bool(sp::allow_multiple_connections_per_ip, c.is_local_peers);
