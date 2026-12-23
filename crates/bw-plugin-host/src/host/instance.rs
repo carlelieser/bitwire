@@ -12,7 +12,7 @@ use super::bindings::bitwire::plugin::types::PluginError;
 use super::bindings::exports::bitwire::plugin::resolver::{Resolution, ResolveRequest};
 use super::call::{self, Guard, Outcome, Slot};
 use super::fault::{Fault, FaultKind};
-use super::state::{HostState, Sandbox};
+use super::state::{HostState, MAX_IMPORT_ARGUMENT_BYTES, MAX_RESOURCES, Sandbox};
 use super::{Compiled, PluginHost, timeout};
 use crate::broker::{Broker, Grants};
 
@@ -72,6 +72,8 @@ impl ResolverInstance {
         };
         let mut store = Store::new(host.engine(), HostState::new(sandbox, host.ports().clone()));
         store.limiter(|state| &mut state.limiter);
+        store.set_hostcall_fuel(MAX_IMPORT_ARGUMENT_BYTES);
+        store.set_max_component_handles(MAX_RESOURCES);
         store.call_hook(call::charge_host_work);
         store.epoch_deadline_callback(|mut state| Ok(state.data_mut().at_epoch_deadline()));
         store

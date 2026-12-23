@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use bw_core::plugin::PluginId;
-use bw_core::ports::{ClockPort, NetEnvPort, PluginStatePort};
+use bw_core::ports::{ClockPort, MAX_KV_KEY_BYTES, MAX_KV_VALUE_BYTES, NetEnvPort, PluginStatePort};
 use wasmtime::UpdateDeadline;
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -28,8 +28,14 @@ pub struct HostPorts {
 }
 
 /// Resources a store's WASI and host imports may hold at once (streams,
-/// pollables, processes); one more is refused.
+/// pollables, processes); one more is refused. The component model's own
+/// handle tables are held to the same count.
 pub const MAX_RESOURCES: usize = 1024;
+/// The most bytes one import call may lift out of the guest's memory
+/// (its strings and lists together): the largest argument a call needs,
+/// a `kv.set` of a key and a value at their limits. A call passing more
+/// traps before the host copies any of it.
+pub const MAX_IMPORT_ARGUMENT_BYTES: usize = MAX_KV_KEY_BYTES + MAX_KV_VALUE_BYTES;
 /// Fuel each host import costs on top of what the guest spent calling it.
 pub const FUEL_PER_HOST_CALL: u64 = 1_000;
 

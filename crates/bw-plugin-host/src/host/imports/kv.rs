@@ -88,6 +88,9 @@ impl Host for HostState {
             Err(error) => return Ok(Err(error)),
         };
         let keys = self.ports.state.kv_keys(&prefix, self.ports.clock.wall()).await;
+        if let Ok(keys) = &keys {
+            self.charge(keys.iter().map(String::len).sum());
+        }
         Ok(keys.map_err(|error| Self::failed(&error)))
     }
 }
