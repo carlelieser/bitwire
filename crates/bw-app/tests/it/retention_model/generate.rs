@@ -9,6 +9,7 @@ use super::steps::{Boot, Ending, Sequence, Set, Step};
 use crate::support::history::DAY;
 
 mod attacks;
+mod shapes;
 
 const MINUTE: u64 = 60;
 const HOUR: u64 = 3_600;
