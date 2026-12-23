@@ -1023,6 +1023,12 @@ and `bitwire plugin action <id> <action> [job…]`.
 | `stepOptions[]`    | `extension` (a post-processor), `fields[]`; rendered by the rule and job editors; values arrive in `step-input.options` |
 | `signInAction`     | Action id offered by the `auth_required` problem alert and the plugin page                   |
 
+A global action has no `when`: it is offered whenever its plugin runs. One
+with placement `tray` is listed in the tray's **Plugins** submenu
+([FEATURES §5](FEATURES.md#tray-and-menu-bar), "Tray actions of plugins"),
+and runs as a palette action does; the shell cleans and bounds the list
+again, so a label has no effect on the menu beyond its text.
+
 `format` is `text` (default), `bytes`, `number`, `datetime` (Unix seconds),
 `duration` (seconds), or `url`.
 

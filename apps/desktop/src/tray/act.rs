@@ -13,6 +13,8 @@ use crate::{add, complaint, job_file, limit_window, session, settings_window, wi
 const SHOW_JOB: &str = "show-job";
 /// Asks the main window to open the sidebar view with this key.
 const SHOW_VIEW: &str = "show-view";
+/// Asks the main window to run the plugin action a token names.
+const PLUGIN_ACTION: &str = "plugin-action";
 
 /// Handles the tray menu and the macOS app menu.
 pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
@@ -44,6 +46,10 @@ async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), Strin
         Action::ShowView(key) => {
             window::show(app);
             tell(app, SHOW_VIEW, key)?;
+        }
+        Action::Plugin(token) => {
+            window::show(app);
+            tell(app, PLUGIN_ACTION, &token)?;
         }
         Action::Add => {
             add::open(app, "").map_err(|error| format!("Bitwire can't open the add dialog: {error}."))?

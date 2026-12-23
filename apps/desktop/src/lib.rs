@@ -100,6 +100,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         window::apply_shell_settings,
         window::has_tray,
         window::view_shown,
+        tray::plugins::set_tray_plugins,
         update::update_status,
         update::update_check,
         update::update_install,

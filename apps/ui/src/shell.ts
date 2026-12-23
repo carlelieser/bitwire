@@ -7,6 +7,7 @@ import { subscribe } from "./engine/tauri";
 import { followShownJobs } from "./notify/shownJobs";
 import { onWindowShown } from "./notify/windowShown";
 import type { AddedJob, ClipboardAccess, CopiedLink, NotificationPermission } from "./notify/types";
+import type { TrayGroup } from "./plugins/tray";
 import type { ClientSettings } from "./settings/client";
 import type { LeftOver } from "./settings/leftOver";
 import type { UpdateStatus } from "./update/status";
@@ -67,6 +68,10 @@ export interface Shell {
   onShowView(listener: (key: string) => void): () => void;
   /** The window shows the sidebar view with this stored key; the tray counts failures as seen only on Failed. */
   viewShown(key: string): void;
+  /** The actions plugins place in the tray, which the shell lists under **Plugins** while the engine is connected; it checks them again. */
+  setTrayPlugins(groups: TrayGroup[]): void;
+  /** The tray's **Plugins** menu chose the action with this token. */
+  onTrayPluginAction(listener: (token: string) => void): () => void;
   updateStatus(): Promise<UpdateStatus>;
   onUpdateStatus(listener: (status: UpdateStatus) => void): () => void;
   /** Looks for an update and downloads it; the status tells how it goes. */
@@ -123,6 +128,8 @@ export const tauriShell: Shell = {
   onShowJob: (listener) => subscribe("show-job", listener),
   onShowView: (listener) => subscribe("show-view", listener),
   viewShown: (key) => void invoke("view_shown", { key }),
+  setTrayPlugins: (groups) => void invoke("set_tray_plugins", { groups }),
+  onTrayPluginAction: (listener) => subscribe("plugin-action", listener),
   updateStatus: () => invoke<UpdateStatus>("update_status"),
   onUpdateStatus: (listener) => subscribe("update-status", listener),
   checkForUpdate: () => invoke("update_check"),

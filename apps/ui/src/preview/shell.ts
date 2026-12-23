@@ -4,6 +4,7 @@
 import type { Shell } from "../shell";
 import { createFakeDesktop, type DesktopPlan, type FakeDesktop } from "./fakeDesktop";
 import { PACKAGE_PATHS } from "./pluginPackages";
+import type { TrayGroup } from "../plugins/tray";
 import type { LeftOver } from "../settings/leftOver";
 import type { UpdateStatus } from "../update/status";
 
@@ -36,6 +37,15 @@ export interface FakeShell {
   sendToAdd: (text: string) => void;
   /** The clipboard monitor and the notification center. */
   desktop: FakeDesktop;
+  /** The tray, which the page cannot draw: the Plugins submenu as the window last sent it, and choosing an item of it. */
+  tray: FakeTray;
+}
+
+export interface FakeTray {
+  /** What the real tray would list under **Plugins**. */
+  plugins: () => readonly TrayGroup[];
+  /** Chooses an item by its label, as a click in the menu does; false when none has it. */
+  choose: (label: string) => boolean;
 }
 
 /** Each choice offers the next of the preview's packages, so every install review can be seen. */
@@ -54,6 +64,16 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const sendToAdd = (text: string) => {
     waiting = text;
     addListeners.forEach((listener) => listener());
+  };
+  let trayGroups: TrayGroup[] = [];
+  const trayListeners = new Set<(token: string) => void>();
+  const tray: FakeTray = {
+    plugins: () => trayGroups,
+    choose: (label) => {
+      const item = trayGroups.flatMap((group) => group.items).find((each) => each.label === label);
+      item !== undefined && trayListeners.forEach((listener) => listener(item.token));
+      return item !== undefined;
+    },
   };
   const desktop = createFakeDesktop({ plan: deps.desktop, record, addInWindow: sendToAdd });
   const shell: Shell = {
@@ -94,8 +114,13 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     startWithDefaultSettings: async () => (record("startWithDefaultSettings"), SET_ASIDE),
     revealSetAsideSettings: async (name) => record(`revealSetAsideSettings ${name}`),
     viewShown: (key) => record(`viewShown ${key}`),
+    setTrayPlugins: (groups) => {
+      trayGroups = groups;
+      record(`setTrayPlugins ${JSON.stringify(groups)}`);
+    },
+    onTrayPluginAction: (listener) => (trayListeners.add(listener), () => void trayListeners.delete(listener)),
     leftOverSettings: async () => deps.leftOver,
   };
   const showAdd = () => addListeners.forEach((listener) => listener());
-  return { shell, showAdd, sendToAdd, desktop };
+  return { shell, showAdd, sendToAdd, desktop, tray };
 }

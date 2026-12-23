@@ -8,6 +8,7 @@ mod inputs;
 pub mod jobs;
 pub mod limits;
 mod menu;
+pub mod plugins;
 pub mod rate;
 mod show;
 pub mod text;
@@ -59,6 +60,7 @@ struct Known {
     store: Option<unseen::Store>,
     /// The sidebar view the main window last said it shows.
     shown_view: Option<String>,
+    plugins: plugins::Listed,
 }
 
 impl Known {
@@ -177,6 +179,7 @@ fn look(app: &AppHandle) -> (Face, bool) {
     let engine = Engine {
         link: known.link,
         limits: &limits,
+        plugins: &known.plugins,
     };
     (face(&known.jobs, &engine, unix_now()), known.shows_speed)
 }

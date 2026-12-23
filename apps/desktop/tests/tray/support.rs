@@ -3,6 +3,7 @@
 use bitwire_desktop::tray::face::{Action, Engine, Entry, Face, Link, face};
 use bitwire_desktop::tray::jobs::{Applied, Jobs};
 use bitwire_desktop::tray::limits::Limits;
+use bitwire_desktop::tray::plugins::Listed;
 use bw_core::api::Request;
 use bw_core::api::job::JobView;
 use serde_json::{Value, json};
@@ -43,8 +44,18 @@ pub fn state(jobs: &mut Jobs, previous: &str, job: &Value) {
     assert_eq!(send(jobs, "job.state", params), Applied::Done);
 }
 
+pub static NO_PLUGINS: Listed = Listed::none();
+
 pub fn engine<'a>(link: Link, limits: &'a Limits) -> Engine<'a> {
-    Engine { link, limits }
+    with_plugins(link, limits, &NO_PLUGINS)
+}
+
+pub fn with_plugins<'a>(link: Link, limits: &'a Limits, plugins: &'a Listed) -> Engine<'a> {
+    Engine {
+        link,
+        limits,
+        plugins,
+    }
 }
 
 pub fn shown(jobs: &Jobs) -> Face {

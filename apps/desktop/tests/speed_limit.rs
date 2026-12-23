@@ -3,6 +3,7 @@
 use bitwire_desktop::tray::face::{Action, Engine, Entry, Link, face};
 use bitwire_desktop::tray::jobs::Jobs;
 use bitwire_desktop::tray::limits::Limits;
+use bitwire_desktop::tray::plugins::Listed;
 use bitwire_desktop::tray::rate;
 use serde_json::Value;
 
@@ -17,7 +18,15 @@ fn limits(current: Option<u64>) -> Limits {
 }
 
 fn submenu(limits: &Limits, link: Link) -> Vec<Entry> {
-    let face = face(&Jobs::default(), &Engine { link, limits }, 0);
+    let face = face(
+        &Jobs::default(),
+        &Engine {
+            link,
+            limits,
+            plugins: &Listed::none(),
+        },
+        0,
+    );
     face.menu
         .into_iter()
         .find_map(|entry| match entry {

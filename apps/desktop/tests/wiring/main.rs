@@ -11,6 +11,7 @@ mod added;
 #[allow(dead_code, reason = "only the clock itself is needed here")]
 mod clock;
 mod limits;
+mod plugins;
 mod support;
 
 use std::sync::Arc;

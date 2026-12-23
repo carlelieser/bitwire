@@ -57,6 +57,7 @@ export const GITHUB_DOC = {
   globalActions: [
     { id: "check-now", label: "Check for new releases", placement: "palette" },
     { id: "show-latest", label: "Show the latest release", placement: "palette" },
+    { id: "open-releases", label: "Open the releases page", placement: "tray" },
   ],
 };
 

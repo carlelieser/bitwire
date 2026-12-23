@@ -1875,14 +1875,44 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
    ago", each with a submenu **Open**, **Reveal** (both off for a job whose
    file another download replaced); then **Show all** (Completed view).
-8. "{n} failed downloads", only while unseen failures exist; opens the
+8. **Plugins ▸**, only while the engine is connected and a running plugin
+   places a global action in the tray (PLUGINS §7.1); see "Tray actions of
+   plugins" below.
+9. "{n} failed downloads", only while unseen failures exist; opens the
    Failed view. A failure is seen once the main window has focus while it
    shows the Failed view; the window tells the shell which view it shows.
-9. Separator.
-10. **Open Bitwire**, **Settings…**.
-11. **Quit Bitwire**; **Stop downloads and quit** while jobs are active.
+10. Separator.
+11. **Open Bitwire**, **Settings…**.
+12. **Quit Bitwire**; **Stop downloads and quit** while jobs are active.
 
 Open menus refresh speeds and percentages at 1 Hz.
+
+**Tray actions of plugins.** The submenu lists each running plugin's global
+actions with placement `tray`, plugins in the order of the plugin list and
+actions in the order of their description. A plugin's name is a line that
+cannot be chosen, its actions follow, and a separator comes between
+plugins; the submenu holds at most 32 actions, and a label or a name longer
+than 80 characters is cut with "…". A global action has no `when`
+(PLUGINS §7.1), so every action of a running plugin is listed. The submenu is
+not in the menu while the engine is away, while no plugin places an action,
+and in a window whose engine has no plugins; without plugins the menu is
+exactly the one above. The main window sends the list when the plugin list
+loads and on every `plugin.changed` or `refresh` that reads it again. The
+shell does not trust it: it removes control and invisible formatting
+characters (the bidirectional marks and isolates among them) and line
+breaks, makes runs of white space one space, cuts each text at 80
+characters, drops an action with an empty label or a token that is not
+letters, digits, `.`, `_`, `-`, and `/`, a repeated token, and a plugin left
+with no name or no action, and lists no more than 32. `&` shows as a letter on
+every platform. Choosing an action brings the main window forward, as **Open
+Bitwire** does, hidden or minimized or not, and sends it the action's token;
+the window runs the action as the palette runs one, so its effects (toast,
+form, link after its confirmation, reveal, copy) are the ones of "Plugin
+actions and effects", and a failure reads "{plugin} couldn't run {action}:
+{reason}", also when the plugin was turned off after the menu was drawn. A
+token the window never listed shows the toast "That Plugins menu item is no
+longer available." On Windows and Linux the menu is drawn by the same
+code as the macOS one; only the click on the icon differs (above).
 
 **Dock and taskbar:**
 
