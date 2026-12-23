@@ -39,7 +39,7 @@ export function PluginPauseAlert(props: { job: JobView; isDisabled: boolean; fal
   );
 }
 
-function RowValue(props: { row: PanelRowValue; sizeBase: SizeBase }) {
+function RowValue(props: { row: PanelRowValue; pluginName: string; sizeBase: SizeBase }) {
   const plugins = useAvailablePlugins();
   const text = () => formatMeta(props.row.value, props.row.format, props.sizeBase);
   return (
@@ -47,7 +47,7 @@ function RowValue(props: { row: PanelRowValue; sizeBase: SizeBase }) {
       {(link) => (
         <>
           {text()}{" "}
-          <button type="button" class="bw-link-button" onClick={() => plugins?.runner.openLink(link())}>
+          <button type="button" class="bw-link-button" onClick={() => plugins?.runner.openLink(link(), props.pluginName)}>
             Open
           </button>
         </>
@@ -71,7 +71,7 @@ export function PluginPanels(props: { job: JobView; sizeBase: SizeBase }) {
                 <>
                   <dt>{row.label}</dt>
                   <dd>
-                    <RowValue row={row} sizeBase={props.sizeBase} />
+                    <RowValue row={row} pluginName={panel.pluginName} sizeBase={props.sizeBase} />
                   </dd>
                 </>
               )}

@@ -3,11 +3,11 @@
 
 import { createSignal, onCleanup, Show } from "solid-js";
 
-import { Button, Sheet } from "../components";
+import { Button, ConfirmDialog, Sheet } from "../components";
 import { startForm } from "./form";
 import type { Plugins } from "./context";
 import { PluginFormSheet } from "./PluginFormSheet";
-import type { OpenForm, OpenSignIn, PluginRunner } from "./runner";
+import type { AskedLink, OpenForm, OpenSignIn, PluginRunner } from "./runner";
 import { FormSession } from "./session";
 
 const FORM_CHANGES: ReadonlySet<string> = new Set(["enabled", "disabled", "uninstalled"]);
@@ -35,7 +35,7 @@ function FormHost(props: { plugins: Plugins; runner: PluginRunner; open: OpenFor
 
 function SignInSheet(props: { signIn: OpenSignIn; onCancel: () => void }) {
   return (
-    <Sheet title={`Sign in to ${props.signIn.pluginName}`} isOpen={true} width={440} onClose={props.onCancel} footer={<Button onClick={props.onCancel}>Cancel</Button>}>
+    <Sheet title={`Sign in to ${props.signIn.pluginName}`} fromPlugin={props.signIn.pluginName} isOpen={true} width={440} onClose={props.onCancel} footer={<Button onClick={props.onCancel}>Cancel</Button>}>
       <p class="plugin-message" aria-busy={true}>
         Finish signing in to {props.signIn.pluginName} in your browser.
       </p>
@@ -43,13 +43,21 @@ function SignInSheet(props: { signIn: OpenSignIn; onCancel: () => void }) {
   );
 }
 
+/** Names where a plugin's link goes before it opens (FEATURES §5 "Plugins"). */
+function LinkQuestion(props: { link: AskedLink; onOpen: () => void; onCancel: () => void }) {
+  const title = () => (props.link.signIn === undefined ? `Open a link from ${props.link.pluginName}?` : `Sign in to ${props.link.pluginName}?`);
+  return <ConfirmDialog title={title()} fromPlugin={props.link.pluginName} body={`${props.link.pluginName} wants to open ${props.link.place} in your browser.`} keep="Cancel" confirm="Open" confirmVariant="primary" isHeld={true} onClose={props.onCancel} onConfirm={props.onOpen} />;
+}
+
 export function PluginHost(props: { plugins: Plugins; runner: PluginRunner }) {
   const [form, setForm] = createSignal(props.runner.form);
   const [signIn, setSignIn] = createSignal(props.runner.signIn);
+  const [link, setLink] = createSignal(props.runner.link);
   onCleanup(
     props.runner.subscribe(() => {
       setForm(props.runner.form);
       setSignIn(props.runner.signIn);
+      setLink(props.runner.link);
     }),
   );
   onCleanup(props.plugins.gateway.listen((event) => props.runner.heard(event)));
@@ -60,6 +68,9 @@ export function PluginHost(props: { plugins: Plugins; runner: PluginRunner }) {
       </Show>
       <Show when={signIn()} keyed>
         {(open) => <SignInSheet signIn={open} onCancel={() => props.runner.closeSignIn()} />}
+      </Show>
+      <Show when={link()} keyed>
+        {(asked) => <LinkQuestion link={asked} onOpen={() => props.runner.confirmLink()} onCancel={() => props.runner.cancelLink()} />}
       </Show>
     </>
   );
