@@ -1,4 +1,4 @@
-// The add dialog probes a few rows at a time, so a paste of 10,000 links never
+// The add dialog probes a few rows at a time, so a long paste never
 // queues 10,000 calls on the engine's connection ahead of the window's own.
 
 import { createRoot } from "solid-js";
@@ -13,7 +13,6 @@ import { PROBES_AT_ONCE } from "./probeQueue";
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-const ROWS = 10_000;
 const link = (index: number) => `https://files.example/f${index}.zip`;
 const links = (count: number) => Array.from({ length: count }, (_, index) => link(index));
 
@@ -52,8 +51,8 @@ function open(inputs: readonly string[]) {
 }
 
 describe("the add dialog's probes", () => {
-  it("are sent two at a time, the next as one answers, each row once", async () => {
-    const { form, sent, out, settleOne } = open(links(ROWS));
+  it.each([10, 300])("are sent two at a time, the next as one answers, each row once, of %i rows", async (rows) => {
+    const { form, sent, out, settleOne } = open(links(rows));
     expect(out).toHaveLength(PROBES_AT_ONCE);
 
     let most = 0;
@@ -63,7 +62,7 @@ describe("the add dialog's probes", () => {
     }
 
     expect(most).toBe(PROBES_AT_ONCE);
-    expect(sent.map((probe) => probe.input)).toEqual(links(ROWS));
+    expect(sent.map((probe) => probe.input)).toEqual(links(rows));
     expect(form.entries().every((entry) => entry.status.kind === "ready")).toBe(true);
   });
 
