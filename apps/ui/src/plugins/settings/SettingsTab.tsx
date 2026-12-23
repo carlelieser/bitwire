@@ -61,6 +61,28 @@ function Failure(props: { view: FormView; pluginName: string; onOpenPermissions:
   );
 }
 
+function handlersOf(props: SettingsTabProps, session: FormSession, onEdit: () => void): FormHandlers {
+  return {
+    edit: (id, value) => (onEdit(), session.edit(id, value)),
+    retryOptions: (id) => session.retryOptions(id),
+    press: (id) => session.press(id),
+    ...(props.chooseFolder === undefined ? {} : { chooseFolder: props.chooseFolder }),
+  };
+}
+
+function SaveFooter(props: { view: FormView; isSaved: boolean; onSave: () => void }) {
+  return (
+    <div class="plugin-settings-footer">
+      <Show when={props.isSaved}>
+        <span role="status">Saved.</span>
+      </Show>
+      <Button variant="primary" isBusy={props.view.pending.kind === "send"} onClick={() => props.onSave()}>
+        Save
+      </Button>
+    </div>
+  );
+}
+
 export function SettingsTab(props: SettingsTabProps) {
   const [isSaved, setSaved] = createSignal(false);
   const session = createSettingsSession(props, () => setSaved(true));
@@ -68,12 +90,6 @@ export function SettingsTab(props: SettingsTabProps) {
   const [asking, setAsking] = createSignal<string[]>([]);
   onCleanup(session.subscribe(() => setView(session.view)));
   onCleanup(() => session.close());
-  const handlers: FormHandlers = {
-    edit: (id, value) => (setSaved(false), session.edit(id, value)),
-    retryOptions: (id) => session.retryOptions(id),
-    press: (id) => session.press(id),
-    ...(props.chooseFolder === undefined ? {} : { chooseFolder: props.chooseFolder }),
-  };
   const save = () => {
     const hosts = hostsToAllow(session, props.entry);
     hosts.length > 0 ? setAsking(hosts) : session.submit();
@@ -83,15 +99,8 @@ export function SettingsTab(props: SettingsTabProps) {
     <div class="plugin-settings">
       <Show when={props.description.settings.length > 0} fallback={<p class="settings-empty">{props.entry.plugin.name} has no settings.</p>}>
         <Failure view={view()} pluginName={props.entry.plugin.name} onOpenPermissions={props.onOpenPermissions} />
-        <FormFields idPrefix={`plugin-settings-${props.entry.plugin.id}`} view={view()} groups={props.description.groups} handlers={handlers} />
-        <div class="plugin-settings-footer">
-          <Show when={isSaved()}>
-            <span role="status">Saved.</span>
-          </Show>
-          <Button variant="primary" isBusy={view().pending.kind === "send"} onClick={save}>
-            Save
-          </Button>
-        </div>
+        <FormFields idPrefix={`plugin-settings-${props.entry.plugin.id}`} view={view()} groups={props.description.groups} handlers={handlersOf(props, session, () => setSaved(false))} />
+        <SaveFooter view={view()} isSaved={isSaved()} onSave={save} />
       </Show>
       <Show when={asking().length > 0}>
         <ConfirmDialog
