@@ -70,6 +70,8 @@ impl Engine {
         for (id, _) in &taken {
             self.halt_until_stop(*id).await;
         }
+        // Their slots are free now, not once their files have moved.
+        self.core.kick();
         let mut removed = self.deal_with_data(&taken, removing.undo).await;
         removed.jobs.done = taken.into_iter().map(|(id, _)| id).collect();
         let in_order = ids
