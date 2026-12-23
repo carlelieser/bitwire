@@ -86,42 +86,76 @@ unpacked (189 MB on disk, never in the repository).
 system's library where there is one (CommonCrypto on macOS, CryptoAPI on
 Windows) and with its built-in SHA-1 and SHA-256 elsewhere; peer
 encryption (MSE/PE) uses its built-in RC4 and Boost.Multiprecision's
-Diffie-Hellman. libtorrent therefore makes no HTTP request: trackers are
-announced by the engine in Rust, over HTTP(S) through the request rules,
-proxy settings, and TLS stack every HTTP job uses, and over UDP (BEP 15)
-under the same private-network rules; the peers they return are handed to
-libtorrent. Web seeds (BEP 19) are not passed to libtorrent, which would
-fetch them outside those rules (FEATURES F-2.10). DHT, PEX, and LSD stay
-in libtorrent.
+Diffie-Hellman, so no system crypto library is needed anywhere. Without
+TLS, libtorrent has no SSL torrents, no SSL peer connections, and no HTTPS
+trackers or web seeds. It still has a plain HTTP client, used for HTTP
+trackers, web seeds, and UPnP, so it is kept from making a request of its
+own by what it is given and how it is set, not by the build: the adapter
+never passes it a tracker or web seed URL (it is handed none, ADR-0004),
+and UPnP and NAT-PMP are off. Trackers are announced by the engine in
+Rust, over HTTP(S) through the request rules, proxy settings, and TLS
+stack every HTTP job uses, and over UDP (BEP 15) under the same
+private-network rules; the peers they return are handed to the session
+(`SwarmSession::add_peers`). Web seeds (BEP 19) are not used yet (FEATURES
+F-2.10). DHT, PEX, and LSD stay in libtorrent.
 
 **Fetched once, built offline.** Neither archive is in the repository:
-together they unpack to about 210 MB, which every clone would carry for a
-feature most builds leave off, and Boost has no single repository a
-submodule could pin. An xtask command, `vendor-torrent`, downloads both
-archives over HTTPS, checks their sums, and unpacks them into
-`.vendor/torrent/` (ignored by git), refusing links and any entry that
-would land outside that folder; with `--from <folder>` it takes archives
-already on disk, so a packager or a cache supplies them without a network.
-The build script never touches the network: it compiles from that folder
-(or `BITWIRE_TORRENT_VENDOR`) only when the sums recorded there are the
-pinned ones, and otherwise fails naming the command to run. Nothing in
-either archive is run: the sources are compiled by the `cc` crate from a
-file list and definitions kept in the adapter, never by their own build
-files.
+together they unpack to about 195 MB (189 MB of Boost headers, 6 MB of
+libtorrent), which every clone would carry for a feature most builds leave
+off, and Boost has no single repository a submodule could pin.
+`cargo xtask vendor-torrent` reads the pins, downloads each archive with
+the system's `curl` over HTTPS only (redirects included) from a URL that
+must start with one of the projects' own release locations, checks its
+size and SHA-256 before a byte of it is unpacked, and unpacks only the
+pinned folders of it into `.vendor/torrent/<name>` (ignored by git, or the
+folder `BITWIRE_TORRENT_VENDOR` names). It takes plain files and folders
+only: a link in a kept folder, or any entry whose path would leave the
+archive's folder, refuses the whole archive. The unpacked tree replaces the
+old one only once every entry is out, and the archive's sum is recorded
+beside it (`<name>.sha256`) last. With `--from <folder>` it takes the
+archives from a folder under their file names, so a packager or a cache
+supplies them without a network.
+
+**Built by the `cc` crate.** The build script never touches the network
+and runs nothing from the archives: it compiles only when every recorded
+sum is the pinned one, and otherwise fails naming the command to run. It
+compiles every `.cpp` file of the folders libtorrent's CMake build
+compiles (`src`, `src/kademlia`, `src/ed25519`, and the two files of
+`deps/try_signal`), sorted, into one static library, with CMake's
+definitions and these left out: deprecated calls (`TORRENT_NO_DEPRECATE`),
+I2P, logging alerts, and torrents that share files with other torrents.
+The definitions and file list are in `build/compile.rs`. Every flag is
+fixed rather than taken from the profile, so debug and release builds
+compile the same objects: C++17, `-O2`, no debug info, hidden symbols,
+`-ffile-prefix-map` over the vendored folder, and on MSVC `/bigobj
+/permissive- /utf-8 /Zc:__cplusplus /EHsc`. libtorrent's own warnings are
+silenced; the bridge is compiled with warnings as errors. The system
+libraries linked are CMake's: CoreFoundation and SystemConfiguration on
+macOS, `bcrypt`, `mswsock`, `ws2_32`, `iphlpapi`, and `crypt32` on
+Windows. The `cc` crate compiles through sccache when cargo runs under it,
+so a rebuild reuses the C++ objects: on an M-series Mac with 10 cores a
+cold build of the 171 files takes about a minute, and a rebuild after
+cleaning the crate about three seconds.
 
 **Feature-gated twice.** `bw-adapter-torrent` is a workspace member, so its
-Rust (the tracker client, the storage bridge, the settings map) builds and
-is tested by the ordinary workspace run like any crate. Its C++ and the
-`cxx` bridge build only with its `libtorrent` feature, which `bw-engine`'s
-`torrent` feature turns on: the default build compiles no C++. The
-feature's checks are a second, explicit run of the adapter's tests with
-`--features libtorrent`. The `cc` crate compiles through sccache when the
-build runs under it, so a warm feature build reuses the C++ objects.
+Rust builds and is tested by the ordinary workspace run like any crate.
+Its C++, and `cxx`, `cxx-build`, and `cc`, are optional dependencies of
+its `libtorrent` feature: the default build compiles no C++. The
+feature's checks are a second, explicit run (CONTRIBUTING, "The
+libtorrent feature"):
+
+```sh
+cargo xtask vendor-torrent
+cargo build -p bw-adapter-torrent --features libtorrent --all-targets --locked
+cargo clippy -p bw-adapter-torrent --features libtorrent --all-targets --locked -- -D warnings
+cargo nextest run -p bw-adapter-torrent --features libtorrent --locked --no-fail-fast
+```
 
 **Notices.** cargo-deny sees only crates, so these two are listed by hand:
 a package built with the feature carries libtorrent's `COPYING` and
-Boost's `LICENSE_1_0.txt` in `THIRD_PARTY_LICENSES` (ARCHITECTURE §15).
-Both licenses are compatible with MIT distribution (SPEC §9).
+Boost's `LICENSE_1_0.txt` in `THIRD_PARTY_LICENSES` (ARCHITECTURE §15,
+RELEASING "Third-party notices"). Both licenses are compatible with MIT
+distribution (SPEC §9).
 
 ## Alternatives considered
 

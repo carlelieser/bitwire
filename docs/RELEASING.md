@@ -76,6 +76,20 @@ overrides for `version`, `identifier`, and `plugins.updater` (a throwaway key,
 serve a feed written by `cargo xtask update-feed <packages> <output> --url
 <base>`.
 
+## Third-party notices
+
+cargo-deny lists the licenses of the crates a package holds. A package
+built with the `torrent` feature also holds C++ that is not a crate, and
+its `THIRD_PARTY_LICENSES` carries these by hand:
+
+| Component | License | Notice to carry |
+| --- | --- | --- |
+| libtorrent-rasterbar 2.0.16 | BSD-3-Clause | `.vendor/torrent/libtorrent/COPYING` |
+| Boost 1.93.0 (headers) | BSL-1.0 | `.vendor/torrent/boost/LICENSE_1_0.txt` |
+
+Both are in the folder `cargo xtask vendor-torrent` unpacks, from the
+archives pinned in `crates/bw-adapter-torrent/vendor/sources.toml`.
+
 ## Still to do
 
 - Publishing the packages and feeds to GitHub releases from the workflow.

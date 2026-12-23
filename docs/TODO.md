@@ -133,6 +133,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 - [ ] A `link` + `unlink` finalize interrupted between the two on Windows: the name counts as taken there, since the standard library has no file index to tell it is the part's own; Windows finalizes with `MoveFileExW`, so only a forced link mover reaches it
 - [ ] Finalize by claim on network and FUSE mounts, and the `link` errors that select it on Linux and Windows volumes without hard links; it was run on exFAT (in CI and by hand) and FAT (by hand) disk images on macOS, and elsewhere only forced
 - [ ] The tray's **Speed limit** submenu and its **Custom…** window in the running desktop app on every OS: the menu's entries, checks, and actions are tested on the shell's types and its handler on Tauri's mock runtime against a real engine, and the window's page was rendered in the browser preview; the native menu (a check that follows a click, the refresh while the menu is open) and the real window (size, place, focus, in front) were not seen; the debug app started and ran, but its menu bar item could not be opened because screen control was not approved
+- [ ] The `libtorrent` feature's C++ on Windows and Linux: libtorrent and the bridge were compiled, linked, and tested on macOS (arm64, Apple clang) only; the MSVC flags, the Windows definitions and system libraries, and a GCC or Clang build on Linux were written from libtorrent's CMake build and never compiled
 
 ## Needs the maintainer
 
