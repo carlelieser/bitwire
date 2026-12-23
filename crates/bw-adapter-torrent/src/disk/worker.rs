@@ -2,7 +2,9 @@
 //! core's storage. In order, so a read or hash sees every write before
 //! it and a fence means what it says, with no cache of its own.
 
+use std::future::Future;
 use std::ops::Range;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use bw_core::ports::{StorageError, StorageErrorKind, StoragePort};
@@ -33,36 +35,62 @@ struct Worker {
     storage: Arc<dyn StoragePort>,
 }
 
-/// Starts the worker of one torrent on `runtime`. It stops once every
-/// queue is dropped and the jobs before are done.
+/// A torrent's worker, for its owner to run: it holds the torrent's
+/// storage, and dropping it lets go of the storage at once and completes
+/// every job it had not finished.
+pub type DiskWorker = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// The worker of one torrent and the queue that feeds it. The worker ends
+/// once every queue is dropped and the jobs before are done.
+pub fn worker(
+    layout: Layout,
+    storage: Arc<dyn StoragePort>,
+    completions: Arc<dyn Completions>,
+) -> (DiskQueue, DiskWorker) {
+    let (jobs, queued) = mpsc::unbounded_channel();
+    let worker = Worker { layout, storage };
+    let mut pending = Pending {
+        queued,
+        running: None,
+        completions,
+    };
+    let run = async move {
+        while let Some(job) = pending.queued.recv().await {
+            pending.running = Some(job.clone());
+            let done = worker.run(job).await;
+            pending.running = None;
+            pending.completions.complete(done);
+        }
+    };
+    (DiskQueue { jobs }, Box::pin(run))
+}
+
+/// Starts the worker of one torrent on `runtime`.
 pub fn spawn(
     layout: Layout,
     storage: Arc<dyn StoragePort>,
     completions: Arc<dyn Completions>,
     runtime: &Handle,
 ) -> (DiskQueue, JoinHandle<()>) {
-    let (jobs, queued) = mpsc::unbounded_channel();
-    let worker = Worker { layout, storage };
-    let mut pending = Pending { queued, completions };
-    let task = runtime.spawn(async move {
-        while let Some(job) = pending.queued.recv().await {
-            pending.completions.complete(worker.run(job).await);
-        }
-    });
-    (DiskQueue { jobs }, task)
+    let (queue, run) = worker(layout, storage, completions);
+    (queue, runtime.spawn(run))
 }
 
-/// The jobs still queued when the worker stops, or is dropped with its
-/// runtime: each completes as a failure, since libtorrent waits for every
+/// The job running and those still queued when the worker stops, or is
+/// dropped: each completes as a failure, since libtorrent waits for every
 /// job it handed over before its session can end.
 struct Pending {
     queued: mpsc::UnboundedReceiver<DiskJob>,
+    running: Option<DiskJob>,
     completions: Arc<dyn Completions>,
 }
 
 impl Drop for Pending {
     fn drop(&mut self) {
         self.queued.close();
+        if let Some(job) = self.running.take() {
+            self.completions.complete(stopped(job));
+        }
         while let Ok(job) = self.queued.try_recv() {
             self.completions.complete(stopped(job));
         }

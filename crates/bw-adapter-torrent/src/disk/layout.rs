@@ -1,11 +1,12 @@
 //! Where each byte of a torrent's piece space is kept: in a part the core
-//! prepared, nowhere (padding, and the gaps v2 leaves so every file starts
-//! on a piece), or in no part at all.
+//! prepared (a file's own, or the job's part store), nowhere (padding, and
+//! the gaps v2 leaves so every file starts on a piece), or in no part at
+//! all.
 
 use std::ops::Range;
 
 use bw_core::path::PartHandle;
-use bw_core::torrent::Metainfo;
+use bw_core::torrent::{Metainfo, PartStoreLayout};
 
 /// Where a run of the piece space goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +65,65 @@ impl Layout {
             piece_length: torrent.piece_length(),
             regions,
         })
+    }
+
+    /// The layout a swarm job's session writes: each file in its part;
+    /// the bytes of a written file without one in `part_store`, where
+    /// [`PartStoreLayout`] places them when a piece shares them with
+    /// another file, and absent elsewhere. `None` when `parts` does not
+    /// name every file.
+    pub fn of_job(torrent: &Metainfo, parts: &[Option<PartHandle>], part_store: Option<PartHandle>) -> Option<Self> {
+        if parts.len() != torrent.files().len() {
+            return None;
+        }
+        let targets = parts.iter().map(|part| match part {
+            Some(part) => Target::Part {
+                part: *part,
+                offset: 0,
+            },
+            None => Target::Absent,
+        });
+        let mut layout = Self::of_torrent(torrent, &targets.collect::<Vec<_>>())?;
+        if let Some(part) = part_store {
+            let store = PartStore {
+                part,
+                placed: PartStoreLayout::of(torrent),
+            };
+            let skipped = (0..parts.len()).filter(|&file| parts[file].is_none());
+            for file in skipped {
+                layout.store_edges(torrent, file, &store);
+            }
+        }
+        Some(layout)
+    }
+
+    /// Moves the bytes of `file` the part store keeps out of its absent run.
+    fn store_edges(&mut self, torrent: &Metainfo, file: usize, store: &PartStore) {
+        let offset = torrent.files()[file].offset;
+        for span in store.placed.spans_of_file(torrent, file) {
+            let start = offset + span.file.start;
+            let target = Target::Part {
+                part: store.part,
+                offset: span.store.start,
+            };
+            self.carve(region(start, span.file.end - span.file.start, target));
+        }
+    }
+
+    /// Puts `carved` in place of the bytes it covers of one absent region.
+    fn carve(&mut self, carved: Region) {
+        let index = self.regions.partition_point(|region| region.end() <= carved.start);
+        let Some(&within) = self.regions.get(index) else {
+            return;
+        };
+        let is_inside = within.target == Target::Absent && carved.end() <= within.end();
+        if !is_inside {
+            return;
+        }
+        let before = region(within.start, carved.start - within.start, Target::Absent);
+        let after = region(carved.end(), within.end() - carved.end(), Target::Absent);
+        let pieces = [before, carved, after].into_iter().filter(|part| part.len > 0);
+        self.regions.splice(index..=index, pieces);
     }
 
     pub fn piece_length(&self) -> u64 {
@@ -133,6 +193,12 @@ impl Layout {
         }
         parts
     }
+}
+
+/// The job's part store and where it keeps bytes.
+struct PartStore {
+    part: PartHandle,
+    placed: PartStoreLayout,
 }
 
 fn region(start: u64, len: u64, target: Target) -> Region {

@@ -11,4 +11,4 @@ mod worker;
 
 pub use job::{Completions, DiskDone, DiskJob, PieceHashes};
 pub use layout::{Layout, Region, Target};
-pub use worker::{DiskQueue, spawn, stopped};
+pub use worker::{DiskQueue, DiskWorker, spawn, stopped, worker};
