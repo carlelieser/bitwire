@@ -6,8 +6,8 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    FoundJobs, HostProfile, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    FoundJobs, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord,
+    QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use tokio::sync::watch;
@@ -87,6 +87,21 @@ impl StatePort for MemoryState {
                 .collect();
             jobs.sort_by_key(|job| (job.position, job.id));
             jobs
+        })
+    }
+
+    async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError> {
+        self.job_list_reads.fetch_add(1, Ordering::SeqCst);
+        self.read(|data| {
+            let found = ids.iter().filter_map(|id| data.jobs.get(id));
+            found.map(|job| JobRecord::clone(job)).collect()
+        })
+    }
+
+    async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError> {
+        self.read(|data| {
+            let existing = ids.iter().filter(|id| data.jobs.contains_key(id));
+            existing.map(|id| data.belongings(*id)).collect()
         })
     }
 

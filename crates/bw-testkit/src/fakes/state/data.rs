@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, ResourceId};
 use bw_core::ports::{
-    HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StateWrite,
+    HostProfile, JobBelongings, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError,
+    StateErrorKind, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 
@@ -38,6 +38,22 @@ fn put<T>(records: &mut Vec<T>, record: T, same: impl Fn(&T) -> bool) {
 }
 
 impl Data {
+    pub(super) fn belongings(&self, job: JobId) -> JobBelongings {
+        let resources: Vec<ResourceRecord> =
+            self.resources.iter().filter(|r| r.job == job).cloned().collect();
+        let maps = resources
+            .iter()
+            .filter_map(|r| Some((r.id, self.maps.get(&r.id)?.clone())));
+        JobBelongings {
+            job,
+            segment_maps: maps.collect(),
+            resources,
+            request_context: self.contexts.get(&job).cloned(),
+            last_response: self.responses.get(&job).cloned(),
+            log: self.log.of_job(job, None).entries,
+        }
+    }
+
     pub(super) fn apply(&mut self, write: StateWrite) -> Result<(), StateError> {
         match write {
             StateWrite::PutQueue(queue) => put(&mut self.queues, queue.clone(), |q| q.id == queue.id),

@@ -11,8 +11,8 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    FoundJobs, HostProfile, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    FoundJobs, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord,
+    QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_testkit::fakes::MemoryState;
@@ -160,6 +160,25 @@ impl StatePort for GatedState {
 
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
         self.inner.jobs(queue).await
+    }
+
+    async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError> {
+        let read = self.inner.jobs_by_ids(ids).await;
+        let is_held = self
+            .holding_job
+            .lock()
+            .expect("held job")
+            .take_if(|held| ids.contains(held))
+            .is_some();
+        if is_held {
+            self.is_holding.store(true, Ordering::SeqCst);
+        }
+        self.wait_if_held(&self.is_holding).await;
+        read
+    }
+
+    async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError> {
+        self.inner.belongings(ids).await
     }
 
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {

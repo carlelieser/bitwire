@@ -27,6 +27,7 @@ pub async fn run(state: &dyn StatePort) {
     super::counts::run(state).await;
     super::hosts::run(state).await;
     super::queues::run(state).await;
+    super::by_ids::run(state).await;
 }
 
 pub(super) const MAIN: QueueId = QueueId::from_parts(1, 1);

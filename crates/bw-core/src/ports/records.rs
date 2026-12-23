@@ -6,7 +6,9 @@ use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
-use crate::ports::{AuthChallenge, FailureDetail, JobConflict};
+use crate::log::LoggedEntry;
+use crate::ports::{AuthChallenge, FailureDetail, JobConflict, SealedContext};
+use crate::response::ProbeResponse;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -115,3 +117,15 @@ pub struct ResourceRecord {
     pub validator: Option<Validator>,
 }
 
+/// What the store keeps of a job beside its row, as a removal takes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobBelongings {
+    pub job: JobId,
+    pub resources: Vec<ResourceRecord>,
+    /// The serialized segment map of each resource that has one.
+    pub segment_maps: Vec<(ResourceId, Vec<u8>)>,
+    pub request_context: Option<SealedContext>,
+    pub last_response: Option<ProbeResponse>,
+    /// Its log, oldest first.
+    pub log: Vec<LoggedEntry>,
+}
