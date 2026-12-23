@@ -4,3 +4,4 @@
 
 #[cfg(feature = "libtorrent")]
 mod build;
+mod disk;

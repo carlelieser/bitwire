@@ -1,6 +1,7 @@
 //! BitTorrent on libtorrent-rasterbar 2.0, through a narrow C++ bridge
 //! (ADR-0007). The C++ builds only with the `libtorrent` feature.
 
+pub mod disk;
 #[cfg(feature = "libtorrent")]
 mod ffi;
 

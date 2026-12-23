@@ -688,10 +688,16 @@ dependencies = [
 name = "bw-adapter-torrent"
 version = "0.0.0"
 dependencies = [
+ "bw-core",
+ "bw-testkit",
+ "bytes",
  "cc",
  "cxx",
  "cxx-build",
  "serde",
+ "sha1",
+ "sha2",
+ "tokio",
  "toml",
 ]
 
