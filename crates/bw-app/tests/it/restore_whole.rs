@@ -23,13 +23,22 @@ async fn a_restored_job_is_listed_only_once_its_file_is_back() {
     };
     let id = fixture.engine.add(add).await.expect("add").id;
     fixture.wait_for_state(id, State::Complete).await;
-    let undo = fixture.engine.remove(id, Data::Delete).await.expect("remove").expect("undo");
+    let undo = fixture
+        .engine
+        .remove(id, Data::Delete)
+        .await
+        .expect("remove")
+        .expect("undo");
     fixture.storage.hold_next_restore();
     let engine = fixture.engine.clone();
     let restoring = tokio::spawn(async move { engine.restore(undo).await });
     fixture.storage.restore_held().await;
 
-    assert_eq!(fixture.engine.job(id).await, Err(AppError::UnknownJob(id)), "listed before its file");
+    assert_eq!(
+        fixture.engine.job(id).await,
+        Err(AppError::UnknownJob(id)),
+        "listed before its file"
+    );
     fixture.storage.release_restore();
     let restored = restoring.await.expect("task").expect("restore");
     assert_eq!(restored.files_not_restored, []);
@@ -58,12 +67,22 @@ async fn a_stop_waits_for_the_restore_batch_in_hand_and_begins_no_other() {
         ..active_job(queue)
     });
     let ids: Vec<JobId> = records.clone().map(|job| job.id).collect();
-    fixture.state.commit(records.map(StateWrite::put_job).collect()).await.expect("seed");
+    fixture
+        .state
+        .commit(records.map(StateWrite::put_job).collect())
+        .await
+        .expect("seed");
     let keep = Removal {
         data: Data::Keep,
         expect: None,
     };
-    let undo = fixture.engine.remove_jobs(&ids, keep).await.expect("remove").undo.expect("undo");
+    let undo = fixture
+        .engine
+        .remove_jobs(&ids, keep)
+        .await
+        .expect("remove")
+        .undo
+        .expect("undo");
 
     port.hold_next_queues_read();
     let engine = fixture.engine.clone();
@@ -99,7 +118,11 @@ async fn a_restore_waits_for_a_batch_still_moving_its_files() {
         data: Data::Delete,
         expect: None,
     };
-    let first = fixture.engine.remove_jobs(&ids[..1], trash).await.expect("remove");
+    let first = fixture
+        .engine
+        .remove_jobs(&ids[..1], trash)
+        .await
+        .expect("remove");
     let undo = first.undo.expect("undo");
     fixture.storage.hold_next_trash();
     let engine = fixture.engine.clone();

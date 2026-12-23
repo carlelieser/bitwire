@@ -116,7 +116,10 @@ async fn the_jobs_a_failed_restore_left_out_keep_their_names() {
     let added = fixture.engine.add(add()).await.expect("add");
 
     assert_eq!((partly.jobs.len(), partly.remaining), (BATCH, BATCH));
-    assert_eq!(added.name, "file (1).bin", "the name was free while its job was held");
+    assert_eq!(
+        added.name, "file (1).bin",
+        "the name was free while its job was held"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -172,7 +175,11 @@ async fn a_restore_that_stops_early_starts_the_window_again() {
     let partly = fixture.engine.restore(undo).await.expect("one batch came back");
     port.accept_batches();
     tokio::time::advance(Duration::from_secs(50)).await;
-    let rest = fixture.engine.restore(undo).await.expect("the window started again");
+    let rest = fixture
+        .engine
+        .restore(undo)
+        .await
+        .expect("the window started again");
 
     assert!(partly.failure.is_some(), "an early stop said nothing");
     assert_eq!(partly.remaining, BATCH);
@@ -194,6 +201,10 @@ async fn a_call_dropped_before_its_batch_commits_keeps_the_names_it_removed() {
     crate::support::idle().await;
     let added = fixture.engine.add(add()).await.expect("add");
 
-    assert_eq!(fixture.engine.jobs().await.expect("jobs").len(), 1, "only the new job");
+    assert_eq!(
+        fixture.engine.jobs().await.expect("jobs").len(),
+        1,
+        "only the new job"
+    );
     assert_eq!(added.name, "file (1).bin", "the removed job kept its name");
 }

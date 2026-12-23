@@ -115,11 +115,17 @@ impl Removals {
 
     /// Where the files of the first `count` records of removal `id` are,
     /// once their batches have dealt with them; none once it holds none.
-    pub async fn settled_files(&self, id: RemovalId, count: usize) -> Vec<(JobId, TargetPath, Option<Trashed>)> {
+    pub async fn settled_files(
+        &self,
+        id: RemovalId,
+        count: usize,
+    ) -> Vec<(JobId, TargetPath, Option<Trashed>)> {
         loop {
             let mut settled = std::pin::pin!(self.settled.notified());
             settled.as_mut().enable();
-            let files = self.peek(id, count, |records| records.iter().map(file_of).collect::<Vec<_>>());
+            let files = self.peek(id, count, |records| {
+                records.iter().map(file_of).collect::<Vec<_>>()
+            });
             if !files.is_empty() || self.left(id) == 0 {
                 return files;
             }
@@ -140,7 +146,8 @@ impl Removals {
     /// Whether removal `id` holds jobs Undo can bring back.
     pub fn can_restore(&self, id: RemovalId) -> bool {
         let open = self.lock();
-        open.get(&id).is_some_and(|held| !held.is_final && !held.jobs.is_empty())
+        open.get(&id)
+            .is_some_and(|held| !held.is_final && !held.jobs.is_empty())
     }
 
     /// How many records removal `id` still holds.

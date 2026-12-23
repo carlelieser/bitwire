@@ -8,8 +8,8 @@
 use std::collections::HashSet;
 
 use bw_core::ids::{QueueId, RemovalId};
-use bw_core::path::TargetPath;
 use bw_core::job::State;
+use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite, Trashed};
 use bw_core::scheduler::holds_slot;
 

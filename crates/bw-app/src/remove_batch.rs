@@ -132,7 +132,9 @@ impl Engine {
         shared.removals.add(undo, records);
         let deletes = ids.iter().map(|id| StateWrite::DeleteJob(*id)).collect();
         if let Err(error) = held.commit(deletes).await {
-            shared.removals.settle(undo, &ids.iter().copied().collect(), |_| false);
+            shared
+                .removals
+                .settle(undo, &ids.iter().copied().collect(), |_| false);
             return Err(error);
         }
         drop(held);

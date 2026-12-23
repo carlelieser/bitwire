@@ -117,7 +117,9 @@ async fn a_job_waiting_to_retry_leaves_no_part() {
 #[tokio::test(start_paused = true)]
 async fn a_part_already_gone_is_not_listed_as_kept() {
     let (fixture, id) = halfway().await;
-    fixture.storage.fail_next_with("discard", StorageErrorKind::NotFound);
+    fixture
+        .storage
+        .fail_next_with("discard", StorageErrorKind::NotFound);
 
     let removed = fixture
         .engine

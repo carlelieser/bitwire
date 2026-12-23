@@ -45,7 +45,9 @@ impl Engine {
             return std::future::pending().await;
         };
         let clock = &self.core.shared.jobs.clock;
-        let left = at.map_or(Duration::ZERO, |at| (at + STOP_BOUND).saturating_duration_since(clock.now()));
+        let left = at.map_or(Duration::ZERO, |at| {
+            (at + STOP_BOUND).saturating_duration_since(clock.now())
+        });
         clock.sleep(left).await;
     }
 

@@ -63,7 +63,11 @@ impl Jobs {
             return Ok(());
         }
         let state = self.get(id).await?.state;
-        Err(AppError::NotAllowed { job: id, state, command })
+        Err(AppError::NotAllowed {
+            job: id,
+            state,
+            command,
+        })
     }
 
     pub fn is_being_removed(&self, id: JobId) -> bool {

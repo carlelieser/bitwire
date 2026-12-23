@@ -191,7 +191,10 @@ async fn a_crash_between_a_commit_and_its_file_work_leaves_the_file_with_no_job(
     let second = Fixture::start_with(setup, GatedProtocol::open()).await;
 
     assert_eq!(second.engine.jobs().await.expect("jobs"), []);
-    assert!(second.storage.file(&folder().join(&name)).is_some(), "the file stayed in its folder");
+    assert!(
+        second.storage.file(&folder().join(&name)).is_some(),
+        "the file stayed in its folder"
+    );
     assert_eq!(second.storage.trashed(&folder().join(&name)), None);
 }
 

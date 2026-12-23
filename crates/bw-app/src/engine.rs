@@ -20,9 +20,9 @@ use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
 use crate::jobs::Jobs;
+use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
-use crate::removals::Removals;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, schedule};
 

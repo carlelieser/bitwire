@@ -111,7 +111,11 @@ impl Engine {
 
     /// One batch, run to its end even when the call is dropped meanwhile;
     /// it uses the removal until it ends, so what it removes keeps its Undo.
-    pub(crate) async fn remove_whole(&self, batch: &[JobId], removing: Removing) -> Result<RemovedJobs, AppError> {
+    pub(crate) async fn remove_whole(
+        &self,
+        batch: &[JobId],
+        removing: Removing,
+    ) -> Result<RemovedJobs, AppError> {
         let batch = batch.to_vec();
         let using = self.use_undo(removing.undo)?;
         let removed = self

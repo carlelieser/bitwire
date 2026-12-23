@@ -171,7 +171,10 @@ async fn a_job_its_removal_runs_on_refuses_a_pause_and_is_removed() {
     port.release();
     let removed = removing.await.expect("task").expect("remove");
 
-    assert!(matches!(paused, Err(bw_app::AppError::NotAllowed { .. })), "{paused:?}");
+    assert!(
+        matches!(paused, Err(bw_app::AppError::NotAllowed { .. })),
+        "{paused:?}"
+    );
     assert_eq!(removed.jobs.done, [queued], "still in the group confirmed");
     assert!(removed.jobs.skipped.is_empty(), "{:?}", removed.jobs.skipped);
 }
@@ -204,7 +207,12 @@ async fn a_slot_that_frees_while_a_queued_job_is_removed_goes_to_the_next() {
     let (fixture, port) = gated(GatedProtocol::held()).await;
     let (running, marked) = one_slot_taken(&fixture).await;
     let queue = fixture.engine.job(running).await.expect("job").queue;
-    let next = fixture.engine.add(add_to(THIRD, Some(queue))).await.expect("add").id;
+    let next = fixture
+        .engine
+        .add(add_to(THIRD, Some(queue)))
+        .await
+        .expect("add")
+        .id;
     let engine = fixture.engine.clone();
 
     port.hold_next_read_of(marked);
@@ -264,7 +272,11 @@ async fn a_job_named_twice_in_one_call_is_removed_once() {
     let (fixture, _port) = gated(GatedProtocol::held()).await;
     let (_, queued) = one_slot_taken(&fixture).await;
 
-    let removed = fixture.engine.remove_jobs(&[queued, queued], KEEP).await.expect("remove");
+    let removed = fixture
+        .engine
+        .remove_jobs(&[queued, queued], KEEP)
+        .await
+        .expect("remove");
 
     assert_eq!(removed.jobs.done, [queued]);
     assert!(removed.jobs.skipped.is_empty(), "{:?}", removed.jobs.skipped);

@@ -81,7 +81,11 @@ impl Engine {
             Some(Skip::StateChanged) => {
                 let state = self.core.shared.jobs.get(id).await?.state;
                 let command = "job.remove";
-                return Err(AppError::NotAllowed { job: id, state, command });
+                return Err(AppError::NotAllowed {
+                    job: id,
+                    state,
+                    command,
+                });
             }
             _ => {}
         }
