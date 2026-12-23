@@ -2,11 +2,11 @@
 //! through `wit-component`'s dummy modules, so no WebAssembly toolchain is
 //! needed.
 
-#![allow(dead_code)]
-
 use std::io::{Cursor, Write};
 use std::path::PathBuf;
 
+use bw_plugin_host::package::{Origin, Package, PackageError, Target};
+use semver::Version;
 use wit_component::{ComponentEncoder, StringEncoding, dummy_module, embed_component_metadata};
 use wit_parser::{ManglingAndAbi, PackageId, Resolve};
 use zip::write::SimpleFileOptions;
@@ -25,6 +25,18 @@ kind = "resolver"
 name = "releases"
 match = ["https://github.com/*/*/releases/*"]
 "#;
+
+/// What the tests read packages for: a sideloaded package on engine 0.2.0.
+pub fn target() -> Target {
+    Target {
+        engine: Version::new(0, 2, 0),
+        origin: Origin::Sideloaded,
+    }
+}
+
+pub fn read(archive: &[u8]) -> Result<Package, PackageError> {
+    Package::read(archive, &target())
+}
 
 pub fn wit_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../wit")
@@ -74,6 +86,17 @@ pub fn flag_encrypted(mut archive: Vec<u8>) -> Vec<u8> {
             _ => continue,
         };
         archive[flags] |= 1;
+    }
+    archive
+}
+
+/// The archive with every occurrence of the name `from`, in local and
+/// central headers, written as `to`: zip writers refuse a duplicate name.
+pub fn rename(mut archive: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
+    for at in 0..=archive.len() - from.len() {
+        if &archive[at..at + from.len()] == from {
+            archive[at..at + to.len()].copy_from_slice(to);
+        }
     }
     archive
 }

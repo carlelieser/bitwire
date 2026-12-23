@@ -89,13 +89,33 @@ The host reads a package strictly:
 
 - Only the files above, and a `locales/` folder entry, may appear; any other
   file or folder, a duplicate path, a link, an encrypted entry, or a path
-  that is absolute, uses `\`, or climbs with `..` refuses the package.
+  that is absolute, uses `\`, or climbs with `..` refuses the package. Two
+  locale files whose tags differ only in case are a duplicate.
+- The archive is one plain zip that both the host and any zip reader read
+  alike: its end-of-central-directory record is its last 22 bytes, with no
+  archive comment, and its central directory runs from the offset that
+  record names up to it. Data before the archive (a zip reader's "archive
+  offset") or after it, a comment, a second end record, and every zip64
+  archive form (the zip64 end record and locator, or a `0xFFFF` count or
+  `0xFFFFFFFF` offset in the end record) refuse the package; a package is
+  far below the sizes zip64 exists for. Zip64 extra fields on an entry are
+  read, since sizes are checked on the inflated bytes anyway.
 - At most 256 files, which unpack to at most 64 MiB together. Sizes are
   counted on the bytes actually inflated, never on the sizes the archive
-  claims. The manifest is at most 64 KiB; locales are UTF-8.
+  claims, and a file with a limit of its own is inflated no further than
+  it. The manifest is at most 64 KiB and `icon.svg` at most 64 KiB; locales
+  are UTF-8.
+- `icon.svg` is the plugin's own markup: a client shows it only as an
+  image (an `<img>` source, which runs no script and loads nothing), or
+  after sanitising it to drawing elements, never as live SVG in its own
+  document.
 - `plugin.wasm` must be a component that validates, and its exports must
   cover `lifecycle` and the interface of every `[[extension]]` kind, at the
   `api` version.
+- The manifest's `api` and `min-engine` are checked, and an id in the
+  reserved `bitwire.*` namespace is refused for any package that does not
+  ship with the engine, as the package is read: no step holds a package
+  that skipped these checks ([§3.1](#31-manifest)).
 - Each refusal has a typed kind (`package` errors of `plugin.install`).
 
 ### 3.1 Manifest

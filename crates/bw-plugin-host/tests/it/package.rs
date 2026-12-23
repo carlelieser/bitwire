@@ -5,15 +5,15 @@ use crate::support;
 
 use std::io::Cursor;
 
-use crate::support::{RESOLVER_MANIFEST, bwx, component, resolver_package};
+use crate::support::{RESOLVER_MANIFEST, bwx, component, rename, resolver_package};
 use bw_plugin_host::manifest::ManifestErrorKind;
-use bw_plugin_host::package::{Package, PackageErrorKind};
+use bw_plugin_host::package::{Package, PackageErrorKind, Target};
 use semver::Version;
 use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 
 fn refusal(archive: &[u8]) -> PackageErrorKind {
-    Package::read(archive).expect_err("refused").kind
+    support::read(archive).expect_err("refused").kind
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -30,7 +30,7 @@ fn a_resolver_package_reads() {
         ("README.md", b"# Releases"),
         ("signature.sigstore.json", b"{}"),
     ]);
-    let package = Package::read(&archive).expect("reads");
+    let package = support::read(&archive).expect("reads");
     assert_eq!(package.manifest.plugin.id.as_str(), "dev.example.releases");
     assert_eq!(package.component, wasm);
     assert_eq!(
@@ -56,12 +56,12 @@ fn the_digest_covers_every_file_but_the_signature_in_path_order() {
         .map(|(path, bytes)| format!("{}  {path}\n", hex(&Sha256::digest(bytes))))
         .collect();
     let expected = hex(&Sha256::digest(lines.as_bytes()));
-    let unsigned = Package::read(&bwx(&files)).expect("reads");
+    let unsigned = support::read(&bwx(&files)).expect("reads");
     assert_eq!(unsigned.digest.to_hex(), expected);
     let mut signed = files.to_vec();
     signed.push(("signature.sigstore.json", b"{}"));
     assert_eq!(
-        Package::read(&bwx(&signed)).expect("reads").digest,
+        support::read(&bwx(&signed)).expect("reads").digest,
         unsigned.digest
     );
 }
@@ -109,17 +109,6 @@ fn a_duplicate_file_is_refused() {
     ]);
     let renamed = rename(archive, b"README.mX", b"README.md");
     assert_eq!(refusal(&renamed), PackageErrorKind::DuplicateFile);
-}
-
-/// The archive with every occurrence of the name `from`, in local and
-/// central headers, written as `to`: zip writers refuse a duplicate name.
-fn rename(mut archive: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
-    for at in 0..=archive.len() - from.len() {
-        if &archive[at..at + from.len()] == from {
-            archive[at..at + to.len()].copy_from_slice(to);
-        }
-    }
-    archive
 }
 
 #[test]
@@ -172,7 +161,7 @@ fn the_component_must_export_each_extension_kind() {
     let manifest = RESOLVER_MANIFEST.as_bytes();
     let notifier = component("notifier-plugin");
     let archive = bwx(&[("bitwire-plugin.toml", manifest), ("plugin.wasm", &notifier)]);
-    let error = Package::read(&archive).expect_err("refused");
+    let error = support::read(&archive).expect_err("refused");
     assert_eq!(error.kind, PackageErrorKind::MissingExport);
     assert!(
         error.reason.contains("bitwire:plugin/resolver@1.0.0-rc.1"),
@@ -182,29 +171,23 @@ fn the_component_must_export_each_extension_kind() {
 }
 
 #[test]
-fn compatibility_checks_the_api_and_the_engine() {
-    let package = Package::read(&resolver_package()).expect("reads");
-    package
-        .check_compatible(&Version::new(0, 0, 0))
-        .expect("compatible");
-    let newer = RESOLVER_MANIFEST.replace("min-engine = \"0.0.0\"", "min-engine = \"0.3.0\"");
+fn reading_checks_the_api_and_the_engine() {
+    support::read(&resolver_package()).expect("compatible");
+    let newer = RESOLVER_MANIFEST.replace("min-engine = \"0.0.0\"", "min-engine = \"0.2.1\"");
     let archive = bwx(&[
         ("bitwire-plugin.toml", newer.as_bytes()),
         ("plugin.wasm", &component("resolver-plugin")),
     ]);
-    let package = Package::read(&archive).expect("reads");
-    let error = package
-        .check_compatible(&Version::new(0, 2, 9))
-        .expect_err("too old");
-    assert_eq!(error.kind, PackageErrorKind::EngineTooOld);
+    assert_eq!(refusal(&archive), PackageErrorKind::EngineTooOld);
+    let newer_engine = Target {
+        engine: Version::new(0, 2, 1),
+        ..support::target()
+    };
+    Package::read(&archive, &newer_engine).expect("engine 0.2.1 runs it");
     let other_api = RESOLVER_MANIFEST.replace("api = \"1.0.0-rc.1\"", "api = \"1.0.0\"");
     let archive = bwx(&[
         ("bitwire-plugin.toml", other_api.as_bytes()),
         ("plugin.wasm", &component("resolver-plugin")),
     ]);
-    let package = Package::read(&archive).expect("reads");
-    let error = package
-        .check_compatible(&Version::new(0, 3, 0))
-        .expect_err("other api");
-    assert_eq!(error.kind, PackageErrorKind::ApiMismatch);
+    assert_eq!(refusal(&archive), PackageErrorKind::ApiMismatch);
 }
