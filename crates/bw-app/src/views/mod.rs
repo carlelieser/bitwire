@@ -3,4 +3,11 @@
 //! client's rows current. Pure state; reading the store and sending is the
 //! caller's.
 
+mod change;
+mod key;
 pub mod order;
+mod view;
+
+pub use change::{Emitted, MAX_OPS, Op};
+pub use key::{LiveBy, LiveSort, Member, Reading, ViewQuery, ViewSort};
+pub use view::{Seen, View};

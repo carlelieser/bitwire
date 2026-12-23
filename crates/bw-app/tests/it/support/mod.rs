@@ -20,6 +20,7 @@ mod served_stream;
 pub mod splitting;
 mod streams;
 pub mod verifying;
+pub mod view_jobs;
 mod wait;
 
 use std::path::PathBuf;
