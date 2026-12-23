@@ -45,6 +45,12 @@ export class GatedList {
     this.waiting.pop()?.();
   }
 
+  /** Lets the waiting call at `index` through, oldest first, so any call may answer next. */
+  answerAt(index: number): void {
+    const [resolve] = this.waiting.splice(index, 1);
+    resolve?.();
+  }
+
   /** What has moved so far: calls made, answers given, and calls answering now. */
   get activity(): number {
     return this.moves + this.running;
@@ -70,18 +76,43 @@ export class GatedList {
   }
 }
 
+/** More turns than any test's reads take: past them the list is reading without end. */
+const MOST_TURNS = 5_000;
+/** More timers than any test's work sets one after another: past them something is tried again without end. */
+const MOST_TIMERS = 500;
+
 /** One turn of the event loop: every promise already settled has run its handlers by then. */
 const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /**
  * Runs until nothing moves: every answer the gate lets through is taken,
  * work the scheduler holds for now runs, and what that starts runs too. A
- * call held at the shut gate stays held, and time does not move.
+ * call held at the shut gate stays held, and time does not move. Reading
+ * without end fails with a message rather than hanging.
  */
 export async function drained(list: { readonly activity: number }, scheduler: ManualScheduler): Promise<void> {
-  for (let before = -1; before !== list.activity + scheduler.ran; ) {
+  for (let turns = 0, before = -1; before !== list.activity + scheduler.ran; turns += 1) {
+    if (turns === MOST_TURNS) {
+      throw new Error(`the list was still reading after ${MOST_TURNS} turns of the event loop`);
+    }
     before = list.activity + scheduler.ran;
     await turn();
     scheduler.advance(0);
+  }
+}
+
+/**
+ * Runs until idle: as `drained`, then time moves on to each task the
+ * scheduler holds (a pause, a retry), and what it starts runs, until none
+ * is left. A call held at the shut gate stays held. Work scheduled without
+ * end fails with a message rather than hanging.
+ */
+export async function idle(list: { readonly activity: number }, scheduler: ManualScheduler): Promise<void> {
+  await drained(list, scheduler);
+  for (let timers = 0; scheduler.runNext(); timers += 1) {
+    if (timers === MOST_TIMERS) {
+      throw new Error(`the list still had work scheduled after ${MOST_TIMERS} timers ran`);
+    }
+    await drained(list, scheduler);
   }
 }
