@@ -169,8 +169,9 @@ libtorrent's `sequential_download` flag, which picks pieces in order
 through the piece picker and needs no deadline, so a preview works
 without them; a feature that streams with deadlines turns the switch
 back on. The adapter replaces libtorrent's storage with its own over
-`StoragePort`, so the memory-mapped storage is never used; it is not
-compiled either: mmap is off (`TORRENT_HAVE_MMAP=0`) and, on Windows, so
+`StoragePort`; the disk backend that does so arrives in the next change of
+the stack (#177), and this one installs no storage. Either way the
+memory-mapped storage is never used; it is not compiled either: mmap is off (`TORRENT_HAVE_MMAP=0`) and, on Windows, so
 is `MapViewOfFile` storage (`TORRENT_HAVE_MAP_VIEW_OF_FILE=0`, guarded by
 `#ifndef` in `config.hpp` like the mmap switch), in every file the build
 compiles. libtorrent's POSIX storage has no switch and stays compiled.
