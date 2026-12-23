@@ -31,7 +31,7 @@ export type ContributionsState =
 const LIST_CHANGES: ReadonlySet<string> = new Set(["installed", "uninstalled", "enabled", "disabled", "updated", "faulted", "settings"]);
 
 /** Statuses in which the plugin runs: one awaiting approval of an update still runs its old version (PLUGINS §4). */
-const RUNNING: ReadonlySet<PluginView["status"]> = new Set(["enabled", "updateNeedsApproval"]);
+export const RUNNING: ReadonlySet<PluginView["status"]> = new Set(["enabled", "updateNeedsApproval"]);
 
 const hasContribution = (plugin: PluginView) => plugin.hasUi && RUNNING.has(plugin.status);
 

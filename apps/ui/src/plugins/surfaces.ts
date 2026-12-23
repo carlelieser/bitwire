@@ -4,7 +4,7 @@
 // surfaces draw what these return.
 
 import type { JobView } from "../engine/rpc.gen";
-import type { PluginEntry } from "./contributions";
+import { type PluginEntry, RUNNING } from "./contributions";
 import { holds, isShownFor, type PredicateSettings } from "./evaluate";
 import { jobFacts } from "./facts";
 import type { Column, ContextAction, Description, Field, Format, GlobalAction, JobPanel } from "./schema";
@@ -12,7 +12,7 @@ import type { JobPluginFields } from "./wire";
 
 export type FieldsOf = (job: JobView) => JobPluginFields;
 
-/** A loaded, enabled plugin whose description checked. */
+/** A loaded plugin that runs (enabled, or awaiting approval of an update) and whose description checked. */
 export interface Contributor {
   id: string;
   name: string;
@@ -36,7 +36,7 @@ function predicateSettings(fields: readonly Field[], saved: Readonly<Record<stri
 export function contributors(entries: readonly PluginEntry[]): Contributor[] {
   return entries.flatMap((entry) => {
     const description = entry.description;
-    const isOn = entry.plugin.status === "enabled" && description !== undefined;
+    const isOn = RUNNING.has(entry.plugin.status) && description !== undefined;
     return isOn ? [{ id: entry.plugin.id, name: entry.plugin.name, description, settings: predicateSettings(description.settings, entry.settings ?? {}) }] : [];
   });
 }

@@ -52,6 +52,12 @@ describe("plugin surfaces", () => {
     expect(contributors(entries({ token: "the secret itself" }))[0]?.settings).toEqual({ token: "" });
   });
 
+  it("keep the contributions of a plugin whose update awaits approval, which still runs its current version", () => {
+    const waiting: PluginEntry[] = [{ plugin: view("w", "updateNeedsApproval"), description: DOC, settings: {} }];
+    expect(contributors(waiting).map((plugin) => plugin.id)).toEqual(["w"]);
+    expect(paletteItems(contributors(waiting)).map((item) => item.action.id)).toEqual(["check"]);
+  });
+
   it("list a context action when its predicate holds for every selected job, acting on all of them", () => {
     const labels = (jobs: JobView[]) => contextItems(contributors(entries()), jobs, noFields).map((item) => item.action.label);
     expect(labels([iso])).toEqual(["For disk images", "Signed in", "One at a time"]);
