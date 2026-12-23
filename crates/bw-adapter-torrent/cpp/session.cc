@@ -5,7 +5,9 @@
 
 #include <exception>
 
+#include <libtorrent/address.hpp>
 #include <libtorrent/alert_types.hpp>
+#include <libtorrent/ip_filter.hpp>
 #include <libtorrent/session_params.hpp>
 #include <libtorrent/settings_pack.hpp>
 #include <libtorrent/torrent_status.hpp>
@@ -32,7 +34,12 @@ lt::settings_pack settings_of(SessionConfig const& c) {
   pack.set_bool(sp::enable_lsd, c.is_lsd);
   pack.set_bool(sp::enable_upnp, false);
   pack.set_bool(sp::enable_natpmp, false);
-  if (!c.is_dht) pack.set_str(sp::dht_bootstrap_nodes, "");
+  pack.set_str(sp::dht_bootstrap_nodes, c.is_dht ? std::string(c.dht_bootstrap_nodes) : std::string());
+  // A DHT node for strangers' torrents' peers, but no store for their
+  // data: one BEP 44 item of each kind at most (F-2.10 "DHT").
+  pack.set_int(sp::dht_max_dht_items, 1);
+  // No peer on a privileged port, wherever its address came from.
+  pack.set_bool(sp::no_connect_privileged_ports, true);
   pack.set_bool(sp::enable_outgoing_utp, c.is_utp);
   pack.set_bool(sp::enable_incoming_utp, c.is_utp);
   pack.set_bool(sp::enable_outgoing_tcp, c.is_tcp);
@@ -47,12 +54,34 @@ lt::settings_pack settings_of(SessionConfig const& c) {
   pack.set_int(sp::max_metadata_size, c.max_torrent_bytes);
   pack.set_int(sp::alert_mask, static_cast<int>(static_cast<std::uint32_t>(
                                    lt::alert_category::status | lt::alert_category::error |
-                                   lt::alert_category::storage | lt::alert_category::piece_progress)));
+                                   lt::alert_category::storage | lt::alert_category::piece_progress |
+                                   lt::alert_category::ip_block)));
   // Trackers and web seeds are the engine's; none is ever given to a
   // torrent, and these stop libtorrent asking anything of one regardless.
   pack.set_bool(sp::announce_to_all_tiers, false);
   pack.set_int(sp::stop_tracker_timeout, 0);
   return pack;
+}
+
+// Refuses every address that is not public (F-2.10 "Peer addresses").
+lt::ip_filter public_only() {
+  lt::ip_filter filter;
+  auto block = [&filter](char const* first, char const* last) {
+    filter.add_rule(lt::make_address(first), lt::make_address(last), lt::ip_filter::blocked);
+  };
+  block("0.0.0.0", "0.255.255.255");
+  block("10.0.0.0", "10.255.255.255");
+  block("100.64.0.0", "100.127.255.255");
+  block("127.0.0.0", "127.255.255.255");
+  block("169.254.0.0", "169.254.255.255");
+  block("172.16.0.0", "172.31.255.255");
+  block("192.168.0.0", "192.168.255.255");
+  block("224.0.0.0", "255.255.255.255");
+  block("::", "::1");
+  block("fc00::", "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff");
+  block("fe80::", "febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff");
+  block("ff00::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff");
+  return filter;
 }
 
 }  // namespace
@@ -73,6 +102,7 @@ std::unique_ptr<Session> start_session(SessionConfig const& config, rust::Box<Ho
     // The session announces nothing itself, so the DHT starts empty too.
     params.dht_state = lt::dht::dht_state();
     state->session = std::make_unique<lt::session>(std::move(params));
+    if (!config.is_local_peers) state->session->set_ip_filter(public_only());
     state->session->set_alert_notify([&h] { h.wake(); });
     return std::make_unique<Session>(std::move(state));
   } catch (std::exception const& e) {
@@ -131,6 +161,8 @@ rust::Vec<AlertRecord> Session::pop_alerts() const noexcept {
         r.message = text(fe->error.message());
       } else if (lt::alert_cast<lt::torrent_removed_alert>(a)) {
         r.kind = AlertKind::Removed;
+      } else if (lt::alert_cast<lt::peer_blocked_alert>(a)) {
+        r.kind = AlertKind::PeerBlocked;
       } else if (lt::alert_cast<lt::alerts_dropped_alert>(a)) {
         r.kind = AlertKind::Dropped;
       } else if (auto const* s = lt::alert_cast<lt::state_update_alert>(a)) {

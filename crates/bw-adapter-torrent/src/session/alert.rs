@@ -13,6 +13,9 @@ pub enum Alert {
     /// libtorrent stopped the torrent; a storage failure is told by
     /// `Session::storage_failure` with the core's own error.
     Error(TorrentId, String),
+    /// A peer was refused: at a local address the torrent may not reach, or
+    /// on a privileged port (F-2.10 "Peer addresses").
+    PeerBlocked(TorrentId),
     /// Alerts were lost: what they said must be read from the state.
     Dropped,
     /// A tick of the session's own clock (`Settings::tick`).
@@ -41,6 +44,7 @@ pub(super) fn alert(record: ffi::AlertRecord) -> Option<Alert> {
         ffi::AlertKind::HashFailed => piece.map(|piece| Alert::HashFailed(id, piece)),
         ffi::AlertKind::TorrentError => Some(Alert::Error(id, record.message)),
         ffi::AlertKind::Dropped => Some(Alert::Dropped),
+        ffi::AlertKind::PeerBlocked => Some(Alert::PeerBlocked(id)),
         ffi::AlertKind::Stats => Some(Alert::Stats(
             id,
             Stats {

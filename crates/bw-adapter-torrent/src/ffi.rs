@@ -31,6 +31,10 @@ mod bridge {
         user_agent: String,
         is_dht: bool,
         is_lsd: bool,
+        /// Whether local addresses are let through the session's filter.
+        is_local_peers: bool,
+        /// Used only with `is_dht`.
+        dht_bootstrap_nodes: String,
         is_utp: bool,
         is_tcp: bool,
         connections_limit: i32,
@@ -88,6 +92,8 @@ mod bridge {
         /// Alerts were lost because the queue was full.
         Dropped,
         Removed,
+        /// A peer was refused by the address filter or for its port.
+        PeerBlocked,
     }
 
     struct TorrentStats {
@@ -185,6 +191,9 @@ mod bridge {
         fn set_limits(self: &Session, id: u32, limits: &Limits);
         fn set_priorities(self: &Session, id: u32, priorities: &[u8]);
         fn connect_peers(self: &Session, id: u32, peers: &[Endpoint]);
+        /// Lets local addresses through the session's filter for one
+        /// torrent, or not.
+        fn set_local_peers(self: &Session, id: u32, is_allowed: bool);
         /// Asks for a `Stats` alert per torrent whose counts changed.
         fn post_updates(self: &Session);
         fn pop_alerts(self: &Session) -> Vec<AlertRecord>;

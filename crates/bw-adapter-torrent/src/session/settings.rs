@@ -17,7 +17,13 @@ pub struct Settings {
     /// `None` is any. Kept for the binding feature, which no caller sets yet.
     pub outgoing_interface: Option<String>,
     pub is_dht: bool,
+    /// Local Service Discovery; it finds only local peers, so it runs only
+    /// with `is_local_peers`.
     pub is_lsd: bool,
+    /// Whether peers at loopback, link-local, and private-network addresses
+    /// are dialled and accepted (F-2.10 "Peer addresses"); a torrent may
+    /// allow them for itself (`AddTorrent::is_local_peers`).
+    pub is_local_peers: bool,
     pub is_utp: bool,
     pub is_tcp: bool,
     pub connections_limit: u32,
@@ -36,7 +42,24 @@ pub struct Settings {
 pub const PEER_FINGERPRINT: &str = "-BW0000-";
 pub const USER_AGENT: &str = "Bitwire";
 
+/// The DHT's bootstrap nodes (F-2.10 "DHT").
+pub const DHT_BOOTSTRAP: &str = "router.bittorrent.com:6881,dht.transmissionbt.com:6881,router.utorrent.com:6881,dht.libtorrent.org:25401";
+
 impl Settings {
+    /// A swarm on the internet (F-2.10): every interface at `port` (0
+    /// lets the system pick), the DHT, and public peers only.
+    pub fn public(port: u16) -> Self {
+        Self {
+            listen: vec![
+                SocketAddr::from(([0, 0, 0, 0], port)),
+                SocketAddr::from(([0_u16; 8], port)),
+            ],
+            is_dht: true,
+            is_local_peers: false,
+            ..Self::loopback()
+        }
+    }
+
     /// One address of this machine, no discovery: peers come only from
     /// the caller.
     pub fn loopback() -> Self {
@@ -45,6 +68,7 @@ impl Settings {
             outgoing_interface: None,
             is_dht: false,
             is_lsd: false,
+            is_local_peers: true,
             is_utp: true,
             is_tcp: true,
             connections_limit: 200,
@@ -71,7 +95,9 @@ impl Settings {
             peer_fingerprint: PEER_FINGERPRINT.to_owned(),
             user_agent: USER_AGENT.to_owned(),
             is_dht: self.is_dht,
-            is_lsd: self.is_lsd,
+            is_lsd: self.is_lsd && self.is_local_peers,
+            is_local_peers: self.is_local_peers,
+            dht_bootstrap_nodes: DHT_BOOTSTRAP.to_owned(),
             is_utp: self.is_utp,
             is_tcp: self.is_tcp,
             connections_limit: clamp(self.connections_limit),

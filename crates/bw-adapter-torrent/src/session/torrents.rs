@@ -129,6 +129,12 @@ impl Session {
             .set_priorities(id.0, &priorities(metainfo, list));
     }
 
+    /// Whether this torrent may reach peers at local addresses (F-2.10
+    /// "Peer addresses"), whatever the session's settings say.
+    pub fn set_local_peers(&self, id: TorrentId, is_allowed: bool) {
+        self.core().session.set_local_peers(id.0, is_allowed);
+    }
+
     /// Connects to peers the engine found (bounded by the caller).
     pub fn add_peers(&self, id: TorrentId, peers: &[SocketAddr]) {
         self.core().session.connect_peers(id.0, &endpoints(peers));

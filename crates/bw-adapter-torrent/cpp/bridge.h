@@ -40,6 +40,7 @@ class Session {
   void set_limits(std::uint32_t id, Limits const& limits) const noexcept;
   void set_priorities(std::uint32_t id, rust::Slice<std::uint8_t const> priorities) const noexcept;
   void connect_peers(std::uint32_t id, rust::Slice<Endpoint const> peers) const noexcept;
+  void set_local_peers(std::uint32_t id, bool is_allowed) const noexcept;
   void post_updates() const noexcept;
   rust::Vec<AlertRecord> pop_alerts() const noexcept;
   rust::Vec<std::uint8_t> have_pieces(std::uint32_t id) const noexcept;

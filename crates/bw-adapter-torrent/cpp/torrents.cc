@@ -156,6 +156,19 @@ void Session::set_priorities(std::uint32_t id, rust::Slice<std::uint8_t const> p
   }
 }
 
+void Session::set_local_peers(std::uint32_t id, bool is_allowed) const noexcept {
+  try {
+    auto handle = state->find(id);
+    if (!handle.is_valid()) return;
+    if (is_allowed) {
+      handle.unset_flags(lt::torrent_flags::apply_ip_filter);
+    } else {
+      handle.set_flags(lt::torrent_flags::apply_ip_filter);
+    }
+  } catch (...) {
+  }
+}
+
 void Session::connect_peers(std::uint32_t id, rust::Slice<Endpoint const> peers) const noexcept {
   try {
     auto handle = state->find(id);
