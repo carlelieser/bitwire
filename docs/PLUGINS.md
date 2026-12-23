@@ -1577,8 +1577,8 @@ reach no plugin.
      registry selects first for the entry's `input` and `mime`, as
      `job.probe` names it; an entry's `stepOptions` for a `batch` step, or
      the call's for a `resource` or `job` step; a plugin whose description
-     the engine refused; values that are not an object, or hold more than
-     64 keys.
+     the engine refused; values that are not an object (`notAnObject`), or
+     an object of more than 64 keys (`tooManyKeys`, `data.path` at the set).
   2. Each key, in sorted order: an id that names no field of the
      extension's that holds a value (`unknownField`), then a value of the
      wrong JSON type for its field (`wrongType`): `string`, `text`, `url`,
