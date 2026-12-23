@@ -1,7 +1,9 @@
 //! The fault server over a raw TCP client, so its faults are observed
-//! exactly as sent. Time is paused, so a timed fault lasts exactly as long
-//! as it says, and its timer fires only once every task waits.
+//! exactly as sent. Timed faults wait on a manual clock the test moves once
+//! the server sleeps on it.
 
+use std::future::Future;
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -62,11 +64,17 @@ fn parse(raw: &[u8]) -> Reply {
     }
 }
 
-/// Bounds a wait in paused time: passes only once nothing else can happen.
-async fn within<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60 * 60), future)
-        .await
-        .expect("the server reached the wait")
+/// Runs `steps` while `reply` comes in, and fails if the reply ends first.
+/// No timer bounds the wait: paused time jumps to a pending timer whenever
+/// the runtime parks, even while a socket's bytes are still on their way.
+async fn alongside<T>(reply: impl Future<Output = T>, steps: impl Future<Output = ()>) -> T {
+    let mut reply = pin!(reply);
+    tokio::select! {
+        biased;
+        _ = &mut reply => panic!("the reply ended before the test's steps"),
+        () = steps => {}
+    }
+    reply.await
 }
 
 async fn server() -> FaultServer {
@@ -137,7 +145,7 @@ async fn stall_pauses_mid_body_until_the_clock_moves() {
         assert_eq!(stalled.due - stalled.started, pause);
         clock.advance(pause);
     };
-    let (reply, ()) = tokio::join!(get(&server, "/file", &[]), within(release));
+    let reply = alongside(get(&server, "/file", &[]), release).await;
 
     assert_eq!(reply.body, BODY);
 }
@@ -157,9 +165,41 @@ async fn a_rate_cap_paces_frames_on_the_clock() {
             clock.advance_to(due);
         }
     };
-    let (reply, ()) = tokio::join!(get(&server, "/file", &[]), within(release));
+    let reply = alongside(get(&server, "/file", &[]), release).await;
 
     assert_eq!(reply.body, body);
+}
+
+/// Stands for bytes still in the kernel when the runtime parks: the body
+/// moves on only after paused time has passed any timer a test could set
+/// as a bound, and the steps still see the sleep it then makes.
+#[tokio::test(start_paused = true)]
+async fn steps_alongside_a_reply_wait_however_late_the_server_moves() {
+    let clock = Arc::new(ManualClock::new(Timestamp(0)));
+    let server = FaultServer::start_on(clock.clone()).await;
+    let body = vec![7; 2 * 1024];
+    server.serve("/file", Resource::new(body.clone()));
+    server.limit_rate(Some(1024));
+    let gate = Gate::new();
+    let held = Fault::Held {
+        after: 0,
+        gate: gate.clone(),
+    };
+    server.inject("/file", held);
+    let late = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(30 * 24 * 60 * 60)).await;
+        gate.open();
+    });
+
+    let release = async {
+        let second = Duration::from_secs(1);
+        clock.sleeping(|sleeper| sleeper.due == second).await;
+        clock.advance_to(second);
+    };
+    let reply = alongside(get(&server, "/file", &[]), release).await;
+
+    assert_eq!(reply.body, body);
+    late.await.expect("the gate opened");
 }
 
 #[tokio::test(start_paused = true)]
