@@ -1406,6 +1406,7 @@ the connection's scope, or fails with `version_unsupported`.
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
 | `api`      | `api.hello`                                                                                  | —         | v0.1  |
 | `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
+| `view`     | `view.open`, `view.window`, `view.update`, `view.select`, `view.close` (the job list a client shows; `selection: { view }` on mutating job methods is scope `control`) | `read`    | v0.1  |
 | `job`      | `job.counts` (every sidebar count in one read), `job.checkDuplicates` (which inputs an add treats as duplicates) | `read`    | v0.1  |
 | `job`      | `job.previewNames` (what an add would name each row; tells which files exist, as `fs.*` does) | `admin`   | v0.1  |
 | `job`      | `job.planSteps` (which plugin steps the rules would give each row of an add)                  | `read`    | v0.2  |
@@ -1790,7 +1791,37 @@ Conventions:
   that shows a list with a query reads `job.list` again, debounced, when
   `job.*` events arrive. Filters it may apply itself, to the jobs it holds
   and to the events, with a query or without one, and then asks the engine
-  for the query alone.
+  for the query alone. A client that shows a list it cannot hold uses a view
+  (below) instead.
+- `view.open`, `view.window`, `view.update`, `view.select`, and
+  `view.close` (ADR-0013) serve a list a client shows.
+  - `view.open { query, window, anchor? }` takes `job.list`'s query, its
+    sorts plus `progress`, `speed`, `eta`, and `connections`, and a window
+    `{ offset, count }` of at most 500 rows. It answers `{ view, version,
+    total, outsideCount, offset, ids, jobs, selection }` and is refused as
+    `job.list` is.
+  - The engine holds the view: the ordered members of the query, the
+    selected jobs that no longer match (`outside`, shown before the
+    members), and the selection.
+  - `anchor`, a job id, opens the window at that job.
+  - `view.window { view, offset, count }` moves the window.
+  - `view.update { view, query }` changes the query, keeps the selection,
+    and puts the selected jobs that no longer match into `outside`; with a sort by a live value it takes each member's value
+    again, even when the query is unchanged, and the view is sent anew
+    (`view.reset`).
+  - `view.select { view, op, target }` sets, adds, removes, or toggles
+    `{ ids }` (1 to 1,000), a range `{ from, to }` named by two job ids and
+    taken in the view's order as it is when the engine reads it, `"all"`
+    (every member), or `"none"`. It answers the selection's `{ count,
+    matchCount, outsideCount, totalBytes?, completedBytes, states[] }`.
+  - A sort by a live value keeps the value each member had when the view
+    opened or its query changed, and a job that comes to match sorts
+    before them.
+  - A connection holds at most 4 views and the engine 32; one more is
+    `busy`. A view and its selection end with the connection.
+  - Mutating job methods take `selection: { view }` beside `ids` and
+    `filter`, and act on that view's selection as it is when the command
+    runs.
 - `job.counts` takes no params and answers the numbers the sidebar shows
   (FEATURES §5 "Sidebar"), whatever the list is searching or filtering:
   `all`, the jobs in each state (`states[]`, `{ state, count }`, the state
@@ -1979,9 +2010,29 @@ deltas rather than full snapshots:
   a job change no count. No `counts.changed` event exists: the events
   above already say when to read, and a notification would cost every
   subscriber for what only the sidebar needs.
+- `view.changed { view, base, version, total, outsideCount, ops, jobs,
+  selection? }` and `view.reset { view, version, total, outsideCount,
+  offset, ids, jobs }` keep a view's window current.
+  - One actor per view subscribes to domain events before it reads its
+    snapshot. It reads the snapshot in rounds of 4,000 index entries,
+    yielding the store between rounds. It applies an event about a job by
+    reading the job as it is now and testing it against the query, so
+    applying one twice changes nothing.
+  - It writes its replies and its notifications to the connection in one
+    sequence. A reply carries the version it reflects, each `view.changed`
+    has `version` = `base` + 1, and a client applies one only when `base`
+    is its version.
+  - `ops` are `insert { at, id }`, `remove { at }`, and `move { from, to }`,
+    each against the list as the previous op left it. `jobs` are the jobs
+    that entered the window or changed in it.
+  - Changes are sent at most every 100 ms on the engine clock. More than
+    1,000 ops, a full outbound queue that would need more, or the actor's
+    own lag on the event channel sends `view.reset` instead, so no change
+    is lost without a reset.
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
-  `events.resync` and must re-fetch with `job.list`.
+  `events.resync` and must re-fetch with `job.list`; a view is kept current by its own
+  `view.reset` instead and needs no re-fetch.
 - The Rust client (`bw-rpc-client`) reads replies and notifications on one
   task and queues at most 1,024 notifications. Once the queue is full it
   stops reading the connection until the consumer takes one, so a stalled
@@ -2409,8 +2460,10 @@ through libtorrent; builds without it stay pure Rust.
 | Port contract    | Every adapter of a port passes the same suite                 | `bw-testkit::contract::<Port>`            |
 | Integration      | Engine + real adapters against a fault-injecting server       | `bw-testkit` server: drops, stalls, wrong ranges, changing ETag, 429, corrupt bytes |
 | Fuzz             | Header parsers, filename sanitizer, Metalink, playlists, torrent FFI boundary | `cargo-fuzz`              |
+| Model (views)    | `bw-app::views` order, selection and consistency              | Seeded model test against an independent recompute; every interleaving of writes with snapshot rounds for small lists; a wire replica compared with `job.list`; a mutation table in the PR |
 | API contract     | OpenRPC schema vs. server vs. generated TS client             | Schema snapshot + generated client tests  |
-| E2E              | Front-end flows, shell flows, extension capture               | Playwright against the web build with a real engine (all OSes); `tauri-driver` WebDriver (Windows, Linux); scripted smoke test (macOS); Playwright + `web-ext` for the extension |
+| E2E (web, extension) | Front-end flows against the web build, extension capture | Playwright against the web build with a real engine (all OSes); Playwright + `web-ext` for the extension |
+| E2E (desktop)        | The real desktop app and engine, shell flows included | In a VM per platform reverted to a clean snapshot each run (ADR-0014): W3C WebDriver (`tauri-driver` on Windows and Linux; on macOS an embedded server under the non-default `qa-webdriver` feature, never in a release build), OS-level steps by input the hypervisor sends, screenshots from the guest framebuffer; steps wait on stated conditions with bounds. arm64 guests only; x64 is not run |
 | Performance      | Throughput, CPU, RSS, cold start; tracked per commit          | `xtask bench` on dedicated runners; 5% regression gate |
 
 ## 15. Build and release
@@ -2466,3 +2519,5 @@ All records below are accepted unless marked superseded. Every ADR has a long-fo
 | [0010](adr/0010-mobile-tauri-shells.md) | Mobile clients are Tauri 2 mobile shells over the shared front end | A four-person team cannot maintain a second native UI; the engine links in-process on Android |
 | [0011](adr/0011-shadcn-solid-components.md) | UI components come from `shadcn-solid`; TanStack Virtual for long lists. **Superseded by 0012** | Accessible Solid components for WCAG 2.2 AA (NFR-C3); copied components stay ours to fix; CSS-variable tokens carry themes and densities across desktop, web, and mobile |
 | [0012](adr/0012-own-component-layer-on-kobalte.md) | UI components are Bitwire's own layer on Kobalte primitives; TanStack Virtual for long lists | `shadcn-solid` and other Solid ports of shadcn are outdated and unmaintained; Kobalte is actively maintained, provides WAI-ARIA behavior for WCAG 2.2 AA (NFR-C3), and is unstyled, so the look is fully ours. Wrapping it keeps screens independent of the library |
+| [0013](adr/0013-engine-held-list-views.md) | The job list is a view the engine holds, ordered and versioned | The client cannot infer which read saw which change, so the engine owns membership, order, selection, and lost events and sends versioned positional changes; a client holds only its window |
+| [0014](adr/0014-end-to-end-qa-in-vms.md) | End-to-end QA drives the real desktop app in a VM per platform, by W3C WebDriver and hypervisor input, with screenshots from the guest framebuffer | Evidence shows the real window from a known state without the developer's display or host permissions; Apple ships no WKWebView driver, so macOS uses an embedded server that no release build contains |

@@ -1,0 +1,69 @@
+# QA coverage against the documentation
+
+One row per documented feature (FEATURES feature index) and per F-5.1 subsection. Built from `main` at the commit named in each run report. Verdicts are the last scored run per platform; `—` = not run yet. A row with no scenario is UNTESTED. Later-tier rows are NOT BUILT by [criteria §2](criteria.md#2-verdict-per-check) unless main says otherwise.
+
+Finer coverage (each acceptance criterion and each message table row) is added as scenarios grow; partial coverage is stated in the Scenarios column.
+
+| Doc reference | Feature | Tier | On main (per docs) | Scenarios | macOS | Windows | Linux | Defects |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| FEATURES §F-1.1 | Add from URL | MVP | current (MVP) | QA-ADD-01, QA-ADD-02, QA-ADD-03 | — | — | — | — |
+| FEATURES §F-1.2 | Clipboard monitor | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-1.3 | Drag and drop | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-1.4 | Browser capture | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-1.5 | Batch and pattern add | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-1.6 | Link resolvers | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-1.7 | Feeds and watch folders | Later | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-2.1 | Segmented HTTP(S) | MVP | current (MVP) | QA-ADD-01 (single connection path only) | — | — | — | — |
+| FEATURES §F-2.2 | Resume | MVP | current (MVP) | QA-CTL-01, QA-RES-01, QA-RES-02, QA-RTY-01 | — | — | — | — |
+| FEATURES §F-2.3 | Retries and backoff | MVP | current (MVP) | QA-RTY-01, QA-RTY-02, QA-NET-01 | — | — | — | — |
+| FEATURES §F-2.4 | Bandwidth limits | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-2.5 | Proxies | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-2.6 | Custom request options | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-2.7 | HTTP/3 | v0.4 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-2.8 | Mirrors and multi-source | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-2.9 | FTP / FTPS / SFTP | v0.3 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-2.10 | BitTorrent | v0.3 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-2.11 | HLS / DASH | v0.3 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-2.12 | Network awareness | v1 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-2.13 | TLS client certificates | v1 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-3.1 | Queues | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-3.2 | Job controls | MVP | current (MVP) | QA-CTL-01, QA-RTY-01, QA-REM-01, QA-REM-02, QA-CAN-01 (pause/resume, retry, remove, cancel only) | — | — | — | — |
+| FEATURES §F-3.3 | Categories | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-3.4 | History and search | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-3.5 | Scheduler | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-3.6 | Rules engine | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-3.7 | Filename templates | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-3.8 | Completion actions | v1 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-3.9 | Tags | v1 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-4.1 | Checksum verification | MVP | current (MVP) | QA-INT-01, QA-INT-02, QA-INT-03 | — | — | — | — |
+| FEATURES §F-4.2 | Naming and atomic finalize | MVP | current (MVP) | QA-ADD-01, QA-FIN-01 (rename policy only) | — | — | — | — |
+| FEATURES §F-4.3 | Signature verification | v1 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-4.4 | Post-processing pipeline | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-5.1 | Desktop app | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Welcome flow | Desktop app: Welcome flow | MVP | current (MVP) | QA-WEL-01 | — | — | — | — |
+| FEATURES §F-5.1 Sidebar | Desktop app: Sidebar | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Empty states | Desktop app: Empty states | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Engine connection | Desktop app: Engine connection | MVP | current (MVP) | QA-RES-02 | — | — | — | — |
+| FEATURES §F-5.1 Status bar | Desktop app: Status bar | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Feedback components | Desktop app: Feedback components | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Job list | Desktop app: Job list | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Detail pane | Desktop app: Detail pane | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Tray and menu bar | Desktop app: Tray and menu bar | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Settings | Desktop app: Settings | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Job editor | Desktop app: Job editor | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Confirmation dialogs | Desktop app: Confirmation dialogs | MVP | current (MVP) | QA-REM-01, QA-REM-02, QA-CAN-01 | — | — | — | — |
+| FEATURES §F-5.1 Command palette | Desktop app: Command palette | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.1 Add dialog | Desktop app: Add dialog | MVP | current (MVP) | QA-ADD-01, QA-ADD-02, QA-ADD-03, QA-INT-01, QA-INT-03, QA-FIN-01 | — | — | — | — |
+| FEATURES §F-5.2 | CLI | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.3 | RPC API | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-5.4 | Remote engine and web UI | v0.4 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-5.5 | aria2 RPC shim | v0.4 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-5.6 | Mobile | Later | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-6.1 | Adapter architecture | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-6.2 | Plugins | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-6.3 | Plugin registry | v0.3 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-7.1 | Import/export | v1 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-7.2 | Portable mode | v1 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-7.3 | Privacy controls | MVP | current (MVP) | UNTESTED | — | — | — | — |
+
+Other documents, not yet broken into rows: SPEC §6 non-functional requirements (NFR-P/R/S/C), DESIGN §2–§4 rules, PLUGINS (v0.2), ARCHITECTURE (mechanism; QA scores only what a person can observe). All UNTESTED.
