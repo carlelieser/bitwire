@@ -168,6 +168,17 @@ describe("plugins a row names but can't show", () => {
     expect(sent(opened.calls)[0]?.inputs).toEqual([{ input: RELEASE, ...plannedWith(asked, RELEASE) }]);
   });
 
+  it("stops waiting for a description when the dialog closes", async () => {
+    const opened = await open(RELEASE, GH, DOCS, { held: ["dev.gh"] });
+    await plan(opened);
+    const before = opened.scheduler.pending;
+    await person().click(download());
+    await settleReads();
+    expect(opened.scheduler.pending).toBe(before + 1);
+    cleanup();
+    expect(opened.scheduler.pending).toBe(0);
+  });
+
   it("adds with the sections a description brings when it comes within the wait", async () => {
     const opened = await open(RELEASE, GH, DOCS, { held: ["dev.gh"] });
     const user = person();

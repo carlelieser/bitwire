@@ -1,9 +1,10 @@
 // Download held for plugin descriptions still coming (PLUGINS §7.5 "The add
 // dialog", "Plugins not shown"): it waits at most 5 s on the dialog's
 // scheduler; past that it adds nothing and the rows say so, and the next
-// Download goes without the descriptions that are still to come.
+// Download goes without the descriptions that are still to come. Closing the
+// dialog ends the wait.
 
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import type { Scheduler } from "../engine/scheduler";
 import type { Entry } from "./model";
@@ -51,6 +52,7 @@ export function createWaiting(deps: WaitingDeps) {
       setWait({ rows: held, finish });
     });
   };
+  onCleanup(() => wait()?.finish(false));
   /** The plugins whose descriptions a row gave up on and that are still to come. */
   const stalledFor = (entry: Entry) => (stalled().get(entry.input) ?? []).filter((plugin) => deps.loading(entry).includes(plugin));
   return { until, stalledFor };
