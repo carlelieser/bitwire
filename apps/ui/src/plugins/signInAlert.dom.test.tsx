@@ -10,8 +10,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { toasts } from "../components";
 import { Overview } from "../detail/Overview";
 import type { JobView } from "../engine/rpc.gen";
-import type { Command } from "../jobs/commands";
 import { job } from "../sidebar/fixtures";
+import { failedJobsEngine } from "../testing/failedJobs";
 import { answerReads, type FakePlugin, pluginWindow } from "../testing/pluginWindow";
 import { recordingEngine, rowOf } from "../testing/signIn";
 import { person, settleReads } from "../testing/user";
@@ -23,12 +23,12 @@ const FAILED = job("j1", { state: "failed", error: { kind: "auth_required", mess
 afterEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
 
 async function showFailed(plugins: FakePlugin[] = [GITHUB], entry: JobView = FAILED) {
-  const window = pluginWindow();
-  const commands: Command[] = [];
+  const engine = failedJobsEngine(() => [entry]);
+  const window = pluginWindow(engine.jobs);
   window.plugins.fields = () => ({ plugin: { id: "gh", name: "GitHub Releases" } });
-  render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={(command) => commands.push(command)} />));
+  render(() => window.wrap(() => <Overview api={engine.api} row={rowOf(entry)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
   await answerReads(window.plugins, plugins);
-  return { ...window, commands };
+  return { ...window, retried: engine.retried };
 }
 
 describe("a download a plugin failed for want of a sign-in", () => {
@@ -52,12 +52,12 @@ describe("a download a plugin failed for want of a sign-in", () => {
     await person().keyboard("{Enter}");
     expect(window.opened).toEqual([AUTHORIZE]);
     expect(screen.getByText("Finish signing in to GitHub Releases in your browser.")).toBeTruthy();
-    expect(window.commands).toEqual([]);
+    expect(window.retried).toEqual([]);
     window.plugins.emit({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s1", outcome: "done", effects: [{ kind: "showToast", message: "Signed in as ada." }] } });
     await settleReads();
     expect(screen.queryByText("Finish signing in to GitHub Releases in your browser.")).toBeNull();
     expect(toasts.items.map((toast) => toast.message)).toContain("Signed in as ada.");
-    expect(window.commands).toEqual(["retry"]);
+    expect(window.retried).toEqual([["j1"]]);
   });
 
   it.each([
@@ -72,7 +72,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
     window.plugins.emit({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s1", outcome, effects: [] } });
     await settleReads();
     expect(toasts.items.map((toast) => toast.message)).toEqual([words]);
-    expect(window.commands).toEqual([]);
+    expect(window.retried).toEqual([]);
   });
 
   it("starts nothing when the question is cancelled, and retries nothing once the sheet is cancelled", async () => {
@@ -89,7 +89,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
     await person().click(screen.getByRole("button", { name: "Cancel" }));
     window.plugins.emit({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s2", outcome: "done", effects: [] } });
     await settleReads();
-    expect(window.commands).toEqual([]);
+    expect(window.retried).toEqual([]);
   });
 
   it("says why the plugin's sign-in couldn't run, without retrying", async () => {
@@ -98,7 +98,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
     window.plugins.take("invoke").refuse(new Error("the plugin is busy"));
     await settleReads();
     expect(toasts.items.map((toast) => toast.message)).toEqual(["GitHub Releases couldn't run Sign in to GitHub Releases: the plugin is busy."]);
-    expect(window.commands).toEqual([]);
+    expect(window.retried).toEqual([]);
   });
 
   it.each([

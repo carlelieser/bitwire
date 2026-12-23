@@ -1511,7 +1511,7 @@ are not updated until scrolled into view.
 
    | Error | Text | Action |
    | --- | --- | --- |
-   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` from an origin the link's credentials are sent to | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` from an origin the link's credentials are sent to | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries every download that plugin failed for want of it (§5 "Plugin surfaces in the main window") |
    | `auth_required` without a `challenge`, or with one that offers no scheme Bitwire answers (`schemes` empty) | "The server asked for a sign-in that Bitwire can't answer." | — |
    | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
@@ -2306,10 +2306,22 @@ toast "{plugin} asked a question Bitwire can't show." **Turn on
 `signInAction`, shows the alert "{plugin} needs you to sign in." with
 **Sign in to {plugin}** in place of the app's own: it runs the action with
 the download's id, as the plugin page's **Sign in** runs it (the question
-naming the host, then the browser and the sheet), and retries the download
-(`job.retry`) once `plugin.changed` says that sign-in is `done` and its
-effects ran; a sign-in that failed or expired says so as below, and one
-cancelled at the question or the sheet retries nothing. The sign-in sheet is titled "Sign in to {plugin}";
+naming the host, then the browser and the sheet). Once `plugin.changed` says
+that sign-in is `done` and its effects ran, the window reads the failed
+downloads from the engine (`job.list`) and retries, in one `job.retry`,
+every one that plugin failed with `auth_required`, the one the sign-in was
+started from among them: a person signs in once, and every download that
+waited on that sign-in goes on. Retry needs a person's action (F-2.3), and
+the sign-in begun from a download's alert is that action for each download
+that waits on it; one begun from the plugin page retries nothing, and so
+does one that failed or expired (it says so as below) or was cancelled at
+the question or the sheet. What the window shows or selects by then
+changes nothing: a download removed meanwhile, or no longer failed, is not
+retried and nothing is said. A refused retry shows "Signed in to {plugin},
+but Bitwire couldn't retry its downloads: {reason}". A plugin turned off or
+uninstalled while its sign-in is asked about or open ends it: the question
+or the sheet closes, "Signing in to {plugin} stopped: it was turned off."
+(or "…: it was uninstalled.") shows, and nothing is retried. The sign-in sheet is titled "Sign in to {plugin}";
 **Cancel** only closes it (the engine ends the flow), a failed sign-in
 shows "Signing in to {plugin} didn't finish.", an expired one "Signing in
 to {plugin} stopped after 10 minutes.", and a browser that can't be

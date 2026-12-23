@@ -22,8 +22,6 @@ const PAUSES: Readonly<Record<PluginPause["kind"], { text: (plugin: string) => s
 export interface PluginPauseAlertProps {
   job: JobView;
   isDisabled: boolean;
-  /** Retries the job, once a sign-in it failed for is done. */
-  onRetry: () => void;
   fallback: JSX.Element;
 }
 
@@ -32,13 +30,14 @@ export function PluginPauseAlert(props: PluginPauseAlertProps) {
   const plugins = useAvailablePlugins();
   const pause = createMemo(() => (plugins === undefined ? undefined : pluginPause(props.job, plugins.gateway.jobFields(props.job), contributors(plugins.entries()))));
   const act = (shown: PluginPause) => {
+    const jobId = props.job.id;
     const plugin = { id: shown.pluginId, name: shown.pluginName };
     if (shown.kind === "answer") {
-      plugins?.runner.answer(props.job.id, plugin, shown.form);
+      plugins?.runner.answer(jobId, plugin, shown.form);
     } else if (shown.kind === "turnOn") {
       void plugins?.runner.turnOn(plugin);
     } else {
-      void plugins?.runner.run({ pluginId: plugin.id, pluginName: plugin.name, actionId: shown.actionId, label: PAUSES.signIn.label(plugin.name), jobIds: [props.job.id], onSignedIn: props.onRetry });
+      void plugins?.runner.run({ pluginId: plugin.id, pluginName: plugin.name, actionId: shown.actionId, label: PAUSES.signIn.label(plugin.name), jobIds: [jobId], isFromFailedJob: true });
     }
   };
   return (

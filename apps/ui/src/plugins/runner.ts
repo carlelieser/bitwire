@@ -10,6 +10,7 @@ import type { PluginGateway } from "./gateway";
 import { type ActionCall, type EffectPorts, performAll, runAction } from "./perform";
 import { pluginReason } from "./pluginText";
 import type { FormDocument } from "./schema";
+import { type SignInJobs, waitingOnSignIn } from "./signInRetry";
 import type { PluginChangedEvent } from "./wire";
 
 /** What only the window's shell can do. */
@@ -23,6 +24,8 @@ export interface RunnerDeps {
   ports: WindowPorts;
   toast: (message: string) => void;
   copy: (text: string) => Promise<void>;
+  /** The window's jobs, which a sign-in started from a failed download retries; none in a window without a job list. */
+  jobs?: SignInJobs;
 }
 
 /** A form the window shows; sending it calls `send`. */
@@ -42,8 +45,12 @@ export interface OpenSignIn {
   pluginId: string;
   pluginName: string;
   signInId: string;
-  /** Runs once the sign-in is done, after its effects; never when it failed, expired, or was cancelled. */
-  onSignedIn?: () => void;
+  /**
+   * Started from a download the plugin failed for want of it: once it is
+   * done, after its effects, every download that waits on it is retried;
+   * never when it failed, expired, was cancelled, or the plugin went.
+   */
+  isFromFailedJob?: boolean;
 }
 
 /** A link or a sign-in a plugin asked to open, waiting for **Open** (FEATURES §5 "Plugins"). */
@@ -65,6 +72,12 @@ export function placeOf(url: string): string {
 const SIGN_IN_ENDS: Readonly<Record<"failed" | "expired", (plugin: string) => string>> = {
   failed: (plugin) => `Signing in to ${plugin} didn't finish.`,
   expired: (plugin) => `Signing in to ${plugin} stopped after 10 minutes.`,
+};
+
+/** A plugin that goes while its sign-in is asked about or open ends it. */
+const PLUGIN_GONE: Readonly<Record<"disabled" | "uninstalled", (plugin: string) => string>> = {
+  disabled: (plugin) => `Signing in to ${plugin} stopped: it was turned off.`,
+  uninstalled: (plugin) => `Signing in to ${plugin} stopped: it was uninstalled.`,
 };
 
 export class PluginRunner {
@@ -109,14 +122,14 @@ export class PluginRunner {
   }
 
   /** The ports effects from `pluginId` use; `jobIds` are what a form they show acts on. */
-  portsFor(call: Pick<ActionCall, "pluginId" | "pluginName" | "jobIds" | "onSignedIn">): EffectPorts {
+  portsFor(call: Pick<ActionCall, "pluginId" | "pluginName" | "jobIds" | "isFromFailedJob">): EffectPorts {
     return {
       toast: this.deps.toast,
       copy: this.deps.copy,
       openUrl: async (url) => this.askToOpen({ pluginName: call.pluginName, url, place: placeOf(url) }),
       revealJob: (jobId) => this.reveal?.(jobId),
       showForm: (form, actionId) => this.showForm({ ...call, form, actionId, send: (values) => this.invokeWith(call, actionId, values) }),
-      beginSignIn: (signInId, url) => this.beginSignIn({ pluginId: call.pluginId, pluginName: call.pluginName, signInId, ...(call.onSignedIn === undefined ? {} : { onSignedIn: call.onSignedIn }) }, url),
+      beginSignIn: (signInId, url) => this.beginSignIn({ pluginId: call.pluginId, pluginName: call.pluginName, signInId, ...(call.isFromFailedJob === true ? { isFromFailedJob: true } : {}) }, url),
       refresh: () => this.deps.contributions.reload(),
     };
   }
@@ -217,8 +230,12 @@ export class PluginRunner {
     this.changed();
   }
 
-  /** A sign-in that ended closes its sheet; one that finished performs its effects. */
+  /** A sign-in that ended closes its sheet; one that finished performs its effects. A plugin that went ends its sign-in. */
   heard(event: PluginChangedEvent): void {
+    if (event.change === "disabled" || event.change === "uninstalled") {
+      this.pluginGone(event.id, PLUGIN_GONE[event.change]);
+      return;
+    }
     const signIn = this.openSignIn;
     if (event.signIn === undefined || signIn?.signInId !== event.signIn.signInId) {
       return;
@@ -226,10 +243,39 @@ export class PluginRunner {
     this.closeSignIn();
     const outcome = event.signIn.outcome;
     if (outcome === "done") {
-      const { onSignedIn, ...source } = signIn;
-      void this.perform(effectsOf(event.signIn.effects), { ...source, jobIds: [], actionId: "signIn" }).then(() => onSignedIn?.());
+      void this.signedIn(signIn, event.signIn.effects);
       return;
     }
     this.deps.toast(SIGN_IN_ENDS[outcome](signIn.pluginName));
+  }
+
+  private pluginGone(pluginId: string, words: (plugin: string) => string): void {
+    const asked = this.askedLink?.signIn?.pluginId === pluginId ? this.askedLink : undefined;
+    const open = this.openSignIn?.pluginId === pluginId ? this.openSignIn : undefined;
+    const ended = open ?? asked?.signIn;
+    if (ended === undefined) {
+      return;
+    }
+    this.askedLink = asked === undefined ? this.askedLink : undefined;
+    this.openSignIn = open === undefined ? this.openSignIn : undefined;
+    this.changed();
+    this.deps.toast(words(ended.pluginName));
+  }
+
+  private async signedIn(signIn: OpenSignIn, effects: unknown[]): Promise<void> {
+    const { isFromFailedJob, ...source } = signIn;
+    await this.perform(effectsOf(effects), { ...source, jobIds: [], actionId: "signIn" });
+    const jobs = this.deps.jobs;
+    if (isFromFailedJob !== true || jobs === undefined) {
+      return;
+    }
+    try {
+      const ids = await waitingOnSignIn(jobs, this.deps.gateway, signIn.pluginId);
+      if (ids.length > 0) {
+        await jobs.retry(ids);
+      }
+    } catch (error: unknown) {
+      this.deps.toast(`Signed in to ${signIn.pluginName}, but Bitwire couldn't retry its downloads: ${endSentence(reasonOf(error))}`);
+    }
   }
 }
