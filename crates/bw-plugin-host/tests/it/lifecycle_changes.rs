@@ -182,3 +182,32 @@ async fn a_plugin_nobody_installed_is_unknown() {
             .all(|refusal| refusal.kind == PluginRefusalKind::UnknownPlugin)
     );
 }
+
+/// `on-uninstall` never returns, so the store is looked at while the
+/// engine waits out its 10 s: the plugin and its data are still there.
+#[tokio::test]
+async fn on_uninstall_runs_before_the_plugin_and_its_data_go() {
+    const ON_UNINSTALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+    let plugins = Plugins::new();
+    let guest = Guest::new().body("lifecycle@1.0.0-rc.1|on-uninstall", "(loop (br 0))");
+    plugins.install(&guest.build(), "").await.expect("installed");
+
+    let plugin = id();
+    let mut uninstall = std::pin::pin!(plugins.lifecycle.uninstall(&plugin));
+    let during = tokio::select! {
+        biased;
+        _ = &mut uninstall => panic!("uninstalled before on-uninstall timed out"),
+        stored = async {
+            plugins
+                .clock
+                .sleeping(|sleeper| sleeper.due - sleeper.started == ON_UNINSTALL_TIMEOUT)
+                .await;
+            plugins.state.plugin(&plugin).await.expect("store")
+        } => stored,
+    };
+    plugins.clock.advance(ON_UNINSTALL_TIMEOUT);
+    uninstall.await.expect("uninstalled");
+
+    assert!(during.is_some(), "still stored while on-uninstall ran");
+    assert!(plugins.state.plugin(&plugin).await.expect("store").is_none());
+}
