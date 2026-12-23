@@ -13,7 +13,7 @@ use std::sync::Arc;
 use bw_core::job::JobErrorKind;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, SwarmPort};
-use bw_core::torrent::{Metainfo, Selection, TorrentRecord};
+use bw_core::torrent::{FilePriority, Metainfo, Selection, TorrentRecord};
 
 use super::add::fresh_progress;
 use crate::actor::{Halt, Stop};
@@ -41,7 +41,7 @@ impl Attempt<'_> {
             return Err(fatal("the torrent's metadata is not known yet"));
         };
         let metainfo = Arc::new(stored.parse().map_err(|error| fatal(&error.to_string()))?);
-        let progress = progress.unwrap_or_else(|| fresh_progress(&metainfo, Selection::all(&metainfo)));
+        let progress = progress.unwrap_or_else(|| fresh_progress(&metainfo));
         let folder = self.folder_of(&record);
         let mut job = Job {
             record,
@@ -49,7 +49,8 @@ impl Attempt<'_> {
             folder,
         };
         self.lay_out(&mut job, &metainfo).await?;
-        let mut tally = Tally::new(metainfo, progress);
+        let priorities = priorities_of(&job.torrent, &metainfo);
+        let mut tally = Tally::new(metainfo, progress, priorities);
         self.check_skip(&job, &tally).await?;
         self.check_room(&job, &tally).await?;
         let mut parts = self.open_parts(&job, &tally).await?;
@@ -121,7 +122,7 @@ impl Attempt<'_> {
         let opening = Opening {
             torrent: &tally.torrent,
             placed: &job.torrent.placed,
-            priorities: &tally.progress.priorities,
+            priorities: &tally.priorities,
             folder: &job.folder,
             store,
         };
@@ -157,6 +158,15 @@ impl Attempt<'_> {
             other => other,
         }
     }
+}
+
+/// The job's file priorities as stored with its torrent; every file at
+/// normal for a torrent stored before it had any.
+fn priorities_of(torrent: &TorrentRecord, metainfo: &Metainfo) -> Vec<FilePriority> {
+    if torrent.priorities.is_empty() {
+        return Selection::all(metainfo).priorities().to_vec();
+    }
+    torrent.priorities.clone()
 }
 
 /// A failure no retry mends.

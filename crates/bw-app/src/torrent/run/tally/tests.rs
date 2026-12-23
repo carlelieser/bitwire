@@ -19,12 +19,13 @@ fn tally(pieces: u32) -> Tally {
         .file(&["a.bin"], half.clone())
         .file(&["b.bin"], half);
     let torrent = Arc::new(Metainfo::parse(&builder.build()).expect("parses"));
-    let mut progress = fresh_progress(&torrent, Selection::all(&torrent));
+    let priorities = Selection::all(&torrent).priorities().to_vec();
+    let mut progress = fresh_progress(&torrent);
     progress.have = PieceSet::empty(pieces);
     (0..pieces / 2).for_each(|held| {
         progress.have.insert(held);
     });
-    Tally::new(torrent, progress)
+    Tally::new(torrent, progress, priorities)
 }
 
 /// The steps one verified piece takes, from the event to its record.

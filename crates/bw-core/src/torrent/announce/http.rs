@@ -9,7 +9,7 @@ use url::Url;
 
 use super::{
     Announce, AnnounceEvent, AnnounceReply, MAX_REPLY_BYTES, MAX_TRACKER_ID_BYTES, TrackerError,
-    TrackerErrorKind, keep_peers, shown,
+    TrackerErrorKind, asked, interval, keep_peers, message,
 };
 use crate::torrent::bencode::{self, DecodeLimits, Dict, Value};
 
@@ -50,7 +50,7 @@ fn parameters(announce: &Announce) -> String {
         ("left", announce.left.to_string()),
         ("compact", "1".to_owned()),
         ("no_peer_id", "1".to_owned()),
-        ("numwant", announce.wanted.to_string()),
+        ("numwant", asked(announce.wanted).to_string()),
         ("key", format!("{:08x}", announce.key)),
     ];
     if let Some(event) = event_name(announce.event) {
@@ -89,7 +89,7 @@ pub fn read_reply(body: &[u8]) -> Result<AnnounceReply, TrackerError> {
         return Err(TrackerError::malformed("the reply is not a dictionary"));
     };
     if let Some(reason) = reply.bytes("failure reason") {
-        return Err(TrackerError::new(TrackerErrorKind::Refused, shown(reason)));
+        return Err(TrackerError::new(TrackerErrorKind::Refused, message(reason)));
     }
     let interval = seconds(&reply, "interval")?.ok_or_else(|| TrackerError::malformed("no interval"))?;
     Ok(AnnounceReply {
@@ -99,7 +99,7 @@ pub fn read_reply(body: &[u8]) -> Result<AnnounceReply, TrackerError> {
         seeders: count(&reply, "complete"),
         leechers: count(&reply, "incomplete"),
         tracker_id: reply.bytes("tracker id").and_then(tracker_id),
-        warning: reply.bytes("warning message").map(shown),
+        warning: reply.bytes("warning message").map(message),
     })
 }
 
@@ -108,8 +108,8 @@ fn seconds(reply: &Dict<'_>, key: &str) -> Result<Option<Duration>, TrackerError
         return Ok(None);
     };
     let seconds =
-        u32::try_from(value).map_err(|_| TrackerError::malformed(format!("{key} is out of range")))?;
-    Ok(Some(Duration::from_secs(u64::from(seconds))))
+        u64::try_from(value).map_err(|_| TrackerError::malformed(format!("{key} is out of range")))?;
+    Ok(Some(interval(seconds)))
 }
 
 fn count(reply: &Dict<'_>, key: &str) -> Option<u32> {

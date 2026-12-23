@@ -9,9 +9,10 @@ use std::sync::Arc;
 use bw_core::ports::{Preallocate, StorageError, StorageErrorKind};
 use bytes::Bytes;
 
+use crate::allocate;
 use crate::io::{self, storage_error};
+use crate::parts::OpenPart;
 use crate::writer::Queue;
-use crate::{OpenPart, allocate};
 use bw_core::path::PART_EXTENSION;
 
 /// `<target>.bwpart`, in the target's directory.

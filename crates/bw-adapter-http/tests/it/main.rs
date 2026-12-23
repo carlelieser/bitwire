@@ -3,6 +3,7 @@
 
 mod digests;
 mod http;
+mod http_tracker_limits;
 mod http_trackers;
 mod insecure_hosts;
 mod insecure_redirects;

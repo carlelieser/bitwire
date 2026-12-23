@@ -85,9 +85,10 @@ impl TorrentRow {
         let row = Self {
             name: torrent.name().to_owned(),
             selected: Some(selection.selected_size(&torrent)),
-            progress: Some(fresh_progress(&torrent, selection)),
+            progress: Some(fresh_progress(&torrent)),
             record: TorrentRecord {
                 metainfo: Some(StoredMetainfo::Torrent(bytes)),
+                priorities: selection.priorities().to_vec(),
                 ..TorrentRecord::default()
             },
             options: SwarmOptions::default(),
@@ -120,12 +121,10 @@ impl TorrentRow {
     }
 }
 
-/// What a torrent job has done before it first runs: nothing, with the
-/// files `selection` chose.
-pub(crate) fn fresh_progress(torrent: &Metainfo, selection: Selection) -> TorrentProgress {
+/// What a torrent job has done before it first runs: nothing.
+pub(crate) fn fresh_progress(torrent: &Metainfo) -> TorrentProgress {
     let pieces = u32::try_from(torrent.piece_count()).unwrap_or(u32::MAX);
     TorrentProgress {
-        priorities: selection.priorities().to_vec(),
         have: PieceSet::empty(pieces),
         ..TorrentProgress::default()
     }

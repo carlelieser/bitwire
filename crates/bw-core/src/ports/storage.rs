@@ -1,6 +1,7 @@
 use std::fmt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -48,12 +49,20 @@ pub trait StoragePort: Send + Sync {
     /// the file in the Trash, and with `NotFound` when the Trash no longer
     /// holds it.
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
-    /// Opens the finished file `file` to read, as a seeding torrent does;
-    /// a link at the name is never followed and fails with `NotFound`,
-    /// like a missing file, and a folder fails with `IsFolder`. The handle
-    /// reads and closes; `write_at`, `finalize`, and `discard` refuse it
-    /// with `PermissionDenied` and leave the file as it is.
-    async fn open_finished(&self, file: &TargetPath) -> Result<PartHandle, StorageError>;
+    /// Opens the finished file at `placed` below the job's `folder` to
+    /// read, as a seeding torrent does. `placed` is names joined by `/`,
+    /// as a torrent's placed paths are stored; an empty name, `.`, `..`, or
+    /// a name holding `\`, `:`, or NUL fails with `NotFound`. No link is
+    /// followed in any component below `folder` (`folder` itself may be
+    /// one), and only a regular file opens: a link, FIFO, device, or
+    /// socket fails with `NotFound`, like a missing file, without waiting
+    /// on it, and a folder with `IsFolder`. A hard link is a regular file
+    /// and opens. The file's size and modification time come back with the
+    /// handle, as opened: the caller compares them with what it finalized
+    /// and, on a mismatch, rechecks the file's pieces before sending any.
+    /// The handle reads and closes; `write_at`, `finalize`, and `discard`
+    /// refuse it with `PermissionDenied` and leave the file as it is.
+    async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
     /// How many bytes long the part of `target` is, as a resumed job finds
@@ -83,6 +92,26 @@ pub enum Trashed {
     Restorable(String),
     /// Not by Bitwire: the Trash did not say where it put the file.
     Final,
+}
+
+/// A finished file [`StoragePort::open_finished`] opened, and what it was
+/// as it opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FinishedFile {
+    pub handle: PartHandle,
+    pub size: u64,
+    pub modified: SystemTime,
+}
+
+/// The names of `placed`, a path below a folder as `open_finished` takes
+/// it; `None` when one is empty, `.`, `..`, or holds `\`, `:`, or NUL.
+pub fn placed_names(placed: &str) -> Option<Vec<&str>> {
+    let names: Vec<&str> = placed.split('/').collect();
+    let is_plain = |name: &&str| {
+        let is_relative = !matches!(*name, "" | "." | "..");
+        is_relative && !name.contains(['\\', ':', '\0'])
+    };
+    names.iter().all(is_plain).then_some(names)
 }
 
 /// The room a volume has left, and the name people know it by.

@@ -7,15 +7,17 @@
 use std::sync::Arc;
 
 use bw_core::ports::SwarmStats;
-use bw_core::torrent::{Metainfo, PieceSet, TorrentProgress};
+use bw_core::torrent::{FilePriority, Metainfo, PieceSet, TorrentProgress};
 
 #[cfg(test)]
 mod tests;
 
 pub(crate) struct Tally {
     pub torrent: Arc<Metainfo>,
-    /// As stored: priorities, the pieces flushed, and the totals.
+    /// As stored: the pieces flushed, and the totals.
     pub progress: TorrentProgress,
+    /// One per file, as stored with the torrent.
+    pub priorities: Vec<FilePriority>,
     /// Pieces the session verified whose bytes are not flushed yet; a
     /// piece is recorded only once they are.
     pending: Pending,
@@ -55,8 +57,8 @@ struct Wanted {
 }
 
 impl Tally {
-    pub fn new(torrent: Arc<Metainfo>, progress: TorrentProgress) -> Self {
-        let wanted = Wanted::of(&torrent, &progress);
+    pub fn new(torrent: Arc<Metainfo>, progress: TorrentProgress, priorities: Vec<FilePriority>) -> Self {
+        let wanted = Wanted::of(&torrent, &priorities);
         let pieces = wanted.pieces.len();
         let held = progress
             .have
@@ -76,6 +78,7 @@ impl Tally {
             wanted,
             torrent,
             progress,
+            priorities,
             stats: SwarmStats::default(),
             #[cfg(test)]
             steps: std::sync::atomic::AtomicU64::new(0),
@@ -149,24 +152,25 @@ impl Tally {
 
     /// The indexes of the selected files that are written.
     pub fn selected_files(&self) -> impl Iterator<Item = usize> + '_ {
-        let files = self.torrent.files().iter().enumerate();
-        files
-            .filter(|(index, file)| {
-                file.is_written()
-                    && self
-                        .progress
-                        .priorities
-                        .get(*index)
-                        .is_some_and(|priority| priority.is_selected())
-            })
-            .map(|(index, _)| index)
+        (0..self.torrent.files().len()).filter(|file| self.is_selected(*file))
     }
+
+    pub fn is_selected(&self, file: usize) -> bool {
+        is_selected(&self.torrent, &self.priorities, file)
+    }
+}
+
+/// Whether file `file` is written and its priority selects it.
+fn is_selected(torrent: &Metainfo, priorities: &[FilePriority], file: usize) -> bool {
+    let priority = priorities.get(file);
+    let is_written = torrent.files().get(file).is_some_and(|file| file.is_written());
+    is_written && priority.is_some_and(|priority| priority.is_selected())
 }
 
 impl Wanted {
     /// Each selected file's bytes, piece by piece: once per file and per
     /// piece it spans.
-    fn of(torrent: &Metainfo, progress: &TorrentProgress) -> Self {
+    fn of(torrent: &Metainfo, priorities: &[FilePriority]) -> Self {
         let pieces = u32::try_from(torrent.piece_count()).unwrap_or(u32::MAX);
         let mut wanted = Self {
             pieces: PieceSet::empty(pieces),
@@ -175,11 +179,7 @@ impl Wanted {
         };
         let length = torrent.piece_length();
         for (index, file) in torrent.files().iter().enumerate() {
-            let is_selected = progress
-                .priorities
-                .get(index)
-                .is_some_and(|priority| priority.is_selected());
-            if !(is_selected && file.is_written()) {
+            if !is_selected(torrent, priorities, index) {
                 continue;
             }
             wanted.total += file.size;

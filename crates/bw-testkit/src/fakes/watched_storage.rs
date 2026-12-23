@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
+use bw_core::ports::{
+    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+};
 use bytes::Bytes;
 use tokio::sync::watch;
 
@@ -119,8 +121,8 @@ impl StoragePort for WatchedStorage {
         self.inner.restore(trashed, file).await
     }
 
-    async fn open_finished(&self, file: &TargetPath) -> Result<PartHandle, StorageError> {
-        self.inner.open_finished(file).await
+    async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
+        self.inner.open_finished(folder, placed).await
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

@@ -42,7 +42,7 @@ impl Attempt<'_> {
             torrent: Some(std::sync::Arc::clone(&tally.torrent)),
             parts: parts.files.clone(),
             part_store: parts.store,
-            priorities: tally.progress.priorities.clone(),
+            priorities: tally.priorities.clone(),
             have: tally.progress.have.clone(),
             down: None,
             up: None,
