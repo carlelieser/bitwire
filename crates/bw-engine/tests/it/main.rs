@@ -17,5 +17,6 @@ mod request_context;
 mod sidecars;
 mod silent_server;
 mod speed;
+mod speed_held;
 mod support;
 mod unbound_origin;
