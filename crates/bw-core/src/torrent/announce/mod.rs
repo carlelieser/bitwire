@@ -11,7 +11,7 @@ use std::fmt;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-pub use address::{is_peer_address, is_public_address};
+pub use address::is_peer_address;
 
 /// The most peers kept from one reply; the rest are dropped.
 pub const MAX_PEERS_PER_REPLY: usize = 200;

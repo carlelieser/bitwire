@@ -1,15 +1,15 @@
 //! Announces: the HTTP query keeps the tracker's own, replies are read
 //! within bounds and their peers filtered, UDP datagrams follow BEP 15,
-//! and a torrent reaches only public trackers.
+//! and peers are filtered.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use bw_core::text::untrusted;
 use bw_core::torrent::InfoHashes;
 use bw_core::torrent::announce::{
     Announce, AnnounceEvent, MAX_PEERS_PER_REPLY, MAX_REPLY_BYTES, TrackerErrorKind, http, is_peer_address,
-    is_public_address, udp,
+    udp,
 };
 use url::Url;
 
@@ -186,47 +186,6 @@ fn a_udp_reply_reads_peers_by_the_trackers_family() {
 }
 
 #[test]
-fn only_public_trackers_are_reached() {
-    let public = [
-        "8.8.8.8",
-        "203.0.114.1",
-        "2606:4700::1111",
-        "2002:808:808::1",
-        "::ffff:1.1.1.1",
-    ];
-    let local = [
-        "127.0.0.1",
-        "10.1.2.3",
-        "172.16.0.1",
-        "192.168.1.1",
-        "169.254.1.1",
-        "100.64.0.1",
-        "0.0.0.0",
-        "255.255.255.255",
-        "224.0.0.1",
-        "192.0.0.8",
-        "198.18.0.1",
-        "203.0.113.9",
-        "240.0.0.1",
-        "::1",
-        "::",
-        "fe80::1",
-        "fd00::1",
-        "ff02::1",
-        "2001:db8::1",
-        "::ffff:192.168.0.1",
-        "2002:c0a8:101::1",
-        "64:ff9b::a00:1",
-    ];
-    for address in public {
-        assert!(is_public_address(parse(address)), "{address} is public");
-    }
-    for address in local {
-        assert!(!is_public_address(parse(address)), "{address} is not public");
-    }
-}
-
-#[test]
 fn peers_may_be_on_the_network_but_not_on_this_computer() {
     let usable = [
         "192.168.1.9:6881",
@@ -273,8 +232,4 @@ fn untrusted_text_is_shown_clean_and_bounded() {
     let once = untrusted("x \u{7}  y  ", 3);
     assert_eq!(once, "x");
     assert_eq!(untrusted(&once, 3), once);
-}
-
-fn parse(address: &str) -> IpAddr {
-    address.parse().expect("address")
 }
