@@ -7,6 +7,8 @@ import { InlineAlert, ToastHost, toasts } from "../components";
 import { EngineApi } from "../engine/rpc.gen";
 import { createConnection, type EngineConnection } from "../engine/session";
 import type { EngineTransport } from "../engine/transport";
+import { PluginsProvider } from "../plugins/context";
+import type { PluginGateway } from "../plugins/gateway";
 import type { Shell } from "../shell";
 import type { ClientSettingsStore } from "./client";
 import { createEngineSettings } from "./engine";
@@ -18,9 +20,20 @@ export interface SettingsWindowProps {
   transport: EngineTransport;
   shell: Shell;
   client: ClientSettingsStore;
+  /** The engine's plugins; without, the engine's gateway, which has none yet. */
+  plugins?: PluginGateway | undefined;
 }
 
+/** The window inside the plugins it shows. */
 export function SettingsWindow(props: SettingsWindowProps) {
+  return (
+    <PluginsProvider gateway={props.plugins}>
+      <SettingsContent {...props} />
+    </PluginsProvider>
+  );
+}
+
+function SettingsContent(props: SettingsWindowProps) {
   const connection = createConnection(props.transport);
   const api = new EngineApi(props.transport);
   const engine = createEngineSettings(api, props.transport, connection.isConnected);
