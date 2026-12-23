@@ -13,8 +13,8 @@ import type { Field, FieldValue } from "./schema";
 /** What is under way: nothing, a send, or a button's action. */
 export type Pending = { kind: "none" } | { kind: "send" } | { kind: "button"; fieldId: string };
 
-/** `disabled`: turned off while open; `removed`: uninstalled. Neither can send. */
-export type Availability = "open" | "disabled" | "removed";
+/** `disabled`: turned off while open; `removed`: uninstalled; `refused`: updated to a description that fails its check. Only `open` can send. */
+export type Availability = "open" | "disabled" | "removed" | "refused";
 
 export interface FormView {
   form: FormState;
@@ -142,20 +142,36 @@ export class FormSession {
     this.set({ pending: { kind: "none" }, form, failure: failure.kind === "fields" ? undefined : failure });
   }
 
-  /** The plugin was turned off or on, removed, or updated with these fields. */
+  /**
+   * The plugin was turned off or on, removed, or updated: with the new
+   * description's fields, or without any when that description was refused.
+   * A removed or refused form never opens again; an update leaves a form
+   * that is turned off as it is.
+   */
   pluginChanged(change: "enabled" | "disabled" | "uninstalled" | "updated", fields?: readonly Field[]): void {
-    if (change === "uninstalled") {
+    const isFinal = this.state.availability === "removed" || this.state.availability === "refused";
+    if (isFinal) {
+      return;
+    }
+    if (change === "uninstalled" || change === "disabled") {
       this.drop();
-      this.set({ availability: "removed" });
-    } else if (change === "disabled") {
-      this.drop();
-      this.set({ availability: "disabled" });
-    } else if (change === "updated" && fields !== undefined) {
-      this.set({ form: carryOver(this.state.form, fields), availability: "open" });
-      this.askOptions();
+      this.set({ availability: change === "uninstalled" ? "removed" : "disabled" });
+    } else if (change === "updated") {
+      this.updated(fields);
     } else if (this.state.availability === "disabled") {
       this.set({ availability: "open" });
     }
+  }
+
+  private updated(fields: readonly Field[] | undefined): void {
+    if (fields === undefined) {
+      this.drop();
+      this.options.stop();
+      this.set({ availability: "refused" });
+      return;
+    }
+    this.set({ form: carryOver(this.state.form, fields) });
+    this.askOptions();
   }
 
   /** What is under way is no longer waited for. */

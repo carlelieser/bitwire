@@ -177,6 +177,35 @@ describe("FormSession", () => {
     expect(plugins.take("options").params).toEqual([{ id: "dev.ntfy", fieldId: "branch", settings: { topic: "news" } }]);
   });
 
+  it("does not open a removed form, or a form whose plugin is off, when the plugin updates", () => {
+    const off = setup();
+    off.session.edit("topic", "news");
+    off.session.pluginChanged("disabled");
+    off.session.pluginChanged("updated", fieldsOf([{ id: "topic", type: "string", label: "Topic" }]));
+    expect(off.session.view.availability).toBe("disabled");
+    off.session.submit();
+    expect(off.sends).toHaveLength(0);
+    const removed = setup();
+    removed.session.pluginChanged("uninstalled");
+    removed.session.pluginChanged("updated", fieldsOf([{ id: "topic", type: "string", label: "Topic" }]));
+    expect(removed.session.view.availability).toBe("removed");
+  });
+
+  it("closes the form when the update's description is refused, and keeps it closed", async () => {
+    const { plugins, sends, session } = setup();
+    const asked = plugins.take("options");
+    session.edit("topic", "news");
+    session.pluginChanged("updated");
+    expect(session.view.availability).toBe("refused");
+    asked.answer({ choices: [{ value: "late", label: "Late" }] });
+    await flush();
+    expect(session.view.options.get("repo")).toEqual({ kind: "loading" });
+    session.pluginChanged("enabled");
+    session.submit();
+    expect(session.view.availability).toBe("refused");
+    expect(sends).toHaveLength(0);
+  });
+
   it("applies nothing that answers after it closed", async () => {
     const { sends, effects, session, closed } = setup();
     session.edit("topic", "news");
