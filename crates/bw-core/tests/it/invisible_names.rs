@@ -114,7 +114,7 @@ fn oracle_keeps(text: &[char], at: usize) -> bool {
 
 /// Letters that join and that do not, viramas, marks, joiners, emoji,
 /// flags, invisible characters, separators, and dots.
-const PIECES: [&str; 38] = [
+const PIECES: [&str; 39] = [
     "a",
     "b",
     ".",
@@ -124,6 +124,7 @@ const PIECES: [&str; 38] = [
     "\u{915}",
     "\u{937}",
     "\u{94d}",
+    "\u{93c}",
     "\u{628}",
     "\u{627}",
     "\u{6cc}",

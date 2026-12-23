@@ -74,3 +74,8 @@ fn invisible_characters_are_left_out_before_the_other_rules() {
     assert_eq!(sanitize("CON\u{202e}"), "_CON");
     assert_eq!(sanitize("cafe\u{200b}\u{301}.txt"), "caf\u{e9}.txt");
 }
+
+#[test]
+fn a_joiner_is_judged_before_nfc_reorders_the_marks_beside_it() {
+    assert_eq!(sanitize("\u{915}\u{94d}\u{93c}\u{200c}"), "\u{915}\u{93c}\u{94d}");
+}
