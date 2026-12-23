@@ -54,10 +54,18 @@ describe("the preview's plugin documents", () => {
     expect(Object.keys(GITHUB_DOC)).toEqual(expect.arrayContaining(["groups", "settings", "columns", "jobPanels", "contextActions", "globalActions", "signInAction"]));
   });
 
+  it("place one action in the tray, which asks before it opens its link", async () => {
+    const checked = checkDescription(GITHUB_DOC);
+    const placed = checked.isValid ? checked.value.globalActions.filter((action) => action.placement === "tray") : [];
+    expect(placed.map((action) => action.label)).toEqual(["Open the releases page"]);
+    const answer = await answered(new FakePlugins().invoke({ id: GITHUB, actionId: "open-releases", jobIds: [], values: {} }));
+    expect(effectsOf(answer.effects)).toEqual([{ kind: "openUrl", url: "https://github.com/bitwire/bitwire/releases" }]);
+  });
+
   it("answer with every effect between them, and one the client refuses", async () => {
     const plugins = new FakePlugins();
     const special = await Promise.all([answered(plugins.invoke({ id: GITHUB, actionId: "release-notes", jobIds: [], values: {} })), answered(plugins.invoke({ id: GITHUB, actionId: "sign-in", jobIds: [], values: {} })), answered(plugins.invoke({ id: GITHUB, actionId: "show-latest", jobIds: ["gh1"], values: {} }))]);
-    const effects = effectsOf([...Object.values(ACTION_EFFECTS).flat(), ...special.flatMap((answer) => answer.effects)]);
+    const effects = [...Object.values(ACTION_EFFECTS), ...special.map((answer) => answer.effects)].flatMap((list) => effectsOf(list));
     expect(new Set(effects.map((effect) => effect.kind))).toEqual(new Set(["showToast", "copyText", "openUrl", "revealJob", "showForm", "beginSignIn", "refresh", "refused"]));
   });
 });
@@ -70,10 +78,17 @@ describe("FakePlugins", () => {
     expect((await answered(plugins.ui(BROKEN))).document).toEqual(BROKEN_DOC);
   });
 
+  it("offers a release's assets for the platform asked with and the version the row's link names", async () => {
+    const plugins = new FakePlugins();
+    const row = { link: "https://github.com/bitwire/bitwire/releases/download/v2.4.1/bitwire.dmg" };
+    const choices = (await answered(plugins.options({ id: GITHUB, fieldId: "asset", surface: "addDialog/releases", row, settings: { platform: "macos" } }))).choices;
+    expect(choices.map((choice) => choice.value)).toEqual(["bitwire-2.4.1-universal.dmg", "bitwire-2.4.1-universal.pkg"]);
+  });
+
   it("fails its first option question and its first test, so Retry can be seen", async () => {
     const plugins = new FakePlugins();
-    await expect(answered(plugins.options({ id: GITHUB, fieldId: "repo", settings: { owner: "ada" } }))).rejects.toThrow("rate limiting");
-    expect((await answered(plugins.options({ id: GITHUB, fieldId: "repo", settings: { owner: "ada" } }))).choices[0]).toEqual({ value: "ada/bitwire", label: "ada/bitwire" });
+    await expect(answered(plugins.options({ id: GITHUB, fieldId: "repo", surface: "settings", settings: { owner: "ada" } }))).rejects.toThrow("rate limiting");
+    expect((await answered(plugins.options({ id: GITHUB, fieldId: "repo", surface: "settings", settings: { owner: "ada" } }))).choices[0]).toEqual({ value: "ada/bitwire", label: "ada/bitwire" });
     await expect(answered(plugins.invoke({ id: NTFY, actionId: "test", jobIds: [], values: {} }))).rejects.toThrow("401");
     expect((await answered(plugins.invoke({ id: NTFY, actionId: "test", jobIds: [], values: {} }))).effects).toHaveLength(1);
   });

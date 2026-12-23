@@ -5,7 +5,8 @@ import type { JobView } from "../engine/rpc.gen";
 import type { JobFacts } from "./evaluate";
 import type { JobPluginFields } from "./wire";
 
-function urlParts(input: string): { host?: string; scheme?: string } {
+/** `job.host` and `job.scheme` of a link. */
+export function urlParts(input: string): { host?: string; scheme?: string } {
   if (!URL.canParse(input)) {
     return {};
   }
@@ -14,7 +15,7 @@ function urlParts(input: string): { host?: string; scheme?: string } {
 }
 
 /** The last extension of the name, lowercased, without its dot; none for a dot-file. */
-function extensionOf(name: string): string | undefined {
+export function extensionOf(name: string): string | undefined {
   const dot = name.lastIndexOf(".");
   return dot <= 0 || dot === name.length - 1 ? undefined : name.slice(dot + 1).toLowerCase();
 }
