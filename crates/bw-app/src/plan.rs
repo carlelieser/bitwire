@@ -79,6 +79,7 @@ impl Attempt<'_> {
             }
         };
         self.refuse_known_clash(job, &target).await?;
+        let coverage = self.trusted(coverage, &target, probe.size).await?;
         let resource = ResourceRecord {
             id,
             job: self.id,
@@ -117,6 +118,9 @@ impl Attempt<'_> {
             return Ok(None);
         };
         let target = self.shared.target(job, &resource.name).map_err(invalid_target)?;
+        if !self.has_part_of(&target, size).await? {
+            return Ok(None);
+        }
         Ok(Some(Plan {
             resource,
             target,
@@ -253,7 +257,7 @@ pub(crate) fn name_to_settle(job: &JobRecord, stored: Option<&str>, probe: &Prob
     }
 }
 
-fn too_large(error: &bw_core::segment::SegmentMapError) -> Halt {
+pub(crate) fn too_large(error: &bw_core::segment::SegmentMapError) -> Halt {
     Halt::from(AdapterFailure::new(
         JobErrorKind::Storage,
         Retry::Fatal,

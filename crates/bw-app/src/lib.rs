@@ -31,6 +31,7 @@ mod link_logins;
 mod live;
 mod log;
 mod name;
+mod part_check;
 mod plan;
 mod progress;
 mod published;

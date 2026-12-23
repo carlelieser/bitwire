@@ -744,6 +744,12 @@ remote changed. Behavior then follows `resume.on_remote_change`: `restart`
 (default), `fail`, or `trust` (user-forced, also required when the server
 offers no validator).
 
+A resumed job trusts its stored segment map only as far as its part on
+disk reaches: before it fetches, it asks the storage how long the part is
+(`StoragePort::part_size`), and a part that is missing, or shorter than
+the last byte the map says is written, starts the download over, so no
+file is finished with bytes it never received.
+
 `job.refreshSource` replaces an expired URL (403/410 → `Failed` with
 `link_expired`). Progress is kept when size and validator match the stored
 ones; otherwise `resume.on_remote_change` applies. Saved secrets stay on
