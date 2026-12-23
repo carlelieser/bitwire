@@ -19,6 +19,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_)
         | AppError::TooLong(_)
+        | AppError::SortedFolderTooLong { .. }
         | AppError::InvalidPolicy(_)
         | AppError::RequestOption(_)
         | AppError::Category(_)
@@ -62,7 +63,9 @@ pub fn app_error(error: AppError) -> RpcError {
             data.path = Some(refusal.key.clone());
             data.allowed = Some(refusal.allowed.clone());
         }
-        AppError::TooLong(refusal) => data = too_long_data(*refusal),
+        AppError::TooLong(refusal) | AppError::SortedFolderTooLong { refusal, .. } => {
+            data = too_long_data(*refusal);
+        }
         _ => {}
     }
     RpcError::with_data(data, error.to_string())

@@ -224,3 +224,32 @@ async fn a_checksum_or_name_past_its_bound_is_refused_without_quoting_it() {
     }
     assert_eq!(job_count(&mut peer).await, json!(1));
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_add_whose_sorted_folder_would_pass_the_bound_is_refused_at_its_row() {
+    let mut peer = Peer::ready().await;
+    let default = long_folder(MAX_DIRECTORY_BYTES - 4);
+    peer.ok("settings.patch", json!({ "storage.default_dir": default }))
+        .await;
+    let archive = "https://example.com/files/a.zip";
+
+    let sorted = peer
+        .call("job.add", json!({ "inputs": [archive] }))
+        .await;
+    let chosen = peer
+        .call(
+            "job.add",
+            json!({ "inputs": [archive], "options": { "directory": default } }),
+        )
+        .await;
+
+    // Category sorting puts an archive in the default folder's `Archives`.
+    let refusal = Refusal {
+        path: "inputs[0]",
+        bytes: default.len() + 1 + "Archives".len(),
+        ..FOLDER
+    };
+    refusal.assert_refused(sorted);
+    assert!(chosen.error.is_none(), "{chosen:?}");
+    assert_eq!(job_count(&mut peer).await, json!(1));
+}

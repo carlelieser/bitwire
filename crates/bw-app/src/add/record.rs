@@ -40,7 +40,7 @@ impl Engine {
             ..untouched(id, queue.id, add.input)
         };
         category::assign(&mut record, &settings.categories, None);
-        category::place(&mut record, &settings);
+        category::place(&mut record, &settings).map_err(|refusal| AppError::SortedFolderTooLong { refusal, row: None })?;
         Ok((record, name.map(|_| id)))
     }
 

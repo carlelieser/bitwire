@@ -33,6 +33,12 @@ pub enum AppError {
     RequestOption(RequestRefusal),
     /// A link or folder longer than a job's may be.
     TooLong(TooLong),
+    /// The folder category sorting would put a new job in is longer than a
+    /// job's may be; `row` is the job's place in an add of several.
+    SortedFolderTooLong {
+        refusal: TooLong,
+        row: Option<usize>,
+    },
     /// A category that is not one, or a list of them a setting refuses.
     Category(CategoryRefusal),
     /// The managed policy holds a value its key refuses; the engine does
@@ -101,7 +107,7 @@ impl fmt::Display for AppError {
             ),
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
-            Self::TooLong(refusal) => write!(formatter, "{refusal}"),
+            Self::TooLong(refusal) | Self::SortedFolderTooLong { refusal, .. } => write!(formatter, "{refusal}"),
             Self::Category(refusal) => write!(formatter, "{refusal}"),
             Self::Locked { key, origin, .. } => {
                 write!(formatter, "{key} is set by {origin}, which takes precedence")
@@ -136,11 +142,15 @@ impl AppError {
     }
 
     /// The refusal of the add at `row`, which names the row when it is an
-    /// input no protocol takes.
+    /// input no protocol takes or the folder its category gives it.
     pub(crate) fn at_row(self, row: usize) -> Self {
         match self {
             Self::Unsupported { input, .. } => Self::Unsupported {
                 input,
+                row: Some(row),
+            },
+            Self::SortedFolderTooLong { refusal, .. } => Self::SortedFolderTooLong {
+                refusal,
                 row: Some(row),
             },
             other => other,

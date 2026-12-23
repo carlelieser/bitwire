@@ -1622,7 +1622,12 @@ Conventions:
   a bound are skipped. Longer is `invalid_input`,
   with `data.field` (`input` or `directory`), `data.path` where it is
   (`inputs[3]`, `inputs[3].input`, `options.directory`), and
-  `data.size` `{ bytes, maxBytes }`; the message never quotes it. A
+  `data.size` `{ bytes, maxBytes }`; the message never quotes it. The
+  folder is checked again after category sorting placed the job (its
+  category's folder, by default `storage.default_dir` and the category's
+  name): an add whose placed folder would pass the bound is refused at
+  its row, `data.path` `inputs[3]`, and a job already added that sorting
+  would move past it keeps the folder it has. A
   checksum or name past its bound is `invalid_input` too, quoted only
   when short. The arithmetic: escaped as JSON, a byte takes at most six
   (a control character), so the link takes at most 384 KiB, the folder
