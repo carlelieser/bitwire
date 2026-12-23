@@ -254,6 +254,9 @@ export class ListWindow {
   private restart(anchor: Anchor | null, keepThrough: number | null): void {
     this.reader.restart(this.query.params, keepThrough);
     this.pinCheck.begin(this.reader.generation);
+    if (this.query.params === null) {
+      this.checkPinned();
+    }
     this.through = -1;
     this.anchor.set(anchor);
     this.deps.onChange();
