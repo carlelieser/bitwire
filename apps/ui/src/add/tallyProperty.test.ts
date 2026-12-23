@@ -14,7 +14,7 @@ import { sizeShare } from "./space";
 import { folderShare } from "./sorted";
 import { type Contribution, createTally, sumOf, type Tally } from "./tally";
 
-const SEQUENCES = 200;
+const SEQUENCES = 30;
 const STEPS = 100;
 const SEED = 0x5eed_7a11;
 

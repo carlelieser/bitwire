@@ -8,6 +8,10 @@ import { shownText } from "./text";
 
 const { unshown, labels } = sharedCases.texts;
 
+/** Every code point is checked, a plane of 65,536 to a test. */
+const PLANE = 0x10000;
+const PLANES = Array.from({ length: 17 }, (_, plane) => plane);
+
 const isListed = (code: number) => unshown.some(([first, last]) => code >= (first ?? 0) && code <= (last ?? 0));
 const isSurrogate = (code: number) => code >= 0xd800 && code <= 0xdfff;
 
@@ -16,10 +20,10 @@ describe("shared label cases", () => {
     expect(shownText(entry.raw, "label")).toBe(entry.shown);
   });
 
-  it("leaves out exactly the characters the cases list, and keeps every other", () => {
+  it.each(PLANES)("leaves out exactly the characters the cases list, and keeps every other, in plane %i", (plane) => {
     const wrong: string[] = [];
-    for (let code = 0; code <= 0x10ffff; code += 1) {
-      if (isSurrogate(code)) {
+    for (let code = plane * PLANE; code < (plane + 1) * PLANE; code += 1) {
+      if (isSurrogate(code) || code > 0x10ffff) {
         continue;
       }
       const kept = shownText(`a${String.fromCodePoint(code)}b`, "label") === `a${String.fromCodePoint(code)}b`;
