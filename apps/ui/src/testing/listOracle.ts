@@ -70,7 +70,12 @@ export async function expectIdle(model: ModelState): Promise<void> {
   const ids = window.ids();
   expect(new Set(ids).size, "no job shows twice").toBe(ids.length);
   const outside = ids.filter((id) => window.rows.isOutside(id));
-  expectOutside(model, outside, truth);
+  if (window.phase === "refused" && window.isAwaitingPage) {
+    /** A read from the top was refused before it passed the view: the list shown, marks and all, is still the one before it, lost changes included. */
+    expect(outside.filter((id) => !model.selected.has(id)), "only selected jobs are marked").toEqual([]);
+  } else {
+    expectOutside(model, outside, truth);
+  }
   if (window.phase === "refused") {
     expect(model.refusals.isArmed || model.refusals.isStuck, "a read refused only when the engine was made to refuse it").toBe(true);
     model.refusals.isStuck = true;
