@@ -14,17 +14,26 @@ import { parsePredicate } from "./predicate";
 import type { FieldValue } from "./schema";
 import { checkValue } from "./validate";
 
+/** A job as the cases write it: keys named as predicates read them (`job.paused_reason`, `job.tag.<name>`). */
+type CaseJob = Omit<JobFacts, "pausedReason" | "tags"> & { paused_reason?: string; tag: Record<string, boolean> };
+
+interface CaseContext {
+  job?: CaseJob;
+  selection?: { count: number };
+  settings?: PredicateSettings;
+}
+
 interface PredicateCase {
   about: string;
   when: string;
-  context: PredicateScope;
+  context: CaseContext;
   holds: boolean;
 }
 
 interface ActionCase {
   about: string;
   when?: string;
-  jobs: JobFacts[];
+  jobs: CaseJob[];
   settings?: PredicateSettings;
   shown: boolean;
 }
@@ -38,6 +47,8 @@ interface ValidationCase {
 
 interface PatternCase {
   pattern: string;
+  /** The field's longest text; 4,096 when not given. */
+  maxLength?: number;
   text?: string;
   matches?: boolean;
   isRefused?: boolean;
@@ -65,6 +76,20 @@ const cases = sharedCases as unknown as {
   effects: EffectCase[];
 };
 
+function factsOf(job: CaseJob): JobFacts {
+  const { paused_reason: pausedReason, tag, ...rest } = job;
+  const tags = Object.keys(tag).filter((name) => tag[name] === true);
+  return { ...rest, tags, ...(pausedReason === undefined ? {} : { pausedReason }) };
+}
+
+function scopeOf(context: CaseContext): PredicateScope {
+  return {
+    ...(context.job === undefined ? {} : { job: factsOf(context.job) }),
+    ...(context.selection === undefined ? {} : { selectionCount: context.selection.count }),
+    ...(context.settings === undefined ? {} : { settings: context.settings }),
+  };
+}
+
 /** A form's fields are compared by id, as the cases name them. */
 function comparable(effect: Effect): unknown {
   return effect.kind === "showForm" ? { kind: "showForm", title: effect.form.title, fields: effect.form.fields.map((field) => field.id) } : effect;
@@ -72,12 +97,12 @@ function comparable(effect: Effect): unknown {
 
 describe("shared plugin UI cases", () => {
   it.each(cases.predicates)("predicate: $about ($when)", (entry) => {
-    expect(holds(parsePredicate(entry.when), entry.context)).toBe(entry.holds);
+    expect(holds(parsePredicate(entry.when), scopeOf(entry.context))).toBe(entry.holds);
   });
 
   it.each(cases.actions)("action: $about", (entry) => {
     const predicate = entry.when === undefined ? undefined : parsePredicate(entry.when);
-    expect(isShownFor(predicate, entry.jobs, entry.settings)).toBe(entry.shown);
+    expect(isShownFor(predicate, entry.jobs.map(factsOf), entry.settings)).toBe(entry.shown);
   });
 
   it.each(cases.validations)("field: $about", (entry) => {
@@ -90,7 +115,7 @@ describe("shared plugin UI cases", () => {
   });
 
   it.each(cases.patterns)("pattern: $pattern", (entry) => {
-    const matcher = compilePattern(entry.pattern);
+    const matcher = compilePattern(entry.pattern, entry.maxLength);
     if (entry.isRefused === true) {
       expect(matcher).toBeUndefined();
     } else {
