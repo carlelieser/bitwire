@@ -110,7 +110,7 @@ async fn every_key_written_goes_once_the_record_clears_it() {
 }
 
 #[tokio::test]
-async fn a_ratio_limit_is_stored_within_its_bound() {
+async fn a_ratio_limit_is_stored_and_read_within_its_bound() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
     let store = SqliteStore::open(&path).expect("open");
@@ -127,12 +127,16 @@ async fn a_ratio_limit_is_stored_within_its_bound() {
 
     assert_eq!(read.swarm.seed_ratio, SeedLimit::At(Ratio::MAX));
     let connection = Connection::open(&path).expect("raw open");
-    connection
-        .execute(
-            r#"UPDATE jobs SET options = '{"seedRatio":100001}' WHERE id = ?1"#,
-            [JOB.to_string()],
-        )
-        .expect("store a ratio past the bound");
-    let damaged = store.job(JOB).await.map_err(|error| error.kind);
-    assert_eq!(damaged, Err(bw_core::ports::StateErrorKind::Corrupt));
+    for stored in ["100001", "18446744073709551615"] {
+        connection
+            .execute(
+                "UPDATE jobs SET options = ?1 WHERE id = ?2",
+                [format!(r#"{{"seedRatio":{stored}}}"#), JOB.to_string()],
+            )
+            .expect("store a ratio past the bound");
+
+        let read = store.job(JOB).await.expect("readable").expect("present");
+
+        assert_eq!(read.swarm.seed_ratio, SeedLimit::At(Ratio::MAX), "{stored} reads as 100");
+    }
 }
