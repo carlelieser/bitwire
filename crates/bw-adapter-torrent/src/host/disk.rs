@@ -9,7 +9,7 @@ use tokio::task::JoinHandle;
 
 use super::forward::Forward;
 use super::lock;
-use crate::disk::{self, Completions as _, DiskJob, DiskQueue, Layout};
+use crate::disk::{Completions as _, DiskDone, DiskJob, DiskQueue, Layout};
 
 /// One torrent's disk, from before libtorrent opens its storage until the
 /// session leaves.
@@ -40,7 +40,7 @@ impl Io {
         let held = self.held.take().unwrap_or_default();
         if let Some(completions) = &self.completions {
             for job in held {
-                completions.complete(disk::stopped(job));
+                completions.complete(DiskDone::Stopped(job));
             }
         }
     }
@@ -132,7 +132,7 @@ impl TorrentDisk {
             // rejects the request.
             let oldest = held.remove(0);
             if let Some(completions) = &io.completions {
-                completions.complete(disk::stopped(oldest));
+                completions.complete(DiskDone::Stopped(oldest));
             }
         }
         true

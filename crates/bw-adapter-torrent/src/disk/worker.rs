@@ -75,51 +75,12 @@ struct Pending {
 impl Drop for Pending {
     fn drop(&mut self) {
         if let Some(job) = self.running.take() {
-            self.completions.complete(stopped(job));
+            self.completions.complete(DiskDone::Stopped(job));
         }
         self.queued.close();
         while let Ok(job) = self.queued.try_recv() {
-            self.completions.complete(stopped(job));
+            self.completions.complete(DiskDone::Stopped(job));
         }
-    }
-}
-
-/// The operation of the failure a job that was never run completes with.
-const STOPPED: &str = "stop";
-
-/// Whether `error` is that of a job never run because its worker stopped:
-/// no fault of the storage.
-pub fn is_stopped(error: &StorageError) -> bool {
-    error.operation == STOPPED
-}
-
-/// What a job that was never run completes with.
-pub fn stopped(job: DiskJob) -> DiskDone {
-    let error = || {
-        let message = "the torrent's disk worker stopped".to_owned();
-        failure(StorageErrorKind::Other, STOPPED, message)
-    };
-    match job {
-        DiskJob::Read { id, .. } => DiskDone::Read {
-            id,
-            result: Err(error()),
-        },
-        DiskJob::Write { id, .. } => DiskDone::Write {
-            id,
-            result: Err(error()),
-        },
-        DiskJob::Hash { id, .. } => DiskDone::Hash {
-            id,
-            result: Err(error()),
-        },
-        DiskJob::BlockHash { id, .. } => DiskDone::BlockHash {
-            id,
-            result: Err(error()),
-        },
-        DiskJob::Fence { id, .. } => DiskDone::Fence {
-            id,
-            result: Err(error()),
-        },
     }
 }
 

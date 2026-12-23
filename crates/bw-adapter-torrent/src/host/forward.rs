@@ -4,7 +4,7 @@ use bw_core::ports::{StorageError, StorageErrorKind};
 use cxx::SharedPtr;
 
 use super::TorrentDisk;
-use crate::disk::{Completions, DiskDone, is_stopped};
+use crate::disk::{Completions, DiskDone, DiskJob};
 use crate::ffi::{DiskCore, DiskErrorCode, HashDone, ReadDone, WriteDone};
 
 /// Hands a worker's results back to libtorrent, and keeps the first
@@ -19,10 +19,6 @@ impl Forward {
         let Err(error) = result else {
             return DiskErrorCode::None;
         };
-        // A job never run is no storage failure.
-        if is_stopped(error) {
-            return DiskErrorCode::Stopped;
-        }
         if let Some(disk) = self.disk.upgrade() {
             disk.failed(error);
         }
@@ -31,6 +27,22 @@ impl Forward {
             StorageErrorKind::PermissionDenied => DiskErrorCode::PermissionDenied,
             StorageErrorKind::NotFound | StorageErrorKind::UnknownPart => DiskErrorCode::NotFound,
             _ => DiskErrorCode::Other,
+        }
+    }
+
+    /// A job never run completes as libtorrent's own aborted jobs do, and
+    /// is no storage failure.
+    fn stopped(&self, job: DiskJob) {
+        let error = DiskErrorCode::Stopped;
+        let (v1, v2, data) = (Vec::new(), Vec::new(), Vec::new());
+        match job {
+            DiskJob::Read { id, .. } => self.core.complete_read(&ReadDone { id, data, error }),
+            DiskJob::Write { id, .. } => self.core.complete_write(&WriteDone { id, error }),
+            DiskJob::Hash { id, .. } => self.core.complete_hash(&HashDone { id, v1, v2, error }),
+            DiskJob::BlockHash { id, .. } => {
+                self.core.complete_block_hash(&HashDone { id, v1, v2, error });
+            }
+            DiskJob::Fence { id, .. } => self.core.complete_fence(id),
         }
     }
 }
@@ -66,6 +78,7 @@ impl Completions for Forward {
                 self.code(&result);
                 self.core.complete_fence(id);
             }
+            DiskDone::Stopped(job) => self.stopped(job),
         }
     }
 }
