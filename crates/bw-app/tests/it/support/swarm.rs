@@ -7,11 +7,11 @@ use bw_app::{Engine, NewTorrent, Ports, TorrentSource};
 use bw_core::api::add::OnDuplicate;
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::JobRecord;
+use bw_core::ports::{JobRecord, ProtocolPort};
 use bw_testkit::fakes::{FakeSwarm, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
-use super::{Setup, Watch, folder, settings};
+use super::{GatedProtocol, Setup, Watch, folder, settings};
 
 /// More changes than any torrent job in these tests makes on its way.
 const MOST_CHANGES: usize = 5_000;
@@ -32,11 +32,23 @@ impl SwarmFixture {
 
     /// An engine on `setup` over `swarm`, which may hold torrents already.
     pub async fn start_with(setup: Setup, swarm: Arc<FakeSwarm>) -> Self {
+        Self::start_over(setup, swarm, Vec::new()).await
+    }
+
+    /// An engine on `setup` that also downloads [`super::URL`] over HTTP.
+    pub async fn beside_http(setup: Setup) -> Self {
+        let http: Arc<dyn ProtocolPort> = Arc::new(GatedProtocol::open());
+        Self::start_over(setup, Arc::default(), vec![http]).await
+    }
+
+    async fn start_over(setup: Setup, swarm: Arc<FakeSwarm>, others: Vec<Arc<dyn ProtocolPort>>) -> Self {
         let events = Arc::new(RecordingSink::default());
+        let mut protocols: Vec<Arc<dyn ProtocolPort>> = vec![swarm.clone()];
+        protocols.extend(others);
         let ports = Ports {
             state: setup.state.clone(),
             storage: setup.storage.clone(),
-            protocols: vec![swarm.clone()],
+            protocols,
             clock: setup.clock,
             events: events.clone(),
             net_env: setup.net_env,
