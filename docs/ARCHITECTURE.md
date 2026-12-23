@@ -2147,7 +2147,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 | Threat                                  | Mitigation                                                                 |
 | --------------------------------------- | -------------------------------------------------------------------------- |
-| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and invisible formatting characters (category Cf), trailing dots/spaces; prefix Windows device names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) with `_`; turn the `~` of a name shaped like a Windows 8.3 short name (`REPORT~1.PDF`) into `_`, so it never opens the long-named file that short name stands for; NFC-normalize; cap at 255 bytes |
+| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, then the invisible characters of the text rule below, trailing dots/spaces; prefix Windows device names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) with `_`; turn the `~` of a name shaped like a Windows 8.3 short name (`REPORT~1.PDF`) into `_`, so it never opens the long-named file that short name stands for; NFC-normalize; cap at 255 bytes |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
 | Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
@@ -2161,6 +2161,32 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |
 | Command injection via `exec` steps      | Placeholders are passed as separate arguments; no shell is invoked         |
 | Executable payloads                     | OS origin marker applied (NFR-S6); optional scanner hand-off (FR-I5)       |
+
+**Invisible characters.** One rule, `bw_core::text::invisible`, removes
+every character of Unicode categories Cc, Cf, Zl, and Zp from untrusted
+text before it is shown and from every file name Bitwire chooses, with
+three exceptions where a character joins what is around it.
+- U+200C ZERO WIDTH NON-JOINER is kept where RFC 5892 Appendix A.1 allows
+  it: after a character of Canonical_Combining_Class 9, or between
+  joining letters by A.1's Joining_Type pattern.
+- U+200D ZERO WIDTH JOINER is kept after a character of
+  Canonical_Combining_Class 9 (RFC 5892 A.2), or inside an emoji ZWJ
+  sequence as UAX #29 rule GB11 joins one.
+- Tag characters U+E0020–U+E007F are kept inside a well-formed emoji tag
+  sequence on U+1F3F4 (UTS #51 ED-14a).
+
+The engine and the front end apply the same rule: the front end reads
+its character tables from `api/text-joiners.json`, which a blessed
+engine test writes, and both run the cases in `api/plugin-ui-cases.json`.
+Names already stored are not changed, and placed files are never
+renamed for it.
+
+The rule reads the text as given, before NFC, and a tag sequence's tags
+must spell a subdivision id: two lowercase letters or three digits, then
+one to four lowercase letters or digits, ended by U+E007F CANCEL TAG, so
+no other run of tags survives. A cut, of shown text to its length or of a
+name to 255 bytes, that parts a joiner or a tag from what it joins leaves
+that character out too.
 
 **Insecure hosts.** An entry of `tls.insecure_hosts` is one exact host name
 or IP address, matched without regard to case and on any port; it does not
@@ -2323,6 +2349,7 @@ and where each value comes from.
 | Desktop        | Tauri 2, SolidJS, Vite               | Small binaries, native webview, fast UI      |
 | UI components  | Kobalte, TanStack Virtual            | Accessible, actively maintained Solid primitives; virtualized lists (ADR-0012) |
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
+| Unicode properties | `icu_properties` 2.4 with its compiled data (Unicode 18.0.0) | General_Category, Canonical_Combining_Class, Joining_Type, Extended_Pictographic, and Grapheme_Cluster_Break for the rule for invisible characters (§12.3), from the Unicode Consortium's ICU4X, already built in through `idna`; `api/text-joiners.json` carries all but General_Category, which the front end reads from its JavaScript engine's `\p{…}` classes, to the front end |
 | OS notifications | `objc2-user-notifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
 | Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `x11rb` with XFixes, `wl-clipboard-rs` on data-control, and GTK (Linux) | A change signal from the system on each: the change counts of macOS and Windows, XFixes selection events, data-control `selection` events, and GTK's owner-change while focused where the compositor has no data-control; the `NSPasteboard` detect methods before a macOS read |
 

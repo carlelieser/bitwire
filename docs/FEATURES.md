@@ -844,6 +844,13 @@ Free-form tags on jobs; filter and rules can match on tags.
   `filename*` first) → last URL path segment, percent-decoded → `download`.
   The URL is the one that answered, after redirects.
   Every candidate passes the sanitizer.
+- Every name Bitwire chooses for a file or folder, from a server, a link, a
+  torrent, a magnet link, a template, or a plugin, leaves out the characters
+  the rule for untrusted text leaves out (F-2.10 "Untrusted metadata"), with
+  the same exceptions where they join, so no file Bitwire writes carries a
+  bidi override or an invisible character. Files placed before this keep
+  their names; clients show every name through that rule, isolated from the
+  text around it.
 - Files appear at their final name only when complete and verified.
 - Conflict policy when the name exists: rename (`name (1).ext`, default),
   overwrite, skip, fail. The add dialog warns when the target already exists.
@@ -1577,7 +1584,7 @@ are not updated until scrolled into view.
    | Part | Behavior |
    | --- | --- |
    | Who receives it | First, always: "Bitwire will send this to {link origin}.", the origin of the job's link, which is where the engine sends the credentials. When the origin that asked is that link's `https` upgrade, a second line: "{origin} asked for it: the same site over https." The origin that asked is shown only then |
-   | The server's words | The `challenge`'s realm, which the server chooses and so may imitate Bitwire's own text or a site's origin: on a muted line of its own after who receives it, labelled "The site calls this:", in a monospace box, never bold and never inside a sentence; as text, never markup. Every invisible formatting character (Unicode category Cf: bidirectional controls, zero-width characters, word joiner, byte order mark, soft hyphen), control character, and line or paragraph separator is left out, and at most 128 characters are shown; a realm with nothing left shows no line |
+   | The server's words | The `challenge`'s realm, which the server chooses and so may imitate Bitwire's own text or a site's origin: on a muted line of its own after who receives it, labelled "The site calls this:", in a monospace box, never bold and never inside a sentence; as text, never markup. Every invisible formatting character (Unicode category Cf: bidirectional controls, zero-width characters, word joiner, byte order mark, soft hyphen), control character, and line or paragraph separator is left out, except a joiner where it joins letters or an emoji, and the tags of a flag emoji (ARCHITECTURE §12.3); at most 128 characters are shown; a realm with nothing left shows no line |
    | Fields | The Advanced section's **Sign-in** field (below, "Advanced"), as the add dialog and the editor show it, kept to the schemes offered: **User name** and **Password** when `basic` or `digest` is offered (a password answers either, the engine picking the strongest); **Token** when `bearer` is offered. When both kinds are offered its segmented choice, "Sign in with", offers **User name and password** (first, and chosen at the start) and **Bearer token**; a kind not offered is not shown, and only the chosen kind is sent. The password and the token are secret fields (DESIGN §4.6), and what is typed is sent as typed, untrimmed, as there. The first field has the focus as the sheet opens |
    | `http` link | The field's warning, "This link uses http, so anyone on the network could read the sign-in. It is sent only if you choose Allow sending it unencrypted.", shown once, in the sheet's description rather than under the field, and the field's box **Allow sending it unencrypted**, which must be on before **Sign in** is enabled; it sends `allowUnencrypted: true`. While it is off, under the field: "Sign in stays off until “Allow sending it unencrypted” is on." |
    | **Sign in** | Disabled until the sign-in is whole: a user name and a password, or a token; `Enter` in the user name with no password yet moves to the password, as in the add dialog. It sends `job.update` with `credentials` and, once that is accepted, `job.retry`, as one action. A refused update retries nothing. The sheet closes when both are accepted |
@@ -1915,7 +1922,7 @@ window's page starts loading, so a reloaded or crashed page leaves no stale menu
 The shell does not trust it: it cleans each text as the window does
 (PLUGINS §7.5; both read the `texts` cases of `api/plugin-ui-cases.json`),
 leaving out control and invisible formatting characters (the bidirectional
-marks, isolates, and joiners among them) and line breaks, trimming it, and
+marks and isolates among them) and line breaks, except a joiner where it joins letters or an emoji, and the tags of a flag emoji (ARCHITECTURE §12.3), trimming it, and
 cutting what is left at 80 characters; it drops an action with an empty label or a token that is not
 a generation, a `.`, and an index (`3.0`), a repeated token, and a plugin
 left with no name or no action, and lists no more than 32. `&` shows as a letter on
@@ -2953,7 +2960,8 @@ when the dialog opens and kept current from `settings.changed` and
   (F-3.3), after the engine's own cleaning of a name: its last path component,
   with control and invisible formatting characters (Unicode category Cf:
   bidirectional controls, zero-width characters, the word joiner, the byte
-  order mark), leading whitespace, and trailing dots and whitespace removed,
+  order mark) and line and paragraph separators, except a joiner where it joins letters or an emoji, and the tags of a flag emoji (ARCHITECTURE §12.3),
+  leading whitespace, and trailing dots and whitespace removed,
   cut at 255 bytes, and `download` when nothing is left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
   `/files.zip/` Other. (The `_` the engine puts before a Windows device name,
   and for the `~` of a name shaped like a Windows short name such as
