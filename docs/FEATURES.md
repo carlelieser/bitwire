@@ -365,7 +365,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 ### F-2.3 Retries and backoff — `MVP` · FR-T5, NFR-R3
 
-- Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
+- Exponential backoff with full jitter, base 1 s, cap 5 min. A source is retried up to `retry.max_attempts` times after its first try (default 10, a range of 0 to 50), so 0 tries it once and 10 sends it at most 11 requests.
 - Honors `Retry-After`. A request already under way goes on, but no connection sends a new one while the job or its host is quiet: one asking for a file piece by piece (F-4.1) ends before its next piece instead, and the rest of its range waits in line, holding no connection, until the period is over; the job's own period lasts at least the 250 ms retry gap (NFR-R3), even after `Retry-After: 0`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
 - The retries above are automatic and come before a job fails. A job that has failed stays `Failed` until a person's action retries it: **Retry**, or another action that queues it again, such as **Update link…** or a sign-in begun from its alert (§5 "Plugins"); the engine never retries a failed job on its own.
@@ -887,7 +887,7 @@ Free-form tags on jobs; filter and rules can match on tags.
   obsolete but still common `Digest` and `Content-MD5` headers, Metalink
   (v0.2), sidecar files (`.sha256`, `SHA256SUMS`) discovered next to the URL
   (opt-in).
-- Status shown in list: unverified / verified / mismatch, in the job list's
+- Status shown in list: "Unverified", "Verified", or "Mismatch", in the job list's
   Checksum column ([Job list](#job-list)). A job with no checksum the
   engine can compute shows none.
 - **Server digests.** `Repr-Digest` and `Digest` describe the whole file;
@@ -1621,8 +1621,8 @@ on those jobs only. Inapplicable actions are hidden, not disabled.
 | Situation | Component | Text | Action |
 | --- | --- | --- | --- |
 | Action failed for some of the selection | Toast | "Couldn't pause 3 of 12 downloads." | **Details** (sheet listing each job and its reason) |
-| Remove with files kept | Toast | "Removed {n} downloads." | **Undo** |
-| Remove with files moved to the Trash | Toast | "Moved {n} files to the Trash." | **Undo** |
+| Remove with files kept | Toast | "Removed {n} downloads."; one: "Removed 1 download." | **Undo** |
+| Remove with files moved to the Trash | Toast | "Moved {n} files to the Trash."; one: "Moved 1 file to the Trash." | **Undo** |
 | Engine disconnected | Engine connection banner | — | — |
 | Job completes while the window is hidden or unfocused | OS notification | "{name} finished" | **Open**, **Reveal** |
 | Job fails while the window is hidden or unfocused | OS notification | "{name} failed", body the State column text | **Show** |
@@ -2910,10 +2910,10 @@ After confirming:
 
 | Action | Toast | Action |
 | --- | --- | --- |
-| Remove, file kept | "Removed {n} downloads." | **Undo** |
-| Remove, file to Trash | "Moved {n} files to the Trash." | **Undo** (restores rows and files) |
-| Remove, some files to Trash (others replaced) | "Removed {n} downloads. Moved {k} files to the Trash." | **Undo** |
-| Clear completed | "Cleared {n} downloads." | **Undo** |
+| Remove, file kept | "Removed {n} downloads."; one: "Removed 1 download." | **Undo** |
+| Remove, file to Trash | "Moved {n} files to the Trash."; one: "Moved 1 file to the Trash." | **Undo** (restores rows and files) |
+| Remove, some files to Trash (others replaced) | "Removed {n} downloads. Moved {k} files to the Trash."; each count takes its own form ("Removed 1 download. Moved 1 file to the Trash.") | **Undo** |
+| Clear completed | "Cleared {n} downloads."; one: "Cleared 1 download." | **Undo** |
 | Cancel | None; partial data is deleted | — |
 
 **Undo** on these toasts:
@@ -3406,7 +3406,7 @@ by the name `/Volumes` lists.
 | --- | --- | --- | --- | --- | --- |
 | Not enough disk space | Inline alert, warning | Above the footer | "Not enough space on {volume}. Needs {total}, {free} free." Appends "Some sizes are unknown." when applicable | **Change folder** (opens the folder picker) | Enabled |
 | Free space can't be read | None | — | Nothing is shown and the Download button stays enabled | — | Enabled |
-| Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
+| Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped."; one: "1 line isn't a valid URL and was skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
