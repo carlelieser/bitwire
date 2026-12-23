@@ -4,7 +4,9 @@
 use std::time::Duration;
 
 use super::http::{compact_v4, compact_v6};
-use super::{Announce, AnnounceEvent, AnnounceReply, TrackerError, TrackerErrorKind, keep_peers, message};
+use super::{
+    Announce, AnnounceEvent, AnnounceReply, TrackerError, TrackerErrorKind, interval, keep_peers, message,
+};
 
 const PROTOCOL_ID: u64 = 0x0417_2710_1980;
 const CONNECT: u32 = 0;
@@ -96,7 +98,7 @@ pub fn read_announce(datagram: &[u8], transaction: u32, is_v6: bool) -> Result<A
         compact_v4(peers).collect()
     };
     Ok(AnnounceReply {
-        interval: Duration::from_secs(u64::from(word(0))),
+        interval: interval(u64::from(word(0))),
         min_interval: None,
         peers: keep_peers(found),
         leechers: Some(word(4)),

@@ -569,7 +569,12 @@ Details the table leaves open.
   the job but not used yet. A tracker or web seed URL that holds a user
   name or password is left out, since no sign-in goes with it. A private
   torrent (BEP 27), whether read from a file or fetched from peers, gets
-  peers from its trackers only, never from DHT, PEX, or LSD.
+  peers from its trackers only, never from DHT, PEX, or LSD. A tracker's
+  `interval` and `min interval`, over HTTP or UDP, are each held from
+  5 minutes, libtorrent's documented `min_announce_interval`, to an hour,
+  Bitwire's own ceiling since BEP 3, BEP 15, and the clients checked
+  (libtorrent, Transmission) set none, so a tracker can neither make the
+  engine announce in a loop nor silence it for good.
 - **Metadata from peers.** The info dictionary peers send for a magnet
   link is hashed as sent and compared with every hash the link names
   before it is decoded; one that lacks a hash the link names (a v1-only

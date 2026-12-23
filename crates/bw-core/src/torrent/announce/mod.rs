@@ -25,6 +25,16 @@ pub const MAX_MESSAGE_CHARS: usize = 200;
 /// The longest tracker id kept; a longer one is not sent back.
 pub const MAX_TRACKER_ID_BYTES: usize = 64;
 
+/// The shortest announce interval kept from a reply, so a tracker cannot
+/// make the engine announce in a loop: libtorrent's documented
+/// `min_announce_interval`, five minutes.
+pub const MIN_INTERVAL: Duration = Duration::from_secs(300);
+
+/// The longest announce interval kept from a reply, so a tracker cannot
+/// silence announces for good: an hour. BEP 3 and the clients it was
+/// checked against (libtorrent, Transmission) document no ceiling.
+pub const MAX_INTERVAL: Duration = Duration::from_secs(3600);
+
 /// What a torrent of unknown size (a magnet link without its metadata)
 /// says it has left: one block, so trackers count it as downloading.
 pub const UNKNOWN_LEFT: u64 = 16 * 1024;
@@ -78,9 +88,10 @@ impl fmt::Debug for Announce {
 /// What a tracker answered, bounded and cleaned.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AnnounceReply {
-    /// When to announce next.
+    /// When to announce next, from [`MIN_INTERVAL`] to [`MAX_INTERVAL`].
     pub interval: Duration,
-    /// Never announce sooner than this, when the tracker says.
+    /// Never announce sooner than this, when the tracker says; within the
+    /// same bounds.
     pub min_interval: Option<Duration>,
     /// At most [`MAX_PEERS_PER_REPLY`], each a usable peer address.
     pub peers: Vec<SocketAddr>,
@@ -157,6 +168,11 @@ impl std::error::Error for TrackerError {}
 /// [`MAX_MESSAGE_CHARS`].
 pub(crate) fn message(raw: &[u8]) -> String {
     crate::text::shown_within(&String::from_utf8_lossy(raw), MAX_MESSAGE_CHARS)
+}
+
+/// `seconds` held within [`MIN_INTERVAL`] and [`MAX_INTERVAL`].
+pub(crate) fn interval(seconds: u64) -> Duration {
+    Duration::from_secs(seconds).clamp(MIN_INTERVAL, MAX_INTERVAL)
 }
 
 /// Keeps the first [`MAX_PEERS_PER_REPLY`] peers that may be dialed
