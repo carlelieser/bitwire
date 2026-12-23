@@ -149,7 +149,12 @@ impl TrustedTime {
         let pending = self.pending.map(Pending::completions);
         let owed = self.owed.map(|owed| owed.through);
         let followed = [self.lower, self.in_step].map(|followed| followed.map(Followed::completions));
-        [pending, owed].into_iter().chain(followed).flatten().max().unwrap_or(0)
+        [pending, owed]
+            .into_iter()
+            .chain(followed)
+            .flatten()
+            .max()
+            .unwrap_or(0)
     }
 
     /// The ageing starts the holds owe and that are not written yet.

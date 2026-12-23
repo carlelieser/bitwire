@@ -40,6 +40,10 @@ async fn a_clock_that_stood_still_while_off_is_watched_at_every_start() {
         history.pass_after(EVERY).await;
         history.pass_after(EVERY).await;
         let expected = (session == 4).then_some(Timestamp(START + 7_200));
-        assert_eq!(ages_from(&history, downloaded).await, expected, "session {session}");
+        assert_eq!(
+            ages_from(&history, downloaded).await,
+            expected,
+            "session {session}"
+        );
     }
 }
