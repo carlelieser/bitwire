@@ -45,9 +45,12 @@ export class ListWindow {
     this.sizes = deps.sizes ?? LIST_SIZES;
     this.held = new WindowRows(deps.meter ?? NO_METER, this.sizes.maxRows);
     const more = () => (deps.onChange(), this.pump());
-    this.pinCheck = new PinCheck({ api: deps.api, held: this.held, onMarked: () => this.changed(), onFailed: (error) => this.noteCheck(error), onPlaced: deps.onChange });
+    const onLetGo = () => (deps.onLetGo?.(), deps.onChange());
+    this.pinCheck = new PinCheck({ api: deps.api, held: this.held, onMarked: () => this.changed(), onFailed: (error) => this.noteCheck(error), onPlaced: deps.onChange, onLetGo });
+    /** A read that stops lets go of what waited for it. */
+    const onChange = () => (this.reader.phase.isStopped ? this.pinCheck.letGo() : undefined, deps.onChange());
     const onPage = () => (this.findAnchor(), this.reader.isKeeping ? undefined : this.checkPinned(), this.waits.paged(this.reader.isAwaitingPage), more());
-    this.reader = new ListReader({ source: { api: deps.api, sizes: this.sizes }, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
+    this.reader = new ListReader({ source: { api: deps.api, sizes: this.sizes }, scheduler: deps.scheduler, held: this.held, onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
   }
 
   /** The ids read so far, in the list's order. */
@@ -114,7 +117,18 @@ export class ListWindow {
 
   /** Whether a new query is yet to say which selected jobs it does not match, so an action on them waits. */
   get isPlacing(): boolean {
-    return !this.isAwayNow && this.pinCheck.isPending(this.reader.generation);
+    const isStopped = this.isAwayNow || this.reader.phase.isStopped;
+    return !isStopped && this.pinCheck.isPending(this.reader.generation);
+  }
+
+  /** Whether an action waits for the selected jobs to be placed. */
+  get isHolding(): boolean {
+    return this.pinCheck.isHolding;
+  }
+
+  /** A key or a click in the list lets go of the action that waits: it never runs. */
+  letGo(): void {
+    this.pinCheck.letGo();
   }
 
   /** Runs `run` once the current query has said which selected jobs it does not match: now, unless it is yet to. */
@@ -205,6 +219,7 @@ export class ListWindow {
 
   stop(): void {
     this.reader.stop();
+    this.pinCheck.letGo();
   }
 
   get isAway(): boolean {
@@ -219,7 +234,7 @@ export class ListWindow {
   pause(): void {
     this.isAwayNow = true;
     this.reader.stop();
-    this.pinCheck.drop();
+    this.pinCheck.letGo();
   }
 
   /** A check of what events touched failed, or answered again: the banner says so, and the rows shown stay. */

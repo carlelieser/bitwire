@@ -17,6 +17,8 @@ import { resultsAnnouncement, titleCount } from "./searchText";
 import { ViewTitle } from "./ViewTitle";
 
 const RESULT_ID = "search-result";
+/** An action that waited for the list to place the selected jobs was let go (FEATURES §5 "Sorting and order"). */
+export const LET_GO = "The action wasn't done: it was waiting for the list to read which selected downloads it acts on.";
 
 export interface ListTopProps {
   data: JobsData;
@@ -82,6 +84,9 @@ export function ListTop(props: ListTopProps) {
       </p>
       <Show when={data.failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
       <Show when={search.problem().banner}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
+      <Show when={search.isLetGo()}>
+        <Banner severity="info">{LET_GO}</Banner>
+      </Show>
       <Show when={search.isActive() && rows() === 0}>
         <SearchEmpty id={RESULT_ID} phase={search.phase()} query={search.query()} isFiltered={search.isFiltered()} refusal={search.problem().refusal} onClear={clear} onClearFilters={clearFilters} />
       </Show>

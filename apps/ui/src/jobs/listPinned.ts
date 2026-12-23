@@ -44,6 +44,8 @@ interface PinCheckDeps {
   onFailed: (error: unknown) => void;
   /** The current read placed the selected jobs, and what waited for it ran. */
   onPlaced: () => void;
+  /** What waited was let go, not to run: told once for each time. */
+  onLetGo: () => void;
 }
 
 /** The check of the selected jobs a read from the top lacks, once its first page is in: one for each read. */
@@ -62,8 +64,9 @@ export class PinCheck {
     this.deps = deps;
   }
 
-  /** The read from the top `generation` began. */
+  /** The read from the top `generation` began: what waited for the one before is let go, as it was given on another list. */
   begin(generation: number): void {
+    this.letGo();
     this.due = generation;
     this.latest = generation;
   }
@@ -73,9 +76,20 @@ export class PinCheck {
     this.waiting.push(run);
   }
 
-  /** The engine went away: what waited is let go, not run on its return. */
-  drop(): void {
-    this.waiting = [];
+  /** Whether an action waits for the current read to place the selected jobs. */
+  get isHolding(): boolean {
+    return this.waiting.length > 0;
+  }
+
+  /**
+   * What waits is let go and never runs: the read stopped, a new one began,
+   * the engine went away, or the person pressed a key or clicked in the list.
+   */
+  letGo(): void {
+    if (this.waiting.length > 0) {
+      this.waiting = [];
+      this.deps.onLetGo();
+    }
   }
 
   /** Whether the read `generation` is yet to say which selected jobs it does not match: its first page, or the check after it, is to come. */
@@ -103,6 +117,7 @@ export class PinCheck {
 
   /** The check failed: the marks kept from the read before are unconfirmed, so they go, and the list is as the engine read it. */
   private failed(error: unknown): void {
+    this.letGo();
     this.deps.held.unmarkAll();
     this.deps.onMarked();
     this.deps.onFailed(error);

@@ -57,7 +57,7 @@ function createJobActions(props: JobsViewProps, data: ReturnType<typeof createJo
   const listed = { row: (id: string) => search.window.row(id) ?? table.row(id), isOutside: (id: string) => search.window.rows.isOutside(id) };
   const withRows = createWithRows(api, (id) => search.window.row(id));
   const dialogs = createDialogs(api, table, { revision: data.refresh.revision, jobs: { withRows, isOutside: listed.isOutside } });
-  const onAction = oncePlaced(search.window, whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers)));
+  const onAction = oncePlaced(search.window, whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers)), search.clearLetGo);
   const reorder: RowMoves = {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: search.sort(), isDimmed: props.isDimmed(), isSearching: search.isActive() })),
     move: (params) => void sendMove(api, params),

@@ -17,4 +17,6 @@ export interface WindowDeps {
   meter?: Meter;
   /** How much is read and held at a time; FEATURES' sizes by default. */
   sizes?: ListSizes;
+  /** An action that waited for the selected jobs to be placed was let go. */
+  onLetGo?: () => void;
 }

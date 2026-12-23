@@ -1452,7 +1452,15 @@ the code and data.
   of the selected jobs it does not hold, have come, which of them it no
   longer matches is not known: an action given meanwhile waits for them,
   the grid busy, and then acts on every job selected when it was given. An
-  action still waiting when the engine goes away is let go.
+  action still waiting is let go, and never runs, when that read is refused
+  or fails (a later try that reads it runs nothing), when a new view,
+  filter, search, or sort begins another read, when the engine goes away,
+  or when a key but a modifier (`Esc` among them) or a click in the grid
+  comes first; that key or click does nothing else. The list then says
+  once, in an info inline alert above it, "The action wasn't done: it was
+  waiting for the list to read which selected downloads it acts on.",
+  until the next action is given. While the list's read is refused or
+  failed, an action given waits for nothing and acts on the jobs selected.
 
 **Reading the list:**
 
