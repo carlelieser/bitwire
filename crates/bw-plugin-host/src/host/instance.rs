@@ -119,8 +119,9 @@ impl ResolverInstance {
         call::settle(&mut self.slot, outcome)
     }
 
-    /// Whether a fault discarded the instance.
+    /// Whether a fault, or a call dropped before it settled, discarded
+    /// the instance.
     pub fn is_discarded(&self) -> bool {
-        self.slot.is_none()
+        !call::is_runnable(&self.slot)
     }
 }
