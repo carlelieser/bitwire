@@ -44,9 +44,12 @@ describe("selected jobs a new filter hides", () => {
     expect(window.rows.isOutside("j1")).toBe(false);
     expect(window.total).toBe(1_500);
     expect(window.ids()).not.toContain("j1");
+    /** Once under the filter, then those it does not match with no filter, to tell a gone job from one that no longer matches. */
     const named = list.calls.filter((call) => call.ids?.includes("j2") && call.fields === "ids");
-    expect(named).toHaveLength(1);
-    expect(named[0]?.ids?.sort()).toEqual(["j1", "j2", "j2998"]);
+    expect(named.map((call) => [call.minSize !== undefined, call.ids?.sort()])).toEqual([
+      [true, ["j1", "j2", "j2998"]],
+      [false, ["j2", "j2998"]],
+    ]);
     expect(window.row("j2")?.job.totalBytes).toBe(10);
 
     window.reach(1_501);

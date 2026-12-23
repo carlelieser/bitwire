@@ -42,6 +42,15 @@ export class ManualScheduler implements Scheduler {
     this.now = until;
   }
 
+  /** Moves time on to the earliest task and runs it, with any due with it; returns whether one was waiting. */
+  runNext(): boolean {
+    const next = this.due(Number.POSITIVE_INFINITY);
+    if (next !== undefined) {
+      this.advance(next.at - this.now);
+    }
+    return next !== undefined;
+  }
+
   private due(until: number): Task | undefined {
     const due = this.tasks.filter((task) => task.at <= until);
     return due.sort((left, right) => left.at - right.at || left.order - right.order)[0];

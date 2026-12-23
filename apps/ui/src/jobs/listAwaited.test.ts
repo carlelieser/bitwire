@@ -1,0 +1,55 @@
+// A selected job that sorts past the rows read waits for the page that
+// brings it (FEATURES §5 "Reading the list"); when the last row read moved
+// too, the first id of the next page says whether one comes at all.
+
+import { describe, expect, it } from "vitest";
+
+import type { JobView } from "../engine/rpc.gen";
+import { job } from "../sidebar/fixtures";
+import { GatedList } from "../testing/gatedList";
+import { expectEngineOrder, watched } from "../testing/watchedList";
+
+const name = (index: number) => `n${String(index).padStart(5, "0")}.iso`;
+
+function jobs(count: number): JobView[] {
+  return Array.from({ length: count }, (_, index) => job(`j${index + 1}`, { name: name(index + 1), createdAt: index + 1 }));
+}
+
+describe("a selected job moved past the rows read with the last of them", () => {
+  it("stays in the list when it is let go, as no page is to bring it", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list);
+    const last = window.ids().at(-1) as string;
+    /** Past the row before the last, which ends the rows read once the last moves, and before where the next page begins. */
+    const between = name(Number(last.slice(1)) - 1).replace(".iso", "z.iso");
+    window.pin(new Set(["j5"]));
+    await list.engine.jobUpdate({ id: last, name: "zz-moved.iso" });
+    await list.engine.jobUpdate({ id: "j5", name: between });
+    await settle();
+    expect(window.ids().at(-1), "it goes after the rows read, where the engine has it").toBe("j5");
+
+    window.pin(new Set());
+    await drain();
+
+    expect(window.ids()).toContain("j5");
+    await expectEngineOrder(list, window, drain);
+  });
+
+  it("stays in the list when it is let go after it came back among the rows read", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list);
+    window.pin(new Set(["j5"]));
+    await list.engine.jobUpdate({ id: "j5", name: "zz-past.iso" });
+    await settle();
+    expect(window.ids().indexOf("j5"), "it waits where it was for its page").toBe(4);
+    await list.engine.jobUpdate({ id: "j5", name: name(10).replace(".iso", "a.iso") });
+    await settle();
+    expect(window.ids().indexOf("j5"), "it goes after j10, where the engine has it").toBe(window.ids().indexOf("j10") + 1);
+
+    window.pin(new Set());
+    await drain();
+
+    expect(window.ids()).toContain("j5");
+    await expectEngineOrder(list, window, drain);
+  });
+});

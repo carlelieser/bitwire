@@ -27,6 +27,10 @@ export interface RemovalDialog {
 export const DATA_CHECK = "data";
 export const TRASH_CHECK = "trash";
 
+/** Counts in the dialog's words, grouped as the system writes numbers: "1,500 downloads". */
+const counted = new Intl.NumberFormat();
+const n = (count: number) => counted.format(count);
+
 const CANCEL_CHECK: ConfirmCheck = { id: DATA_CHECK, label: "Delete downloaded data", isOn: true };
 
 /** Whether the job's file is its own to trash: another download replaced the file of a replaced job, and the engine leaves it alone. */
@@ -40,7 +44,7 @@ function trashChecks(finished: readonly Row[]): ConfirmCheck[] {
   if (files === 0) {
     return [];
   }
-  const label = files === finished.length ? "Move the file to the Trash" : `Move ${files} of ${finished.length} files to the Trash`;
+  const label = files === finished.length ? "Move the file to the Trash" : `Move ${n(files)} of ${n(finished.length)} files to the Trash`;
   return [{ id: TRASH_CHECK, label, isOn: false }];
 }
 
@@ -53,7 +57,7 @@ function replacedNote(finished: readonly Row[]): string {
   if (replaced === finished.length) {
     return finished.length === 1 ? " Another download replaced this file, so it is left alone." : " Other downloads replaced these files, so they are left alone.";
   }
-  return ` ${replaced} of them were replaced by other downloads and are left alone.`;
+  return ` ${n(replaced)} of them were replaced by other downloads and are left alone.`;
 }
 
 export function planRemoval(rows: readonly Row[], isOutside: (id: string) => boolean = () => false): RemovalPlan {
@@ -74,11 +78,11 @@ function outsideNote(plan: RemovalPlan): string {
     return all === 1 ? " It no longer matches this list." : " None of them matches this list any more.";
   }
   const matching = all - plan.outside;
-  return ` ${matching} ${matching === 1 ? "matches" : "match"} this list and ${plan.outside} ${plan.outside === 1 ? "does" : "do"} not.`;
+  return ` ${n(matching)} ${matching === 1 ? "matches" : "match"} this list and ${n(plan.outside)} ${plan.outside === 1 ? "does" : "do"} not.`;
 }
 
 function downloads(rows: readonly Row[]): string {
-  return rows.length === 1 ? (rows[0] as Row).job.name : `${rows.length} downloads`;
+  return rows.length === 1 ? (rows[0] as Row).job.name : `${n(rows.length)} downloads`;
 }
 
 /** Only unfinished jobs: Cancel. Only finished: Remove. Both: Remove, saying what is cancelled. Any the list no longer matches are counted. */
@@ -109,12 +113,17 @@ function plainDialog(plan: RemovalPlan, base: SizeBase): RemovalDialog {
     };
   }
   return {
-    title: `Remove ${finished.length + unfinished.length} downloads?`,
-    body: `${unfinished.length} are still downloading and will be cancelled.`,
+    title: `Remove ${n(finished.length + unfinished.length)} downloads?`,
+    body: unfinishedNote(unfinished.length),
     keep: "Keep",
     confirm: "Remove",
     checks: [CANCEL_CHECK, ...trashChecks(finished)],
   };
+}
+
+/** Every job not complete is cancelled, paused, queued, or failed as much as downloading, so the dialog says "not finished" of them all. */
+function unfinishedNote(count: number): string {
+  return count === 1 ? "1 isn't finished and will be cancelled." : `${n(count)} aren't finished and will be cancelled.`;
 }
 
 /** One engine call. */

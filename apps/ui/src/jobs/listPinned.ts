@@ -2,18 +2,19 @@
 // those it no longer matches stay on screen at the top, marked (FEATURES §5
 // "Sorting and order"), so nothing selected is acted on unseen.
 
-import type { EngineApi } from "../engine/rpc.gen";
 import type { ListParams } from "./listQuery";
-import { PAGE, readOrder } from "./listRead";
+import { type ListApi, PAGE, readOrder } from "./listRead";
 import type { WindowRows } from "./listRows";
 
 /**
  * Checks the selected jobs the order read does not have, a page of ids a
- * read; those that match are left to their pages. `isCurrent` says whether
- * the answers are still wanted. Returns whether any stayed, marked.
+ * read, and the marked ones kept from the read before; those that match
+ * are left to their pages, those the engine no longer has leave, and the
+ * rest stay, marked. `isCurrent` says whether the answers are still wanted.
+ * Returns whether any stayed.
  */
-export async function placePinned(api: EngineApi, held: WindowRows, read: { params: ListParams; isCurrent: () => boolean }): Promise<boolean> {
-  const missing = held.pinnedIds().filter((id) => !held.isRead(id));
+export async function placePinned(api: ListApi, held: WindowRows, read: { params: ListParams; isCurrent: () => boolean }): Promise<boolean> {
+  const missing = held.pinnedIds().filter((id) => !held.isRead(id) || held.isOutside(id));
   const outside: string[] = [];
   for (let start = 0; start < missing.length; start += PAGE) {
     const named = missing.slice(start, start + PAGE);
@@ -21,14 +22,21 @@ export async function placePinned(api: EngineApi, held: WindowRows, read: { para
     if (!read.isCurrent()) {
       return false;
     }
-    outside.push(...named.filter((id) => !matched.has(id)));
+    named.filter((id) => matched.has(id) && held.isOutside(id)).forEach((id) => held.unmark(id));
+    const unmatched = named.filter((id) => !matched.has(id));
+    const existing = new Set(unmatched.length === 0 ? [] : await readOrder(api, { sort: read.params.sort }, unmatched));
+    if (!read.isCurrent()) {
+      return false;
+    }
+    unmatched.filter((id) => !existing.has(id)).forEach((id) => held.remove(id));
+    outside.push(...unmatched.filter((id) => existing.has(id)));
   }
   held.keepOutside(outside);
   return outside.length > 0;
 }
 
 interface PinCheckDeps {
-  api: EngineApi;
+  api: ListApi;
   held: WindowRows;
   /** Selected jobs stayed on screen, marked. */
   onMarked: () => void;
@@ -36,6 +44,8 @@ interface PinCheckDeps {
   onFailed: (error: unknown) => void;
   /** The current read placed the selected jobs, and what waited for it ran. */
   onPlaced: () => void;
+  /** What waited was let go, not to run: told once for each time. */
+  onLetGo: () => void;
 }
 
 /** The check of the selected jobs a read from the top lacks, once its first page is in: one for each read. */
@@ -54,8 +64,9 @@ export class PinCheck {
     this.deps = deps;
   }
 
-  /** The read from the top `generation` began. */
+  /** The read from the top `generation` began: what waited for the one before is let go, as it was given on another list. */
   begin(generation: number): void {
+    this.letGo();
     this.due = generation;
     this.latest = generation;
   }
@@ -65,9 +76,20 @@ export class PinCheck {
     this.waiting.push(run);
   }
 
-  /** The engine went away: what waited is let go, not run on its return. */
-  drop(): void {
-    this.waiting = [];
+  /** Whether an action waits for the current read to place the selected jobs. */
+  get isHolding(): boolean {
+    return this.waiting.length > 0;
+  }
+
+  /**
+   * What waits is let go and never runs: the read stopped, a new one began,
+   * the engine went away, or the person pressed a key or clicked in the list.
+   */
+  letGo(): void {
+    if (this.waiting.length > 0) {
+      this.waiting = [];
+      this.deps.onLetGo();
+    }
   }
 
   /** Whether the read `generation` is yet to say which selected jobs it does not match: its first page, or the check after it, is to come. */
@@ -88,9 +110,17 @@ export class PinCheck {
     placePinned(this.deps.api, this.deps.held, { params, isCurrent })
       .then(
         (isMarked) => isMarked && this.deps.onMarked(),
-        (error: unknown) => isCurrent() && this.deps.onFailed(error),
+        (error: unknown) => isCurrent() && this.failed(error),
       )
       .finally(() => this.settled(generation));
+  }
+
+  /** The check failed: the marks kept from the read before are unconfirmed, so they go, and the list is as the engine read it. */
+  private failed(error: unknown): void {
+    this.letGo();
+    this.deps.held.unmarkAll();
+    this.deps.onMarked();
+    this.deps.onFailed(error);
   }
 
   private settled(generation: number): void {

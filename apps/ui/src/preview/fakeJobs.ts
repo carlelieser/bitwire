@@ -1,6 +1,6 @@
 // The fake engine's downloads: what each job method does to them.
 
-import type { AddEntry, AddResult, ChecksumView, ConflictPolicy, JobAddParams, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, NotAdded, ProbeResult, RequestView } from "../engine/rpc.gen";
+import type { AddEntry, AddResult, ConflictPolicy, JobAddParams, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, NotAdded, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
@@ -12,15 +12,9 @@ import { placed } from "./order";
 import { probeOf } from "./probes";
 import { type Planned, checkProbe, checkUpdate, planAdd, updatedView, withoutLogin } from "./fakeRequest";
 import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
-import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkAddCategories, checkCategory, withCategory } from "./categories";
+import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, checkAddCategories, checkCategory, withCategory } from "./categories";
 import { refused } from "./refusals";
-
-/** Where `job.add` puts a job: its queue, the checksums it came with, and the folder asked for. */
-interface Placement {
-  queue: string;
-  checksums: ChecksumView[];
-  directory: string | undefined;
-}
+import { newJob, type Placement } from "./fakeNewJob";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 
@@ -285,20 +279,9 @@ export class FakeJobs {
   }
 
   private create(given: AddEntry, placement: Placement, plan: Planned): JobView {
-    const { input } = given;
-    const { queue, checksums } = placement;
-    const probe = probeOf(input);
-    const id = `j${this.nextId++}`;
-    const name = given.name ?? probe.suggestedName ?? input;
-    const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(probe.mime === undefined ? {} : { mime: probe.mime }), ...(checksums.length === 0 ? {} : { checksums }) };
-    const limits = {
-      ...(plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections }),
-      ...(plan.downloadLimit === undefined ? {} : { downloadLimit: plan.downloadLimit }),
-    };
-    const sorted = categoryFields(given.category, { name, mime: probe.mime }, this.categories());
-    const directory = placement.directory ?? this.folderFor(queue, sorted.category);
-    const conflict = plan.conflict ?? "rename";
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf().length, conflict, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
+    const at = { id: `j${this.nextId++}`, position: this.orderOf().length };
+    const entry = newJob({ given, placement, plan }, at, { categories: this.categories(), folderFor: this.folderFor });
+    const { id } = entry;
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);

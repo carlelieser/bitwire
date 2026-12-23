@@ -1,7 +1,6 @@
-// The list window read again around the view (`reload`) after a live sort
-// ordered the rows it holds: no page of ids may be read again from a place
-// the live sort moved, so the order keeps every job once, as many as the
-// count (FEATURES §5 "Reading the list").
+// The list window read again from the top (`rebuild`) after a live sort
+// ordered the rows it holds, or while one does: the order keeps every job
+// once, as many as the count (FEATURES §5 "Reading the list").
 
 import { describe, expect, it } from "vitest";
 
@@ -50,7 +49,7 @@ describe("the list window read again under a live sort", () => {
     const { window, drain, byProgress } = await scrolled();
     byProgress();
 
-    window.reload();
+    window.rebuild();
     await drain();
 
     await expectEvery(window, drain);
@@ -67,7 +66,7 @@ describe("the list window read again under a live sort", () => {
   it("keeps every job when a live sort moves the id a read again began after, before that read answers", async () => {
     const { list, window, drain, byProgress } = await scrolled();
     list.isShut = true;
-    window.reload();
+    window.rebuild();
     await drain();
 
     byProgress();

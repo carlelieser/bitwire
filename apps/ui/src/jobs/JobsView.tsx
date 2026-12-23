@@ -57,7 +57,7 @@ function createJobActions(props: JobsViewProps, data: ReturnType<typeof createJo
   const listed = { row: (id: string) => search.window.row(id) ?? table.row(id), isOutside: (id: string) => search.window.rows.isOutside(id) };
   const withRows = createWithRows(api, (id) => search.window.row(id));
   const dialogs = createDialogs(api, table, { revision: data.refresh.revision, jobs: { withRows, isOutside: listed.isOutside } });
-  const onAction = oncePlaced(search.window, whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers)));
+  const onAction = oncePlaced(search.window, whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers)), search.clearLetGo);
   const reorder: RowMoves = {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: search.sort(), isDimmed: props.isDimmed(), isSearching: search.isActive() })),
     move: (params) => void sendMove(api, params),
@@ -98,7 +98,7 @@ export function JobsView(props: JobsViewProps) {
   const searchDownloads = (text: string) => (search.change(text), focus.focusField());
   const window = { selectionAction: paletteSelection(props, data, { withRows, onAction, chosen }), showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), searchDownloads, restartEngine: props.onRestartEngine };
   const palette = createPaletteContext({ api, shell: props.shell, client: props.client, limit: props.limit, window, data, chosen, isDimmed: props.isDimmed, isMac });
-  const list = { list: search, chosen, withRows, reorder, searchKey: search.query, isBusy: search.isReading, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
+  const list = { list: search, chosen, withRows, reorder, searchKey: search.query, isBusy: () => search.isReading() || withRows.isReading(), attachGrid: focus.attachGrid, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>

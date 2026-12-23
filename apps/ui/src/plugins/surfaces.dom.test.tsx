@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { toasts } from "../components";
 import { Overview } from "../detail/Overview";
 import type { JobView } from "../engine/rpc.gen";
-import { JobMenu } from "../jobs/JobMenu";
+import { JobMenu, notForEvery } from "../jobs/JobMenu";
 import { type ContextDeps, createPaletteContext } from "../palette/context";
 import { PaletteHost } from "../palette/PaletteHost";
 import { DEFAULTS } from "../settings/client";
@@ -98,13 +98,14 @@ describe("the job context menu", () => {
     expect(plugins.take("invoke").params).toEqual([{ id: "gh", actionId: "copy-sums", jobIds: ["j1", "j2", "j3"], values: {} }]);
   });
 
-  it("runs nothing when a selected job the list does not hold fails the action's predicate", async () => {
+  it("runs nothing when a selected job the list does not hold fails the action's predicate, and says so once", async () => {
     const zip = job("j2", { name: "files.zip", state: "complete", completedBytes: 1, totalBytes: 1 });
     const { plugins } = await openMenu([GITHUB], [iso], [iso, zip]);
 
     await person().click(screen.getByRole("menuitem", { name: "Copy checksums" }));
 
     expect(plugins.waiting("invoke")).toHaveLength(0);
+    expect(toasts.items.map((toast) => toast.message)).toEqual([notForEvery("Copy checksums")]);
   });
 
   it("draws markup in labels as text, and leaves out a description with 10,000 actions", async () => {
