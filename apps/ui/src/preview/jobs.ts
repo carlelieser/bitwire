@@ -20,6 +20,8 @@ export interface SampleJobs {
   held: { id: string; verifiedBytes: number }[];
   /** Logs written by hand, by job id; other jobs get one from their state. */
   logs?: Record<string, LogSeed>;
+  /** Jobs a plugin failed with `auth_required`: the plugin's sign-in answers them, so a retry runs rather than meeting the server's own sign-in. */
+  pluginSignIns?: string[];
   /** Jobs whose logs gain an entry every second. */
   growing?: string[];
   /** Jobs whose log cannot be read until `engine.repairLogs()`. */

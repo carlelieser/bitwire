@@ -1,0 +1,27 @@
+//! The integration tests: one test binary for the crate, one module per
+//! file (CONTRIBUTING.md, "Tests").
+
+mod add_window;
+mod call_failure;
+mod clipboard;
+#[path = "../stop/clock.rs"]
+mod clock;
+mod invalid_settings;
+mod job_file;
+mod job_inputs;
+mod left_over;
+mod link;
+mod link_pace;
+mod link_start;
+mod notify;
+mod opened;
+mod session_calls;
+mod set_aside;
+mod settings_page;
+mod shell_settings;
+mod speed_limit;
+mod support;
+mod tray;
+mod unseen;
+mod update;
+mod wiring;

@@ -20,7 +20,8 @@ export interface PluginGateway {
   uninstall(id: string, keepCredentials: boolean): Promise<void>;
   grant(id: string, capability: CapabilityName): Promise<void>;
   revoke(id: string, capability: CapabilityName): Promise<void>;
-  update(id: string): Promise<void>;
+  /** Updates to `version`, the one the person reviewed; the engine refuses it when another is on offer. */
+  update(id: string, version: string): Promise<void>;
   /** Reads a `.bwx` package on this device for the install review; installs nothing. */
   inspect(path: string): Promise<PluginInspectResult>;
   /** Installs the package at `path` the person reviewed: the engine refuses it when its hash is no longer `packageHash`. */

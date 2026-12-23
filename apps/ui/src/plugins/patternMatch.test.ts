@@ -65,6 +65,6 @@ describe("pattern steps", () => {
 
   it("does not match a text longer than the field allows, and takes no steps for it", () => {
     const matcher = compileCounted("a*", 3).matcher;
-    expect(matcher && runPattern(matcher, "aaaa")).toEqual({ isMatch: false, steps: 0 });
+    expect(matcher && runPattern(matcher, "aaaa")).toEqual({ isMatch: false, steps: 0, isOverBudget: false });
   });
 });

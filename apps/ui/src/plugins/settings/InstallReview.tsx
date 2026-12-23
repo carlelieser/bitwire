@@ -12,7 +12,7 @@ import { cleanPluginView, pluginReason } from "../pluginText";
 import { shownText } from "../text";
 import type { PluginInspectResult } from "../wire";
 import { CapabilityList, HighRiskConsent, isConsented } from "./CapabilityReview";
-import { PublisherLine } from "./PublisherBadge";
+import { PublisherLine, type Trust } from "./PublisherBadge";
 import { extensionLine } from "./sentences";
 
 /** A package's review as every part of the sheet shows it: its words cleaned once, here. */
@@ -31,16 +31,20 @@ export interface InstallReviewProps {
   onClose: () => void;
 }
 
+/** The badge and the alert both read the engine's check of the package, never the publisher's own claim. */
+const reviewTrust = (review: PluginInspectResult): Trust => (review.verification === "verified" ? "verified" : "unverified");
+
 function About(props: { review: PluginInspectResult }) {
   const plugin = () => props.review.plugin;
+  const trust = () => reviewTrust(props.review);
   return (
     <>
       <p class="plugin-list-meta">
         {plugin().version}
         {plugin().publisher === undefined ? "" : " · "}
-        <PublisherLine plugin={plugin()} />
+        <PublisherLine publisher={plugin().publisher?.name} trust={trust()} />
       </p>
-      <Show when={props.review.verification !== "verified"}>
+      <Show when={trust() !== "verified"}>
         <InlineAlert severity="warning">Unverified plugin. Bitwire can't confirm who made it.</InlineAlert>
       </Show>
       <p class="plugin-message">{plugin().description}</p>
