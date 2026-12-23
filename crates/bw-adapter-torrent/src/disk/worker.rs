@@ -2,14 +2,14 @@
 //! core's storage. In order, so a read or hash sees every write before
 //! it and a fence means what it says, with no cache of its own.
 
+use std::future::Future;
 use std::ops::Range;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use bw_core::ports::{StorageError, StorageErrorKind, StoragePort};
 use bytes::{Bytes, BytesMut};
-use tokio::runtime::Handle;
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
 
 use super::hash::{self, BLOCK};
 use super::{Completions, DiskDone, DiskJob, Layout, PieceHashes, Target};
@@ -33,22 +33,25 @@ struct Worker {
     storage: Arc<dyn StoragePort>,
 }
 
-/// Starts the worker of one torrent on `runtime`. It stops once every
-/// queue is dropped and the jobs before are done.
-pub fn spawn(
+/// A torrent's worker, for its owner to run or spawn. It holds the
+/// torrent's storage until it ends or is dropped.
+pub type DiskWorker = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// The worker of one torrent and the queue that feeds it. The worker ends
+/// once every queue is dropped and the jobs before are done.
+pub fn worker(
     layout: Layout,
     storage: Arc<dyn StoragePort>,
     completions: Arc<dyn Completions>,
-    runtime: &Handle,
-) -> (DiskQueue, JoinHandle<()>) {
+) -> (DiskQueue, DiskWorker) {
     let (jobs, mut queued) = mpsc::unbounded_channel();
     let worker = Worker { layout, storage };
-    let task = runtime.spawn(async move {
+    let run = async move {
         while let Some(job) = queued.recv().await {
             completions.complete(worker.run(job).await);
         }
-    });
-    (DiskQueue { jobs }, task)
+    };
+    (DiskQueue { jobs }, Box::pin(run))
 }
 
 impl Worker {
@@ -148,7 +151,8 @@ impl Worker {
             .piece_data(piece)
             .map_or(0, |data| data.end - data.start);
         let bytes = self.read(whole).await?;
-        let hashing = move || hash::piece_hashes(&bytes, data_len as usize, is_v1, v2_blocks);
+        let asked = hash::Asked { is_v1, v2_blocks };
+        let hashing = move || hash::piece_hashes(&bytes, data_len as usize, asked);
         tokio::task::spawn_blocking(hashing)
             .await
             .map_err(|error| hashing_failed(&error))

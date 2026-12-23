@@ -74,7 +74,8 @@ async fn disk(version: Version, skipped: Option<usize>) -> Disk {
     let (sender, done) = mpsc::unbounded_channel();
     let completions = Arc::new(Recorder(sender));
     let shared: Arc<dyn StoragePort> = storage.clone();
-    let (queue, _) = disk::spawn(layout, shared, completions, &tokio::runtime::Handle::current());
+    let (queue, worker) = disk::worker(layout, shared, completions);
+    tokio::spawn(worker);
     Disk {
         torrent,
         storage,
