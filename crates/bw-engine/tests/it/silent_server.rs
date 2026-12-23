@@ -7,10 +7,10 @@
 //! sends only what its gate lets through, so every check follows a step of
 //! the test and never a wait.
 
-use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::until;
 use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
 use bw_app::{AddJob, ConnectionStatus, Engine, Layers, Ports, Settings};
@@ -128,14 +128,6 @@ impl Download {
             .into_iter()
             .map(|request| request.range)
             .collect()
-    }
-}
-
-/// Lets the engine and the server run until `condition` holds. Nothing
-/// here moves the clock, so how long this takes changes no outcome.
-async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
-    while !condition().await {
-        tokio::task::yield_now().await;
     }
 }
 

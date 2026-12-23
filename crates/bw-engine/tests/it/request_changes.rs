@@ -3,9 +3,9 @@
 //! options change keeps the old ones for the attempt in progress and sends
 //! the new ones from its next attempt. The clock never moves.
 
-use std::future::Future;
 use std::sync::Arc;
 
+use crate::support::until;
 use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
 use bw_app::{AddJob, Engine, JobChange, Layers, NewJob, Ports, RequestChange, Settings};
@@ -65,12 +65,6 @@ fn context(cookies: &str) -> RequestContext {
         headers: vec![("Authorization".to_owned(), Secret::new(TOKEN))],
         user_agent: Some(AGENT.to_owned()),
         ..RequestContext::default()
-    }
-}
-
-async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
-    while !condition().await {
-        tokio::task::yield_now().await;
     }
 }
 

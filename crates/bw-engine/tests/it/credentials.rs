@@ -23,7 +23,7 @@ use bw_core::ports::{AuthScheme, FailureDetail, StatePort};
 use bw_core::request::{Credentials, Login, RequestContext, Secret};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
-use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryCredentials, RecordingSink};
+use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryCredentials, RecordingSink, Sleeper};
 use bw_testkit::server::{Fault, FaultServer, Scheme, SignIn};
 
 const PATH: &str = "/files/private.bin";
@@ -31,6 +31,7 @@ const USER: &str = "ann-us3r";
 const PASSWORD: &str = "pa55-s3cret";
 const NEW_PASSWORD: &str = "n3w-pa55";
 /// Many blocks, under two minimum segments, so one connection fetches it.
+const SECOND: Duration = Duration::from_secs(1);
 const SIZE: usize = 1024 * 1024;
 const HALF: u64 = 512 * 1024;
 
@@ -222,6 +223,11 @@ async fn a_missing_sign_in_fails_the_job_with_how_the_server_asked() {
     );
 }
 
+/// The sleep a job spends in `Waiting`, which begins after the state shows.
+fn is_backoff(sleeper: &Sleeper) -> bool {
+    sleeper.due - sleeper.started < SECOND
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_sign_in_resumes_from_its_part_with_new_credentials() {
     let server = protected(&[Scheme::Basic], PASSWORD).await;
@@ -233,6 +239,7 @@ async fn a_refused_sign_in_resumes_from_its_part_with_new_credentials() {
         .await;
     let paused = setup.reaches(id, |state| matches!(state, State::Waiting | State::Failed(_)));
     assert_eq!(paused.await, State::Waiting, "the drop waits to retry");
+    setup.clock.sleeping(is_backoff).await;
 
     server.protect(PATH, SignIn::new(&[Scheme::Basic], USER, NEW_PASSWORD));
     setup.clock.advance(Duration::from_secs(3_600));

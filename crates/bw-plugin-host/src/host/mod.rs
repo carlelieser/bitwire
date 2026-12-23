@@ -4,6 +4,8 @@
 
 pub mod bindings;
 mod call;
+mod engine;
+mod epoch;
 mod fault;
 mod imports;
 mod instance;
@@ -15,16 +17,19 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use wasmtime::Engine;
 use wasmtime::component::{Component, Linker};
-use wasmtime::{Config, Engine};
 
+pub use engine::MAX_WASM_STACK;
+pub use epoch::{ClockTicks, EPOCH_TICK, Epoch, TickSource};
 pub use fault::{Fault, FaultKind};
 pub use imports::{MAX_KEY_BYTES, MAX_VALUE_BYTES};
 pub use instance::{PluginSetup, ResolverInstance};
-pub use state::HostPorts;
-pub use wasi::OUTPUT_BYTES;
+pub use state::{FUEL_PER_HOST_CALL, HostPorts, MAX_RESOURCES};
+pub use wasi::{MAX_RANDOM_BYTES, OUTPUT_BYTES};
 
 use bindings::ResolverPluginPre;
+use epoch::Ticker;
 use state::HostState;
 
 use crate::manifest::Manifest;
@@ -32,8 +37,8 @@ use crate::package::Package;
 
 /// Fuel one call may burn, about a few seconds of CPU on a desktop core.
 pub const DEFAULT_FUEL: u64 = 5_000_000_000;
-/// Fuel between the guest's yields to the engine, so a call that never
-/// returns still lets its timeout fire.
+/// Fuel between the guest's yields to the engine besides its epoch
+/// yields, so a guest busy on fuel shares its thread fairly.
 pub const DEFAULT_YIELD_INTERVAL: u64 = 100_000;
 
 /// What every call of every plugin is held to on the host's side.
@@ -91,20 +96,27 @@ pub struct PluginHost {
     linker: Linker<HostState>,
     config: HostConfig,
     ports: HostPorts,
+    ticker: Ticker,
 }
 
 impl PluginHost {
     pub fn new(config: HostConfig, ports: HostPorts) -> wasmtime::Result<Self> {
-        let mut engine_config = Config::new();
-        engine_config.consume_fuel(true);
-        let engine = Engine::new(&engine_config)?;
+        let engine = Engine::new(&engine::config())?;
         let linker = imports::linker(&engine)?;
+        let ticker = Ticker::new(engine.clone(), Arc::clone(&ports.ticks));
         Ok(Self {
             engine,
             linker,
             config,
             ports,
+            ticker,
         })
+    }
+
+    /// Whether the epoch tick source runs, which it does only while a call
+    /// is in flight.
+    pub fn is_ticking(&self) -> bool {
+        self.ticker.is_running()
     }
 
     /// Compiles and links a package's component; slow, so callers run it
@@ -133,6 +145,10 @@ impl PluginHost {
 
     pub(crate) fn engine(&self) -> &Engine {
         &self.engine
+    }
+
+    pub(crate) fn ticker(&self) -> &Ticker {
+        &self.ticker
     }
 }
 

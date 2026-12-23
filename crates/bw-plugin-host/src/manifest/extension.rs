@@ -8,6 +8,7 @@ use bw_core::units::parse_duration;
 use super::dispatch::{ResolverDispatch, read_dispatch, read_matches};
 use super::error::{ManifestError, ManifestErrorKind};
 use super::section::Section;
+use crate::wit::{API_VERSION, DEFERRED_INTERFACES};
 
 /// The shortest interval a scheduled task may ask for.
 pub const MIN_INTERVAL: Duration = Duration::from_secs(5 * 60);
@@ -71,10 +72,12 @@ pub struct Extension {
 
 pub(crate) fn read(section: &Section<'_>) -> Result<Extension, ManifestError> {
     let kind_name = section.required_string("kind")?;
-    let kind = ExtensionKind::from_name(kind_name).ok_or_else(|| {
-        let reason = format!("{kind_name:?} is not an extension kind of bitwire:plugin@1.0.0-rc.1");
-        section.error(ManifestErrorKind::UnknownKind, "kind", reason)
-    })?;
+    let kind = ExtensionKind::from_name(kind_name)
+        .filter(|kind| !DEFERRED_INTERFACES.contains(&kind.name()))
+        .ok_or_else(|| {
+            let reason = format!("{kind_name:?} is not an extension kind of bitwire:plugin@{API_VERSION}");
+            section.error(ManifestErrorKind::UnknownKind, "kind", reason)
+        })?;
     check_keys(section, kind)?;
     let name = match section.string("name")? {
         Some(text) => text
@@ -112,6 +115,10 @@ fn keys_of(kind: ExtensionKind) -> &'static [&'static str] {
 
 fn settings(section: &Section<'_>, kind: ExtensionKind) -> Result<ExtensionSettings, ManifestError> {
     Ok(match kind {
+        ExtensionKind::Protocol | ExtensionKind::Verifier => {
+            let reason = format!("{kind} arrives after bitwire:plugin@{API_VERSION}");
+            return Err(section.error(ManifestErrorKind::UnknownKind, "kind", reason));
+        }
         ExtensionKind::Resolver => ExtensionSettings::Resolver(read_dispatch(section)?),
         ExtensionKind::RequestSigner => {
             let matches = read_matches(section)?;

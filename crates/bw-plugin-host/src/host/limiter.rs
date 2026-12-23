@@ -10,6 +10,10 @@ const MAX_TABLES: usize = 64;
 const MAX_MEMORIES: usize = 16;
 /// Elements per table.
 const MAX_TABLE_ELEMENTS: usize = 1 << 20;
+/// Bytes one table element takes in Wasmtime 51: a function reference is
+/// a pointer (`vm::table`'s `Option<SendSyncPtr<VMFuncRef>>`), the widest
+/// kind this host's features allow.
+pub const TABLE_ELEMENT_BYTES: usize = size_of::<usize>();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LimitKind {
@@ -32,19 +36,21 @@ impl std::fmt::Display for LimitExceeded {
 
 impl std::error::Error for LimitExceeded {}
 
+/// Linear memory and tables of one store share one budget of bytes.
 #[derive(Debug)]
 pub struct Limiter {
-    /// Bytes of linear memory, all memories of the store together.
-    memory: usize,
-    used: usize,
+    budget: usize,
+    memories: usize,
+    tables: usize,
     hit: Option<LimitKind>,
 }
 
 impl Limiter {
     pub fn new(memory: u64) -> Self {
         Self {
-            memory: usize::try_from(memory).unwrap_or(usize::MAX),
-            used: 0,
+            budget: usize::try_from(memory).unwrap_or(usize::MAX),
+            memories: 0,
+            tables: 0,
             hit: None,
         }
     }
@@ -52,7 +58,7 @@ impl Limiter {
     /// Bytes of linear memory the store holds; memory never shrinks, so
     /// this is also the most it held.
     pub fn used(&self) -> u64 {
-        u64::try_from(self.used).unwrap_or(u64::MAX)
+        u64::try_from(self.memories).unwrap_or(u64::MAX)
     }
 
     /// The limit a guest hit, if any.
@@ -73,23 +79,31 @@ impl ResourceLimiter for Limiter {
         desired: usize,
         _maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
-        let grown = self.used.saturating_sub(current).saturating_add(desired);
-        if grown > self.memory {
+        let grown = self.memories.saturating_sub(current).saturating_add(desired);
+        if grown.saturating_add(self.tables) > self.budget {
             return self.refuse(LimitKind::Memory);
         }
-        self.used = grown;
+        self.memories = grown;
         Ok(true)
     }
 
     fn table_growing(
         &mut self,
-        _current: usize,
+        current: usize,
         desired: usize,
         _maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
         if desired > MAX_TABLE_ELEMENTS {
             return self.refuse(LimitKind::Table);
         }
+        let added = desired
+            .saturating_sub(current)
+            .saturating_mul(TABLE_ELEMENT_BYTES);
+        let grown = self.tables.saturating_add(added);
+        if grown.saturating_add(self.memories) > self.budget {
+            return self.refuse(LimitKind::Memory);
+        }
+        self.tables = grown;
         Ok(true)
     }
 

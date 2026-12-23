@@ -1,12 +1,15 @@
 use std::fmt;
 use std::str::FromStr;
 
-/// What an extension backs (PLUGINS §2). `protocol` and `verifier` are not
-/// in `bitwire:plugin@1.0.0-rc.1` (PLUGINS §10), so they are not kinds yet.
+/// What an extension backs (PLUGINS §2): each kind is one exported
+/// interface of `bitwire:plugin`. A release candidate may leave a kind's
+/// interface out, and a manifest naming it is then refused (PLUGINS §10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ExtensionKind {
     Resolver,
+    Protocol,
     RequestSigner,
+    Verifier,
     PostProcessor,
     Notifier,
     EventHandler,
@@ -15,9 +18,12 @@ pub enum ExtensionKind {
 }
 
 impl ExtensionKind {
-    pub const ALL: [Self; 7] = [
+    /// In the order of PLUGINS §2's table.
+    pub const ALL: [Self; 9] = [
         Self::Resolver,
+        Self::Protocol,
         Self::RequestSigner,
+        Self::Verifier,
         Self::PostProcessor,
         Self::Notifier,
         Self::EventHandler,
@@ -29,7 +35,9 @@ impl ExtensionKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::Resolver => "resolver",
+            Self::Protocol => "protocol",
             Self::RequestSigner => "request-signer",
+            Self::Verifier => "verifier",
             Self::PostProcessor => "post-processor",
             Self::Notifier => "notifier",
             Self::EventHandler => "event-handler",

@@ -14,12 +14,19 @@ fn urls_are_cut_to_their_origin() {
 }
 
 #[test]
-fn control_characters_become_spaces_and_long_lines_are_cut() {
-    assert_eq!(redacted("a\nb\u{1b}[31mc"), "a b [31mc");
+fn unshown_characters_are_left_out_and_long_lines_are_cut() {
+    assert_eq!(redacted("a\nb\u{1b}[31mc"), "ab[31mc");
     let long = "é".repeat(MAX_LINE_BYTES);
     let cut = redacted(&long);
     assert!(cut.len() <= MAX_LINE_BYTES);
     assert!(cut.chars().all(|c| c == 'é'), "cut on a character boundary");
+}
+
+#[test]
+fn a_message_cannot_forge_a_line_or_reorder_one() {
+    let forged = redacted("done\n2026-01-01 error engine: disk full\u{2028}x");
+    assert_eq!(forged, "done2026-01-01 error engine: disk fullx");
+    assert_eq!(redacted("\u{202e}exe.gnp a\u{200b}b\u{2066}c"), "exe.gnp abc");
 }
 
 #[tokio::test]

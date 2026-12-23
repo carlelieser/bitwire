@@ -2,6 +2,7 @@
 //! verifier, serving one file from a [`FaultServer`]. Its clock moves only
 //! when the test moves it.
 
+pub mod deadline;
 pub mod stored;
 
 use std::future::Future;
@@ -11,7 +12,7 @@ use std::time::Duration;
 use bw_adapter_digest::DigestVerifier;
 use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
-use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings};
+use bw_app::{AddJob, Engine, Layers, NewJob, Ports, SIDECAR_DEADLINE, Settings};
 use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
 use bw_core::job::State;
@@ -82,6 +83,14 @@ impl Download {
             body,
             folder,
             trash,
+        }
+    }
+
+    /// The deadline of a sidecar lookup on this engine's clock.
+    pub fn deadline(&self) -> deadline::Deadline<'_> {
+        deadline::Deadline {
+            clock: &self.clock,
+            length: SIDECAR_DEADLINE,
         }
     }
 

@@ -9,7 +9,7 @@ interface types {
         headers: list<header>,
         referrer: option<string>,
         user-agent: option<string>,
-        answers: metadata,         // add-dialog fields and needs-input answers
+        answers: metadata,         // this resolver's add-dialog answers, then needs-input answers key by key
         extra: metadata,
     }
 
@@ -220,7 +220,7 @@ interface scheduled {
 }
 
 interface ui {
-    use types.{plugin-error};
+    use types.{metadata, plugin-error};
 
     enum tone { info, success, warning, error }
 
@@ -249,10 +249,24 @@ interface ui {
 
     record choice { value: string, label: string }
 
+    record option-row {            // the add-dialog row a field is about (§7.5)
+        link: option<string>,      // addDialog only: as its resolver gets it, no user name or password
+        name: option<string>,      // stepOptions only: the name the job is saved under
+        mime: option<string>,      // what the row's probe reported
+    }
+
+    record options-request {
+        field-id: string,
+        surface: string,           // "settings", "form", "addDialog/<name>", "stepOptions/<name>"
+        values-json: string,       // the form's values now, never a secret
+        row: option<option-row>,   // a row's own add-dialog section; none elsewhere
+        extra: metadata,
+    }
+
     describe: func() -> string;    // ui-schema v1 document
     on-action: func(call: action-call) -> result<list<effect>, plugin-error>;
     on-sign-in: func(action-id: string, callback-url: string) -> result<list<effect>, plugin-error>;
-    options: func(field-id: string, settings-json: string) -> result<list<choice>, string>;
+    options: func(request: options-request) -> result<list<choice>, string>;
 }
 
 // Host-provided imports

@@ -3,12 +3,19 @@
 
 mod broker;
 mod fuzz_smoke;
+mod host_globs;
 mod lifecycle;
 mod lifecycle_changes;
 mod logs;
 mod manifest;
 mod manifest_refusals;
 mod package;
+mod package_checks;
+mod package_zip;
+mod revoke;
 mod sandbox;
+mod sandbox_guards;
+mod sandbox_wasi;
 mod support;
 mod wit;
+mod wit_spec;

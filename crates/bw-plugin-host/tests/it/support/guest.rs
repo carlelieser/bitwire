@@ -14,6 +14,7 @@ pub const DATA: u32 = 2048;
 pub struct Guest {
     text: String,
     data: Vec<(u32, String)>,
+    fields: Vec<String>,
 }
 
 impl Guest {
@@ -23,6 +24,7 @@ impl Guest {
         let guest = Self {
             text,
             data: Vec::new(),
+            fields: Vec::new(),
         };
         // realloc(old, old_size, align, size): the bump pointer rounded up
         // to `align`, then moved past `size`.
@@ -49,6 +51,12 @@ impl Guest {
     /// `bytes` placed at `at`.
     pub fn data(mut self, at: u32, bytes: &str) -> Self {
         self.data.push((at, bytes.to_owned()));
+        self
+    }
+
+    /// `field` (a table, a memory, a function) added to the module.
+    pub fn field(mut self, field: &str) -> Self {
+        self.fields.push(field.to_owned());
         self
     }
 
@@ -82,6 +90,10 @@ impl Guest {
         let mut fields = format!("(global $bump (mut i32) (i32.const {}))\n", 8192);
         for (at, bytes) in &self.data {
             fields.push_str(&format!("(data (i32.const {at}) \"{bytes}\")\n"));
+        }
+        for field in &self.fields {
+            fields.push_str(field);
+            fields.push('\n');
         }
         text.insert_str(end, &fields);
         encode_text(WORLD, &text)

@@ -89,13 +89,33 @@ The host reads a package strictly:
 
 - Only the files above, and a `locales/` folder entry, may appear; any other
   file or folder, a duplicate path, a link, an encrypted entry, or a path
-  that is absolute, uses `\`, or climbs with `..` refuses the package.
+  that is absolute, uses `\`, or climbs with `..` refuses the package. Two
+  locale files whose tags differ only in case are a duplicate.
+- The archive is one plain zip that both the host and any zip reader read
+  alike: its end-of-central-directory record is its last 22 bytes, with no
+  archive comment, and its central directory runs from the offset that
+  record names up to it. Data before the archive (a zip reader's "archive
+  offset") or after it, a comment, a second end record, and every zip64
+  archive form (the zip64 end record and locator, or a `0xFFFF` count or
+  `0xFFFFFFFF` offset in the end record) refuse the package; a package is
+  far below the sizes zip64 exists for. Zip64 extra fields on an entry are
+  read, since sizes are checked on the inflated bytes anyway.
 - At most 256 files, which unpack to at most 64 MiB together. Sizes are
   counted on the bytes actually inflated, never on the sizes the archive
-  claims. The manifest is at most 64 KiB; locales are UTF-8.
+  claims, and a file with a limit of its own is inflated no further than
+  it. The manifest is at most 64 KiB and `icon.svg` at most 64 KiB; locales
+  are UTF-8.
+- `icon.svg` is the plugin's own markup: a client shows it only as an
+  image (an `<img>` source, which runs no script and loads nothing), or
+  after sanitising it to drawing elements, never as live SVG in its own
+  document.
 - `plugin.wasm` must be a component that validates, and its exports must
   cover `lifecycle` and the interface of every `[[extension]]` kind, at the
   `api` version.
+- The manifest's `api` and `min-engine` are checked, and an id in the
+  reserved `bitwire.*` namespace is refused for any package that does not
+  ship with the engine, as the package is read: no step holds a package
+  that skipped these checks ([§3.1](#31-manifest)).
 - Each refusal has a typed kind (`package` errors of `plugin.install`).
 
 ### 3.1 Manifest
@@ -191,8 +211,9 @@ Keys per kind:
   (e.g. `[".nzb"]`) matches local files and URL paths; `magnet = true`
   receives magnet links.
 - A `match` glob is `<scheme>://<host>[:<port>][<path>]`. The host is a
-  name, `*.` and a name (its subdomains, not the name itself), or `*` (any
-  host: a scheme-only glob). In the path, `*` matches any run of
+  host pattern of [§4](#4-capabilities) ("Host patterns"): a name, `*.` and
+  a name (its subdomains, not the name itself), or `*` (any host: a
+  scheme-only glob). In the path, `*` matches any run of
   characters, `/` included, against the path and query; a glob without a
   path matches every path.
 - An `extensions` entry is `.` and up to 16 letters, digits, and dots,
@@ -232,8 +253,19 @@ Keys per kind:
 | stdout and stderr between drains        | 16 KiB, then dropped | 16 KiB |
 
 Log lines are redacted before they are kept: a URL is cut to its scheme,
-host, and port, as in the job log, and control characters become spaces.
-The guest's stdout and stderr are drained into the log after every call.
+host, and port, as in the job log, and the line is shown by the rule of
+[§7.5](#75-client-contract) for plugin text (`texts` in
+`api/plugin-ui-cases.json`: Cc, Cf, Zl and Zp left out, ends trimmed), so
+a message cannot start a forged line or reorder one. The guest's stdout
+and stderr are drained into the log after every call, at most 16 KiB of
+each between drains, one log line per line.
+
+- The KV total counts every live key of the plugin as its key's bytes, its
+  value's bytes, and 64 bytes for the row, so a store of empty values is
+  bounded too. A key over 256 bytes or a value over 64 KiB is refused
+  (`host-error.invalid`) before it reaches the store. A write first drops
+  the plugin's expired keys, and they stay dropped when the write is then
+  refused for the quota (`host-error.quota-exceeded`).
 
 ## 4. Capabilities
 
@@ -306,6 +338,17 @@ Rules:
   covers it (not for `sockets`), or when a field added it before; a
   capability the device lacks reaches nothing. Client and engine read this
   the same way (`grants` in `api/plugin-ui-cases.json`).
+- **Host patterns.** A `hosts` entry, and a `match` glob's host, is `*`; a
+  host written as the rule above reads it (a name in lower-case Punycode,
+  or a dotted IPv4 address, so never `0x7f.1`, `2130706433`, `Example.com`,
+  or a trailing dot); or `*.` and a name of at least two labels
+  (`*.example.com`, never `*.com`). Labels hold at most 63 bytes and a
+  name at most 253. Anything else refuses the manifest (`invalidGlob`).
+  `*.<name>` covers names under it and never an IP address, so `*.1` and
+  `*.0.1` are no patterns. The host a pattern is compared with is read by
+  the rule above first, so `good.com.` is `good.com` and `good.com..` is no
+  host, reached by no pattern; a client given a pattern it would refuse
+  reads it as covering nothing.
 - `sockets` traffic does not pass through the engine's HTTP stack or proxy;
   the install dialog says so. `net.proxy-for` tells a plugin which proxy
   applies so it can tunnel itself; proxy credentials are never exposed.
@@ -358,13 +401,29 @@ Rules:
   opaque `state` blobs the host carries ([§5.2](#52-resolution-and-sources)),
   and resources a call returned (`transfer`, `hasher`, `process`), which pin
   their instance until dropped. `lifecycle.init` runs once per new instance.
-- **Limits**: memory cap per store (all its memories together; a growth
-  past it traps at once); fuel caps CPU per call, and the guest yields to
-  the engine every 100,000 units of fuel, so a call that never returns
-  still lets its timeout fire. Timeouts run on the engine's injected clock,
-  raced against the call, rather than on epochs, so tests drive them
-  without real time. A component may create at most 64 instances, 64
-  tables of 2²⁰ elements, and 16 memories.
+- **Limits**: memory cap per store (all its memories and tables together,
+  a table element counted at the size of a pointer; a growth past it traps
+  at once); epoch interruption enforces wall-time timeouts; fuel caps CPU
+  for resolver, signer, and UI calls. The engine's epoch ticks every 10 ms
+  while any call is in flight, and never while none is, and a guest yields
+  to the engine at its first epoch check (a function entry or a loop
+  header) after each tick, so the call's timeout, measured on the engine's
+  injected clock, fires however little fuel the guest spends. One
+  instruction, such as a `memory.copy` of the whole memory, runs to its
+  end; the memory cap bounds how long that takes. A host import costs
+  1,000 units of fuel, `log.write` and the `kv` imports one more per byte
+  they handle, and the guest also yields every 100,000 units. A component may create at most 64
+  instances, 64 tables of 2²⁰ elements, and 16 memories; a store holds at
+  most 1,024 resources (streams, pollables); one `get-random-bytes` call
+  returns at most 64 KiB; the native stack is 512 KiB, and deeper
+  recursion traps.
+- **Features**: the host sets every WebAssembly feature itself rather
+  than taking a Wasmtime release's defaults. It enables the component
+  model, multi-value, bulk memory, extended constants, SIMD, relaxed SIMD
+  (deterministic, so a plugin cannot tell hosts apart), and multiple
+  memories; shared memory and threads, 64-bit memories, tail calls, GC,
+  stack switching, and the component-model extensions beyond WASI 0.2's
+  are refused when the component is compiled.
 - **Linking**: a component is linked when it is compiled, so one that
   imports anything outside WASI 0.2 and `bitwire:plugin` is refused before
   it runs. An import whose capability is missing returns
@@ -820,7 +879,7 @@ interface scheduled {
 }
 
 interface ui {
-    use types.{plugin-error};
+    use types.{metadata, plugin-error};
 
     enum tone { info, success, warning, error }
 

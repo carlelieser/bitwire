@@ -2,7 +2,9 @@
 //! stable smoke test. Each checks a property, not just the absence of panics.
 
 use crate::manifest::{MAX_MANIFEST_BYTES, Manifest};
-use crate::package::{MAX_ARCHIVE_BYTES, Package};
+use semver::Version;
+
+use crate::package::{self, MAX_ARCHIVE_BYTES, Origin, Package};
 
 /// A fuzz target: takes arbitrary bytes, panics on a broken property.
 pub type Target = fn(&[u8]);
@@ -26,7 +28,11 @@ pub fn manifest(data: &[u8]) {
 /// Reading never panics, refuses what is too large, and never accepts a
 /// package without a component.
 pub fn package(data: &[u8]) {
-    let Ok(package) = Package::read(data) else {
+    let target = package::Target {
+        engine: Version::new(u64::MAX, 0, 0),
+        origin: Origin::Sideloaded,
+    };
+    let Ok(package) = Package::read(data, &target) else {
         return;
     };
     assert!(

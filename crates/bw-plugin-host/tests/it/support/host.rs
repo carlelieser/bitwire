@@ -6,6 +6,7 @@ use std::time::Duration;
 use bw_core::plugin::{Capability, PluginId};
 use bw_core::ports::{PluginRecord, PluginStatePort};
 use bw_core::time::Timestamp;
+use bw_plugin_host::broker::Grants;
 use bw_plugin_host::host::bindings::bitwire::plugin::types::RequestContext;
 use bw_plugin_host::host::bindings::exports::bitwire::plugin::resolver::{Locator, ResolveRequest};
 use bw_plugin_host::host::{Fault, HostConfig, HostPorts, PluginHost, PluginSetup, ResolverInstance};
@@ -13,6 +14,8 @@ use bw_plugin_host::logs::{LogLine, PluginLogs};
 use bw_plugin_host::package::Package;
 use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryState};
 
+use super::gate::Gate;
+use super::ticks::ManualTicks;
 use super::{RESOLVER_MANIFEST, bwx};
 
 pub const NOW: Timestamp = Timestamp(1_700_000_000);
@@ -22,6 +25,10 @@ pub struct Harness {
     pub clock: Arc<ManualClock>,
     pub state: Arc<MemoryState>,
     pub logs: Arc<PluginLogs>,
+    /// The store's gate, which every `kv.get` waits at.
+    pub gate: Arc<Gate>,
+    /// The host's tick source, moved only by the test.
+    pub ticks: ManualTicks,
 }
 
 impl Harness {
@@ -30,15 +37,28 @@ impl Harness {
     }
 
     pub fn with_config(config: HostConfig) -> Self {
+        Self::built(config, false)
+    }
+
+    /// A harness whose plugins' `kv.get` waits at [`Harness::gate`].
+    pub fn gated() -> Self {
+        Self::built(HostConfig::default(), true)
+    }
+
+    fn built(config: HostConfig, is_gated: bool) -> Self {
         let clock = Arc::new(ManualClock::new(NOW));
         let state = Arc::new(MemoryState::default());
         let logs = Arc::new(PluginLogs::default());
+        let gate = Arc::new(Gate::new(state.clone()));
+        let port: Arc<dyn PluginStatePort> = if is_gated { gate.clone() } else { state.clone() };
+        let ticks = ManualTicks::default();
         let ports = HostPorts {
-            state: state.clone(),
+            state: port,
             clock: clock.clone(),
             net: Arc::new(FakeNetEnv::default()),
             logs: logs.clone(),
             activity: Arc::default(),
+            ticks: Arc::new(ticks.clone()),
         };
         let host = PluginHost::new(config, ports).expect("host starts");
         Self {
@@ -46,7 +66,22 @@ impl Harness {
             clock,
             state,
             logs,
+            gate,
+            ticks,
         }
+    }
+
+    /// Whether `component` reads as a package and compiles, or why not.
+    pub fn compile(&self, component: &[u8]) -> Result<(), String> {
+        let archive = bwx(&[
+            ("bitwire-plugin.toml", RESOLVER_MANIFEST.as_bytes()),
+            ("plugin.wasm", component),
+        ]);
+        let package = super::read(&archive).map_err(|error| error.to_string())?;
+        self.host
+            .compile(&package)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
     }
 
     /// Starts `component` under the resolver manifest plus `manifest_tail`,
@@ -57,17 +92,28 @@ impl Harness {
         manifest_tail: &str,
         grants: &[Capability],
     ) -> Result<ResolverInstance, Fault> {
+        self.start_granted(component, manifest_tail, &Grants::new(grants))
+            .await
+    }
+
+    /// [`Harness::start`] with grants the test keeps, to revoke one.
+    pub async fn start_granted(
+        &self,
+        component: &[u8],
+        manifest_tail: &str,
+        grants: &Grants,
+    ) -> Result<ResolverInstance, Fault> {
         let manifest = format!("{RESOLVER_MANIFEST}\n{manifest_tail}");
         let archive = bwx(&[
             ("bitwire-plugin.toml", manifest.as_bytes()),
             ("plugin.wasm", component),
         ]);
-        let package = Package::read(&archive).expect("fixture package reads");
+        let package = super::read(&archive).expect("fixture package reads");
         self.store(&package, &archive).await;
         let compiled = self.host.compile(&package).expect("fixture compiles");
         let setup = PluginSetup {
             id: id(),
-            grants: grants.to_vec(),
+            grants: grants.clone(),
             settings: "{}".to_owned(),
         };
         ResolverInstance::start(&self.host, &compiled, &setup).await

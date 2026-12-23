@@ -6,8 +6,10 @@ mod dispatch;
 mod error;
 mod extension;
 mod glob;
+mod host;
 mod info;
 mod limits;
+mod place;
 mod section;
 
 use bw_core::plugin::ExtensionKind;
@@ -18,8 +20,10 @@ pub use self::dispatch::{MAX_RESOLVE_AGAIN_DEPTH, ResolverDispatch};
 pub use self::error::{ManifestError, ManifestErrorKind};
 pub use self::extension::{EVENT_KINDS, Extension, ExtensionSettings, MIN_INTERVAL, PostScope};
 pub use self::glob::{HostGlob, UrlGlob};
+pub use self::host::{Host, HostKind};
 pub use self::info::PluginInfo;
 pub use self::limits::{DEFAULT_MEMORY, Limits, MAX_MEMORY, MAX_TIMEOUT};
+pub use self::place::Place;
 use self::section::Section;
 pub use self::section::{MAX_ITEMS, MAX_STRING_BYTES};
 
