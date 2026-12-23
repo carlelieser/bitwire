@@ -56,10 +56,23 @@ fn test_support_library_code_that_waits_on_real_time_is_found() {
 }
 
 #[test]
+fn tokio_timers_in_paused_tests_over_real_sockets_are_found() {
+    let findings = check(&path("tests/fixtures/paused-sockets")).expect("scan the fixture");
+
+    let found: Vec<(PathBuf, usize)> = findings
+        .into_iter()
+        .map(|finding| (finding.path, finding.line))
+        .collect();
+    let bounded = PathBuf::from("crates/demo/tests/bounded.rs");
+    assert_eq!(found, [(bounded.clone(), 11), (bounded, 12)]);
+}
+
+#[test]
 fn every_allowed_file_exists_and_says_why() {
     let root = path("..");
+    let allowed = xtask::test_time::ALLOWED.iter();
 
-    for (allowed, reason) in xtask::test_time::ALLOWED {
+    for (allowed, reason) in allowed.chain(xtask::paused_sockets::ALLOWED) {
         assert!(root.join(allowed).is_file(), "{allowed} is not a file");
         assert!(!reason.trim().is_empty(), "{allowed} has no reason");
     }

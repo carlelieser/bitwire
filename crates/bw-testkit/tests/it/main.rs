@@ -5,4 +5,6 @@ mod contracts;
 mod fault_server;
 mod fuzz_smoke;
 mod manual_clock;
+mod server_counts;
+mod support;
 mod torrent_builder;
