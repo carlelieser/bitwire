@@ -8,15 +8,30 @@ import type { Choice, Field, FieldValue, MapRows, MultiselectField, NumberField,
 
 export type { FieldProblem } from "./fieldProblem";
 
-/** `""`, no value, or an empty list or map; a `bool` is never empty. */
-export const isEmpty = (value: FieldValue): boolean => {
+/** `""`, no value, or an empty list or map; a `bool` is never empty, and `null` is a value of the wrong type, not an empty one. */
+export const isEmpty = (value: unknown): boolean => {
   if (value === undefined || value === "") {
     return true;
   }
-  return Array.isArray(value) ? value.length === 0 : typeof value === "object" && Object.keys(value).length === 0;
+  if (Array.isArray(value)) {
+    return value.length === 0;
+  }
+  return typeof value === "object" && value !== null && Object.keys(value).length === 0;
 };
 
+const WRONG_TYPE: FieldProblem = { kind: "wrongType" };
+
 const isStrings = (value: FieldValue): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
+
+/** A form's rows, or an object of strings as the wire holds a map. */
+function isMapValue(value: FieldValue): value is MapRows | Record<string, string> {
+  if (Array.isArray(value)) {
+    return value.every((row) => Array.isArray(row) && row.length === 2 && row.every((part) => typeof part === "string"));
+  }
+  return typeof value === "object" && value !== null && Object.values(value).every((item) => typeof item === "string");
+}
+
+const checkFinite = (field: NumberField, value: number): FieldProblem | undefined => (Number.isFinite(value) ? checkNumber(field, value) : { kind: "notANumber" });
 const lengthOf = (text: string) => [...text].length;
 
 function checkText(field: { pattern?: Pattern; minLength?: number; maxLength: number }, text: string, meter: Meter): FieldProblem | undefined {
@@ -82,9 +97,9 @@ function checkChoices(choices: readonly Choice[] | undefined, picked: readonly s
 /** A select's or multiselect's value that is set, against its `choices` when known. */
 function checkChosen(field: SelectField | MultiselectField, value: FieldValue, choices: readonly Choice[] | undefined): FieldProblem | undefined {
   if (field.type === "select") {
-    return typeof value === "string" ? checkChoices(choices, [value]) : { kind: "notAChoice" };
+    return typeof value === "string" ? checkChoices(choices, [value]) : WRONG_TYPE;
   }
-  return isStrings(value) ? checkChoices(choices, value) : { kind: "notAChoice" };
+  return isStrings(value) ? checkChoices(choices, value) : WRONG_TYPE;
 }
 
 /** A value that is set, checked against the rules of a field without choices. */
@@ -92,15 +107,17 @@ function checkSet(field: Exclude<Field, SelectField | MultiselectField>, value: 
   switch (field.type) {
     case "string":
     case "text":
-      return typeof value === "string" ? checkText(field, value, meter) : { kind: "pattern" };
+      return typeof value === "string" ? checkText(field, value, meter) : WRONG_TYPE;
     case "number":
-      return typeof value === "number" && Number.isFinite(value) ? checkNumber(field, value) : { kind: "notANumber" };
+      return typeof value === "number" ? checkFinite(field, value) : WRONG_TYPE;
     case "url":
-      return typeof value === "string" ? checkUrl(field, value) : { kind: "notAUrl" };
+      return typeof value === "string" ? checkUrl(field, value) : WRONG_TYPE;
     case "list":
-      return isStrings(value) ? checkList(field, value, meter) : { kind: "pattern" };
+      return isStrings(value) ? checkList(field, value, meter) : WRONG_TYPE;
     case "map":
-      return typeof value === "object" ? checkMap(field, Array.isArray(value) ? (value as MapRows) : Object.entries(value), meter) : { kind: "keyPattern", index: 0 };
+      return isMapValue(value) ? checkMap(field, Array.isArray(value) ? value : Object.entries(value), meter) : WRONG_TYPE;
+    case "bool":
+      return typeof value === "boolean" ? undefined : WRONG_TYPE;
   }
   return undefined;
 }
@@ -115,6 +132,9 @@ export interface CheckedValue {
 export function checkValueCounted(field: Field, value: FieldValue, choices?: readonly Choice[]): CheckedValue {
   if (isEmpty(value)) {
     return field.isRequired ? { problem: { kind: "required" }, steps: 0 } : { steps: 0 };
+  }
+  if (value === null) {
+    return { problem: WRONG_TYPE, steps: 0 };
   }
   if (field.type === "select" || field.type === "multiselect") {
     const chosen = checkChosen(field, value, choices);
