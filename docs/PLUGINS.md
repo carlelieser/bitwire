@@ -1155,15 +1155,40 @@ failure's kind. `settings.<id>` reads the form's current value; a `secret`
 reads `''` when none is saved or typed and `'saved'` otherwise, and a list
 or map is unknown.
 
-**Patterns.** `pattern` and `keyPattern` use a subset that both sides run in
-time linear in the text: literals, `.` (not a line feed), classes with
-ranges and `\d \w \s`, the negations `\D \W \S` outside classes, `^`, `$`,
-groups (`(…)` and `(?:…)`, which do not capture), `|`, and the quantifiers
-`* + ? {n} {n,} {n,m}` with counts up to 1,000 (a lazy `?` after one is
-accepted and changes nothing). A pattern of more than 256 characters, or
-with anything else (back-references, look-around, `\b`, named groups), or
-whose size passes 4,000 is refused with its document. As with a regular
-expression's test, a pattern matches anywhere unless `^` and `$` pin it.
+**Patterns.** `pattern` and `keyPattern` are a small language of their
+own, which both sides run in time linear in the text. It reads like a
+regular expression but is not one: what follows is the whole of it, and
+anything else is refused with its document, as is a pattern of more than
+256 characters or whose size passes 4,000. It works on code points, has no
+flags, and is case-sensitive.
+
+```text
+pattern    = branch { "|" branch }
+branch     = { piece }
+piece      = atom [ quantifier [ "?" ] ] | "^" | "$"
+quantifier = "*" | "+" | "?" | "{" count "}" | "{" count ",}" | "{" count "," count "}"
+atom       = literal | "." | escape | class | "(" pattern ")" | "(?:" pattern ")"
+escape     = "\d" | "\D" | "\w" | "\W" | "\s" | "\S" | "\n" | "\r" | "\t" | "\" punct
+class      = "[" [ "^" ] item { item } "]"
+item       = char [ "-" char ] | "\d" | "\w" | "\s"
+char       = any code point but "\" and "]" | "\n" | "\r" | "\t" | "\" punct
+punct      = one of  \ ^ $ . | ? * + ( ) [ ] { } / -
+literal    = any code point but  \ ^ $ . | ? * + ( ) [ ] { }
+count      = digits, at most 1,000; in "{n,m}", n ≤ m
+```
+
+- `.` is any code point but U+000A; `\d` is `0`–`9`; `\w` is `A`–`Z`,
+  `a`–`z`, `0`–`9`, and `_`; `\s` is U+0009–U+000D and U+0020; `\D \W \S`
+  are everything else, and are refused inside a class.
+- A class matches one code point in any of its items, or with `^` first,
+  one in none of them. A `]` in a class is written `\]`, so `[]`, `[^]`,
+  and `[]a]` are refused. An unescaped `-` is itself only as the first or
+  last item; elsewhere it makes a range, whose ends are single characters
+  in order (`[z-a]`, `[a-b-c]`, `[0-\d]` are refused).
+- `^` and `$` hold only at the start and end of the whole text and take no
+  quantifier. Groups do not capture. A lazy `?` after a quantifier is
+  accepted and changes nothing.
+- A pattern matches anywhere in the text unless `^` and `$` pin it.
 
 A pattern's size is the work of building it, read from its tree before
 anything is built: 1 for a literal, `.`, class, `^`, or `$`; 1 plus the
