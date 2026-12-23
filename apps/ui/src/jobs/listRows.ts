@@ -21,13 +21,25 @@ export interface Moves {
   matched: readonly string[];
 }
 
+/** The ids of `order` whose index differs in `next`. */
+function relocated(order: IdOrder, next: readonly string[]): string[] {
+  return next.filter((id, at) => order.has(id) && order.indexOf(id) !== at);
+}
+
+/**
+ * The order's one rule for reading it again from a page's checkpoint: a page
+ * read began after an id, and may be read again from there only while that
+ * id stands where its page put it. Every change to the order goes through
+ * `arrange`, naming the ids it moved; a moved id is trusted again only when a
+ * page places it anew. `readPlace` tells the two apart.
+ */
 export class WindowRows {
   private readonly order: IdOrder;
   private readonly rows = new Map<string, Row>();
   private readonly outside = new Set<string>();
   private pinned: ReadonlySet<string> = new Set();
   private readonly awaiting = new Set<string>();
-  /** Jobs a check moved since their page was read, so they no longer stand where that page put them. */
+  /** Ids moved since a page placed them, so no checkpoint may begin after them. */
   private readonly moved = new Set<string>();
   private pages = 0;
   private lastPage: readonly string[] = [];
@@ -49,7 +61,7 @@ export class WindowRows {
     return this.order.indexOf(id);
   }
 
-  /** The job's index in the order read while it stands where its page put it; -1 once a check moved it, or when it is not in the order. */
+  /** The job's index in the order read while it stands where its page put it; -1 once anything moved it, or when it is not in the order. */
   readPlace(id: string): number {
     return this.moved.has(id) ? -1 : this.order.indexOf(id);
   }
@@ -99,6 +111,7 @@ export class WindowRows {
   /** A page of ids, after those read; an id read before is shown once, where it was, unless it awaited this page. */
   append(ids: readonly string[]): void {
     ids.filter((id) => this.awaiting.delete(id)).forEach((id) => this.order.remove(id));
+    ids.filter((id) => !this.order.has(id)).forEach((id) => this.moved.delete(id));
     this.order.append(ids);
     this.pages += 1;
     this.lastPage = ids.slice(-EDGE);
@@ -116,7 +129,7 @@ export class WindowRows {
 
   /** The order up to `index`, to be read again from there on; the rows stay until read again. */
   cut(index: number): void {
-    this.order.replace(this.order.ids().slice(0, index));
+    this.arrange(this.order.ids().slice(0, index), []);
     this.outside.clear();
   }
 
@@ -187,16 +200,16 @@ export class WindowRows {
         order.push(id, ...(following.get(id) ?? []));
       }
     }
-    this.order.replace(order);
-    moves.after.forEach((_, id) => this.moved.add(id));
+    this.arrange(order, [...moves.after.keys()]);
     moves.kept.forEach((id) => this.outside.add(id));
     moves.matched.forEach((id) => this.outside.delete(id));
     [...moves.out].filter((id) => !this.order.has(id)).forEach((id) => (this.outside.delete(id), this.pinned.has(id) ? undefined : this.rows.delete(id)));
     this.count = count;
   }
 
+  /** The order sorted anew, as a live sort does: every id it moves is moved. */
   reorder(order: readonly string[]): void {
-    this.order.replace(order);
+    this.arrange(order, relocated(this.order, order));
   }
 
   /** Lets go of rows outside `keep` once more than MAX_ROWS are held; selected ones stay. */
@@ -209,7 +222,15 @@ export class WindowRows {
     [...this.rows.keys()].filter((id) => !keep.has(id) && !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
   }
 
+  /** The order becomes `order`; `moved` names the ids it moved, and the ids it lets go are forgotten. */
+  private arrange(order: readonly string[], moved: readonly string[]): void {
+    this.order.replace(order);
+    moved.forEach((id) => this.moved.add(id));
+    [...this.moved].filter((id) => !this.order.has(id)).forEach((id) => this.moved.delete(id));
+  }
+
   private drop(id: string): void {
+    this.moved.delete(id);
     this.outside.delete(id);
     this.rows.delete(id);
     this.order.remove(id);

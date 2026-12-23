@@ -167,9 +167,13 @@ export class ListWindow {
   /**
    * Reads again around the view and finds the row the view was on, as after
    * lost events: from the page of ids the view is in, then the first page;
-   * the ids between stay as they were read.
+   * the ids between stay as they were read. Under a live sort no page stands
+   * where it was read, so it reads from the top.
    */
   reload(): void {
+    if (this.query.live !== null) {
+      return this.rebuild();
+    }
     const id = this.held.ids()[this.range.first];
     const from = this.reader.pages.checkpointAt(this.range.first, (each) => this.held.readPlace(each));
     if (id === undefined || from === undefined) {
