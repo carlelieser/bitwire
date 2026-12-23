@@ -12,33 +12,10 @@
 
 import { expect } from "vitest";
 
-import { expectLiveOrder } from "./listLiveModel";
 import { liveOf, type ModelState } from "./listModel";
+import { expectListed } from "./listOrderModel";
 import { paramsOf } from "./listRecord";
 import { shown, type Truth, truthOf } from "./listTruth";
-
-/**
- * Under a stored sort, the ids read are the start of the engine's order,
- * besides selected jobs that sort past the rows read: FEATURES keeps each
- * where it was until its page comes. Each such job is found where the order
- * read first parts from the engine's.
- */
-function expectStoredOrder(model: ModelState, listed: readonly string[], truth: Truth): void {
-  const awaited = new Set<string>();
-  let placed = [...listed];
-  for (let at = mismatchOf(placed, truth); at >= 0 && model.selected.has(placed[at] as string); at = mismatchOf(placed, truth)) {
-    awaited.add(placed[at] as string);
-    placed = placed.filter((id) => !awaited.has(id));
-  }
-  expect(placed, "the order read is the start of the engine's").toEqual(truth.ids.slice(0, placed.length));
-  const early = [...awaited].filter((id) => (truth.index.get(id) ?? Number.POSITIVE_INFINITY) < placed.length);
-  expect(early, "a selected job waits where it was only while it sorts past the rows read").toEqual([]);
-}
-
-/** The first index where `placed` parts from the engine's order; -1 for none. */
-function mismatchOf(placed: readonly string[], truth: Truth): number {
-  return placed.findIndex((id, at) => truth.ids[at] !== id);
-}
 
 /** Rows marked as no longer matching are selected jobs that still exist and that the list does not match; with `isEveryOneShown`, every such job. */
 function expectOutside(model: ModelState, outside: readonly string[], truth: Truth): void {
@@ -99,18 +76,8 @@ export async function expectIdle(model: ModelState): Promise<void> {
     return;
   }
   model.refusals.isStuck = false;
-  if (model.reads.takeFromTop() && model.live !== null) {
-    model.live = { sort: model.live.sort, order: null };
-  }
   expect(window.phase).toBe("ready");
-  const listed = ids.filter((id) => !window.rows.isOutside(id));
-  if (model.live === null) {
-    expectStoredOrder(model, listed, truth);
-  } else {
-    expectLiveOrder(listed, model.live.order ?? [], truth, new Set([...model.shifted, ...model.selected]));
-    /** A marked row keeps its place, and keeps it when its job matches again. */
-    model.live.order = [...ids];
-  }
+  expectListed(model, ids, truth);
   expect(window.total, "the count is the engine's").toBe(truth.ids.length);
   expectRows(model, truth, outside.length);
 }

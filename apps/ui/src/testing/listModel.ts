@@ -39,6 +39,10 @@ export interface ModelState {
   reads: ReadLog;
   /** The live values of each job's last progress the window heard; none in a model without events. */
   heard: Map<string, LiveValues>;
+  /** Jobs changed since the last step ended. */
+  since: Set<string>;
+  /** As the last step ended: the order listed, the selected jobs in it that waited for their page, and the jobs the list matched; `null` after a new list or a read from the top. */
+  last: { order: readonly string[]; awaited: ReadonlySet<string>; matching: ReadonlySet<string> } | null;
   /** Runs before a live sort is clicked: a model with events has the engine send progress then, so the rows held show the values the model heard. */
   beforeLive?: Operation;
   /** A new search text whose first page has not come. */
@@ -58,7 +62,7 @@ export type Operation = (model: ModelState) => void | Promise<void>;
 
 /** A model of `window` on `list` as the person first finds it, hearing what the gate lets through. */
 export function newModel(parts: Pick<ModelState, "window" | "list" | "scheduler" | "random" | "now">): ModelState {
-  const model: ModelState = { ...parts, record: FIRST_RECORD, query: null, selected: new Set(), live: null, shifted: new Set(), reads: new ReadLog(), heard: new Map(), isSearchPending: false, isEveryOutsideShown: false, refusals: { isArmed: false, isStuck: false }, coverage: noCoverage(), added: 0 };
+  const model: ModelState = { ...parts, record: FIRST_RECORD, query: null, selected: new Set(), live: null, shifted: new Set(), since: new Set(), last: null, reads: new ReadLog(), heard: new Map(), isSearchPending: false, isEveryOutsideShown: false, refusals: { isArmed: false, isStuck: false }, coverage: noCoverage(), added: 0 };
   /** Jobs changed before a read from the top is made are where that read puts them. */
   parts.list.onCall = (event) => (model.reads.hear(event) ? (model.shifted = new Set()) : undefined);
   return model;
@@ -74,6 +78,7 @@ export function setInput(model: ModelState, change: Partial<Omit<QueryRecord, "r
   const isLiveRead = !isSameParams && isLive(record.sort);
   model.live = isSameParams && isSameSort ? model.live : isLiveRead ? { sort: record.sort as Sort, order: null } : null;
   model.shifted = isSameParams && isSameSort ? model.shifted : new Set();
+  model.last = isSameParams ? model.last : null;
   model.reads.ask(paramsOf(record));
   model.query = listQuery(model.query, { view: record.view, filters: record.filters, query: record.search, sort: record.sort });
   model.window.setQuery(model.query);
@@ -128,8 +133,21 @@ export function scroll(model: ModelState): void {
 }
 
 export function select(model: ModelState, ids: Iterable<string>): void {
+  const before = model.selected;
   model.selected = new Set(ids);
+  const { live, last } = model;
+  model.coverage.deselectedWaiting += [...(last?.awaited ?? [])].filter((id) => before.has(id) && !model.selected.has(id)).length;
+  if (live !== null && live.order !== null && last !== null) {
+    /** A marked row leaves once deselected: should its job match again, it comes as any job that comes to match. */
+    live.order = live.order.filter((id) => model.selected.has(id) || last.matching.has(id));
+  }
   model.window.pin(model.selected);
+}
+
+/** The engine changed the job: it may sort anywhere now. */
+export function noteChanged(model: ModelState, id: string): void {
+  model.shifted.add(id);
+  model.since.add(id);
 }
 
 /** Toggles a few rows in view. */

@@ -5,7 +5,7 @@
 // out of, or across the view.
 
 import { nameOf, WORDS, MODEL_JOBS } from "./listModelJobs";
-import type { ModelState, Operation } from "./listModel";
+import { type ModelState, noteChanged, type Operation } from "./listModel";
 import { paramsOf } from "./listRecord";
 import { truthOf } from "./listTruth";
 
@@ -44,7 +44,7 @@ async function onJob(model: ModelState, change: (id: string) => Promise<unknown>
     return;
   }
   const before = await sideOf(model, id);
-  model.shifted.add(id);
+  noteChanged(model, id);
   await change(id);
   const after = await sideOf(model, id);
   model.coverage.movesAcrossView += before !== "none" && after !== "none" && before !== after ? 1 : 0;
@@ -54,7 +54,12 @@ const rename: Operation = (model) => onJob(model, (id) => model.list.engine.jobU
 /** A rename to the first or last place by name, keeping the word a search finds: a name sort moves the job across the view. */
 const renameToEnd: Operation = (model) => onJob(model, (id) => model.list.engine.jobUpdate({ id, name: `${model.random.pick(["0", "~"])}${freshName(model)}` }));
 const remove: Operation = (model) => onJob(model, (id) => model.list.engine.jobRemove({ ids: [id] }));
-const add: Operation = async (model) => void (await model.list.engine.jobAdd({ inputs: [{ input: `https://example.com/${freshName(model)}` }] }));
+const add: Operation = async (model) => {
+  const ids = async () => new Set((await model.list.engine.jobList({ fields: "ids", limit: 1_000_000 })).ids ?? []);
+  const before = await ids();
+  await model.list.engine.jobAdd({ inputs: [{ input: `https://example.com/${freshName(model)}` }] });
+  (await ids()).forEach((id) => (before.has(id) ? undefined : noteChanged(model, id)));
+};
 const pauseOrResume: Operation = (model) => onJob(model, (id) => (model.random.next() < 0.5 ? model.list.engine.jobPause({ ids: [id] }) : model.list.engine.jobResume({ ids: [id] })));
 
 /** Move to top, to bottom, or before another job: every job between takes a new place in the engine's order. */
@@ -79,6 +84,19 @@ const moveByOrder: Operation = (model) => {
   }
 };
 
+/** Moves the job toward the end of the order the list is read in, where it can, so a selected one waits for its page. */
+export async function sendPast(model: ModelState, id: string): Promise<void> {
+  const engine = model.list.engine;
+  const { by, direction } = model.record.reading;
+  const isAscending = direction === "ascending";
+  noteChanged(model, id);
+  if (by === "position") {
+    await engine.jobMove({ ids: [id], to: isAscending ? "bottom" : "top" });
+  } else if (by === "name") {
+    await engine.jobUpdate({ id, name: `${isAscending ? "~" : "0"}${freshName(model)}` });
+  }
+}
+
 /** A second of the engine's downloads: progress, speeds, and finished jobs; it moves the jobs it finishes, and those whose size it makes known, in a sort by state or size. */
 export const tick: Operation = async (model) => {
   const states = async () => new Map((await model.list.engine.jobList({ limit: 1_000_000 })).jobs.map((job) => [job.id, `${job.state} ${job.totalBytes}`]));
@@ -86,7 +104,7 @@ export const tick: Operation = async (model) => {
   model.now += 1;
   model.list.engine.tick(model.now);
   model.coverage.ticks += 1;
-  (await states()).forEach((state, id) => (before.get(id) === state ? undefined : model.shifted.add(id)));
+  (await states()).forEach((state, id) => (before.get(id) === state ? undefined : noteChanged(model, id)));
 };
 
 /** Every kind of change, the common ones more often. */

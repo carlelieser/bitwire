@@ -41,17 +41,25 @@ export function liveSorted(held: readonly string[], sort: Sort, value: { job: (i
   return keyed.map((each) => each.id);
 }
 
+/** What a live sort's order is held to: the order it left, `before`; the jobs that may sort anywhere, `unplaced`; and those changed since, `changed`. */
+export interface LiveHold {
+  before: readonly string[];
+  unplaced: ReadonlySet<string>;
+  changed: ReadonlySet<string>;
+}
+
 /**
  * Holds `listed`, the ids the window lists now (marked rows left out), to
  * the order the live sort left, `before`: the jobs still listed keep their
- * order; jobs new to the list are either first, in the engine's order, or
- * after, as pages read them, in the engine's order; and nothing the window
- * has read up to the last of them is missing. Jobs `unplaced` are left out
- * of the engine's order and of finding the last row read: a job that changed
- * may now sort anywhere, its row staying, and a selected one waits where it
- * was for its page.
+ * order; jobs new to the list are either first, in the engine's order, and
+ * only jobs a change made match, or after, as pages read them, in the
+ * engine's order; and nothing the window has read up to the last of them is
+ * missing. Jobs `unplaced` are left out of the engine's order and of finding
+ * the last row read: a job that changed may now sort anywhere, its row
+ * staying, and a selected one waits where it was for its page.
  */
-export function expectLiveOrder(listed: readonly string[], before: readonly string[], truth: Truth, unplaced: ReadonlySet<string>): void {
+export function expectLiveOrder(listed: readonly string[], truth: Truth, hold: LiveHold): void {
+  const { before, unplaced, changed } = hold;
   const kept = before.filter((id) => truth.index.has(id));
   const keptSet = new Set(kept);
   const start = listed.findIndex((id) => keptSet.has(id));
@@ -61,6 +69,7 @@ export function expectLiveOrder(listed: readonly string[], before: readonly stri
   const byEngine = (ids: readonly string[]) => [...ids].sort((left, right) => (truth.index.get(left) ?? -1) - (truth.index.get(right) ?? -1));
   const placed = (ids: readonly string[]) => ids.filter((id) => !unplaced.has(id));
   expect(placed(first), "jobs that came to match go first, in the engine's order").toEqual(byEngine(placed(first)));
+  expect(first.filter((id) => !changed.has(id)), "only jobs a change made match come first").toEqual([]);
   expect(placed(after), "rows read after a live sort come in the order the list is read in").toEqual(byEngine(placed(after)));
   expect(listed.filter((id) => !truth.index.has(id)), "every row listed is one the engine lists").toEqual([]);
   const frontier = Math.max(-1, ...listed.filter((id) => !unplaced.has(id)).map((id) => truth.index.get(id) as number));

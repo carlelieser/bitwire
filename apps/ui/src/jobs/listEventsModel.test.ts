@@ -12,8 +12,8 @@
 import { afterAll, describe, it } from "vitest";
 
 import { addCoverage, expectCoverage, noCoverage } from "../testing/listCoverage";
-import { CHANGES, tick } from "../testing/listChanges";
-import { COMMON, type ModelState, newModel, type Operation, runStep, setInput, settle } from "../testing/listModel";
+import { CHANGES, sendPast, tick } from "../testing/listChanges";
+import { COMMON, type ModelState, newModel, noteChanged, type Operation, runStep, select, setInput, settle } from "../testing/listModel";
 import { MODEL_JOBS, MODEL_SIZES, modelJobs, modelSizing, VIEW_ROWS } from "../testing/listModelJobs";
 import { expectIdle } from "../testing/listOracle";
 import { drained, GatedList } from "../testing/gatedList";
@@ -52,6 +52,7 @@ const lostChanges: Operation = async (model) => {
   ears.isDeaf = true;
   await heardChanges(model);
   ears.isDeaf = false;
+  model.coverage.resyncsMarked += model.window.ids().some((id) => model.window.rows.isOutside(id)) ? 1 : 0;
   model.list.engine.bus.emit("events.resync", {});
   model.coverage.resyncs += 1;
 };
@@ -73,14 +74,35 @@ const manyTouched: Operation = async (model) => {
   const all = (await model.list.engine.jobList({ fields: "ids", limit: MODEL_JOBS * 2 })).ids ?? [];
   const start = model.random.below(Math.max(1, all.length - MOST_CHECKED));
   const run = all.slice(start, start + MOST_CHECKED + 10);
-  run.forEach((id) => model.shifted.add(id));
+  run.forEach((id) => noteChanged(model, id));
   await (model.random.next() < 0.5 ? model.list.engine.jobPause({ ids: run }) : model.list.engine.jobResume({ ids: run }));
+};
+
+/** A few rows in view selected, then moved toward the end of the order read, where the list may not have read: they wait for their page. */
+const waitSelected: Operation = async (model) => {
+  await drained(model.list, model.scheduler);
+  const { first, last } = model.window.view;
+  const picked = model.window
+    .ids()
+    .slice(first, last + 1)
+    .filter((id) => !model.window.rows.isOutside(id) && model.random.next() < 0.3);
+  select(model, [...model.selected, ...picked]);
+  for (const id of picked) {
+    await sendPast(model, id);
+  }
+};
+
+/** Some of the selected jobs waiting for their page deselected. */
+const deselectWaiting: Operation = (model) => {
+  const waiting = [...(model.last?.awaited ?? [])].filter((id) => model.selected.has(id));
+  const dropped = new Set(waiting.filter(() => model.random.next() < 0.6));
+  select(model, [...model.selected].filter((id) => !dropped.has(id)));
 };
 
 /** The pause after events passes while other reads wait, so a check runs among them. */
 const pause: Operation = (model) => model.scheduler.advance(EVENT_PAUSE_MS);
 
-const OPERATIONS: readonly Operation[] = [...COMMON, heardChanges, heardChanges, heardChanges, heardChanges, lostChanges, lostChanges, manyTouched, pause, pause];
+const OPERATIONS: readonly Operation[] = [...COMMON, heardChanges, heardChanges, heardChanges, heardChanges, lostChanges, lostChanges, manyTouched, pause, pause, waitSelected, deselectWaiting];
 
 const total = noCoverage();
 
