@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -20,6 +20,8 @@ pub struct PausedClock {
     /// A wall time that moves only when set, when there is one.
     set_wall: Option<AtomicI64>,
     woke: Changes,
+    /// How often the clock was read.
+    reads: AtomicU64,
 }
 
 impl Default for PausedClock {
@@ -28,6 +30,7 @@ impl Default for PausedClock {
             origin: tokio::time::Instant::now(),
             set_wall: None,
             woke: Changes::default(),
+            reads: AtomicU64::new(0),
         }
     }
 }
@@ -52,6 +55,12 @@ impl PausedClock {
         self.woke.subscribe()
     }
 
+    /// How often the engine read the time: a count that keeps rising
+    /// while every task should wait shows a task that never does.
+    pub fn reads(&self) -> u64 {
+        self.reads.load(Ordering::SeqCst)
+    }
+
     /// Reports a sleep that a clock wrapping this one ended.
     pub fn report_wake(&self) {
         self.woke.report();
@@ -65,6 +74,7 @@ impl PausedClock {
 #[async_trait]
 impl ClockPort for PausedClock {
     fn now(&self) -> Instant {
+        self.reads.fetch_add(1, Ordering::SeqCst);
         tokio::time::Instant::now().into_std()
     }
 
