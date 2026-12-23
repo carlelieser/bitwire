@@ -808,7 +808,12 @@ User-editable.
   off since the last hold, and the downloads of those runs start to age at
   that hold: late by up to all of that time, never early. A wall clock that reads behind the reading
   beyond that drops it, as one that starts before it syncs or on a
-  firmware date does, and the next reading ahead is watched from nothing. Once a reading
+  firmware date does, and the next reading ahead is watched from nothing. A
+  run's first reading more than 2 minutes behind the time the last run's
+  last reading expected (the watched reading's next expected time, or the
+  trusted time as that run ended) earns no running time: the next reading
+  that keeps step with it begins its watch anew, so no hour a hold ends
+  begins at a start behind the last run. Once a reading
   has kept step for an hour of running time in all, over as many runs as
   that takes, the engine believes the reading it first watched plus the
   running time watched since, or what the reading it goes on from expects

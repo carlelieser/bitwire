@@ -127,8 +127,9 @@ async fn a_clock_reset_at_every_start_is_never_believed_and_ages_by_the_lower_bo
 }
 
 /// Three sessions of 15 minutes watched the clock for 45 minutes; the
-/// fourth starts on a clock that reads 2000 and stays there, which is
-/// watched from nothing as any first reading of a run is.
+/// fourth starts on a clock that reads 2000 and stays there. That start
+/// reads behind the watch, so it earns no running time: the pass 15
+/// minutes in begins the watch anew from its own reading.
 #[tokio::test(start_paused = true)]
 async fn a_start_behind_the_watched_reading_drops_it() {
     let mut history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
@@ -149,7 +150,8 @@ async fn a_start_behind_the_watched_reading_drops_it() {
         (START - DAY + 4 * 900).to_string(),
         "2000 was never believed"
     );
-    let watched = format!("{FIRMWARE} {} 900 0", FIRMWARE + 900);
+    let anew = FIRMWARE + 900;
+    let watched = format!("{anew} {anew} 0 0");
     assert_eq!(history.mark(PENDING).await, Some(watched), "from nothing");
 }
 

@@ -55,8 +55,14 @@ impl TrustedTime {
         self.begin_watch(now, completions)
     }
 
+    /// Watches `now` from nothing; a run's first reading behind the last
+    /// run's last, by the bar F-3.4 keeps, earns the watch no running time.
     fn begin_watch(&mut self, now: Reading, completions: u64) -> Verdict {
-        let pending = Pending::begin(now, completions);
+        let pending = if self.is_behind_start(now) {
+            Pending::begin_behind(now, completions)
+        } else {
+            Pending::begin(now, completions)
+        };
         self.pending = Some(pending);
         self.in_step = None;
         self.lower = None;

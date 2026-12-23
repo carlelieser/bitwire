@@ -29,6 +29,10 @@ enum Anchor {
     /// The time the engine was off is not known, so a reading after a
     /// start can be checked only for not being behind it.
     Stored(Timestamp),
+    /// A run's first reading behind the time the last run's last reading
+    /// expected: it earns no running time, and the watch begins anew at the
+    /// next reading that keeps pace with it.
+    Start(Reading),
     /// A reading of this run, which the wall clock must keep pace with.
     Read {
         reading: Reading,
@@ -51,6 +55,15 @@ impl Pending {
             watched: Duration::ZERO,
             completions,
             is_resumed: false,
+        }
+    }
+
+    /// As [`Self::begin`], for a run's first reading behind the last run's
+    /// last: no running time is watched on it.
+    pub(super) fn begin_behind(now: Reading, completions: u64) -> Self {
+        Self {
+            anchor: Anchor::Start(now),
+            ..Self::begin(now, completions)
         }
     }
 
@@ -94,6 +107,11 @@ impl Pending {
     pub(super) fn follow(self, now: Reading, floor: Option<Timestamp>) -> Option<Self> {
         match self.anchor {
             Anchor::Stored(expected) => self.resume(expected, now),
+            Anchor::Start(reading) if reading.keeps_pace(now) => {
+                let has_added = now.at > reading.at;
+                Some(if has_added { Self::begin(now, self.completions) } else { self })
+            }
+            Anchor::Start(reading) => self.step_back(reading, now, floor),
             Anchor::Read {
                 reading,
                 resumed_from,
@@ -151,7 +169,7 @@ impl Pending {
     /// The running time this reading has been watched for, by `at`.
     pub(super) fn watched(self, at: Duration) -> Duration {
         match self.anchor {
-            Anchor::Stored(_) => self.watched,
+            Anchor::Stored(_) | Anchor::Start(_) => self.watched,
             Anchor::Read { reading, .. } => self.watched + at.saturating_sub(reading.at),
         }
     }
@@ -159,6 +177,7 @@ impl Pending {
     fn expected(self, at: Duration) -> Timestamp {
         match self.anchor {
             Anchor::Stored(expected) => expected,
+            Anchor::Start(reading) => reading.expected(at),
             Anchor::Read { reading, .. } => reading.expected(at),
         }
     }

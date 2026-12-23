@@ -1,7 +1,8 @@
 //! Sequences of one shape each, which the mixed draw all but never makes:
 //! a clock ahead at every start and set right early in each run, a
-//! firmware date at every start, and days of short sessions with
-//! completions and passes in every one.
+//! firmware date at every start, days of short sessions with completions
+//! and passes in every one, and a clock stepped back while off to a time
+//! still ahead, behind the watch the last run stored.
 
 use std::time::Duration;
 
@@ -28,16 +29,21 @@ pub enum Attack {
     /// Runs of under an hour, a day or so apart, a download and a pass in
     /// every one; the clock mostly right.
     ShortSessions,
+    /// Runs on a right clock that is then set days ahead and watched for
+    /// under an hour as the engine stops; the next start reads less far
+    /// ahead, behind the watch, until the network sets it right.
+    SteppedBackWhileOff,
 }
 
 impl Attack {
-    /// The attack a seed's own draw picks, for 45 in 100 seeds; `None` for
+    /// The attack a seed's own draw picks, for 50 in 100 seeds; `None` for
     /// a mixed sequence.
     pub fn drawn(draw: &mut Draw) -> Option<Self> {
         match draw.between(0, 99) {
-            0..=14 => Some(Self::AheadAtEveryStart),
-            15..=29 => Some(Self::FirmwareAtEveryStart),
-            30..=44 => Some(Self::ShortSessions),
+            0..=13 => Some(Self::AheadAtEveryStart),
+            14..=27 => Some(Self::FirmwareAtEveryStart),
+            28..=41 => Some(Self::ShortSessions),
+            42..=49 => Some(Self::SteppedBackWhileOff),
             _ => None,
         }
     }
@@ -68,7 +74,7 @@ impl Attack {
     fn error(self, draw: &mut Draw) -> Option<i64> {
         let is_ahead = match self {
             Self::AheadAtEveryStart => true,
-            Self::FirmwareAtEveryStart => false,
+            Self::FirmwareAtEveryStart | Self::SteppedBackWhileOff => false,
             Self::ShortSessions => draw.chance(33),
         };
         let seconds = match draw.between(0, 2) {
@@ -92,6 +98,7 @@ impl Attack {
             }
             Self::FirmwareAtEveryStart => corrected_run(draw, Boot::FlatBattery, 80),
             Self::ShortSessions => short_session(draw, error),
+            Self::SteppedBackWhileOff => stepped_back(draw),
         }
     }
 }
@@ -135,6 +142,28 @@ fn short_session(draw: &mut Draw, error: Option<i64>) -> Vec<Step> {
     }
     steps.push(Step::Run(Duration::from_secs((length - first) * MINUTE)));
     steps
+}
+
+/// A right clock held, a download, the clock set days ahead and watched
+/// for under an hour, a stop, a start up to three quarters less ahead,
+/// and the clock set right half an hour or more in.
+fn stepped_back(draw: &mut Draw) -> Vec<Step> {
+    let ahead = draw.between(2 * DAYS, 30 * DAYS);
+    let still_ahead = draw.between(ahead / 4, ahead * 3 / 4);
+    let seconds = |count: u64| i64::try_from(count).expect("small");
+    let (off, short_off) = (draw.between(HOUR, DAYS), draw.between(MINUTE, 30 * MINUTE));
+    vec![
+        restart(draw, Boot::Kept, off),
+        Step::Run(minutes(draw, 60, 120)),
+        Step::Download,
+        Step::Run(minutes(draw, 1, 30)),
+        Step::Clock(Set::Step(seconds(ahead))),
+        Step::Run(minutes(draw, 20, 55)),
+        restart(draw, Boot::Ahead(seconds(still_ahead)), short_off),
+        Step::Run(minutes(draw, 30, 90)),
+        Step::Clock(Set::Correct),
+        Step::Run(minutes(draw, 5, 60)),
+    ]
 }
 
 fn restart(draw: &mut Draw, boot: Boot, off: u64) -> Step {
