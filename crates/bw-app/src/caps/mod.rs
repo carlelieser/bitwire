@@ -258,15 +258,29 @@ impl HostCaps {
         let quieting = self.quieting();
         let claims = self.claim();
         Box::pin(async move {
-            let host = match &caps.host {
-                Some(cap) => Some(Arc::clone(cap).acquire().await),
-                None => None,
-            };
-            let global = Arc::clone(&caps.global).acquire().await;
+            let (host, global) = caps.places().await;
             let permit = caps.permit(host, global, quieting);
             drop(claims);
             permit
         })
+    }
+
+    /// A place under the host's cap, then one under the global cap. A
+    /// host's limit lowered while the request waited for the global place
+    /// holds it back too: its host place is retired, the global one goes
+    /// to the next in line, and the request waits for both again.
+    async fn places(&self) -> (Option<Place>, Place) {
+        loop {
+            let host = match &self.host {
+                Some(cap) => Some(Arc::clone(cap).acquire().await),
+                None => None,
+            };
+            let global = Arc::clone(&self.global).acquire().await;
+            match host.map(Place::unless_owed) {
+                Some(None) => drop(global),
+                host => return (host.flatten(), global),
+            }
+        }
     }
 
     /// The permit of places taken under both caps, each the owner's from

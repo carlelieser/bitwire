@@ -48,6 +48,7 @@ mod limits_job_attempts;
 mod limits_job_races;
 mod limits_levels;
 mod limits_live;
+mod limits_lowered;
 mod limits_paced;
 mod limits_turns;
 mod limits_unused;

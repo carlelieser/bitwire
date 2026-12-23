@@ -75,6 +75,12 @@ impl HeldHost {
         self.answer(id, Answer::Busy(after));
     }
 
+    /// From now on an arrival on a host with `per_host` open, or with
+    /// `global` open in all, is a breach.
+    pub fn set_limits(&self, per_host: usize, global: usize) {
+        self.ledger.lock().expect("lock").limits = Some((per_host, global));
+    }
+
     /// Each arrival that broke a limit or a quiet period, as it came.
     pub fn breaches(&self) -> Vec<String> {
         self.ledger.lock().expect("lock").breaches.clone()

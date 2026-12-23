@@ -95,6 +95,21 @@ impl Cap {
 }
 
 impl Place {
+    /// The place, unless its cap was lowered since it was granted and
+    /// still has more out than its limit: then the place is retired.
+    pub fn unless_owed(mut self) -> Option<Self> {
+        let mut sizing = self.cap.sizing.lock().expect("cap sizing lock");
+        if sizing.owed == 0 {
+            drop(sizing);
+            return Some(self);
+        }
+        sizing.owed -= 1;
+        if let Some(permit) = self.permit.take() {
+            permit.forget();
+        }
+        None
+    }
+
     /// Counts the place as `job`'s from now until it is dropped.
     pub fn own(&mut self, job: JobId) {
         self.cap.shares.took(job);
