@@ -346,6 +346,9 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 - HTTP/1.1 and HTTP/2 (multiplexed ranges on one connection when the server prefers it).
 - Default up to 8 connections per job, 16 per host, 64 global; all configurable.
+  The per-host and global limits count every request the engine sends:
+  probes, range requests and their retries, and sidecar checksum lookups,
+  for jobs and for `job.probe` alike ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)).
 - Dynamic re-segmentation and slow-connection replacement ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)).
 - Adaptive connection count with per-host learning.
 - **Accept:** NFR-P1 on the benchmark harness; a server limiting 1 MB/s per

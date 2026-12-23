@@ -735,6 +735,20 @@ A "connection" is one concurrent range request. Over HTTP/2 and HTTP/3 the
 adapter multiplexes requests on one transport connection and opens another
 only when adaptive probing shows it raises throughput.
 
+Every request the engine sends counts as a connection under
+`connections.per_host` and `connections.global`: a job's probe, its range
+requests and their retries, a sidecar checksum lookup
+([FEATURES F-4.1](FEATURES.md#f-41-checksum-verification--mvp--fr-i1-fr-i2)), and `job.probe`.
+The engine reaches its protocol adapters, built-in or plugin, only through
+one gateway whose probe and open each take a place under both caps, held
+until the response ends. A request waits for its place first come, first
+served, for the host's cap and then the global one, behind every request,
+of any job, that asked before it; so no job on a host waits for ever while
+others start. A job's probe lets go of its place as the probe returns,
+before the job plans its ranges, so it never waits on its own connections,
+which then queue like any other request. A pause, stop, or removal while a
+request waits for its place ends the wait at once.
+
 ### 7.3 Resume and validation
 
 Range requests carry `If-Range` with the stored validator (strong ETag, else
