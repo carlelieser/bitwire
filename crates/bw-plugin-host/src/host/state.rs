@@ -23,7 +23,7 @@ pub struct HostPorts {
     pub net: Arc<dyn NetEnvPort>,
     pub logs: Arc<PluginLogs>,
     /// What moves the epoch during calls: [`super::ThreadTicker`] in the
-    /// engine.
+    /// engine, a manual ticker in tests.
     pub ticker: Arc<dyn EpochTicker>,
 }
 

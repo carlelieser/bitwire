@@ -27,7 +27,7 @@ pub struct Harness {
     pub logs: Arc<PluginLogs>,
     /// The store's gate, which every `kv.get` waits at.
     pub gate: Arc<Gate>,
-    /// The host's tick source, moved only by the test.
+    /// The host's epoch ticker, moved only by the test.
     pub ticks: ManualTicker,
 }
 

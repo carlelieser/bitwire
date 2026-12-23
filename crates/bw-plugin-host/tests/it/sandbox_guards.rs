@@ -5,8 +5,7 @@
 //! and stack are bounded. Each fixture whose guard is missing ends another
 //! way (out of fuel, or succeeding), so a broken guard fails the test and
 //! never hangs it. Ticks come only from the test (`ManualTicker`) and the
-//! timeout only from its clock, so the tests run alike on any schedule;
-//! `sandbox_ticks` covers the engine's own source.
+//! timeout only from its clock, so the tests run alike on any schedule.
 
 use crate::support::guest::{DATA, Guest, RESULT};
 use crate::support::host::{Harness, request};

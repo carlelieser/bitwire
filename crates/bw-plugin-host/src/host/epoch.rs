@@ -1,13 +1,14 @@
-//! The engine's one epoch ticker (ADR-0005): while any call is in flight
-//! a tick source moves the engine's epoch, and every store yields to the
+//! The host's epoch ticker (ADR-0005): while any call is in flight an
+//! [`EpochTicker`] moves the engine's epoch, and every store yields to the
 //! async runtime at each move, so a call's timeout fires even when its
 //! guest spends little fuel per unit of time (`memory.copy`, host
-//! imports). The source starts with the first call in flight and stops
-//! with the last; the timeout itself stays on the injected clock.
+//! imports). The ticker starts with the first call in flight and stops
+//! with the last, or when the host drops; the timeout itself is measured
+//! on the injected clock.
 //!
-//! The engine's source ticks from a thread of its own: Tokio fires its
-//! timers only when a worker parks, so a source on the runtime would stop
-//! ticking while guests hold every worker.
+//! The engine's ticker is a thread of its own: Tokio fires its timers only
+//! when a worker parks, so a ticker on the runtime would stop ticking
+//! while guests hold every worker.
 //!
 //! Wasmtime checks the epoch only at function entries and loop headers,
 //! so one instruction (a `memory.copy` of the whole memory) runs to its
@@ -21,7 +22,7 @@ use std::time::Duration;
 
 use wasmtime::Engine;
 
-/// How often the engine's tick source moves the epoch.
+/// How often the engine's ticker moves the epoch.
 pub const EPOCH_TICK: Duration = Duration::from_millis(10);
 
 /// The engine's epoch with a count of its ticks, which a store compares
@@ -122,6 +123,7 @@ impl EpochTicker for ThreadTicker {
 struct Running {
     calls: usize,
     ticking: Option<Box<dyn Send + Sync>>,
+    is_closed: bool,
 }
 
 #[derive(Clone)]
@@ -142,9 +144,13 @@ impl Ticker {
 
     /// Counts a call in flight until the guard drops. The first ticks at
     /// once, so its guest yields at its first check, and starts the
-    /// source; a source that cannot start refuses the call.
+    /// ticker; a ticker that cannot start, or a host that has dropped,
+    /// refuses the call.
     pub fn enter(&self) -> io::Result<InFlight> {
         let mut running = self.lock();
+        if running.is_closed {
+            return Err(io::Error::other("the plugin host has stopped"));
+        }
         if running.calls == 0 {
             running.ticking = Some(self.port.start(self.epoch.clone())?);
             self.epoch.tick();
@@ -157,9 +163,17 @@ impl Ticker {
         &self.epoch
     }
 
-    /// Whether the source runs, which it does only while a call is in flight.
+    /// Whether the ticker runs, which it does only while a call is in flight.
     pub fn is_running(&self) -> bool {
         self.lock().ticking.is_some()
+    }
+
+    /// Stops the ticker for good, calls in flight or not; the host calls
+    /// it as it drops, so no tick thread outlives the host.
+    pub fn close(&self) {
+        let mut running = self.lock();
+        running.is_closed = true;
+        running.ticking = None;
     }
 
     fn lock(&self) -> MutexGuard<'_, Running> {
@@ -167,7 +181,7 @@ impl Ticker {
     }
 }
 
-/// One call in flight; the last to drop stops the source.
+/// One call in flight; the last to drop stops the ticker.
 pub struct InFlight(Ticker);
 
 impl Drop for InFlight {

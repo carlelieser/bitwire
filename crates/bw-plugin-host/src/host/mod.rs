@@ -21,7 +21,7 @@ use wasmtime::Engine;
 use wasmtime::component::{Component, Linker};
 
 pub use engine::MAX_WASM_STACK;
-pub use epoch::{EPOCH_TICK, Epoch, ThreadTicker, EpochTicker};
+pub use epoch::{EPOCH_TICK, Epoch, EpochTicker, ThreadTicker};
 pub use fault::{Fault, FaultKind};
 pub use imports::{MAX_KEY_BYTES, MAX_VALUE_BYTES};
 pub use instance::{PluginSetup, ResolverInstance};
@@ -113,8 +113,8 @@ impl PluginHost {
         })
     }
 
-    /// Whether the epoch tick source runs, which it does only while a call
-    /// is in flight.
+    /// Whether the epoch ticker runs, which it does only while a call is
+    /// in flight.
     pub fn is_ticking(&self) -> bool {
         self.ticker.is_running()
     }
@@ -149,6 +149,14 @@ impl PluginHost {
 
     pub(crate) fn ticker(&self) -> &Ticker {
         &self.ticker
+    }
+}
+
+impl Drop for PluginHost {
+    /// Stops the epoch ticker: a call still in flight on an instance of
+    /// this host gets no more ticks, and a later call is refused.
+    fn drop(&mut self) {
+        self.ticker.close();
     }
 }
 
