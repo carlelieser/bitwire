@@ -1,8 +1,9 @@
 //! The code limits a component is read against before it is validated or
 //! compiled (PLUGINS §3): each refuses with `code-too-large`, a component
 //! at every limit passes them, and the check comes before validation, so
-//! an oversized component costs no validator time. Core imports and the
-//! component's canonical functions count as functions.
+//! an oversized component costs no validator time. What is counted is
+//! measured on real component text: every core module's code, nested or
+//! not, its imports, and the component's canonical functions.
 
 use bw_plugin_host::package::code::{
     CodeSize, LOWER_WEIGHT, MAX_CODE_BYTES, MAX_FUNCTION_BYTES, MAX_FUNCTIONS, MAX_LOCALS,
@@ -89,6 +90,35 @@ fn too_much_code_is_refused_before_the_component_is_validated() {
     let error = read_refused(&text);
 
     assert_eq!(error.kind, PackageErrorKind::CodeTooLarge, "{}", error.reason);
+}
+
+#[test]
+fn the_code_of_every_module_nested_or_not_is_summed() {
+    // The first body is 12 bytes (no locals, ten `nop`, `end`), the nested
+    // module's 5 and 2; the code counts each with its one-byte size.
+    let text = "(component (core module (func nop nop nop nop nop nop nop nop nop nop))\n \
+                (component (core module (func nop nop nop) (func))))";
+    let wasm = wat::parse_str(text).expect("component text parses");
+
+    let size = CodeSize::of(&wasm).expect("reads");
+
+    let expected = CodeSize {
+        functions: 3,
+        largest_function: 12,
+        most_locals: 0,
+        code_bytes: 13 + 6 + 3,
+    };
+    assert_eq!(size, expected);
+}
+
+#[test]
+fn a_function_body_past_its_limit_is_refused() {
+    let nops = " nop".repeat(MAX_FUNCTION_BYTES as usize);
+
+    let error = read_refused(&format!("(component (core module (func{nops})))"));
+
+    assert_eq!(error.kind, PackageErrorKind::CodeTooLarge);
+    assert!(error.reason.contains("bytes in one function"), "{}", error.reason);
 }
 
 #[test]
