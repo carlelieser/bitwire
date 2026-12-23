@@ -8,12 +8,14 @@ use bw_core::job::{Event, State};
 use bw_core::locator::Locator;
 use bw_core::log::{JobLog, LogEntry, LogEvent, origin};
 use bw_core::ports::{AdapterFailure, JobRecord, StateWrite};
+use bw_core::text_bounds::JobText;
 use bw_core::time::Timestamp;
 
 use crate::{AppError, Engine};
 
-/// The write that logs `event` for `job` at `at`.
+/// The write that logs `event` for `job` at `at`, its text within its bound.
 pub(crate) fn note(job: JobId, at: Timestamp, event: LogEvent) -> StateWrite {
+    let event = event.bounded();
     StateWrite::AppendLog {
         job,
         entry: LogEntry { at, event },
@@ -25,7 +27,10 @@ pub(crate) fn redirected(target: &Locator) -> Option<LogEvent> {
     let Locator::Url(url) = target else {
         return None;
     };
-    Some(LogEvent::Redirected { to: origin(url) })
+    Some(LogEvent::Redirected {
+        to: origin(url),
+        is_truncated: false,
+    })
 }
 
 /// The entry of a job failing with `failure`.
@@ -35,6 +40,7 @@ pub(crate) fn failed(failure: &AdapterFailure) -> LogEvent {
         message: Some(failure.message.clone()),
         storage: failure.storage.clone(),
         detail: failure.detail,
+        is_truncated: false,
     }
 }
 
@@ -55,6 +61,7 @@ pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Opti
         (_, State::Failed(failure)) if !previous.is_terminal() => Some(LogEvent::Failed {
             error: failure.kind,
             message: job.error_message.clone(),
+            is_truncated: job.truncated.contains(&JobText::ErrorMessage),
             storage: None,
             detail: job.error_detail,
         }),

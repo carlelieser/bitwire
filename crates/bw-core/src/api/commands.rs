@@ -46,6 +46,11 @@ pub struct SegmentsView {
     /// are not written again yet, in order, not touching; never complete.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failed: Vec<[u64; 2]>,
+    /// Present when the exact ranges were more than 4,096 a list: both are
+    /// read in cells of this many bytes, a cell complete only when all of
+    /// it is and failed when any of it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_bytes: Option<u64>,
 }
 
 /// Where a connection is in its life.

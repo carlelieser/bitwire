@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bitwire_desktop::link::{self, Connect, Failure, Folders, Launch};
+use bw_core::api::API_VERSION;
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
 use bw_rpc_client::Client;
@@ -22,7 +23,7 @@ async fn connects_to_a_running_engine_without_starting_another() {
         .await
         .expect("connect");
 
-    assert_eq!(info.api_version, 1);
+    assert_eq!(info.api_version, API_VERSION);
     assert!(!info.engine.is_empty());
     engine.shutdown().await;
 }
@@ -154,7 +155,7 @@ async fn an_engine_that_closes_the_connection_unanswered_is_started_again() {
     let opened = link::open_through(&leaving, &data_dir).await;
 
     let (_client, info, _) = opened.expect("connected to the engine started after");
-    assert_eq!(info.api_version, 1);
+    assert_eq!(info.api_version, API_VERSION);
     assert_eq!(leaving.starts.load(Ordering::SeqCst), 1);
     engine.shutdown().await;
 }

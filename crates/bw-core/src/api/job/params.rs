@@ -9,6 +9,7 @@ use crate::api::request::RequestParams;
 use crate::api::select::Selection;
 use crate::ports::Probe;
 use crate::sidecar::Published;
+use crate::text_bounds::{JobText, cut_owned};
 
 /// The most jobs one `job.list` page holds.
 pub const MAX_PAGE: u32 = 1_000;
@@ -34,11 +35,23 @@ pub struct MoveParams {
     pub before: Option<String>,
 }
 
-/// Results that list jobs: `job.pause`, `job.resume`, `job.move`,
-/// `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
+/// Results that list the jobs a command changed: `job.pause`,
+/// `job.resume`, `job.move`, `job.retry`, `engine.pauseAll`,
+/// `engine.resumeAll`. Its size does not grow with the jobs past what it
+/// lists ([`listing`](crate::api::listing)).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct JobsResult {
+    /// The first changed jobs, in the order they changed: at most 1,000,
+    /// and fewer when their views would pass 4 MiB.
     pub jobs: Vec<JobView>,
+    /// How many jobs the command changed.
+    #[serde(default)]
+    pub changed_count: u64,
+    /// The ids of the first 100,000 changed jobs, in the same order; every
+    /// one while `changedCount` is no more.
+    #[serde(default)]
+    pub ids: Vec<String>,
 }
 
 /// `job.list`'s order: by `by`, then by id, both in `direction`.
@@ -185,6 +198,9 @@ pub struct ProbeResult {
     /// while `checksum.sidecar_discovery` is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_checksum: Option<PublishedChecksum>,
+    /// The texts the server gave past their bound, cut: `name`, `mime`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub truncated: Vec<JobText>,
 }
 
 /// A checksum published next to a download.
@@ -208,12 +224,29 @@ impl From<&Published> for PublishedChecksum {
 
 impl From<&Probe> for ProbeResult {
     fn from(probe: &Probe) -> Self {
+        let mut truncated = Vec::new();
+        let mut bounded = |text: JobText, value: String| {
+            let (kept, is_cut) = cut_owned(text, value);
+            if is_cut {
+                truncated.push(text);
+            }
+            kept
+        };
+        let suggested_name = probe
+            .suggested_name
+            .clone()
+            .map(|name| bounded(JobText::Name, name));
+        let mime = probe
+            .mime
+            .as_ref()
+            .map(|mime| bounded(JobText::Mime, mime.to_string()));
         Self {
             size: probe.size,
             has_ranges: probe.has_ranges,
-            suggested_name: probe.suggested_name.clone(),
-            mime: probe.mime.as_ref().map(ToString::to_string),
+            suggested_name,
+            mime,
             published_checksum: None,
+            truncated,
         }
     }
 }

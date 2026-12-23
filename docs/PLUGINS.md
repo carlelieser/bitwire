@@ -85,6 +85,39 @@ signature.sigstore.json  Sigstore bundle over the package digest (required for r
 The **package digest** is the SHA-256 of the lines `<sha256-hex>  <path>\n`
 for every other file in the archive, sorted by path.
 
+The host reads a package strictly:
+
+- Only the files above, and a `locales/` folder entry, may appear; any other
+  file or folder, a duplicate path, a link, an encrypted entry, or a path
+  that is absolute, uses `\`, or climbs with `..` refuses the package. Two
+  locale files whose tags differ only in case are a duplicate.
+- The archive is one plain zip that both the host and any zip reader read
+  alike: its end-of-central-directory record is its last 22 bytes, with no
+  archive comment, and its central directory runs from the offset that
+  record names up to it. Data before the archive (a zip reader's "archive
+  offset") or after it, a comment, a second end record, and every zip64
+  archive form (the zip64 end record and locator, or a `0xFFFF` count or
+  `0xFFFFFFFF` offset in the end record) refuse the package; a package is
+  far below the sizes zip64 exists for. Zip64 extra fields on an entry are
+  read, since sizes are checked on the inflated bytes anyway.
+- At most 256 files, which unpack to at most 64 MiB together. Sizes are
+  counted on the bytes actually inflated, never on the sizes the archive
+  claims, and a file with a limit of its own is inflated no further than
+  it. The manifest is at most 64 KiB and `icon.svg` at most 64 KiB; locales
+  are UTF-8.
+- `icon.svg` is the plugin's own markup: a client shows it only as an
+  image (an `<img>` source, which runs no script and loads nothing), or
+  after sanitising it to drawing elements, never as live SVG in its own
+  document.
+- `plugin.wasm` must be a component that validates, and its exports must
+  cover `lifecycle` and the interface of every `[[extension]]` kind, at the
+  `api` version.
+- The manifest's `api` and `min-engine` are checked, and an id in the
+  reserved `bitwire.*` namespace is refused for any package that does not
+  ship with the engine, as the package is read: no step holds a package
+  that skipped these checks ([§3.1](#31-manifest)).
+- Each refusal has a typed kind (`package` errors of `plugin.install`).
+
 ### 3.1 Manifest
 
 ```toml
@@ -129,13 +162,23 @@ memory   = "64MiB"
 timeout  = "10s"               # per call
 ```
 
+- `[plugin]` requires `id`, `name`, `version`, `api`, and `min-engine`;
+  `description`, `authors`, `license`, and `homepage` (an `http(s)` URL) are
+  optional here, and the registry requires a license ([§9.3](#93-review-policy-summary)).
 - `id` is reverse-DNS: two or more labels joined by `.`, each label 1 to 63
   of `a`–`z`, `0`–`9`, and `-`, neither starting nor ending with `-`, at
   most 128 characters in all. So an id never holds `/`, `:`, a quote, a
   bracket, an upper-case letter, or `_`, and names such as `__proto__` or
   `constructor` cannot be ids. A package whose id breaks this is refused
   at install.
-- The `bitwire.*` id namespace is reserved for first-party plugins.
+- The `bitwire.*` id namespace is reserved for first-party plugins; a
+  sideloaded package may not use it.
+- `api` must equal the `bitwire:plugin` version the engine implements while
+  the package is a release candidate ([§10](#10-versioning-and-compatibility));
+  `min-engine` is compared with the engine's own version.
+- A key the format does not define is refused, and so is a key of another
+  extension kind (`interval` on a resolver). Strings hold at most 1,024
+  bytes and lists at most 64 items; there are at most 64 extensions.
 - `name` is `[a-z0-9-]{1,32}`, unique per kind within the package, and
   defaults to `main`. `plugin:<id>` in a rule means `plugin:<id>/main`;
   everywhere the API names an extension (`job.add`'s `answers` and
@@ -167,6 +210,23 @@ Keys per kind:
   after the core's probe reports that content type; `extensions`
   (e.g. `[".nzb"]`) matches local files and URL paths; `magnet = true`
   receives magnet links.
+- A `match` glob is `<scheme>://<host>[:<port>][<path>]`. The host is a
+  host pattern of [§4](#4-capabilities) ("Host patterns"): a name, `*.` and
+  a name (its subdomains, not the name itself), or `*` (any host: a
+  scheme-only glob). In the path, `*` matches any run of
+  characters, `/` included, against the path and query; a glob without a
+  path matches every path.
+- An `extensions` entry is `.` and up to 16 letters, digits, and dots,
+  matched without regard to case against the end of a file name or URL
+  path. Claims by `extensions` and `magnet` are scheme-level, so a built-in
+  that handles the same input wins ([ARCHITECTURE §6.6](ARCHITECTURE.md#66-adapter-registry)).
+- Each capability is a table: `notify = {}`, `files.read = {}` (a dotted
+  key), `engine = { jobs = "write" }`. `hosts` is a list of host patterns
+  like those of `match`, or the string `"*"`. `storage.quota` defaults to
+  the 1 MiB of [§3.2](#32-limits).
+- `[limits] timeout` sets the timeout of every call the plugin receives,
+  each capped at that call's host maximum; without it each call has its
+  default.
 - `events` lists engine event kinds: `job.added`, `job.state`, `job.updated`,
   `job.removed`, `job.completed`, `job.failed`.
 
@@ -188,6 +248,13 @@ Keys per kind:
 | `exec.run` captured output per stream   | 1 MiB          | 1 MiB        |
 | `exec.spawn` output                     | streamed, unbounded | —       |
 | UI schema document / form document      | 64 KiB         | 64 KiB       |
+
+- The KV total counts every live key of the plugin as its key's bytes, its
+  value's bytes, and 64 bytes for the row, so a store of empty values is
+  bounded too. A key over 256 bytes or a value over 64 KiB is refused
+  (`host-error.invalid`) before it reaches the store. A write first drops
+  the plugin's expired keys, and they stay dropped when the write is then
+  refused for the quota (`host-error.quota-exceeded`).
 
 ## 4. Capabilities
 
@@ -260,6 +327,17 @@ Rules:
   covers it (not for `sockets`), or when a field added it before; a
   capability the device lacks reaches nothing. Client and engine read this
   the same way (`grants` in `api/plugin-ui-cases.json`).
+- **Host patterns.** A `hosts` entry, and a `match` glob's host, is `*`; a
+  host written as the rule above reads it (a name in lower-case Punycode,
+  or a dotted IPv4 address, so never `0x7f.1`, `2130706433`, `Example.com`,
+  or a trailing dot); or `*.` and a name of at least two labels
+  (`*.example.com`, never `*.com`). Labels hold at most 63 bytes and a
+  name at most 253. Anything else refuses the manifest (`invalidGlob`).
+  `*.<name>` covers names under it and never an IP address, so `*.1` and
+  `*.0.1` are no patterns. The host a pattern is compared with is read by
+  the rule above first, so `good.com.` is `good.com` and `good.com..` is no
+  host, reached by no pattern; a client given a pattern it would refuse
+  reads it as covering nothing.
 - `sockets` traffic does not pass through the engine's HTTP stack or proxy;
   the install dialog says so. `net.proxy-for` tells a plugin which proxy
   applies so it can tunnel itself; proxy credentials are never exposed.
@@ -474,10 +552,18 @@ verifier understands is shown as "Unsupported algorithm" and not enforced.
 
 ## 6. WIT package
 
-The package lives in `wit/bitwire-plugin.wit`; its WASI 0.2.9 dependencies are
-vendored under `wit/deps/`. Every call into an extension names the extension
-(`extension`), and most records end with `extra`
+The package lives in `wit/bitwire-plugin.wit`; its WASI 0.2.12 dependencies
+are vendored under `wit/deps/`, copied from the Wasmtime release the host
+pins, so the host's WASI imports and the vendored files are the same
+release. Components built against an earlier WASI 0.2 release link too:
+the host matches imports by semver. Every call into an extension names the
+extension (`extension`), and most records end with `extra`
 ([§10](#10-versioning-and-compatibility)).
+
+The checked-in package is `bitwire:plugin@1.0.0-rc.1`
+([§10](#10-versioning-and-compatibility)): the package below less the
+`protocol`, `verifier`, and `tls` interfaces and the `protocol-plugin` and
+`verifier-plugin` worlds, which arrive with `1.0.0-rc.2`.
 
 ```wit
 package bitwire:plugin@1.0.0;
@@ -757,7 +843,7 @@ interface scheduled {
 }
 
 interface ui {
-    use types.{plugin-error};
+    use types.{metadata, plugin-error};
 
     enum tone { info, success, warning, error }
 
@@ -948,7 +1034,7 @@ interface net {
 }
 
 interface tls {
-    use wasi:io/streams@0.2.9.{input-stream, output-stream};
+    use wasi:io/streams@0.2.12.{input-stream, output-stream};
     use types.{host-error};
 
     connect: func(host: string, port: u16, alpn: list<string>)
@@ -977,7 +1063,7 @@ interface log {
 // Worlds
 
 world base {
-    include wasi:cli/imports@0.2.9;
+    include wasi:cli/imports@0.2.12;
 
     import http;
     import kv;
@@ -1003,9 +1089,9 @@ world event-plugin          { include base; export event-handler; }
 world scheduled-plugin      { include base; export scheduled; }
 ```
 
-- CI resolves `wit/` against the vendored WASI 0.2.9 packages with
-  `wasm-tools component wit`, then builds and validates a dummy component
-  (`component embed --dummy` → `component new` → `validate`) for every world.
+- A test resolves `wit/` against the vendored WASI packages, then builds
+  and validates a dummy component (`wit-component`'s dummy module, embedded
+  and encoded as a component) for every world.
 - A plugin that provides several kinds, or `ui`, defines its own world:
   `world my-plugin { include bitwire:plugin/resolver-plugin@1.0.0; include bitwire:plugin/scheduled-plugin@1.0.0; export bitwire:plugin/ui@1.0.0; }`.
   The host does not look at world names; it accepts any component whose

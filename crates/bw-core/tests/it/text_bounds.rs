@@ -8,8 +8,8 @@ use bw_core::api::MAX_FRAME_LEN;
 use bw_core::api::job::JobView;
 use bw_core::api::listing::{MAX_LISTED_BYTES, encoded_len};
 use bw_core::checksum::{
-    Algorithm, Checksum, ChecksumOrigin, MAX_ALGORITHM_NAME_BYTES, MAX_CHECKSUM_TEXT_BYTES, MAX_CHECKSUMS,
-    MAX_DIGEST_BYTES, with_added, with_found,
+    Algorithm, Checksum, ChecksumOrigin, ChecksumScope, MAX_ALGORITHM_NAME_BYTES, MAX_CHECKSUM_TEXT_BYTES,
+    MAX_CHECKSUMS, MAX_DIGEST_BYTES, with_added, with_found, with_pieces,
 };
 use bw_core::filename::MAX_NAME_BYTES;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
@@ -177,6 +177,29 @@ fn a_job_keeps_at_most_its_bound_of_checksums_the_ones_it_had_first() {
     assert_eq!(added[..had.len()], had[..]);
     assert_eq!(added[had.len()], found[0]);
     assert_eq!(replaced.len(), MAX_CHECKSUMS);
+}
+
+fn piece_checksum(start: u64) -> Checksum {
+    Checksum {
+        scope: ChecksumScope::Range(start..start + 1),
+        ..plugin_checksum(0)
+    }
+}
+
+#[test]
+fn pieces_keep_a_jobs_whole_file_checksums_and_stop_at_the_bound() {
+    let whole: Vec<_> = (0..MAX_CHECKSUMS - 2).map(plugin_checksum).collect();
+    let pieces: Vec<_> = (0..40).map(piece_checksum).collect();
+
+    let kept = with_pieces(&whole, pieces.clone());
+    let again = with_pieces(&kept, vec![piece_checksum(1)]);
+
+    assert_eq!(kept.len(), MAX_CHECKSUMS);
+    assert_eq!(kept[..whole.len()], whole[..]);
+    assert_eq!(kept[whole.len()..], pieces[..2]);
+    // A piece found again takes the place of the one it repeats.
+    assert_eq!(again.len(), MAX_CHECKSUMS);
+    assert_eq!(again.last(), Some(&piece_checksum(1)));
 }
 
 #[test]

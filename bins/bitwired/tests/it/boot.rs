@@ -3,7 +3,7 @@
 use crate::support;
 
 use crate::support::{client_info, command, connect, exit, spawn};
-use bw_core::api::{ErrorKind, Scope};
+use bw_core::api::{API_VERSION, ErrorKind, Scope};
 use bw_rpc_client::{ClientError, read_token};
 
 #[tokio::test]
@@ -15,7 +15,7 @@ async fn bitwired_answers_hello_with_its_token() {
     let (mut client, token) = connect(&config).await;
     let hello = client.hello(&token, client_info()).await.expect("hello");
 
-    assert_eq!((hello.version, hello.scope), (1, Scope::Admin));
+    assert_eq!((hello.version, hello.scope), (API_VERSION, Scope::Admin));
     assert_eq!(hello.engine, env!("CARGO_PKG_VERSION"));
     assert!(
         config.data_dir.join("bitwire.db").exists(),

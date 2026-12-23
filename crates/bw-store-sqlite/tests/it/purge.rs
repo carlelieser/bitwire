@@ -70,6 +70,7 @@ fn queued(queue: QueueId, secret: &str) -> JobRecord {
         is_category_chosen: false,
         is_folder_by_category: false,
         is_file_replaced: false,
+        truncated: Vec::new(),
         conflict: Default::default(),
     }
 }

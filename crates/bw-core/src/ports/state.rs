@@ -11,6 +11,7 @@ use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::ports::{AuthChallenge, FailureDetail};
 use crate::response::ProbeResponse;
+use crate::text_bounds::JobText;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -280,6 +281,9 @@ pub struct JobRecord {
     pub is_file_replaced: bool,
     /// What the job does when a file has its name, fixed when it was added.
     pub conflict: JobConflict,
+    /// The texts a server or the system gave that were cut to their bound
+    /// as they were stored ([`crate::job_texts`]).
+    pub truncated: Vec<JobText>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
