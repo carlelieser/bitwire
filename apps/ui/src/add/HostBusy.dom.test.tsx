@@ -89,6 +89,16 @@ describe("a link whose host is busy", () => {
     expect(probes(calls)).toHaveLength(2);
     expect(within(row()).getByText("Connections in use")).toBeTruthy();
   });
+
+  it("keeps focus in the row, on its checkbox, as Retry gives way to Checking…", async () => {
+    const { user } = await answered(BUSY);
+    within(row()).getByRole("button", { name: "Retry" }).focus();
+
+    await user.keyboard("{Enter}");
+
+    expect(within(row()).getByText("Checking…")).toBeTruthy();
+    expect(document.activeElement).toBe(checkbox());
+  });
 });
 
 describe("a failed row whose Retry finds the host busy", () => {
