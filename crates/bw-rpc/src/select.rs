@@ -1,5 +1,7 @@
 //! Finding the jobs a command's `ids` or `filter` selects.
 
+use std::collections::HashSet;
+
 use bw_app::{Engine, Skip, Skipped};
 use bw_core::api::job::JobState;
 use bw_core::api::select::{
@@ -68,7 +70,8 @@ fn reason(skip: Skip) -> SkipReason {
     }
 }
 
-/// At most [`MAX_COMMAND_IDS`] ids, all well formed.
+/// At most [`MAX_COMMAND_IDS`] ids, all well formed, each once: a repeat
+/// is dropped where it repeats, so no job is decided twice.
 fn parsed(ids: &[String]) -> Result<Vec<JobId>, RpcError> {
     if ids.len() > MAX_COMMAND_IDS {
         let mut data = ErrorData::of(ErrorKind::InvalidParams);
@@ -76,7 +79,15 @@ fn parsed(ids: &[String]) -> Result<Vec<JobId>, RpcError> {
         let message = format!("ids must name at most {MAX_COMMAND_IDS} jobs");
         return Err(RpcError::with_data(data, message));
     }
-    ids.iter().map(|id| job_id(id)).collect()
+    let mut seen = HashSet::with_capacity(ids.len());
+    let mut parsed = Vec::with_capacity(ids.len());
+    for id in ids {
+        let id = job_id(id)?;
+        if seen.insert(id) {
+            parsed.push(id);
+        }
+    }
+    Ok(parsed)
 }
 
 async fn matching(engine: &Engine, filter: &JobFilter) -> Result<Vec<JobId>, RpcError> {

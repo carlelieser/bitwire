@@ -79,6 +79,27 @@ async fn a_job_that_finished_since_the_client_saw_it_keeps_its_file() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_id_named_twice_counts_once_and_its_removal_can_be_undone() {
+    let mut peer = Peer::ready().await;
+    let (first, second) = (add(&mut peer, HANGING).await, add(&mut peer, URL).await);
+    let twice = json!({ "ids": [first, first] });
+
+    let paused = peer.ok("job.pause", twice.clone()).await;
+    let resumed = peer.ok("job.resume", twice).await;
+    let params = json!({ "ids": [first, second, first], "deleteData": false });
+    let removed = peer.ok("job.remove", params).await;
+    let restored = peer.ok("job.restore", json!({ "undo": removed["undo"] })).await;
+
+    let counts = |result: &Value| (result["changedCount"].clone(), result["skippedCount"].clone());
+    assert_eq!(counts(&paused), (json!(1), json!(0)));
+    assert_eq!(counts(&resumed), (json!(1), json!(0)));
+    assert_eq!(removed["removed"], json!([first, second]));
+    assert_eq!(restored["restoredCount"], 2);
+    let listed = peer.ok("job.list", json!({ "limit": 10 })).await;
+    assert_eq!(listed["total"], 2);
+}
+
+#[tokio::test(start_paused = true)]
 async fn more_ids_than_one_call_takes_change_nothing() {
     let mut peer = Peer::ready().await;
     let ids = vec![UNKNOWN; MAX_COMMAND_IDS + 1];
