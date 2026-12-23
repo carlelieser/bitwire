@@ -90,6 +90,11 @@ impl Data {
                 self.progress.insert(job, *progress);
                 Ok(())
             }
+            StateWrite::PutTorrentPriorities { job, priorities } => {
+                let torrent = self.torrents.get_mut(&job).ok_or_else(|| missing("torrent"))?;
+                torrent.priorities = priorities;
+                Ok(())
+            }
             StateWrite::AppendLog { job, entry } => self.has_job(job).map(|()| self.log.append(job, entry)),
             StateWrite::PutLog { job, entries } => self.has_job(job).map(|()| self.log.put(job, entries)),
             other => unreachable!("{other:?} does not belong to a job"),

@@ -1,20 +1,59 @@
-//! Text that came from someone else (a torrent, a tracker, a peer) made
-//! safe to show: the one place such text is cleaned before a client sees
-//! it (FEATURES F-2.10, "Untrusted metadata").
+//! The one rule for showing text that came from someone else (a torrent,
+//! a tracker, a peer, a plugin): the characters of general categories Cc,
+//! Cf, Zl and Zp are left out and the ends trimmed, so a name, a message,
+//! or a log line cannot reorder, hide, or break the text around it
+//! (FEATURES F-2.10, "Untrusted metadata"; PLUGINS §7.5).
 
-use unicode_normalization::UnicodeNormalization;
+/// The code points left out besides the controls (Cc): every format
+/// character (Cf) and the line and paragraph separators (Zl, Zp).
+const UNSHOWN: &[(u32, u32)] = &[
+    (0x00AD, 0x00AD),
+    (0x0600, 0x0605),
+    (0x061C, 0x061C),
+    (0x06DD, 0x06DD),
+    (0x070F, 0x070F),
+    (0x0890, 0x0891),
+    (0x08E2, 0x08E2),
+    (0x180E, 0x180E),
+    (0x200B, 0x200F),
+    (0x2028, 0x202E),
+    (0x2060, 0x2064),
+    (0x2066, 0x206F),
+    (0xFEFF, 0xFEFF),
+    (0xFFF9, 0xFFFB),
+    (0x110BD, 0x110BD),
+    (0x110CD, 0x110CD),
+    (0x13430, 0x1343F),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0001, 0xE0001),
+    (0xE0020, 0xE007F),
+];
 
-use crate::filename::is_visible;
+const ELLIPSIS: char = '…';
 
-/// `raw` without control or bidi-override characters, NFC-normalized,
-/// trimmed, and at most `max_chars` characters. Applying it to its own
-/// output with the same bound changes nothing.
-pub fn untrusted(raw: &str, max_chars: usize) -> String {
-    let visible: String = raw
-        .chars()
-        .filter(|&character| is_visible(character))
-        .nfc()
-        .collect();
-    let cut: String = visible.trim().chars().take(max_chars).collect();
-    cut.trim_end().to_owned()
+/// Whether a client leaves `letter` out of text from someone else.
+pub fn is_unshown(letter: char) -> bool {
+    let code = u32::from(letter);
+    letter.is_control()
+        || UNSHOWN
+            .iter()
+            .any(|(first, last)| (*first..=*last).contains(&code))
+}
+
+/// `raw` as every client shows it: unshown characters left out, then trimmed.
+pub fn shown(raw: &str) -> String {
+    let kept: String = raw.chars().filter(|letter| !is_unshown(*letter)).collect();
+    kept.trim().to_owned()
+}
+
+/// [`shown`], then cut to `limit` characters, a cut ending in `…`.
+pub fn shown_within(raw: &str, limit: usize) -> String {
+    let text = shown(raw);
+    if text.chars().nth(limit).is_none() {
+        return text;
+    }
+    let mut kept: String = text.chars().take(limit.saturating_sub(1)).collect();
+    kept.push(ELLIPSIS);
+    kept
 }
