@@ -109,3 +109,10 @@ fn only_a_stopped_job_no_longer_seeds() {
         .is_seeding()
     );
 }
+
+#[test]
+fn a_ratio_limit_is_at_most_a_hundred() {
+    assert_eq!(Ratio::from_thousandths(u32::MAX), Ratio::MAX);
+    assert_eq!(Ratio::from_thousandths(100_001), Ratio::MAX);
+    assert_eq!(Ratio::from_thousandths(99_999).thousandths(), 99_999);
+}
