@@ -5,7 +5,7 @@
 
 import { type Accessor, createSignal } from "solid-js";
 
-import { toasts } from "../components";
+import { toasts } from "../components/toasts";
 import { reasonOf } from "../engine/errors";
 import { PAGE, type ListApi } from "./listRead";
 import { readRow } from "./rowUpdates";
