@@ -1,14 +1,12 @@
 //! Turning installed plugins on and off, regranting, and removing them
 //! (PLUGINS §4, §8).
 
-use crate::support;
-
-use bw_core::api::plugin::{CapabilityState, PluginStatus};
-use bw_core::plugin::{Capability, PluginChange};
-use bw_core::ports::{Grant, KvKey, KvWrite, PluginRefusalKind, PluginStatePort, PluginsPort};
 use crate::support::guest::{DATA, Guest, RESULT};
 use crate::support::host::{NOW, id};
 use crate::support::lifecycle::Plugins;
+use bw_core::api::plugin::{CapabilityState, PluginStatus};
+use bw_core::plugin::{Capability, PluginChange};
+use bw_core::ports::{Grant, KvKey, KvWrite, PluginRefusalKind, PluginStatePort, PluginsPort};
 
 const STORAGE: &str = "[capabilities]\nstorage = {}";
 

@@ -2,13 +2,13 @@
 
 use crate::support;
 
-use bw_core::api::plugin::{CapabilityName, CapabilityState, ExtensionKindName, PluginStatus, Verification};
-use bw_core::plugin::{Capability, PluginChange};
-use bw_core::ports::{PluginInstall, PluginRefusalKind, PluginStatePort, PluginsPort};
 use crate::support::guest::{DATA, Guest, RESULT, byte, word};
 use crate::support::host::id;
 use crate::support::lifecycle::Plugins;
 use crate::support::{RESOLVER_MANIFEST, component_with_extra_import};
+use bw_core::api::plugin::{CapabilityName, CapabilityState, ExtensionKindName, PluginStatus, Verification};
+use bw_core::plugin::{Capability, PluginChange};
+use bw_core::ports::{PluginInstall, PluginRefusalKind, PluginStatePort, PluginsPort};
 
 const STORAGE_AND_NETWORK: &str =
     "[capabilities]\nstorage = {}\nnetwork = { hosts = [\"example.com\"], optional = true }";

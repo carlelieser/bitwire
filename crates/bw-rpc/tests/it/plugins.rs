@@ -1,11 +1,10 @@
 //! `plugin.*` over the wire (PLUGINS §7.5, §8): routing, refusals as typed
 //! errors, the sideload setting passed down, and `plugin.changed`.
 
-use crate::support;
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use crate::support::Peer;
 use async_trait::async_trait;
 use bw_core::api::ErrorKind;
 use bw_core::api::plugin::{PluginInspectResult, PluginLogsResult, PluginView};
@@ -13,7 +12,6 @@ use bw_core::plugin::{PluginChange, PluginId};
 use bw_core::ports::{Grant, PluginInstall, PluginRefusal, PluginRefusalKind, PluginsPort};
 use bw_testkit::fakes::NoPlugins;
 use serde_json::json;
-use crate::support::Peer;
 
 const ID: &str = "dev.example.releases";
 
