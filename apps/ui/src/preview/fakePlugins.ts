@@ -4,12 +4,14 @@
 
 import type { ErrorData, JobView } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
+import { checkDescription } from "../plugins/decode";
 import type { PluginGateway } from "../plugins/gateway";
 import { type GrantedAddress, newPlaces, type Place } from "../plugins/grants";
 import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInvokeParams, PluginOptionsParams, PluginView } from "../plugins/wire";
 import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, HOSTILE, hostileDoc, MEDIA, MIRROR_QUESTION, MIRRORS, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
 import { ACTION_EFFECTS, pluginViews, sampleLogs } from "./pluginList";
 import { PACKAGES } from "./pluginPackages";
+import { type ClientScope, readSettings } from "./settingsRead";
 
 const ANSWER_MS = 250;
 /** The preview plugins' secret fields. */
@@ -54,7 +56,10 @@ export class FakePlugins implements PluginGateway {
   private optionsAsked = 0;
   private testsSent = 0;
 
-  constructor(private readonly canSideload = true) {}
+  constructor(
+    private readonly canSideload = true,
+    private readonly scope: ClientScope = "admin",
+  ) {}
 
   list() {
     return wait(() => ({ plugins: structuredClone(this.plugins), canSideload: this.canSideload }));
@@ -109,8 +114,14 @@ export class FakePlugins implements PluginGateway {
     this.emit(id, "signIn", { signInId: "preview-sign-in", outcome: "done", effects: [{ kind: "showToast", tone: "success", message: "Signed in to GitHub as preview-user." }] });
   }
 
+  /** As the engine answers a client of this fake's scope: below `admin`, a `url` value is its origin alone. */
   getSettings(id: string) {
-    return wait(() => ({ values: { ...this.settings[id] } }));
+    return wait(() => readSettings(this.fieldsOf(id), this.settings[id] ?? {}, this.scope));
+  }
+
+  private fieldsOf(id: string) {
+    const checked = checkDescription(DOCUMENTS[id]?.() ?? { version: 1 });
+    return checked.isValid ? checked.value.settings : [];
   }
 
   /** A topic of `taken` is refused under its field, as the plugin's own check would. A secret is kept as saved, never as its text. */

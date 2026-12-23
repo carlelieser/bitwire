@@ -1099,6 +1099,12 @@ Fields: `job.state`, `job.paused_reason`, `job.host`, `job.scheme`,
 `job.adapter`, `job.error`, `job.resources`, `job.tag.<name>` (true when the
 tag is set), `job.meta.<key>`, `selection.count`, `settings.<id>`. `=~` is a
 glob match. An unknown field or a type mismatch evaluates to false.
+`settings.<id>` of a `url` field reads the address's origin alone, in every
+client and at every scope: `scheme://host`, with `:port` when the address
+names one, the host as §4 reads it (`https://discord.com/api/webhooks/1/t`
+reads `'https://discord.com'`), and `''` for an address with no host. A
+client without `admin` scope is given no more than that (§7.5), so a
+predicate holds alike in a `read` client and an `admin` one.
 
 ### 7.4 Actions and effects
 
@@ -1221,8 +1227,8 @@ and `job.paused_reason` read the API's names (`post_processing`,
 `job.ext` is the name's last extension lowercased without its dot,
 `job.size` is the total size (unknown until known), `job.error` the
 failure's kind. `settings.<id>` reads the form's current value; a `secret`
-reads `''` when none is saved or typed and `'saved'` otherwise, and a list
-or map is unknown.
+reads `''` when none is saved or typed and `'saved'` otherwise, a `url` its
+origin alone (§7.3), and a list or map is unknown.
 
 **Patterns.** `pattern` and `keyPattern` are a small language of their
 own, which both sides run in time linear in the text. It reads like a
@@ -1305,17 +1311,26 @@ same problem (`validations` in `api/plugin-ui-cases.json`).
 
 **Secrets.** Only a `secret` field holds a secret. Every other field's
 value is plain settings: the plugin reads it as a value, the form shows it,
-and `plugin.getSettings` returns it with `read` scope. Of the other types
-only `url` has a place for a secret in its own syntax, a user name and
-password before the host (`tcp://user:pw@nas:7000`,
-`https://u:token@ntfy.example/`), so a `url` value with either, a user
-name alone included, is refused (`userInfo`) by the client and the engine,
-and a `default` with one refuses its document; the field's message sends
-the person to the plugin's password or token field. `string`, `text`,
-`list`, `map`, `number`, `select`, `multiselect`, `bool`, and `path` have
-no such place: their text means what the plugin says it means, so a plugin
-that asks for a secret in one is refused at review (§9.3, credential
-exfiltration), as the client cannot tell a secret from other text.
+and `plugin.getSettings` returns it with `read` scope, a `url` value to a
+client without `admin` scope as its origin alone. Of the other types only
+`url` has places for a secret in its own syntax. A user name and password
+before the host (`tcp://user:pw@nas:7000`,
+`https://u:token@ntfy.example/`) are refused: a `url` value with either, a
+user name alone included, is refused (`userInfo`) by the client and the
+engine, and a `default` with one refuses its document; the field's message
+sends the person to the plugin's password or token field. A path, query,
+or fragment can hold a token too (a webhook address,
+`https://discord.com/api/webhooks/{id}/{token}`, or `?token=`), and the
+client cannot tell one from an ordinary path, so `plugin.getSettings`
+returns a `url` value's path, query, and fragment only at `admin` scope;
+below it the value is its origin (scheme, host, port; §7.3), as a `secret`
+is only whether one is saved. `string`, `text`, `list`, `map`, `number`,
+`select`, `multiselect`, `bool`, and `path` have no such place: their text
+means what the plugin says it means, so a plugin that asks for a secret in
+one, or that asks for an address whose path, query, or fragment carries a
+token in a `url` field rather than a `secret` one, is refused at review
+(§9.3, credential exfiltration), as the client cannot tell a secret from
+other text.
 
 A `secret` field's value is sent only to `plugin.setSettings`,
 which stores it in the keychain under `credentialKey`; the plugin reads it
@@ -1352,7 +1367,7 @@ them.
 | `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
 | `plugin.options` | `{ id, fieldId, settings }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret |
 | `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
-| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved. `read` scope, so a read-only client's `settings.<id>` predicates read what an admin's do: it holds no secret's text, since a secret's value is never in it and a `url` value never carries a user name or password ("Secrets" above) |
+| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved, and to a client without `admin` scope a `url` is its origin alone (scheme, host, port), its path, query, and fragment left out. `read` scope: it holds no secret's text, since a secret's value is never in it, a `url` value never carries a user name or password, and below `admin` none carries a path, query, or fragment ("Secrets" above); every client's `settings.<id>` predicates read a `url`'s origin (§7.3), so a read-only client's predicates read what an admin's do |
 | `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it |
 | `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
 | `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |

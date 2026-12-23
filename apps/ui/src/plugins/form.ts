@@ -6,6 +6,7 @@
 
 import { holds, type PredicateSettings } from "./evaluate";
 import type { Choice, Field, FieldValue, FormValues, MapRows } from "./schema";
+import { urlOrigin } from "./urlOrigin";
 import { checkValue, type FieldProblem } from "./validate";
 
 export interface FormState {
@@ -53,11 +54,14 @@ function predicateValue(field: Field, value: FieldValue, savedSecrets: ReadonlyS
   if (field.type === "secret") {
     return value === "" || value === undefined ? (savedSecrets.has(field.id) ? "saved" : "") : "saved";
   }
+  if (field.type === "url") {
+    return typeof value === "string" ? urlOrigin(value) : undefined;
+  }
   const isScalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
   return isScalar ? value : undefined;
 }
 
-/** What `settings.<id>` reads in `visibleWhen` (PLUGINS §7.5). */
+/** What `settings.<id>` reads in `visibleWhen` (PLUGINS §7.5): a `url` its origin, as in every predicate. */
 export function predicateSettings(state: FormState): PredicateSettings {
   const entries = state.fields.flatMap((field) => {
     const value = predicateValue(field, state.values.get(field.id), state.savedSecrets);

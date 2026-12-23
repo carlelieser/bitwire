@@ -1,5 +1,5 @@
 {
-  "about": "Shared by the client and the engine: how ui-schema v1 documents, when predicates, field checks, patterns, action effects, the hosts a url field's grant adds, and the links a plugin may open read (PLUGINS §4, §7); the desktop shell's open_web_link reads links too.",
+  "about": "Shared by the client and the engine: how ui-schema v1 documents, when predicates, field checks, patterns, action effects, the hosts a url field's grant adds, the links a plugin may open, and the url settings plugin.getSettings returns below admin scope, which every client's predicates read as well, read (PLUGINS §4, §7); the desktop shell's open_web_link reads links too.",
   "predicates": [
     {"about": "state equals", "when": "job.state == 'paused'", "context": {"job": {"state": "paused", "paused_reason": "input_required", "host": "github.com", "scheme": "https", "ext": "iso", "mime": "video/mp4", "size": 2000, "queue": "main", "category": "video", "adapter": "http", "error": "http_status", "resources": 3, "tag": {"urgent": true}, "meta": {"release-tag": "v1.2.0", "title": "it's", "empty": ""}}, "selection": {"count": 1}, "settings": {"token": "saved", "missing": "", "enabled": true, "count": 4, "name": "Ada"}}, "holds": true},
     {"about": "state differs", "when": "job.state != 'paused'", "context": {"job": {"state": "paused", "paused_reason": "input_required", "host": "github.com", "scheme": "https", "ext": "iso", "mime": "video/mp4", "size": 2000, "queue": "main", "category": "video", "adapter": "http", "error": "http_status", "resources": 3, "tag": {"urgent": true}, "meta": {"release-tag": "v1.2.0", "title": "it's", "empty": ""}}, "selection": {"count": 1}, "settings": {"token": "saved", "missing": "", "enabled": true, "count": 4, "name": "Ada"}}, "holds": false},
@@ -390,5 +390,13 @@
     {"about": "text that is no address is refused", "url": "not a link", "opens": false},
     {"about": "a scheme without a host is refused", "url": "http://", "opens": false},
     {"about": "a space in the host is refused", "url": "https://exa mple.com/", "opens": false}
+  ],
+  "settingsReads": [
+    {"about": "a webhook's token in its path is left out below admin", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["https"]}, "saved": "https://discord.com/api/webhooks/123/TOKEN", "read": "https://discord.com", "admin": "https://discord.com/api/webhooks/123/TOKEN"},
+    {"about": "a query and a fragment are left out, a port the address names is kept", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["https"]}, "saved": "https://ntfy.example:8443/topic?token=abc#x", "read": "https://ntfy.example:8443", "admin": "https://ntfy.example:8443/topic?token=abc#x"},
+    {"about": "the host is read as a grant names it, without the scheme's own port", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["https"]}, "saved": "https://B\u00dcCHER.Example.:443/a", "read": "https://xn--bcher-kva.example", "admin": "https://B\u00dcCHER.Example.:443/a"},
+    {"about": "a tcp address keeps its scheme, host and port", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"]}, "saved": "tcp://2130706433:22/x?k=1", "read": "tcp://127.0.0.1:22", "admin": "tcp://2130706433:22/x?k=1"},
+    {"about": "an address that is its origin reads the same at both scopes", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["https"]}, "saved": "https://ntfy.sh", "read": "https://ntfy.sh", "admin": "https://ntfy.sh"},
+    {"about": "an address without a host reads as empty below admin", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["file"]}, "saved": "file:///Users/a/token.txt", "read": "", "admin": "file:///Users/a/token.txt"}
   ]
 }
