@@ -37,6 +37,9 @@ pub struct HostState {
     core: Mutex<Option<SharedPtr<DiskCore>>>,
     expected: Mutex<HashMap<StorageKey, Arc<TorrentDisk>>>,
     attached: Mutex<HashMap<u32, Arc<TorrentDisk>>>,
+    /// Torrents added by info hashes whose storage opened: libtorrent does
+    /// so once their metadata arrived, whether or not its alert was kept.
+    fetched: Mutex<Vec<StorageKey>>,
 }
 
 impl HostState {
@@ -47,6 +50,7 @@ impl HostState {
             core: Mutex::new(None),
             expected: Mutex::new(HashMap::new()),
             attached: Mutex::new(HashMap::new()),
+            fetched: Mutex::new(Vec::new()),
         })
     }
 
@@ -70,6 +74,21 @@ impl HostState {
         }
     }
 
+    /// The torrents whose metadata arrived since the last call, by key.
+    pub fn take_fetched(&self) -> Vec<StorageKey> {
+        std::mem::take(&mut *lock(&self.fetched))
+    }
+
+    /// Whether `key` is still expected, as a torrent being added or added.
+    pub fn is_expected(&self, key: &StorageKey) -> bool {
+        lock(&self.expected).contains_key(key)
+    }
+
+    /// Keeps `key` for the next [`HostState::take_fetched`].
+    pub fn keep_fetched(&self, key: StorageKey) {
+        lock(&self.fetched).push(key);
+    }
+
     fn storage(&self, storage: u32) -> Option<Arc<TorrentDisk>> {
         lock(&self.attached).get(&storage).cloned()
     }
@@ -91,6 +110,10 @@ impl Host {
             return false;
         };
         let core = lock(&self.0.core).clone();
+        if disk.layout.is_none() {
+            self.0.keep_fetched(key);
+            self.0.wake.notify_one();
+        }
         if let (Some(layout), Some(core)) = (disk.layout.clone(), core) {
             let completions = Arc::new(Forward {
                 core,

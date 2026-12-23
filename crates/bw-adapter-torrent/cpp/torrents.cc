@@ -120,8 +120,9 @@ AddResult Session::add_torrent(AddTorrent const& t) const noexcept {
         p.info_hashes.v2 = lt::sha256_hash(reinterpret_cast<char const*>(t.v2.data()));
       }
       // Only the metadata is wanted: no piece is requested, and the torrent
-      // pauses once it has it (`pop_alerts`). Not `stop_when_ready`, which
-      // pauses it as soon as it starts fetching the metadata.
+      // pauses once it has it (`Session::alerts` in Rust). Not
+      // `stop_when_ready`, which pauses it as soon as it starts fetching
+      // the metadata.
       p.flags |= lt::torrent_flags::upload_mode;
     }
     p.save_path = ".";
@@ -203,6 +204,14 @@ void Session::set_local_peers(std::uint32_t id, bool is_allowed) const noexcept 
     } else {
       handle.set_flags(lt::torrent_flags::apply_ip_filter);
     }
+  } catch (...) {
+  }
+}
+
+void Session::pause_torrent(std::uint32_t id) const noexcept {
+  try {
+    auto handle = state->find(id);
+    if (handle.is_valid()) handle.pause();
   } catch (...) {
   }
 }

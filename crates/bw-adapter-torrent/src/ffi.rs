@@ -217,6 +217,8 @@ mod bridge {
         /// Lets local addresses through the session's filter for one
         /// torrent, or not.
         fn set_local_peers(self: &Session, id: u32, is_allowed: bool);
+        /// Stops a torrent's traffic; it stays added.
+        fn pause_torrent(self: &Session, id: u32);
         /// Asks for a `Stats` alert per torrent whose counts changed.
         fn post_updates(self: &Session);
         fn pop_alerts(self: &Session) -> Vec<AlertRecord>;

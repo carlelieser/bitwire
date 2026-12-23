@@ -52,7 +52,7 @@ impl Session {
     }
 
     /// Joins the swarm of `info_hashes` for its metadata only: no piece is
-    /// fetched, and the torrent pauses once it has it.
+    /// fetched, and the torrent pauses once it has it (`Alert::Metadata`).
     pub async fn add_magnet(
         &self,
         info_hashes: InfoHashes,
@@ -97,6 +97,7 @@ impl Session {
     /// parts flushed.
     pub async fn remove(&self, id: TorrentId) {
         let removed = self.lock_disks().remove(&id);
+        super::lock(&self.reported).remove(&id);
         self.core().session.remove_torrent(id.0);
         if let Some((key, disk)) = removed {
             self.host.forget(&key, &disk);

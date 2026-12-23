@@ -4,6 +4,7 @@
 
 mod adding;
 mod alert;
+mod fetched;
 mod request;
 mod settings;
 mod torrents;
@@ -75,6 +76,7 @@ pub struct Session {
     tick: Duration,
     next_tick: Mutex<Instant>,
     ended: Arc<watch::Sender<bool>>,
+    reported: Mutex<fetched::Reported>,
 }
 
 pub(super) fn blocking_error(error: &tokio::task::JoinError) -> SessionError {
@@ -114,6 +116,7 @@ impl Session {
             max_held_reads: settings.max_held_reads,
             next_tick: Mutex::new(Instant::now() + settings.tick),
             ended,
+            reported: Mutex::default(),
         })
     }
 
@@ -164,7 +167,8 @@ impl Session {
     }
 
     /// The alerts waiting, once there is one, and a `Tick` whenever one is
-    /// due. Cancel-safe: a wake-up that comes while nobody waits is kept
+    /// due. A torrent added by its info hashes is paused when its metadata
+    /// arrives, and reported once, even if libtorrent's alert was lost. Cancel-safe: a wake-up that comes while nobody waits is kept
     /// for the next call, and so is a tick.
     pub async fn alerts(&self) -> Vec<Alert> {
         loop {
@@ -175,6 +179,7 @@ impl Session {
                 .into_iter()
                 .filter_map(alert)
                 .collect();
+            self.report_metadata(&mut alerts);
             let next_tick = *lock(&self.next_tick);
             if Instant::now() >= next_tick {
                 *lock(&self.next_tick) = Instant::now() + self.tick;

@@ -162,9 +162,8 @@ rust::Vec<AlertRecord> Session::pop_alerts() const noexcept {
     for (auto const* a : alerts) {
       AlertRecord r{AlertKind::Dropped, 0, -1, {}, TorrentStats{0, 0, 0, 0, 0, 0}};
       if (auto const* t = dynamic_cast<lt::torrent_alert const*>(a)) r.torrent = t->handle.id();
-      if (auto const* m = lt::alert_cast<lt::metadata_received_alert>(a)) {
+      if (lt::alert_cast<lt::metadata_received_alert>(a)) {
         r.kind = AlertKind::Metadata;
-        m->handle.pause();
       } else if (auto const* p = lt::alert_cast<lt::piece_finished_alert>(a)) {
         r.kind = AlertKind::PieceFinished;
         r.piece = static_cast<int>(p->piece_index);
