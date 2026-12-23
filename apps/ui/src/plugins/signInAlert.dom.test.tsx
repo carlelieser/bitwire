@@ -60,6 +60,31 @@ describe("a download a plugin failed for want of a sign-in", () => {
     expect(window.retried).toEqual([["j1"]]);
   });
 
+  it("asks a second sign-in after the first, showing the first's sheet once no question is asked, and finishes each by its own id", async () => {
+    const window = await showFailed();
+    const signIn = screen.getByRole("button", { name: "Sign in to GitHub Releases" });
+    await person().click(signIn);
+    window.plugins.take("invoke").answer({ effects: [{ kind: "beginSignIn", signInId: "s1", url: `${AUTHORIZE}&state=1` }] });
+    await settleReads();
+    signIn.click();
+    window.plugins.take("invoke").answer({ effects: [{ kind: "beginSignIn", signInId: "s2", url: `${AUTHORIZE}&state=2` }] });
+    await settleReads();
+    const question = () => screen.getByRole("alertdialog", { name: "From GitHub Releases Sign in to GitHub Releases?" });
+    await person().click(within(question()).getByRole("button", { name: "Open" }));
+    expect(screen.queryByText("Finish signing in to GitHub Releases in your browser.")).toBeNull();
+    expect(question().contains(document.activeElement)).toBe(true);
+    await person().keyboard("{Tab}{Enter}");
+    expect(window.opened).toEqual([`${AUTHORIZE}&state=1`, `${AUTHORIZE}&state=2`]);
+    window.plugins.emit({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s2", outcome: "done", effects: [] } });
+    await settleReads();
+    expect(window.retried).toEqual([["j1"]]);
+    expect(screen.getByText("Finish signing in to GitHub Releases in your browser.")).toBeTruthy();
+    window.plugins.emit({ seq: 2, id: "gh", change: "signIn", signIn: { signInId: "s1", outcome: "done", effects: [] } });
+    await settleReads();
+    expect(screen.queryByText("Finish signing in to GitHub Releases in your browser.")).toBeNull();
+    expect(window.retried).toEqual([["j1"]]);
+  });
+
   it.each([
     ["failed", "Signing in to GitHub Releases didn't finish."],
     ["expired", "Signing in to GitHub Releases stopped after 10 minutes."],

@@ -2331,8 +2331,9 @@ kept apart by their id: a second one's question waits until the one asked
 before it is answered, the questions coming one at a time in the order
 they came, and each sign-in opened waits for its own end, which closes it,
 performs its effects, and retries what it was begun for, whichever sheet
-is showing; the sheet shows the oldest still open, and **Cancel** closes
-only that one. A sign-in begun from a form the sign-in action showed is
+is showing; the sheet shows the oldest still open, out of the way while
+a question is asked so only one asks at a time, and **Cancel** closes only
+that one. A sign-in begun from a form the sign-in action showed is
 begun from the download as the action was. A plain link a plugin asks to
 open while a question is asked is dropped, so the question can't change
 under the pointer. The sign-in sheet is titled "Sign in to {plugin}";

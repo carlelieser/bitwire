@@ -67,7 +67,7 @@ export function PluginHost(props: { plugins: Plugins; runner: PluginRunner }) {
       <Show when={form()} keyed>
         {(open) => <FormHost plugins={props.plugins} runner={props.runner} open={open} />}
       </Show>
-      <Show when={signIn()} keyed>
+      <Show when={link() === undefined ? signIn() : undefined} keyed>
         {(open) => <SignInSheet signIn={open} onCancel={() => props.runner.closeSignIn(open.signInId)} />}
       </Show>
       <Show when={link()} keyed>
