@@ -12,7 +12,7 @@ export function pluginJobs(now: number): SampleJobs {
   const releases = build(
     [
       { name: "bitwire-2.3.0-universal.dmg", state: "complete", input: `${RELEASE}/bitwire-2.3.0-universal.dmg`, totalBytes: 48 * MB, completedBytes: 48 * MB, directory: "/Users/preview/Downloads" },
-      { name: "bitwire-2.3.0-x86_64.AppImage", state: "active", input: `${RELEASE}/bitwire-2.3.0-x86_64.AppImage`, totalBytes: 61 * MB, completedBytes: 20 * MB },
+      { name: "bitwire-2.3.0-x86_64.AppImage", state: "paused", pausedReason: "user", input: `${RELEASE}/bitwire-2.3.0-x86_64.AppImage`, totalBytes: 61 * MB, completedBytes: 20 * MB },
     ],
     now,
   ).map((entry, index) => ({ ...entry, id: `gh${index + 1}`, position: sample.jobs.length + index }));

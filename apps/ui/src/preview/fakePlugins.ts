@@ -112,6 +112,9 @@ export class FakePlugins implements PluginGateway {
       }
       const kept = Object.entries(values).map(([key, value]) => [key, SECRETS.has(key) && typeof value === "string" ? true : value] as const);
       this.settings[id] = { ...this.settings[id], ...Object.fromEntries(kept) };
+      if (typeof values["server"] === "string" && URL.canParse(values["server"])) {
+        this.replaceFieldHost(id, "server", new URL(values["server"]).hostname);
+      }
       this.emit(id, "settings");
     });
   }
@@ -178,6 +181,15 @@ export class FakePlugins implements PluginGateway {
 
   private capabilityState(id: string, name: CapabilityName) {
     return this.plugins.find((plugin) => plugin.id === id)?.capabilities.find((capability) => capability.name === name)?.state;
+  }
+
+  /** A `url` field with `grant` holds one host in the network grant; saving another replaces it (PLUGINS §4). */
+  private replaceFieldHost(id: string, fieldId: string, host: string): void {
+    const withHost = (capability: PluginView["capabilities"][number]) => {
+      const others = (capability.scope.fieldHosts ?? []).filter((entry) => entry.fieldId !== fieldId);
+      return capability.name === "network" ? { ...capability, scope: { ...capability.scope, fieldHosts: [...others, { fieldId, host }] } } : capability;
+    };
+    this.plugins = this.plugins.map((plugin) => (plugin.id === id ? { ...plugin, capabilities: plugin.capabilities.map(withHost) } : plugin));
   }
 
   private capability(id: string, name: CapabilityName, state: "granted" | "revoked") {
