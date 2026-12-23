@@ -4,6 +4,8 @@
 //! and gone with its connection, whether the client hangs up or the engine
 //! stops.
 
+use std::time::Duration;
+
 use bw_app::{Engine, PROBE_WAIT};
 use bw_core::api::{Id, Request};
 use bw_core::ids::JobId;
@@ -29,14 +31,15 @@ async fn busy_host() -> (Peer, JobId) {
         .expect("an id")
         .parse()
         .expect("a job id");
-    for _ in 0..100 {
-        if peer.protocol.probes() > 0 {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    idle().await;
     assert_eq!(peer.protocol.probes(), 1, "the job never probed");
     (peer, id)
+}
+
+/// Returns once every task waits for time or for the test: paused time
+/// moves on only then.
+async fn idle() {
+    tokio::time::sleep(Duration::from_millis(1)).await;
 }
 
 fn probe(id: i64) -> Request {
@@ -96,7 +99,7 @@ async fn a_probe_ends_as_its_client_hangs_up() {
     let (engine, protocol) = (peer.engine.clone(), peer.protocol.clone());
     drop(peer);
     // The server reads the hang-up before the engine frees the host.
-    tokio::task::yield_now().await;
+    idle().await;
 
     free_and_probe(&engine, hanging).await;
 
@@ -111,7 +114,7 @@ async fn a_probe_ends_as_the_engine_stops_serving() {
     let stopping = peer.call("engine.shutdown", json!(null)).await;
     assert!(stopping.error.is_none(), "{stopping:?}");
     // The server reads the stop before the engine frees the host.
-    tokio::task::yield_now().await;
+    idle().await;
     free_and_probe(&peer.engine, hanging).await;
 
     assert_eq!(peer.protocol.probes(), 2, "the probe outlived the server");
