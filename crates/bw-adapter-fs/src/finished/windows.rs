@@ -13,8 +13,8 @@ use std::path::Path;
 use bw_core::ports::FileIdentity;
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO,
-    FILE_INFO_BY_HANDLE_CLASS, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    FileBasicInfo, FileIdInfo, GetFileInformationByHandleEx,
+    FILE_INFO_BY_HANDLE_CLASS, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, FileBasicInfo,
+    FileIdInfo, GetFileInformationByHandleEx,
 };
 
 use super::{Refusal, packed};

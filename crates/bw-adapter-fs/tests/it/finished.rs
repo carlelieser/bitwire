@@ -35,7 +35,9 @@ async fn a_same_size_replacement_that_kept_the_time_is_seen() {
     let swapped = dir.path().join("swapped.iso");
     std::fs::write(&swapped, b"replaced").expect("write the replacement");
     let replacement = std::fs::File::options().write(true).open(&swapped).expect("open");
-    replacement.set_modified(first.modified).expect("set the time back");
+    replacement
+        .set_modified(first.modified)
+        .expect("set the time back");
     drop(replacement);
     std::fs::rename(&swapped, &file).expect("put it in place");
 

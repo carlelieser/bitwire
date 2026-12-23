@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
 use bw_core::path::ConflictPolicy;
+use bw_core::ports::{JobRecord, StatePort, StateWrite};
 use bw_core::torrent::{Ratio, SeedLimit, Seeding, SwarmOptions};
 use bw_store_sqlite::SqliteStore;
 use rusqlite::Connection;
@@ -95,7 +95,11 @@ async fn every_key_written_goes_once_the_record_clears_it() {
     let store = SqliteStore::open(&path).expect("open");
     filled(&store, &[QUEUE], &[fully_set()]).await;
     let written = options(&path);
-    assert_eq!(written.as_object().map(serde_json::Map::len), Some(10), "{written}");
+    assert_eq!(
+        written.as_object().map(serde_json::Map::len),
+        Some(10),
+        "{written}"
+    );
 
     store
         .commit(vec![StateWrite::put_job(job(JOB, QUEUE))])
@@ -137,6 +141,10 @@ async fn a_ratio_limit_is_stored_and_read_within_its_bound() {
 
         let read = store.job(JOB).await.expect("readable").expect("present");
 
-        assert_eq!(read.swarm.seed_ratio, SeedLimit::At(Ratio::MAX), "{stored} reads as 100");
+        assert_eq!(
+            read.swarm.seed_ratio,
+            SeedLimit::At(Ratio::MAX),
+            "{stored} reads as 100"
+        );
     }
 }
