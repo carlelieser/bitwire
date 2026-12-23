@@ -51,6 +51,11 @@ impl MemoryStorage {
         self.lock().files.insert(path.into(), data.to_vec());
     }
 
+    /// Makes `path` an existing, writable folder, as another program would.
+    pub fn put_folder(&self, path: impl Into<PathBuf>) {
+        self.lock().folders.insert(path.into(), true);
+    }
+
     /// Makes every later write fail with `NoSpace`.
     pub fn fill_disk(&self) {
         self.lock().is_full = true;

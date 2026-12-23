@@ -97,6 +97,7 @@ mod support;
 mod torrent_add;
 mod torrent_claims;
 mod torrent_conflicts;
+mod torrent_roots;
 mod torrent_run;
 mod torrent_stops;
 mod tuning;

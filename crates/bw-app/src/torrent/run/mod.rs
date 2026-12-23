@@ -19,7 +19,7 @@ use super::add::fresh_progress;
 use crate::actor::{Halt, Stop};
 use crate::category;
 use crate::claims::placed_at;
-use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
+use crate::halt::{app_failure, file_exists, invalid_target, root_in_the_way, state_failure, storage_halt};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
 pub(crate) use parts::{discard_store, discard_stored, finished_files};
@@ -81,6 +81,9 @@ impl Attempt<'_> {
         }
         let mut placed = job.record.clone();
         category::place(&mut placed, &self.shared.settings.get());
+        if has_root_folder(torrent) {
+            self.check_root(&placed).await?;
+        }
         let root = self.shared.free_target(&placed, &placed.name).await;
         let root = root.map_err(invalid_target)?;
         let name = root.as_path().file_name().unwrap_or_default();
@@ -104,6 +107,27 @@ impl Attempt<'_> {
             .map_err(app_failure)?;
         job.folder = self.folder_of(&job.record);
         Ok(())
+    }
+
+    /// Applies the job's policy to what is already at its root folder: a
+    /// link or a non-folder fails it under every policy, so nothing is
+    /// written through or over it; a folder fails it under `Skip` and
+    /// `Fail`, is numbered around under `Rename`, and is written into
+    /// under `Overwrite`.
+    async fn check_root(&self, placed: &JobRecord) -> Result<(), Halt> {
+        let storage = self.shared.storage.as_ref();
+        let policy = placed.conflict.policy;
+        let root = placed_at(&self.folder_of(placed), &placed.name).map_err(invalid_target)?;
+        if !storage.exists(&root).await.map_err(storage_halt)? {
+            return Ok(());
+        }
+        if !storage.is_folder(&root).await.map_err(storage_halt)? {
+            return Err(root_in_the_way(policy));
+        }
+        match policy {
+            ConflictPolicy::Skip | ConflictPolicy::Fail => Err(file_exists(policy)),
+            ConflictPolicy::Rename | ConflictPolicy::Overwrite => Ok(()),
+        }
     }
 
     /// Under **Skip**, fails before fetching when the job's root or any
@@ -142,7 +166,7 @@ impl Attempt<'_> {
 
     async fn open_parts(&self, job: &Job, tally: &Tally) -> Result<Parts, Halt> {
         let storage = self.shared.storage.as_ref();
-        let store = parts::store_target(&job.folder, &job.record).map_err(invalid_target)?;
+        let store = parts::store_beneath(&job.folder, &job.record).map_err(invalid_target)?;
         let opening = Opening {
             torrent: &tally.torrent,
             placed: &job.torrent.placed,
@@ -191,6 +215,12 @@ fn priorities_of(torrent: &TorrentRecord, metainfo: &Metainfo) -> Vec<FilePriori
         return Selection::all(metainfo).priorities().to_vec();
     }
     torrent.priorities.clone()
+}
+
+/// Whether the torrent's files lie below a folder named after it, rather
+/// than being one file of that name.
+fn has_root_folder(torrent: &Metainfo) -> bool {
+    torrent.files().iter().any(|file| file.path.len() > 1)
 }
 
 /// A failure no retry mends.

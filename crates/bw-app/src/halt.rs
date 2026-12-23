@@ -19,11 +19,18 @@ pub(crate) fn no_adapter() -> Halt {
 
 /// A file has the job's name, and the job's `policy` keeps that file.
 pub(crate) fn file_exists(policy: ConflictPolicy) -> Halt {
-    let failure = AdapterFailure::new(
-        JobErrorKind::FileExists,
-        Retry::Fatal,
-        "a file already has this name",
-    );
+    conflict(policy, "a file already has this name")
+}
+
+/// A link or a file has a torrent job's folder name; no policy writes
+/// through or over it.
+pub(crate) fn root_in_the_way(policy: ConflictPolicy) -> Halt {
+    conflict(policy, "a link or a file has the torrent's folder name")
+}
+
+/// Something has the job's name; the detail names a policy that keeps it.
+fn conflict(policy: ConflictPolicy, message: &str) -> Halt {
+    let failure = AdapterFailure::new(JobErrorKind::FileExists, Retry::Fatal, message);
     let detail = match policy {
         ConflictPolicy::Skip => Some(FailureDetail::ConflictSkip),
         ConflictPolicy::Fail => Some(FailureDetail::ConflictFail),

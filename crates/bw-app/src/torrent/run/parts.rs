@@ -6,7 +6,9 @@
 use std::path::Path;
 
 use bw_core::path::{PartHandle, TargetPath};
-use bw_core::ports::{JobRecord, Preallocate, StateError, StateErrorKind, StorageError, StoragePort};
+use bw_core::ports::{
+    Beneath, JobRecord, Preallocate, StateError, StateErrorKind, StorageError, StoragePort,
+};
 use bw_core::torrent::{FilePriority, Layout, Metainfo, PartStoreLayout, TorrentFile};
 
 use crate::AppError;
@@ -33,8 +35,13 @@ pub(crate) fn placements(torrent: &Metainfo, root: &str) -> Vec<String> {
 /// Where file `index` was placed below `folder`; a selected file with no
 /// place is a damaged record, never a default path.
 pub(crate) fn placed_target(folder: &Path, placed: &[String], index: usize) -> Result<TargetPath, AppError> {
+    placed_at(folder, &placed_beneath(folder, placed, index)?.placed)
+}
+
+/// [`placed_target`] as the place beneath `folder` its part opens at.
+fn placed_beneath(folder: &Path, placed: &[String], index: usize) -> Result<Beneath, AppError> {
     match placed.get(index).filter(|path| !path.is_empty()) {
-        Some(path) => placed_at(folder, path),
+        Some(path) => Ok(Beneath::new(folder, path.as_str())),
         None => Err(AppError::State(StateError::new(
             StateErrorKind::Corrupt,
             format!("the torrent's file {index} has no place"),
@@ -45,6 +52,13 @@ pub(crate) fn placed_target(folder: &Path, placed: &[String], index: usize) -> R
 /// The part store's target: beside the job's files, named after the job.
 pub(crate) fn store_target(folder: &Path, job: &JobRecord) -> Result<TargetPath, AppError> {
     part_store_of(&placed_at(folder, &job.name)?)
+}
+
+/// [`store_target`] as the place beneath `folder` its part opens at.
+pub(crate) fn store_beneath(folder: &Path, job: &JobRecord) -> Result<Beneath, AppError> {
+    let store = store_target(folder, job)?;
+    let name = store.as_path().file_name().unwrap_or_default();
+    Ok(Beneath::new(folder, name.to_string_lossy().into_owned()))
 }
 
 /// The parts a session joins with.
@@ -102,11 +116,12 @@ pub(crate) struct Opening<'a> {
     pub placed: &'a [String],
     pub priorities: &'a [FilePriority],
     pub folder: &'a Path,
-    pub store: TargetPath,
+    pub store: Beneath,
 }
 
 /// Opens a part for each selected file and, when a skipped file shares a
-/// piece with one, the part store. A part already there keeps its bytes.
+/// piece with one, the part store, each beneath the job's folder. A part
+/// already there keeps its bytes.
 pub(crate) async fn prepare(
     storage: &dyn StoragePort,
     opening: Opening<'_>,
@@ -122,8 +137,12 @@ pub(crate) async fn prepare(
             parts.files.push(None);
             continue;
         }
-        let opened = match placed_target(opening.folder, opening.placed, index) {
-            Ok(target) => storage.prepare(&target, Some(file.size), preallocate).await,
+        let opened = match placed_beneath(opening.folder, opening.placed, index) {
+            Ok(place) => {
+                storage
+                    .prepare_beneath(&place, Some(file.size), preallocate)
+                    .await
+            }
             Err(error) => return Err((parts, PrepareError::Target(error))),
         };
         match opened {
@@ -132,7 +151,10 @@ pub(crate) async fn prepare(
         }
     }
     if needs_store(opening.torrent, &parts) {
-        match storage.prepare(&opening.store, None, Preallocate::None).await {
+        match storage
+            .prepare_beneath(&opening.store, None, Preallocate::None)
+            .await
+        {
             Ok(store) => parts.store = Some(store),
             Err(error) => return Err((parts, PrepareError::Storage(error))),
         }
@@ -162,11 +184,19 @@ fn needs_store(torrent: &Metainfo, parts: &Parts) -> bool {
 /// Deletes the parts a torrent job that is not running left on disk: its
 /// selected files' and its part store.
 pub(crate) async fn discard_stored(shared: &Shared, job: &JobRecord) -> Result<(), AppError> {
-    let Some(mut targets) = finished_files(shared, job).await? else {
+    let Some(torrent) = shared.jobs.state.torrent(job.id).await? else {
         return Ok(());
     };
-    targets.push(store_target(&folder_of(shared, job), job)?);
-    discard_parts(shared.storage.as_ref(), targets).await
+    let folder = folder_of(shared, job);
+    let selected = torrent.placed.iter().zip(torrent.priorities.iter().copied());
+    let mut places = Vec::new();
+    for (placed, priority) in selected {
+        if priority.is_selected() && !placed.is_empty() {
+            places.push(Beneath::new(&folder, placed.as_str()));
+        }
+    }
+    places.push(store_beneath(&folder, job)?);
+    discard_parts(shared.storage.as_ref(), places).await
 }
 
 /// Deletes the part store of a torrent job; nothing for any other job.
@@ -174,14 +204,15 @@ pub(crate) async fn discard_store(shared: &Shared, job: &JobRecord) -> Result<()
     if shared.jobs.state.torrent(job.id).await?.is_none() {
         return Ok(());
     }
-    let store = store_target(&folder_of(shared, job), job)?;
+    let store = store_beneath(&folder_of(shared, job), job)?;
     discard_parts(shared.storage.as_ref(), vec![store]).await
 }
 
-/// Deletes the part of each target that has one, and makes none for a
-/// target that has none.
-async fn discard_parts(storage: &dyn StoragePort, targets: Vec<TargetPath>) -> Result<(), AppError> {
-    for target in targets {
+/// Deletes the part of each place that has one, opened beneath its
+/// folder, and makes none for a place that has none.
+async fn discard_parts(storage: &dyn StoragePort, places: Vec<Beneath>) -> Result<(), AppError> {
+    for place in places {
+        let target = placed_at(&place.folder, &place.placed)?;
         if storage
             .part_size(&target)
             .await
@@ -190,7 +221,7 @@ async fn discard_parts(storage: &dyn StoragePort, targets: Vec<TargetPath>) -> R
         {
             continue;
         }
-        let part = storage.prepare(&target, None, Preallocate::None).await;
+        let part = storage.prepare_beneath(&place, None, Preallocate::None).await;
         let part = part.map_err(AppError::Storage)?;
         storage.discard(part).await.map_err(AppError::Storage)?;
     }
