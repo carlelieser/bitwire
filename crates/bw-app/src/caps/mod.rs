@@ -4,6 +4,8 @@
 //! applies to connections that open afterwards; open ones keep running.
 //! A host's caps also carry its quiet period after a `Retry-After`.
 
+mod cap;
+
 use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -11,86 +13,11 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
 use bw_core::ids::JobId;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+use self::cap::{Cap, Place};
 use crate::Settings;
 use crate::quiet::{HostQuiet, QuietHosts};
 use crate::settings::LiveSettings;
-
-/// A semaphore whose size can change while permits are out.
-struct Cap {
-    permits: Arc<Semaphore>,
-    sizing: Mutex<Sizing>,
-}
-
-struct Sizing {
-    limit: usize,
-    /// Permits to drop as they return, after a limit fell below what was out.
-    owed: usize,
-}
-
-/// One place under a [`Cap`]; dropping it frees the place, or retires it
-/// when the cap shrank meanwhile.
-struct Place {
-    cap: Arc<Cap>,
-    permit: Option<OwnedSemaphorePermit>,
-}
-
-impl Cap {
-    fn new(limit: usize) -> Arc<Self> {
-        Arc::new(Self {
-            permits: Arc::new(Semaphore::new(limit)),
-            sizing: Mutex::new(Sizing { limit, owed: 0 }),
-        })
-    }
-
-    fn resize(&self, limit: usize) {
-        let mut sizing = self.sizing.lock().expect("cap sizing lock");
-        if limit >= sizing.limit {
-            let growth = limit - sizing.limit;
-            let cancelled = growth.min(sizing.owed);
-            sizing.owed -= cancelled;
-            self.permits.add_permits(growth - cancelled);
-        } else {
-            let shrink = sizing.limit - limit;
-            sizing.owed += shrink - self.permits.forget_permits(shrink);
-        }
-        sizing.limit = limit;
-    }
-
-    fn try_acquire(self: &Arc<Self>) -> Option<Place> {
-        let permit = Arc::clone(&self.permits).try_acquire_owned().ok()?;
-        Some(self.place(permit))
-    }
-
-    async fn acquire(self: Arc<Self>) -> Place {
-        let permit = Arc::clone(&self.permits)
-            .acquire_owned()
-            .await
-            .expect("a cap is never closed");
-        self.place(permit)
-    }
-
-    fn place(self: &Arc<Self>, permit: OwnedSemaphorePermit) -> Place {
-        Place {
-            cap: Arc::clone(self),
-            permit: Some(permit),
-        }
-    }
-}
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        let mut sizing = self.cap.sizing.lock().expect("cap sizing lock");
-        let Some(permit) = self.permit.take() else {
-            return;
-        };
-        if sizing.owed > 0 {
-            sizing.owed -= 1;
-            permit.forget();
-        }
-    }
-}
 
 pub(crate) struct ConnectionCaps {
     per_host: AtomicUsize,
