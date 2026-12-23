@@ -1511,8 +1511,10 @@ the code and data.
 - A check that fails keeps the rows shown, says so in the banner (as
   **Search** words it), and checks the same jobs again after 1 s, then 2 s,
   doubling up to 30 s; events during that wait, or while the failing check
-  ran, join the check and do not shorten it. A new read of the list, for a change of view, filters,
-  search, or sort, ends the wait: events after it are checked at the pause.
+  ran, join the check and do not shorten it. A new read of the list, for a
+  change of view, filters, search, or sort, ends the wait: events after it
+  are checked at the pause, and a check that fails after it waits 1 s
+  again, the doubling starting over.
 - A read the engine refuses for what it asks (`invalid_params`,
   `invalid_input`, or `not_found`) is not tried again until the view,
   filters, search, or sort change. The banner words it by the field the
