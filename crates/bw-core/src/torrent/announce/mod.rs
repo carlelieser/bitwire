@@ -88,7 +88,8 @@ impl fmt::Debug for Announce {
 /// What a tracker answered, bounded and cleaned.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AnnounceReply {
-    /// When to announce next, from [`MIN_INTERVAL`] to [`MAX_INTERVAL`].
+    /// When to announce next, from [`MIN_INTERVAL`] to [`MAX_INTERVAL`],
+    /// and never sooner than `min_interval`.
     pub interval: Duration,
     /// Never announce sooner than this, when the tracker says; within the
     /// same bounds.

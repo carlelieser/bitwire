@@ -143,8 +143,10 @@ pub enum StateWrite {
         job: JobId,
         entries: Vec<LoggedEntry>,
     },
-    /// Inserts or replaces a torrent job's torrent; the job must exist.
-    /// Boxed, as a torrent may be megabytes long.
+    /// Inserts a torrent job's torrent, or replaces the stored one but for
+    /// its priorities: those change only by `PutTorrentPriorities`, so a
+    /// write built from an older record never undoes a selection change.
+    /// The job must exist. Boxed, as a torrent may be megabytes long.
     PutTorrent {
         job: JobId,
         torrent: Box<TorrentRecord>,

@@ -38,6 +38,19 @@ fn intervals_are_held_within_bounds() {
     assert_eq!(huge.interval, Duration::from_secs(3600));
 }
 
+/// A tracker that says never to come back sooner than its `min interval`
+/// is announced to no sooner than that, once both are held.
+#[test]
+fn the_interval_is_never_shorter_than_the_min_interval() {
+    let cases = [(600, 1200, 1200), (600, 86_400, 3600), (1800, 600, 1800)];
+    for (interval, min, kept) in cases {
+        let body = format!("d8:intervali{interval}e12:min intervali{min}ee");
+        let reply = http::read_reply(body.as_bytes()).expect("reply");
+        assert_eq!(reply.interval, Duration::from_secs(kept), "{interval} {min}");
+        assert!(reply.min_interval <= Some(reply.interval), "{reply:?}");
+    }
+}
+
 #[test]
 fn no_more_peers_are_asked_for_than_are_read() {
     let mut greedy = announce();

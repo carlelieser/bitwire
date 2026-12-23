@@ -24,7 +24,7 @@ pub fn put(transaction: &Transaction<'_>, job: JobId, torrent: &TorrentRecord) -
         "INSERT INTO torrents (job_id, kind, metainfo, magnet, placed, priorities)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (job_id) DO UPDATE SET kind = excluded.kind, metainfo = excluded.metainfo,
-             magnet = excluded.magnet, placed = excluded.placed, priorities = excluded.priorities",
+             magnet = excluded.magnet, placed = excluded.placed",
         params![
             job.to_string(),
             kind,

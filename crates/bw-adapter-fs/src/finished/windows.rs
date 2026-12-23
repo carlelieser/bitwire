@@ -4,15 +4,20 @@
 //! link until the file is open; the file is opened the same way.
 
 use std::fs::{File, FileType, OpenOptions};
+use std::io;
+use std::mem::size_of;
 use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 
+use bw_core::ports::FileIdentity;
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
-    FILE_SHARE_WRITE,
+    FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO,
+    FILE_INFO_BY_HANDLE_CLASS, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FileBasicInfo, FileIdInfo, GetFileInformationByHandleEx,
 };
 
-use super::Refusal;
+use super::{Refusal, packed};
 
 pub(super) fn open_below(folder: &Path, names: &[&str]) -> Result<File, Refusal> {
     let (last, parents) = names.split_last().ok_or(Refusal::NotAFile)?;
@@ -51,6 +56,35 @@ fn check_kind(kind: FileType) -> Result<(), Refusal> {
     }
     if kind.is_dir() {
         return Err(Refusal::Folder);
+    }
+    Ok(())
+}
+
+/// The volume serial number, the file id, and `ChangeTime` of `file`.
+pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
+    let mut id = FILE_ID_INFO::default();
+    information(file, FileIdInfo, &mut id)?;
+    let mut basic = FILE_BASIC_INFO::default();
+    information(file, FileBasicInfo, &mut basic)?;
+    let (low, high) = id.FileId.Identifier.split_at(8);
+    let half = |bytes: &[u8]| u64::from_le_bytes(bytes.try_into().expect("eight bytes"));
+    Ok(packed([
+        id.VolumeSerialNumber,
+        half(low),
+        half(high),
+        basic.ChangeTime.cast_unsigned(),
+    ]))
+}
+
+#[allow(unsafe_code, reason = "GetFileInformationByHandleEx has no safe wrapper")]
+fn information<T>(file: &File, class: FILE_INFO_BY_HANDLE_CLASS, out: &mut T) -> io::Result<()> {
+    let length = u32::try_from(size_of::<T>()).expect("an information struct is small");
+    // SAFETY: the handle is open for the life of `file`, and `out` is a
+    // writable struct of the type `class` names, of the length passed.
+    let succeeded =
+        unsafe { GetFileInformationByHandleEx(file.as_raw_handle(), class, (out as *mut T).cast(), length) };
+    if succeeded == 0 {
+        return Err(io::Error::last_os_error());
     }
     Ok(())
 }

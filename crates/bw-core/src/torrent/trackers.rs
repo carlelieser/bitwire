@@ -41,7 +41,8 @@ fn origin_of(url: &str) -> String {
     }
 }
 
-struct Origins<'a>(&'a [String]);
+/// URLs shown by their origins only, as a path or query can hold a key.
+pub(crate) struct Origins<'a>(pub(crate) &'a [String]);
 
 impl fmt::Debug for Origins<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

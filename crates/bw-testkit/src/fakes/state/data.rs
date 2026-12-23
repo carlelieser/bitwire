@@ -82,7 +82,7 @@ impl Data {
             StateWrite::PutLastResponse { job, response } => self.put_response(job, response),
             StateWrite::PutTorrent { job, torrent } => {
                 self.has_job(job)?;
-                self.torrents.insert(job, *torrent);
+                self.put_torrent(job, *torrent);
                 Ok(())
             }
             StateWrite::PutTorrentProgress { job, progress } => {
@@ -99,6 +99,14 @@ impl Data {
             StateWrite::PutLog { job, entries } => self.has_job(job).map(|()| self.log.put(job, entries)),
             other => unreachable!("{other:?} does not belong to a job"),
         }
+    }
+
+    /// A stored torrent keeps its priorities.
+    fn put_torrent(&mut self, job: JobId, mut torrent: TorrentRecord) {
+        if let Some(stored) = self.torrents.remove(&job) {
+            torrent.priorities = stored.priorities;
+        }
+        self.torrents.insert(job, torrent);
     }
 
     fn put_context(&mut self, job: JobId, sealed: SealedContext) -> Result<(), StateError> {

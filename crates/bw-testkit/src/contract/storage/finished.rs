@@ -1,6 +1,7 @@
 //! `open_finished` reads a finished file below a job's folder as a
-//! seeding torrent does, says how large it is, takes only a path below the
-//! folder, and its handle never writes, moves, or deletes the file.
+//! seeding torrent does, says how large it is and which file it is, takes
+//! only a path below the folder, and its handle never writes, moves, or
+//! deletes the file.
 
 use std::path::Path;
 
@@ -19,6 +20,7 @@ pub(super) async fn run(storage: &dyn StoragePort, root: &Path) {
         .expect("finalize");
     a_finished_file_reads_back(storage, root, &file).await;
     its_handle_only_reads(storage, root, &file).await;
+    a_replaced_file_is_told_apart(storage, root, &file).await;
     only_a_finished_file_opens(storage, root).await;
 }
 
@@ -31,6 +33,7 @@ async fn a_finished_file_reads_back(storage: &dyn StoragePort, root: &Path, file
     let again = storage.open_finished(root, "seeded/disc/one.iso").await;
     let again = again.expect("open_finished again");
     assert_eq!(again.modified, opened.modified, "an unchanged file changed time");
+    assert_eq!(again.identity, opened.identity, "an unchanged file changed identity");
     storage.close(again.handle).await.expect("close");
     let read = storage.read_at(&opened.handle, 1..5).await.expect("read_at");
     assert_eq!(&read[..], b"EEDE", "a finished file read other bytes");
@@ -70,6 +73,27 @@ async fn its_handle_only_reads(storage: &dyn StoragePort, root: &Path, file: &Ta
         Ok(true),
         "a refusal took the file away"
     );
+}
+
+/// A file of the same size put in its place, as another program might,
+/// is another file, whatever its modification time.
+async fn a_replaced_file_is_told_apart(storage: &dyn StoragePort, root: &Path, file: &TargetPath) {
+    let first = storage.open_finished(root, "seeded/disc/one.iso").await;
+    let first = first.expect("open_finished");
+    storage.close(first.handle).await.expect("close");
+    storage.trash(file).await.expect("trash");
+    let part = part_with(storage, file, b"SWAPPD").await;
+    storage
+        .finalize(part, ConflictPolicy::Fail)
+        .await
+        .expect("replace");
+
+    let replaced = storage.open_finished(root, "seeded/disc/one.iso").await;
+
+    let replaced = replaced.expect("open_finished");
+    storage.close(replaced.handle).await.expect("close");
+    assert_eq!(replaced.size, first.size, "the replacement is as large");
+    assert_ne!(replaced.identity, first.identity, "a replaced file kept its identity");
 }
 
 async fn only_a_finished_file_opens(storage: &dyn StoragePort, root: &Path) {

@@ -55,7 +55,8 @@ pub struct TorrentRecord {
     pub placed: Vec<String>,
     /// One per file of the torrent, in its order; empty before metadata.
     /// Rewritten alone by `StateWrite::PutTorrentPriorities` when the
-    /// selection changes, never by a checkpoint.
+    /// selection changes, never by a checkpoint; `StateWrite::PutTorrent`
+    /// sets them only where no torrent is stored.
     pub priorities: Vec<FilePriority>,
 }
 

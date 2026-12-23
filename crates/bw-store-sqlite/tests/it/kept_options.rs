@@ -1,13 +1,15 @@
 //! A job's options JSON over a save: a key this version does not read is
 //! kept, whether the save rewrites the whole row or only a checkpoint's
-//! columns, a key it reads follows the record, and a ratio limit stays
-//! within its bound.
+//! columns, every key it writes goes once the record clears it, and a
+//! ratio limit stays within its bound.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{JobRecord, StatePort, StateWrite};
-use bw_core::torrent::{Ratio, SeedLimit, SwarmOptions};
+use bw_core::path::ConflictPolicy;
+use bw_core::torrent::{Ratio, SeedLimit, Seeding, SwarmOptions};
 use bw_store_sqlite::SqliteStore;
 use rusqlite::Connection;
 use serde_json::Value;
@@ -67,8 +69,48 @@ async fn a_key_this_version_does_not_read_outlives_a_save() {
     }
 }
 
+/// The job with every option this version writes set.
+fn fully_set() -> JobRecord {
+    JobRecord {
+        directory: Some(PathBuf::from("/downloads/isos")),
+        max_connections: Some(3),
+        download_limit: Some(64_000),
+        conflict: ConflictPolicy::Overwrite.into(),
+        is_file_replaced: true,
+        seeding: Some(Seeding::Active),
+        swarm: SwarmOptions {
+            seed_ratio: SeedLimit::At(Ratio::from_thousandths(2_000)),
+            seed_time: SeedLimit::At(Duration::from_secs(60)),
+            upload_limit: Some(32_000),
+            is_sequential: true,
+        },
+        ..job(JOB, QUEUE)
+    }
+}
+
 #[tokio::test]
-async fn a_ratio_limit_is_stored_within_its_bound() {
+async fn every_key_written_goes_once_the_record_clears_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let store = SqliteStore::open(&path).expect("open");
+    filled(&store, &[QUEUE], &[fully_set()]).await;
+    let written = options(&path);
+    assert_eq!(written.as_object().map(serde_json::Map::len), Some(10), "{written}");
+
+    store
+        .commit(vec![StateWrite::put_job(job(JOB, QUEUE))])
+        .await
+        .expect("save");
+
+    let cleared = options(&path);
+    let keys: Vec<&String> = cleared.as_object().expect("an object").keys().collect();
+    assert_eq!(keys, ["conflict"], "only the key always written stays: {cleared}");
+    let read = store.job(JOB).await.expect("readable").expect("present");
+    assert_eq!(read, job(JOB, QUEUE));
+}
+
+#[tokio::test]
+async fn a_ratio_limit_is_stored_and_read_within_its_bound() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
     let store = SqliteStore::open(&path).expect("open");
@@ -85,12 +127,16 @@ async fn a_ratio_limit_is_stored_within_its_bound() {
 
     assert_eq!(read.swarm.seed_ratio, SeedLimit::At(Ratio::MAX));
     let connection = Connection::open(&path).expect("raw open");
-    connection
-        .execute(
-            r#"UPDATE jobs SET options = '{"seedRatio":100001}' WHERE id = ?1"#,
-            [JOB.to_string()],
-        )
-        .expect("store a ratio past the bound");
-    let damaged = store.job(JOB).await.map_err(|error| error.kind);
-    assert_eq!(damaged, Err(bw_core::ports::StateErrorKind::Corrupt));
+    for stored in ["100001", "18446744073709551615"] {
+        connection
+            .execute(
+                "UPDATE jobs SET options = ?1 WHERE id = ?2",
+                [format!(r#"{{"seedRatio":{stored}}}"#), JOB.to_string()],
+            )
+            .expect("store a ratio past the bound");
+
+        let read = store.job(JOB).await.expect("readable").expect("present");
+
+        assert_eq!(read.swarm.seed_ratio, SeedLimit::At(Ratio::MAX), "{stored} reads as 100");
+    }
 }
