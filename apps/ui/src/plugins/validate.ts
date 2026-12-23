@@ -42,7 +42,8 @@ function checkNumber(field: NumberField, value: number): FieldProblem | undefine
 }
 
 /**
- * An address with a host names one that reads as a host (PLUGINS §4), and a
+ * An address with a host names one that reads as a host (PLUGINS §4), no
+ * user name or password, which only a secret field holds (§7.5), and a
  * port above 0; a socket grant reaches a host on one port, so an address
  * whose scheme has no default port names one.
  */
@@ -50,6 +51,9 @@ function checkAddress(field: UrlField, url: URL): FieldProblem | undefined {
   const hasHost = url.host !== "" || field.grant !== undefined;
   if (hasHost && grantedHost(url) === undefined) {
     return { kind: "notAUrl" };
+  }
+  if (url.username !== "" || url.password !== "") {
+    return { kind: "userInfo" };
   }
   if (hasPortZero(url)) {
     return { kind: "portZero" };

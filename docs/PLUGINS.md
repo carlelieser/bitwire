@@ -1273,10 +1273,27 @@ characters in all (`tooMuchText`), then `pattern` for each entry; `map`
 against `maxItems`, then its characters in all, then each key (not empty,
 `keyPattern`), then repeated keys; `url` must be absolute and of one of
 `schemes`, then a host that reads as one (§4; `notAUrl`) when it has a host
-or a `grant`, then a port other than 0 (`portZero`), then, for `sockets`,
-a port (`portRequired`). The first problem found is the field's.
+or a `grant`, then no user name or password (`userInfo`, below), then a
+port other than 0 (`portZero`), then, for `sockets`, a port
+(`portRequired`). The first problem found is the field's. The engine checks
+a value `plugin.setSettings` sends the same way and refuses it with the
+same problem (`validations` in `api/plugin-ui-cases.json`).
 
-**Secrets.** A `secret` field's value is sent only to `plugin.setSettings`,
+**Secrets.** Only a `secret` field holds a secret. Every other field's
+value is plain settings: the plugin reads it as a value, the form shows it,
+and `plugin.getSettings` returns it with `read` scope. Of the other types
+only `url` has a place for a secret in its own syntax, a user name and
+password before the host (`tcp://user:pw@nas:7000`,
+`https://u:token@ntfy.example/`), so a `url` value with either, a user
+name alone included, is refused (`userInfo`) by the client and the engine,
+and a `default` with one refuses its document; the field's message sends
+the person to the plugin's password or token field. `string`, `text`,
+`list`, `map`, `number`, `select`, `multiselect`, `bool`, and `path` have
+no such place: their text means what the plugin says it means, so a plugin
+that asks for a secret in one is refused at review (§9.3, credential
+exfiltration), as the client cannot tell a secret from other text.
+
+A `secret` field's value is sent only to `plugin.setSettings`,
 which stores it in the keychain under `credentialKey`; the plugin reads it
 there through `credentials`, never as a value. It is never in
 `plugin.invoke` values (a `button` of a settings form sends the other
@@ -1311,7 +1328,7 @@ them.
 | `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
 | `plugin.options` | `{ id, fieldId, settings }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret |
 | `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
-| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved. `read` scope, as it holds no secret's text, so a read-only client's `settings.<id>` predicates read what an admin's do |
+| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved. `read` scope, so a read-only client's `settings.<id>` predicates read what an admin's do: it holds no secret's text, since a secret's value is never in it and a `url` value never carries a user name or password ("Secrets" above) |
 | `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it |
 | `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
 | `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |

@@ -55,6 +55,8 @@ export function problemText(problem: FieldProblem, field: Field): string {
       return "Enter a full address, such as https://example.com.";
     case "scheme":
       return `Use an address that starts with ${schemes(problem.schemes)}.`;
+    case "userInfo":
+      return "Take the user name and password out of the address. Enter them in the plugin's password or token field instead.";
     case "portRequired":
       return "Add the port to the address, such as example.com:7000.";
     case "portZero":

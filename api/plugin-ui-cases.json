@@ -135,7 +135,14 @@
     {"about": "a decimal IPv4 host passes", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://2130706433:22", "problem": null},
     {"about": "port 0 is refused", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://nas.example:0", "problem": {"kind": "portZero"}},
     {"about": "port 0 is refused for a web address too", "field": {"id": "f", "type": "url", "label": "F"}, "value": "https://nas.example:0/", "problem": {"kind": "portZero"}},
-    {"about": "port 65536 is no address", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://nas.example:65536", "problem": {"kind": "notAUrl"}}
+    {"about": "port 65536 is no address", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://nas.example:65536", "problem": {"kind": "notAUrl"}},
+    {"about": "a user name and token in a web address are refused: only a secret field holds them", "field": {"id": "f", "type": "url", "label": "F"}, "value": "https://u:token@ntfy.example/", "problem": {"kind": "userInfo"}},
+    {"about": "a user name and password in a tcp address are refused", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://user:pw@nas.example:7000", "problem": {"kind": "userInfo"}},
+    {"about": "a user name alone is refused", "field": {"id": "f", "type": "url", "label": "F"}, "value": "https://user@ntfy.example/", "problem": {"kind": "userInfo"}},
+    {"about": "a password alone is refused", "field": {"id": "f", "type": "url", "label": "F"}, "value": "https://:token@ntfy.example/", "problem": {"kind": "userInfo"}},
+    {"about": "a host before an @ is a user name, and refused", "field": {"id": "f", "type": "url", "label": "F"}, "value": "https://github.com@evil.example/", "problem": {"kind": "userInfo"}},
+    {"about": "an @ with nothing before it carries no user name", "field": {"id": "f", "type": "url", "label": "F"}, "value": "https://@ntfy.example/", "problem": null},
+    {"about": "an @ in the path is no user name", "field": {"id": "f", "type": "url", "label": "F"}, "value": "https://ntfy.example/a@b", "problem": null}
   ],
   "patterns": [
     {"pattern": "^[^/]+$", "text": "abc", "matches": true},
@@ -268,7 +275,8 @@
     {"about": "a url default of another scheme", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "url", "default": "http://example.com"}]}, "isValid": false},
     {"about": "a list default with too many entries", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "list", "maxItems": 1, "default": ["a", "b"]}]}, "isValid": false},
     {"about": "a map default with an empty key", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "map", "default": {"": "v"}}]}, "isValid": false},
-    {"about": "an empty default passes", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "string", "minLength": 3, "default": ""}]}, "isValid": true, "settings": ["a"]}
+    {"about": "an empty default passes", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "string", "minLength": 3, "default": ""}]}, "isValid": true, "settings": ["a"]},
+    {"about": "a url default with a user name and password", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "url", "default": "https://u:token@ntfy.example/"}]}, "isValid": false}
   ],
   "forms": [
     {"about": "a form of plain fields", "form": {"title": "Answer", "fields": [{"id": "a", "type": "string", "label": "A"}], "submit": "Send"}, "isValid": true},
