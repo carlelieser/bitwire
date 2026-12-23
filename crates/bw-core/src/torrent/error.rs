@@ -20,6 +20,8 @@ pub enum MetainfoErrorKind {
     /// A path with no component left once `.`, `..`, and empty ones are out.
     EmptyPath,
     PathTooDeep,
+    /// A symlink (BEP 47) with bytes of its own.
+    SymlinkWithData,
     TooManyFiles,
     /// The sizes add up past what a file system can hold.
     SizeOverflow,
@@ -49,6 +51,7 @@ impl MetainfoErrorKind {
             }
             Self::EmptyPath => "a file in the torrent has no usable name",
             Self::PathTooDeep => "a file in the torrent is nested more than 64 folders deep",
+            Self::SymlinkWithData => "a link in the torrent has data of its own",
             Self::TooManyFiles => "the torrent has more than 500,000 files",
             Self::SizeOverflow => "the torrent's files are too large",
             Self::InvalidPieceLength => "the torrent's piece size is invalid",

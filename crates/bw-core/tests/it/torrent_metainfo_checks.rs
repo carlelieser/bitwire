@@ -21,6 +21,12 @@ fn with_first_file_attr(version: Version, attr: &str) -> Bencode {
 }
 
 #[test]
+fn a_link_with_bytes_of_its_own_is_refused() {
+    let torrent = with_first_file_attr(Version::V1, "l");
+    assert_eq!(refusal(&torrent), MetainfoErrorKind::SymlinkWithData);
+}
+
+#[test]
 fn a_hybrid_whose_lists_differ_in_attributes_is_refused() {
     let torrent = with_first_file_attr(Version::Hybrid, "x");
     assert_eq!(refusal(&torrent), MetainfoErrorKind::HybridMismatch);

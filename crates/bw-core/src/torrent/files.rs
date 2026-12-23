@@ -32,7 +32,11 @@ fn invalid(file: usize) -> MetainfoError {
 
 fn size_of(dict: &Dict<'_>, file: usize) -> Result<u64, MetainfoError> {
     let length = dict.integer("length").ok_or_else(|| invalid(file))?;
-    u64::try_from(length).map_err(|_| invalid(file))
+    let size = u64::try_from(length).map_err(|_| invalid(file))?;
+    if attributes(dict).is_symlink && size > 0 {
+        return Err(MetainfoError::at(MetainfoErrorKind::SymlinkWithData, file));
+    }
+    Ok(size)
 }
 
 fn attributes(dict: &Dict<'_>) -> Attributes {
