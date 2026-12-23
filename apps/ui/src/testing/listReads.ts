@@ -51,6 +51,10 @@ export class ReadLog {
   private isFromTop = false;
   /** The last read from the top made of the list asked for: one made before it is cut short, and its answer is not shown. */
   private lastTop = 0;
+  /** A first page came that the window may not have taken yet. */
+  private isTaking = false;
+  /** A new list was asked for, or a read from the top made, while it might not have: the window may have dropped that page, so which list shows stays open until the next first page. */
+  private isUnsure = false;
 
   /** The person set the list to `params`. */
   ask(params: JobListParams | null): void {
@@ -59,6 +63,7 @@ export class ReadLog {
       return;
     }
     this.asked = key;
+    this.isUnsure ||= this.isTaking;
     if (!this.answered.has(key)) {
       this.answered.set(key, new Set());
     }
@@ -70,7 +75,10 @@ export class ReadLog {
 
   /** Every answer let through has been taken: the rows shown are those of the last list whose first page came. */
   settled(): void {
-    this.before.clear();
+    if (!this.isUnsure) {
+      this.before.clear();
+    }
+    this.isTaking = false;
     this.forget();
   }
 
@@ -84,6 +92,7 @@ export class ReadLog {
     const isAsked = queryKey(event.params) === this.asked;
     if (event.kind === "sent" && isAsked && isFromTop(event.params)) {
       this.lastTop = event.serial;
+      this.isUnsure ||= this.isTaking;
       return true;
     }
     if (event.kind !== "answered" || !isAsked) {
@@ -97,6 +106,8 @@ export class ReadLog {
       this.before.add(this.shown);
       this.shown = this.asked;
       this.isFromTop = true;
+      this.isTaking = true;
+      this.isUnsure = false;
     }
     return false;
   }
