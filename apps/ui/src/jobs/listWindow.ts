@@ -3,35 +3,22 @@
 // rows, the rest of the order is read a page of ids at a time as the person
 // scrolls, the rows in and near view are read by id, and only those are held. An answer to an earlier query is never applied.
 
-import type { EngineApi } from "../engine/rpc.gen";
-import type { Scheduler } from "../engine/scheduler";
 import type { WindowPhase } from "./listPhase";
 import { isSameReading, type ListParams, type ListQuery } from "./listQuery";
 import { ListReader } from "./listReader";
 import type { ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
 import { LIST_SIZES, type ListSizes } from "./listSizes";
-import { type Meter, NO_METER } from "./listOrder";
+import { NO_METER } from "./listOrder";
 import { liveOrder } from "./liveOrder";
 import { type Anchor, ViewAnchor } from "./listAnchor";
 import { PinCheck } from "./listPinned";
 import { ReadWaits } from "./listWaits";
+import type { WindowDeps } from "./listWindowDeps";
 import type { Row } from "./tableOrder";
 
 export type { WindowPhase } from "./listPhase";
-
-export interface WindowDeps {
-  api: EngineApi;
-  scheduler: Scheduler;
-  /** The order, a row, the count, or the phase changed. */
-  onChange: () => void;
-  /** A read from the top found the row the view was on, at this index. */
-  onAnchor: (index: number) => void;
-  /** Counts the work done on the order; none is counted by default. */
-  meter?: Meter;
-  /** How much is read and held at a time; FEATURES' sizes by default. */
-  sizes?: ListSizes;
-}
+export type { WindowDeps } from "./listWindowDeps";
 
 const NOTHING: ListQuery = { params: null, live: null };
 
