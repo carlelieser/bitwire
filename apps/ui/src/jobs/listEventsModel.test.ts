@@ -82,13 +82,24 @@ function edgesAbove(first: number): number[] {
 async function renameEdge(model: EventModel): Promise<void> {
   const id = model.window.ids()[model.random.pick(edgesAbove(model.window.view.first))];
   const sort = model.window.params?.sort;
-  const isTop = sort?.by === "name" && model.random.next() < 0.5;
+  const isTop = sort?.by === "name";
   const top = sort?.direction === "descending" ? nameOf(WORDS[WORDS.length - 1] as string, JOBS) : nameOf(WORDS[0] as string, 0);
   if (id !== undefined) {
     await model.list.engine.jobUpdate({ id, name: isTop ? top.replace(/\.iso$/, `.${(model.added += 1)}.iso`) : freshName(model, JOBS) });
     await model.drain();
     model.scheduler.advance(EVENT_PAUSE_MS);
   }
+}
+
+/** At the end of the list, a job a page above the view begins after is renamed and checked, then events are lost twice, the list scrolled between, and the order is checked before anything reads it from the top. */
+async function renameAtEnd(model: EventModel): Promise<void> {
+  const count = model.window.ids().length;
+  model.window.show(Math.max(0, count - 21), Math.max(0, count - 1));
+  await model.drain();
+  await renameEdge(model);
+  await model.drain();
+  await resyncTwice(model);
+  await verify(model);
 }
 
 /** Events lost twice, the list scrolled between: each `events.resync` reads again around the view. */
@@ -146,7 +157,7 @@ const OPERATIONS: ReadonlyArray<(model: EventModel) => void | Promise<void>> = [
   (model) => rename(model, true),
   (model) => rename(model, false),
   renameEdge,
-  renameEdge,
+  renameAtEnd,
   (model) => remove(model, true),
   (model) => remove(model, false),
   add,
