@@ -166,3 +166,19 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    #[test]
+    fn a_listed_path_is_placed_as_its_cleaned_path_is(paths in torrent_paths()) {
+        let mut cleaned = Layout::default();
+        let mut listed = Layout::default();
+        for path in &paths {
+            let raw: Vec<&[u8]> = path.iter().map(String::as_bytes).collect();
+            let kept = path.iter().filter_map(|component| clean_component(component.as_bytes()));
+            let full: Vec<String> = std::iter::once("t".to_owned()).chain(kept).collect();
+            let expected = (full.len() > 1).then(|| cleaned.place(&full));
+            prop_assert_eq!(listed.place_listed("t", &raw), expected, "{:?}", path);
+        }
+        prop_assert_eq!(listed.folders(), cleaned.folders());
+    }
+}

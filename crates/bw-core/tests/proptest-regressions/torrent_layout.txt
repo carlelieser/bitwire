@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc e7dc04f607bb873256220563ba7d03b22b37956e0ac7d7a418efde5fb71cc989 # shrinks to paths = [["dir"], ["dir"]]
+cc 2b745ba3bb1f345e2f7aa4c0d059650af2bab08ea120611ecbdbcced34c76e1c # shrinks to paths = [["CON", "a", "CON"], ["CON", "CON", "CON"]]

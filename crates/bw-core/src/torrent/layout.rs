@@ -112,6 +112,9 @@ pub struct Layout {
     /// The last number given to a name, so a thousand files of one name
     /// cost a thousand steps, not half a million.
     numbers: HashMap<Key, u32>,
+    /// The folder each folder component, as the torrent sent it, became
+    /// below its placed parent, so each is cleaned and folded once.
+    listed: HashMap<(u32, Box<[u8]>), u32>,
 }
 
 impl Layout {
@@ -125,9 +128,22 @@ impl Layout {
             };
         };
         let folder = folders.iter().fold(0, |parent, given| self.folder(parent, given));
-        let name = self.free_name(parent_key(folder, name), name, |_| true);
-        self.taken.insert(parent_key(folder, &name), None);
-        Placed { folder, name }
+        self.file(folder, name)
+    }
+
+    /// The place of a file a torrent lists at `listed` below its folder
+    /// `root`, each folder component cleaned once however many files it
+    /// holds; `None` when nothing of `listed` is left once cleaned.
+    pub fn place_listed(&mut self, root: &str, listed: &[&[u8]]) -> Option<Placed> {
+        let (raw_name, raw_folders) = listed.split_last()?;
+        let Some(name) = clean_component(raw_name) else {
+            return self.place_cleaned(root, listed);
+        };
+        let top = self.folder(0, root);
+        let folder = raw_folders
+            .iter()
+            .fold(top, |parent, raw| self.listed_folder(parent, raw));
+        Some(self.file(folder, &name))
     }
 
     pub fn folders(&self) -> &Folders {
@@ -136,6 +152,28 @@ impl Layout {
 
     pub fn into_folders(self) -> Folders {
         self.folders
+    }
+
+    fn place_cleaned(&mut self, root: &str, listed: &[&[u8]]) -> Option<Placed> {
+        let cleaned = listed.iter().filter_map(|raw| clean_component(raw));
+        let path: Vec<String> = std::iter::once(root.to_owned()).chain(cleaned).collect();
+        (path.len() > 1).then(|| self.place(&path))
+    }
+
+    fn file(&mut self, folder: u32, name: &str) -> Placed {
+        let name = self.free_name(parent_key(folder, name), name, |_| true);
+        self.taken.insert(parent_key(folder, &name), None);
+        Placed { folder, name }
+    }
+
+    fn listed_folder(&mut self, parent: u32, raw: &[u8]) -> u32 {
+        let key = (parent, Box::from(raw));
+        if let Some(&folder) = self.listed.get(&key) {
+            return folder;
+        }
+        let folder = clean_component(raw).map_or(parent, |given| self.folder(parent, &given));
+        self.listed.insert(key, folder);
+        folder
     }
 
     fn folder(&mut self, parent: u32, given: &str) -> u32 {
