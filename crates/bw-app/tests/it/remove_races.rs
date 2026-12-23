@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::support::gated_state::GatedState;
 use crate::support::{Fixture, GatedProtocol, Setup, URL, idle, settings};
-use bw_app::{AddJob, Data, Group, NewQueue, Removal, Settings};
+use bw_app::{AddJob, Data, Group, NewQueue, Removal, Settings, Skip};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
@@ -237,4 +237,34 @@ async fn a_job_a_batch_gives_back_starts_in_the_slot_that_freed_meanwhile() {
 
     assert_eq!(removed.jobs.skipped.len(), 1, "the unfinished job stayed");
     fixture.wait_for_state(kept, State::Active).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_two_calls_remove_at_once_is_decided_by_the_first() {
+    let (fixture, port) = gated(GatedProtocol::held()).await;
+    let (_, queued) = one_slot_taken(&fixture).await;
+    let engine = fixture.engine.clone();
+
+    port.hold_next_read_of(queued);
+    let first = tokio::spawn(async move { engine.remove_jobs(&[queued], KEEP).await });
+    port.read_held().await;
+    let second = fixture.engine.remove_jobs(&[queued], KEEP).await.expect("second");
+    port.release();
+    let first = first.await.expect("task").expect("first");
+
+    assert_eq!(first.jobs.done, [queued]);
+    assert_eq!(second.jobs.done, []);
+    let reasons: Vec<Skip> = second.jobs.skipped.iter().map(|skip| skip.reason).collect();
+    assert_eq!(reasons, [Skip::StateChanged]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_named_twice_in_one_call_is_removed_once() {
+    let (fixture, _port) = gated(GatedProtocol::held()).await;
+    let (_, queued) = one_slot_taken(&fixture).await;
+
+    let removed = fixture.engine.remove_jobs(&[queued, queued], KEEP).await.expect("remove");
+
+    assert_eq!(removed.jobs.done, [queued]);
+    assert!(removed.jobs.skipped.is_empty(), "{:?}", removed.jobs.skipped);
 }

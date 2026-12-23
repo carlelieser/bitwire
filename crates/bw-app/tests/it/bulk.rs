@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::support::gated_state::GatedState;
 use crate::support::{Fixture, GatedProtocol, Setup, URL, active_job, body, folder};
-use bw_app::{AddJob, BATCH, Data, Group, NewQueue, Refused, Removal, Skip, Skipped};
+use bw_app::{AddJob, AppError, BATCH, Data, Group, NewQueue, Refused, Removal, Skip, Skipped};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
@@ -120,7 +120,7 @@ async fn a_job_that_finished_since_the_client_saw_it_keeps_its_file() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_job_another_call_removes_midway_is_skipped_and_the_rest_can_be_undone() {
+async fn a_job_another_call_names_midway_is_left_to_the_first_call() {
     let state = Arc::new(MemoryState::default());
     let port = Arc::new(GatedState::new(Arc::clone(&state)));
     let setup = Setup {
@@ -135,26 +135,22 @@ async fn a_job_another_call_removes_midway_is_skipped_and_the_rest_can_be_undone
         expect: Some(Group::Finished),
     };
 
-    // The removal stops the second job, then reads the first outside the
-    // jobs lock and waits there while another call removes the second.
+    // The removal marks both jobs, then waits at its read of the first
+    // while another call names the second, which it leaves to the first.
     port.hold_next_read_of(first);
     let removing = tokio::spawn(async move { engine.remove_jobs(&[second, first], removal).await });
     port.read_held().await;
-    fixture
-        .engine
-        .remove(second, Data::KeepFinished)
-        .await
-        .expect("other");
+    let other = fixture.engine.remove(second, Data::KeepFinished).await;
     port.release();
     let removed = removing.await.expect("task").expect("remove");
 
-    assert_eq!(removed.jobs.done, [first]);
-    assert_eq!(removed.jobs.skipped, [skipped(second, Skip::Gone)]);
-    let undo = removed.undo.expect("the removed job can come back");
+    assert!(matches!(other, Err(AppError::NotAllowed { .. })), "{other:?}");
+    assert_eq!(removed.jobs.done, [second, first]);
+    let undo = removed.undo.expect("the removed jobs can come back");
     let restored = fixture.engine.restore(undo).await.expect("restore");
     assert_eq!(
         restored.jobs.iter().map(|job| job.id).collect::<Vec<_>>(),
-        [first]
+        [second, first]
     );
 }
 

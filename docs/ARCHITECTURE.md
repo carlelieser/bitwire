@@ -1475,7 +1475,10 @@ Conventions:
      From then until the batch is stored or given back, none of them
      starts, resumes, waits out a retry, or is queued again: the
      scheduler, the retry and host timers, `job.resume`, `job.retry`, and
-     the transfer's own start all refuse a marked job.
+     the transfer's own start all refuse a marked job. A mark belongs to
+     the batch that made it, and only that batch unmarks it: a job another
+     call's batch has marked is skipped as `state_changed`, and that batch
+     alone decides it. A call names each job once; repeats are dropped.
   2. Under the jobs lock, each job still there is read again and the
      rows of those in the group `expect` names are deleted in one
      transaction, with their records added to the call's Undo first,

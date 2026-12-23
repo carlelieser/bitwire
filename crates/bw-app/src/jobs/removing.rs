@@ -30,14 +30,16 @@ pub(super) fn starts(event: Event) -> bool {
 }
 
 impl Jobs {
-    /// Marks `ids` as being removed, under the jobs lock, so a change that
-    /// would start one lands before the mark or is refused.
-    pub async fn mark_removing(&self, ids: &[JobId]) {
+    /// Marks the jobs of `ids` no other batch has marked as being removed,
+    /// under the jobs lock, so a change that would start one lands before
+    /// the mark or is refused; those are the batch's to unmark.
+    pub async fn mark_removing(&self, ids: &[JobId]) -> Vec<JobId> {
         let _guard = self.lock.lock().await;
-        self.removing.lock().extend(ids.iter().copied());
+        let mut removing = self.removing.lock();
+        ids.iter().copied().filter(|id| removing.insert(*id)).collect()
     }
 
-    /// Lets the jobs of `ids` that are still there start again.
+    /// Lets the jobs of `ids`, which the caller marked, start again.
     pub fn unmark_removing(&self, ids: &[JobId]) {
         let mut removing = self.removing.lock();
         for id in ids {

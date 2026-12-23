@@ -64,12 +64,20 @@ impl Engine {
         removing: Removing,
     ) -> Result<BatchRemoved, AppError> {
         let jobs = &self.core.shared.jobs;
-        jobs.mark_removing(&ids).await;
-        let removed = self.remove_marked(&ids, removing).await;
-        jobs.unmark_removing(&ids);
+        let owned = jobs.mark_removing(&ids).await;
+        let removed = self.remove_marked(&owned, removing).await;
+        jobs.unmark_removing(&owned);
         // Whatever happened, a job passed over while marked may start now.
         self.core.kick();
-        removed
+        let mut removed = removed?;
+        // Another batch is removing the rest; it alone decides them.
+        let others = ids.iter().filter(|id| !owned.contains(id));
+        let others = others.map(|job| Skipped {
+            job: *job,
+            reason: Skip::StateChanged,
+        });
+        removed.jobs.skipped.extend(others);
+        Ok(removed)
     }
 
     async fn remove_marked(&self, ids: &[JobId], removing: Removing) -> Result<BatchRemoved, AppError> {

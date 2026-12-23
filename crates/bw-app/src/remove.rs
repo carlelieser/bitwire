@@ -77,8 +77,15 @@ impl Engine {
         let batch = self
             .whole(move |engine| async move { engine.remove_batch(vec![id], removing).await })
             .await?;
-        if batch.jobs.skipped.iter().any(|skip| skip.reason == Skip::Gone) {
-            return Err(AppError::UnknownJob(id));
+        match batch.jobs.skipped.first().map(|skip| skip.reason) {
+            Some(Skip::Gone) => return Err(AppError::UnknownJob(id)),
+            // Another call is removing it.
+            Some(Skip::StateChanged) => {
+                let state = self.core.shared.jobs.get(id).await?.state;
+                let command = "job.remove";
+                return Err(AppError::NotAllowed { job: id, state, command });
+            }
+            _ => {}
         }
         Ok(undo.finish())
     }

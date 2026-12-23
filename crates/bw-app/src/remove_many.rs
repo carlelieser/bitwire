@@ -1,6 +1,8 @@
 //! `job.remove` and `job.forget` on jobs named by id, under the rule of
 //! `crate::bulk`.
 
+use std::collections::HashSet;
+
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::ports::StorageErrorKind;
 
@@ -74,7 +76,9 @@ impl Engine {
             removal,
             undo: undo.id,
         };
-        let mut removed: RemovedJobs = bulk::run(ids, &self.core.warnings, |batch| {
+        let mut seen = HashSet::new();
+        let ids: Vec<JobId> = ids.iter().copied().filter(|id| seen.insert(*id)).collect();
+        let mut removed: RemovedJobs = bulk::run(&ids, &self.core.warnings, |batch| {
             self.remove_whole(batch, removing)
         })
         .await?;
