@@ -22,6 +22,10 @@ pub const LOWER_WEIGHT: u32 = 3;
 pub const MAX_FUNCTION_BYTES: u64 = 1 << 20;
 /// Locals one function declares.
 pub const MAX_LOCALS: u32 = 10_000;
+/// Locals declared across every function of every core module: Cranelift
+/// zero-initialises each, so the per-function limit alone would let the
+/// cost grow with the function count.
+pub const MAX_TOTAL_LOCALS: u64 = 1_000_000;
 /// Bytes of code across every core module of the component.
 pub const MAX_CODE_BYTES: u64 = 16 << 20;
 
@@ -31,6 +35,7 @@ pub struct CodeSize {
     pub functions: u32,
     pub largest_function: u64,
     pub most_locals: u32,
+    pub total_locals: u64,
     pub code_bytes: u64,
 }
 
@@ -90,6 +95,7 @@ impl CodeSize {
             locals = locals.saturating_add(declared?.0);
         }
         self.most_locals = self.most_locals.max(locals);
+        self.total_locals = self.total_locals.saturating_add(u64::from(locals));
         Ok(())
     }
 
@@ -103,6 +109,7 @@ impl CodeSize {
                 u64::from(MAX_LOCALS),
                 "locals in one function",
             ),
+            (self.total_locals, MAX_TOTAL_LOCALS, "locals in all"),
             (self.code_bytes, MAX_CODE_BYTES, "bytes of code"),
         ];
         let Some((found, limit, what)) = passed.into_iter().find(|(found, limit, _)| found > limit) else {

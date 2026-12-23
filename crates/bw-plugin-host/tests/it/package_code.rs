@@ -6,7 +6,7 @@
 //! not, its imports, and the component's canonical functions.
 
 use bw_plugin_host::package::code::{
-    CodeSize, LOWER_WEIGHT, MAX_CODE_BYTES, MAX_FUNCTION_BYTES, MAX_FUNCTIONS, MAX_LOCALS,
+    CodeSize, LOWER_WEIGHT, MAX_CODE_BYTES, MAX_FUNCTION_BYTES, MAX_FUNCTIONS, MAX_LOCALS, MAX_TOTAL_LOCALS,
 };
 use bw_plugin_host::package::{PackageError, PackageErrorKind};
 
@@ -20,6 +20,7 @@ const AT_LIMITS: CodeSize = CodeSize {
     functions: MAX_FUNCTIONS,
     largest_function: MAX_FUNCTION_BYTES,
     most_locals: MAX_LOCALS,
+    total_locals: MAX_TOTAL_LOCALS,
     code_bytes: MAX_CODE_BYTES,
 };
 
@@ -40,6 +41,10 @@ fn code_at_every_limit_passes_and_one_past_any_is_refused() {
         },
         CodeSize {
             most_locals: MAX_LOCALS + 1,
+            ..AT_LIMITS
+        },
+        CodeSize {
+            total_locals: MAX_TOTAL_LOCALS + 1,
             ..AT_LIMITS
         },
         CodeSize {
@@ -110,6 +115,7 @@ fn the_code_of_every_module_nested_or_not_is_summed() {
         functions: 3,
         largest_function: 12,
         most_locals: 0,
+        total_locals: 0,
         code_bytes: 13 + 6 + 3,
     };
     assert_eq!(size, expected);
@@ -176,4 +182,19 @@ fn the_host_holds_a_component_to_the_code_limits_however_its_package_was_made() 
         matches!(&refused, LoadError::Compile(reason) if reason.contains("past the limit")),
         "{refused}"
     );
+}
+
+#[test]
+fn locals_past_the_total_are_refused_though_each_function_is_within_its_own() {
+    // 101 functions of 9,901 locals: 1,000,001 in all.
+    let function = format!(" (func (local {}))", "i32 ".repeat(9_901));
+    let text = format!("(component (core module{}))", function.repeat(101));
+    let wasm = wat::parse_str(&text).expect("component text parses");
+
+    let size = CodeSize::of(&wasm).expect("reads");
+    let error = read_refused(&text);
+
+    assert_eq!((size.most_locals, size.total_locals), (9_901, MAX_TOTAL_LOCALS + 1));
+    assert_eq!(error.kind, PackageErrorKind::CodeTooLarge);
+    assert!(error.reason.contains("locals in all"), "{}", error.reason);
 }
