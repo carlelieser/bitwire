@@ -1,10 +1,8 @@
 use bw_app::Settings;
-use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::request::RequestContext;
 
-use crate::support::held_host::Held;
 use crate::support::hosted::{Hosted, capped};
 use crate::support::{body, idle};
 
@@ -65,30 +63,12 @@ async fn a_probe_without_a_job_answers_what_the_server_said() {
     assert_eq!(probe.expect("probe").size, Some(body().len() as u64));
 }
 
-/// Starts a job on `url` and waits for its first range request, served
-/// its probe.
-async fn downloading(hosted: &Hosted, url: &str) -> (JobId, Held) {
-    let id = hosted.add(url).await;
-    let probe = hosted.held_of(url).await;
-    hosted.server.serve(probe.id);
-    let range = hosted.held("a range request", |held| !held.is_probe).await;
-    (id, range)
-}
-
-/// Adds a job on `url` and lets it get as far as it can.
-async fn waiting(hosted: &Hosted, url: &str) -> JobId {
-    let id = hosted.add(url).await;
-    hosted.wait_for_state(id, |state| *state == State::Starting).await;
-    idle().await;
-    id
-}
-
 #[tokio::test(start_paused = true)]
 async fn a_probe_holds_its_hosts_connection_until_it_returns() {
     let hosted = Hosted::start(capped(1, 64)).await;
     let first = hosted.add(FIRST).await;
     let probe = hosted.held_of(FIRST).await;
-    let second = waiting(&hosted, SECOND).await;
+    let second = hosted.waiting(SECOND).await;
     assert_eq!(hosted.server.held(), std::slice::from_ref(&probe));
 
     hosted.server.serve(probe.id);
@@ -106,9 +86,9 @@ async fn a_probe_holds_its_hosts_connection_until_it_returns() {
 #[tokio::test(start_paused = true)]
 async fn a_probe_waits_for_the_connection_a_download_holds() {
     let hosted = Hosted::start(capped(1, 64)).await;
-    let (first, range) = downloading(&hosted, FIRST).await;
+    let (first, range) = hosted.downloading(FIRST).await;
 
-    let second = waiting(&hosted, SECOND).await;
+    let second = hosted.waiting(SECOND).await;
 
     assert_eq!(hosted.server.held(), [range]);
     hosted.serve_until_complete(&[first, second]).await;
@@ -118,9 +98,9 @@ async fn a_probe_waits_for_the_connection_a_download_holds() {
 #[tokio::test(start_paused = true)]
 async fn a_probe_waits_for_the_global_connection_a_download_elsewhere_holds() {
     let hosted = Hosted::start(capped(16, 1)).await;
-    let (first, range) = downloading(&hosted, FIRST).await;
+    let (first, range) = hosted.downloading(FIRST).await;
 
-    let second = waiting(&hosted, ELSEWHERE).await;
+    let second = hosted.waiting(ELSEWHERE).await;
 
     assert_eq!(hosted.server.held(), [range]);
     hosted.serve_until_complete(&[first, second]).await;
@@ -139,7 +119,7 @@ async fn a_probe_waits_for_the_connection_a_sidecar_lookup_holds() {
     let looking = hosted.engine.published_checksum(&input);
     let adding = async {
         let sidecar = hosted.held("a sidecar request", |_| true).await;
-        let second = waiting(&hosted, SECOND).await;
+        let second = hosted.waiting(SECOND).await;
         assert_eq!(hosted.server.held(), [sidecar]);
         second
     };
@@ -155,7 +135,7 @@ async fn a_retried_probe_waits_in_line_again() {
     let hosted = Hosted::start(capped(1, 64)).await;
     let first = hosted.add(FIRST).await;
     let failed = hosted.held_of(FIRST).await;
-    let second = waiting(&hosted, SECOND).await;
+    let second = hosted.waiting(SECOND).await;
 
     hosted.server.fail(failed.id);
     let probe = hosted.held_of(SECOND).await;
@@ -181,8 +161,8 @@ async fn a_retried_probe_waits_in_line_again() {
 #[tokio::test(start_paused = true)]
 async fn a_pause_ends_a_probes_wait_for_a_connection() {
     let hosted = Hosted::start(capped(1, 64)).await;
-    let (first, range) = downloading(&hosted, FIRST).await;
-    let second = waiting(&hosted, SECOND).await;
+    let (first, range) = hosted.downloading(FIRST).await;
+    let second = hosted.waiting(SECOND).await;
 
     hosted.engine.pause(second).await.expect("pause");
 
@@ -198,7 +178,7 @@ async fn a_pause_ends_a_probes_wait_for_a_connection() {
 #[tokio::test(start_paused = true)]
 async fn a_probe_without_a_job_waits_for_the_hosts_connection() {
     let hosted = Hosted::start(capped(1, 64)).await;
-    let (first, range) = downloading(&hosted, FIRST).await;
+    let (first, range) = hosted.downloading(FIRST).await;
     let input = Locator::parse(SECOND).expect("test URL");
 
     let probing = hosted.engine.probe(input, RequestContext::default());

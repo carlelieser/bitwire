@@ -9,13 +9,12 @@ use std::time::Duration;
 
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::{ByteStream, ProtocolError};
+use bw_core::ports::ByteStream;
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
 use bw_core::sidecar::{Published, SIDECARS, Sidecar, file_name};
 use url::Url;
 
 use crate::gateway::{Ask, Gateway};
-use crate::retry::Backoff;
 use crate::{Engine, fresh};
 
 /// How long looking for a published checksum may take, on the engine's
@@ -105,10 +104,6 @@ impl Engine {
             validator: None,
         };
         let opened = protocol.open(&mut permit, ask).await;
-        if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&opened, caps.quiet()) {
-            let backoff = Backoff::from(&*shared.settings.get());
-            quiet.hold_back(failure, clock.now(), &backoff);
-        }
         read(&mut *opened.ok()?, sidecar).await
     }
 }

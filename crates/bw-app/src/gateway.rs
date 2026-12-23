@@ -1,7 +1,8 @@
 //! The one way the engine reaches a protocol adapter (ARCHITECTURE §7.2):
 //! a request is sent only under a [`Permit`] of the connection caps, to
 //! the source the permit was granted for, and holds the permit until its
-//! response ends, so one permit backs one request at a time.
+//! response ends, so one permit backs one request at a time. A reply with
+//! `Retry-After` quiets the host before the gateway hands the permit back.
 
 use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut, Range};
@@ -84,15 +85,22 @@ impl Gateway {
         self.0.release(source);
     }
 
-    /// Probes the permit's source, holding the permit until this returns.
+    /// Probes the permit's source, holding the permit until this returns;
+    /// a `Retry-After` reply has quieted the host by then.
     pub async fn probe(&self, permit: &mut Permit, probing: Probing<'_>) -> Result<Probe, ProtocolError> {
-        self.0
+        let probed = self
+            .0
             .probe(permit.source(), probing.context, probing.options)
-            .await
+            .await;
+        if let Err(error) = &probed {
+            permit.hold_back(error);
+        }
+        probed
     }
 
     /// Opens `ask` of the permit's source; the response holds the permit
-    /// until it drops.
+    /// until it drops. A `Retry-After` reply has quieted the host by the
+    /// time this returns.
     pub async fn open<'p>(&self, permit: &'p mut Permit, ask: Ask) -> Result<Response<'p>, ProtocolError> {
         let request = RangeRequest {
             source: permit.source().clone(),
@@ -101,7 +109,12 @@ impl Gateway {
             range: ask.range,
             validator: ask.validator,
         };
-        let stream = self.0.open(request).await?;
-        Ok(Response::under(permit, stream))
+        match self.0.open(request).await {
+            Ok(stream) => Ok(Response::under(permit, stream)),
+            Err(error) => {
+                permit.hold_back(&error);
+                Err(error)
+            }
+        }
     }
 }

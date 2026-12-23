@@ -212,7 +212,7 @@ async fn run(a_queue: QueueId, is_changing: bool) -> (Duration, u64) {
     let gateway = Gateway::new(Arc::new(AtOnce));
     let _a = Paced::new(&bandwidth, &a, gateway.clone());
     let b = Paced::new(&bandwidth, &record(2, b_queue, None), gateway);
-    let caps = ConnectionCaps::new(&Settings::new(std::env::temp_dir()));
+    let caps = ConnectionCaps::new(&Settings::new(std::env::temp_dir()), clock.clone());
     let mut permit = caps
         .for_source(&source(&a.input))
         .try_acquire()
