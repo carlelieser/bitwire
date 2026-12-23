@@ -12,6 +12,7 @@ import { engineGateway } from "./engineGateway";
 import type { PluginGateway } from "./gateway";
 import { PluginHost } from "./PluginHost";
 import { PluginRunner, type WindowPorts } from "./runner";
+import type { SignInJobs } from "./signInRetry";
 
 export interface Plugins {
   gateway: PluginGateway;
@@ -38,6 +39,8 @@ export interface PluginsOptions {
   gateway: PluginGateway;
   scheduler?: Scheduler;
   ports?: WindowPorts;
+  /** The window's jobs, which a sign-in from a failed download retries. */
+  jobs?: SignInJobs;
 }
 
 /** Follows the gateway's list for as long as the owner lives. */
@@ -47,7 +50,14 @@ export function createPlugins(options: PluginsOptions): Plugins {
   onCleanup(contributions.subscribe(() => setView(contributions.view)));
   contributions.start();
   onCleanup(() => contributions.stop());
-  const runner = new PluginRunner({ gateway: options.gateway, contributions, ports: options.ports ?? NO_PORTS, toast: (message) => void toasts.show({ message }), copy: writeText });
+  const runner = new PluginRunner({
+    gateway: options.gateway,
+    contributions,
+    ports: options.ports ?? NO_PORTS,
+    toast: (message) => void toasts.show({ message }),
+    copy: writeText,
+    ...(options.jobs === undefined ? {} : { jobs: options.jobs }),
+  });
   return { gateway: options.gateway, scheduler: options.scheduler ?? BROWSER_SCHEDULER, contributions, runner, view, entries: () => (view().kind === "loaded" ? contributions.entries : []) };
 }
 
@@ -55,11 +65,17 @@ export interface PluginsProviderProps {
   gateway?: PluginGateway | undefined;
   scheduler?: Scheduler;
   ports?: WindowPorts;
+  jobs?: SignInJobs;
   children: JSX.Element;
 }
 
 export function PluginsProvider(props: PluginsProviderProps) {
-  const plugins = createPlugins({ gateway: props.gateway ?? NONE, ...(props.scheduler === undefined ? {} : { scheduler: props.scheduler }), ...(props.ports === undefined ? {} : { ports: props.ports }) });
+  const plugins = createPlugins({
+    gateway: props.gateway ?? NONE,
+    ...(props.scheduler === undefined ? {} : { scheduler: props.scheduler }),
+    ...(props.ports === undefined ? {} : { ports: props.ports }),
+    ...(props.jobs === undefined ? {} : { jobs: props.jobs }),
+  });
   return (
     <PluginsContext.Provider value={plugins}>
       {props.children}
