@@ -45,7 +45,7 @@ fn updates(fixture: &Limited, id: JobId) -> usize {
     let seen = fixture.events.seen.lock().expect("events");
     let updated = seen
         .iter()
-        .filter(|event| matches!(event, DomainEvent::JobUpdated { job } if *job == id));
+        .filter(|event| matches!(event, DomainEvent::JobUpdated { job, .. } if *job == id));
     updated.count()
 }
 
