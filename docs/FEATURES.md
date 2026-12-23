@@ -609,7 +609,9 @@ Details the table leaves open.
   `torrent.allow_local_peers` (off). Privileged ports stay refused in
   both. LSD is off unless local peers are allowed, since it finds only
   them.
-- **Proxies.** Trackers go through the proxy as HTTP jobs do. Peer and
+- **Proxies.** Proxy settings are not built yet (F-2.5); until they are,
+  all swarm traffic goes direct. Once built: trackers go through the
+  proxy as HTTP jobs do. Peer and
   DHT traffic goes through a manual SOCKS5 proxy (`proxy.manual`), with
   host names resolved by it; through it no peer can connect in, so the
   swarm then neither listens nor runs LSD, and uTP and the DHT go through
