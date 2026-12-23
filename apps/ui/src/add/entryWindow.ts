@@ -5,7 +5,7 @@
 
 import { type Accessor, batch, createMemo, createSelector, createSignal, onCleanup, untrack } from "solid-js";
 
-import { createListWindow, measuredRows } from "../components/listWindow";
+import { createListWindow, type ListWindow, measuredRows } from "../components/listWindow";
 import type { RowReader } from "./rows";
 
 /** A row's height until it is drawn: one line of 36 px and the 1 px rule above it. */
@@ -13,21 +13,28 @@ export const ROW_ESTIMATE = 37;
 /** The list's height until it is measured: its CSS max height. */
 const LIST_HEIGHT = 240;
 
-type Step = (index: number, count: number, page: number) => number;
+/** Where a key moves from: row `index` of `count`, a page being `page` rows. */
+export interface RowSpot {
+  index: number;
+  count: number;
+  page: number;
+}
+
+type Step = (from: RowSpot) => number;
 
 const STEPS: Readonly<Record<string, Step>> = {
-  ArrowDown: (index, count) => Math.min(count - 1, index + 1),
-  ArrowUp: (index) => Math.max(0, index - 1),
+  ArrowDown: ({ index, count }) => Math.min(count - 1, index + 1),
+  ArrowUp: ({ index }) => Math.max(0, index - 1),
   Home: () => 0,
-  End: (_, count) => count - 1,
-  PageDown: (index, count, page) => Math.min(count - 1, index + page),
-  PageUp: (index, _, page) => Math.max(0, index - page),
+  End: ({ count }) => count - 1,
+  PageDown: ({ index, count, page }) => Math.min(count - 1, index + page),
+  PageUp: ({ index, page }) => Math.max(0, index - page),
 };
 
-/** Where `key` moves from row `index` of `count`, a page being `page` rows; none for a key the list leaves alone. */
-export function rowStep(key: string, index: number, count: number, page: number): number | undefined {
+/** Where `key` moves from `from`; none for a key the list leaves alone. */
+export function rowStep(key: string, from: RowSpot): number | undefined {
   const step = STEPS[key];
-  return step === undefined || count === 0 ? undefined : step(index, count, page);
+  return step === undefined || from.count === 0 ? undefined : step(from);
 }
 
 /** Notes each drawn row's height as it changes, so rows below it sit where they are drawn. */
@@ -52,17 +59,15 @@ export interface EntryWindowDeps {
   select: (input: string) => void;
 }
 
-export function createEntryWindow(deps: EntryWindowDeps) {
-  const layout = measuredRows(deps.rows.order, ROW_ESTIMATE);
-  const view = createListWindow(layout, { height: LIST_HEIGHT });
-  const shown = createMemo(() => deps.rows.order().slice(view.range().first, view.range().last));
+/** The rows drawn and where each is in the whole list: those in view, and the one holding focus wherever it is. */
+function createDrawn(rows: RowReader, view: ListWindow) {
+  const shown = createMemo(() => rows.order().slice(view.range().first, view.range().last));
   const [focused, setFocused] = createSignal<string | undefined>(undefined);
   /** The row holding focus once it has scrolled out of view: kept drawn, so focus does not fall out of the list. */
   const pinned = createMemo(() => {
     const input = focused();
-    return input === undefined || shown().includes(input) || deps.rows.row(input) === undefined ? undefined : input;
+    return input === undefined || shown().includes(input) || rows.row(input) === undefined ? undefined : input;
   });
-  /** The rows drawn and where each is in the whole list. */
   const drawn = createMemo(() => {
     const { first } = view.range();
     const places = new Map(shown().map((input, offset) => [input, first + offset]));
@@ -71,27 +76,41 @@ export function createEntryWindow(deps: EntryWindowDeps) {
       return places;
     }
     // In list order, so the row holding focus is never moved among the others, which would take focus from it.
-    return new Map([...places.set(kept, untrack(deps.rows.order).indexOf(kept))].sort(([, before], [, after]) => before - after));
+    return new Map([...places.set(kept, untrack(rows.order).indexOf(kept))].sort(([, before], [, after]) => before - after));
   });
-  const isSelected = createSelector(deps.selected);
-  const isTabStop = createSelector(() => {
-    const current = deps.selected() ?? deps.rows.order()[0];
-    return current !== undefined && (shown().includes(current) || current === pinned()) ? current : shown()[0];
-  });
+  return { shown, pinned, drawn, setFocused };
+}
+
+/** The drawn rows' elements by input, each measured as it is drawn. */
+function createElements(measure: (input: string, height: number) => void) {
   const elements = new Map<string, HTMLElement>();
-  const track = createMeasure(layout.measure);
+  const track = createMeasure(measure);
   const attach = (element: HTMLElement, input: string) => {
     elements.set(input, element);
     track(element, input);
     onCleanup(() => elements.get(input) === element && elements.delete(input));
   };
+  /** The drawn row that holds `target`. */
   const inputOf = (target: EventTarget | null) => [...elements].find(([, element]) => target instanceof Node && element.contains(target))?.[0];
+  return { attach, inputOf, get: (input: string) => elements.get(input) };
+}
+
+export function createEntryWindow(deps: EntryWindowDeps) {
+  const layout = measuredRows(deps.rows.order, ROW_ESTIMATE);
+  const view = createListWindow(layout, { height: LIST_HEIGHT });
+  const { shown, pinned, drawn, setFocused } = createDrawn(deps.rows, view);
+  const isSelected = createSelector(deps.selected);
+  const isTabStop = createSelector(() => {
+    const current = deps.selected() ?? deps.rows.order()[0];
+    return current !== undefined && (shown().includes(current) || current === pinned()) ? current : shown()[0];
+  });
+  const elements = createElements(layout.measure);
   /** Moves to the row the key names: selects it, scrolls it into view, and focuses its checkbox. */
   const onKeyDown = (event: KeyboardEvent) => {
-    const input = event.target instanceof HTMLInputElement && event.target.type === "checkbox" ? inputOf(event.target) : undefined;
+    const input = event.target instanceof HTMLInputElement && event.target.type === "checkbox" ? elements.inputOf(event.target) : undefined;
     const order = untrack(deps.rows.order);
     const index = input === undefined ? -1 : order.indexOf(input);
-    const next = index < 0 ? undefined : rowStep(event.key, index, order.length, untrack(view.pageRows));
+    const next = index < 0 ? undefined : rowStep(event.key, { index, count: order.length, page: untrack(view.pageRows) });
     const target = next === undefined ? undefined : order[next];
     if (target === undefined) {
       return;
@@ -101,9 +120,9 @@ export function createEntryWindow(deps: EntryWindowDeps) {
     view.reveal(next as number);
     elements.get(target)?.querySelector<HTMLInputElement>("input[type=checkbox]")?.focus();
   };
-  const onFocusIn = (event: FocusEvent) => setFocused(inputOf(event.target));
-  const onFocusOut = (event: FocusEvent) => inputOf(event.relatedTarget) === undefined && setFocused(undefined);
-  return { layout, view, drawn, isSelected, isTabStop, attach, onKeyDown, onFocusIn, onFocusOut };
+  const onFocusIn = (event: FocusEvent) => setFocused(elements.inputOf(event.target));
+  const onFocusOut = (event: FocusEvent) => elements.inputOf(event.relatedTarget) === undefined && setFocused(undefined);
+  return { layout, view, drawn, isSelected, isTabStop, attach: elements.attach, onKeyDown, onFocusIn, onFocusOut };
 }
 
 export type EntryWindow = ReturnType<typeof createEntryWindow>;
