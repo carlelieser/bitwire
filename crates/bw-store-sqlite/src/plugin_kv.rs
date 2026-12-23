@@ -1,16 +1,31 @@
-//! Rows of `plugin_kv`: each plugin's private key-value store. A write
-//! drops the plugin's expired keys and checks the quota in the same
-//! transaction, so two instances writing at once cannot overrun it; the
+//! Rows of `plugin_kv`: each plugin's private key-value store, with the
+//! plugin's running total in `plugins.kv_bytes`. A write drops the
+//! plugin's expired keys, checks the quota against the total, and keeps
+//! the total in the same transaction, so two instances writing at once
+//! cannot overrun it and no write reads the plugin's other rows; the
 //! expired keys stay dropped when the write is refused.
 
-use bw_core::ports::{KV_ROW_OVERHEAD_BYTES, KvKey, KvSet, KvWrite};
+use bw_core::plugin::PluginId;
+use bw_core::ports::{KvKey, KvSet, KvWrite, kv_row_bytes};
 use bw_core::time::Timestamp;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
-use crate::codec::to_sql_int;
+use crate::codec::{from_sql_int, to_sql_int};
 
 /// A key is live when it has no expiry or expires after `?2`.
 const LIVE: &str = "(expires_at IS NULL OR expires_at > ?2)";
+
+/// The plugin's expired rows, with what each counted, key and value.
+pub(crate) const EXPIRED: &str = "DELETE FROM plugin_kv WHERE plugin_id = ?1 AND expires_at <= ?2
+     RETURNING length(CAST(key AS BLOB)), length(value)";
+/// What the row a write replaces counted.
+pub(crate) const REPLACED: &str =
+    "SELECT length(CAST(key AS BLOB)), length(value) FROM plugin_kv WHERE plugin_id = ?1 AND key = ?2";
+/// The plugin's running total.
+pub(crate) const TOTAL: &str = "SELECT kv_bytes FROM plugins WHERE id = ?1";
+/// A deleted row, with what it counted.
+const DELETED: &str = "DELETE FROM plugin_kv WHERE plugin_id = ?1 AND key = ?2
+     RETURNING length(CAST(key AS BLOB)), length(value)";
 
 pub fn get(connection: &mut Connection, key: &KvKey, now: Timestamp) -> rusqlite::Result<Option<Vec<u8>>> {
     connection
@@ -22,24 +37,50 @@ pub fn get(connection: &mut Connection, key: &KvKey, now: Timestamp) -> rusqlite
         .optional()
 }
 
-pub fn set(connection: &mut Connection, write: &KvWrite) -> rusqlite::Result<KvSet> {
+/// What the rows `statement` returned the key and value lengths of counted.
+fn counted(statement: &mut rusqlite::Statement<'_>, values: impl rusqlite::Params) -> rusqlite::Result<u64> {
+    let rows = statement.query_map(values, |row| {
+        let (key, value): (i64, i64) = (row.get(0)?, row.get(1)?);
+        Ok(kv_row_bytes(
+            usize::try_from(key).unwrap_or(usize::MAX),
+            usize::try_from(value).unwrap_or(usize::MAX),
+        ))
+    })?;
+    rows.sum()
+}
+
+fn total(transaction: &Transaction<'_>, plugin: &str) -> rusqlite::Result<Option<u64>> {
+    transaction
+        .query_row(TOTAL, [plugin], |row| {
+            row.get(0).map(from_sql_int)
+        })
+        .optional()
+}
+
+fn keep_total(transaction: &Transaction<'_>, plugin: &str, bytes: u64) -> rusqlite::Result<()> {
+    transaction.execute(
+        "UPDATE plugins SET kv_bytes = ?2 WHERE id = ?1",
+        params![plugin, to_sql_int(bytes)],
+    )?;
+    Ok(())
+}
+
+/// `None` when there is no such plugin.
+pub fn set(connection: &mut Connection, write: &KvWrite) -> rusqlite::Result<Option<KvSet>> {
     let transaction = connection.transaction()?;
     let entry = write.entry();
     let plugin = entry.key.plugin.as_str();
-    transaction.execute(
-        "DELETE FROM plugin_kv WHERE plugin_id = ?1 AND expires_at <= ?2",
-        params![plugin, write.now().0],
-    )?;
-    let others: i64 = transaction.query_row(
-        "SELECT COALESCE(SUM(length(CAST(key AS BLOB)) + length(value) + ?3), 0) FROM plugin_kv
-         WHERE plugin_id = ?1 AND key != ?2",
-        params![plugin, entry.key.key, to_sql_int(KV_ROW_OVERHEAD_BYTES)],
-        |row| row.get(0),
-    )?;
-    let total = others.saturating_add(to_sql_int(write.row_bytes()));
-    if total > to_sql_int(write.quota()) {
+    let Some(total) = total(&transaction, plugin)? else {
+        return Ok(None);
+    };
+    let expired = counted(&mut transaction.prepare(EXPIRED)?, params![plugin, write.now().0])?;
+    let replaced = counted(&mut transaction.prepare(REPLACED)?, params![plugin, entry.key.key])?;
+    let kept = total.saturating_sub(expired);
+    let written = kept.saturating_sub(replaced).saturating_add(write.row_bytes());
+    if written > write.quota() {
+        keep_total(&transaction, plugin, kept)?;
         transaction.commit()?;
-        return Ok(KvSet::QuotaExceeded);
+        return Ok(Some(KvSet::QuotaExceeded));
     }
     transaction.execute(
         "INSERT INTO plugin_kv (plugin_id, key, value, expires_at) VALUES (?1, ?2, ?3, ?4)
@@ -51,16 +92,19 @@ pub fn set(connection: &mut Connection, write: &KvWrite) -> rusqlite::Result<KvS
             entry.expires_at.map(|at| at.0)
         ],
     )?;
+    keep_total(&transaction, plugin, written)?;
     transaction.commit()?;
-    Ok(KvSet::Stored)
+    Ok(Some(KvSet::Stored))
 }
 
 pub fn delete(connection: &mut Connection, key: &KvKey) -> rusqlite::Result<()> {
-    connection.execute(
-        "DELETE FROM plugin_kv WHERE plugin_id = ?1 AND key = ?2",
-        params![key.plugin.as_str(), key.key],
-    )?;
-    Ok(())
+    let transaction = connection.transaction()?;
+    let plugin = key.plugin.as_str();
+    let removed = counted(&mut transaction.prepare(DELETED)?, params![plugin, key.key])?;
+    if let Some(total) = total(&transaction, plugin)? {
+        keep_total(&transaction, plugin, total.saturating_sub(removed))?;
+    }
+    transaction.commit()
 }
 
 /// Keys starting with the prefix in `key`, compared as bytes, so `%` and
@@ -75,4 +119,13 @@ pub fn keys(connection: &mut Connection, prefix: &KvKey, now: Timestamp) -> rusq
         row.get(0)
     })?;
     rows.collect()
+}
+
+pub fn bytes(connection: &mut Connection, plugin: &PluginId) -> rusqlite::Result<u64> {
+    let bytes = connection
+        .query_row(TOTAL, [plugin.as_str()], |row| {
+            row.get(0).map(from_sql_int)
+        })
+        .optional()?;
+    Ok(bytes.unwrap_or(0))
 }

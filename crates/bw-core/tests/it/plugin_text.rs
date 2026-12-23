@@ -1,7 +1,7 @@
 //! The one rule for plugin text, read from the cases every client shares
 //! (api/plugin-ui-cases.json, "texts").
 
-use bw_core::plugin::text::{is_unshown, shown, shown_within};
+use bw_core::text::{is_unshown, shown, shown_within};
 use serde_json::Value;
 
 /// The bound the cases' labels are cut at (PLUGINS §7.5).

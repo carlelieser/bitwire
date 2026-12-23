@@ -5,20 +5,16 @@
 //! and stack are bounded. Each fixture whose guard is missing ends another
 //! way (out of fuel, or succeeding), so a broken guard fails the test and
 //! never hangs it. Ticks come only from the test (`ManualTicks`) and the
-//! timeout only from its clock, so the tests run alike on any schedule.
-
-use std::future::Future;
-use std::pin::Pin;
-use std::task::Poll;
-use std::time::Duration;
+//! timeout only from its clock, so the tests run alike on any schedule;
+//! `sandbox_ticks` covers the engine's own source.
 
 use crate::support::guest::{DATA, Guest, RESULT};
 use crate::support::host::{Harness, request};
+use crate::support::timing::{TIMEOUT, timed_out};
 use crate::support::with_items;
 use bw_plugin_host::host::{FaultKind, HostConfig, MAX_RESOURCES};
 
 const RESOLVE: &str = "resolver@1.0.0-rc.1|resolve";
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Fuel that ends a guest long before its timeout could, were nothing to
 /// make it yield: with no fuel yields between, only epochs do.
@@ -29,35 +25,11 @@ fn backstop(fuel: u64) -> HostConfig {
     }
 }
 
-/// Ticks delivered, each answered by a yield, before the clock moves.
-const TICKS: usize = 3;
-
-/// Polls `call` once.
-async fn poll_once<F: Future + Unpin>(call: &mut F) -> Poll<F::Output> {
-    std::future::poll_fn(|context| Poll::Ready(Pin::new(&mut *call).poll(context))).await
-}
-
-/// Runs `guest`'s `resolve` one tick at a time: after each tick the call
-/// must have yielded before the next is delivered. Then the clock moves
-/// past the timeout and one more tick must end the call. A guest that does
-/// not yield at a tick runs on to its fuel backstop, so a missing guard
-/// fails the test at that tick and never hangs it.
-async fn timed(harness: &Harness, guest: Guest) -> FaultKind {
-    let mut instance = harness.start(&guest.build(), "", &[]).await.expect("starts");
-    let request = request();
-    let mut resolve = std::pin::pin!(instance.resolve(&request));
-    for tick in 0..=TICKS {
-        if let Poll::Ready(answer) = poll_once(&mut resolve).await {
-            let ended = answer.err().map(|fault| fault.kind);
-            panic!("the call ended at tick {tick} without yielding: {ended:?}");
-        }
-        harness.ticks.tick();
-    }
-    harness.expire(TIMEOUT).await;
-    match poll_once(&mut resolve).await {
-        Poll::Ready(answer) => answer.expect_err("the call cannot return").kind,
-        Poll::Pending => panic!("the call runs on past its timeout"),
-    }
+/// `guest`'s `resolve`, under the resolver manifest plus `tail`, driven
+/// to its timeout one tick at a time.
+async fn timed(harness: &Harness, guest: Guest, tail: &str) -> FaultKind {
+    let mut instance = harness.start(&guest.build(), tail, &[]).await.expect("starts");
+    timed_out(harness, &mut instance, &request()).await
 }
 
 #[tokio::test]
@@ -67,7 +39,20 @@ async fn a_memory_copy_loop_stops_at_its_timeout() {
     let harness = Harness::with_config(backstop(4_000_000));
     let copy = "(loop (memory.copy (i32.const 0) (i32.const 32768) (i32.const 32768)) (br 0))\n unreachable";
 
-    let kind = timed(&harness, Guest::new().body(RESOLVE, copy)).await;
+    let kind = timed(&harness, Guest::new().body(RESOLVE, copy), "").await;
+
+    assert_eq!(kind, FaultKind::Timeout);
+}
+
+#[tokio::test]
+async fn copies_of_the_whole_memory_stop_at_the_timeout() {
+    // 4M fuel is some 800,000 copies of all 64 KiB the guest has: were it
+    // not to yield at each tick, or to run on past its timeout, it would
+    // run out of fuel instead.
+    let harness = Harness::with_config(backstop(4_000_000));
+    let copy = "(loop (memory.copy (i32.const 0) (i32.const 1) (i32.const 65535)) (br 0))\n unreachable";
+
+    let kind = timed(&harness, Guest::new().body(RESOLVE, copy), "").await;
 
     assert_eq!(kind, FaultKind::Timeout);
 }
@@ -79,7 +64,7 @@ async fn a_host_import_loop_stops_at_its_timeout() {
     let poll = guest.import("bitwire:plugin/progress", "is-cancelled");
     let body = format!("(loop (drop (call {poll})) (br 0))\n unreachable");
 
-    let kind = timed(&harness, guest.body(RESOLVE, &body)).await;
+    let kind = timed(&harness, guest.body(RESOLVE, &body), "").await;
 
     assert_eq!(kind, FaultKind::Timeout);
 }

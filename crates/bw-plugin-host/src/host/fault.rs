@@ -33,6 +33,9 @@ pub enum FaultKind {
     Discarded,
     /// The plugin faulted too often of late to be called (PLUGINS §5).
     CrashLoop,
+    /// The host could not start the epoch ticker that guards a call, so
+    /// the call was not made; the instance is kept.
+    Unguarded,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

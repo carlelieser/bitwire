@@ -44,13 +44,12 @@ impl progress::Host for HostState {
 }
 
 impl HostState {
-    /// `net` has no error to return, so a call without the grant traps
-    /// with the denial, which the call reports as `capability_denied`.
+    /// `net` has no error to return, so a call this host refuses traps
+    /// with the denial, which the call reports as `capability_denied`:
+    /// unsupported while neither `network` nor `sockets` is provided.
     fn check_net(&self) -> wasmtime::Result<()> {
         let needed = [Capability::Network, Capability::Sockets];
-        self.broker
-            .check_granted_any(&needed)
-            .map_err(wasmtime::Error::new)
+        self.broker.check_any(&needed).map_err(wasmtime::Error::new)
     }
 }
 

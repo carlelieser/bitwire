@@ -11,12 +11,16 @@ use crate::support::host::{Harness, NOW, id, request};
 use bw_core::plugin::Capability;
 use bw_core::ports::{KvKey, PluginStatePort};
 use bw_plugin_host::host::bindings::bitwire::plugin::types::PluginError;
-use bw_plugin_host::host::{FaultKind, LoadError};
+use bw_plugin_host::broker::{Denial, DenialKind};
+use bw_plugin_host::host::{Fault, FaultKind, LoadError, ResolverInstance};
 
 /// `host-error` cases, as the guest sees them.
 const DENIED: u32 = 0;
 const UNSUPPORTED: u32 = 1;
 const QUOTA_EXCEEDED: u32 = 2;
+
+/// A manifest tail asking for `storage`.
+const STORAGE: &str = "[capabilities]\nstorage = {}";
 
 /// Where a fixture keeps its key, past the 64 bytes of value at `DATA`.
 const KEY: u32 = 2200;
@@ -40,9 +44,9 @@ fn kv_set(guest: &Guest, len: u32) -> String {
     )
 }
 
-/// `guest` started under the resolver manifest plus `tail`, with `grants`.
-async fn answer(harness: &Harness, guest: Guest, (tail, grants): (&str, &[Capability])) -> Result<(), u32> {
-    let mut instance = harness.start(&guest.build(), tail, grants).await.expect("starts");
+/// What the `started` instance's `resolve` answered.
+async fn answer(started: Result<ResolverInstance, Fault>) -> Result<(), u32> {
+    let mut instance = started.expect("starts");
     match instance.resolve(&request()).await.expect("no fault") {
         Ok(_) => Ok(()),
         Err(PluginError::RetryAfter(case)) => Err(case),
@@ -68,12 +72,8 @@ async fn stored(harness: &Harness) -> Option<Vec<u8>> {
 async fn kv_works_with_storage_granted() {
     let harness = Harness::new();
 
-    let answer = answer(
-        &harness,
-        kv_guest(3),
-        ("[capabilities]\nstorage = {}", &[Capability::Storage]),
-    )
-    .await;
+    let guest = kv_guest(3).build();
+    let answer = answer(harness.start(&guest, STORAGE, &[Capability::Storage]).await).await;
 
     assert_eq!(answer, Ok(()));
     assert_eq!(stored(&harness).await, Some(b"vvv".to_vec()));
@@ -83,7 +83,7 @@ async fn kv_works_with_storage_granted() {
 async fn kv_is_denied_when_requested_but_not_granted() {
     let harness = Harness::new();
 
-    let answer = answer(&harness, kv_guest(3), ("[capabilities]\nstorage = {}", &[])).await;
+    let answer = answer(harness.start(&kv_guest(3).build(), STORAGE, &[]).await).await;
 
     assert_eq!(answer, Err(DENIED));
     assert_eq!(stored(&harness).await, None, "a denied call stores nothing");
@@ -93,7 +93,7 @@ async fn kv_is_denied_when_requested_but_not_granted() {
 async fn a_grant_the_manifest_does_not_request_is_ignored() {
     let harness = Harness::new();
 
-    let answer = answer(&harness, kv_guest(3), ("", &[Capability::Storage])).await;
+    let answer = answer(harness.start(&kv_guest(3).build(), "", &[Capability::Storage]).await).await;
 
     assert_eq!(answer, Err(DENIED));
 }
@@ -103,7 +103,7 @@ async fn kv_refuses_writes_past_the_quota() {
     let harness = Harness::new();
     let tail = "[capabilities]\nstorage = { quota = \"32B\" }";
 
-    let answer = answer(&harness, kv_guest(64), (tail, &[Capability::Storage])).await;
+    let answer = answer(harness.start(&kv_guest(64).build(), tail, &[Capability::Storage]).await).await;
 
     assert_eq!(answer, Err(QUOTA_EXCEEDED));
     assert_eq!(stored(&harness).await, None);
@@ -123,8 +123,9 @@ async fn a_granted_capability_this_host_lacks_is_unsupported() {
     let harness = Harness::new();
     let tail = "[capabilities]\ncredentials = { keys = [\"token\"], purpose = \"Sign in\" }";
 
-    let granted = answer(&harness, credentials_guest(), (tail, &[Capability::Credentials])).await;
-    let ungranted = answer(&harness, credentials_guest(), (tail, &[])).await;
+    let guest = credentials_guest().build();
+    let granted = answer(harness.start(&guest, tail, &[Capability::Credentials]).await).await;
+    let ungranted = answer(harness.start(&guest, tail, &[]).await).await;
 
     assert_eq!(granted, Err(UNSUPPORTED));
     assert_eq!(ungranted, Err(DENIED));
@@ -139,34 +140,31 @@ fn net_guest() -> Guest {
     )
 }
 
-#[tokio::test]
-async fn net_without_a_grant_ends_the_call_as_capability_denied() {
-    let harness = Harness::new();
-    let mut instance = harness
-        .start(&net_guest().build(), "", &[])
-        .await
-        .expect("starts");
-
-    let fault = instance.resolve(&request()).await.expect_err("denied");
-
-    assert!(fault.is_capability_denied(), "{fault}");
-    assert!(
-        matches!(fault.kind, FaultKind::CapabilityDenied(denial) if denial.capability == Capability::Network)
-    );
-}
-
-#[tokio::test]
-async fn net_answers_with_network_granted() {
+/// The denial `net` ended the call with, the plugin asking for `network`
+/// and the user granting `grants`.
+async fn net_denial(grants: &[Capability]) -> Option<Denial> {
     let harness = Harness::new();
     let tail = "[capabilities]\nnetwork = { hosts = [\"example.com\"] }";
     let mut instance = harness
-        .start(&net_guest().build(), tail, &[Capability::Network])
+        .start(&net_guest().build(), tail, grants)
         .await
         .expect("starts");
+    let fault = instance.resolve(&request()).await.expect_err("refused");
+    match fault.kind {
+        FaultKind::CapabilityDenied(denial) => Some(denial),
+        _ => None,
+    }
+}
 
-    let answer = instance.resolve(&request()).await.expect("no fault");
+#[tokio::test]
+async fn net_is_unsupported_while_network_is_not_provided_granted_or_not() {
+    let unsupported = Some(Denial {
+        kind: DenialKind::Unsupported,
+        capability: Capability::Network,
+    });
 
-    assert!(answer.is_ok());
+    assert_eq!(net_denial(&[Capability::Network]).await, unsupported);
+    assert_eq!(net_denial(&[]).await, unsupported);
 }
 
 #[tokio::test]

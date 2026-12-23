@@ -33,12 +33,19 @@ pub trait PluginStatePort: Send + Sync {
     /// than the write's quota, each row its key, its value, and
     /// [`KV_ROW_OVERHEAD_BYTES`]. The plugin's rows expired by the write's
     /// `now` are removed first, whether or not the write is then stored.
+    /// The plugin's total is kept with each write, so a write costs the
+    /// same however many rows the plugin holds.
     async fn kv_set(&self, write: KvWrite) -> Result<KvSet, StateError>;
 
     async fn kv_delete(&self, key: &KvKey) -> Result<(), StateError>;
 
     /// The plugin's live keys that start with `prefix`, in byte order.
     async fn kv_keys(&self, key: &KvKey, now: Timestamp) -> Result<Vec<String>, StateError>;
+
+    /// What the plugin's rows count against its quota, as kept with each
+    /// write: every stored row, one that expired counted until a write
+    /// removes it; 0 for a plugin with no rows.
+    async fn kv_bytes(&self, plugin: &PluginId) -> Result<u64, StateError>;
 }
 
 /// Why a plugin is not running.

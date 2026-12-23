@@ -11,11 +11,13 @@ use bw_core::time::Timestamp;
 
 use super::MemoryState;
 
-/// Installed plugins, their packages, and their stores.
+/// Installed plugins, their packages, and their stores, each store with
+/// its running total.
 #[derive(Debug, Default)]
 pub(super) struct Plugins {
     records: BTreeMap<PluginId, (PluginRecord, Vec<u8>)>,
     stores: BTreeMap<PluginId, BTreeMap<String, Entry>>,
+    totals: BTreeMap<PluginId, u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -27,6 +29,10 @@ struct Entry {
 impl Entry {
     fn is_live(&self, now: Timestamp) -> bool {
         self.expires_at.is_none_or(|at| at > now)
+    }
+
+    fn bytes(&self, key: &str) -> u64 {
+        kv_row_bytes(key.len(), self.value.len())
     }
 }
 
@@ -42,13 +48,21 @@ impl Plugins {
             return Err(missing(&entry.key.plugin));
         }
         let store = self.stores.entry(entry.key.plugin.clone()).or_default();
-        store.retain(|_, stored| stored.is_live(now));
-        let others: u64 = store
-            .iter()
-            .filter(|(key, _)| **key != entry.key.key)
-            .map(|(key, stored)| kv_row_bytes(key.len(), stored.value.len()))
-            .sum();
-        if others.saturating_add(row) > quota {
+        let total = self.totals.entry(entry.key.plugin.clone()).or_default();
+        let mut dropped = 0;
+        store.retain(|key, stored| {
+            let is_live = stored.is_live(now);
+            if !is_live {
+                dropped += stored.bytes(key);
+            }
+            is_live
+        });
+        *total -= dropped;
+        let replaced = store
+            .get(&entry.key.key)
+            .map_or(0, |stored| stored.bytes(&entry.key.key));
+        let written = (*total - replaced).saturating_add(row);
+        if written > quota {
             return Ok(KvSet::QuotaExceeded);
         }
         let stored = Entry {
@@ -56,7 +70,18 @@ impl Plugins {
             expires_at: entry.expires_at,
         };
         store.insert(entry.key.key, stored);
+        *total = written;
         Ok(KvSet::Stored)
+    }
+
+    fn delete(&mut self, key: &KvKey) {
+        let removed = self
+            .stores
+            .get_mut(&key.plugin)
+            .and_then(|store| store.remove(&key.key));
+        if let (Some(removed), Some(total)) = (removed, self.totals.get_mut(&key.plugin)) {
+            *total -= removed.bytes(&key.key);
+        }
     }
 }
 
@@ -95,6 +120,7 @@ impl PluginStatePort for MemoryState {
     async fn delete_plugin(&self, id: &PluginId) -> Result<bool, StateError> {
         let mut plugins = self.plugins.lock().expect("plugins lock");
         plugins.stores.remove(id);
+        plugins.totals.remove(id);
         Ok(plugins.records.remove(id).is_some())
     }
 
@@ -114,10 +140,7 @@ impl PluginStatePort for MemoryState {
     }
 
     async fn kv_delete(&self, key: &KvKey) -> Result<(), StateError> {
-        let mut plugins = self.plugins.lock().expect("plugins lock");
-        if let Some(store) = plugins.stores.get_mut(&key.plugin) {
-            store.remove(&key.key);
-        }
+        self.plugins.lock().expect("plugins lock").delete(key);
         Ok(())
     }
 
@@ -130,5 +153,10 @@ impl PluginStatePort for MemoryState {
             .iter()
             .filter(|(name, entry)| name.starts_with(&key.key) && entry.is_live(now));
         Ok(live.map(|(name, _)| name.clone()).collect())
+    }
+
+    async fn kv_bytes(&self, plugin: &PluginId) -> Result<u64, StateError> {
+        let plugins = self.plugins.lock().expect("plugins lock");
+        Ok(plugins.totals.get(plugin).copied().unwrap_or(0))
     }
 }

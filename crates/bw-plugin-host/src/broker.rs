@@ -109,18 +109,31 @@ impl Broker {
         Ok(())
     }
 
-    /// Passes when any of `capabilities` is granted, as `net` needs either
-    /// `network` or `sockets`; refuses with the first otherwise.
-    pub fn check_granted_any(&self, capabilities: &[Capability]) -> Result<(), Denial> {
-        let is_granted = capabilities.iter().any(|capability| self.is_granted(*capability));
-        match (is_granted, capabilities.first()) {
-            (true, _) => Ok(()),
-            (false, Some(&capability)) => Err(Denial {
-                kind: DenialKind::Denied,
-                capability,
-            }),
-            (false, None) => Ok(()),
+    /// Passes when any of `capabilities` is provided and granted, as `net`
+    /// needs `network` or `sockets`. Refuses as unsupported when this host
+    /// provides none of them, granted or not, and otherwise as denied with
+    /// the first it provides.
+    pub fn check_any(&self, capabilities: &[Capability]) -> Result<(), Denial> {
+        let mut provided = capabilities
+            .iter()
+            .copied()
+            .filter(|capability| self.provided.contains(capability));
+        let Some(first) = provided.clone().next() else {
+            return match capabilities.first() {
+                Some(&capability) => Err(Denial {
+                    kind: DenialKind::Unsupported,
+                    capability,
+                }),
+                None => Ok(()),
+            };
+        };
+        if provided.any(|capability| self.is_granted(capability)) {
+            return Ok(());
         }
+        Err(Denial {
+            kind: DenialKind::Denied,
+            capability: first,
+        })
     }
 
     fn is_granted(&self, capability: Capability) -> bool {

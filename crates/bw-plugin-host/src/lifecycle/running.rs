@@ -124,7 +124,7 @@ impl Lifecycle {
     /// A line of the engine's own in the plugin's log.
     pub(super) fn note(&self, id: &PluginId, message: &str) {
         let ports = self.host.ports();
-        let mut log = CallLog::new(id.clone(), "engine");
-        log.write(&ports.logs, (ports.clock.wall(), Level::Error), message);
+        let mut log = CallLog::new(Arc::clone(&ports.logs), id.clone(), "engine");
+        log.write(ports.clock.wall(), Level::Error, message);
     }
 }

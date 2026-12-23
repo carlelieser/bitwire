@@ -5,16 +5,20 @@
 //! imports). The source starts with the first call in flight and stops
 //! with the last; the timeout itself stays on the injected clock.
 //!
+//! The engine's source ticks from a thread of its own: Tokio fires its
+//! timers only when a worker parks, so a source on the runtime would stop
+//! ticking while guests hold every worker.
+//!
 //! Wasmtime checks the epoch only at function entries and loop headers,
 //! so one instruction (a `memory.copy` of the whole memory) runs to its
 //! end; the memory cap bounds how long that is.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::io;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
-use bw_core::ports::ClockPort;
-use tokio::task::JoinHandle;
 use wasmtime::Engine;
 
 /// How often the engine's tick source moves the epoch.
@@ -31,7 +35,7 @@ pub struct Epoch {
 }
 
 impl Epoch {
-    fn new(engine: Engine) -> Self {
+    pub fn new(engine: Engine) -> Self {
         Self {
             engine,
             ticks: Arc::default(),
@@ -45,7 +49,8 @@ impl Epoch {
         self.engine.increment_epoch();
     }
 
-    pub(super) fn ticks(&self) -> u64 {
+    /// How many times the epoch moved.
+    pub fn ticks(&self) -> u64 {
         self.ticks.load(Ordering::SeqCst)
     }
 }
@@ -53,30 +58,63 @@ impl Epoch {
 /// What moves the epoch while calls are in flight; it stops when the
 /// handle it returns drops.
 pub trait TickSource: Send + Sync {
-    fn start(&self, epoch: Epoch) -> Box<dyn Send + Sync>;
+    fn start(&self, epoch: Epoch) -> io::Result<Box<dyn Send + Sync>>;
 }
 
-/// Ticks every [`EPOCH_TICK`] of `clock`, on a task of the runtime.
-pub struct ClockTicks(pub Arc<dyn ClockPort>);
+/// Ticks every `interval` on a thread of its own, which exists only while
+/// a call is in flight.
+pub struct ThreadTicks {
+    interval: Duration,
+}
 
-struct Aborting(JoinHandle<()>);
-
-impl Drop for Aborting {
-    fn drop(&mut self) {
-        self.0.abort();
+impl ThreadTicks {
+    pub fn new(interval: Duration) -> Self {
+        Self { interval }
     }
 }
 
-impl TickSource for ClockTicks {
-    fn start(&self, epoch: Epoch) -> Box<dyn Send + Sync> {
-        let clock = Arc::clone(&self.0);
-        let task = tokio::spawn(async move {
-            loop {
-                epoch.tick();
-                clock.sleep(EPOCH_TICK).await;
-            }
-        });
-        Box::new(Aborting(task))
+impl Default for ThreadTicks {
+    /// Every [`EPOCH_TICK`], as the engine ticks.
+    fn default() -> Self {
+        Self::new(EPOCH_TICK)
+    }
+}
+
+/// The ticking thread; dropping it stops the thread and waits for it,
+/// which is at once, as the thread is woken from its wait.
+struct Ticking {
+    is_stopped: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Drop for Ticking {
+    fn drop(&mut self) {
+        self.is_stopped.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
+            // The thread only ticks and waits; it cannot panic.
+            let _ = thread.join();
+        }
+    }
+}
+
+impl TickSource for ThreadTicks {
+    fn start(&self, epoch: Epoch) -> io::Result<Box<dyn Send + Sync>> {
+        let is_stopped = Arc::new(AtomicBool::new(false));
+        let stop = Arc::clone(&is_stopped);
+        let interval = self.interval;
+        let thread = std::thread::Builder::new()
+            .name("plugin-epoch".to_owned())
+            .spawn(move || {
+                while !stop.load(Ordering::SeqCst) {
+                    std::thread::park_timeout(interval);
+                    epoch.tick();
+                }
+            })?;
+        Ok(Box::new(Ticking {
+            is_stopped,
+            thread: Some(thread),
+        }))
     }
 }
 
@@ -103,15 +141,16 @@ impl Ticker {
     }
 
     /// Counts a call in flight until the guard drops. The first ticks at
-    /// once, so its guest yields at its first check, and starts the source.
-    pub fn enter(&self) -> InFlight {
+    /// once, so its guest yields at its first check, and starts the
+    /// source; a source that cannot start refuses the call.
+    pub fn enter(&self) -> io::Result<InFlight> {
         let mut running = self.lock();
-        running.calls += 1;
-        if running.calls == 1 {
+        if running.calls == 0 {
+            running.ticking = Some(self.source.start(self.epoch.clone())?);
             self.epoch.tick();
-            running.ticking = Some(self.source.start(self.epoch.clone()));
         }
-        InFlight(self.clone())
+        running.calls += 1;
+        Ok(InFlight(self.clone()))
     }
 
     pub fn epoch(&self) -> &Epoch {

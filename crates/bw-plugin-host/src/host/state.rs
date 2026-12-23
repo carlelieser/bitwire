@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use bw_core::plugin::PluginId;
-use bw_core::ports::{ClockPort, NetEnvPort, PluginStatePort};
+use bw_core::ports::{ClockPort, MAX_KV_KEY_BYTES, MAX_KV_VALUE_BYTES, NetEnvPort, PluginStatePort};
 use wasmtime::UpdateDeadline;
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -24,14 +24,20 @@ pub struct HostPorts {
     pub net: Arc<dyn NetEnvPort>,
     pub logs: Arc<PluginLogs>,
     pub activity: Arc<Activities>,
-    /// What moves the epoch during calls: [`super::ClockTicks`] on the
-    /// engine's clock.
+    /// What moves the epoch during calls: [`super::ThreadTicks`] in the
+    /// engine.
     pub ticks: Arc<dyn TickSource>,
 }
 
 /// Resources a store's WASI and host imports may hold at once (streams,
-/// pollables, processes); one more is refused.
+/// pollables, processes); one more is refused. The component model's own
+/// handle tables are held to the same count.
 pub const MAX_RESOURCES: usize = 1024;
+/// The most bytes one import call may lift out of the guest's memory
+/// (its strings and lists together): the largest argument a call needs,
+/// a `kv.set` of a key and a value at their limits. A call passing more
+/// traps before the host copies any of it.
+pub const MAX_IMPORT_ARGUMENT_BYTES: usize = MAX_KV_KEY_BYTES + MAX_KV_VALUE_BYTES;
 /// Fuel each host import costs on top of what the guest spent calling it.
 pub const FUEL_PER_HOST_CALL: u64 = 1_000;
 
@@ -66,7 +72,7 @@ impl HostState {
         let mut table = ResourceTable::new();
         table.set_max_capacity(MAX_RESOURCES);
         Self {
-            log: CallLog::new(sandbox.plugin.clone(), "lifecycle"),
+            log: CallLog::new(Arc::clone(&ports.logs), sandbox.plugin.clone(), "lifecycle"),
             wasi: wasi::context(&ports.clock, &output),
             plugin: sandbox.plugin,
             broker: sandbox.broker,
@@ -82,7 +88,7 @@ impl HostState {
 
     /// Starts a call to `source`: its log lines and host work count afresh.
     pub(super) fn begin_call(&mut self, source: &str) {
-        self.log = CallLog::new(self.plugin.clone(), source);
+        self.log = CallLog::new(Arc::clone(&self.ports.logs), self.plugin.clone(), source);
         self.charged = 0;
         self.yielded_at = self.epoch.ticks();
     }
@@ -108,7 +114,7 @@ impl HostState {
     /// Writes one line to the plugin log through the call's bounds.
     pub(super) fn write_log(&mut self, level: Level, message: &str) {
         let at = self.ports.clock.wall();
-        self.log.write(&self.ports.logs, (at, level), message);
+        self.log.write(at, level, message);
     }
 
     /// Counts a finished call, faulted or not, in the plugin's activity.

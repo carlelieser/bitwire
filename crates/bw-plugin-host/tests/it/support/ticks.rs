@@ -19,8 +19,8 @@ impl ManualTicks {
 }
 
 impl TickSource for ManualTicks {
-    fn start(&self, epoch: Epoch) -> Box<dyn Send + Sync> {
+    fn start(&self, epoch: Epoch) -> std::io::Result<Box<dyn Send + Sync>> {
         *self.epoch.lock().expect("ticks lock") = Some(epoch);
-        Box::new(())
+        Ok(Box::new(()))
     }
 }

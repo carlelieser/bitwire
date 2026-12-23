@@ -3,6 +3,7 @@
 
 mod archive;
 mod central;
+pub mod code;
 mod digest;
 mod error;
 mod exports;

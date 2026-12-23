@@ -21,11 +21,11 @@ use wasmtime::Engine;
 use wasmtime::component::{Component, Linker};
 
 pub use engine::MAX_WASM_STACK;
-pub use epoch::{ClockTicks, EPOCH_TICK, Epoch, TickSource};
+pub use epoch::{EPOCH_TICK, Epoch, ThreadTicks, TickSource};
 pub use fault::{Fault, FaultKind};
 pub use imports::{MAX_KEY_BYTES, MAX_VALUE_BYTES};
 pub use instance::{PluginSetup, ResolverInstance};
-pub use state::{FUEL_PER_HOST_CALL, HostPorts, MAX_RESOURCES};
+pub use state::{FUEL_PER_HOST_CALL, HostPorts, MAX_IMPORT_ARGUMENT_BYTES, MAX_RESOURCES};
 pub use wasi::{MAX_RANDOM_BYTES, OUTPUT_BYTES};
 
 use bindings::ResolverPluginPre;

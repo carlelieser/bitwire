@@ -9,7 +9,7 @@ use bw_adapter_http::HttpProtocol;
 use bw_adapter_os::{Keychain, OsNetEnv};
 use bw_app::{AppError, Layers, Ports, Settings};
 use bw_core::ports::{ClockPort, NetEnvPort, PluginsPort};
-use bw_plugin_host::host::{ClockTicks, HostConfig, HostPorts, PluginHost};
+use bw_plugin_host::host::{HostConfig, HostPorts, PluginHost, ThreadTicks};
 use bw_plugin_host::lifecycle::{Lifecycle, Unavailable};
 use bw_rpc::Subscribe;
 use bw_runtime::{BroadcastEvents, TokioClock};
@@ -73,7 +73,7 @@ fn plugins(
         net: Arc::clone(net),
         logs: Arc::default(),
         activity: Arc::default(),
-        ticks: Arc::new(ClockTicks(Arc::clone(clock))),
+        ticks: Arc::new(ThreadTicks::default()),
     };
     let host = PluginHost::new(HostConfig::default(), ports).map_err(|error| format!("{error:#}"))?;
     let version = semver::Version::parse(env!("CARGO_PKG_VERSION")).map_err(|error| error.to_string())?;
