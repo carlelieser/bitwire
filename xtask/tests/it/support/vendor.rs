@@ -65,6 +65,10 @@ pub struct Folders {
 }
 
 impl Folders {
+    pub fn archive(&self) -> PathBuf {
+        self.downloads.join("demo-1.0.tar.gz")
+    }
+
     pub fn is_unpacked(&self) -> bool {
         self.vendor.join("demo").exists() || self.vendor.join("demo.sha256").exists()
     }

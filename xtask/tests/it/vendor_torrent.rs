@@ -1,6 +1,6 @@
 use std::fs;
 
-use xtask::vendor::{Outcome, VendorError};
+use xtask::vendor::{self, Outcome, VendorError};
 
 use crate::support::vendor::{Entry, archive, folders, plain, run, sha256, source};
 
@@ -21,6 +21,25 @@ fn only_the_kept_parts_are_unpacked_and_the_sum_is_recorded() {
     let stamp = fs::read_to_string(folders.vendor.join("demo.sha256")).expect("the stamp");
     assert_eq!(stamp.trim(), source.sha256);
     assert_eq!(run(&source, &folders), Ok(Outcome::Current));
+}
+
+#[test]
+fn what_is_unpacked_is_what_was_hashed_whatever_the_file_becomes() {
+    let bytes = plain();
+    let folders = folders(&bytes);
+    let source = source(&bytes);
+    let staging = folders.vendor.join("staging");
+    fs::create_dir_all(&staging).expect("create staging");
+    let private = folders.vendor.join("private");
+
+    let verified = vendor::verify(&source, &folders.archive(), &private).expect("the pinned archive");
+    let swapped = archive(&[Entry::File("demo-1.0/include/demo.hpp", b"int swapped();\n")]);
+    fs::write(folders.archive(), swapped).expect("rewrite the archive in place");
+    verified.unpack(&source, &staging).expect("unpack");
+
+    let header = fs::read(staging.join("include/demo.hpp")).expect("the kept header");
+    assert_eq!(header, b"int demo();\n");
+    assert!(!private.exists(), "the private copy is removed");
 }
 
 #[test]

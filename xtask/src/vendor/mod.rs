@@ -8,10 +8,12 @@ mod error;
 mod fetch;
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+pub use archive::{Verified, verify};
 pub use error::VendorError;
 pub use fetch::check_upstream;
 
@@ -95,12 +97,36 @@ pub fn vendor(source: &Source, vendor: &Path, origin: Origin<'_>) -> Result<Outc
         Origin::Folder(folder) => folder.join(source.file_name()),
         Origin::Upstream => fetch::download(source, &vendor.join("downloads"))?,
     };
-    archive::verify(source, &archive)?;
-    archive::unpack(source, &archive, vendor)?;
+    fs::create_dir_all(vendor).map_err(|error| VendorError::io("create", vendor, &error))?;
+    let private = vendor.join(format!(".{}.archive", source.name));
+    let verified = archive::verify(source, &archive, &private)?;
+    install(source, verified, vendor)?;
     let stamp = stamp_path(source, vendor);
     fs::write(&stamp, format!("{}\n", source.sha256))
         .map_err(|error| VendorError::io("write", &stamp, &error))?;
     Ok(Outcome::Unpacked)
+}
+
+/// Unpacks a verified archive beside `vendor/<name>`, and puts it in its
+/// place once every entry is out.
+fn install(source: &Source, verified: Verified, vendor: &Path) -> Result<(), VendorError> {
+    let staging = vendor.join(format!(".unpacking-{}", source.name));
+    remove_folder(&staging)?;
+    fs::create_dir_all(&staging).map_err(|error| VendorError::io("create", &staging, &error))?;
+    verified.unpack(source, &staging)?;
+    archive::remove_file(&stamp_path(source, vendor))?;
+    let target = vendor.join(&source.name);
+    remove_folder(&target)?;
+    fs::rename(&staging, &target).map_err(|error| VendorError::io("rename", &staging, &error))
+}
+
+fn remove_folder(folder: &Path) -> Result<(), VendorError> {
+    match fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            Err(VendorError::io("remove", folder, &error))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Where the sum of the archive `vendor/<name>` came from is recorded.

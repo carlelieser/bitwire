@@ -1,8 +1,11 @@
 //! Checking an archive against its pin, then unpacking the parts of it
-//! that are pinned, as plain files and folders only.
+//! that are pinned, as plain files and folders only. The archive is read
+//! once, into a private copy whose bytes are hashed as they are written;
+//! only a `Verified` reads that copy, so what is unpacked is what was hashed
+//! whatever happens to the archive's own file meanwhile.
 
-use std::fs::{self, File};
-use std::io::{self, BufReader, Read};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufReader, Read, Seek as _, Write as _};
 use std::path::{Component, Path, PathBuf};
 
 use flate2::read::GzDecoder;
@@ -11,21 +14,30 @@ use tar::EntryType;
 
 use super::{Source, VendorError};
 
-/// Checks the archive's size and SHA-256 against its pin.
-pub fn verify(source: &Source, archive: &Path) -> Result<(), VendorError> {
+/// An archive whose bytes are the pinned ones, held open as a private copy.
+pub struct Verified {
+    copy: Option<File>,
+    path: PathBuf,
+}
+
+/// Copies `archive` to `private`, checking its size and SHA-256 against
+/// its pin on the bytes copied.
+pub fn verify(source: &Source, archive: &Path, private: &Path) -> Result<Verified, VendorError> {
     let file = File::open(archive).map_err(|error| VendorError::io("open", archive, &error))?;
     let size = file
         .metadata()
         .map_err(|error| VendorError::io("read", archive, &error))?
         .len();
-    if size != source.bytes {
-        return Err(VendorError::Size {
-            source: source.name.clone(),
-            expected: source.bytes,
-            actual: size,
-        });
-    }
-    let actual = sha256_of(file).map_err(|error| VendorError::io("read", archive, &error))?;
+    check_size(source, size)?;
+    remove_file(private)?;
+    let mut copy = create_private(private)?;
+    let copied = copy_hashing(file.take(source.bytes + 1), &mut copy);
+    let (copied, actual) = copied.map_err(|error| VendorError::io("copy", archive, &error))?;
+    let verified = Verified {
+        copy: Some(copy),
+        path: private.to_path_buf(),
+    };
+    check_size(source, copied)?;
     if actual != source.sha256 {
         return Err(VendorError::Checksum {
             source: source.name.clone(),
@@ -33,72 +45,117 @@ pub fn verify(source: &Source, archive: &Path) -> Result<(), VendorError> {
             actual,
         });
     }
-    Ok(())
+    Ok(verified)
 }
 
-fn sha256_of(mut file: File) -> io::Result<String> {
+impl Verified {
+    /// Unpacks the kept parts into `staging`, from the bytes that were
+    /// hashed, then removes the private copy.
+    pub fn unpack(mut self, source: &Source, staging: &Path) -> Result<(), VendorError> {
+        let mut copy = self.copy.take().expect("a verified archive is unpacked once");
+        copy.rewind()
+            .map_err(|error| VendorError::io("read", &self.path, &error))?;
+        let unpacked = unpack_entries(source, BufReader::new(&copy), staging);
+        drop(copy);
+        unpacked.map_err(|error| error.located(&self.path))?;
+        remove_file(&self.path)
+    }
+}
+
+impl Drop for Verified {
+    fn drop(&mut self) {
+        // Closed first, so Windows can remove it. A copy left behind is
+        // ours alone and is removed before the next run writes it.
+        drop(self.copy.take());
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+fn check_size(source: &Source, actual: u64) -> Result<(), VendorError> {
+    if actual == source.bytes {
+        return Ok(());
+    }
+    Err(VendorError::Size {
+        source: source.name.clone(),
+        expected: source.bytes,
+        actual,
+    })
+}
+
+fn create_private(path: &Path) -> Result<File, VendorError> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+        .open(path)
+        .map_err(|error| VendorError::io("create", path, &error))
+}
+
+fn copy_hashing(mut from: impl Read, to: &mut File) -> io::Result<(u64, String)> {
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; 1 << 16];
+    let mut total = 0;
     loop {
-        let read = file.read(&mut buffer)?;
+        let read = from.read(&mut buffer)?;
         if read == 0 {
             break;
         }
         hasher.update(&buffer[..read]);
+        to.write_all(&buffer[..read])?;
+        total += read as u64;
     }
-    Ok(hasher
+    to.flush()?;
+    let sum = hasher
         .finalize()
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect())
+        .collect();
+    Ok((total, sum))
 }
 
-/// Unpacks the kept parts of a verified archive into `vendor/<name>`,
-/// replacing what was there only once every entry is unpacked.
-pub fn unpack(source: &Source, archive: &Path, vendor: &Path) -> Result<(), VendorError> {
-    let staging = vendor.join(format!(".unpacking-{}", source.name));
-    remove_folder(&staging)?;
-    fs::create_dir_all(&staging).map_err(|error| VendorError::io("create", &staging, &error))?;
-    unpack_entries(source, archive, &staging)?;
-    let target = vendor.join(&source.name);
-    let stamp = super::stamp_path(source, vendor);
-    if stamp.exists() {
-        fs::remove_file(&stamp).map_err(|error| VendorError::io("remove", &stamp, &error))?;
-    }
-    remove_folder(&target)?;
-    fs::rename(&staging, &target).map_err(|error| VendorError::io("rename", &staging, &error))
-}
-
-fn remove_folder(folder: &Path) -> Result<(), VendorError> {
-    match fs::remove_dir_all(folder) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            Err(VendorError::io("remove", folder, &error))
-        }
+pub(super) fn remove_file(path: &Path) -> Result<(), VendorError> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(VendorError::io("remove", path, &error)),
         _ => Ok(()),
     }
 }
 
-fn unpack_entries(source: &Source, archive: &Path, staging: &Path) -> Result<(), VendorError> {
-    let file = File::open(archive).map_err(|error| VendorError::io("open", archive, &error))?;
-    let mut entries = tar::Archive::new(GzDecoder::new(BufReader::new(file)));
-    let read_error = |error: io::Error| VendorError::io("unpack", archive, &error);
-    for entry in entries.entries().map_err(read_error)? {
-        let mut entry = entry.map_err(read_error)?;
+/// An unpacking failure, before it knows which file it read.
+enum Unpack {
+    Read(io::Error),
+    Other(VendorError),
+}
+
+impl Unpack {
+    fn located(self, archive: &Path) -> VendorError {
+        match self {
+            Self::Read(error) => VendorError::io("unpack", archive, &error),
+            Self::Other(error) => error,
+        }
+    }
+}
+
+fn unpack_entries(source: &Source, reader: impl Read, staging: &Path) -> Result<(), Unpack> {
+    let mut entries = tar::Archive::new(GzDecoder::new(reader));
+    for entry in entries.entries().map_err(Unpack::Read)? {
+        let mut entry = entry.map_err(Unpack::Read)?;
         let kind = entry.header().entry_type();
         if kind == EntryType::XGlobalHeader {
             continue;
         }
-        let path = entry.path().map_err(read_error)?.into_owned();
-        let Some(relative) = kept(source, &path)? else {
+        let path = entry.path().map_err(Unpack::Read)?.into_owned();
+        let Some(relative) = kept(source, &path).map_err(Unpack::Other)? else {
             continue;
         };
         let destination = staging.join(relative);
-        match kind {
+        let written = match kind {
             EntryType::Directory => fs::create_dir_all(&destination)
-                .map_err(|error| VendorError::io("create", &destination, &error))?,
-            EntryType::Regular | EntryType::Continuous => write_file(&mut entry, &destination)?,
-            _ => return Err(refused(source, &path, "only files and folders are unpacked")),
-        }
+                .map_err(|error| VendorError::io("create", &destination, &error)),
+            EntryType::Regular | EntryType::Continuous => write_file(&mut entry, &destination),
+            _ => Err(refused(source, &path, "only files and folders are unpacked")),
+        };
+        written.map_err(Unpack::Other)?;
     }
     Ok(())
 }
