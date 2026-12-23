@@ -13,15 +13,20 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
 use bw_core::ids::JobId;
+use bw_core::ports::{ClockPort, ProtocolError};
 use bw_core::request::SourceRef;
 
 use self::cap::{Cap, Place};
 use crate::quiet::{HostQuiet, QuietHosts};
+use crate::retry::Backoff;
 use crate::settings::LiveSettings;
 use crate::{Settings, hosts};
 
 pub(crate) struct ConnectionCaps {
     per_host: AtomicUsize,
+    /// How long a `Retry-After` quiets a host, as the settings say now.
+    backoff: Mutex<Backoff>,
+    clock: Arc<dyn ClockPort>,
     global: Arc<Cap>,
     /// A host's cap lives while a job of that host holds it.
     hosts: Mutex<HashMap<String, Weak<Cap>>>,
@@ -38,12 +43,32 @@ pub(crate) struct Permit {
     _host: Option<Place>,
     _global: Place,
     source: Arc<SourceRef>,
+    quieting: Option<Quieting>,
+}
+
+/// What quiets a host after a `Retry-After`.
+#[derive(Clone)]
+struct Quieting {
+    quiet: HostQuiet,
+    backoff: Backoff,
+    clock: Arc<dyn ClockPort>,
 }
 
 impl Permit {
     /// The source every request under this permit is sent for.
     pub fn source(&self) -> &SourceRef {
         &self.source
+    }
+
+    /// Quiets the permit's host for every request when `error` carries a
+    /// `Retry-After`. The permit still holds its place, so no request
+    /// waiting for it sends before the period is in force.
+    pub fn hold_back(&self, error: &ProtocolError) {
+        let (Some(quieting), ProtocolError::Failed(failure)) = (&self.quieting, error) else {
+            return;
+        };
+        let now = quieting.clock.now();
+        quieting.quiet.hold_back(failure, now, &quieting.backoff);
     }
 }
 
@@ -58,12 +83,16 @@ pub(crate) struct HostCaps {
     quiet: Option<HostQuiet>,
     is_quiet_waived: bool,
     source: Arc<SourceRef>,
+    backoff: Backoff,
+    clock: Arc<dyn ClockPort>,
 }
 
 impl ConnectionCaps {
-    pub fn new(settings: &Settings) -> Self {
+    pub fn new(settings: &Settings, clock: Arc<dyn ClockPort>) -> Self {
         Self {
             per_host: AtomicUsize::new(settings.connections_per_host.max(1)),
+            backoff: Mutex::new(Backoff::from(settings)),
+            clock,
             global: Cap::new(settings.connections_global.max(1)),
             hosts: Mutex::default(),
             quiet: Arc::default(),
@@ -77,6 +106,7 @@ impl ConnectionCaps {
         let limits = settings.get();
         let per_host = limits.connections_per_host.max(1);
         self.per_host.store(per_host, Ordering::SeqCst);
+        *self.backoff.lock().expect("caps backoff lock") = Backoff::from(&*limits);
         self.global.resize(limits.connections_global.max(1));
         let hosts = self.hosts.lock().expect("host caps lock");
         for cap in hosts.values().filter_map(Weak::upgrade) {
@@ -94,6 +124,8 @@ impl ConnectionCaps {
             quiet: host.as_deref().map(|host| self.quiet(host)),
             is_quiet_waived: false,
             source: Arc::new(source.clone()),
+            backoff: *self.backoff.lock().expect("caps backoff lock"),
+            clock: Arc::clone(&self.clock),
         }
     }
 
@@ -144,6 +176,15 @@ impl HostCaps {
         }
     }
 
+    fn quieting(&self) -> Option<Quieting> {
+        let quiet = self.quiet.clone()?;
+        Some(Quieting {
+            quiet,
+            backoff: self.backoff,
+            clock: Arc::clone(&self.clock),
+        })
+    }
+
     /// A permit, if both caps have one free that no earlier request waits for.
     pub fn try_acquire(&self) -> Option<Permit> {
         let host = match &self.host {
@@ -155,6 +196,7 @@ impl HostCaps {
             _host: host,
             _global: global,
             source: Arc::clone(&self.source),
+            quieting: self.quieting(),
         })
     }
 
@@ -163,6 +205,7 @@ impl HostCaps {
     /// request that waits on it.
     pub fn acquire(&self) -> Acquiring {
         let caps = self.clone();
+        let quieting = self.quieting();
         Box::pin(async move {
             let host = match caps.host {
                 Some(cap) => Some(cap.acquire().await),
@@ -172,6 +215,7 @@ impl HostCaps {
             Permit {
                 _host: host,
                 _global: global,
+                quieting,
                 source: caps.source,
             }
         })

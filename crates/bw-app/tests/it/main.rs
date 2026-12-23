@@ -66,6 +66,7 @@ mod overwrite;
 mod pieces;
 mod queue_order;
 mod queues;
+mod quiet_release;
 mod race;
 mod read_timeout;
 mod refresh_order;

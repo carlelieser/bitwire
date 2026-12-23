@@ -86,16 +86,15 @@ impl Link {
 /// Fetches the segment, one request at a time: the whole of it, or, once
 /// the job has seen a content digest, one piece at a time, so a dropped
 /// response costs at most a piece and each piece that passes counts.
-/// A `Retry-After` in reply to a piece quiets the job, and its host, at
-/// once, before another connection asks for its next piece; otherwise the
-/// coordinator does when it handles the failure, as without pieces.
+/// A `Retry-After` quiets the job, and its host, before the lane, and so
+/// the connection's permit, is let go: no request waiting for that permit,
+/// nor another connection asking for its next piece, sends before it.
 pub(super) async fn run(fetch: Arc<Fetch>, mut lane: Lane) -> Result<(), Halt> {
     let fetched = fetch_segment(&fetch, &mut lane).await;
-    if let Err(Halt::Failure { failure, .. }) = &fetched
-        && is_by_piece(&fetch)
-    {
+    if let Err(Halt::Failure { failure, .. }) = &fetched {
         fetch.quiet.hold_back(failure, fetch.clock.now());
     }
+    drop(lane);
     fetched
 }
 

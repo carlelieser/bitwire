@@ -13,7 +13,7 @@ use bw_testkit::fakes::{
 };
 
 use super::held_host::{Held, HeldHost};
-use super::{BLOCK, PausedClock, Watch, folder, settings};
+use super::{BLOCK, PausedClock, Watch, folder, idle, settings};
 
 pub struct Hosted {
     pub engine: Engine,
@@ -73,6 +73,24 @@ impl Hosted {
             queue: None,
         };
         self.engine.add(add).await.expect("add").id
+    }
+
+    /// Starts a job on `url` and waits for its first range request,
+    /// served its probe.
+    pub async fn downloading(&self, url: &str) -> (JobId, Held) {
+        let id = self.add(url).await;
+        let probe = self.held_of(url).await;
+        self.server.serve(probe.id);
+        let range = self.held("a range request", |held| !held.is_probe).await;
+        (id, range)
+    }
+
+    /// Adds a job on `url` and lets it get as far as it can.
+    pub async fn waiting(&self, url: &str) -> JobId {
+        let id = self.add(url).await;
+        self.wait_for_state(id, |state| *state == State::Starting).await;
+        idle().await;
+        id
     }
 
     fn watch(&self) -> Watch {

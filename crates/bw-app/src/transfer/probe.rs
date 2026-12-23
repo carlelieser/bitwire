@@ -15,7 +15,6 @@ use crate::gateway::Probing;
 use crate::halt::protocol_failure;
 use crate::jobs::Change;
 use crate::plan::Plan;
-use crate::retry::Backoff;
 use crate::{category, log};
 
 impl Attempt<'_> {
@@ -68,11 +67,9 @@ impl Attempt<'_> {
     /// Probes once the host's quiet period is over, waiting in `Waiting`
     /// until then, over a connection the caps allow. The probe lets go of
     /// it as it returns, before the job's own connections wait for theirs.
-    /// A `Retry-After` reply quiets the host for every job.
+    /// A `Retry-After` reply has quieted the host for every job by then.
     pub(super) async fn probe(&mut self, remote: &Remote) -> Result<Probe, Halt> {
-        let clock = &*self.shared.jobs.clock;
         let caps = self.shared.caps.for_source(&remote.source);
-        let quiet = caps.quiet().cloned();
         let mut permit = self.probe_permit(&caps).await?;
         let probing = Probing {
             context: &remote.context,
@@ -81,11 +78,6 @@ impl Attempt<'_> {
         let probe = self
             .until_stopped(remote.protocol.probe(&mut permit, probing))
             .await?;
-        if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&probe, &quiet) {
-            let backoff = Backoff::from(&*self.shared.settings.get());
-            quiet.hold_back(failure, clock.now(), &backoff);
-        }
-        // Only now: the next request in line sees the quiet period.
         drop(permit);
         if let Err(error) = &probe {
             self.keep_failed_response(error).await?;

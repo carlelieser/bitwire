@@ -1,10 +1,13 @@
 //! An in-memory server that holds every request it gets, probes and range
-//! requests alike, until the test answers it, and counts how many are open
-//! at once on each host and in all.
+//! requests alike, until the test answers it, counts how many are open at
+//! once on each host and in all, and notes each arrival past a limit or
+//! during a quiet period it asked for. A request counts against the host
+//! of the link it was sent for, whoever answers it.
 
 mod ledger;
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_core::ids::AdapterId;
@@ -15,6 +18,7 @@ use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use bytes::Bytes;
 use tokio::sync::{oneshot, watch};
+use tokio::time::Instant;
 use url::Url;
 
 pub use self::ledger::Held;
@@ -58,6 +62,24 @@ impl HeldHost {
         self.answer(id, Answer::Fail);
     }
 
+    /// Answers `429` with `Retry-After: after`, and from now on counts
+    /// any request to the host before that time as a breach.
+    pub fn busy(&self, id: u64, after: Duration) {
+        let mut ledger = self.ledger.lock().expect("lock");
+        let held = ledger.held.iter().find(|(held, _)| held.id == id);
+        let host = held.expect("the request is held").0.host().to_owned();
+        let until = Instant::now() + after;
+        let quiet = ledger.quiet.entry(host).or_insert(until);
+        *quiet = (*quiet).max(until);
+        drop(ledger);
+        self.answer(id, Answer::Busy(after));
+    }
+
+    /// Each arrival that broke a limit or a quiet period, as it came.
+    pub fn breaches(&self) -> Vec<String> {
+        self.ledger.lock().expect("lock").breaches.clone()
+    }
+
     fn answer(&self, id: u64, answer: Answer) {
         let mut ledger = self.ledger.lock().expect("lock");
         let index = ledger.held.iter().position(|(held, _)| held.id == id);
@@ -67,8 +89,9 @@ impl HeldHost {
         ledger.changes.report();
     }
 
-    /// Counts `url`'s request as open and waits for its answer.
-    async fn arrive(&self, url: &Url, is_probe: bool) -> (Open, Result<(), ProtocolError>) {
+    /// Counts `url`'s request as open and waits for its answer: whether
+    /// it was served, and from where.
+    async fn arrive(&self, url: &Url, is_probe: bool) -> (Open, Result<Option<Url>, ProtocolError>) {
         let host = url.host_str().unwrap_or_default().to_owned();
         let (sender, answer) = oneshot::channel();
         {
@@ -78,13 +101,9 @@ impl HeldHost {
                 id: ledger.next_id,
                 url: url.to_string(),
                 is_probe,
+                at: Instant::now(),
             };
-            let open = ledger.open.entry(host.clone()).or_default();
-            *open += 1;
-            let on_host = *open;
-            ledger.peak_per_host = ledger.peak_per_host.max(on_host);
-            ledger.peak = ledger.peak.max(ledger.open_now());
-            ledger.arrived.push(held.clone());
+            ledger.arrive(&held);
             ledger.held.push((held, sender));
             ledger.changes.report();
         }
@@ -92,10 +111,12 @@ impl HeldHost {
             ledger: Arc::clone(&self.ledger),
             host,
         };
-        match answer.await.expect("the server lives") {
-            Answer::Serve => (open, Ok(())),
-            Answer::Fail => (open, Err(failure())),
-        }
+        let answered = match answer.await.expect("the server lives") {
+            Answer::Serve => Ok(None),
+            Answer::Fail => Err(failure()),
+            Answer::Busy(after) => Err(busy(after)),
+        };
+        (open, answered)
     }
 }
 
@@ -105,6 +126,18 @@ fn failure() -> ProtocolError {
         Retry::Transient,
         "the server dropped the request",
     )
+    .into()
+}
+
+fn busy(after: Duration) -> ProtocolError {
+    AdapterFailure {
+        status: Some(429),
+        ..AdapterFailure::new(
+            JobErrorKind::HttpStatus,
+            Retry::TransientAfter(after),
+            "the server is busy",
+        )
+    }
     .into()
 }
 
@@ -135,8 +168,9 @@ impl ProtocolPort for HeldHost {
         _options: RequestOptions,
     ) -> Result<Probe, ProtocolError> {
         let (_open, answered) = self.arrive(url_of(&source.locator), true).await;
-        answered?;
+        let redirected_to = answered?.map(Locator::Url);
         Ok(Probe {
+            redirected_to,
             size: Some(body().len() as u64),
             has_ranges: true,
             validator: Some(Validator::StrongEtag("\"v1\"".to_owned())),
@@ -147,13 +181,14 @@ impl ProtocolPort for HeldHost {
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
         let (open, answered) = self.arrive(url_of(&request.source.locator), false).await;
-        answered?;
+        let answered_by = answered?;
         let whole = body();
         let end = request.range.end.min(whole.len() as u64);
         let start = usize::try_from(request.range.start).expect("in memory");
         let end = usize::try_from(end).expect("in memory");
         Ok(Box::new(Served {
             rest: Some(whole.slice(start..end)),
+            answered_by,
             _open: open,
         }))
     }
@@ -162,6 +197,7 @@ impl ProtocolPort for HeldHost {
 /// A served range, sent in one chunk; open until dropped.
 struct Served {
     rest: Option<Bytes>,
+    answered_by: Option<Url>,
     _open: Open,
 }
 
@@ -176,6 +212,6 @@ impl ByteStream for Served {
     }
 
     fn answered_by(&self) -> Option<&Url> {
-        None
+        self.answered_by.as_ref()
     }
 }
