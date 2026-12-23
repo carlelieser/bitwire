@@ -65,6 +65,11 @@ stop (`apps/desktop/tests/stop`).
 A test that runs its own binary as a child names itself with
 `bw_testkit::executable::test_name(module_path!(), ...)`.
 
+The plugin host's tests build a resolver plugin for `wasm32-wasip2`
+(`crates/bw-plugin-host/fixtures/resolver`) into `target/plugin-fixture`.
+The first run fetches that crate's dependencies (`wit-bindgen`) from
+crates.io, so it needs the network once; later runs use the cache.
+
 No crate has doc examples to run, so every library sets `doctest = false`.
 A crate that gains one removes that line, and
 `cargo test --workspace --doc --locked` then runs as well.
