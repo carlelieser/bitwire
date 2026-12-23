@@ -1,11 +1,14 @@
 // The client reads ui-schema documents, `when` predicates, field values,
-// patterns, action effects, the hosts a url field grants, and the links a
-// plugin may open as the cases shared with the engine and the desktop shell
-// say (api/plugin-ui-cases.json), so they cannot drift.
+// patterns, action effects, the hosts a url field grants, the links a
+// plugin may open, and the add dialog's plugin values as the cases shared
+// with the engine and the desktop shell say (api/plugin-ui-cases.json), so
+// they cannot drift.
 
 import { describe, expect, it } from "vitest";
 
 import sharedCases from "../../../../api/plugin-ui-cases.json";
+import { refusedValue, type ValueRefusal } from "./addFields";
+import { type AddPlace, addPlace } from "./addPath";
 import { checkDescription, checkForm } from "./decode";
 import { fieldOf } from "./decodeFields";
 import { type Effect, effectsOf, isOpenable } from "./effects";
@@ -87,6 +90,19 @@ interface LinkCase {
   place?: string;
 }
 
+interface AddPathCase {
+  about: string;
+  path: string;
+  place: AddPlace | null;
+}
+
+interface AddValuesCase {
+  about: string;
+  fields: unknown[];
+  values: Record<string, unknown>;
+  refused: ValueRefusal | null;
+}
+
 interface GrantCase {
   about: string;
   capabilities: { name: CapabilityView["name"]; scope: CapabilityView["scope"]; state: CapabilityView["state"] }[];
@@ -104,6 +120,8 @@ const cases = sharedCases as unknown as {
   effects: EffectCase[];
   grants: GrantCase[];
   links: LinkCase[];
+  addPaths: AddPathCase[];
+  addValues: AddValuesCase[];
 };
 
 function factsOf(job: CaseJob): JobFacts {
@@ -175,6 +193,16 @@ describe("shared plugin UI cases", () => {
   it.each(cases.grants)("grant: $about", (entry) => {
     const capabilities = entry.capabilities.map((capability): CapabilityView => ({ ...capability, risk: "medium", isOptional: false }));
     expect(newPlaces(entry.fields, capabilities)).toEqual(entry.asked);
+  });
+
+  it.each(cases.addPaths)("add path: $about", (entry) => {
+    expect(addPlace(entry.path) ?? null).toEqual(entry.place);
+  });
+
+  it.each(cases.addValues)("add values: $about", (entry) => {
+    const fields = entry.fields.flatMap((raw, index) => fieldOf(raw, `fields[${index}]`) ?? []);
+    expect(fields).toHaveLength(entry.fields.length);
+    expect(refusedValue(fields, entry.values) ?? null).toEqual(entry.refused);
   });
 
   it.each(cases.links)("link: $about", (entry) => {

@@ -4,7 +4,7 @@
 
 import { fieldsAt } from "./decodeFields";
 import { depthOf, isNumber, JsonReader, Malformed, UNKNOWN_CHOICE } from "./json";
-import type { Column, ContextAction, Description, ExtensionFields, Format, FormDocument, GlobalAction, Group, JobPanel, PanelRow } from "./schema";
+import type { Column, ContextAction, Description, ExtensionFields, Field, Format, FormDocument, GlobalAction, Group, JobPanel, PanelRow } from "./schema";
 
 export const DOCUMENT_BOUNDS = {
   /** PLUGINS §3.2: a document's JSON text, in bytes. */
@@ -62,9 +62,17 @@ const globalActionOf = (entry: unknown, path: string): GlobalAction | undefined 
   return placement === UNKNOWN_CHOICE ? undefined : { ...action, placement: placement ?? "palette" };
 };
 
+/** Add-dialog and step fields send their values to the plugin before any job exists, so none holds a secret, changes a grant, or acts (PLUGINS §7.5). */
+const isRefusedBeforeAdd = (field: Field) => field.type === "secret" || field.type === "path" || field.type === "button" || (field.type === "url" && field.grant !== undefined);
+
 const extensionOf = (entry: unknown, path: string): ExtensionFields => {
   const read = new JsonReader(entry, path);
-  return { extension: read.id("extension"), fields: fieldsAt(read, "fields") };
+  const fields = fieldsAt(read, "fields");
+  const refused = fields.findIndex(isRefusedBeforeAdd);
+  if (refused >= 0) {
+    throw new Malformed(`${read.path}.fields[${refused}].type`);
+  }
+  return { extension: read.id("extension"), fields };
 };
 
 /** Two entries of one list with one id are refused: actions and columns are found by id. */

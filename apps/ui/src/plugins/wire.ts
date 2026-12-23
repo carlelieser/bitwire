@@ -198,3 +198,25 @@ export interface PluginErrorData {
   /** 1402: the capability it lacks. */
   capability?: CapabilityName;
 }
+
+/** A plugin post-processor in the pipeline the engine plans for a row, and when it runs (PLUGINS §5.3). */
+export interface ProbeStep {
+  pluginId: string;
+  extension: string;
+  scope: "resource" | "job" | "batch";
+}
+
+/** What a `job.probe` answer says of plugins (PLUGINS §7.5 "The add dialog"): the resolver that takes the link and the plugin steps its job would run. */
+export interface ProbePluginFields {
+  plugin?: { id: string; extension: string };
+  steps?: ProbeStep[];
+}
+
+/** A section's values by field id, as `job.add` sends them. */
+export type PluginValues = Record<string, unknown>;
+
+/** What a `job.add` entry carries for plugins: answers for its resolver by plugin id, and options by step (`plugin:<id>/<name>`). */
+export interface AddEntryPluginFields {
+  answers?: Record<string, PluginValues>;
+  stepOptions?: Record<string, PluginValues>;
+}

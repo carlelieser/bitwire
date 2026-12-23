@@ -1,9 +1,9 @@
 // A plugin gateway whose every call waits until the test answers it, so a
 // test decides the order answers arrive in.
 
-import type { JobView } from "../engine/rpc.gen";
+import type { JobView, ProbeResult } from "../engine/rpc.gen";
 import type { PluginGateway } from "../plugins/gateway";
-import type { JobPluginFields, PluginChangedEvent } from "../plugins/wire";
+import type { JobPluginFields, PluginChangedEvent, ProbePluginFields } from "../plugins/wire";
 
 export interface GatedCall {
   method: string;
@@ -12,7 +12,7 @@ export interface GatedCall {
   refuse: (error: unknown) => void;
 }
 
-type Method = Exclude<keyof PluginGateway, "isAvailable" | "jobFields" | "listen">;
+type Method = Exclude<keyof PluginGateway, "isAvailable" | "jobFields" | "probeFields" | "listen">;
 
 const METHODS: readonly Method[] = ["list", "ui", "options", "invoke", "getSettings", "setSettings", "enable", "disable", "uninstall", "grant", "revoke", "update", "inspect", "install", "logs", "run", "answer"];
 
@@ -20,6 +20,7 @@ export class GatedPlugins {
   readonly calls: GatedCall[] = [];
   private readonly listeners = new Set<(event: PluginChangedEvent) => void>();
   fields: (job: JobView) => JobPluginFields = () => ({});
+  probed: (probe: ProbeResult) => ProbePluginFields = () => ({});
 
   /** The gateway the code under test is given. */
   readonly gateway: PluginGateway;
@@ -30,6 +31,7 @@ export class GatedPlugins {
       ...(gated as Pick<PluginGateway, Method>),
       isAvailable: true,
       jobFields: (job) => this.fields(job),
+      probeFields: (probe) => this.probed(probe),
       listen: (listener) => {
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);

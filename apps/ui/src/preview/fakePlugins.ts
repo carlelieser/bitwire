@@ -2,8 +2,9 @@
 // as the engine would, keeps what the person changes, and says so on
 // `plugin.changed`. Nothing here reaches the production build.
 
-import type { ErrorData, JobView } from "../engine/rpc.gen";
+import type { ErrorData, JobView, ProbeResult } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
+import { probePluginFields } from "../plugins/addFields";
 import type { PluginGateway } from "../plugins/gateway";
 import { type GrantedAddress, newPlaces, type Place } from "../plugins/grants";
 import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInvokeParams, PluginOptionsParams, PluginView } from "../plugins/wire";
@@ -202,6 +203,11 @@ export class FakePlugins implements PluginGateway {
 
   jobFields(job: JobView): JobPluginFields {
     return PLUGIN_JOB_FIELDS[job.name] ?? {};
+  }
+
+  /** The fake engine writes them into its answer as the engine will. */
+  probeFields(probe: ProbeResult) {
+    return probePluginFields(probe);
   }
 
   listen(listener: (event: PluginChangedEvent) => void): () => void {
