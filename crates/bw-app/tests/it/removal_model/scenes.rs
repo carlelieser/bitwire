@@ -30,7 +30,9 @@ impl Scene<'_> {
             5 => self.remove_refused(draw),
             6 => self.stop_beside_restore(),
             7 => self.restore_while_moving(draw),
-            _ => self.update_marked(draw),
+            8 => self.update_marked(draw),
+            9 => self.finish_before_a_line(draw),
+            _ => self.resume_part(draw),
         }
     }
 
@@ -114,6 +116,38 @@ impl Scene<'_> {
             removal: Removal { data, expect: None },
             into: None,
             hold: None,
+        })
+    }
+
+    /// A running job of a queue with a line behind it lets its link finish,
+    /// held as it places its file: the scene a removal of it and of the
+    /// first in line, then a pause beside them, play out from.
+    fn finish_before_a_line(&self, draw: &mut Draw) -> Option<Step> {
+        let rows = &self.oracle.rows;
+        let is_lined = |job: &JobRecord| {
+            let queued = rows
+                .jobs
+                .values()
+                .filter(|one| one.queue == job.queue && one.state == State::Queued);
+            queued.count() >= 2
+        };
+        let running = self.listed(|job| job.state == State::Active && is_lined(job));
+        let made = running.into_iter().filter(|id| self.world.link_of(*id).is_some());
+        let job = *draw.pick(&made.collect::<Vec<_>>())?;
+        Some(Step::Finish {
+            job,
+            hold: Some(Gate::Finalize),
+        })
+    }
+
+    /// A resume of a paused job with bytes on disk, whose check of its part
+    /// the disk refuses half the time.
+    fn resume_part(&self, draw: &mut Draw) -> Option<Step> {
+        let paused = self.listed(|job| matches!(job.state, State::Paused { .. }) && job.completed_bytes > 0);
+        let job = *draw.pick(&paused)?;
+        Some(match draw.chance(1, 2) {
+            true => Step::FailNext("part_size"),
+            false => Step::Resume(job),
         })
     }
 

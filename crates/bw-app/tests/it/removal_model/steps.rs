@@ -119,12 +119,7 @@ fn call_of(world: &World, engine: Engine, step: &Step) -> Option<(Kind, Work)> {
                 Reply::Resumed
             }),
         ),
-        Step::Update { job, is_marked } => (
-            Kind::Update { job, is_marked },
-            Box::pin(
-                async move { Reply::Updated(Box::new(engine.update_job(job, unknown_category()).await)) },
-            ),
-        ),
+        Step::Update { job, is_marked } => update(engine, job, is_marked),
         Step::PauseAll => (
             Kind::PauseAll,
             Box::pin(async move { Reply::PausedAll(engine.pause_all().await) }),
@@ -222,11 +217,14 @@ async fn restart(world: &World, step: &Step) {
     }
 }
 
-fn unknown_category() -> bw_app::JobChange {
-    bw_app::JobChange {
+/// An update to a category no one has, which never changes the job.
+fn update(engine: Engine, job: JobId, is_marked: bool) -> (Kind, Work) {
+    let change = bw_app::JobChange {
         category: Some(Some("no such category".to_owned())),
         ..bw_app::JobChange::default()
-    }
+    };
+    let work = async move { Reply::Updated(Box::new(engine.update_job(job, change).await)) };
+    (Kind::Update { job, is_marked }, Box::pin(work))
 }
 
 fn clips(is_on: bool) -> SettingsPatch {
