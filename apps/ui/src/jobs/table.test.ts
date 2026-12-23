@@ -120,6 +120,20 @@ describe("JobTable", () => {
     expect(table.withInput("https://ann:pw@example.com/J1.iso")).toBeUndefined();
   });
 
+  it("finds a job by its link as jobs come, change their link, and go", () => {
+    const table = new JobTable();
+    table.load([job("j1")]);
+    expect(table.withInput("https://example.com/j2.iso")).toBeUndefined();
+
+    table.apply({ method: "job.added", params: { seq: 1, job: job("j2") } });
+    expect(table.withInput("https://example.com/j2.iso")?.job.id).toBe("j2");
+    table.apply({ method: "job.updated", params: { seq: 2, job: job("j1", { input: "https://example.com/moved.iso" }) } });
+    expect(table.withInput("https://example.com/j1.iso")).toBeUndefined();
+    expect(table.withInput("https://example.com/moved.iso")?.job.id).toBe("j1");
+    table.apply({ method: "job.removed", params: { seq: 3, id: "j2" } });
+    expect(table.withInput("https://example.com/j2.iso")).toBeUndefined();
+  });
+
   it("asks for a reload on resync", () => {
     expect(new JobTable().apply({ method: "events.resync", params: { seq: 9 } })).toBe("resync");
   });

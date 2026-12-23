@@ -4,7 +4,7 @@
 import type { AddEntry, ChecksumView, JobView } from "../engine/rpc.gen";
 import { type CategoryList, categoryFields } from "./categories";
 import type { Planned } from "./fakeRequest";
-import { probeOf } from "./probes";
+import { factsAtAdd } from "./probes";
 
 /** Where `job.add` puts a job: its queue, the checksums it came with, and the folder asked for. */
 export interface Placement {
@@ -24,7 +24,7 @@ export function newJob(asked: { given: AddEntry; placement: Placement; plan: Pla
   const { given, placement, plan } = asked;
   const { input } = given;
   const { queue, checksums } = placement;
-  const probe = probeOf(input);
+  const probe = factsAtAdd(input);
   const name = given.name ?? probe.suggestedName ?? input;
   const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(probe.mime === undefined ? {} : { mime: probe.mime }), ...(checksums.length === 0 ? {} : { checksums }) };
   const limits = {

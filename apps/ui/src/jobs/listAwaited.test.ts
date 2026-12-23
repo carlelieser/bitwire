@@ -52,4 +52,18 @@ describe("a selected job moved past the rows read with the last of them", () => 
     expect(window.ids()).toContain("j5");
     await expectEngineOrder(list, window, drain);
   });
+
+  it("leaves for its page when it is let go while it waits for it, as the page brings it", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list);
+    window.pin(new Set(["j5"]));
+    await list.engine.jobUpdate({ id: "j5", name: "zz-past.iso" });
+    await settle();
+    expect(window.ids().indexOf("j5"), "it waits where it was for its page").toBe(4);
+
+    window.pin(new Set());
+
+    expect(window.ids(), "it leaves at once, as no row waits out of place").not.toContain("j5");
+    await expectEngineOrder(list, window, drain);
+  });
 });

@@ -15,10 +15,13 @@ export type Change = "none" | "rows" | "resync";
 
 export class JobTable {
   private rows = new Map<string, Row>();
+  /** Each input's first job, built when first asked and dropped when a job comes, goes, or changes; progress leaves it. */
+  private byInput: Map<string, string> | undefined;
 
   /** Replaces every job, as after `job.list`. */
   load(jobs: readonly JobView[]): void {
     const before = this.rows;
+    this.byInput = undefined;
     this.rows = new Map(jobs.map((job) => [job.id, { ...readRow(job, before.get(job.id)), speed: 0, connections: 0 }]));
   }
 
@@ -37,7 +40,15 @@ export class JobTable {
   withInput(input: string): Row | undefined {
     const link = linkWithoutLogin(input);
     const written = URL.parse(link)?.href ?? link;
-    return [...this.rows.values()].find((row) => row.job.input === written);
+    this.byInput ??= this.inputIndex();
+    const id = this.byInput.get(written);
+    return id === undefined ? undefined : this.rows.get(id);
+  }
+
+  private inputIndex(): Map<string, string> {
+    const index = new Map<string, string>();
+    this.rows.forEach((row, id) => index.has(row.job.input) || index.set(row.job.input, id));
+    return index;
   }
 
   apply(notification: EngineNotification): Change {
@@ -49,7 +60,7 @@ export class JobTable {
       case "job.state":
         return this.put((params as unknown as JobStateEvent).job, stateRow);
       case "job.removed":
-        return this.rows.delete(params["id"] as string) ? "rows" : "none";
+        return this.remove(params["id"] as string);
       case "job.progress":
         return this.progress(params["jobs"] as JobProgress[]);
       case "events.resync":
@@ -60,7 +71,16 @@ export class JobTable {
   }
 
   private put(job: JobView, change: (job: JobView, existing: Row | undefined) => Row): Change {
+    this.byInput = undefined;
     this.rows.set(job.id, change(job, this.rows.get(job.id)));
+    return "rows";
+  }
+
+  private remove(id: string): Change {
+    if (!this.rows.delete(id)) {
+      return "none";
+    }
+    this.byInput = undefined;
     return "rows";
   }
 
