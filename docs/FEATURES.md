@@ -714,10 +714,11 @@ User-editable.
   `history.highest` it waits for a hold. So a clock that read 2020 for a
   while and was then set right never makes the downloads of that while
   look old, and after a genuine backward correction the jobs that complete
-  until the trusted time is back at `history.highest` wait for a hold not
-  behind it, or the first hold of a later run, and start to age at
-  `history.highest`: a delay of the correction's size and up to an hour,
-  never a deletion. A job is out when it started to age more than N days
+  until the trusted time is back at `history.highest` wait for the first
+  hold not behind it, in that run or, if it ends first, a later one, and
+  start to age at `history.highest`: a delay of the correction's size and
+  up to the hour of running time that hold comes within, never a
+  deletion. A job is out when it started to age more than N days
   ago. Items keep the N most recently completed by the order jobs
   completed in, which only moves forward whatever the clock reads: a
   job's place is handed out as it completes, in the same write, and never
@@ -792,7 +793,7 @@ User-editable.
   clock stays within 2 minutes of the reading plus the time that passed;
   across a shutdown only "not behind it" can be checked, so at a start the
   wall clock must not read more than 2 minutes behind the time the reading
-  is next expected at. Until a run has added running time to the watch, a
+  is next expected at, nor behind the last run's floor (below). Until a run has added running time to the watch, a
   wall clock off the reading it resumed from, as when the network steps a
   clock that a dual-boot machine kept in local time, is checked again the
   same way and goes on from its new reading with the time watched before;
@@ -808,18 +809,28 @@ User-editable.
   off since the last hold, and the downloads of those runs start to age at
   that hold: late by up to all of that time, never early. A wall clock that reads behind the reading
   beyond that drops it, as one that starts before it syncs or on a
-  firmware date does, and the next reading ahead is watched from nothing. A
-  run's first reading more than 2 minutes behind the time the last run's
-  last reading expected (the watched reading's next expected time, or the
-  trusted time as that run ended) is watched, but no running time is
-  added to it while the wall clock keeps step with it in that run: a
-  clock whose error began at such a start, as a firmware date at every
-  start, is never believed in that run and removes nothing by its
-  reading. Once the wall clock leaves it, as when the network sets it,
-  the new reading is taken as any other; the next start, if not behind,
-  watches it from nothing. The history then ages by the lower bound for
-  the rest of the run, so the cost is lateness of up to that run and the
-  hour after the next start, never a deletion. Once a reading
+  firmware date does, and the next reading ahead is watched from nothing. The
+  last run's floor is the latest of the watched reading's next expected
+  time, the trusted time as that run ended, and the last wall clock
+  reading the engine acted on, kept in `history.read`: every reading the
+  engine takes and acts on, at a pass, a mark, a stop, a completion, an
+  Undo, or a count, is written there in the same write as what it stamps,
+  the count's before it acts, so a crash never leaves a reading acted on
+  unstored. A run's first reading more than 2 minutes behind that floor
+  drops any watch stored and is watched, but no running time is added to
+  it while the wall clock keeps step with it in that run, and a stop
+  stores none of it: a clock whose error began at such a start, as a
+  firmware date at every start, is never believed in that run and removes
+  nothing by its reading. Once the wall clock leaves it, as when the
+  network sets it, the new reading is taken as any other. The next start,
+  if not behind the floor that run left, watches its own first reading
+  from nothing, so a download of the run behind waits for the hold an
+  hour into it: the cost is lateness of up to the rest of that run, the
+  time off after it, and that hour, never a deletion. A clock stuck N
+  days ahead across restarts is so believed an hour into the first run
+  that does not start behind the last, and removes by its reading from
+  then: a download that aged on a right clock goes up to N days early,
+  as a clock wrong at every start that keeps step can. Once a reading
   has kept step for an hour of running time in all, over as many runs as
   that takes, the engine believes the reading it first watched plus the
   running time watched since, or what the reading it goes on from expects
@@ -880,7 +891,7 @@ User-editable.
   that word reads only those jobs and tests the word on each, about
   0.6 ms over 100k jobs and over 1M, and a list of ids carries no total
   (store benchmark, release build, macOS, one run on 2026-12-22).
-- **Accept:** search over 100k history rows returns in < 100 ms; no download is removed before it is due by the real time unless a wrong wall clock kept step for a full hour of running time with no start behind the last: a clock wrong at every start that then keeps step for that hour cannot be told from a right one, so it is believed and retention removes by its reading; while the engine runs and the wall clock keeps step with the trusted time, a download that completes once the run has held a reading in step with the clock (an hour into a run that starts with no watch stored, at most two into one that goes on with a stored watch) ages at once and is gone at the first pass after it is due, within 15 minutes, and one that completed earlier in the run starts to age at the hold of the clock followed in step after that, at most three hours into the run, and goes at the first pass after it is due by that start: on a machine left running from a start with no watch stored, a download at the first pass, 15 minutes in, goes 2 hours after it was due, and one 75 minutes in 15 minutes after; after a forward jump, a first start, or a start after a shutdown, rows past the policy by the lower bound are gone at the next pass and the rest once the reading has kept step for an hour of running time in all, across restarts; for a person who runs Bitwire a little each day, a watch cycle is the real time the sessions take to run the hour a reading is watched for, and a download goes less than three watch cycles after it was due by the real time (the cycle it completed in, the next, whose hold starts it ageing, and the one whose hold finds it due), a job already ageing less than two: at 20 minutes a day under `7d` a reading is held every third session, and a download that completes as the first session starts goes in the fifteenth, 7 days and 20 minutes after it was due; at 13 minutes a day holds come in the fifth, tenth, fourteenth, and nineteenth sessions, and such a download goes in the nineteenth, 11 days and 6 minutes after it was due; `<N> items` goes by the completion order at every pass, the first after a restart included; a wall clock wrong at a start and set right in that run, or reset to a firmware date at every start, is never believed and removes nothing by its reading.
+- **Accept:** search over 100k history rows returns in < 100 ms; no download is removed before it is due by the real time unless a wrong wall clock kept step for a full hour of running time with no start behind the last: a clock wrong at every start that then keeps step for that hour cannot be told from a right one, so it is believed and retention removes by its reading, early by at most the error of that belief while it is in force; once the wall clock is followed down from it, nothing it lets go is early; once the wall clock reads right again in a run and stays right for the rest of it, every download listed starts to age, while that run lasts, within 3 hours 15 minutes the machine is awake after the later of its completion and the moment the clock was right again plus the largest error ahead of any wrong time believed before, and goes at the first pass after its days and 2 minutes from then; while the engine runs and the wall clock keeps step with the trusted time, a download that completes once the run has held a reading in step with the clock (an hour into a run that starts with no watch stored, at most two into one that goes on with a stored watch) ages at once and is gone at the first pass after it is due, within 15 minutes, and one that completed earlier in the run starts to age at the hold of the clock followed in step after that, at most three hours into the run, and goes at the first pass after it is due by that start: on a machine left running from a start with no watch stored, a download at the first pass, 15 minutes in, goes 2 hours after it was due, and one 75 minutes in 15 minutes after; after a forward jump, a first start, or a start after a shutdown, rows past the policy by the lower bound are gone at the next pass and the rest once the reading has kept step for an hour of running time in all, across restarts; for a person who runs Bitwire a little each day, a watch cycle is the real time the sessions take to run the hour a reading is watched for, and a download goes less than three watch cycles after it was due by the real time (the cycle it completed in, the next, whose hold starts it ageing, and the one whose hold finds it due), a job already ageing less than two: at 20 minutes a day under `7d` a reading is held every third session, and a download that completes as the first session starts goes in the fifteenth, 7 days and 20 minutes after it was due; at 13 minutes a day holds come in the fifth, tenth, fourteenth, and nineteenth sessions, and such a download goes in the nineteenth, 11 days and 6 minutes after it was due; `<N> items` goes by the completion order at every pass, the first after a restart included; a wall clock wrong at a start and set right in that run, or reset to a firmware date at every start, is never believed and removes nothing by its reading.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
 
