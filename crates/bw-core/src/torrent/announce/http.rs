@@ -9,7 +9,7 @@ use url::Url;
 
 use super::{
     Announce, AnnounceEvent, AnnounceReply, MAX_REPLY_BYTES, MAX_TRACKER_ID_BYTES, TrackerError,
-    TrackerErrorKind, keep_peers, shown,
+    TrackerErrorKind, keep_peers, message,
 };
 use crate::torrent::bencode::{self, DecodeLimits, Dict, Value};
 
@@ -89,7 +89,7 @@ pub fn read_reply(body: &[u8]) -> Result<AnnounceReply, TrackerError> {
         return Err(TrackerError::malformed("the reply is not a dictionary"));
     };
     if let Some(reason) = reply.bytes("failure reason") {
-        return Err(TrackerError::new(TrackerErrorKind::Refused, shown(reason)));
+        return Err(TrackerError::new(TrackerErrorKind::Refused, message(reason)));
     }
     let interval = seconds(&reply, "interval")?.ok_or_else(|| TrackerError::malformed("no interval"))?;
     Ok(AnnounceReply {
@@ -99,7 +99,7 @@ pub fn read_reply(body: &[u8]) -> Result<AnnounceReply, TrackerError> {
         seeders: count(&reply, "complete"),
         leechers: count(&reply, "incomplete"),
         tracker_id: reply.bytes("tracker id").and_then(tracker_id),
-        warning: reply.bytes("warning message").map(shown),
+        warning: reply.bytes("warning message").map(message),
     })
 }
 

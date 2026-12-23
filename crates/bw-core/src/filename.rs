@@ -33,7 +33,7 @@ pub fn sanitize(suggested: &str) -> String {
     }
 }
 
-pub(crate) fn is_visible(character: char) -> bool {
+fn is_visible(character: char) -> bool {
     !character.is_control() && !is_bidi_override(character)
 }
 

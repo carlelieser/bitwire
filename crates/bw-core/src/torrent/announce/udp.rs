@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use super::http::{compact_v4, compact_v6};
-use super::{Announce, AnnounceEvent, AnnounceReply, TrackerError, TrackerErrorKind, keep_peers, shown};
+use super::{Announce, AnnounceEvent, AnnounceReply, TrackerError, TrackerErrorKind, keep_peers, message};
 
 const PROTOCOL_ID: u64 = 0x0417_2710_1980;
 const CONNECT: u32 = 0;
@@ -118,7 +118,7 @@ fn answer(datagram: &[u8], action: u32, transaction: u32) -> Result<&[u8], Track
         return Err(TrackerError::malformed("the reply is for another request"));
     }
     if answered == ERROR {
-        return Err(TrackerError::new(TrackerErrorKind::Refused, shown(body)));
+        return Err(TrackerError::new(TrackerErrorKind::Refused, message(body)));
     }
     if answered != action {
         return Err(TrackerError::malformed("the reply answers another action"));

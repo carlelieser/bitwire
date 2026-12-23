@@ -152,10 +152,11 @@ impl fmt::Display for TrackerError {
 
 impl std::error::Error for TrackerError {}
 
-/// The tracker's text as it may be shown: control and bidi characters
-/// dropped, at most [`MAX_MESSAGE_CHARS`].
-pub(crate) fn shown(raw: &[u8]) -> String {
-    crate::text::untrusted(&String::from_utf8_lossy(raw), MAX_MESSAGE_CHARS)
+/// The tracker's text as it may be shown, through the one rule for text
+/// from someone else ([`crate::text::shown_within`]), at most
+/// [`MAX_MESSAGE_CHARS`].
+pub(crate) fn message(raw: &[u8]) -> String {
+    crate::text::shown_within(&String::from_utf8_lossy(raw), MAX_MESSAGE_CHARS)
 }
 
 /// Keeps the first [`MAX_PEERS_PER_REPLY`] usable peers, without repeats.

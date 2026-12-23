@@ -515,6 +515,13 @@ Details the table leaves open.
   whose v1 and v2 file lists disagree, and a v2 piece layer that does not
   hash to its file's root, are refused. Each refusal names its reason, and
   the file it is about.
+  Text from a torrent, a tracker, or a peer that a client may show goes
+  through one rule (`bw_core::text`, the same as for text a plugin chose):
+  every character of general category Cc, Cf, Zl, or Zp is left out
+  (controls, bidi marks, embeddings, overrides, and isolates, zero-width
+  characters, the byte order mark, tag characters, and line and paragraph
+  separators), the ends are trimmed, and text cut to a length ends in
+  `…` within that length.
 - **Where files go.** A torrent's files go in a folder named after it
   inside the job's folder; a single-file torrent is that one file. Each
   path component is cleaned as a server's file name is (NFR-S5); `/`, `\`,

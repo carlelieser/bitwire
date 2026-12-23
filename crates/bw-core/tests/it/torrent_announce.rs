@@ -5,7 +5,6 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use bw_core::text::untrusted;
 use bw_core::torrent::InfoHashes;
 use bw_core::torrent::announce::{
     Announce, AnnounceEvent, MAX_PEERS_PER_REPLY, MAX_REPLY_BYTES, TrackerErrorKind, http, is_peer_address,
@@ -220,16 +219,4 @@ fn a_hybrid_torrent_announces_both_hashes() {
     assert_eq!(hashes.announce_hashes(), [[9; 20], truncated]);
     let v2_only = InfoHashes::new(None, Some(v2)).expect("hashes");
     assert_eq!(v2_only.announce_hashes(), [truncated]);
-}
-
-#[test]
-fn untrusted_text_is_shown_clean_and_bounded() {
-    assert_eq!(
-        untrusted("  a\u{0}b\u{202e}c\u{2066}d e\u{301}  ", 10),
-        "abcd \u{e9}"
-    );
-    assert_eq!(untrusted("abcdef", 3), "abc");
-    let once = untrusted("x \u{7}  y  ", 3);
-    assert_eq!(once, "x");
-    assert_eq!(untrusted(&once, 3), once);
 }
