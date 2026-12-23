@@ -3,7 +3,7 @@
 import type { CategoryItem } from "../categories/list";
 import { assignCategory } from "../category/match";
 import { readChecksum, trimEdge } from "../checksum/text";
-import type { AddEntry, AddInput, JobView, OnDuplicate, OptionsChange, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
+import type { AddEntry, AddInput, ConnectionLimit, JobView, OnDuplicate, OptionsChange, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
 import type { RequestRefusals } from "../request/refusal";
 import { linkWithoutLogin } from "../request/signIn";
@@ -33,11 +33,11 @@ export type Status =
   /** The engine refused an Advanced option; the refusal is on the entry, under its field. */
   | { kind: "refused"; /** What the probe found before the refusal, kept so clearing it needs no new probe. */ probe?: ProbeResult }
   | { kind: "failed"; reason: string; /** The server asked for a sign-in. */ needsSignIn?: boolean }
-  /** The engine sent no probe, as the host had no connection free (`connections`) or asked to wait (`quiet`); the row stays checked. */
+  /** The engine sent no probe, as no connection came free or the server asked to wait; the row stays checked. */
   | { kind: "busy"; why: Busy };
 
-/** Why the engine sent no probe: every connection its limits allow to the server was in use by other downloads, or the server asked to wait. */
-export type Busy = "connections" | "quiet";
+/** Why the engine sent no probe: every connection `limit` allows was in use by other downloads, or the server asked to wait until `retryAt` (Unix seconds). */
+export type Busy = { kind: "connections"; limit: ConnectionLimit } | { kind: "quiet"; retryAt: number };
 
 /** What to do with an input that is already a job. */
 export type DuplicateChoice = Exclude<OnDuplicate, "error">;

@@ -9,12 +9,14 @@
 mod cap;
 mod permit;
 mod shares;
+mod waiting;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
+use bw_core::api::ConnectionLimit;
 use bw_core::ids::JobId;
 use bw_core::ports::ClockPort;
 use bw_core::request::SourceRef;
@@ -23,6 +25,7 @@ use self::cap::{Cap, Place};
 use self::permit::Quieting;
 pub(crate) use self::permit::{Acquiring, Permit};
 pub(crate) use self::shares::{Claims, Pressure};
+pub(crate) use self::waiting::Waiting;
 use crate::quiet::{HostQuiet, QuietHosts};
 use crate::retry::Backoff;
 use crate::settings::LiveSettings;
@@ -216,11 +219,16 @@ impl HostCaps {
     /// one. Every request takes them in that order, so none waits on a
     /// request that waits on it. The owner wants a place from the call on.
     pub fn acquire(&self) -> Acquiring {
+        self.acquire_noting(Waiting::default())
+    }
+
+    /// As [`Self::acquire`], noting in `waiting` the cap it waits for.
+    pub fn acquire_noting(&self, waiting: Waiting) -> Acquiring {
         let caps = self.clone();
         let quieting = self.quieting();
         let claims = self.claim();
         Box::pin(async move {
-            let (host, global) = caps.places().await;
+            let (host, global) = caps.places(&waiting).await;
             let permit = caps.permit(host, global, quieting);
             drop(claims);
             permit
@@ -231,12 +239,14 @@ impl HostCaps {
     /// host's limit lowered while the request waited for the global place
     /// holds it back too: its host place is retired, the global one goes
     /// to the next in line, and the request waits for both again.
-    async fn places(&self) -> (Option<Place>, Place) {
+    async fn places(&self, waiting: &Waiting) -> (Option<Place>, Place) {
         loop {
+            waiting.wait_for(ConnectionLimit::Host);
             let host = match &self.host {
                 Some(cap) => Some(Arc::clone(cap).acquire().await),
                 None => None,
             };
+            waiting.wait_for(ConnectionLimit::Global);
             let global = Arc::clone(&self.global).acquire().await;
             match host.map(Place::unless_owed) {
                 Some(None) => drop(global),

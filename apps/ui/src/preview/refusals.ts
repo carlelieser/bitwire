@@ -23,8 +23,8 @@ const CODES: Record<ErrorKind, number> = {
   capability_denied: 1402,
   busy: 1501,
   superseded: 1502,
-  connections_busy: 1503,
-  host_quiet: 1504,
+  connections_in_use: 1503,
+  host_busy: 1504,
 };
 
 export function refused(data: ErrorData, message: string): EngineError {

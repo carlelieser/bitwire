@@ -1,6 +1,6 @@
 // What the fake server says about a link, chosen by words in it.
 
-import type { ErrorCause, ErrorKind, ProbeResult, RequestParams } from "../engine/rpc.gen";
+import type { ErrorCause, ErrorData, ProbeResult, RequestParams } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
 const MB = 1_000_000;
@@ -53,10 +53,14 @@ const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string
   ],
 ];
 
-/** A probe the engine does not send, by a word in the link: the refusal, and the engine's message. */
-const BUSY: readonly (readonly [string, ErrorKind, string])[] = [
-  ["host-busy", "connections_busy", "every connection the limits allow to the host stayed in use"],
-  ["host-quiet", "host_quiet", "the host asked to be left alone for a while"],
+/** How long a quiet host asks to be left alone, in seconds. */
+const QUIET_S = 30;
+
+/** A probe the engine does not send, by a word in the link: its refusal's data, and the engine's message. */
+const BUSY: readonly (readonly [string, () => ErrorData, string])[] = [
+  ["host-busy", () => ({ kind: "connections_in_use", limit: "host" }), "every connection the host's limit allows stayed in use"],
+  ["all-busy", () => ({ kind: "connections_in_use", limit: "global" }), "every connection the global limit allows stayed in use"],
+  ["host-quiet", () => ({ kind: "host_busy", retryAt: Math.floor(Date.now() / 1000) + QUIET_S }), "the host asked to wait"],
 ];
 
 /** The words of the links a probe gets past: the 403 with a cookie, the 401 with a sign-in. */
@@ -69,7 +73,7 @@ export function probeOf(input: string, isDiscovering = false, options?: RequestP
   const isOpened = (word: string) => OPENED_BY.some(([opened, opens]) => opened === word && opens(options));
   const busy = BUSY.find(([word]) => input.includes(word));
   if (busy !== undefined) {
-    throw refused({ kind: busy[1] }, busy[2]);
+    throw refused(busy[1](), busy[2]);
   }
   const failure = FAILURES.find(([word]) => input.includes(word) && !isOpened(word));
   if (failure !== undefined) {

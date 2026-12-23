@@ -1,12 +1,13 @@
 //! `job.probe` over the wire while its host is busy (ARCHITECTURE §9.2):
 //! answered apart, so later calls on the connection go first; waiting at
-//! most `PROBE_WAIT` on the engine's clock, then answering `connections_busy`;
-//! and gone with its connection, whether the client hangs up or the engine
-//! stops.
+//! most 5 seconds on the engine's clock, then answering `connections_in_use`
+//! with the limit still full; answering `host_busy` until the host's quiet
+//! period ends; and gone with its connection, whether the client hangs up
+//! or the engine stops.
 
 use std::time::Duration;
 
-use bw_app::{Engine, PROBE_WAIT};
+use bw_app::Engine;
 use bw_core::api::{Id, Request};
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
@@ -14,7 +15,7 @@ use bw_core::request::RequestContext;
 use serde_json::json;
 use tokio::time::Instant;
 
-use crate::support::{HANGING, Peer, URL};
+use crate::support::{HANGING, Peer, QUIETING, URL};
 
 /// A peer whose engine allows one connection to example.com, held by a
 /// job's probe that never returns, and that job.
@@ -75,17 +76,33 @@ async fn a_probe_waiting_for_a_busy_host_holds_up_no_later_call() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_probe_answers_connections_busy_once_it_has_waited_its_bound() {
+async fn a_probe_answers_connections_in_use_once_it_has_waited_five_seconds() {
     let (mut peer, _) = busy_host().await;
 
     let asked = Instant::now();
-    let busy = peer.call("job.probe", json!({ "input": URL })).await;
+    let in_use = peer.call("job.probe", json!({ "input": URL })).await;
 
-    assert_eq!(asked.elapsed(), PROBE_WAIT);
-    let error = busy.error.expect("connections busy");
+    assert_eq!(asked.elapsed(), Duration::from_secs(5));
+    let error = in_use.error.expect("connections in use");
     assert_eq!(
         (error.code, error.data),
-        (1503, json!({ "kind": "connections_busy" }))
+        (1503, json!({ "kind": "connections_in_use", "limit": "host" }))
+    );
+    assert_eq!(peer.protocol.probes(), 1, "the probe was sent");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_of_a_quiet_host_answers_host_busy_with_its_end() {
+    let mut peer = Peer::ready().await;
+    let quieting = peer.call("job.probe", json!({ "input": QUIETING })).await;
+    assert!(quieting.error.is_some(), "{quieting:?}");
+
+    let busy = peer.call("job.probe", json!({ "input": URL })).await;
+
+    let error = busy.error.expect("host busy");
+    assert_eq!(
+        (error.code, error.data),
+        (1504, json!({ "kind": "host_busy", "retryAt": 1_700_000_030 }))
     );
     assert_eq!(peer.protocol.probes(), 1, "the probe was sent");
 }

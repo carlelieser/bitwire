@@ -14,7 +14,8 @@ import { type NameState, previewOf } from "./namePreview";
 import { clashLine, isReplaceRuledOut } from "./nameClash";
 import type { PluginBlocker } from "./pluginForms";
 import { PluginNotes } from "./PluginSections";
-import { blocksAdding, type Busy, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
+import { busyWords } from "./busyWords";
+import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
   { value: "skip", label: "Skip" },
@@ -90,12 +91,6 @@ function isUnanswered(entry: Entry): boolean {
   return entry.status.kind === "failed" || entry.status.kind === "busy";
 }
 
-/** How a row reads when the engine sent no probe (FEATURES §5 "Add dialog": Server's connections in use, Host busy): info when Bitwire's own limit held it, a warning when the server asked to wait. */
-const BUSY: Readonly<Record<Busy, { tone: string; title: string; reason: string }>> = {
-  connections: { tone: "in-use", title: "Connections in use", reason: "By other downloads; details come when it starts" },
-  quiet: { tone: "busy", title: "Host busy", reason: "The server asked to wait" },
-};
-
 function RetryButton(props: { onRetry: () => void }) {
   return (
     <button type="button" class="bw-icon-button" aria-label="Retry" tabIndex={BESIDE_CHECKBOX} onClick={() => props.onRetry()}>
@@ -157,15 +152,18 @@ function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; o
           )}
         </Match>
         <Match when={props.entry.status.kind === "busy" ? props.entry.status : undefined}>
-          {(busy) => (
-            <>
-              <span class={BUSY[busy().why].tone}>
-                {BUSY[busy().why].title}
-                <span class="failed-reason">{BUSY[busy().why].reason}</span>
-              </span>
-              <RetryButton onRetry={props.onRetry} />
-            </>
-          )}
+          {(busy) => {
+            const words = () => busyWords(busy().why, Date.now() / 1000);
+            return (
+              <>
+                <span class="info">
+                  {words().title}
+                  <span class="failed-reason">{words().reason}</span>
+                </span>
+                <RetryButton onRetry={props.onRetry} />
+              </>
+            );
+          }}
         </Match>
       </Switch>
     </span>

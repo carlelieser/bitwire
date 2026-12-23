@@ -3280,7 +3280,11 @@ seconds for a free connection to its server under the per-host and global
 limits (F-2.1); when none frees in that time the row says that Bitwire's
 connections to that server are in use by other downloads and that its
 details are read when it starts, as info, with **Retry**. The row stays
-checked and **Download** stays enabled.
+checked and **Download** stays enabled. When the global limit is the one
+in use, the row says that all of Bitwire's connections are in use by
+other downloads instead, and names no server as the cause; when the
+server asked to wait, the row says until when, and that the download
+starts after that, as info with **Retry** as well.
 
 **Many rows.** The list draws only the rows in view and eight beyond them,
 as the job list does, so a paste of 10,000 links draws a screenful; each row
@@ -3304,8 +3308,9 @@ by the name `/Volumes` lists.
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
-| Server's connections in use (no free connection within 5 s; probe answered `connections_busy`) | Row status, info | Status column; "By other downloads; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
-| Host quiet (probe answered `host_quiet`: the server asked to wait with `Retry-After`) | Row status, warning | Status column; "The server asked to wait" on the second line | "Host busy" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
+| Server's connections in use (no free connection within 5 s under the per-host limit; probe answered `connections_in_use`, `limit` `host`) | Row status, info | Status column; "Other downloads use this server's connections; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
+| All connections in use (no free connection within 5 s under the global limit; probe answered `connections_in_use`, `limit` `global`) | Row status, info | Status column; "Other downloads use all of Bitwire's connections; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
+| Server asked to wait (probe answered `host_busy`: the host is quiet after a `Retry-After` until `retryAt`) | Row status, info | Status column; "The server asked to wait until {time}. The download starts after that." on the second line, {time} as the Log tab's `host_busy` entry shows it | "Host busy" | **Retry** in the row | Enabled; the row stays checked, and the download starts after that time |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Rows that keep Download disabled (options or a category refused, options not valid, a checksum not recognized, a plugin's values refused or not valid) | Inline alert, error | Below the list | "{n} rows need a change before Download."; one: "1 row needs a change before Download." | **Show next**: selects the next such row after the selected one (round to the first), scrolls it into view, and moves focus to its checkbox, however far outside the drawn rows it is | Disabled |

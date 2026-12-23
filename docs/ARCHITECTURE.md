@@ -1614,15 +1614,16 @@ Conventions:
   global limits as a job's does ([§7.2](#72-segmentation)), waiting in line
   at most 5 seconds on the engine's clock (`PROBE_WAIT`), and none while
   the host is quiet after a `Retry-After`, before the wait or after it;
-  then it sends nothing and answers `connections_busy` (1503) or
-  `host_quiet` (1504), which a client may try again later. It is answered apart from the rest of its connection, as
-  `job.previewNames` is: on a task of its own, so a probe waiting for a
-  busy host holds up no `job.pause` or other call made after it, its
-  response matched by id. A connection runs two probes at once, as many as
-  the add dialog keeps out, and two more wait their turn in order behind
-  them; a probe sent past those is read once one is answered. Every probe
-  of a connection ends, answering nothing, as the client hangs up or the
-  engine stops serving.
+  then it sends nothing and answers `connections_in_use` (1503,
+  `data.limit`: `host` or `global`, the limit still full) or `host_busy`
+  (1504, `data.retryAt`), which a client may try again later. It is
+  answered apart from the rest of its connection, as `job.previewNames`
+  is: on a task of its own, so a probe waiting for a busy host holds up no
+  `job.pause` or other call made after it, its response matched by id. A
+  connection runs two probes at once, as many as the add dialog keeps out,
+  and two more wait their turn in order behind them; a probe sent past
+  those is read once one is answered. Every probe of a connection ends,
+  answering nothing, as the client hangs up or the engine stops serving.
   From v0.2 its answer also names the resolver the adapter registry
   selects first for the input when it is a running plugin's (`plugin`
   `{ id, extension }`), by `match`, `extensions`, `magnet`, or the probed
@@ -2001,8 +2002,8 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
 | 1502 | `superseded`          | A newer call of the same kind on the connection replaced this one before it ran (`job.previewNames`) |
-| 1503 | `connections_busy`    | `job.probe` sent nothing: every connection the host's or the global limit allows stayed in use for 5 seconds on the engine's clock |
-| 1504 | `host_quiet`          | `job.probe` sent nothing: the host is quiet after a `Retry-After` |
+| 1503 | `connections_in_use`  | `job.probe` sent nothing: every connection the host's or the global limit allows stayed in use for 5 seconds on the engine's clock (`data.limit`: `host` or `global`) |
+| 1504 | `host_busy`           | `job.probe` sent nothing: the host is quiet after a `Retry-After` until `data.retryAt` |
 
 A failed job carries `error { kind, message, detail?, challenge?, source_id? }` with one of:
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,

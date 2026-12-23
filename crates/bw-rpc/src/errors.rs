@@ -27,8 +27,8 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::Unsupported { .. } => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
-        AppError::ConnectionsBusy => ErrorKind::ConnectionsBusy,
-        AppError::HostQuiet => ErrorKind::HostQuiet,
+        AppError::ConnectionsInUse(_) => ErrorKind::ConnectionsInUse,
+        AppError::HostBusy(_) => ErrorKind::HostBusy,
     }
 }
 
@@ -68,6 +68,8 @@ pub fn app_error(error: AppError) -> RpcError {
             data.path = Some(refusal.key.clone());
             data.allowed = Some(refusal.allowed.clone());
         }
+        AppError::ConnectionsInUse(limit) => data.limit = Some(*limit),
+        AppError::HostBusy(retry_at) => data.retry_at = Some(retry_at.0),
         _ => {}
     }
     RpcError::with_data(data, error.to_string())
