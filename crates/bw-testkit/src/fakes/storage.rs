@@ -9,12 +9,14 @@ use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, Sto
 use bytes::Bytes;
 
 mod gate;
+mod journal;
 mod meeting;
 mod rules;
 mod setup;
 mod trash_bin;
 
 use gate::Gate;
+pub use journal::StorageOp;
 use meeting::Meeting;
 use rules::{error, to_index, unknown};
 use trash_bin::TrashBin;
@@ -46,6 +48,8 @@ struct State {
     folding: NameFolding,
     /// The operation whose next call fails.
     failing: Option<(&'static str, StorageErrorKind)>,
+    /// What the storage did, in order.
+    ops: Vec<StorageOp>,
 }
 
 #[derive(Debug)]
@@ -80,11 +84,14 @@ impl StoragePort for MemoryStorage {
         _preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError> {
         let mut state = self.lock();
-        let folder = target.as_path().parent().unwrap_or(target.as_path());
-        if state.folder(folder) == Some(false) {
-            let path = Some(target.as_path());
-            return Err(error(StorageErrorKind::PermissionDenied, "prepare", path));
-        }
+        let path = target.as_path();
+        let folder = path.parent().unwrap_or(path);
+        let refused = match state.folder(folder) {
+            Some(false) => Err(error(StorageErrorKind::PermissionDenied, "prepare", Some(path))),
+            _ => state.fail_if_asked("prepare", path),
+        };
+        state.note("prepare", path, &refused);
+        refused?;
         state.next_part += 1;
         let id = state.next_part;
         let data = state.closed.remove(target.as_path()).unwrap_or_default();
@@ -108,6 +115,8 @@ impl StoragePort for MemoryStorage {
             part.data.resize(end, 0);
         }
         part.data[start..end].copy_from_slice(&data);
+        let target = part.target.clone();
+        state.note_write(&target, data.len());
         Ok(())
     }
 
@@ -126,6 +135,7 @@ impl StoragePort for MemoryStorage {
     async fn close(&self, part: PartHandle) -> Result<(), StorageError> {
         let mut state = self.lock();
         let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("close"))?;
+        state.note("close", &part.target, &Ok::<(), StorageError>(()));
         state.closed.insert(part.target, part.data);
         Ok(())
     }
@@ -139,12 +149,15 @@ impl StoragePort for MemoryStorage {
             .and_then(|()| state.destination(&target, policy));
         match destination {
             Ok(destination) => {
+                state.note_placed(&target, &destination);
                 state.files.insert(destination.clone(), part.data);
                 Ok(FinalPath::new(destination))
             }
             Err(refused) => {
+                let refused = Err(refused);
+                state.note("finalize", &target, &refused);
                 state.closed.insert(target, part.data);
-                Err(refused)
+                refused
             }
         }
     }
@@ -170,6 +183,7 @@ impl StoragePort for MemoryStorage {
         let mut state = self.lock();
         let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("discard"))?;
         let refused = state.fail_if_asked("discard", &part.target);
+        state.note("discard", &part.target, &refused);
         if refused.is_err() {
             state.closed.insert(part.target, part.data);
         }
@@ -177,8 +191,11 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
-        let state = self.lock();
+        let mut state = self.lock();
         let path = target.as_path();
+        let refused = state.fail_if_asked("part_size", path);
+        state.note("part_size", path, &refused);
+        refused?;
         let open = state.parts.values().find(|part| part.target == path);
         let data = open.map(|part| &part.data).or_else(|| state.closed.get(path));
         Ok(data.map(|data| data.len() as u64))
@@ -188,24 +205,18 @@ impl StoragePort for MemoryStorage {
         self.trash_gate.pass().await;
         let mut state = self.lock();
         let path = file.as_path();
-        state.refuse_trash(path)?;
-        let held = state.file_key(path);
-        let data = held.as_ref().and_then(|held| state.files.remove(held));
-        let data = data.ok_or_else(|| error(StorageErrorKind::NotFound, "trash", Some(path)))?;
-        Ok(state.trash.take(held.as_deref().unwrap_or(path), data))
+        let trashed = state.trash_now(path);
+        state.note("trash", path, &trashed);
+        trashed
     }
 
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError> {
         self.restore_gate.pass().await;
         let mut state = self.lock();
         let path = file.as_path();
-        if state.files.contains_key(path) {
-            return Err(error(StorageErrorKind::AlreadyExists, "restore", Some(path)));
-        }
-        let held = state.trash.give_back(trashed);
-        let data = held.ok_or_else(|| error(StorageErrorKind::NotFound, "restore", Some(path)))?;
-        state.files.insert(path.to_owned(), data);
-        Ok(())
+        let restored = state.untrash_now(trashed, path);
+        state.note("restore", path, &restored);
+        restored
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

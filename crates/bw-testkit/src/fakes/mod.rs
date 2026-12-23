@@ -25,5 +25,5 @@ pub use paused_clock::PausedClock;
 pub use protocol::MemoryProtocol;
 pub use resolver::StaticResolver;
 pub use state::MemoryState;
-pub use storage::MemoryStorage;
+pub use storage::{MemoryStorage, StorageOp};
 pub use verify::{FNV1A_32, FNV1A_64, FnvVerifier};
