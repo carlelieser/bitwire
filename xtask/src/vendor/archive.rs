@@ -30,13 +30,14 @@ pub fn verify(source: &Source, archive: &Path, private: &Path) -> Result<Verifie
         .len();
     check_size(source, size)?;
     remove_file(private)?;
-    let mut copy = create_private(private)?;
-    let copied = copy_hashing(file.take(source.bytes + 1), &mut copy);
-    let (copied, actual) = copied.map_err(|error| VendorError::io("copy", archive, &error))?;
-    let verified = Verified {
-        copy: Some(copy),
+    // Owned from here, so any failure below removes the partial copy.
+    let mut verified = Verified {
+        copy: Some(create_private(private)?),
         path: private.to_path_buf(),
     };
+    let copy = verified.copy.as_mut().expect("the copy was just created");
+    let (copied, actual) = copy_hashing(file.take(source.bytes + 1), copy)
+        .map_err(|error| VendorError::io("copy", archive, &error))?;
     check_size(source, copied)?;
     if actual != source.sha256 {
         return Err(VendorError::Checksum(Mismatch {
