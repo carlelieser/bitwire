@@ -1,18 +1,26 @@
 //! A torrent as the engine holds it: a `.torrent` file (BEP 3, BEP 52) or
 //! the info dictionary peers sent for a magnet link (BEP 9), checked
-//! against every bound in `limits`.
+//! against every bound in `limits`. It keeps the info dictionary's bytes
+//! as they were sent and the v2 piece layers, which is all a swarm needs
+//! to join; trackers and web seeds are `Sources`, which only the engine
+//! uses (FEATURES F-2.10, "Trackers and web seeds").
 
-use std::collections::HashMap;
 use std::ops::Range;
+
+use bytes::Bytes;
+use sha1::Sha1;
+use sha2::{Digest as _, Sha256};
 
 use super::bencode::{Dict, Value, decode};
 use super::error::{MetainfoError, MetainfoErrorKind};
 use super::files::Attributes;
 use super::info::{Info, parse_info};
-use super::info_hash::{InfoHashes, TorrentVersion};
+use super::info_hash::InfoHashes;
+use super::layers::{PieceLayers, check_piece_layers};
 use super::limits::{DECODE, MAX_METAINFO_BYTES};
-use super::merkle::{Node, root_of_layer};
-use super::trackers::{Trackers, web_seeds_of_torrent};
+use super::trackers::Sources;
+
+mod view;
 
 /// One file of a torrent, in the torrent's own order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,17 +47,19 @@ impl TorrentFile {
 }
 
 /// A checked torrent.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Metainfo {
     info_hashes: InfoHashes,
     name: String,
     piece_length: u64,
     piece_count: u64,
     files: Vec<TorrentFile>,
-    trackers: Trackers,
-    web_seeds: Vec<String>,
     is_private: bool,
-    info_span: Range<usize>,
+    /// The info dictionary, byte for byte as it was hashed.
+    info: Bytes,
+    /// Where v1's `pieces` lie in `info`.
+    v1_pieces: Option<Range<usize>>,
+    piece_layers: PieceLayers,
 }
 
 fn error(kind: MetainfoErrorKind) -> MetainfoError {
@@ -69,131 +79,78 @@ fn top_dict<'a>(bytes: &'a [u8]) -> Result<Dict<'a>, MetainfoError> {
 impl Metainfo {
     /// Checks the bytes of a `.torrent` file.
     pub fn parse(bytes: &[u8]) -> Result<Self, MetainfoError> {
+        Self::parse_with_sources(bytes).map(|(torrent, _)| torrent)
+    }
+
+    /// Checks the bytes of a `.torrent` file, and reads the trackers and
+    /// web seeds it names.
+    pub fn parse_with_sources(bytes: &[u8]) -> Result<(Self, Sources), MetainfoError> {
         let root = top_dict(bytes)?;
         let info = root
             .dict("info")
             .ok_or_else(|| error(MetainfoErrorKind::MissingInfo))?;
         let checked = parse_info(info)?;
-        let span = info.span();
-        let info_hashes = InfoHashes::of_info(&bytes[span.clone()], checked.version);
-        if let Some(layers) = root.dict("piece layers") {
-            check_piece_layers(&checked, layers)?;
-        }
-        Ok(Self::new(checked, info_hashes, span).with_sources(&root))
+        let layers = match root.dict("piece layers") {
+            Some(layers) => check_piece_layers(&checked, layers)?,
+            None => PieceLayers::new(),
+        };
+        let raw = &bytes[info.span()];
+        let info_hashes = InfoHashes::of_info(raw, checked.version);
+        let torrent = Self::new(checked, info_hashes, raw).with_layers(layers);
+        Ok((torrent, Sources::of_torrent(&root)))
     }
 
-    /// Checks an info dictionary peers sent for a magnet link; it carries
-    /// no trackers, and v2 piece layers come from peers later.
+    /// Checks an info dictionary the engine kept for a magnet link; it
+    /// carries no trackers, and v2 piece layers come from peers.
     pub fn from_info(bytes: &[u8]) -> Result<Self, MetainfoError> {
         let info = top_dict(bytes)?;
         let checked = parse_info(&info)?;
         let info_hashes = InfoHashes::of_info(bytes, checked.version);
-        Ok(Self::new(checked, info_hashes, 0..bytes.len()))
+        Ok(Self::new(checked, info_hashes, bytes))
     }
 
-    fn new(info: Info, info_hashes: InfoHashes, info_span: Range<usize>) -> Self {
+    /// Checks an info dictionary peers sent for the torrent `named` names
+    /// (BEP 9): its bytes are hashed as sent and compared with every hash
+    /// named before any of them is decoded, and the torrent they hold must
+    /// carry each of those hashes.
+    pub fn from_fetched_info(bytes: &[u8], named: &InfoHashes) -> Result<Self, MetainfoError> {
+        if bytes.len() > MAX_METAINFO_BYTES {
+            return Err(error(MetainfoErrorKind::TooLarge));
+        }
+        let is_v1_mismatch = named.v1().is_some_and(|v1| <[u8; 20]>::from(Sha1::digest(bytes)) != v1);
+        let is_v2_mismatch = named.v2().is_some_and(|v2| <[u8; 32]>::from(Sha256::digest(bytes)) != v2);
+        if is_v1_mismatch || is_v2_mismatch {
+            return Err(error(MetainfoErrorKind::InfoHashMismatch));
+        }
+        let torrent = Self::from_info(bytes)?;
+        if !torrent.info_hashes.is_same_torrent(named) {
+            return Err(error(MetainfoErrorKind::InfoHashMismatch));
+        }
+        Ok(torrent)
+    }
+
+    fn new(info: Info<'_>, info_hashes: InfoHashes, raw: &[u8]) -> Self {
         Self {
+            v1_pieces: info.v1_pieces.map(|pieces| range_in(raw, pieces)),
             info_hashes,
             name: info.name,
             piece_length: info.piece_length,
             piece_count: info.piece_count,
             files: info.files,
-            trackers: Trackers::default(),
-            web_seeds: Vec::new(),
-            is_private: false,
-            info_span,
+            is_private: info.is_private,
+            info: Bytes::copy_from_slice(raw),
+            piece_layers: PieceLayers::new(),
         }
     }
 
-    fn with_sources(mut self, root: &Dict<'_>) -> Self {
-        self.trackers = Trackers::of_torrent(root);
-        self.web_seeds = web_seeds_of_torrent(root);
-        let info = root.dict("info");
-        self.is_private = info.and_then(|info| info.integer("private")) == Some(1);
+    fn with_layers(mut self, layers: PieceLayers) -> Self {
+        self.piece_layers = layers;
         self
-    }
-
-    pub fn info_hashes(&self) -> InfoHashes {
-        self.info_hashes
-    }
-
-    pub fn version(&self) -> TorrentVersion {
-        self.info_hashes.version()
-    }
-
-    /// The torrent's name, cleaned as a file name is.
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    pub fn piece_length(&self) -> u64 {
-        self.piece_length
-    }
-
-    pub fn piece_count(&self) -> u64 {
-        self.piece_count
-    }
-
-    pub fn files(&self) -> &[TorrentFile] {
-        &self.files
-    }
-
-    /// The bytes of the files that are written.
-    pub fn total_size(&self) -> u64 {
-        self.files
-            .iter()
-            .filter(|file| file.is_written())
-            .map(|file| file.size)
-            .sum()
-    }
-
-    pub fn trackers(&self) -> &Trackers {
-        &self.trackers
-    }
-
-    pub fn web_seeds(&self) -> &[String] {
-        &self.web_seeds
-    }
-
-    /// BEP 27: peers come from its trackers only, never DHT, PEX, or LSD.
-    pub fn is_private(&self) -> bool {
-        self.is_private
-    }
-
-    /// Where the info dictionary lies in the parsed bytes.
-    pub fn info_span(&self) -> Range<usize> {
-        self.info_span.clone()
     }
 }
 
-/// Every v2 file larger than a piece has a layer of one SHA-256 per piece
-/// that hashes to its `pieces root`.
-fn check_piece_layers(info: &Info, layers: &Dict<'_>) -> Result<(), MetainfoError> {
-    let by_root: HashMap<&[u8], &[u8]> = layers
-        .entries()
-        .iter()
-        .filter_map(|(root, value)| match value {
-            Value::Bytes(layer) => Some((*root, *layer)),
-            _ => None,
-        })
-        .collect();
-    let larger = info
-        .files
-        .iter()
-        .enumerate()
-        .filter(|(_, file)| file.size > info.piece_length);
-    for (index, file) in larger {
-        let Some(root) = file.pieces_root else { continue };
-        let layer = by_root.get(root.as_slice()).copied().unwrap_or_default();
-        let pieces = file.size.div_ceil(info.piece_length);
-        let has_one_per_piece = u64::try_from(layer.len()).ok() == Some(pieces * 32);
-        let nodes: Vec<Node> = layer
-            .chunks_exact(32)
-            .filter_map(|node| node.try_into().ok())
-            .collect();
-        if !has_one_per_piece || root_of_layer(&nodes, info.piece_length) != Some(root) {
-            return Err(MetainfoError::at(MetainfoErrorKind::InvalidPieceLayers, index));
-        }
-    }
-    Ok(())
+/// Where `inner`, a slice of `outer`, lies in it.
+fn range_in(outer: &[u8], inner: &[u8]) -> Range<usize> {
+    let start = (inner.as_ptr() as usize).saturating_sub(outer.as_ptr() as usize);
+    start..start + inner.len()
 }

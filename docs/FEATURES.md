@@ -553,8 +553,14 @@ Details the table leaves open.
   through the same proxy, TLS, and private-network rules as HTTP jobs
   (F-2.5, F-2.6), and hands the peers they return to the swarm; the swarm
   library makes no request of its own (ADR-0007). Web seeds are kept with
-  the job but not used yet. A private torrent (BEP 27) gets peers from its
-  trackers only, never from DHT, PEX, or LSD.
+  the job but not used yet. A tracker or web seed URL that holds a user
+  name or password is left out, since no sign-in goes with it. A private
+  torrent (BEP 27), whether read from a file or fetched from peers, gets
+  peers from its trackers only, never from DHT, PEX, or LSD.
+- **Metadata from peers.** The info dictionary peers send for a magnet
+  link is hashed as sent and compared with every hash the link names
+  before it is decoded; one that lacks a hash the link names (a v1-only
+  dictionary for a hybrid link) is refused.
 - **Logs.** A tracker's URL is logged as its origin alone, since a private
   tracker's path or query holds the user's passkey; peer addresses are
   never logged.
