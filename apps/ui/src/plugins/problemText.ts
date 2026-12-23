@@ -57,6 +57,8 @@ export function problemText(problem: FieldProblem, field: Field): string {
       return `Use an address that starts with ${schemes(problem.schemes)}.`;
     case "portRequired":
       return "Add the port to the address, such as example.com:7000.";
+    case "portZero":
+      return "Use a port from 1 to 65,535.";
   }
 }
 

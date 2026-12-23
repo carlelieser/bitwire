@@ -223,8 +223,16 @@ Rules:
   replaces that host; the Permissions tab lists it. The place is the URL's
   host in Punycode, lower case, without a user name or password and without
   one trailing dot (`example.com.` is `example.com`), read the same way for
-  every scheme: the host of a `tcp`, `udp`, `irc`, or `ssh` address,
-  percent-decoded, is read as the host of an `http` one would be. `network`
+  every scheme: the host of a `tcp`, `udp`, `irc`, or `ssh` address, as
+  typed with its percent-escapes, is read as the host of an `http` address
+  would be, never decoded first. So an escape of a character no host may
+  hold makes it no host (`tcp://evil.com%2F.good.com:1`,
+  `tcp://good.com%40evil.com:1`, `tcp://evil.com%3A80:1`, `tcp://a%00b:1`):
+  the field refuses it (`notAUrl`) and it adds no place. A numeric host is
+  shown and granted in its canonical dotted form (`tcp://2130706433:22` and
+  `tcp://0x7f.1:22` are `127.0.0.1`), an IPv6 one in brackets, lower case,
+  shortest form. Port 0 reaches nothing, so the field refuses it
+  (`portZero`) and it adds no place. `network`
   grants the host on any port, `sockets` the host on the URL's port, or the
   scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`); every other
   scheme has none, so a `sockets` field's address of one must name its port
@@ -1264,7 +1272,9 @@ against the choices, once loaded; `list` against `maxItems`, then its
 characters in all (`tooMuchText`), then `pattern` for each entry; `map`
 against `maxItems`, then its characters in all, then each key (not empty,
 `keyPattern`), then repeated keys; `url` must be absolute and of one of
-`schemes`. The first problem found is the field's.
+`schemes`, then a host that reads as one (§4; `notAUrl`) when it has a host
+or a `grant`, then a port other than 0 (`portZero`), then, for `sockets`,
+a port (`portRequired`). The first problem found is the field's.
 
 **Secrets.** A `secret` field's value is sent only to `plugin.setSettings`,
 which stores it in the keychain under `credentialKey`; the plugin reads it

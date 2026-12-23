@@ -19,4 +19,5 @@ export type FieldProblem =
   | { kind: "tooMuchWork" }
   | { kind: "notAUrl" }
   | { kind: "scheme"; schemes: string[] }
-  | { kind: "portRequired" };
+  | { kind: "portRequired" }
+  | { kind: "portZero" };

@@ -2321,7 +2321,8 @@ less.", "Enter a value in steps of {step}.", "Choose one of the options.",
 "Key {n} is used twice.", "Enter a full address, such as
 https://example.com.", "Use an address that starts with {schemes}.", "Add
 the port to the address, such as example.com:7000." (a `sockets` field's
-address whose scheme has no default port, PLUGINS §4). A value
+address whose scheme has no default port, PLUGINS §4), "Use a port from 1
+to 65,535." (port 0). A value
 the engine refuses shows its words under the field until the field changes.
 An option source that is loading reads "Loading choices…"; one that failed
 reads "Couldn't load the choices: {reason}" with **Retry**. A select with

@@ -3,7 +3,7 @@
 
 import { checkList, checkMap, Meter } from "./fieldEntries";
 import type { FieldProblem } from "./fieldProblem";
-import { grantedPort } from "./grants";
+import { grantedHost, grantedPort, hasPortZero } from "./grants";
 import type { Choice, Field, FieldValue, MapRows, MultiselectField, NumberField, Pattern, SelectField, UrlField } from "./schema";
 
 export type { FieldProblem } from "./fieldProblem";
@@ -41,7 +41,23 @@ function checkNumber(field: NumberField, value: number): FieldProblem | undefine
   return Math.abs(steps - Math.round(steps)) < 1e-9 ? undefined : { kind: "notAStep", step: field.step ?? 0 };
 }
 
-/** A socket grant reaches a host on one port, so an address whose scheme has no default port names one (PLUGINS §4). */
+/**
+ * An address with a host names one that reads as a host (PLUGINS §4), and a
+ * port above 0; a socket grant reaches a host on one port, so an address
+ * whose scheme has no default port names one.
+ */
+function checkAddress(field: UrlField, url: URL): FieldProblem | undefined {
+  const hasHost = url.host !== "" || field.grant !== undefined;
+  if (hasHost && grantedHost(url) === undefined) {
+    return { kind: "notAUrl" };
+  }
+  if (hasPortZero(url)) {
+    return { kind: "portZero" };
+  }
+  const isPortMissing = field.grant === "sockets" && grantedPort(url) === undefined;
+  return isPortMissing ? { kind: "portRequired" } : undefined;
+}
+
 function checkUrl(field: UrlField, text: string): FieldProblem | undefined {
   if (!URL.canParse(text)) {
     return { kind: "notAUrl" };
@@ -50,8 +66,7 @@ function checkUrl(field: UrlField, text: string): FieldProblem | undefined {
   if (!field.schemes.includes(url.protocol.slice(0, -1))) {
     return { kind: "scheme", schemes: field.schemes };
   }
-  const isPortMissing = field.grant === "sockets" && grantedPort(url) === undefined;
-  return isPortMissing ? { kind: "portRequired" } : undefined;
+  return checkAddress(field, url);
 }
 
 function checkChoices(choices: readonly Choice[] | undefined, picked: readonly string[]): FieldProblem | undefined {
