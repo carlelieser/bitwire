@@ -26,8 +26,8 @@ async fn moves_between_two_sessions(version: Version) {
     let (seeding, leeching) = transfer.end().await;
     // Only the test holds the storages: libtorrent's thread, which owned the
     // sessions' hosts, and every disk worker have ended.
-    assert_eq!(Arc::strong_count(&seeding.storage), 1);
-    assert_eq!(Arc::strong_count(&leeching.storage), 1);
+    assert_eq!(Arc::strong_count(&seeding.watched), 1);
+    assert_eq!(Arc::strong_count(&leeching.watched), 1);
 }
 
 #[tokio::test]
@@ -53,7 +53,7 @@ async fn an_ended_session_leaves_nothing_running() {
 
     session.shutdown().await;
 
-    assert_eq!(Arc::strong_count(&seeding.storage), 1);
+    assert_eq!(Arc::strong_count(&seeding.watched), 1);
 }
 
 #[tokio::test]
@@ -73,7 +73,7 @@ async fn a_full_disk_stops_the_torrent_with_the_storages_error() {
         .expect("the write failed");
     assert_eq!(failure.kind, StorageErrorKind::NoSpace);
     let (_, leeching) = transfer.end().await;
-    assert_eq!(Arc::strong_count(&leeching.storage), 1);
+    assert_eq!(Arc::strong_count(&leeching.watched), 1);
 }
 
 #[tokio::test]
@@ -88,6 +88,6 @@ async fn ending_a_session_mid_transfer_leaves_nothing_running() {
 
     let (seeding, leeching) = transfer.end().await;
 
-    assert_eq!(Arc::strong_count(&leeching.storage), 1);
-    assert_eq!(Arc::strong_count(&seeding.storage), 1);
+    assert_eq!(Arc::strong_count(&leeching.watched), 1);
+    assert_eq!(Arc::strong_count(&seeding.watched), 1);
 }

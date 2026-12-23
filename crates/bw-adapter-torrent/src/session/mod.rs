@@ -14,7 +14,7 @@ use std::time::Duration;
 use bw_core::ports::StorageError;
 use cxx::UniquePtr;
 use tokio::runtime::Handle;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
 pub use alert::{Alert, Stats};
@@ -32,15 +32,31 @@ pub struct TorrentId(pub(super) u32);
 #[derive(Debug, PartialEq, Eq)]
 pub struct SessionError(pub String);
 
-pub(super) struct Core(pub(super) UniquePtr<ffi::Session>);
+pub(super) struct Core {
+    pub(super) session: UniquePtr<ffi::Session>,
+    ended: Arc<watch::Sender<bool>>,
+}
 
 impl Drop for Core {
-    /// Stops the session and waits for its network thread, which may take
-    /// as long as libtorrent's own shutdown: run it on the blocking pool.
+    /// Stops the session, and joins its network thread on a thread of its
+    /// own: libtorrent's shutdown waits for every disk job, whose workers
+    /// run on the runtime, and a runtime that is ending runs no new
+    /// blocking task (tokio drops one spawned after its shutdown began).
     fn drop(&mut self) {
-        let session = std::mem::replace(&mut self.0, UniquePtr::null());
-        if !session.is_null() {
-            drop(ffi::shutdown(session));
+        let session = std::mem::replace(&mut self.session, UniquePtr::null());
+        let ended = Arc::clone(&self.ended);
+        let join = move || {
+            if !session.is_null() {
+                drop(ffi::shutdown(session));
+            }
+            ended.send_replace(true);
+        };
+        let spawned = std::thread::Builder::new()
+            .name("bw-torrent-end".to_owned())
+            .spawn(join);
+        if let Err(error) = spawned {
+            // No thread to spare: end it here, which may wait.
+            drop(error);
         }
     }
 }
@@ -56,6 +72,7 @@ pub struct Session {
     disks: Mutex<Disks>,
     tick: Duration,
     next_tick: Mutex<Instant>,
+    ended: Arc<watch::Sender<bool>>,
 }
 
 fn blocking_error(error: &tokio::task::JoinError) -> SessionError {
@@ -70,14 +87,19 @@ impl Session {
         let host = HostState::new(runtime, Arc::clone(&wake));
         let config = settings.config();
         let shared = Arc::clone(&host);
+        let ended = Arc::new(watch::Sender::new(false));
+        let ending = Arc::clone(&ended);
         let core = tokio::task::spawn_blocking(move || {
             let mut error = String::new();
             let session = ffi::start_session(&config, Box::new(Host(shared)), &mut error);
             if session.is_null() {
-                Err(SessionError(error))
-            } else {
-                Ok(Core(session))
+                ending.send_replace(true);
+                return Err(SessionError(error));
             }
+            Ok(Core {
+                session,
+                ended: ending,
+            })
         })
         .await
         .map_err(|error| blocking_error(&error))??;
@@ -88,7 +110,14 @@ impl Session {
             disks: Mutex::new(HashMap::new()),
             tick: settings.tick,
             next_tick: Mutex::new(Instant::now() + settings.tick),
+            ended,
         })
+    }
+
+    /// Becomes `true` once libtorrent's network thread has ended, whether
+    /// the session was shut down or dropped.
+    pub fn ended(&self) -> watch::Receiver<bool> {
+        self.ended.subscribe()
     }
 
     pub(super) fn core(&self) -> &Arc<Core> {
@@ -103,7 +132,7 @@ impl Session {
         call: impl FnOnce(&ffi::Session) -> T + Send + 'static,
     ) -> Result<T, SessionError> {
         let core = Arc::clone(self.core());
-        tokio::task::spawn_blocking(move || call(&core.0))
+        tokio::task::spawn_blocking(move || call(&core.session))
             .await
             .map_err(|error| blocking_error(&error))
     }
@@ -123,7 +152,7 @@ impl Session {
 
     /// Asks for a `Stats` alert per torrent whose counts changed.
     pub fn post_updates(&self) {
-        self.core().0.post_updates();
+        self.core().session.post_updates();
     }
 
     /// The first write or read through `id`'s storage that failed.
@@ -136,7 +165,13 @@ impl Session {
     /// for the next call, and so is a tick.
     pub async fn alerts(&self) -> Vec<Alert> {
         loop {
-            let mut alerts: Vec<Alert> = self.core().0.pop_alerts().into_iter().filter_map(alert).collect();
+            let mut alerts: Vec<Alert> = self
+                .core()
+                .session
+                .pop_alerts()
+                .into_iter()
+                .filter_map(alert)
+                .collect();
             let next_tick = *lock(&self.next_tick);
             if Instant::now() >= next_tick {
                 *lock(&self.next_tick) = Instant::now() + self.tick;
@@ -170,30 +205,31 @@ impl Session {
             .await
     }
 
-    /// Ends the session: every peer is disconnected, and this returns once
-    /// libtorrent's network thread and every disk worker have ended.
+    /// Ends the session: each torrent is removed, its jobs done and its
+    /// parts flushed, then every peer is disconnected; this returns once
+    /// libtorrent's network thread has ended.
     pub async fn shutdown(mut self) {
-        let disks: Vec<_> = self.lock_disks().drain().map(|(_, (_, disk))| disk).collect();
-        if let Some(core) = self.core.take() {
-            // The network thread is joined in `Core`'s drop.
-            let _ = tokio::task::spawn_blocking(move || drop(core)).await;
+        let ids: Vec<_> = self.lock_disks().keys().copied().collect();
+        for id in ids {
+            self.remove(id).await;
         }
-        for disk in disks {
-            disk.close().await;
-        }
+        let mut ended = self.ended();
+        drop(self.core.take());
+        // The sender lives in `self`, so the wait ends only by the value.
+        let _ = ended.wait_for(|is_ended| *is_ended).await;
     }
 }
 
 impl Drop for Session {
-    /// A session dropped without `shutdown` still stops: libtorrent is
-    /// told to stop at once, and its thread is joined on the blocking pool.
+    /// A session dropped without `shutdown` still stops, and waits for
+    /// nothing: every disk job fails at once, libtorrent is told to stop,
+    /// and its network thread is joined on a thread of its own.
     fn drop(&mut self) {
-        if let Some(core) = self.core.take() {
-            match Handle::try_current() {
-                Ok(runtime) => drop(runtime.spawn_blocking(move || drop(core))),
-                Err(_) => drop(core),
-            }
+        for (_, (key, disk)) in self.lock_disks().drain() {
+            self.host.forget(&key);
+            disk.abort();
         }
+        drop(self.core.take());
     }
 }
 

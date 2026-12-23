@@ -9,5 +9,7 @@ mod build;
 mod disk;
 #[cfg(feature = "libtorrent")]
 mod session;
+#[cfg(feature = "libtorrent")]
+mod shutdown;
 mod support;
 mod torrent_file;

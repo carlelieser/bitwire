@@ -96,6 +96,16 @@ impl TorrentDisk {
         }
     }
 
+    /// Fails every job at once, the one in progress included, without
+    /// waiting: the worker is dropped at its next await.
+    pub fn abort(&self) {
+        let mut io = lock(&self.io);
+        io.stop();
+        if let Some(worker) = io.worker.take() {
+            worker.abort();
+        }
+    }
+
     pub(super) fn submit(&self, job: DiskJob) -> bool {
         let mut io = lock(&self.io);
         if let (DiskJob::Read { .. }, Some(held)) = (&job, io.held.as_mut()) {

@@ -98,7 +98,7 @@ impl Session {
     /// parts flushed.
     pub async fn remove(&self, id: TorrentId) {
         let removed = self.lock_disks().remove(&id);
-        self.core().0.remove_torrent(id.0);
+        self.core().session.remove_torrent(id.0);
         if let Some((key, disk)) = removed {
             self.host.forget(&key);
             disk.close().await;
@@ -120,15 +120,17 @@ impl Session {
         if let Some(disk) = self.disk(id) {
             disk.set_uploading(up != Some(0));
         }
-        self.core().0.set_limits(id.0, &limits);
+        self.core().session.set_limits(id.0, &limits);
     }
 
     pub fn set_priorities(&self, id: TorrentId, metainfo: &Metainfo, list: &[FilePriority]) {
-        self.core().0.set_priorities(id.0, &priorities(metainfo, list));
+        self.core()
+            .session
+            .set_priorities(id.0, &priorities(metainfo, list));
     }
 
     /// Connects to peers the engine found (bounded by the caller).
     pub fn add_peers(&self, id: TorrentId, peers: &[SocketAddr]) {
-        self.core().0.connect_peers(id.0, &endpoints(peers));
+        self.core().session.connect_peers(id.0, &endpoints(peers));
     }
 }

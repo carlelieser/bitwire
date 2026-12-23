@@ -2,6 +2,7 @@
 //! move, and waits bounded by the sessions' own ticks: a broken session
 //! fails a test instead of hanging it.
 
+use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use bw_adapter_torrent::session::{AddTorrent, Alert, Session, Settings, TorrentI
 use bw_core::path::{PartHandle, TargetPath};
 use bw_core::ports::{Preallocate, StoragePort};
 use bw_core::torrent::{FilePriority, Metainfo, PieceSet};
-use bw_testkit::fakes::MemoryStorage;
+use bw_testkit::fakes::{MemoryStorage, WatchedStorage};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 use bytes::Bytes;
 
@@ -55,11 +56,31 @@ pub async fn until<T>(session: &Session, what: &str, mut found: impl FnMut(&Aler
     }
 }
 
+/// Waits for `event`, within [`MAX_TICKS`] ticks of a session of its own:
+/// for what no session under test can count, such as its own end.
+pub async fn within_ticks<T>(what: &str, event: impl Future<Output = T>) -> T {
+    let clock = Session::start(&Settings::loopback()).await.expect("starts");
+    let mut ticks = 0;
+    tokio::pin!(event);
+    loop {
+        tokio::select! {
+            value = &mut event => break value,
+            alerts = clock.alerts() => {
+                for _ in alerts.iter().filter(|alert| **alert == Alert::Tick) {
+                    tick(&mut ticks, what);
+                }
+            }
+        }
+    }
+}
+
 /// One session's copy of the torrent: its storage, a part for every
 /// written file, and the pieces it holds.
 pub struct Side {
     pub torrent: Metainfo,
     pub storage: Arc<MemoryStorage>,
+    /// What the session is given: `storage`, watched.
+    pub watched: Arc<WatchedStorage>,
     pub parts: Vec<Option<PartHandle>>,
     pub have: PieceSet,
 }
@@ -92,6 +113,7 @@ impl Side {
         };
         Self {
             torrent,
+            watched: WatchedStorage::new(storage.clone()),
             storage,
             parts,
             have,
@@ -105,7 +127,7 @@ impl Side {
     /// Adds the torrent to `session`, every file at normal priority.
     pub async fn add(&self, session: &Session, peers: &[SocketAddr]) -> TorrentId {
         let priorities = vec![FilePriority::Normal; self.torrent.files().len()];
-        let storage: Arc<dyn StoragePort> = self.storage.clone();
+        let storage: Arc<dyn StoragePort> = self.watched.clone();
         let added = session.add(AddTorrent {
             metainfo: &self.torrent,
             parts: &self.parts,
