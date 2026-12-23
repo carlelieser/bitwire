@@ -2401,8 +2401,10 @@ A portable run must therefore skip it, which leaves its toasts answerable
 only on the screen as an elevated run's are, or undo it when it quits; the
 icon would then live in the portable folder.
 
-The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
-through libtorrent; builds without it stay pure Rust.
+The `torrent` cargo feature pulls in libtorrent and Boost's headers, and
+no OpenSSL: the engine announces to trackers itself over its own HTTPS
+stack, and the adapter never passes libtorrent a tracker or a web seed
+(ADR-0007, addendum). Builds without it stay pure Rust.
 
 ## 14. Testing strategy
 

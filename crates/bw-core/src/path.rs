@@ -111,6 +111,9 @@ impl NameFolding {
     /// `ς` is `σ`): each character is upper-cased alone, then the whole is
     /// folded.
     pub fn key(self, name: &str) -> String {
+        if name.is_ascii() {
+            return self.ascii_key(name);
+        }
         let decomposed: String = if self.is_normalization_insensitive {
             name.nfd().collect()
         } else {
@@ -125,6 +128,16 @@ impl NameFolding {
             cased.nfc().collect()
         } else {
             cased
+        }
+    }
+
+    /// An ASCII name's key: it has no other Unicode form, and folding it
+    /// is lowering it.
+    fn ascii_key(self, name: &str) -> String {
+        if self.is_case_insensitive {
+            name.to_ascii_lowercase()
+        } else {
+            name.to_owned()
         }
     }
 

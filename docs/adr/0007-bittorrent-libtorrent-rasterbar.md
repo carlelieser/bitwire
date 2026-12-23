@@ -58,13 +58,14 @@ Engine builds without the `torrent` feature stay pure Rust.
 
 ## Addendum: how the sources are vendored and built
 
-Decided when the adapter was built; it replaces the Decision's "pulls in
-Boost and OpenSSL" consequence.
+Decided before the adapter is built; it replaces the Decision's "pulls in
+Boost and OpenSSL" consequence. What follows is the design the adapter is
+to follow: none of the files, commands, or checks it names exists yet.
 
 **Pinned sources.** Two release archives from their official upstreams,
-each checked against a SHA-256 recorded in the repository
-(`crates/bw-adapter-torrent/vendor/sources.toml`) before a byte of it is
-unpacked:
+each to be checked against a SHA-256 recorded in the repository
+(`crates/bw-adapter-torrent/vendor/sources.toml`, added with the adapter)
+before a byte of it is unpacked:
 
 | Source | Archive | Bytes | SHA-256 | License |
 | --- | --- | --- | --- | --- |
@@ -86,20 +87,23 @@ unpacked (189 MB on disk, never in the repository).
 system's library where there is one (CommonCrypto on macOS, CryptoAPI on
 Windows) and with its built-in SHA-1 and SHA-256 elsewhere; peer
 encryption (MSE/PE) uses its built-in RC4 and Boost.Multiprecision's
-Diffie-Hellman. libtorrent therefore makes no HTTP request: trackers are
-announced by the engine in Rust, over HTTP(S) through the request rules,
-proxy settings, and TLS stack every HTTP job uses, and over UDP (BEP 15)
-under the same private-network rules; the peers they return are handed to
-libtorrent. Web seeds (BEP 19) are not passed to libtorrent, which would
-fetch them outside those rules (FEATURES F-2.10). DHT, PEX, and LSD stay
-in libtorrent.
+Diffie-Hellman. libtorrent can still make HTTP requests of its own (to
+trackers, web seeds, and a router's UPnP service), so the adapter gives it
+nothing to make them to: it never passes libtorrent a tracker or a web
+seed (`SwarmJob` carries neither, ADR-0004), and it turns UPnP and NAT-PMP
+off (FEATURES F-2.10). Trackers are announced by the engine in Rust, over
+HTTP(S) through the request rules, proxy settings, and TLS stack every
+HTTP job uses, and over UDP (BEP 15) under the same private-network rules;
+the peers they return reach libtorrent through `add_peers`. Web seeds
+(BEP 19) are not fetched, as libtorrent would fetch them outside those
+rules. DHT, PEX, and LSD stay in libtorrent, off for a private torrent.
 
 **Fetched once, built offline.** Neither archive is in the repository:
 together they unpack to about 210 MB, which every clone would carry for a
 feature most builds leave off, and Boost has no single repository a
-submodule could pin. An xtask command, `vendor-torrent`, downloads both
-archives over HTTPS, checks their sums, and unpacks them into
-`.vendor/torrent/` (ignored by git), refusing links and any entry that
+submodule could pin. An xtask command, `vendor-torrent`, is to download both
+archives over HTTPS, check their sums, and unpack them into
+`.vendor/torrent/` (to be ignored by git), refusing links and any entry that
 would land outside that folder; with `--from <folder>` it takes archives
 already on disk, so a packager or a cache supplies them without a network.
 The build script never touches the network: it compiles from that folder
