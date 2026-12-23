@@ -30,8 +30,9 @@ enum Anchor {
     /// start can be checked only for not being behind it.
     Stored(Timestamp),
     /// A run's first reading behind the time the last run's last reading
-    /// expected: it earns no running time, and the watch begins anew at the
-    /// next reading that keeps pace with it.
+    /// expected: no reading of this run that keeps pace with it earns the
+    /// watch running time; one off it is taken as off a reading of this
+    /// run, and the next run resumes it from nothing watched.
     Start(Reading),
     /// A reading of this run, which the wall clock must keep pace with.
     Read {
@@ -107,10 +108,7 @@ impl Pending {
     pub(super) fn follow(self, now: Reading, floor: Option<Timestamp>) -> Option<Self> {
         match self.anchor {
             Anchor::Stored(expected) => self.resume(expected, now),
-            Anchor::Start(reading) if reading.keeps_pace(now) => {
-                let has_added = now.at > reading.at;
-                Some(if has_added { Self::begin(now, self.completions) } else { self })
-            }
+            Anchor::Start(reading) if reading.keeps_pace(now) => Some(self),
             Anchor::Start(reading) => self.step_back(reading, now, floor),
             Anchor::Read {
                 reading,

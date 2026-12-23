@@ -11,8 +11,8 @@
 //! |---------------------------------|-------------------------------------|----------------------------------------|
 //! | nothing trusted, no watch       | any                                 | watch it from nothing; nothing ages    |
 //! | no watch, no reading yet in this run | any                            | watch it from nothing; age by the lower bound |
-//! | no watch, no reading yet in this run, the reading behind the time the last run's last reading expected (a watch's next expected time, or the trusted time) beyond the slack | any | watch it from nothing, crediting it no running time: the next reading of this run in step with it begins the watch anew; age by the lower bound |
-//! | watch begun at a start behind the last run's last reading | in step with it, later than it | watch this reading from nothing, keeping the place in the completion order |
+//! | no watch, no reading yet in this run, the reading behind the time the last run's last reading expected (a watch's next expected time, or the trusted time) beyond the slack | any | watch it from nothing, never adding running time while readings of this run are in step with it; age by the lower bound |
+//! | watch begun at a start behind the last run's last reading | in step with it | add nothing; age by the lower bound; a stop stores it with nothing watched |
 //! | watch begun at a start behind the last run's last reading | off it | as a watch begun in this run |
 //! | trusted, no watch, read in this run | in step                         | age by it, or by the trusted time where that is earlier; stop following down; follow it in step from it, unless already followed from an earlier reading it is in step with |
 //! | trusted, no watch, read in this run | behind beyond the slack         | stop following in step; follow it down: age by it, and follow it from this reading unless already followed from one it is in step with |

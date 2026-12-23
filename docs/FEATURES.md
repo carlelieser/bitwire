@@ -811,9 +811,15 @@ User-editable.
   firmware date does, and the next reading ahead is watched from nothing. A
   run's first reading more than 2 minutes behind the time the last run's
   last reading expected (the watched reading's next expected time, or the
-  trusted time as that run ended) earns no running time: the next reading
-  that keeps step with it begins its watch anew, so no hour a hold ends
-  begins at a start behind the last run. Once a reading
+  trusted time as that run ended) is watched, but no running time is
+  added to it while the wall clock keeps step with it in that run: a
+  clock whose error began at such a start, as a firmware date at every
+  start, is never believed in that run and removes nothing by its
+  reading. Once the wall clock leaves it, as when the network sets it,
+  the new reading is taken as any other; the next start, if not behind,
+  watches it from nothing. The history then ages by the lower bound for
+  the rest of the run, so the cost is lateness of up to that run and the
+  hour after the next start, never a deletion. Once a reading
   has kept step for an hour of running time in all, over as many runs as
   that takes, the engine believes the reading it first watched plus the
   running time watched since, or what the reading it goes on from expects

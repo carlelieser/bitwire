@@ -19,9 +19,11 @@
 //! one off the run's first is checked against that time the same way. A
 //! window's error is its first reading's. A *behind start* is a run's
 //! first reading more than SLACK before the last reading of the run
-//! before, whatever that run read. A window is *excluded* when a behind
-//! start is inside it: when its first reading is one, as a behind start
-//! later on breaks it. A window is *qualifying* once it kept step for
+//! before, whatever that run read. A window is *excluded* when its first
+//! reading is a behind start, or a later reading of that run whose error
+//! is within SLACK of the excluded reading before it: a clock whose error
+//! began at a behind start is not excused in that run, however long it
+//! keeps step. A behind start later on breaks any window. A window is *qualifying* once it kept step for
 //! HOLD of running time in all and is not excluded. It is *in force* from
 //! the true time of its first reading through that of the last reading
 //! that kept step with it, and on until the true time of the first

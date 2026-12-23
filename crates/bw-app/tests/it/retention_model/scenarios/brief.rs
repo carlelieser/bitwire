@@ -195,11 +195,11 @@ fn a_start_behind_a_stored_watch_keeps_none_of_its_time() {
 
 /// Found by the model (seed 31): a download ages on a right clock, the
 /// clock is set 21 days ahead and watched as the engine stops, and the
-/// next start reads 14 days ahead, behind that watch. No hour that begins
-/// at a start behind the last reading excuses its clock, so the download
-/// must not go by it an hour after that start.
+/// next start reads 14 days ahead, behind that watch. A clock whose error
+/// began at a start behind the last reading is not excused in that run,
+/// so the download must not go by it.
 #[test]
-fn an_hour_that_begins_at_a_start_behind_the_last_excuses_nothing() {
+fn a_clock_from_a_start_behind_the_last_is_never_excused_in_its_run() {
     passes(&Sequence {
         seen_lag: Some(DAY),
         ..begin(

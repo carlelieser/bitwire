@@ -56,7 +56,9 @@ impl TrustedTime {
     }
 
     /// Watches `now` from nothing; a run's first reading behind the last
-    /// run's last, by the bar F-3.4 keeps, earns the watch no running time.
+    /// run's last earns the watch no running time while the wall clock
+    /// keeps pace with it in this run, as F-3.4 never excuses a clock whose
+    /// error began at such a start.
     fn begin_watch(&mut self, now: Reading, completions: u64) -> Verdict {
         let pending = if self.is_behind_start(now) {
             Pending::begin_behind(now, completions)

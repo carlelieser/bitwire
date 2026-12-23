@@ -173,13 +173,14 @@ impl Window {
 #[derive(Debug, Default)]
 pub struct Bar {
     last: Option<Reading>,
+    is_last_excluded: bool,
     windows: Vec<Window>,
     broken: Vec<Held>,
 }
 
 impl Bar {
     pub fn take(&mut self, now: Reading) {
-        let is_excluded = self.is_behind_start(now);
+        let is_excluded = self.is_excluded(now);
         let mut windows = Vec::new();
         if let Some(last) = self.last {
             for window in std::mem::take(&mut self.windows) {
@@ -195,6 +196,7 @@ impl Bar {
         }
         self.windows = windows;
         self.last = Some(now);
+        self.is_last_excluded = is_excluded;
     }
 
     /// The windows that kept step for an hour so far, broken or not.
@@ -235,9 +237,15 @@ impl Bar {
     }
 
     /// Whether `now` is a run's first reading more than the slack behind
-    /// the last reading of the run before, whatever that run read.
-    fn is_behind_start(&self, now: Reading) -> bool {
-        self.last
-            .is_some_and(|last| now.run != last.run && now.wall < last.wall - SLACK)
+    /// the last reading of the run before, whatever that run read, or
+    /// carries the error of such a start on in its run.
+    fn is_excluded(&self, now: Reading) -> bool {
+        let Some(last) = self.last else {
+            return false;
+        };
+        let is_same_run = now.run == last.run;
+        let is_behind_start = !is_same_run && now.wall < last.wall - SLACK;
+        let is_unbroken = (now.error() - last.error()).abs() <= SLACK;
+        is_behind_start || (is_same_run && self.is_last_excluded && is_unbroken)
     }
 }
