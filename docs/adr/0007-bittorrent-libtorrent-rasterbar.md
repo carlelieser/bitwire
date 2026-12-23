@@ -310,7 +310,11 @@ session dropped mid-transfer never ends.
 **Shutdown.** `Session::shutdown` removes each torrent, waiting until its
 jobs are done and its parts flushed, then aborts libtorrent through its
 session proxy and waits until the network thread has ended
-(`Session::ended`). A session dropped without it waits for nothing: every
+(`Session::ended`). Removing a torrent whose files go waits for its disk
+fence, so no write still queued in libtorrent lands after its parts are
+deleted; it does not flush them, as they are deleted. Leaving and shutting
+down flush the parts, and the flush's failure is the torrent's storage
+failure. A session dropped without it waits for nothing: every
 disk job fails at once, and the network thread is joined on a thread of
 its own, not the blocking pool, since a runtime that is ending runs no new
 blocking task (tokio drops one spawned after its shutdown began, on the

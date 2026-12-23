@@ -2,7 +2,8 @@
 //! "Peer identity"), built from the crate's version at build time.
 
 /// The peer id's first 8 bytes for this build, as `-BV0300-` for 0.3.0;
-/// libtorrent adds 12 random characters each time a session starts.
+/// libtorrent adds 12 random characters, drawn for each connection to a
+/// peer.
 pub const PEER_ID_PREFIX: &str = match std::str::from_utf8(&PREFIX) {
     Ok(prefix) => prefix,
     Err(_) => panic!("the peer id prefix is ASCII"),
