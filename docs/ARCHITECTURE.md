@@ -593,7 +593,9 @@ pub struct SwarmJob {
   `TorrentRecord::placed`, which later changes to name cleaning never
   move; its part store is `<job name>.parts` beside them, and the folder
   and the store are one claim no other job shares
-  ([§7.5](#75-disk-io)). It refuses to
+  ([§7.5](#75-disk-io)). Parts and files below a job's folder are opened
+  through `StoragePort` beneath that folder, never through a link
+  (`prepare_beneath`, [§6.4](#64-storageport)). It refuses to
   join, pausing with `disk_full`, when the volume cannot hold the selected
   bytes not yet verified. The bitfield is checkpointed on the job's
   checkpoint interval and whenever the attempt ends. An attempt that
@@ -642,6 +644,7 @@ pub struct SwarmJob {
 #[async_trait]
 pub trait StoragePort: Send + Sync {
     async fn prepare(&self, target: &TargetPath, size: Option<u64>) -> Result<PartHandle, StorageError>;
+    async fn prepare_beneath(&self, file: &Beneath, size: Option<u64>, preallocate: Preallocate) -> Result<PartHandle, StorageError>;
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError>;
     async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError>;
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
@@ -660,6 +663,16 @@ volume, looking up the deepest existing folder on the path with its
 letters' case swapped and comparing device and inode; normalization
 follows the platform (ignored on Apple file systems, compared bytewise
 elsewhere).
+
+`prepare_beneath` opens a part as `prepare` does, at a path given
+beneath a folder: it never resolves outside the folder, and never follows
+a link at the last component. A `..`, an absolute path, a link at any
+component pointing out of the folder, and a link at the part's own name
+are each refused; a link that stays beneath the folder is followed.
+`bw-adapter-fs` builds it on `cap-std` with `cap-fs-ext`'s no-follow for
+the last component, which open beneath a folder on Linux, macOS, FreeBSD,
+and Windows, rather than its own walk; `bw_testkit::contract::storage::beneath`
+holds the cases both it and `MemoryStorage` pass.
 
 `finalize` never replaces a file, under any policy: a taken name fails
 with `AlreadyExists` except under `Rename`, which numbers around it. A
@@ -1017,7 +1030,13 @@ when it moves to another queue.
   since no numbered name is free there. A torrent's root is settled again
   at its first run, in the folder its category gives it then, which is
   fixed from that moment, so its claims and its writes name one place. A
-  removed torrent keeps its set while Undo can bring it back. `job.add`
+  removed torrent keeps its set while Undo can bring it back. A
+  torrent's conflict policy applies to its root as to a file's name:
+  Skip skips the job, Fail refuses it, Rename numbers the root at first
+  run, and Overwrite writes into an existing folder, replacing only the
+  files the torrent places; a link or a non-folder at the root is refused
+  under every policy. Parts and files below a job's folder are opened
+  through `StoragePort` beneath that folder, never through a link. `job.add`
   leaves out an entry under `Skip` whose own name a file has, listing it
   in `notAdded` (reason `file_exists`). Under `Skip` and `Fail`, each attempt checks the name after the probe and, when a
   file has it, fails the job with `file_exists` before fetching; under
