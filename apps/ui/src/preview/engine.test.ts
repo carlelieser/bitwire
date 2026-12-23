@@ -17,6 +17,15 @@ function start() {
 }
 
 describe("jobs", () => {
+  it("downloads a plugin's release asset, whose id is not one letter and digits, at a speed", async () => {
+    const engine = new FakeEngine(SCENARIOS.plugins, NOW);
+    await engine.jobResume({ ids: ["gh2"] });
+    engine.tick(NOW + 1);
+    engine.tick(NOW + 2);
+    const resumed = await engine.jobGet({ id: "gh2" });
+    expect(resumed.completedBytes).toBeGreaterThan(20_000_000);
+  });
+
   it("pauses a running job and says so", async () => {
     const { engine, events, find } = start();
     const running = await find("ubuntu-26.04-desktop-amd64.iso");
