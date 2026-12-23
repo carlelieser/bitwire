@@ -26,7 +26,7 @@ describe("removalDialog", () => {
     const one = removalDialog(planRemoval([row("x1", "complete")], isOutside), 1000);
     const none = removalDialog(planRemoval([row("a", "complete")], isOutside), 1000);
 
-    expect(some.body).toBe("1 are still downloading and will be cancelled. 1 matches this list and 2 do not.");
+    expect(some.body).toBe("1 isn't finished and will be cancelled. 1 matches this list and 2 do not.");
     expect(one.body).toBe("The file stays on disk unless you choose otherwise. It no longer matches this list.");
     expect(none.body).toBe("The file stays on disk unless you choose otherwise.");
   });
@@ -63,11 +63,32 @@ describe("removalDialog", () => {
     const mixed = labels([row("a", "complete"), row("b", "active"), row("c", "queued")]);
 
     expect(mixed.title).toBe("Remove 3 downloads?");
-    expect(mixed.body).toBe("2 are still downloading and will be cancelled.");
+    expect(mixed.body).toBe("2 aren't finished and will be cancelled.");
     expect(mixed.checks.map((check) => [check.id, check.isOn])).toEqual([
       ["data", true],
       ["trash", false],
     ]);
+  });
+});
+
+describe("removalDialog's words", () => {
+  it("counts every job not finished, paused, queued, and failed ones among them, as not finished rather than downloading", () => {
+    const mixed = labels([row("a", "complete"), row("b", "paused"), row("c", "failed"), row("d", "queued")]);
+
+    expect(mixed.body).toBe("3 aren't finished and will be cancelled.");
+  });
+
+  it("groups the digits of every count as the system writes numbers", () => {
+    const many = (count: number, state: JobState) => Array.from({ length: count }, (_, at) => row(`${state}${at}`, state));
+    const isOutside = (id: string) => id.startsWith("complete");
+    const mixed = removalDialog(planRemoval([...many(1_500, "complete"), ...many(2_000, "paused")], isOutside), 1000);
+    const cancelled = labels(many(1_200, "paused"));
+    const grouped = (count: number) => new Intl.NumberFormat().format(count);
+
+    expect(mixed.title).toBe(`Remove ${grouped(3_500)} downloads?`);
+    expect(mixed.body).toBe(`${grouped(2_000)} aren't finished and will be cancelled. ${grouped(2_000)} match this list and ${grouped(1_500)} do not.`);
+    expect(cancelled.title).toBe(`Cancel ${grouped(1_200)} downloads?`);
+    expect(grouped(1_500)).not.toBe("1500");
   });
 });
 

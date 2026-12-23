@@ -2913,7 +2913,8 @@ completes; the sheet then closes.
 
 #### Confirmation dialogs
 
-Modal alert dialogs. The safe button is the default and answers `Enter` and
+Modal alert dialogs. Their counts group digits as the system writes
+numbers ("Remove 1,500 downloads?"). The safe button is the default and answers `Enter` and
 `Esc`; the destructive button uses the destructive style and sits on the
 platform's trailing side. No "Don't ask again". Files go to the Trash or
 Recycle Bin, never deleted outright; partial data, unusable outside Bitwire,
@@ -2923,7 +2924,7 @@ is deleted.
 | --- | --- | --- | --- | --- |
 | Cancel (incomplete) | "Cancel {name}?" / "Cancel {n} downloads?" | "{size} downloaded so far." | "Delete downloaded data" (on) | **Keep downloading** / **Cancel download** |
 | Remove (finished) | "Remove {name} from the list?" / "Remove {n} downloads from the list?" | "The file stays on disk unless you choose otherwise." | "Move the file to the Trash" (off) | **Keep** / **Remove** |
-| `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
+| `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} aren't finished and will be cancelled." ("1 isn't finished and will be cancelled."); {k} counts every job not complete, paused, queued, and failed ones too, as all of them are cancelled | Both above, same defaults | **Keep** / **Remove** |
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
