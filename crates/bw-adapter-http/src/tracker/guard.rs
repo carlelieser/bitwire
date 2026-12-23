@@ -15,8 +15,9 @@ use url::{Host, Url};
 use super::network::{LookupPermit, TrackerNetwork};
 use super::unreachable;
 
-/// Name lookups trackers may have running at once, so slow DNS for many
-/// trackers cannot take the blocking pool file I/O also runs on.
+/// Name lookups trackers may have running at once, for every torrent
+/// together, so slow DNS for many trackers cannot take the blocking pool
+/// file I/O also runs on; the engine shares announces out among torrents.
 const MAX_LOOKUPS: usize = 4;
 
 /// The network trackers are reached over, and the lookups it may run.

@@ -1,11 +1,13 @@
 //! How a tracker's host becomes the addresses it is reached at: only the
 //! public ones of a name are connected to, a literal address is checked
-//! without a lookup, and an announce cancelled while queued for a lookup
-//! takes no place with it. Each test steps the announce one poll at
+//! without a lookup, a lookup that never ends frees its announce at the
+//! announce's deadline, and an announce cancelled while queued for a
+//! lookup takes no place with it. Each test steps the announce one poll at
 //! a time, so code that waits where it should answer fails at once.
 
 use std::net::SocketAddr;
 use std::task::Poll;
+use std::time::Duration;
 
 use bw_core::ports::TrackerPort;
 use bw_core::torrent::announce::TrackerErrorKind;
@@ -53,6 +55,32 @@ fn a_literal_udp_address_is_checked_and_reached_without_a_lookup() {
     }
     assert!(network.lookups().is_empty(), "an address is not looked up");
     assert_eq!(network.binds(), [SocketAddr::new(PUBLIC, 6969)]);
+}
+
+/// A lookup that never returns ends its announce at the announce's own
+/// deadline; its place among the lookups stays taken until the lookup ends.
+#[tokio::test]
+async fn a_lookup_that_never_returns_ends_its_announce_at_the_deadline() {
+    let server = tracker(REPLY).await;
+    let network = FakeNetwork::new();
+    network.hold("localhost");
+    let (client, clock) = on(&network);
+    let (url, announce) = (named(&server, "/announce"), started());
+    let mut announcing = Box::pin(client.announce(&url, &announce));
+
+    assert!(step(announcing.as_mut()).is_pending());
+    assert_eq!(network.lookups(), ["localhost"]);
+    clock.advance(Duration::from_secs(30));
+
+    let Poll::Ready(error) = step(announcing.as_mut()) else {
+        panic!("past its deadline")
+    };
+    let error = error.expect_err("timed out");
+    assert_eq!(
+        (error.kind, error.message.as_str()),
+        (TrackerErrorKind::Unreachable, "the tracker sent nothing in time")
+    );
+    assert!(server.requests().is_empty());
 }
 
 /// Four lookups hold every place and a fifth announce waits for one; it is
