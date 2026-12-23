@@ -21,7 +21,7 @@ to `qa-base`.
   2. Press `Enter` — wait: dialog closed, bound 2 s.
      - Check 2.1 [D2]: the job is still listed (Enter answered **Keep**).
   3. Press `Delete`, then choose **Remove** — wait: toast, bound 2 s.
-     - Check 3.1 [D3]: toast "Removed 1 downloads." exactly as documented (the docs give no singular form; a different singular is UNCLEAR and sent to the product owner) with **Undo**.
+     - Check 3.1 [D3]: toast exactly "Removed 1 download." (singular per P-22) with **Undo**.
      - Check 3.2: `small.bin` is still in the download folder, SHA-256 unchanged.
   4. Choose **Undo** — wait: the row is back, bound 2 s.
      - Check 4.1 [D4]: the job is back with the same id (`job.get`), state Completed.
@@ -39,7 +39,7 @@ to `qa-base`.
 - Fixtures: FX-SMALL.
 - Steps:
   1. Add FX-SMALL, complete it, press `Delete`, check "Move the file to the Trash", choose **Remove** — wait: toast, bound 2 s.
-     - Check 1.1 [D2]: toast "Moved 1 files to the Trash." (singular as in QA-REM-01 Check 3.1) with **Undo**.
+     - Check 1.1 [D2]: toast exactly "Moved 1 file to the Trash." (singular per P-22) with **Undo**.
      - Check 1.2 [D1]: `small.bin` is gone from the folder and present in the guest's Trash / Recycle Bin / freedesktop trash with its SHA-256.
   2. **Undo** — wait: the row is back, bound 5 s.
      - Check 2.1 [D3]: `small.bin` is back at its path with its SHA-256; the Trash no longer holds it.
