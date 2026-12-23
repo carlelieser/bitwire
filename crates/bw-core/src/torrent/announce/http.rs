@@ -9,7 +9,7 @@ use url::Url;
 
 use super::{
     Announce, AnnounceEvent, AnnounceReply, MAX_REPLY_BYTES, MAX_TRACKER_ID_BYTES, TrackerError,
-    TrackerErrorKind, interval, keep_peers, message,
+    TrackerErrorKind, asked, interval, keep_peers, message,
 };
 use crate::torrent::bencode::{self, DecodeLimits, Dict, Value};
 
@@ -50,7 +50,7 @@ fn parameters(announce: &Announce) -> String {
         ("left", announce.left.to_string()),
         ("compact", "1".to_owned()),
         ("no_peer_id", "1".to_owned()),
-        ("numwant", announce.wanted.to_string()),
+        ("numwant", asked(announce.wanted).to_string()),
         ("key", format!("{:08x}", announce.key)),
     ];
     if let Some(event) = event_name(announce.event) {

@@ -230,34 +230,3 @@ fn a_hybrid_torrent_announces_both_hashes() {
     let v2_only = InfoHashes::new(None, Some(v2)).expect("hashes");
     assert_eq!(v2_only.announce_hashes(), [truncated]);
 }
-
-/// A tracker can neither make the engine announce in a loop nor silence
-/// it for good: intervals are held from five minutes to an hour.
-#[test]
-fn intervals_are_held_within_bounds() {
-    let cases = [
-        (0, 300),
-        (60, 300),
-        (300, 300),
-        (1800, 1800),
-        (3600, 3600),
-        (86_400, 3600),
-    ];
-    for (sent, kept) in cases {
-        let body = format!("d8:intervali{sent}e12:min intervali{sent}ee");
-        let reply = http::read_reply(body.as_bytes()).expect("reply");
-        let expected = Duration::from_secs(kept);
-        assert_eq!(
-            (reply.interval, reply.min_interval),
-            (expected, Some(expected)),
-            "{sent}"
-        );
-        let mut datagram = b"\x00\x00\x00\x01\x00\x00\x00\x07".to_vec();
-        datagram.extend_from_slice(&u32::try_from(sent).expect("small").to_be_bytes());
-        datagram.extend_from_slice(&[0; 8]);
-        let reply = udp::read_announce(&datagram, 7, false).expect("udp reply");
-        assert_eq!(reply.interval, expected, "udp {sent}");
-    }
-    let huge = http::read_reply(b"d8:intervali99999999999999ee").expect("reply");
-    assert_eq!(huge.interval, Duration::from_secs(3600));
-}

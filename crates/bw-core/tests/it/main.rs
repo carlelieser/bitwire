@@ -1,6 +1,7 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+mod announce_bounds;
 mod api_wire;
 mod bandwidth;
 mod builtin_categories;

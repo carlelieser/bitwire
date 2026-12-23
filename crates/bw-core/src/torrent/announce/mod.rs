@@ -175,6 +175,12 @@ pub(crate) fn interval(seconds: u64) -> Duration {
     Duration::from_secs(seconds).clamp(MIN_INTERVAL, MAX_INTERVAL)
 }
 
+/// How many peers to ask for: `wanted`, at most [`MAX_PEERS_PER_REPLY`],
+/// so an answering tracker's reply fits what is read of it.
+pub(crate) fn asked(wanted: u32) -> u32 {
+    wanted.min(u32::try_from(MAX_PEERS_PER_REPLY).unwrap_or(u32::MAX))
+}
+
 /// Keeps the first [`MAX_PEERS_PER_REPLY`] peers that may be dialed
 /// ([`is_peer_address`]), without repeats: a tracker's, and a magnet
 /// link's `x.pe` before the swarm gets them.
