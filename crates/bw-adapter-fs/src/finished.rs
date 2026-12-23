@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use bw_core::ports::{StorageError, StorageErrorKind};
 
-use crate::OpenPart;
 use crate::io::storage_error;
+use crate::parts::OpenPart;
 use crate::writer::Queue;
 
 const OPERATION: &str = "open_finished";
