@@ -1148,6 +1148,7 @@ changes nothing else.
 | `addDialog`, `stepOptions` | 16 each |
 | Fixed choices of a field | 500 |
 | `maxItems` of a `list` or `map` | 1,000; 100 when not given |
+| Pattern steps of one check of a `list` or `map` field, all its matches together (`tooMuchWork`) | 1,048,576 |
 | `maxLength` and `minLength` | 4,096 characters, also the length of any text field without one |
 | Ids (`id`, `group`, `metaKey`, `action`, `optionsFrom`, `extension`, `credentialKey`) | `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` |
 
@@ -1255,12 +1256,15 @@ of the text, so it takes at most size × (length + 1) steps. A pattern is
 compiled for the longest text its field takes (`maxLength`, else 4,096
 characters, which is also the most for a `list` entry or a `map` key), and
 one whose size × (that length + 1) passes 1,048,576 is refused with its
-document; a longer text never matches it. A `list` field's entries, and a
-`map` field's keys and values, hold at most 16,384 characters together, and
-every match one check of such a field makes is charged against one budget
-of 1,048,576 steps, so checking a whole field costs no more than matching
-one text; a check that would pass the budget stops there and refuses the
-value (`tooMuchWork`).
+document; a longer text never matches it. Every match one check of a `list`
+or `map` field makes is charged against one budget of 1,048,576 steps, so
+checking a whole field costs no more than matching one text; a check that
+would pass the budget stops there and refuses the value (`tooMuchWork`,
+with the budget), whose message names the pattern's cost, not the field's
+size. Nothing else bounds a field's text in all: a field without a pattern,
+and a map's values, cost no steps. The engine charges the same budget when
+it checks a value, so a value it saved passes the client's check and can be
+saved again unchanged.
 
 **Field checks.** An empty value (`""`, no value, an empty list or map)
 passes unless `required`; a `bool` is never empty. Then: `string` against
@@ -1268,9 +1272,8 @@ passes unless `required`; a `bool` is never empty. Then: `string` against
 (§7.2 gives it no other bound, so a `minLength` or `pattern` on it is
 ignored); `number` against `min`,
 `max`, then `step`, counted from `min` (or 0); `select` and `multiselect`
-against the choices, once loaded; `list` against `maxItems`, then its
-characters in all (`tooMuchText`), then `pattern` for each entry; `map`
-against `maxItems`, then its characters in all, then each key (not empty,
+against the choices, once loaded; `list` against `maxItems`, then `pattern` for each entry; `map`
+against `maxItems`, then each key (not empty,
 `keyPattern`), then repeated keys; `url` must be absolute and of one of
 `schemes`, then a host that reads as one (§4; `notAUrl`) when it has a host
 or a `grant`, then no user name or password (`userInfo`, below), then a

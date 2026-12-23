@@ -15,8 +15,7 @@ export type FieldProblem =
   | { kind: "itemPattern"; index: number }
   | { kind: "keyPattern"; index: number }
   | { kind: "duplicateKey"; index: number }
-  | { kind: "tooMuchText"; max: number }
-  | { kind: "tooMuchWork" }
+  | { kind: "tooMuchWork"; steps: number }
   | { kind: "notAUrl" }
   | { kind: "scheme"; schemes: string[] }
   | { kind: "userInfo" }

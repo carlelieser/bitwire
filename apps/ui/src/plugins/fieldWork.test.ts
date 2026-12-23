@@ -1,7 +1,7 @@
 // A list or map field is checked on every edit, so the work of checking it
 // is bounded for the whole field, not per entry (PLUGINS §7.5): its entries
-// share one budget of pattern steps and one cap on characters. Counted in
-// steps, never in time.
+// share one budget of pattern steps, and without a pattern they cost none,
+// however much text they hold. Counted in steps, never in time.
 
 import { describe, expect, it } from "vitest";
 
@@ -24,15 +24,21 @@ function field(raw: Record<string, unknown>): Field {
 const overshoot = (pattern: string) => 2 * (compilePattern(pattern)?.size ?? Number.POSITIVE_INFINITY);
 
 describe("the work of checking one list or map field", () => {
-  it("refuses 1,000 entries of 4,096 characters by their length alone, matching none of them", () => {
-    const checked = checkValueCounted(field({ type: "list", pattern: SLOW, maxItems: 1_000 }), Array.from({ length: 1_000 }, () => "a".repeat(4_096)));
-    expect(checked).toEqual({ problem: { kind: "tooMuchText", max: PATTERN_BOUNDS.fieldChars }, steps: 0 });
+  it("stops checking 1,000 matching entries of 4,096 characters once the field's budget is spent", () => {
+    const checked = checkValueCounted(field({ type: "list", pattern: "^a*$", maxItems: 1_000 }), Array.from({ length: 1_000 }, () => "a".repeat(4_096)));
+    expect(checked.problem).toEqual({ kind: "tooMuchWork", steps: PATTERN_BOUNDS.fieldSteps });
+    expect(checked.steps).toBeLessThanOrEqual(PATTERN_BOUNDS.fieldSteps + overshoot("^a*$"));
+  });
+
+  it("passes 1,000 entries of 4,096 characters without a pattern, taking no steps", () => {
+    const checked = checkValueCounted(field({ type: "list", maxItems: 1_000 }), Array.from({ length: 1_000 }, () => "a".repeat(4_096)));
+    expect(checked).toEqual({ steps: 0 });
   });
 
   it("charges every entry against one budget and stops when it is spent", () => {
     const entries = Array.from({ length: 16 }, () => `${"a".repeat(1_000)}x`);
     const checked = checkValueCounted(field({ type: "list", pattern: SLOW, maxItems: 16 }), entries);
-    expect(checked.problem).toEqual({ kind: "tooMuchWork" });
+    expect(checked.problem).toEqual({ kind: "tooMuchWork", steps: PATTERN_BOUNDS.fieldSteps });
     expect(checked.steps).toBeGreaterThan(PATTERN_BOUNDS.fieldSteps);
     expect(checked.steps).toBeLessThanOrEqual(PATTERN_BOUNDS.fieldSteps + overshoot(SLOW));
   });
@@ -40,7 +46,7 @@ describe("the work of checking one list or map field", () => {
   it("charges a map's keys against the same kind of budget", () => {
     const rows: MapRows = Array.from({ length: 16 }, (_, index) => [`${index}${"a".repeat(1_000)}x`, ""]);
     const checked = checkValueCounted(field({ type: "map", keyPattern: SLOW, maxItems: 16 }), rows);
-    expect(checked.problem).toEqual({ kind: "tooMuchWork" });
+    expect(checked.problem).toEqual({ kind: "tooMuchWork", steps: PATTERN_BOUNDS.fieldSteps });
     expect(checked.steps).toBeLessThanOrEqual(PATTERN_BOUNDS.fieldSteps + overshoot(SLOW));
   });
 
@@ -52,15 +58,15 @@ describe("the work of checking one list or map field", () => {
     expect(checked.steps).toBeLessThanOrEqual(PATTERN_BOUNDS.fieldSteps);
   });
 
-  it("counts a map's values toward its characters, and code points rather than code units", () => {
-    const astral = "\u{1F600}".repeat(PATTERN_BOUNDS.fieldChars / 2);
-    expect(checkValueCounted(field({ type: "list" }), [astral, astral]).problem).toBeUndefined();
-    expect(checkValueCounted(field({ type: "map" }), { key: "v".repeat(PATTERN_BOUNDS.fieldChars) }).problem).toEqual({ kind: "tooMuchText", max: PATTERN_BOUNDS.fieldChars });
+  it("charges nothing for a map's values, however long", () => {
+    const keyed = (value: string) => checkValueCounted(field({ type: "map", keyPattern: "^[a-z]+$" }), { key: value });
+    expect(keyed("").problem).toBeUndefined();
+    expect(keyed("v".repeat(100_000))).toEqual(keyed(""));
   });
 
-  it("refuses a 100 KB entry of invisible formatting and markup by its length, before any match", () => {
+  it("refuses a 100 KB entry of invisible formatting and markup as not matching, before any step", () => {
     const hostile = `\u202E<b>${"\u202E".repeat(100_000)}</b>`;
-    expect(checkValueCounted(field({ type: "list", pattern: SLOW }), [hostile])).toEqual({ problem: { kind: "tooMuchText", max: PATTERN_BOUNDS.fieldChars }, steps: 0 });
+    expect(checkValueCounted(field({ type: "list", pattern: SLOW }), [hostile])).toEqual({ problem: { kind: "itemPattern", index: 0 }, steps: 0 });
   });
 
   it("names the first refused key, empty or not in the form, in order", () => {

@@ -47,10 +47,8 @@ export function problemText(problem: FieldProblem, field: Field): string {
       return `Key ${problem.index + 1} is empty or isn't in the form the plugin expects.`;
     case "duplicateKey":
       return `Key ${problem.index + 1} is used twice.`;
-    case "tooMuchText":
-      return `Use at most ${number(problem.max)} characters in all.`;
     case "tooMuchWork":
-      return "Bitwire can't check this many entries. Use fewer or shorter ones.";
+      return `Checking these entries against the plugin's pattern takes more than ${number(problem.steps)} steps, the most Bitwire spends on one field. Use fewer or shorter entries.`;
     case "notAUrl":
       return "Enter a full address, such as https://example.com.";
     case "scheme":

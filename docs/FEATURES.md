@@ -2315,8 +2315,9 @@ option." for a select, "Choose a folder." for a path), "This isn't in the
 form the plugin expects.", "Use at least {n} characters.", "Use at most {n}
 characters.", "Enter a number.", "Enter {min} or more.", "Enter {max} or
 less.", "Enter a value in steps of {step}.", "Choose one of the options.",
-"Use at most {n} entries.", "Use at most {n} characters in all.",
-"Bitwire can't check this many entries. Use fewer or shorter ones.",
+"Use at most {n} entries.", "Checking these entries against the plugin's
+pattern takes more than {n} steps, the most Bitwire spends on one field. Use
+fewer or shorter entries." (PLUGINS §7.5),
 "Entry {n} isn't in the form the plugin expects.", "Key {n} is empty or isn't in the form the plugin expects.",
 "Key {n} is used twice.", "Enter a full address, such as
 https://example.com.", "Use an address that starts with {schemes}.",
