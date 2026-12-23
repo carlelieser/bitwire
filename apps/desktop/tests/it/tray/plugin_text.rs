@@ -1,7 +1,7 @@
 //! What the Plugins submenu shows of a plugin's words: the rule the window
 //! applies (`shownText`), read from the cases both sides share.
 
-use bitwire_desktop::tray::plugins::{MAX_TEXT, Listed};
+use bitwire_desktop::tray::plugins::{Listed, MAX_TEXT};
 use serde_json::Value;
 
 use super::plugins::{group, one, submenu_lines};
@@ -31,7 +31,10 @@ fn cleans_a_label_as_the_shared_cases_say() {
     let labels = all["texts"]["labels"].as_array().expect("labels");
     assert!(!labels.is_empty());
     for case in labels {
-        let (raw, expected) = (case["raw"].as_str().expect("raw"), case["shown"].as_str().expect("shown"));
+        let (raw, expected) = (
+            case["raw"].as_str().expect("raw"),
+            case["shown"].as_str().expect("shown"),
+        );
         assert_eq!(shown(raw), expected, "{}", case["about"]);
     }
 }
@@ -48,8 +51,16 @@ fn leaves_out_exactly_the_characters_the_shared_cases_list() {
     let letters: Vec<char> = (0..=0x10FFFF).filter_map(char::from_u32).collect();
     for chunk in letters.chunks(64) {
         let raw: String = chunk.iter().collect();
-        let kept: String = chunk.iter().filter(|letter| !is_listed(&ranges, **letter)).collect();
-        assert_eq!(shown(&format!("[{raw}]")), format!("[{kept}]"), "from {:?}", chunk[0]);
+        let kept: String = chunk
+            .iter()
+            .filter(|letter| !is_listed(&ranges, **letter))
+            .collect();
+        assert_eq!(
+            shown(&format!("[{raw}]")),
+            format!("[{kept}]"),
+            "from {:?}",
+            chunk[0]
+        );
     }
 }
 
@@ -58,7 +69,11 @@ fn decides_the_cut_on_what_is_left_after_cleaning() {
     let cut = format!("{}…", "a".repeat(MAX_TEXT - 1));
     let table = [
         ("invisible all through", "\u{200B}".repeat(400), String::new()),
-        ("spaces after a word", format!("Go{}", " ".repeat(400)), "Go".to_owned()),
+        (
+            "spaces after a word",
+            format!("Go{}", " ".repeat(400)),
+            "Go".to_owned(),
+        ),
         ("invisible between the letters", "a\u{200B}".repeat(400), cut),
         (
             "invisible past the bound",

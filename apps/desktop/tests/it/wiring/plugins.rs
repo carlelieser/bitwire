@@ -47,9 +47,7 @@ fn listening() -> Windows {
 async fn choosing_an_item_hands_its_token_to_the_main_window_alone() {
     let windows = listening();
 
-    choose(windows.app.handle(), "plugin:4.2")
-        .await
-        .expect("chosen");
+    choose(windows.app.handle(), "plugin:4.2").await.expect("chosen");
 
     assert_eq!(windows.heard_by_main.try_recv().as_deref(), Ok("\"4.2\""));
     assert!(windows.heard_by_other.try_recv().is_err());
@@ -59,7 +57,9 @@ async fn choosing_an_item_hands_its_token_to_the_main_window_alone() {
 async fn an_id_that_is_no_token_tells_no_window() {
     let windows = listening();
 
-    choose(windows.app.handle(), "plugin:two words").await.expect("ignored");
+    choose(windows.app.handle(), "plugin:two words")
+        .await
+        .expect("ignored");
     choose(windows.app.handle(), "plugin:").await.expect("ignored");
 
     assert!(windows.heard_by_main.try_recv().is_err());
@@ -178,7 +178,9 @@ mod listing {
     fn a_list_of_exactly_the_cap_is_read() {
         let windows = windows();
         let mut body = one_action();
-        let InvokeBody::Raw(bytes) = &mut body else { unreachable!() };
+        let InvokeBody::Raw(bytes) = &mut body else {
+            unreachable!()
+        };
         bytes.resize(MAX_BODY, b' ');
 
         assert_eq!(call(&windows.main, body), Ok(json!(["7.0"])));

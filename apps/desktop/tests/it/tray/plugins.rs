@@ -66,10 +66,7 @@ fn the_submenu_is_the_only_line_plugins_add() {
 
 fn two_plugins() -> Vec<Group> {
     vec![
-        group(
-            "GitHub",
-            &[("1.0", "Check now"), ("1.1", "Show latest")],
-        ),
+        group("GitHub", &[("1.0", "Check now"), ("1.1", "Show latest")]),
         group("ntfy", &[("1.2", "Send a test")]),
     ]
 }
