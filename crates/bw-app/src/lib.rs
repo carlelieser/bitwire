@@ -68,6 +68,7 @@ use bw_core::request::RequestOptions;
 use bw_core::retention::Retention;
 
 pub use add::{AddJob, Added, NewJob, PreviewRow};
+pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use engine::Engine;
 pub use error::AppError;

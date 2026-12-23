@@ -4,6 +4,8 @@
 
 pub mod add;
 pub mod commands;
+pub mod counts;
+pub mod duplicates;
 pub mod engine;
 mod envelope;
 mod error;

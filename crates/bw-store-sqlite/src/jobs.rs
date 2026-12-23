@@ -1,5 +1,7 @@
 //! Job rows: writing one, and reading jobs back with their checksums.
 
+use std::collections::HashSet;
+
 use bw_core::category::Categories;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
@@ -199,6 +201,33 @@ pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Re
         Ok(JobRecord { checksums, ..job })
     })
     .collect()
+}
+
+/// The statement that reads the jobs that have one input, by the input index.
+pub fn input_lookup() -> String {
+    format!("SELECT {JOB_COLUMNS} FROM jobs WHERE input = ?1")
+}
+
+/// The jobs whose input is one of `inputs`, by position, then id, each
+/// read by the input index, with its checksums.
+pub fn with_inputs(connection: &mut Connection, inputs: &[Locator]) -> rusqlite::Result<Vec<JobRecord>> {
+    let distinct: HashSet<String> = inputs.iter().map(encode_locator).collect();
+    let mut found = Vec::new();
+    {
+        let mut statement = connection.prepare_cached(&input_lookup())?;
+        for text in &distinct {
+            let rows = statement.query_map([text], job_from_row)?;
+            found.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
+        }
+    }
+    found.sort_by_key(|job| (job.position, job.id));
+    found
+        .into_iter()
+        .map(|job| {
+            let checksums = checksums::of_job(connection, job.id)?;
+            Ok(JobRecord { checksums, ..job })
+        })
+        .collect()
 }
 
 /// Gives each job stored before categories its category by the built-in

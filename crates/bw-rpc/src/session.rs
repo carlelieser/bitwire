@@ -10,7 +10,10 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
-use crate::{Outcome, ServerConfig, add, catalog, commands, fs, jobs, list, parse, queues, reply, settings};
+use crate::{
+    Outcome, ServerConfig, add, catalog, commands, counts, duplicates, fs, jobs, list, parse, queues, reply,
+    settings,
+};
 
 mod apart;
 #[cfg(test)]
@@ -125,6 +128,8 @@ impl Session {
             }
             "job.get" => commands::get(engine, params).await,
             "job.list" => list::list(engine, params).await,
+            "job.counts" => counts::counts(engine).await,
+            "job.checkDuplicates" => duplicates::check(engine, params).await,
             "job.probe" => jobs::probe(engine, params).await,
             "job.add" => add::add(engine, params).await,
             "job.pause" => jobs::pause(engine, params).await,

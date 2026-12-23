@@ -3,9 +3,10 @@ use async_trait::async_trait;
 use super::records::{
     Ageing, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext,
 };
-use super::{FoundJobs, JobCursor, JobMatch, JobPage, JobQuery, StateError};
+use super::{FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, StateError};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
+use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::response::ProbeResponse;
 
@@ -76,6 +77,14 @@ pub trait StatePort: Send + Sync {
 
     /// How many jobs `filter` matches in all.
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError>;
+
+    /// How many jobs there are in all, in each state, queue, and category,
+    /// in one read, so the counts agree.
+    async fn job_counts(&self) -> Result<JobCounts, StateError>;
+
+    /// The jobs whose input is one of `inputs`, by position, then id, with
+    /// their checksums.
+    async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError>;
 
     /// The log of a job that exists, oldest first; with `after`, only
     /// entries after that `seq`.

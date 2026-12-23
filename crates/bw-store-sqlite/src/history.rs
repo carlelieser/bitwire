@@ -1,7 +1,9 @@
 //! What the retention pass reads of the history (FEATURES F-3.4): only the
 //! id, completion order, and ageing start of `Complete` jobs, through the
 //! partial indexes on their age and their order, so a pass reads no row
-//! it keeps beyond those, and none of the rest of any row.
+//! it keeps beyond those, and none of the rest of any row. Each read names
+//! its index: the index of the stored state matches `state = 'complete'`
+//! too, and would read every complete job.
 
 use bw_core::ports::{Ageing, HistoryCut, HistoryEntry};
 use bw_core::time::Timestamp;
@@ -12,20 +14,20 @@ use crate::codec::{from_sql_int, parsed};
 /// The rows of each cut: a list and its count read the same ones.
 macro_rules! aged_before {
     () => {
-        "FROM jobs WHERE state = 'complete' AND ages_from < ?1 AND completion_seq IS NOT NULL"
+        "FROM jobs INDEXED BY jobs_complete_age WHERE state = 'complete' AND ages_from < ?1 AND completion_seq IS NOT NULL"
     };
 }
 macro_rules! beyond_newest {
     () => {
-        "FROM jobs WHERE state = 'complete' AND completion_seq <= (
-             SELECT completion_seq FROM jobs
+        "FROM jobs INDEXED BY jobs_complete_order WHERE state = 'complete' AND completion_seq <= (
+             SELECT completion_seq FROM jobs INDEXED BY jobs_complete_order
              WHERE state = 'complete' AND completion_seq IS NOT NULL
              ORDER BY completion_seq DESC LIMIT 1 OFFSET ?1)"
     };
 }
 macro_rules! unaged {
     () => {
-        "FROM jobs WHERE state = 'complete' AND ages_from IS NULL AND completion_seq IS NOT NULL"
+        "FROM jobs INDEXED BY jobs_complete_age WHERE state = 'complete' AND ages_from IS NULL AND completion_seq IS NOT NULL"
     };
 }
 

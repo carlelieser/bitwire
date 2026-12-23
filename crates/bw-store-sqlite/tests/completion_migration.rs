@@ -1,6 +1,6 @@
 //! Complete jobs stored before the completion order was kept take their
 //! place in it in the order they were stored, never by the completion time
-//! a wall clock wrote, and have no ageing start, so the first trusted pass
+//! a wall clock wrote, and have no ageing start, so the first hold
 //! starts them ageing (FEATURES F-3.4).
 
 use bw_core::ids::{JobId, QueueId};
@@ -16,7 +16,7 @@ mod embedded {
 }
 
 /// The schema just before the completion order.
-const BEFORE_ORDER: i32 = 18;
+const BEFORE_ORDER: i32 = 19;
 
 /// Ids, states, and completion times as the schema before it stored them,
 /// in the order it stored them: one completed under a clock that read 1970.

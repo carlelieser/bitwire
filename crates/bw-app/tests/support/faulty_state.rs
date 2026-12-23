@@ -8,10 +8,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::locator::Locator;
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
-    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCursor, JobMatch, JobPage, JobQuery,
-    JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCounts, JobCursor, JobMatch, JobPage,
+    JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort,
+    StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -166,6 +168,14 @@ impl StatePort for FaultyState {
 
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
         self.inner.count_jobs(filter).await
+    }
+
+    async fn job_counts(&self) -> Result<JobCounts, StateError> {
+        self.inner.job_counts().await
+    }
+
+    async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {
+        self.inner.jobs_with_inputs(inputs).await
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {
