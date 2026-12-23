@@ -3,6 +3,7 @@
 // with `data.field` the list and `data.path` the place in it, never a rule.
 
 import { sanitizeName } from "../category/filename";
+import { folderKey } from "../category/folderKey";
 import { isDeviceName, isShortName } from "../category/windowsNames";
 import type { CategorySetting, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import { refused } from "./refusals";
@@ -22,11 +23,6 @@ const FOLDER_REFUSALS: readonly (readonly [string, string])[] = [
 function refuse(list: ListKey, place: string, reason: string): never {
   const path = `${list}${place}`;
   throw refused({ kind: "invalid_input", field: list, path }, `${path} ${reason}`);
-}
-
-/** How the engine compares names: as the folder they give, in NFC, ignoring case. */
-function folderKey(name: string): string {
-  return sanitizeName(name).toUpperCase().toLowerCase().normalize("NFC");
 }
 
 function extensionsOf(list: ListKey, index: number, given: readonly string[] | undefined): string[] {

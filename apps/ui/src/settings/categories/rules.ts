@@ -3,6 +3,7 @@
 
 import { isAbsoluteFolder } from "../../add/model";
 import { sanitizeName } from "../../category/filename";
+import { folderKey } from "../../category/folderKey";
 import { isDeviceName, isShortName } from "../../category/windowsNames";
 import type { CategoryItem } from "../../categories/list";
 
@@ -44,11 +45,6 @@ export function applyTags(next: readonly string[]): Tags {
     extensions.length = MAX_EXTENSIONS;
   }
   return problem === undefined ? { extensions } : { extensions, problem };
-}
-
-/** The name two categories may not share: how their folders are named, compared in NFC and ignoring case. */
-export function folderKey(name: string): string {
-  return sanitizeName(name).toUpperCase().toLowerCase().normalize("NFC");
 }
 
 /** Why `name`, as typed, cannot name a category among `others`; `undefined` when it can. */
