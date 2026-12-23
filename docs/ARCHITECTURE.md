@@ -1580,9 +1580,23 @@ Conventions:
   1,000 (`MAX_LISTED`) and at most 4 MiB of them as JSON
   (`MAX_LISTED_BYTES`), each encoded once, with a count of them all
   beside the list. A list stops before the entry that would pass either
-  bound, so a few very long links list fewer than 1,000. The names say
-  what an entry is: `jobs` and `skipped` list job views (`skipped`: the
-  existing jobs an add left in place).
+  bound, so a few very long links list fewer than 1,000. Beside the views
+  a result gives the ids of the first 100,000 (`MAX_LISTED_IDS`), about 29
+  bytes each, in the same order: every id of an add, which takes at most
+  10,000 inputs. So the largest listing result is under 8 MiB. The names
+  say what an entry is: `jobs` and `skipped` list job views (`skipped`:
+  the existing jobs an add left in place).
+- The commands that change many jobs, `job.pause`, `job.resume`,
+  `job.retry`, `job.move`, `engine.pauseAll`, and `engine.resumeAll`,
+  answer by the same rule: `jobs`, the views of the first jobs they
+  changed, `changedCount`, how many they changed, and `ids`, the ids of the
+  first 100,000 of them, all in the order they changed. So pausing 25,000
+  jobs answers with the first views and their count rather than a reply
+  past the frame limit after every job was paused; a client learns each
+  change from `job.state` and `job.updated`, or reads the jobs again after
+  `events.resync`. `changedCount` and `ids` are new in API version 1 and
+  read as `0` and `[]` from an engine that sends neither, which lists
+  every changed job in `jobs`.
 - No message the engine writes passes the frame limit. A reply that would
   (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
   is answered with `internal` and the reason in its place, and the

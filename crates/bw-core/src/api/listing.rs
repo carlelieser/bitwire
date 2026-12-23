@@ -13,13 +13,19 @@ use serde_json::Value;
 pub const MAX_LISTED: usize = 1_000;
 /// The most bytes one list of a result holds as JSON.
 pub const MAX_LISTED_BYTES: usize = 4 * 1024 * 1024;
+/// The most ids one result lists beside its views: about 29 bytes each as
+/// JSON, so under 3 MiB, and every id of an add, which takes at most
+/// `MAX_ADD_ROWS` inputs.
+pub const MAX_LISTED_IDS: usize = 100_000;
 
 /// The first `max_entries` entries, at most `max_bytes` of them as a JSON
-/// array; [`Listing::default`] is the engine's rule.
+/// array, and the ids of the first `max_ids`; [`Listing::default`] is the
+/// engine's rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Listing {
     pub max_entries: usize,
     pub max_bytes: usize,
+    pub max_ids: usize,
 }
 
 impl Default for Listing {
@@ -27,6 +33,7 @@ impl Default for Listing {
         Self {
             max_entries: MAX_LISTED,
             max_bytes: MAX_LISTED_BYTES,
+            max_ids: MAX_LISTED_IDS,
         }
     }
 }
@@ -48,6 +55,11 @@ impl Listing {
             listed.push(value);
         }
         Ok(listed)
+    }
+
+    /// The ids this rule lists of `ids`: the first `max_ids`, in order.
+    pub fn first_ids(self, ids: impl IntoIterator<Item = String>) -> Vec<String> {
+        ids.into_iter().take(self.max_ids).collect()
     }
 }
 

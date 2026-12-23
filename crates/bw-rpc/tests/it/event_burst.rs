@@ -125,6 +125,7 @@ async fn a_job_whose_event_would_not_fit_a_message_is_announced_as_a_resync() {
         listing: Listing {
             max_entries: 1,
             max_bytes: 64,
+            ..Listing::default()
         },
         ..Bounds::default()
     };
