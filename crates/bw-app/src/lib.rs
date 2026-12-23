@@ -40,6 +40,7 @@ mod quiet;
 mod remove;
 mod remove_many;
 mod request;
+mod restore;
 mod retry;
 mod schedule;
 mod segmented;
