@@ -39,7 +39,9 @@ fn plugin_kind(kind: PluginRefusalKind) -> ErrorKind {
         PluginRefusalKind::UnreadablePath => ErrorKind::InvalidInput,
         PluginRefusalKind::InvalidPackage
         | PluginRefusalKind::DigestMismatch
-        | PluginRefusalKind::SideloadingOff => ErrorKind::Plugin,
+        | PluginRefusalKind::SideloadingOff
+        | PluginRefusalKind::UnsupportedCapability
+        | PluginRefusalKind::HostUnavailable => ErrorKind::Plugin,
         PluginRefusalKind::NotRequested => ErrorKind::CapabilityDenied,
         PluginRefusalKind::Store => ErrorKind::Internal,
     }

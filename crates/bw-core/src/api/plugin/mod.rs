@@ -229,7 +229,9 @@ pub struct ExtensionView {
 #[serde(rename_all = "camelCase")]
 pub enum ExtensionKindName {
     Resolver,
+    Protocol,
     Signer,
+    Verifier,
     PostProcessor,
     Notifier,
     Events,
@@ -242,7 +244,9 @@ impl From<crate::plugin::ExtensionKind> for ExtensionKindName {
         use crate::plugin::ExtensionKind;
         match kind {
             ExtensionKind::Resolver => Self::Resolver,
+            ExtensionKind::Protocol => Self::Protocol,
             ExtensionKind::RequestSigner => Self::Signer,
+            ExtensionKind::Verifier => Self::Verifier,
             ExtensionKind::PostProcessor => Self::PostProcessor,
             ExtensionKind::Notifier => Self::Notifier,
             ExtensionKind::EventHandler => Self::Events,

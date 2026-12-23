@@ -100,3 +100,31 @@ async fn counts_and_duplicate_checks_are_read_methods_a_capture_connection_canno
         );
     }
 }
+
+/// The plugin list and logs are read methods (ARCHITECTURE §9): the
+/// engine cleans every string a plugin chose in them, and neither holds a
+/// secret. Every other `plugin.*` method changes what runs, so needs admin.
+#[tokio::test(start_paused = true)]
+async fn the_plugin_list_and_logs_are_read_methods_and_the_rest_need_admin() {
+    let reads = ["plugin.list", "plugin.logs"];
+    let plugin_methods = crate::catalog::all().filter(|method| method.name.starts_with("plugin."));
+    for method in plugin_methods {
+        let params = json!({ "id": "dev.example.a" });
+        let request = Request::new(Id::Number(1), method.name, params);
+        let message = serde_json::to_vec(&request).expect("request");
+        let is_read = reads.contains(&method.name);
+        for scope in [Scope::Read, Scope::Control, Scope::Capture] {
+            let response = session(scope).await.0.handle(&message).await;
+            let refusal = response
+                .and_then(|response| response.error)
+                .map(|error| error.code);
+            let is_admitted = is_read && scope != Scope::Capture;
+            assert_eq!(
+                refusal == Some(1002),
+                !is_admitted,
+                "{} under {scope:?}",
+                method.name
+            );
+        }
+    }
+}

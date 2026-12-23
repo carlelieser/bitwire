@@ -572,7 +572,7 @@ export type ErrorField = "download" | "downloadLimit" | "limits.download" | "lim
  */
 export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy" | "superseded";
 
-export type ExtensionKindName = "resolver" | "signer" | "postProcessor" | "notifier" | "events" | "scheduled" | "ui";
+export type ExtensionKindName = "resolver" | "protocol" | "signer" | "verifier" | "postProcessor" | "notifier" | "events" | "scheduled" | "ui";
 
 /**
  * One extension a package declares.

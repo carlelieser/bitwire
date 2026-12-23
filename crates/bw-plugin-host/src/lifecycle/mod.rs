@@ -6,7 +6,11 @@
 mod change;
 mod read;
 mod running;
+mod unavailable;
 mod view;
+
+pub use self::read::is_device_or_share;
+pub use self::unavailable::Unavailable;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -24,14 +28,15 @@ use bw_core::ports::{
 use semver::Version;
 use tokio::sync::Mutex;
 
-use crate::host::{PluginHost, ResolverInstance};
+use self::running::Running;
+use crate::host::PluginHost;
 use crate::logs::{Level, LogLine};
 use crate::manifest::Manifest;
 
 pub struct Lifecycle {
     host: Arc<PluginHost>,
     engine: Version,
-    running: Mutex<BTreeMap<PluginId, ResolverInstance>>,
+    running: Mutex<BTreeMap<PluginId, Running>>,
     /// Held by every call that changes a plugin, so two never interleave.
     changing: Mutex<()>,
 }
@@ -48,17 +53,35 @@ impl Lifecycle {
         }
     }
 
-    /// Starts every stored plugin that is on, as the engine does when it
-    /// starts; one whose `init` fails is turned off as failed.
+    /// Starts every stored plugin that is on, as the engine does once it
+    /// serves. One that does not start (its package missing, its `init`
+    /// failing or running past its timeout) stays off with the reason in
+    /// its log and is listed as faulted; the rest still start. Only a
+    /// store that cannot list plugins is refused.
     pub async fn resume(&self) -> Result<Vec<PluginId>, PluginRefusal> {
         let _changing = self.changing.lock().await;
         let mut started = Vec::new();
         for record in self.state().plugins().await.map_err(store)? {
-            if record.disabled.is_none() && self.start(record.clone()).await? == PluginChange::Enabled {
-                started.push(record.id);
+            if record.disabled.is_some() {
+                continue;
+            }
+            let id = record.id.clone();
+            match self.start(record).await {
+                Ok(PluginChange::Enabled) => started.push(id),
+                Ok(_) => {}
+                Err(refusal) => self.note(&id, &format!("it did not start: {}", refusal.message)),
             }
         }
         Ok(started)
+    }
+
+    /// Calls each running plugin's `shutdown` (5 s each, PLUGINS §8) and
+    /// drops it, as the engine does when it exits.
+    pub async fn shutdown(&self) {
+        let ids: Vec<PluginId> = self.running.lock().await.keys().cloned().collect();
+        for id in ids {
+            self.stop(&id).await;
+        }
     }
 
     fn state(&self) -> &Arc<dyn PluginStatePort> {
@@ -99,7 +122,6 @@ impl PluginsPort for Lifecycle {
     }
 
     async fn install(&self, install: PluginInstall) -> Result<(PluginId, PluginChange), PluginRefusal> {
-        let _changing = self.changing.lock().await;
         self.install_package(install).await
     }
 

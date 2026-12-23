@@ -11,7 +11,7 @@ use bw_core::ports::{PluginRefusal, PluginRefusalKind};
 use semver::Version;
 
 use crate::manifest::Manifest;
-use crate::package::{MAX_ARCHIVE_BYTES, Package, PackageError};
+use crate::package::{MAX_ARCHIVE_BYTES, Origin, Package, PackageError, Target};
 
 /// Extension kinds this engine runs; a package declaring another is
 /// refused rather than installed half working.
@@ -31,7 +31,10 @@ fn read(path: &Path) -> Result<Vec<u8>, PluginRefusal> {
     if !path.is_absolute() {
         return Err(unreadable("the path must be absolute".to_owned()));
     }
-    let file = File::open(path).map_err(|error| unreadable(format!("the file cannot be opened: {error}")))?;
+    if cfg!(windows) && is_device_or_share(&path.to_string_lossy()) {
+        return Err(unreadable("the path is a device or a network share".to_owned()));
+    }
+    let file = open(path).map_err(|error| unreadable(format!("the file cannot be opened: {error}")))?;
     let metadata = file
         .metadata()
         .map_err(|error| unreadable(format!("the file cannot be read: {error}")))?;
@@ -50,12 +53,55 @@ fn read(path: &Path) -> Result<Vec<u8>, PluginRefusal> {
     Ok(bytes)
 }
 
+/// Opens without waiting: a named pipe with no writer opens at once, and
+/// the open handle, not the path, is then checked to be a regular file.
+#[cfg(unix)]
+fn open(path: &Path) -> std::io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)
+}
+
+#[cfg(not(unix))]
+fn open(path: &Path) -> std::io::Result<File> {
+    File::open(path)
+}
+
+/// Windows device names, which name a device in any folder and with any
+/// extension.
+const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+const NUMBERED_DEVICES: [&str; 2] = ["COM", "LPT"];
+
+/// Whether `path`, read as a Windows path, is a network share or a device
+/// (`\\server\share`, `\\?\…`, `\\.\…`, or a name such as `NUL.bwx` or
+/// `COM1`), which a package is never read from. Checked on Windows only.
+pub fn is_device_or_share(path: &str) -> bool {
+    if path.starts_with(r"\\") || path.starts_with("//") {
+        return true;
+    }
+    let name = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or(name)
+        .trim_end()
+        .to_ascii_uppercase();
+    let is_numbered = NUMBERED_DEVICES.iter().any(|prefix| {
+        stem.strip_prefix(prefix)
+            .is_some_and(|digit| digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()))
+    });
+    DEVICES.contains(&stem.as_str()) || is_numbered
+}
+
 /// The package in `archive`, if this engine can install it.
 pub fn package(archive: &[u8], engine: &Version) -> Result<Package, PluginRefusal> {
-    let package = Package::read(archive).map_err(|error| invalid(&error))?;
-    package
-        .check_compatible(engine)
-        .map_err(|error| invalid(&error))?;
+    let target = Target {
+        engine: engine.clone(),
+        origin: Origin::Sideloaded,
+    };
+    let package = Package::read(archive, &target).map_err(|error| invalid(&error))?;
     check_runnable(&package.manifest).map_err(|refusal| refusal.of(&package.manifest.plugin.id))?;
     Ok(package)
 }

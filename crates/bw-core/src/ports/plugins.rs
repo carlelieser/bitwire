@@ -64,6 +64,10 @@ pub enum PluginRefusalKind {
     SideloadingOff,
     /// The manifest does not ask for the capability.
     NotRequested,
+    /// The manifest requires a capability this engine does not provide.
+    UnsupportedCapability,
+    /// The engine's plugin host could not be created, so it runs none.
+    HostUnavailable,
     Store,
 }
 

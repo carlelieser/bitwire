@@ -79,7 +79,7 @@ fn capability(request: &Request, grants: &[Capability]) -> CapabilityView {
 }
 
 /// The capability's risk, raised for its widest scopes (PLUGINS §4).
-fn risk(request: &Request) -> Risk {
+pub(super) fn risk(request: &Request) -> Risk {
     match &request.scope {
         Scope::Network {
             hosts: Hosts::Any, ..

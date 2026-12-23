@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bw_core::plugin::{PluginChange, PluginId};
-use bw_core::ports::{PluginInstall, PluginRefusal, PluginsPort};
+use bw_core::ports::{PluginInstall, PluginRecord, PluginRefusal, PluginStatePort, PluginsPort};
 use bw_plugin_host::activity::Activities;
 use bw_plugin_host::host::{HostConfig, HostPorts, PluginHost};
 use bw_plugin_host::lifecycle::Lifecycle;
@@ -15,12 +15,14 @@ use semver::Version;
 use tempfile::TempDir;
 
 use super::host::NOW;
+use super::ticks::ManualTicks;
 use super::{RESOLVER_MANIFEST, bwx};
 
 pub struct Plugins {
     pub lifecycle: Lifecycle,
     pub state: Arc<MemoryState>,
     pub logs: Arc<PluginLogs>,
+    pub clock: Arc<ManualClock>,
     folder: TempDir,
 }
 
@@ -32,18 +34,21 @@ impl Plugins {
     /// A lifecycle on `state`, as an engine restarting on the same store.
     pub fn over(state: Arc<MemoryState>) -> Self {
         let logs = Arc::new(PluginLogs::default());
+        let clock = Arc::new(ManualClock::new(NOW));
         let ports = HostPorts {
             state: state.clone(),
-            clock: Arc::new(ManualClock::new(NOW)),
+            clock: clock.clone(),
             net: Arc::new(FakeNetEnv::default()),
             logs: logs.clone(),
             activity: Arc::new(Activities::default()),
+            ticks: Arc::new(ManualTicks::default()),
         };
         let host = PluginHost::new(HostConfig::default(), ports).expect("host starts");
         Self {
             lifecycle: Lifecycle::new(host, Version::new(1, 0, 0)),
             state,
             logs,
+            clock,
             folder: tempfile::tempdir().expect("temporary folder"),
         }
     }
@@ -74,5 +79,32 @@ impl Plugins {
             can_sideload: true,
         };
         self.lifecycle.install(install).await
+    }
+
+    /// Stores `component` as plugin `id`, on, with the resolver manifest,
+    /// as an earlier engine left it: nothing runs until resumed.
+    pub async fn stored(&self, id: &str, component: &[u8]) {
+        let manifest = RESOLVER_MANIFEST.replace("dev.example.releases", id);
+        let archive = bwx(&[
+            ("bitwire-plugin.toml", manifest.as_bytes()),
+            ("plugin.wasm", component),
+        ]);
+        let digest = super::read(&archive).expect("fixture package reads").digest;
+        let record = PluginRecord {
+            id: id.parse().expect("fixture id"),
+            version: "1.2.0".to_owned(),
+            manifest,
+            digest: digest.to_hex(),
+            is_verified: false,
+            disabled: None,
+            grants: Vec::new(),
+            settings: "{}".to_owned(),
+            installed_at: NOW,
+            updated_at: NOW,
+        };
+        self.state
+            .put_plugin(record, Some(archive))
+            .await
+            .expect("plugin stored");
     }
 }

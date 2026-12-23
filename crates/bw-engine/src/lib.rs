@@ -6,6 +6,7 @@
 
 mod layers;
 mod notices;
+mod plugins;
 mod token;
 mod wiring;
 
@@ -24,6 +25,8 @@ use bw_rpc::{Listener, ServerConfig};
 use bw_store_sqlite::SqliteStore;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
+
+use self::plugins::Plugins;
 
 /// Where an engine keeps its files and listens.
 #[derive(Clone)]
@@ -170,6 +173,7 @@ pub struct Engine {
     app: bw_app::Engine,
     shutdown: watch::Sender<bool>,
     server: JoinHandle<()>,
+    plugins: Option<Plugins>,
     _lock: File,
 }
 
@@ -188,7 +192,7 @@ impl Engine {
                 source: io::Error::other(error),
             })?
             .map_err(StartError::State)?;
-        let (app, events) = wiring::app(store, config.download_dir.clone(), layers).await?;
+        let (app, events, lifecycle) = wiring::app(store, config.download_dir.clone(), layers).await?;
         let token = token::rotate(data_dir).map_err(io_error("write", &paths::token(data_dir)))?;
         let listener = Listener::bind(&config.endpoint)
             .map_err(io_error("listen on", &endpoint_path(&config.endpoint)))?;
@@ -208,6 +212,7 @@ impl Engine {
             app,
             shutdown,
             server,
+            plugins: lifecycle.map(Plugins::resume),
             _lock: lock,
         })
     }
@@ -246,6 +251,9 @@ impl Engine {
     pub async fn shutdown(self) {
         self.shutdown.send_replace(true);
         let _ = self.server.await;
+        if let Some(plugins) = self.plugins {
+            plugins.stop().await;
+        }
         self.app.stop().await;
     }
 }

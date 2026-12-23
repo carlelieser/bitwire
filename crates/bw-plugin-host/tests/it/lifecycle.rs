@@ -238,6 +238,9 @@ async fn strings_the_plugin_chose_are_bounded_and_cleaned() {
 
     let view = plugins.lifecycle.inspect(path).await.expect("inspected").plugin;
 
-    assert!(view.description.starts_with("Safe exe.txt xxx"));
+    assert!(
+        view.description.starts_with("Safeexe.txt xxx"),
+        "the override is left out"
+    );
     assert_eq!(view.description.chars().count(), 280);
 }

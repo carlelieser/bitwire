@@ -10,7 +10,7 @@ use bw_core::api::plugin::{
 pub const PLUGIN_METHODS: [Method; 9] = [
     Method {
         result: reference::<PluginListResult>,
-        ..method("plugin.list", "Every installed plugin.", Scope::Admin)
+        ..method("plugin.list", "Every installed plugin.", Scope::Read)
     },
     Method {
         params: Some(inline::<PluginInspectParams>),
@@ -73,7 +73,7 @@ pub const PLUGIN_METHODS: [Method; 9] = [
         ..method(
             "plugin.logs",
             "A plugin's log since the engine started, and its counters.",
-            Scope::Admin,
+            Scope::Read,
         )
     },
 ];

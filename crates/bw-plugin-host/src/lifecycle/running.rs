@@ -6,9 +6,17 @@ use bw_core::plugin::{PluginChange, PluginId};
 use bw_core::ports::{DisabledReason, PluginRecord, PluginRefusal, PluginRefusalKind};
 
 use super::{Lifecycle, read, store};
+use crate::broker::Grants;
 use crate::host::{Compiled, PluginSetup, ResolverInstance};
 use crate::logs::{CallLog, Level};
 use crate::package::Package;
+
+/// A started plugin: its instance, and the grants its imports read at
+/// each call, so a revoke reaches a call already in flight.
+pub(super) struct Running {
+    pub instance: ResolverInstance,
+    pub grants: Grants,
+}
 
 impl Lifecycle {
     /// Starts `record`'s plugin from its stored package and stores it as
@@ -49,15 +57,19 @@ impl Lifecycle {
         &self,
         record: &PluginRecord,
         compiled: &Compiled,
-    ) -> Result<ResolverInstance, String> {
+    ) -> Result<Running, String> {
         let setup = PluginSetup {
             id: record.id.clone(),
-            grants: record.grants.clone(),
+            grants: Grants::new(&record.grants),
             settings: record.settings.clone(),
         };
-        ResolverInstance::start(&self.host, compiled, &setup)
+        let instance = ResolverInstance::start(&self.host, compiled, &setup)
             .await
-            .map_err(|fault| fault.to_string())
+            .map_err(|fault| fault.to_string())?;
+        Ok(Running {
+            instance,
+            grants: setup.grants,
+        })
     }
 
     /// Keeps a started instance, or logs why it did not start; stores the
@@ -65,7 +77,7 @@ impl Lifecycle {
     pub(super) async fn settle(
         &self,
         mut record: PluginRecord,
-        started: Result<ResolverInstance, String>,
+        started: Result<Running, String>,
     ) -> Result<PluginChange, PluginRefusal> {
         let change = match started {
             Ok(instance) => {
@@ -86,9 +98,9 @@ impl Lifecycle {
 
     /// Calls `shutdown` on a running instance and drops it.
     pub(super) async fn stop(&self, id: &PluginId) {
-        let instance = self.running.lock().await.remove(id);
-        if let Some(instance) = instance
-            && let Err(fault) = instance.shutdown().await
+        let running = self.running.lock().await.remove(id);
+        if let Some(running) = running
+            && let Err(fault) = running.instance.shutdown().await
         {
             self.note(id, &format!("shutdown failed: {fault}"));
         }

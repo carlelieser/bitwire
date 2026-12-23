@@ -6,7 +6,7 @@ use crate::support::host::{NOW, id};
 use crate::support::lifecycle::Plugins;
 use bw_core::api::plugin::{CapabilityState, PluginStatus};
 use bw_core::plugin::{Capability, PluginChange};
-use bw_core::ports::{Grant, KvKey, KvWrite, PluginRefusalKind, PluginStatePort, PluginsPort};
+use bw_core::ports::{Grant, KvEntry, KvKey, KvWrite, PluginRefusalKind, PluginStatePort, PluginsPort};
 
 const STORAGE: &str = "[capabilities]\nstorage = {}";
 
@@ -113,13 +113,12 @@ async fn uninstalling_forgets_the_plugin_its_data_and_its_log() {
         plugin: id(),
         key: "k".to_owned(),
     };
-    let write = KvWrite {
+    let entry = KvEntry {
         key: key.clone(),
         value: b"v".to_vec(),
         expires_at: None,
-        quota: 1024,
-        now: NOW,
     };
+    let write = KvWrite::new(entry, 1024, NOW).expect("within the limits");
     plugins.state.kv_set(write).await.expect("kv set");
 
     plugins.lifecycle.uninstall(&id()).await.expect("uninstalled");

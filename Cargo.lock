@@ -798,6 +798,7 @@ dependencies = [
  "async-trait",
  "bw-core",
  "bw-testkit",
+ "libc",
  "mime",
  "semver",
  "serde_json",

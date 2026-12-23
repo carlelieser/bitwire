@@ -12,22 +12,11 @@ pub const MAX_SCOPE_ITEM_CHARS: usize = 255;
 /// Entries of one scope list shown.
 pub const MAX_SCOPE_ITEMS: usize = 64;
 
-/// `text` cut to `limit` characters, with control, bidirectional, and
-/// zero-width characters made spaces so a name cannot pose as another; a
-/// cut ends in `…`.
+/// `text` as every client shows plugin text (PLUGINS §7.5): Cc, Cf, Zl
+/// and Zp left out and the ends trimmed, so a name cannot pose as
+/// another, then cut to `limit` characters, a cut ending in `…`.
 pub fn bounded(text: &str, limit: usize) -> String {
-    let clean = text.chars().map(|c| if is_hidden(c) { ' ' } else { c });
-    if text.chars().count() <= limit {
-        return clean.collect();
-    }
-    let mut cut: String = clean.take(limit.saturating_sub(1)).collect();
-    cut.push('…');
-    cut
-}
-
-fn is_hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+    crate::plugin::text::shown_within(text, limit)
 }
 
 /// Up to [`MAX_SCOPE_ITEMS`] of `items`, each bounded.
@@ -44,8 +33,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn short_text_is_kept_and_hidden_characters_become_spaces() {
-        assert_eq!(bounded("a\u{202e}b\nc\u{200b}d", 10), "a b c d");
+    fn short_text_is_kept_and_unshown_characters_are_left_out() {
+        assert_eq!(bounded(" a\u{202e}b\nc\u{200b}d ", 10), "abcd");
     }
 
     #[test]
