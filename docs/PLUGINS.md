@@ -1105,6 +1105,9 @@ What every client does with a document, and the `plugin.*` methods it
 reads them through ([ARCHITECTURE §9.2](ARCHITECTURE.md#92-protocol)).
 `api/plugin-ui-cases.json` holds cases for predicates, field checks,
 patterns, documents, and effects that the client and the engine both run.
+A case's context names what it holds as predicates read it: `job` with
+`state`, `paused_reason`, … and `tag` (`{ <name>: true }`) and `meta`,
+`selection` with `count`, and `settings`.
 
 **Checking a document.** The client checks a description or form document
 again, whatever the engine did, and refuses it whole when any of these
