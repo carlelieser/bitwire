@@ -96,7 +96,7 @@ async fn installing_passes_the_digest_and_the_setting_down_and_reports_each_chan
         )
         .await;
 
-    assert_eq!(installed, json!(null));
+    assert_eq!(installed, json!({}));
     let install = plugins.installs.lock().expect("installs")[0].clone();
     assert_eq!(install.path, PathBuf::from("/p/releases.bwx"));
     assert_eq!(

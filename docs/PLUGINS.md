@@ -1414,6 +1414,44 @@ CLI equivalents: `bitwire plugin install <id|path|url>`, `list`, `enable`,
 `config`, `action`, `run <id>/<name>`, `logs <id>`; `bitwire job answer <id>
 key=value…` answers `needs-input`.
 
+### 8.1 Sideloaded plugins in this engine
+
+How the engine runs the rows above for a package installed from a file:
+
+- **Inspect** reads the file (an absolute path to a regular file of at most
+  32 MiB), checks it as an install would, and runs none of its code.
+  `packageHash` is the package's content digest (§3). `verification` is
+  `unsigned` for every package until the engine checks signatures.
+- **Install** refuses when `plugins.allow_sideload` is off, when the hash
+  changed, when the id is installed, and when the package declares a kind
+  this engine does not run yet. It compiles and links the component before
+  storing anything, so one importing outside WASI and `bitwire:plugin` is
+  never stored. It grants the capabilities the manifest requires, which
+  the review showed and the person approved; optional ones start revoked.
+  It then starts the plugin; if `init` fails the plugin stays installed
+  and off, and `plugin.changed` reports `installed` and then `faulted`.
+- **Status**: off by the person is `disabled`; off after a failed `init`,
+  or on but not running, is `faulted`.
+- **Grant and revoke** take only capabilities the manifest asks for
+  (`capability_denied`, 1402, otherwise). A running plugin is shut down and
+  started again under the new grants. A capability whose imports this
+  engine does not provide yet shows `unavailable` and answers `unsupported`
+  even when granted.
+- **Uninstall** runs `on-uninstall` only for a running plugin, then removes
+  the package, the key-value store, the log, and the counters.
+  `keepCredentials` changes nothing until the `credentials` import exists.
+- **Errors**: an unreadable `path` is `invalid_input` (1104) with
+  `data.path` `path`; an unknown id is `not_found` (1101) and an installed
+  one `duplicate` (1103), both with `data.pluginId`; a refused package, a
+  changed hash, and sideloading off are `plugin` (1401).
+- **Strings** a plugin chose are cut before a client sees them: `name` to 64
+  characters; `description`, `publisher.name`, and `license` to 280;
+  `homepage` to 2,048; each scope entry to 255, and each scope list to 64
+  entries. Control, bidirectional, and zero-width characters become spaces.
+- **Counters** in `plugin.logs`: `calls` counts every call since the engine
+  started, instantiating included; `faults` those that faulted in the last
+  10 minutes; `peakMemoryBytes` the most linear memory an instance held.
+
 ## 9. Distribution
 
 ### 9.1 Registry

@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use calls::{
-    LogLevel, PluginCapabilityParams, PluginChangedEvent, PluginIdParams, PluginInspectParams,
+    LogLevel, PluginCapabilityParams, PluginChangedEvent, PluginDone, PluginIdParams, PluginInspectParams,
     PluginInstallParams, PluginLogEntry, PluginLogsResult, PluginTask, PluginUninstallParams,
 };
 

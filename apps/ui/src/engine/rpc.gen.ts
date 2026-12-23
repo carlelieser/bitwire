@@ -1122,6 +1122,12 @@ export interface PluginChangedEvent {
 }
 
 /**
+ * What `plugin.install`, `plugin.uninstall`, `plugin.enable`,
+ * `plugin.disable`, `plugin.grant`, and `plugin.revoke` answer: `{}`.
+ */
+export type PluginDone = Record<string, unknown>;
+
+/**
  * `plugin.inspect`: a package read and checked, nothing installed and
  * none of its code run. Its capabilities are all `revoked` or
  * `unavailable`, and its status `disabled`.
@@ -2602,43 +2608,43 @@ export class EngineApi {
   /**
    * Installs a package file if it still has the packageHash plugin.inspect gave, granting what it requires, and starts it.
    */
-  pluginInstall(params: PluginInstallParams): Promise<null> {
-    return this.caller.call("plugin.install", params) as Promise<null>;
+  pluginInstall(params: PluginInstallParams): Promise<PluginDone> {
+    return this.caller.call("plugin.install", params) as Promise<PluginDone>;
   }
 
   /**
    * Removes a plugin with its package and its stored data.
    */
-  pluginUninstall(params: PluginUninstallParams): Promise<null> {
-    return this.caller.call("plugin.uninstall", params) as Promise<null>;
+  pluginUninstall(params: PluginUninstallParams): Promise<PluginDone> {
+    return this.caller.call("plugin.uninstall", params) as Promise<PluginDone>;
   }
 
   /**
    * Starts a plugin and keeps it on.
    */
-  pluginEnable(params: PluginEnableParams): Promise<null> {
-    return this.caller.call("plugin.enable", params) as Promise<null>;
+  pluginEnable(params: PluginEnableParams): Promise<PluginDone> {
+    return this.caller.call("plugin.enable", params) as Promise<PluginDone>;
   }
 
   /**
    * Stops a plugin and keeps it off.
    */
-  pluginDisable(params: PluginDisableParams): Promise<null> {
-    return this.caller.call("plugin.disable", params) as Promise<null>;
+  pluginDisable(params: PluginDisableParams): Promise<PluginDone> {
+    return this.caller.call("plugin.disable", params) as Promise<PluginDone>;
   }
 
   /**
    * Grants a capability the plugin's manifest asks for.
    */
-  pluginGrant(params: PluginGrantParams): Promise<null> {
-    return this.caller.call("plugin.grant", params) as Promise<null>;
+  pluginGrant(params: PluginGrantParams): Promise<PluginDone> {
+    return this.caller.call("plugin.grant", params) as Promise<PluginDone>;
   }
 
   /**
    * Takes back a capability; a running plugin restarts without it.
    */
-  pluginRevoke(params: PluginRevokeParams): Promise<null> {
-    return this.caller.call("plugin.revoke", params) as Promise<null>;
+  pluginRevoke(params: PluginRevokeParams): Promise<PluginDone> {
+    return this.caller.call("plugin.revoke", params) as Promise<PluginDone>;
   }
 
   /**

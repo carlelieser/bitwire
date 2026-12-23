@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 use bw_app::Engine;
 use bw_core::api::plugin::{
-    PluginCapabilityParams, PluginIdParams, PluginInspectParams, PluginInstallParams, PluginUninstallParams,
+    PluginCapabilityParams, PluginDone, PluginIdParams, PluginInspectParams, PluginInstallParams,
+    PluginUninstallParams,
 };
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::plugin::PluginId;
@@ -52,7 +53,7 @@ async fn install(engine: &Engine, params: Value) -> Outcome {
         .install_plugin(PathBuf::from(params.path), params.package_hash)
         .await
         .map_err(app_error)?;
-    reply(&())
+    reply(&PluginDone {})
 }
 
 /// `keepCredentials` asks nothing yet: no plugin can save credentials
@@ -61,7 +62,7 @@ async fn uninstall(engine: &Engine, params: Value) -> Outcome {
     let params: PluginUninstallParams = parse(params)?;
     let id = plugin_id(&params.id)?;
     engine.uninstall_plugin(&id).await.map_err(app_error)?;
-    reply(&())
+    reply(&PluginDone {})
 }
 
 async fn enable(engine: &Engine, params: Value) -> Outcome {
@@ -70,7 +71,7 @@ async fn enable(engine: &Engine, params: Value) -> Outcome {
         .enable_plugin(&plugin_id(&params.id)?)
         .await
         .map_err(app_error)?;
-    reply(&())
+    reply(&PluginDone {})
 }
 
 async fn disable(engine: &Engine, params: Value) -> Outcome {
@@ -79,7 +80,7 @@ async fn disable(engine: &Engine, params: Value) -> Outcome {
         .disable_plugin(&plugin_id(&params.id)?)
         .await
         .map_err(app_error)?;
-    reply(&())
+    reply(&PluginDone {})
 }
 
 async fn grant(engine: &Engine, params: Value, is_granted: bool) -> Outcome {
@@ -92,7 +93,7 @@ async fn grant(engine: &Engine, params: Value, is_granted: bool) -> Outcome {
         .set_plugin_grant(&plugin_id(&params.id)?, grant)
         .await
         .map_err(app_error)?;
-    reply(&())
+    reply(&PluginDone {})
 }
 
 async fn logs(engine: &Engine, params: Value) -> Outcome {
