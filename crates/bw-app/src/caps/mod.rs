@@ -13,11 +13,12 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
 use bw_core::ids::JobId;
+use bw_core::request::SourceRef;
 
 use self::cap::{Cap, Place};
-use crate::Settings;
 use crate::quiet::{HostQuiet, QuietHosts};
 use crate::settings::LiveSettings;
+use crate::{Settings, hosts};
 
 pub(crate) struct ConnectionCaps {
     per_host: AtomicUsize,
@@ -29,22 +30,34 @@ pub(crate) struct ConnectionCaps {
     syncing: Mutex<()>,
 }
 
-/// One connection's place under both caps; dropping it frees both.
+/// One connection's place under both caps, granted for requests to one
+/// source: a request takes its source from the permit, so it counts
+/// against the host of the link it is sent for, whatever a redirect does.
+/// Dropping it frees both places.
 pub(crate) struct Permit {
     _host: Option<Place>,
     _global: Place,
+    source: Arc<SourceRef>,
+}
+
+impl Permit {
+    /// The source every request under this permit is sent for.
+    pub fn source(&self) -> &SourceRef {
+        &self.source
+    }
 }
 
 /// A permit being waited for, in line behind earlier requests.
 pub(crate) type Acquiring = Pin<Box<dyn Future<Output = Permit> + Send>>;
 
-/// The caps one job's connections count against.
+/// The caps the requests to one source count against.
 #[derive(Clone)]
 pub(crate) struct HostCaps {
     host: Option<Arc<Cap>>,
     global: Arc<Cap>,
     quiet: Option<HostQuiet>,
     is_quiet_waived: bool,
+    source: Arc<SourceRef>,
 }
 
 impl ConnectionCaps {
@@ -71,13 +84,16 @@ impl ConnectionCaps {
         }
     }
 
-    /// The caps for connections to `host`; without one only the global cap applies.
-    pub fn for_host(&self, host: Option<&str>) -> HostCaps {
+    /// The caps for requests to `source`: its link's host's and the
+    /// global one; a link without a host counts against the global cap only.
+    pub fn for_source(&self, source: &SourceRef) -> HostCaps {
+        let host = hosts::key(&source.locator);
         HostCaps {
-            host: host.map(|host| self.host_cap(host)),
+            host: host.as_deref().map(|host| self.host_cap(host)),
             global: Arc::clone(&self.global),
-            quiet: host.map(|host| self.quiet(host)),
+            quiet: host.as_deref().map(|host| self.quiet(host)),
             is_quiet_waived: false,
+            source: Arc::new(source.clone()),
         }
     }
 
@@ -138,6 +154,7 @@ impl HostCaps {
         Some(Permit {
             _host: host,
             _global: global,
+            source: Arc::clone(&self.source),
         })
     }
 
@@ -155,6 +172,7 @@ impl HostCaps {
             Permit {
                 _host: host,
                 _global: global,
+                source: caps.source,
             }
         })
     }

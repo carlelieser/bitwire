@@ -1,13 +1,17 @@
 //! The one way the engine reaches a protocol adapter (ARCHITECTURE §7.2):
-//! a request is sent only with a [`Permit`] of the connection caps, which
-//! its sender holds until the response ends.
+//! a request is sent only under a [`Permit`] of the connection caps, to
+//! the source the permit was granted for, and holds the permit until its
+//! response ends, so one permit backs one request at a time.
 
+use std::marker::PhantomData;
+use std::ops::{Deref, DerefMut, Range};
 use std::sync::Arc;
 
 use bw_core::ids::SourceId;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{ByteStream, Probe, ProtocolError, ProtocolPort};
-use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions};
+use bw_core::validator::Validator;
 
 use crate::caps::Permit;
 
@@ -15,11 +19,55 @@ use crate::caps::Permit;
 #[derive(Clone)]
 pub(crate) struct Gateway(Arc<dyn ProtocolPort>);
 
-/// What a probe asks of a source.
+/// What a probe asks of the permit's source.
 pub(crate) struct Probing<'a> {
-    pub source: &'a SourceRef,
     pub context: &'a RequestContext,
     pub options: RequestOptions,
+}
+
+/// What a range request asks of the permit's source.
+pub(crate) struct Ask {
+    pub context: RequestContext,
+    pub options: RequestOptions,
+    pub range: Range<u64>,
+    pub validator: Option<Validator>,
+}
+
+/// A response being read under the permit that backs it.
+pub(crate) struct Response<'p> {
+    stream: Box<dyn ByteStream>,
+    _permit: PhantomData<&'p mut Permit>,
+}
+
+impl<'p> Response<'p> {
+    fn under(_permit: &'p mut Permit, stream: Box<dyn ByteStream>) -> Self {
+        Self {
+            stream,
+            _permit: PhantomData,
+        }
+    }
+
+    /// The same response, its stream wrapped by `wrap`.
+    pub fn map(self, wrap: impl FnOnce(Box<dyn ByteStream>) -> Box<dyn ByteStream>) -> Self {
+        Self {
+            stream: wrap(self.stream),
+            _permit: PhantomData,
+        }
+    }
+}
+
+impl Deref for Response<'_> {
+    type Target = dyn ByteStream;
+
+    fn deref(&self) -> &Self::Target {
+        &*self.stream
+    }
+}
+
+impl DerefMut for Response<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut *self.stream
+    }
 }
 
 impl Gateway {
@@ -36,22 +84,24 @@ impl Gateway {
         self.0.release(source);
     }
 
-    /// Probes under `permit`, which the caller keeps until this returns.
-    pub async fn probe(&self, permit: &Permit, probing: Probing<'_>) -> Result<Probe, ProtocolError> {
-        let _ = permit;
+    /// Probes the permit's source, holding the permit until this returns.
+    pub async fn probe(&self, permit: &mut Permit, probing: Probing<'_>) -> Result<Probe, ProtocolError> {
         self.0
-            .probe(probing.source, probing.context, probing.options)
+            .probe(permit.source(), probing.context, probing.options)
             .await
     }
 
-    /// Opens `request` under `permit`, which the caller keeps until it
-    /// drops the stream.
-    pub async fn open(
-        &self,
-        permit: &Permit,
-        request: RangeRequest,
-    ) -> Result<Box<dyn ByteStream>, ProtocolError> {
-        let _ = permit;
-        self.0.open(request).await
+    /// Opens `ask` of the permit's source; the response holds the permit
+    /// until it drops.
+    pub async fn open<'p>(&self, permit: &'p mut Permit, ask: Ask) -> Result<Response<'p>, ProtocolError> {
+        let request = RangeRequest {
+            source: permit.source().clone(),
+            context: ask.context,
+            options: ask.options,
+            range: ask.range,
+            validator: ask.validator,
+        };
+        let stream = self.0.open(request).await?;
+        Ok(Response::under(permit, stream))
     }
 }
