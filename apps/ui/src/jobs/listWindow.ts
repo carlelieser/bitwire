@@ -7,7 +7,6 @@ import type { EngineApi } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
 import type { WindowPhase } from "./listPhase";
 import { isSameReading, type ListParams, type ListQuery } from "./listQuery";
-import type { Checkpoint } from "./listPages";
 import { ListReader } from "./listReader";
 import type { ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
@@ -120,13 +119,13 @@ export class ListWindow {
       return;
     }
     const isSameSearch = before.params !== null && next.params !== null && before.params.query === next.params.query;
-    this.restart(null, isSameSearch);
+    this.restart(null, isSameSearch ? 0 : null);
   }
 
   /** Reads `next` from the top and goes to the job `id`, as a list built again after the engine's return does. */
   openAt(next: ListQuery, id: string): void {
     this.query = next;
-    this.restart({ id, until: this.sizes.anchorSearch }, false);
+    this.restart({ id, until: this.sizes.anchorSearch }, null);
   }
 
   /** The rows from `first` to `last` are in view. */
@@ -150,27 +149,18 @@ export class ListWindow {
   }
 
   /**
-   * Reads again around the view and finds the row the view was on, as after
-   * lost events: from the page of ids the view is in, then the first page;
-   * the ids between stay as they were read. Under a live sort no page stands
-   * where it was read, so it reads from the top.
+   * Reads again from the top through the view and its lookahead, as after
+   * lost events, when the engine no longer takes a cursor, or when too many
+   * jobs changed to check: nothing read before is trusted. The order and
+   * rows shown stay until the new read reaches past the view, then it takes
+   * their place at once, and the view goes back to the row it was on. Under
+   * a live sort the new read comes in the order the list is read in.
    */
-  reload(): void {
-    if (this.query.live !== null) {
-      return this.rebuild();
-    }
+  rebuild(): void {
+    this.held.distrust();
     const id = this.held.ids()[this.range.first];
-    const from = this.reader.pages.checkpointAt(this.range.first, (each) => this.held.readPlace(each));
-    if (id === undefined || from === undefined) {
-      return this.restart(id === undefined ? null : { id, until: this.range.last + this.sizes.lookahead }, true);
-    }
-    this.restart({ id, until: this.range.last + this.sizes.lookahead }, true, from);
-  }
-
-  /** Reads again from the top through the row the view was on, as when the engine no longer takes a cursor or a read again lost where it began. */
-  private rebuild(): void {
-    const id = this.held.ids()[this.range.first];
-    this.restart(id === undefined ? null : { id, until: Math.max(this.held.length, this.range.last + 1) }, true);
+    const until = this.range.last + this.sizes.lookahead;
+    this.restart(id === undefined ? null : { id, until }, until);
   }
 
   stop(): void {
@@ -190,9 +180,9 @@ export class ListWindow {
     this.pump();
   }
 
-  /** `keep`: the rows shown stay until the first page comes, as a new sort or filter of the same search reads. */
-  private restart(anchor: ListWindow["anchor"], keep: boolean, from?: Checkpoint): void {
-    this.reader.restart(this.query.params, keep, from);
+  /** `keepThrough`: the rows shown stay until the new read holds more ids than that, as a new sort or filter of the same search keeps them until its first page; `null`: they go at once. */
+  private restart(anchor: ListWindow["anchor"], keepThrough: number | null): void {
+    this.reader.restart(this.query.params, keepThrough);
     this.through = -1;
     this.anchor = anchor;
     this.deps.onChange();
@@ -205,7 +195,7 @@ export class ListWindow {
   }
 
   private findAnchor(): void {
-    if (this.anchor === null || this.reader.isResuming) {
+    if (this.anchor === null || this.reader.isKeeping) {
       return;
     }
     const index = this.held.indexOf(this.anchor.id);

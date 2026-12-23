@@ -11,6 +11,8 @@ export type WindowPhase = "reading" | "ready" | "failed" | "refused";
 export class ReadPhase {
   private readonly scheduler: Scheduler;
   private current: WindowPhase = "ready";
+  /** Whether the read from the top under way has brought a page, so a retry goes back to ready rather than reading. */
+  private hasPage = false;
   private lastFailure: ReadFailure | null = null;
   private backoff = createBackoff();
   private cancelRetry: () => void = () => undefined;
@@ -35,12 +37,14 @@ export class ReadPhase {
   begin(isNothing: boolean): void {
     this.cancelRetry();
     this.current = isNothing ? "ready" : "reading";
+    this.hasPage = false;
     this.lastFailure = null;
   }
 
   /** A page came: the delays between tries start again. */
   ready(): void {
     this.current = "ready";
+    this.hasPage = true;
     this.backoff = createBackoff();
   }
 
@@ -54,7 +58,7 @@ export class ReadPhase {
     this.current = failure.kind === "failed" ? "failed" : "refused";
     if (failure.kind === "failed") {
       this.cancelRetry = this.scheduler.after(this.backoff(), () => {
-        this.current = "reading";
+        this.current = this.hasPage ? "ready" : "reading";
         this.lastFailure = null;
         retry();
       });

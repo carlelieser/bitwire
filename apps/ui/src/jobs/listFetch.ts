@@ -27,9 +27,10 @@ export class RowFetch {
     return this.held.ids().slice(Math.max(0, range.first - margin), range.last + margin + 1);
   }
 
-  /** Rows near `range` the window does not hold and is not already reading. */
+  /** Rows near `range` the window does not hold, or holds from before a read from the top, and is not already reading. */
   missing(range: { first: number; last: number }): string[] {
-    return this.band(range).filter((id) => this.held.row(id) === undefined && !this.fetching.has(id)).slice(0, this.source.sizes.page);
+    const isWanted = (id: string) => this.held.row(id) === undefined || this.held.isStale(id);
+    return this.band(range).filter((id) => isWanted(id) && !this.fetching.has(id)).slice(0, this.source.sizes.page);
   }
 
   /**

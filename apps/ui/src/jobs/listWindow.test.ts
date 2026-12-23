@@ -177,64 +177,36 @@ describe("the list window", () => {
     expect(window.lastFailure).toBeNull();
   });
 
-  it("reads again around the view after lost events, not every page before it, with the top read afresh", async () => {
-    const list = new GatedList(jobs(30_000));
+  it("reads again from the top through the view after lost events, keeping the rows shown until it reaches past the view", async () => {
+    const list = new GatedList(jobs(3_000));
     const { window, anchors, drain } = opened(list);
     window.setQuery(query());
-    window.reach(29_999);
-    window.show(29_970, 29_999);
+    window.show(1_500, 1_520);
     await drain();
-    const top = window.ids()[29_970];
+    const shown = window.ids().slice(1_500, 1_521);
+    const top = shown[0] as string;
+    await list.engine.jobAdd({ inputs: [1, 2, 3, 4, 5].map((at) => ({ input: `https://example.com/new-${at}.iso` })) });
+    await list.engine.jobRemove({ ids: ["j2990"] });
     const before = list.calls.length;
-    await list.engine.jobAdd({ inputs: [{ input: "https://example.com/lost-event.iso" }] });
 
-    window.reload();
+    list.isShut = true;
+    window.rebuild();
+    for (await drain(); list.held > 0; await drain()) {
+      const inView = window.ids().slice(1_500, 1_521);
+      expect(inView.filter((id) => window.row(id) === undefined)).toEqual([]);
+      expect(window.ids().indexOf(top) === 1_500 ? inView : shown).toEqual(shown);
+      list.answer(1);
+    }
+    list.isShut = false;
     await drain();
 
     const reads = list.calls.slice(before).filter((call) => call.ids === undefined);
-    expect(reads.filter((call) => call.cursor === undefined)).toHaveLength(1);
-    expect(reads.filter((call) => call.cursor !== undefined)).toHaveLength(1);
-    expect(window.total).toBe(30_001);
-    expect(window.ids()).toHaveLength(30_001);
-    expect(window.row(window.ids()[0] ?? "")?.job.name).toBe("lost-event.iso");
-    expect(window.ids().indexOf(top ?? "")).toBe(29_971);
-    expect(anchors.at(-1)).toBe(29_971);
-    expect(window.row(window.ids()[30_000] ?? "")?.job.id).toBe("j1");
-  });
-
-  it("reads the view's page of ids again after lost events, though more of the order is read below it", async () => {
-    const list = new GatedList(jobs(3_000));
-    const { window, drain } = opened(list);
-    window.setQuery(query());
-    window.show(1_500, 1_520);
-    await drain();
-    await list.engine.jobAdd({ inputs: [1, 2, 3, 4, 5].map((at) => ({ input: `https://example.com/new-${at}.iso` })) });
-
-    window.reload();
-    await drain();
-
-    expect(window.ids()).toEqual((await engineOrder(list)).slice(0, 2_105));
-    expect(window.total).toBe(3_005);
-  });
-
-  it("reads again from where the view's page began, though rows came above it since that page was read", async () => {
-    const list = new GatedList(jobs(3_000));
-    const { window, drain } = opened(list);
-    window.setQuery(query());
-    window.show(1_500, 1_520);
-    await drain();
-    await list.engine.jobAdd({ inputs: [1, 2, 3, 4, 5].map((at) => ({ input: `https://example.com/new-${at}.iso` })) });
-    window.reload();
-    await drain();
-
-    window.reload();
-    await drain();
-    window.reach(window.total ?? 0);
-    await drain();
-
-    expect(window.ids()).toEqual(await engineOrder(list));
-    expect(window.total).toBe(3_005);
-    expect(window.ids().at(-1)).toBe("j1");
+    expect(reads[0]?.cursor).toBeUndefined();
+    expect(reads.slice(1).every((call) => call.cursor !== undefined)).toBe(true);
+    expect(window.ids()).toEqual((await engineOrder(list)).slice(0, 2_100));
+    expect(window.total).toBe(3_004);
+    expect(anchors.at(-1)).toBe(window.ids().indexOf(top));
+    expect(window.ids().indexOf(top)).toBe(1_504);
   });
 
   it("reads the order through an index a key goes to, though no row there is in view", async () => {

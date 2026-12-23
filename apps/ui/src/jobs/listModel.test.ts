@@ -29,7 +29,7 @@ const lostChanges: Operation = async (model) => {
   for (let count = 1 + model.random.below(3); count > 0; count -= 1) {
     await model.random.pick(CHANGES)(model);
   }
-  model.window.reload();
+  model.window.rebuild();
   model.coverage.resyncs += 1;
 };
 
