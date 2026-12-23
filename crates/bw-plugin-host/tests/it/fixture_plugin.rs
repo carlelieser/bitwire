@@ -82,6 +82,11 @@ async fn the_fixture_allocates_up_to_its_memory_limit_and_faults_past_it() {
             .expect_err("past the 64 MiB default");
 
         assert_eq!(filled.as_deref(), Some("filled 12288 pages"), "{profile:?}");
-        assert_eq!(fault.kind, FaultKind::MemoryLimit, "{profile:?}: {}", fault.message);
+        assert_eq!(
+            fault.kind,
+            FaultKind::MemoryLimit,
+            "{profile:?}: {}",
+            fault.message
+        );
     }
 }

@@ -29,7 +29,11 @@ pub async fn poll_once<F: Future + Unpin>(call: &mut F) -> Poll<F::Output> {
 /// timeout). A guest that does not yield at a tick, or that runs on after
 /// its timeout, runs on to its fuel backstop, so a missing guard fails the
 /// test and never hangs it.
-pub async fn timed_out(harness: &Harness, instance: &mut ResolverInstance, request: &ResolveRequest) -> FaultKind {
+pub async fn timed_out(
+    harness: &Harness,
+    instance: &mut ResolverInstance,
+    request: &ResolveRequest,
+) -> FaultKind {
     let mut resolve = std::pin::pin!(instance.resolve(request));
     for tick in 0..=TICKS {
         if let Poll::Ready(answer) = poll_once(&mut resolve).await {

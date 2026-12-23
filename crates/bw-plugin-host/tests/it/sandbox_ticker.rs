@@ -35,7 +35,10 @@ async fn dropping_the_host_stops_its_ticker_and_refuses_later_calls() {
     let mut idle = harness.start(&answering(), "", &[]).await.expect("starts");
     let request = request();
     let mut resolve = std::pin::pin!(busy.resolve(&request));
-    assert!(poll_once(&mut resolve).await.is_pending(), "the call yields at its first tick");
+    assert!(
+        poll_once(&mut resolve).await.is_pending(),
+        "the call yields at its first tick"
+    );
     let was_running = harness.ticks.is_running();
 
     drop(harness.host);

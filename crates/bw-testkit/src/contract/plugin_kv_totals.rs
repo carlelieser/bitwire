@@ -41,14 +41,17 @@ struct Model {
 impl Model {
     fn total(&self, plugin: usize) -> u64 {
         let rows = self.stores.get(&plugin).into_iter().flatten();
-        rows.map(|(key, (value, _))| kv_row_bytes(key.len(), *value)).sum()
+        rows.map(|(key, (value, _))| kv_row_bytes(key.len(), *value))
+            .sum()
     }
 
     fn set(&mut self, plugin: usize, entry: &KvEntry, now: Timestamp) -> KvSet {
         let rows = self.stores.entry(plugin).or_default();
         rows.retain(|_, (_, expires_at)| expires_at.is_none_or(|at| at > now));
         let name = &entry.key.key;
-        let replaced = rows.get(name).map_or(0, |(value, _)| kv_row_bytes(name.len(), *value));
+        let replaced = rows
+            .get(name)
+            .map_or(0, |(value, _)| kv_row_bytes(name.len(), *value));
         let written = self.total(plugin) - replaced + kv_row_bytes(name.len(), entry.value.len());
         if written > QUOTA {
             return KvSet::QuotaExceeded;
@@ -64,11 +67,15 @@ async fn step(state: &dyn PluginStatePort, model: &mut Model, rng: &mut Rng) {
     let name = KEYS[rng.below(KEYS.len())];
     let now = Timestamp(NOW.0 + i64::try_from(rng.below(STEPS)).expect("small"));
     if rng.below(5) == 0 {
-        state.kv_delete(&key(PLUGINS[plugin], name)).await.expect("delete");
+        state
+            .kv_delete(&key(PLUGINS[plugin], name))
+            .await
+            .expect("delete");
         model.stores.entry(plugin).or_default().remove(name);
         return;
     }
-    let expires_at = (rng.below(3) == 0).then(|| Timestamp(now.0 + 1 + i64::try_from(rng.below(4)).expect("small")));
+    let expires_at =
+        (rng.below(3) == 0).then(|| Timestamp(now.0 + 1 + i64::try_from(rng.below(4)).expect("small")));
     let entry = KvEntry {
         key: key(PLUGINS[plugin], name),
         value: vec![7; rng.below(120)],

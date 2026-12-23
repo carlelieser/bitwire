@@ -75,7 +75,11 @@ impl Guard {
     /// call is in flight, and each yield lets the timeout be seen. The
     /// timeout is looked at first, so once it is due the guest does not
     /// run again.
-    pub async fn race<T>(&self, timeout: Duration, call: impl Future<Output = wasmtime::Result<T>>) -> Outcome<T> {
+    pub async fn race<T>(
+        &self,
+        timeout: Duration,
+        call: impl Future<Output = wasmtime::Result<T>>,
+    ) -> Outcome<T> {
         let _in_flight = match self.ticker.enter() {
             Ok(in_flight) => in_flight,
             Err(error) => return Outcome::Unguarded(format!("the call has no epoch ticker: {error}")),

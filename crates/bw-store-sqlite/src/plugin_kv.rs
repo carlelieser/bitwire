@@ -51,9 +51,7 @@ fn counted(statement: &mut rusqlite::Statement<'_>, values: impl rusqlite::Param
 
 fn total(transaction: &Transaction<'_>, plugin: &str) -> rusqlite::Result<Option<u64>> {
     transaction
-        .query_row(TOTAL, [plugin], |row| {
-            row.get(0).map(from_sql_int)
-        })
+        .query_row(TOTAL, [plugin], |row| row.get(0).map(from_sql_int))
         .optional()
 }
 
@@ -74,7 +72,10 @@ pub fn set(connection: &mut Connection, write: &KvWrite) -> rusqlite::Result<Opt
         return Ok(None);
     };
     let expired = counted(&mut transaction.prepare(EXPIRED)?, params![plugin, write.now().0])?;
-    let replaced = counted(&mut transaction.prepare(REPLACED)?, params![plugin, entry.key.key])?;
+    let replaced = counted(
+        &mut transaction.prepare(REPLACED)?,
+        params![plugin, entry.key.key],
+    )?;
     let kept = total.saturating_sub(expired);
     let written = kept.saturating_sub(replaced).saturating_add(write.row_bytes());
     if written > write.quota() {
@@ -123,9 +124,7 @@ pub fn keys(connection: &mut Connection, prefix: &KvKey, now: Timestamp) -> rusq
 
 pub fn bytes(connection: &mut Connection, plugin: &PluginId) -> rusqlite::Result<u64> {
     let bytes = connection
-        .query_row(TOTAL, [plugin.as_str()], |row| {
-            row.get(0).map(from_sql_int)
-        })
+        .query_row(TOTAL, [plugin.as_str()], |row| row.get(0).map(from_sql_int))
         .optional()?;
     Ok(bytes.unwrap_or(0))
 }

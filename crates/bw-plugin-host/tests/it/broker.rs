@@ -10,8 +10,8 @@ use crate::support::guest::{DATA, Guest, RESULT, SCRATCH, byte};
 use crate::support::host::{Harness, NOW, id, request};
 use bw_core::plugin::Capability;
 use bw_core::ports::{KvKey, PluginStatePort};
-use bw_plugin_host::host::bindings::bitwire::plugin::types::PluginError;
 use bw_plugin_host::broker::{Denial, DenialKind};
+use bw_plugin_host::host::bindings::bitwire::plugin::types::PluginError;
 use bw_plugin_host::host::{Fault, FaultKind, LoadError, ResolverInstance};
 
 /// `host-error` cases, as the guest sees them.
@@ -93,7 +93,12 @@ async fn kv_is_denied_when_requested_but_not_granted() {
 async fn a_grant_the_manifest_does_not_request_is_ignored() {
     let harness = Harness::new();
 
-    let answer = answer(harness.start(&kv_guest(3).build(), "", &[Capability::Storage]).await).await;
+    let answer = answer(
+        harness
+            .start(&kv_guest(3).build(), "", &[Capability::Storage])
+            .await,
+    )
+    .await;
 
     assert_eq!(answer, Err(DENIED));
 }
@@ -103,7 +108,12 @@ async fn kv_refuses_writes_past_the_quota() {
     let harness = Harness::new();
     let tail = "[capabilities]\nstorage = { quota = \"32B\" }";
 
-    let answer = answer(harness.start(&kv_guest(64).build(), tail, &[Capability::Storage]).await).await;
+    let answer = answer(
+        harness
+            .start(&kv_guest(64).build(), tail, &[Capability::Storage])
+            .await,
+    )
+    .await;
 
     assert_eq!(answer, Err(QUOTA_EXCEEDED));
     assert_eq!(stored(&harness).await, None);
