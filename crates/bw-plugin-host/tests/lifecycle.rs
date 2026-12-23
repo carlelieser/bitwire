@@ -178,6 +178,7 @@ async fn a_relative_path_or_a_folder_is_refused_as_unreadable() {
 
     assert_eq!(relative.kind, PluginRefusalKind::UnreadablePath);
     assert_eq!(directory.kind, PluginRefusalKind::UnreadablePath);
+    assert_eq!(directory.message, "the path is not a file");
 }
 
 #[tokio::test]
