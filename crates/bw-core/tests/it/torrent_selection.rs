@@ -1,0 +1,110 @@
+//! File selection and seeding limits of a torrent job.
+
+use std::time::Duration;
+
+use bw_core::torrent::{
+    FilePriority, Metainfo, Ratio, SeedLimits, SeedProgress, SeedStop, Seeding, Selection,
+};
+use bw_testkit::torrent::{TorrentBuilder, Version};
+
+fn hybrid() -> Metainfo {
+    let builder = TorrentBuilder::new("t", Version::Hybrid)
+        .file(&["a"], vec![1; 20_000])
+        .file(&["b"], vec![2; 3_000]);
+    Metainfo::parse(&builder.build()).expect("parses")
+}
+
+#[test]
+fn padding_is_never_selected_and_sizes_count_what_is() {
+    let torrent = hybrid();
+    let mut selection = Selection::all(&torrent);
+    let priorities = selection.priorities().to_vec();
+    assert_eq!(
+        priorities,
+        [FilePriority::Normal, FilePriority::Skip, FilePriority::Normal]
+    );
+    assert_eq!(selection.selected_size(&torrent), 23_000);
+    assert!(
+        !selection.set(&torrent, 1, FilePriority::High),
+        "padding stays skip"
+    );
+    assert!(!selection.set(&torrent, 9, FilePriority::High), "no such file");
+    assert!(selection.set(&torrent, 0, FilePriority::Skip));
+    assert_eq!(selection.selected_size(&torrent), 3_000);
+    assert!(selection.set(&torrent, 2, FilePriority::Skip));
+    assert!(!selection.has_any());
+}
+
+#[test]
+fn select_only_picks_written_files_by_index() {
+    let torrent = hybrid();
+    let selection = Selection::only(&torrent, &[1, 2, 40]);
+    let priorities = selection.priorities().to_vec();
+    assert_eq!(
+        priorities,
+        [FilePriority::Skip, FilePriority::Skip, FilePriority::Normal]
+    );
+    let stored = Selection::from_priorities(
+        &torrent,
+        vec![FilePriority::Low, FilePriority::High, FilePriority::Low],
+    );
+    assert_eq!(stored, None, "padding cannot be selected");
+    assert_eq!(FilePriority::from_name("high"), Some(FilePriority::High));
+}
+
+#[test]
+fn the_ratio_divides_by_what_was_downloaded_or_else_by_the_selected_size() {
+    let downloaded = SeedProgress {
+        uploaded: 1_500,
+        downloaded: 1_000,
+        selected: 4_000,
+        ..Default::default()
+    };
+    assert_eq!(downloaded.ratio(), Some(Ratio::from_thousandths(1_500)));
+    let seeded_from_disk = SeedProgress {
+        uploaded: 1_000,
+        downloaded: 0,
+        selected: 4_000,
+        ..Default::default()
+    };
+    assert_eq!(seeded_from_disk.ratio(), Some(Ratio::from_thousandths(250)));
+    assert_eq!(SeedProgress::default().ratio(), None);
+}
+
+#[test]
+fn seeding_stops_at_the_first_limit_reached() {
+    let limits = SeedLimits {
+        ratio: Some(Ratio::DEFAULT_LIMIT),
+        time: Some(Duration::from_secs(3_600)),
+    };
+    let mut progress = SeedProgress {
+        uploaded: 999,
+        downloaded: 1_000,
+        selected: 1_000,
+        seeding_for: Duration::ZERO,
+    };
+    assert_eq!(limits.reached(&progress), None);
+    progress.uploaded = 1_000;
+    assert_eq!(limits.reached(&progress), Some(SeedStop::Ratio));
+    progress.uploaded = 0;
+    progress.seeding_for = Duration::from_secs(3_600);
+    assert_eq!(limits.reached(&progress), Some(SeedStop::Time));
+    let unlimited = SeedLimits {
+        ratio: None,
+        time: None,
+    };
+    assert_eq!(unlimited.reached(&progress), None);
+    assert_eq!(SeedLimits::default().ratio, Some(Ratio::from_thousandths(1_000)));
+}
+
+#[test]
+fn only_a_stopped_job_no_longer_seeds() {
+    assert!(Seeding::Active.is_seeding());
+    assert!(Seeding::Metered.is_seeding());
+    assert!(
+        !Seeding::Stopped {
+            reason: SeedStop::Ratio
+        }
+        .is_seeding()
+    );
+}

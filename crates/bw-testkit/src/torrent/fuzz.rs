@@ -4,9 +4,9 @@
 use std::collections::HashSet;
 
 use bw_core::path::NameFolding;
-use bw_core::torrent::Metainfo;
 use bw_core::torrent::bencode::{decode, encode};
-use bw_core::torrent::limits::DECODE;
+use bw_core::torrent::limits::{DECODE, MAX_MAGNET_PEERS, MAX_TRACKERS};
+use bw_core::torrent::{Magnet, Metainfo};
 
 const FOLDING: NameFolding = NameFolding {
     is_case_insensitive: true,
@@ -65,4 +65,37 @@ fn check_pieces(torrent: &Metainfo) {
             );
         }
     }
+}
+
+/// A magnet link that parses names a torrent, and its lists stay bounded.
+pub fn magnet(data: &[u8]) {
+    let Ok(text) = std::str::from_utf8(data) else {
+        return;
+    };
+    let Ok(link) = Magnet::parse(text) else {
+        return;
+    };
+    assert!(!link.info_hashes.primary_hex().is_empty(), "no hash");
+    let trackers: usize = link.trackers.tiers().iter().map(Vec::len).sum();
+    assert!(
+        trackers <= MAX_TRACKERS && link.peers.len() <= MAX_MAGNET_PEERS,
+        "unbounded lists"
+    );
+    let canonical = canonical(&link);
+    let again = Magnet::parse(&canonical).expect("a canonical link parses");
+    assert_eq!(
+        again.info_hashes, link.info_hashes,
+        "hashes changed in {canonical}"
+    );
+}
+
+fn canonical(link: &Magnet) -> String {
+    let mut text = String::from("magnet:?");
+    if let Some(v1) = link.info_hashes.v1_hex() {
+        text.push_str(&format!("xt=urn:btih:{v1}&"));
+    }
+    if let Some(v2) = link.info_hashes.v2_hex() {
+        text.push_str(&format!("xt=urn:btmh:1220{v2}"));
+    }
+    text
 }

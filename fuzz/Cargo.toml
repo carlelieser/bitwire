@@ -66,3 +66,10 @@ path = "fuzz_targets/metainfo.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "magnet"
+path = "fuzz_targets/magnet.rs"
+test = false
+doc = false
+bench = false
