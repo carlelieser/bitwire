@@ -1190,7 +1190,11 @@ the code and data.
 - A call that never got the engine's answer is worded by the window:
   "Bitwire isn't connected to the engine." when no session is open, "The
   engine connection closed: {cause}." when it closed during the call, and
-  "The engine's reply made no sense: {cause}." for a reply that is not valid.
+  "The engine's reply made no sense: {cause}." for a reply that is not valid,
+  and "This is too much to send to the engine at once: {size}, more than the
+  {limit} it takes." for a call larger than one message (16 MiB), which the
+  shell refuses before sending it, the connection kept; sizes are MiB to one
+  decimal.
   An empty message reads "The engine gave no reason."
 
 #### Job list

@@ -1581,7 +1581,11 @@ Conventions:
   is answered with `internal` and the reason in its place, and the
   connection stays; a notification that would is replaced by
   `events.resync` (§9.4). The engine closes a connection that sends a
-  larger message, as it cannot tell the call's id.
+  larger message, as it cannot tell the call's id, so a client refuses such
+  a call before sending it: `bw-rpc-client` answers it with
+  `ClientError::TooLarge`, the shell passes that to the window as the
+  `tooLarge` call failure with the call's size and the limit, and the
+  connection stays.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.
