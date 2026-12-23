@@ -4,7 +4,7 @@
 // engine's refusals of them. Nothing is kept once the dialog closes, and a
 // row's values go when its link leaves the list.
 
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 
 import { entryPluginFields, rowFacts, type Section, valuesByExtension } from "../plugins/addFields";
 import { addValues } from "../plugins/addValues";
@@ -19,9 +19,10 @@ import { type Entry, toAdd, typedName } from "./model";
 import { createPlan, plannedFacts } from "./plan";
 import { type Asked, createSectionOptions } from "./pluginOptions";
 import { type Batch, createRowPlugins, probeOf } from "./pluginRows";
-import { sharedSections } from "./pluginShared";
+import { createSharedIndex } from "./pluginShared";
 import { createRefusals } from "./pluginRefusal";
 import { createWaiting } from "./pluginWait";
+import type { RowReader } from "./rows";
 import { optionRow, rowLabel, sharedLabel } from "./pluginWords";
 import { createTargetCache } from "./targetCache";
 
@@ -63,7 +64,7 @@ export interface RowNotes {
 
 export interface AddPluginsDeps {
   plugins: Plugins;
-  entries: () => readonly Entry[];
+  rows: RowReader;
   queue: () => string | undefined;
   /** The row whose own sections are drawn: the only one, or the one picked. */
   shown: () => Entry | undefined;
@@ -109,18 +110,20 @@ function blockerOf(views: readonly SectionView[]): PluginBlocker | undefined {
 
 const hasProblems = (views: readonly SectionView[]) => views.some((each) => checksOf(each).isInvalid);
 
-/** The forms behind the sections, kept by target until their row leaves the list. */
-function createForms(entries: () => readonly Entry[], forget: (kept: (input: string) => boolean) => void) {
+/** The forms behind the sections, kept by target until their row leaves the list, which only a change of the list's order looks for. */
+function createForms(order: () => readonly string[], forget: (kept: (input: string) => boolean) => void) {
   const [forms, setForms] = createSignal<ReadonlyMap<string, FormState>>(new Map());
   const [isAttempted, setAttempted] = createSignal(false);
-  createEffect(() => {
-    const inputs = new Set(entries().map((entry) => entry.input));
-    forget((input) => inputs.has(input));
-    const gone = [...forms().keys()].filter((target) => target.startsWith("row\n") && !inputs.has(target.split("\n")[1] ?? ""));
-    if (gone.length > 0) {
-      setForms((all) => new Map([...all].filter(([target]) => !gone.includes(target))));
-    }
-  });
+  createEffect(
+    on(order, (listed) => {
+      const inputs = new Set(listed);
+      forget((input) => inputs.has(input));
+      const gone = new Set([...untrack(forms).keys()].filter((target) => target.startsWith("row\n") && !inputs.has(target.split("\n")[1] ?? "")));
+      if (gone.size > 0) {
+        setForms((all) => new Map([...all].filter(([target]) => !gone.has(target))));
+      }
+    }),
+  );
   const put = (target: string, form: FormState) => setForms((all) => new Map([...all, [target, form]]));
   return { forms, put, isAttempted, attempt: () => setAttempted(true) };
 }
@@ -143,10 +146,10 @@ function createFacts(queue: () => string | undefined) {
 
 /** The views of the sections: each row's own, and each call's shared ones. */
 function createViews(deps: AddPluginsDeps) {
-  const plan = createPlan({ gateway: deps.plugins.gateway, scheduler: deps.plugins.scheduler, entries: deps.entries, queue: deps.queue, isWanted: () => rows.hasPlugins() });
-  const rows = createRowPlugins({ plugins: deps.plugins, stepsOf: plan.stepsOf });
+  const rows = createRowPlugins({ plugins: deps.plugins, stepsOf: (input) => plan.stepsOf(input) });
+  const plan = createPlan({ gateway: deps.plugins.gateway, scheduler: deps.plugins.scheduler, rows: deps.rows, queue: deps.queue, isWanted: rows.hasPlugins });
   const cache = createTargetCache<SectionView>();
-  const store = createForms(deps.entries, (isKept) => {
+  const store = createForms(deps.rows.order, (isKept) => {
     rows.forget(isKept);
     cache.forget((target) => !target.startsWith("row\n") || isKept(target.split("\n")[1] ?? ""));
   });
@@ -168,7 +171,7 @@ function createViews(deps: AddPluginsDeps) {
       const [job, label, refusal] = [factsOf(entry), rowLabel(section, entry), refusals.wholeFor(target, probeOf(entry))];
       return cached(target, [section, job, label, refusal], () => ({ ...viewOf(target, section, job), label, ...(refusal === undefined ? {} : { refusal }) }));
     });
-  const shared = createMemo(() => sharedSections(toAdd(deps.entries()), (entry) => rows.of(entry).sections.filter((section) => section.isShared)));
+  const shared = createSharedIndex(deps.rows, rows.hasPlugins, (entry) => rows.of(entry).sections.filter((section) => section.isShared));
   const sharedViews = createMemo((): SharedView[] =>
     shared().map((each) => {
       const target = sharedTarget(each.batch, each.section.key);
