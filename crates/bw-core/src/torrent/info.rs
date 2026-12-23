@@ -32,21 +32,9 @@ pub(crate) fn parse_info<'a>(info: &Dict<'a>) -> Result<Info<'a>, MetainfoError>
         .and_then(clean_component)
         .ok_or_else(|| error(MetainfoErrorKind::MissingName))?;
     let piece_length = piece_length(info)?;
-    let v1 = v1_files(info)?;
-    let v2 = match info.integer("meta version") {
-        None => None,
-        Some(2) => v2_files(info)?,
-        Some(_) => return Err(error(MetainfoErrorKind::UnsupportedVersion)),
-    };
-    let (version, listed, is_single) = choose(v1, v2, piece_length)?;
+    let (version, listed, is_single) = file_lists(info, piece_length)?;
     let (files, end) = place(&listed, version, piece_length)?;
-    if end == 0 {
-        return Err(error(MetainfoErrorKind::MissingFiles));
-    }
-    let piece_count = end.div_ceil(piece_length);
-    if piece_count > MAX_PIECES {
-        return Err(error(MetainfoErrorKind::TooManyPieces));
-    }
+    let piece_count = piece_count(end, piece_length)?;
     let v1_pieces = match version {
         TorrentVersion::V2 => None,
         _ => Some(v1_pieces(info, piece_count)?),
@@ -61,6 +49,33 @@ pub(crate) fn parse_info<'a>(info: &Dict<'a>) -> Result<Info<'a>, MetainfoError>
         piece_count,
         files,
     })
+}
+
+/// The file list the torrent's pieces follow, its version, and whether it
+/// is a single file.
+fn file_lists<'a>(
+    info: &Dict<'a>,
+    piece_length: u64,
+) -> Result<(TorrentVersion, Vec<ListedFile<'a>>, bool), MetainfoError> {
+    let v1 = v1_files(info)?;
+    let v2 = match info.integer("meta version") {
+        None => None,
+        Some(2) => v2_files(info)?,
+        Some(_) => return Err(error(MetainfoErrorKind::UnsupportedVersion)),
+    };
+    choose(v1, v2, piece_length)
+}
+
+/// How many pieces cover a piece space of `end` bytes.
+fn piece_count(end: u64, piece_length: u64) -> Result<u64, MetainfoError> {
+    if end == 0 {
+        return Err(error(MetainfoErrorKind::MissingFiles));
+    }
+    let piece_count = end.div_ceil(piece_length);
+    if piece_count > MAX_PIECES {
+        return Err(error(MetainfoErrorKind::TooManyPieces));
+    }
+    Ok(piece_count)
 }
 
 fn piece_length(info: &Dict<'_>) -> Result<u64, MetainfoError> {
