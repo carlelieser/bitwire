@@ -37,6 +37,7 @@ pub(crate) struct Shared {
     pub net_env: Arc<dyn NetEnvPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     pub contexts: Contexts,
+    pub plugins: Arc<dyn bw_core::ports::PluginsPort>,
     /// Held from picking a job's file name to storing it, so no two jobs
     /// pick one name: by `job.add`, by `job.update`, and by an attempt's
     /// plan. Taken after `adding`, never before it. Held only across state
@@ -135,6 +136,7 @@ impl Engine {
             caps,
             net_env: ports.net_env,
             verifiers: ports.verifiers,
+            plugins: ports.plugins,
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
             placing: tokio::sync::Mutex::default(),

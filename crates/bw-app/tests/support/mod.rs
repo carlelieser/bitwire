@@ -181,6 +181,7 @@ impl Fixture {
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: port,
             storage: storage.clone(),
             protocols: vec![protocol.clone()],
@@ -221,6 +222,7 @@ impl Fixture {
         let breaking = Arc::new(Breaking::new(Arc::clone(&protocol), rule));
         let events = Arc::new(RecordingSink::default());
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state,
             storage: setup.storage.clone(),
             protocols: vec![breaking.clone()],

@@ -14,6 +14,7 @@ mod job_counts;
 mod job_query;
 mod net_env;
 mod plugin_state;
+mod plugins;
 mod policy;
 mod protocol;
 mod resolver;
@@ -34,6 +35,7 @@ pub use job_query::{
 };
 pub use net_env::NetEnvPort;
 pub use plugin_state::{DisabledReason, KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort};
+pub use plugins::{Grant, PluginInstall, PluginRefusal, PluginRefusalKind, PluginsPort};
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};

@@ -19,6 +19,10 @@ use crate::broker::Broker;
 
 /// Lifecycle calls (PLUGINS §3.2): 10 s, at most 60 s.
 const LIFECYCLE_TIMEOUT: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(60));
+/// `lifecycle.shutdown` on disable or exit (PLUGINS §8).
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+/// `lifecycle.on-uninstall` (PLUGINS §8).
+const UNINSTALL_TIMEOUT: Duration = Duration::from_secs(10);
 /// `resolve` (PLUGINS §3.2): 10 s, at most 60 s.
 const RESOLVE_TIMEOUT: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(60));
 
@@ -107,6 +111,23 @@ impl ResolverInstance {
             .bitwire_plugin_resolver()
             .call_resolve(store, request);
         let outcome: Outcome<_> = call::race(self.clock.as_ref(), self.timeouts[1], call).await;
+        call::settle(&mut self.slot, outcome)
+    }
+
+    /// Calls `lifecycle.shutdown` and drops the instance; 5 s, best effort.
+    pub async fn shutdown(mut self) -> Result<(), Fault> {
+        let store = call::prepare(&mut self.slot, "lifecycle", self.fuel)?;
+        let call = self.bindings.bitwire_plugin_lifecycle().call_shutdown(store);
+        let outcome = call::race(self.clock.as_ref(), SHUTDOWN_TIMEOUT, call).await;
+        call::settle(&mut self.slot, outcome)
+    }
+
+    /// Calls `lifecycle.on-uninstall`, grants still in force, and drops the
+    /// instance; 10 s, best effort.
+    pub async fn uninstall(mut self) -> Result<(), Fault> {
+        let store = call::prepare(&mut self.slot, "lifecycle", self.fuel)?;
+        let call = self.bindings.bitwire_plugin_lifecycle().call_on_uninstall(store);
+        let outcome = call::race(self.clock.as_ref(), UNINSTALL_TIMEOUT, call).await;
         call::settle(&mut self.slot, outcome)
     }
 

@@ -9,7 +9,7 @@ use std::time::Duration;
 use bw_app::{Engine, Layers, Ports, Settings};
 use bw_core::api::{Id, Request, Response, frame_header, frame_len};
 use bw_core::locator::Locator;
-use bw_core::ports::{DomainEvent, EventSink};
+use bw_core::ports::{DomainEvent, EventSink, PluginsPort};
 use bw_rpc::{ServerConfig, serve_connection};
 use bw_testkit::fakes::{MemoryCredentials, MemoryState, MemoryStorage, PausedClock};
 use serde_json::{Value, json};
@@ -76,17 +76,18 @@ pub async fn server_with(
     storage: Arc<MemoryStorage>,
     credentials: Arc<MemoryCredentials>,
 ) -> Arc<ServerConfig> {
-    boot(protocol, storage, (credentials, Layers::default())).await
+    boot(protocol, storage, (credentials, Layers::default(), no_plugins())).await
 }
 
 /// `server_with` for an engine that also reads `layers` over the default settings.
 async fn boot(
     protocol: Arc<Example>,
     storage: Arc<MemoryStorage>,
-    (credentials, layers): (Arc<MemoryCredentials>, Layers),
+    (credentials, layers, plugins): (Arc<MemoryCredentials>, Layers, Arc<dyn PluginsPort>),
 ) -> Arc<ServerConfig> {
     let (sender, _) = broadcast::channel(1_024);
     let ports = Ports {
+        plugins,
         state: Arc::new(MemoryState::default()),
         storage,
         protocols: vec![protocol],
@@ -118,10 +119,19 @@ impl Peer {
     }
 
     pub async fn start_with(storage: MemoryStorage, layers: Layers) -> Self {
+        Self::start_full(storage, (layers, no_plugins())).await
+    }
+
+    async fn start_full(storage: MemoryStorage, (layers, plugins): (Layers, Arc<dyn PluginsPort>)) -> Self {
         let protocol = Arc::new(Example::default());
         let storage = Arc::new(storage);
         let credentials = Arc::new(MemoryCredentials::default());
-        let config = boot(protocol.clone(), storage.clone(), (credentials.clone(), layers)).await;
+        let config = boot(
+            protocol.clone(),
+            storage.clone(),
+            (credentials.clone(), layers, plugins),
+        )
+        .await;
         let shutdown = config.shutdown.subscribe();
         let (client, server) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve_connection(server, config));
@@ -148,6 +158,14 @@ impl Peer {
     /// A peer that has said hello to an engine reading `layers`.
     pub async fn ready_with(storage: MemoryStorage, layers: Layers) -> Self {
         let mut peer = Self::start_with(storage, layers).await;
+        let hello = peer.call("api.hello", hello(TOKEN, &[1])).await;
+        assert!(hello.error.is_none(), "hello failed: {hello:?}");
+        peer
+    }
+
+    /// A peer that has said hello to an engine running `plugins`.
+    pub async fn ready_with_plugins(plugins: Arc<dyn PluginsPort>) -> Self {
+        let mut peer = Self::start_full(MemoryStorage::default(), (Layers::default(), plugins)).await;
         let hello = peer.call("api.hello", hello(TOKEN, &[1])).await;
         assert!(hello.error.is_none(), "hello failed: {hello:?}");
         peer
@@ -221,6 +239,10 @@ impl Peer {
             }
         }
     }
+}
+
+fn no_plugins() -> Arc<dyn PluginsPort> {
+    Arc::new(bw_testkit::fakes::NoPlugins::default())
 }
 
 pub fn hello(token: &str, versions: &[u32]) -> Value {

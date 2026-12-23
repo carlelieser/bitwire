@@ -1,0 +1,103 @@
+//! Starting and stopping a stored plugin's instance.
+
+use std::sync::Arc;
+
+use bw_core::plugin::{PluginChange, PluginId};
+use bw_core::ports::{DisabledReason, PluginRecord, PluginRefusal, PluginRefusalKind};
+
+use super::{Lifecycle, read, store};
+use crate::host::{Compiled, PluginSetup, ResolverInstance};
+use crate::logs::{CallLog, Level};
+use crate::package::Package;
+
+impl Lifecycle {
+    /// Starts `record`'s plugin from its stored package and stores it as
+    /// on, or as off and failed when it does not start.
+    pub(super) async fn start(&self, record: PluginRecord) -> Result<PluginChange, PluginRefusal> {
+        let started = match self.load(&record).await? {
+            Ok(compiled) => self.instantiate(&record, &compiled).await,
+            Err(message) => Err(message),
+        };
+        self.settle(record, started).await
+    }
+
+    async fn load(&self, record: &PluginRecord) -> Result<Result<Compiled, String>, PluginRefusal> {
+        let archive = self
+            .state()
+            .plugin_package(&record.id)
+            .await
+            .map_err(store)?
+            .ok_or_else(|| {
+                PluginRefusal::new(PluginRefusalKind::Store, "its package is missing").of(&record.id)
+            })?;
+        Ok(match read::package(&archive, &self.engine) {
+            Ok(package) => self.compile(package).await,
+            Err(refusal) => Err(refusal.message),
+        })
+    }
+
+    /// Compiles and links on a blocking thread, as compiling is slow.
+    pub(super) async fn compile(&self, package: Package) -> Result<Compiled, String> {
+        let host = Arc::clone(&self.host);
+        tokio::task::spawn_blocking(move || host.compile(&package))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())
+    }
+
+    pub(super) async fn instantiate(
+        &self,
+        record: &PluginRecord,
+        compiled: &Compiled,
+    ) -> Result<ResolverInstance, String> {
+        let setup = PluginSetup {
+            id: record.id.clone(),
+            grants: record.grants.clone(),
+            settings: record.settings.clone(),
+        };
+        ResolverInstance::start(&self.host, compiled, &setup)
+            .await
+            .map_err(|fault| fault.to_string())
+    }
+
+    /// Keeps a started instance, or logs why it did not start; stores the
+    /// record either way.
+    pub(super) async fn settle(
+        &self,
+        mut record: PluginRecord,
+        started: Result<ResolverInstance, String>,
+    ) -> Result<PluginChange, PluginRefusal> {
+        let change = match started {
+            Ok(instance) => {
+                self.running.lock().await.insert(record.id.clone(), instance);
+                record.disabled = None;
+                PluginChange::Enabled
+            }
+            Err(message) => {
+                self.note(&record.id, &format!("it did not start: {message}"));
+                record.disabled = Some(DisabledReason::Failed);
+                PluginChange::Faulted
+            }
+        };
+        record.updated_at = self.host.ports().clock.wall();
+        self.state().put_plugin(record, None).await.map_err(store)?;
+        Ok(change)
+    }
+
+    /// Calls `shutdown` on a running instance and drops it.
+    pub(super) async fn stop(&self, id: &PluginId) {
+        let instance = self.running.lock().await.remove(id);
+        if let Some(instance) = instance
+            && let Err(fault) = instance.shutdown().await
+        {
+            self.note(id, &format!("shutdown failed: {fault}"));
+        }
+    }
+
+    /// A line of the engine's own in the plugin's log.
+    pub(super) fn note(&self, id: &PluginId, message: &str) {
+        let ports = self.host.ports();
+        let mut log = CallLog::new(id.clone(), "engine");
+        log.write(&ports.logs, (ports.clock.wall(), Level::Error), message);
+    }
+}

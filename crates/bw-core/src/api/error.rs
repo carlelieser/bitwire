@@ -138,6 +138,13 @@ pub struct ErrorData {
     /// `job.checkDuplicates` takes, when `inputs` held more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
+    /// `plugin`, `capability_denied`, `not_found`, and `duplicate` of a
+    /// `plugin.*` call: the plugin it concerns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
+    /// `capability_denied`: the capability, by its manifest name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capability: Option<crate::api::plugin::CapabilityName>,
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
@@ -254,6 +261,8 @@ impl ErrorData {
             locked: None,
             allowed: None,
             max_rows: None,
+            plugin_id: None,
+            capability: None,
         }
     }
 }

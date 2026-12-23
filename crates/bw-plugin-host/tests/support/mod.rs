@@ -6,6 +6,7 @@
 
 pub mod guest;
 pub mod host;
+pub mod lifecycle;
 
 use std::io::{Cursor, Write};
 use std::path::PathBuf;

@@ -40,6 +40,7 @@ impl Parts {
     async fn start(self, settings: Settings) -> Limited {
         let events = Arc::new(Events::default());
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: self.port.clone(),
             storage: self.storage.clone(),
             protocols: vec![self.protocol.clone()],

@@ -31,6 +31,7 @@ mod live;
 mod log;
 mod name;
 mod plan;
+mod plugins;
 mod progress;
 mod published;
 mod queue_order;
@@ -93,6 +94,8 @@ pub struct Ports {
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     /// Holds the key that seals request contexts at rest.
     pub credentials: Arc<dyn CredentialPort>,
+    /// The plugins the engine runs (PLUGINS §8).
+    pub plugins: Arc<dyn bw_core::ports::PluginsPort>,
 }
 
 /// What the clipboard monitor offers until `clipboard.extensions` says otherwise.
@@ -166,6 +169,9 @@ pub struct Settings {
     /// `engine.idle_exit`: how long the engine runs with no client and no
     /// work before it exits; `None` is never.
     pub idle_exit: Option<Duration>,
+    /// `plugins.allow_sideload`: whether a plugin may be installed from a
+    /// file (PLUGINS §9.2).
+    pub allow_sideload: bool,
     pub tuning: Tuning,
 }
 
@@ -249,6 +255,7 @@ impl Settings {
             download_limit: None,
             limit_presets: DEFAULT_LIMIT_PRESETS.to_vec(),
             idle_exit: Some(Duration::from_secs(600)),
+            allow_sideload: true,
             tuning: Tuning::default(),
         }
     }

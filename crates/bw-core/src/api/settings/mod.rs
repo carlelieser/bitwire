@@ -191,6 +191,9 @@ pub struct SettingsView {
     /// exits, such as `"10m"`, or `"never"`.
     #[serde(rename = "engine.idle_exit")]
     pub idle_exit: String,
+    /// Whether a plugin may be installed from a file.
+    #[serde(rename = "plugins.allow_sideload")]
+    pub allow_sideload: bool,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,
     /// The managed policy, when the machine has one.

@@ -59,6 +59,7 @@ impl Download {
         let folder = tempfile::tempdir().expect("temp dir");
         let trash = tempfile::tempdir().expect("temp dir");
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: Arc::new(MemoryState::default()),
             storage: Arc::new(FsStorage::new().with_trash_folder(trash.path().to_owned())),
             protocols: vec![Arc::new(HttpProtocol::new(clock.clone()).expect("client builds"))],

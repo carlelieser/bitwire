@@ -55,12 +55,22 @@ pub fn settle<T>(slot: &mut Slot, outcome: Outcome<T>) -> Result<T, Fault> {
         store.data().limiter.hit()
     });
     let fault = match outcome {
-        Outcome::Returned(Ok(value)) => return Ok(value),
+        Outcome::Returned(Ok(value)) => {
+            finish(slot, false);
+            return Ok(value);
+        }
         Outcome::Returned(Err(error)) => Fault::of_error(&error, hit),
         Outcome::TimedOut(timeout) => {
             Fault::new(FaultKind::Timeout, format!("the call ran past {timeout:?}"))
         }
     };
+    finish(slot, true);
     *slot = None;
     Err(fault)
+}
+
+fn finish(slot: &mut Slot, is_fault: bool) {
+    if let Some(store) = slot.as_mut() {
+        store.data_mut().end_call(is_fault);
+    }
 }

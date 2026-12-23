@@ -141,4 +141,10 @@ pub struct SettingsPatch {
     /// 1 minute to 24 hours, such as `"10m"`, or `"never"`.
     #[serde(rename = "engine.idle_exit", default, skip_serializing_if = "Option::is_none")]
     pub idle_exit: Option<String>,
+    #[serde(
+        rename = "plugins.allow_sideload",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub allow_sideload: Option<bool>,
 }

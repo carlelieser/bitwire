@@ -15,7 +15,7 @@ mime = "0.3"
 semver = "1"
 sha2 = "0.11"
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
 url = "2"
 wasmparser = "0.263"
 # Pinned: 52 needs a newer rustc than the workspace's 1.97 (rust-version),
@@ -29,6 +29,7 @@ bw-testkit.workspace = true
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "time"] }
 wasmprinter = "0.263"
 wat = "1.263"
+tempfile = "3"
 wit-component = { version = "0.263", features = ["dummy-module"] }
 wit-parser = "0.263"
 zip = { version = "2", default-features = false, features = ["deflate"] }

@@ -11,8 +11,8 @@ use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
 use crate::{
-    Outcome, ServerConfig, add, catalog, commands, counts, duplicates, fs, jobs, list, parse, queues, reply,
-    settings,
+    Outcome, ServerConfig, add, catalog, commands, counts, duplicates, fs, jobs, list, parse, plugins,
+    queues, reply, settings,
 };
 
 mod apart;
@@ -143,6 +143,7 @@ impl Session {
             "job.move" => queues::move_jobs(engine, params).await,
             "fs.freeSpace" => fs::free_space(engine, params).await,
             queue if queue.starts_with("queue.") => queues::call(engine, queue, params).await,
+            plugin if plugin.starts_with("plugin.") => plugins::call(engine, plugin, params).await,
             "settings.get" => settings::get(engine),
             "settings.patch" => settings::patch(engine, params).await,
             "settings.reset" => settings::reset(engine, params).await,

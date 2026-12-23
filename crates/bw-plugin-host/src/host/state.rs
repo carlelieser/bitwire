@@ -10,6 +10,7 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use super::limiter::Limiter;
 use super::wasi::{self, Output};
+use crate::activity::{Activities, CallRecord};
 use crate::broker::Broker;
 use crate::logs::{CallLog, Level, PluginLogs};
 
@@ -20,6 +21,7 @@ pub struct HostPorts {
     pub clock: Arc<dyn ClockPort>,
     pub net: Arc<dyn NetEnvPort>,
     pub logs: Arc<PluginLogs>,
+    pub activity: Arc<Activities>,
 }
 
 pub struct HostState {
@@ -57,6 +59,16 @@ impl HostState {
     pub(super) fn write_log(&mut self, level: Level, message: &str) {
         let at = self.ports.clock.wall();
         self.log.write(&self.ports.logs, (at, level), message);
+    }
+
+    /// Counts a finished call, faulted or not, in the plugin's activity.
+    pub(super) fn end_call(&mut self, is_fault: bool) {
+        let call = CallRecord {
+            at: self.ports.clock.now(),
+            memory: self.limiter.used(),
+            is_fault,
+        };
+        self.ports.activity.record(&self.plugin, call);
     }
 
     /// Moves what the guest printed into the log, one line per line.

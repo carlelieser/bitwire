@@ -1,0 +1,120 @@
+//! Installing, removing, and regranting.
+
+use bw_core::api::plugin::text;
+use bw_core::plugin::{Capability, PluginChange, PluginId};
+use bw_core::ports::{Grant, PluginInstall, PluginRecord, PluginRefusal, PluginRefusalKind};
+
+use super::{Lifecycle, read, store, stored_manifest};
+use crate::manifest::Manifest;
+
+/// The longest compile or link error a refusal carries.
+const MAX_REASON_CHARS: usize = 512;
+
+impl Lifecycle {
+    pub(super) async fn install_package(
+        &self,
+        install: PluginInstall,
+    ) -> Result<(PluginId, PluginChange), PluginRefusal> {
+        if !install.can_sideload {
+            let reason = "plugins.allow_sideload is off, so packages cannot be installed from a file";
+            return Err(PluginRefusal::new(PluginRefusalKind::SideloadingOff, reason));
+        }
+        let archive = read::archive(install.path).await?;
+        let package = read::package(&archive, &self.engine)?;
+        let id = package.manifest.plugin.id.clone();
+        let digest = package.digest.to_hex();
+        if !digest.eq_ignore_ascii_case(&install.package_hash) {
+            let reason = "the package changed since it was inspected";
+            return Err(PluginRefusal::new(PluginRefusalKind::DigestMismatch, reason).of(&id));
+        }
+        if self.state().plugin(&id).await.map_err(store)?.is_some() {
+            let reason = format!("{id} is already installed");
+            return Err(PluginRefusal::new(PluginRefusalKind::AlreadyInstalled, reason).of(&id));
+        }
+        let now = self.host.ports().clock.wall();
+        let record = PluginRecord {
+            id: id.clone(),
+            version: package.manifest.plugin.version.to_string(),
+            manifest: package.manifest_text.clone(),
+            digest,
+            is_verified: false,
+            disabled: None,
+            grants: required(&package.manifest),
+            settings: "{}".to_owned(),
+            installed_at: now,
+            updated_at: now,
+        };
+        let compiled = self.compile(package).await.map_err(|message| {
+            PluginRefusal::new(
+                PluginRefusalKind::InvalidPackage,
+                text::bounded(&message, MAX_REASON_CHARS),
+            )
+            .of(&id)
+        })?;
+        self.state()
+            .put_plugin(record.clone(), Some(archive))
+            .await
+            .map_err(store)?;
+        let started = self.instantiate(&record, &compiled).await;
+        let change = match self.settle(record, started).await? {
+            PluginChange::Enabled => PluginChange::Installed,
+            other => other,
+        };
+        Ok((id, change))
+    }
+
+    /// Runs `on-uninstall` if it is running, then forgets it with its
+    /// package, key-value store, log, and counters.
+    pub(super) async fn remove(&self, id: &PluginId) -> Result<(), PluginRefusal> {
+        self.record(id).await?;
+        let instance = self.running.lock().await.remove(id);
+        if let Some(instance) = instance
+            && let Err(fault) = instance.uninstall().await
+        {
+            self.note(id, &format!("on-uninstall failed: {fault}"));
+        }
+        self.state().delete_plugin(id).await.map_err(store)?;
+        let ports = self.host.ports();
+        ports.logs.clear(id);
+        ports.activity.clear(id);
+        Ok(())
+    }
+
+    /// Grants or revokes one requested capability; a running plugin is
+    /// restarted so the change holds from its next call.
+    pub(super) async fn regrant(&self, id: &PluginId, grant: Grant) -> Result<PluginChange, PluginRefusal> {
+        let mut record = self.record(id).await?;
+        let capability = grant.capability;
+        if stored_manifest(&record)?.request(capability).is_none() {
+            let reason = format!("{id} does not ask for {capability}");
+            return Err(PluginRefusal::new(PluginRefusalKind::NotRequested, reason)
+                .of(id)
+                .about(capability));
+        }
+        record.grants.retain(|granted| *granted != capability);
+        if grant.is_granted {
+            record.grants.push(capability);
+        }
+        record.updated_at = self.host.ports().clock.wall();
+        if !self.running.lock().await.contains_key(id) {
+            self.state().put_plugin(record, None).await.map_err(store)?;
+            return Ok(PluginChange::Updated);
+        }
+        self.stop(id).await;
+        Ok(match self.start(record).await? {
+            PluginChange::Enabled => PluginChange::Updated,
+            other => other,
+        })
+    }
+}
+
+/// What the manifest cannot do without: installing grants these, as the
+/// person approved them in the review.
+fn required(manifest: &Manifest) -> Vec<Capability> {
+    manifest
+        .capabilities
+        .iter()
+        .filter(|request| !request.is_optional)
+        .map(|request| request.capability)
+        .collect()
+}

@@ -38,6 +38,7 @@ impl Harness {
             clock: clock.clone(),
             net: Arc::new(FakeNetEnv::default()),
             logs: logs.clone(),
+            activity: Arc::default(),
         };
         let host = PluginHost::new(config, ports).expect("host starts");
         Self {

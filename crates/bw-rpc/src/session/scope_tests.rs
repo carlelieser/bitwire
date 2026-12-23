@@ -18,6 +18,7 @@ use crate::ServerConfig;
 /// A session granted `scope`, and what it sends apart from its replies.
 async fn session(scope: Scope) -> (Session, mpsc::Receiver<Vec<u8>>) {
     let ports = Ports {
+        plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
         state: Arc::new(MemoryState::default()),
         storage: Arc::new(MemoryStorage::default()),
         protocols: Vec::new(),

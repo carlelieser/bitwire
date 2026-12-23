@@ -35,6 +35,7 @@ const PATIENCE: Duration = Duration::from_secs(60 * 60);
 
 async fn engine(storage: Arc<MemoryStorage>, events: Arc<RecordingSink>) -> Engine {
     let ports = Ports {
+        plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
         state: Arc::new(MemoryState::default()),
         storage,
         protocols: vec![Arc::new(
