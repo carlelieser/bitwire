@@ -47,7 +47,7 @@ pub(crate) async fn gated(protocol: GatedProtocol) -> (Fixture, Arc<GatedState>)
 }
 
 /// A queue of one slot, which `running` holds, with `queued` waiting behind it.
-async fn one_slot_taken(fixture: &Fixture) -> (JobId, JobId) {
+pub(crate) async fn one_slot_taken(fixture: &Fixture) -> (JobId, JobId) {
     let single = NewQueue {
         name: "Single".to_owned(),
         max_active: 1,
