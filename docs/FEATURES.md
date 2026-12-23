@@ -3234,9 +3234,14 @@ The folder is not remembered; resolution decides it.
 
 **Keyboard:** `Enter` activates **Download**, `Esc` cancels, `⌘/Ctrl+Enter`
 activates **Add paused**; in the list, `Space` toggles the focused row.
-The list is one stop for `Tab`, on the selected row (else the first shown);
-`↑`, `↓`, `Home`, `End`, `Page Up`, and `Page Down` move focus between rows,
-selecting the row they reach and scrolling it into view.
+The list is one stop for `Tab`, on the selected row's checkbox (else the
+first shown row's); `↑`, `↓`, `Home`, `End`, `Page Up`, and `Page Down` move
+focus between rows from any of a row's controls, selecting the row they
+reach, scrolling it into view, and focusing its checkbox. `←` and `→` move
+focus among the focused row's own controls (its checkbox, **Retry** or
+**Sign in**, and a duplicate's **Skip**, **Add again**, and **Replace**), as
+they move between the job list's column titles; `Space` acts on the control
+focused, so moving to a treatment does not choose it.
 
 **Many rows.** The list draws only the rows in view and eight beyond them,
 as the job list does, so a paste of 10,000 links draws a screenful; each row

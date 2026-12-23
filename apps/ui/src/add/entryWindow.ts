@@ -81,6 +81,25 @@ function createDrawn(rows: RowReader, view: ListWindow) {
   return { shown, pinned, drawn, setFocused };
 }
 
+const isControl = (target: EventTarget | null) => target instanceof HTMLInputElement || target instanceof HTMLButtonElement;
+
+/** The controls of a drawn row that take focus, in the order they are drawn. */
+const controlsOf = (row: HTMLElement) => [...row.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button")].filter((control) => !control.disabled);
+
+const SIDEWAYS: Readonly<Record<string, -1 | 1>> = { ArrowLeft: -1, ArrowRight: 1 };
+
+/** Left and Right move focus among a row's controls, as between the job list's column titles, without choosing a duplicate's treatment; whether the key was one of them. */
+function moveSideways(event: KeyboardEvent, row: HTMLElement | undefined): boolean {
+  const step = SIDEWAYS[event.key];
+  if (step === undefined || row === undefined) {
+    return false;
+  }
+  event.preventDefault();
+  const controls = controlsOf(row);
+  controls[controls.indexOf(event.target as HTMLInputElement) + step]?.focus();
+  return true;
+}
+
 /** The drawn rows' elements by input, each measured as it is drawn. */
 function createElements(measure: (input: string, height: number) => void) {
   const elements = new Map<string, HTMLElement>();
@@ -105,11 +124,14 @@ export function createEntryWindow(deps: EntryWindowDeps) {
     return current !== undefined && (shown().includes(current) || current === pinned()) ? current : shown()[0];
   });
   const elements = createElements(layout.measure);
-  /** Moves to the row the key names: selects it, scrolls it into view, and focuses its checkbox. */
+  /** Left and Right move among the focused row's controls; the other keys move to the row they name: select it, scroll it into view, and focus its checkbox. */
   const onKeyDown = (event: KeyboardEvent) => {
-    const input = event.target instanceof HTMLInputElement && event.target.type === "checkbox" ? elements.inputOf(event.target) : undefined;
+    const input = isControl(event.target) ? elements.inputOf(event.target) : undefined;
+    if (input === undefined || moveSideways(event, elements.get(input))) {
+      return;
+    }
     const order = untrack(deps.rows.order);
-    const index = input === undefined ? -1 : order.indexOf(input);
+    const index = order.indexOf(input);
     const next = index < 0 ? undefined : rowStep(event.key, { index, count: order.length, page: untrack(view.pageRows) });
     const target = next === undefined ? undefined : order[next];
     if (target === undefined) {
