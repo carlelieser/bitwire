@@ -33,10 +33,16 @@ impl Plugins {
 
     /// A lifecycle on `state`, as an engine restarting on the same store.
     pub fn over(state: Arc<MemoryState>) -> Self {
+        Self::reading(state.clone(), state)
+    }
+
+    /// A lifecycle reading its plugins through `port`, which `state`
+    /// stands behind.
+    pub fn reading(port: Arc<dyn PluginStatePort>, state: Arc<MemoryState>) -> Self {
         let logs = Arc::new(PluginLogs::default());
         let clock = Arc::new(ManualClock::new(NOW));
         let ports = HostPorts {
-            state: state.clone(),
+            state: port,
             clock: clock.clone(),
             net: Arc::new(FakeNetEnv::default()),
             logs: logs.clone(),

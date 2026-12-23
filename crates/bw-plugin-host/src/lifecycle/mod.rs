@@ -9,12 +9,16 @@ mod running;
 mod unavailable;
 mod view;
 
+#[cfg(unix)]
+pub use self::read::OPEN_FLAGS;
 pub use self::read::is_device_or_share;
 pub use self::unavailable::Unavailable;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::Poll;
 
 use async_trait::async_trait;
 use bw_core::api::plugin::{
@@ -26,10 +30,10 @@ use bw_core::ports::{
     PluginsPort, StateError,
 };
 use semver::Version;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore};
 
 use self::running::Running;
-use crate::host::PluginHost;
+use crate::host::{PluginHost, SHUTDOWN_TIMEOUT};
 use crate::logs::{Level, LogLine};
 use crate::manifest::Manifest;
 
@@ -37,8 +41,11 @@ pub struct Lifecycle {
     host: Arc<PluginHost>,
     engine: Version,
     running: Mutex<BTreeMap<PluginId, Running>>,
-    /// Held by every call that changes a plugin, so two never interleave.
+    /// Held by every call that changes a plugin, so two never interleave;
+    /// never held while a package compiles.
     changing: Mutex<()>,
+    /// One package compiles at a time, whatever asked for it.
+    compiling: Semaphore,
 }
 
 impl Lifecycle {
@@ -50,6 +57,7 @@ impl Lifecycle {
             engine,
             running: Mutex::new(BTreeMap::new()),
             changing: Mutex::new(()),
+            compiling: Semaphore::new(1),
         }
     }
 
@@ -59,14 +67,13 @@ impl Lifecycle {
     /// its log and is listed as faulted; the rest still start. Only a
     /// store that cannot list plugins is refused.
     pub async fn resume(&self) -> Result<Vec<PluginId>, PluginRefusal> {
-        let _changing = self.changing.lock().await;
         let mut started = Vec::new();
         for record in self.state().plugins().await.map_err(store)? {
             if record.disabled.is_some() {
                 continue;
             }
             let id = record.id.clone();
-            match self.start(record).await {
+            match self.resume_one(record).await {
                 Ok(PluginChange::Enabled) => started.push(id),
                 Ok(_) => {}
                 Err(refusal) => self.note(&id, &format!("it did not start: {}", refusal.message)),
@@ -75,13 +82,34 @@ impl Lifecycle {
         Ok(started)
     }
 
-    /// Calls each running plugin's `shutdown` (5 s each, PLUGINS §8) and
-    /// drops it, as the engine does when it exits.
+    /// Calls every running plugin's `shutdown` at once and drops them all,
+    /// as the engine does when it exits: the calls together take at most
+    /// [`SHUTDOWN_TIMEOUT`] on the engine's clock (PLUGINS §8.1).
     pub async fn shutdown(&self) {
-        let ids: Vec<PluginId> = self.running.lock().await.keys().cloned().collect();
-        for id in ids {
-            self.stop(&id).await;
+        let running = std::mem::take(&mut *self.running.lock().await);
+        let stops = running.into_iter().map(|(id, running)| async move {
+            if let Err(fault) = running.instance.shutdown().await {
+                self.note(&id, &format!("shutdown failed: {fault}"));
+            }
+        });
+        tokio::select! {
+            biased;
+            () = all(stops.collect()) => {}
+            () = self.host.ports().clock.sleep(SHUTDOWN_TIMEOUT) => {}
         }
+    }
+
+    /// Starts a stored plugin at resume, compiling it before the change
+    /// lock is taken; one that something else changed meanwhile is left
+    /// as it now is.
+    async fn resume_one(&self, record: PluginRecord) -> Result<PluginChange, PluginRefusal> {
+        let loaded = self.load(&record).await?;
+        let _changing = self.changing.lock().await;
+        let record = self.record(&record.id).await?;
+        if record.disabled.is_some() || self.running.lock().await.contains_key(&record.id) {
+            return Ok(PluginChange::Updated);
+        }
+        self.start_loaded(record, loaded).await
     }
 
     fn state(&self) -> &Arc<dyn PluginStatePort> {
@@ -131,6 +159,10 @@ impl PluginsPort for Lifecycle {
     }
 
     async fn enable(&self, id: &PluginId) -> Result<PluginChange, PluginRefusal> {
+        if self.running.lock().await.contains_key(id) {
+            return Ok(PluginChange::Enabled);
+        }
+        let loaded = self.load(&self.record(id).await?).await?;
         let _changing = self.changing.lock().await;
         let mut record = self.record(id).await?;
         if self.running.lock().await.contains_key(id) {
@@ -142,7 +174,7 @@ impl PluginsPort for Lifecycle {
             self.host.ports().activity.forgive(id);
         }
         record.disabled = None;
-        self.start(record).await
+        self.start_loaded(record, loaded).await
     }
 
     async fn disable(&self, id: &PluginId) -> Result<(), PluginRefusal> {
@@ -157,9 +189,22 @@ impl PluginsPort for Lifecycle {
         Ok(())
     }
 
+    /// A running plugin restarts under its new grants: it is compiled
+    /// first, outside the change lock, and compiled again should it have
+    /// started meanwhile.
     async fn set_grant(&self, id: &PluginId, grant: Grant) -> Result<PluginChange, PluginRefusal> {
-        let _changing = self.changing.lock().await;
-        self.regrant(id, grant).await
+        loop {
+            let is_running = self.running.lock().await.contains_key(id);
+            let loaded = if is_running {
+                Some(self.load(&self.record(id).await?).await?)
+            } else {
+                None
+            };
+            let _changing = self.changing.lock().await;
+            if loaded.is_some() == self.running.lock().await.contains_key(id) {
+                return self.regrant(id, grant, loaded).await;
+            }
+        }
     }
 
     async fn list(&self) -> Result<Vec<PluginView>, PluginRefusal> {
@@ -186,6 +231,16 @@ impl PluginsPort for Lifecycle {
             tasks: Vec::new(),
         })
     }
+}
+
+/// Runs `stops` together until every one is done.
+async fn all<F: Future<Output = ()>>(stops: Vec<F>) {
+    let mut stops: Vec<Pin<Box<F>>> = stops.into_iter().map(Box::pin).collect();
+    std::future::poll_fn(|context| {
+        stops.retain_mut(|stop| stop.as_mut().poll(context).is_pending());
+        if stops.is_empty() { Poll::Ready(()) } else { Poll::Pending }
+    })
+    .await;
 }
 
 fn store(error: StateError) -> PluginRefusal {

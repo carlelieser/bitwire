@@ -18,18 +18,45 @@ pub(super) struct Running {
     pub grants: Grants,
 }
 
+/// A stored package as compiled, or why it did not compile, with the
+/// digest it was read with.
+pub(super) struct Loaded {
+    digest: String,
+    compiled: Result<Compiled, String>,
+}
+
+/// What `record`'s instance starts with: its id, grants and settings.
+fn setup(record: &PluginRecord) -> PluginSetup {
+    PluginSetup {
+        id: record.id.clone(),
+        grants: Grants::new(&record.grants),
+        settings: record.settings.clone(),
+    }
+}
+
 impl Lifecycle {
-    /// Starts `record`'s plugin from its stored package and stores it as
+    /// Starts `record`'s plugin from its `loaded` package and stores it as
     /// on, or as off and failed when it does not start.
-    pub(super) async fn start(&self, record: PluginRecord) -> Result<PluginChange, PluginRefusal> {
-        let started = match self.load(&record).await? {
-            Ok(compiled) => self.instantiate(&record, &compiled).await,
+    pub(super) async fn start_loaded(&self, record: PluginRecord, loaded: Loaded) -> Result<PluginChange, PluginRefusal> {
+        let started = match loaded.compiled {
+            Ok(compiled) if loaded.digest == record.digest => self.instantiate(&record, &compiled).await,
+            Ok(_) => Err("its package changed while it compiled".to_owned()),
             Err(message) => Err(message),
         };
         self.settle(record, started).await
     }
 
-    async fn load(&self, record: &PluginRecord) -> Result<Result<Compiled, String>, PluginRefusal> {
+    /// Reads and compiles `record`'s stored package; call it without the
+    /// change lock.
+    pub(super) async fn load(&self, record: &PluginRecord) -> Result<Loaded, PluginRefusal> {
+        let compiled = self.compiled(record).await?;
+        Ok(Loaded {
+            digest: record.digest.clone(),
+            compiled,
+        })
+    }
+
+    async fn compiled(&self, record: &PluginRecord) -> Result<Result<Compiled, String>, PluginRefusal> {
         let archive = self
             .state()
             .plugin_package(&record.id)
@@ -47,8 +74,10 @@ impl Lifecycle {
         })
     }
 
-    /// Compiles and links on a blocking thread, as compiling is slow.
+    /// Compiles and links on a blocking thread, as compiling is slow, one
+    /// package at a time.
     pub(super) async fn compile(&self, package: Package) -> Result<Compiled, String> {
+        let _compiling = self.compiling.acquire().await.map_err(|error| error.to_string())?;
         let host = Arc::clone(&self.host);
         tokio::task::spawn_blocking(move || host.compile(&package))
             .await
@@ -56,16 +85,21 @@ impl Lifecycle {
             .map_err(|error| error.to_string())
     }
 
+    /// Instantiates `compiled` under every guard into a store that is
+    /// dropped at once: Wasmtime checks export types only here.
+    pub(super) async fn check_instantiates(&self, record: &PluginRecord, compiled: &Compiled) -> Result<(), String> {
+        ResolverInstance::instantiate(&self.host, compiled, &setup(record))
+            .await
+            .map(drop)
+            .map_err(|fault| fault.to_string())
+    }
+
     pub(super) async fn instantiate(
         &self,
         record: &PluginRecord,
         compiled: &Compiled,
     ) -> Result<Running, String> {
-        let setup = PluginSetup {
-            id: record.id.clone(),
-            grants: Grants::new(&record.grants),
-            settings: record.settings.clone(),
-        };
+        let setup = setup(record);
         let instance = ResolverInstance::start(&self.host, compiled, &setup)
             .await
             .map_err(|fault| fault.to_string())?;

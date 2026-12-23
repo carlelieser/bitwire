@@ -19,7 +19,7 @@ use crate::broker::{Broker, Grants};
 /// Lifecycle calls (PLUGINS §3.2): 10 s, at most 60 s.
 const LIFECYCLE_TIMEOUT: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(60));
 /// `lifecycle.shutdown` on disable or exit (PLUGINS §8).
-const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+pub const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 /// `lifecycle.on-uninstall` (PLUGINS §8).
 const UNINSTALL_TIMEOUT: Duration = Duration::from_secs(10);
 /// `resolve` (PLUGINS §3.2): 10 s, at most 60 s.
@@ -47,6 +47,16 @@ impl ResolverInstance {
     /// Instantiates the component and runs `lifecycle.init`; any fault or
     /// refusal leaves no instance behind.
     pub async fn start(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Result<Self, Fault> {
+        let mut instance = Self::instantiate(host, compiled, setup).await?;
+        instance.init(&setup.settings).await?;
+        Ok(instance)
+    }
+
+    /// Instantiates the component under every guard and calls none of its
+    /// functions. Wasmtime checks the types of a component's exports when
+    /// it is instantiated, so installing instantiates a package once this
+    /// way, and drops it, before anything is stored.
+    pub async fn instantiate(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Result<Self, Fault> {
         let manifest = compiled.manifest();
         let lifecycle = timeout(manifest, LIFECYCLE_TIMEOUT.0, LIFECYCLE_TIMEOUT.1);
         let guard = Guard::new(Arc::clone(&host.ports().clock), host.ticker().clone());
@@ -54,15 +64,13 @@ impl ResolverInstance {
         let store = call::prepare(&mut slot, "lifecycle", host.config().fuel_per_call)?;
         let outcome = guard.race(lifecycle, compiled.pre.instantiate_async(store)).await;
         let bindings = call::settle(&mut slot, outcome).map_err(Self::not_started)?;
-        let mut instance = Self {
+        Ok(Self {
             slot,
             bindings,
             guard,
             fuel: host.config().fuel_per_call,
             timeouts: [lifecycle, timeout(manifest, RESOLVE_TIMEOUT.0, RESOLVE_TIMEOUT.1)],
-        };
-        instance.init(&setup.settings).await?;
-        Ok(instance)
+        })
     }
 
     /// A store for one instance, with its limits and guards in place.

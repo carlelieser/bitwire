@@ -410,7 +410,8 @@ Rules:
 ```
 
 - **Compilation**: components are compiled from the stored package each
-  time the engine starts them; nothing compiled is kept on disk, since
+  time the engine starts them, one at a time and off the change lock
+  ([§8.1](#81-sideloaded-plugins-in-this-engine)); nothing compiled is kept on disk, since
   Wasmtime loads compiled code safely only when it is exactly what it
   wrote, which a file in the data folder cannot promise. Cranelift where the platform allows runtime code
   generation; Wasmtime's Pulley interpreter elsewhere ([§12](#12-platform-support)).
@@ -1899,16 +1900,25 @@ How the engine runs the rows above for a package installed from a file:
   the digest of the package whose manifest the person reviewed, and any
   other package is refused. A capability that a newer engine provides is
   never granted by the engine's update: it waits for a new approval.
-  Reading, checking, and compiling the package happen before the engine's
-  change lock is taken, so a slow file or compilation holds no other
-  `plugin.*` change; the lock covers storing the plugin and its `init`.
-  Compiling cannot be cancelled; it is bounded by the 32 MiB package and
-  by the limits of Wasmtime's validator (wasmparser 0.263: at most
-  1,000,000 functions, 7,654,321 bytes per function body, and 50,000
-  locals per function), which Wasmtime offers no setting to lower. The type of each export is checked
-  when the component is instantiated, before any of its code runs: one of
-  the right name and the wrong type is stored off as `faulted` and never
-  runs. It then starts the plugin; if `init` fails the plugin stays installed
+  Reading, checking, compiling and a first instantiation of the package
+  happen before the engine's change lock is taken, so a slow file or
+  compilation holds no other `plugin.*` change; the lock covers storing
+  the plugin and its `init`. Wasmtime checks the type of each export only
+  when a component is instantiated, so install instantiates the package
+  once under every guard, calls none of its functions, and drops it: an
+  export of the right name and the wrong type refuses the install
+  (`package`, 1400) before anything is stored. A package stored by an
+  older engine that fails the same check at engine start stays off as
+  `faulted`. Compiling cannot be cancelled; it is bounded by the code
+  limits of [§3](#3-package-format), at most 2.3 s at any one limit as
+  measured there.
+- **Compiling**: every start compiles the stored package (§5
+  "Compilation"): at engine start, enable, and a grant change that
+  restarts a plugin, as well as install. One package compiles at a time,
+  on a blocking thread, and never while the change lock is held: a
+  `plugin.*` change waits for no compilation but its own. At engine start
+  this happens in the background, one plugin after another; the fixture
+  resolver compiles in 0.15 s at release and 0.28 s at debug. if `init` fails the plugin stays installed
   and off, and `plugin.changed` reports `installed` and then `faulted`.
 - **Status**: off by the person is `disabled`; off after a failed `init`,
   or on but not running, is `faulted`. A plugin whose stored manifest no
@@ -1927,21 +1937,27 @@ How the engine runs the rows above for a package installed from a file:
   stays off with the reason in its log and lists as `faulted`, and the
   rest still start. If the plugin host itself cannot be created, the
   engine runs without it: `plugin.list` is empty and every other
-  `plugin.*` call is `plugin` (1401) saying why. On exit each running
-  plugin's `shutdown` runs (5 s each).
+  `plugin.*` call is `plugin` (1401) saying why. On exit every running
+  plugin's `shutdown` runs at once, all of them within one 5 s bound on
+  the engine's clock. A compilation still running at exit is waited for
+  at most 5 s more (Tokio leaves blocking work behind only when the
+  runtime is shut down with a timeout, `shutdown_timeout`; dropped, it
+  waits for it without end), then the engine exits without it.
 - **Grant and revoke** take only capabilities the manifest asks for
   (`capability_denied`, 1402, otherwise). A running plugin is shut down and
-  started again under the new grants. A capability whose imports this
-  engine does not provide yet shows `unavailable` and answers `unsupported`
-  even when granted.
+  started again under the new grants; it is compiled again before the
+  change lock is taken. A capability whose imports this engine does not
+  provide yet shows `unavailable`, granting it is refused as `plugin`
+  (1401) with the capability named, and its imports answer `unsupported`.
 - **Uninstall** runs `on-uninstall` only for a running plugin, then removes
   the package, the key-value store, the log, and the counters.
   `keepCredentials` changes nothing until the `credentials` import exists.
 - **Errors**: an unreadable `path` is `invalid_input` (1104) with
   `data.path` `path`; an unknown id is `not_found` (1101) and an installed
   one `duplicate` (1103), both with `data.pluginId`; a refused package, a
-  changed hash, sideloading off, a required capability not provided, and
-  a missing plugin host are `plugin` (1401).
+  changed hash, sideloading off, a required capability not provided, a
+  grant of a capability not provided, and a missing plugin host are
+  `plugin` (1401).
 - **Strings** a plugin chose are cut before a client sees them: `name` to 64
   characters; `description`, `publisher.name`, and `license` to 280;
   `homepage` to 2,048; each scope entry to 255, and each scope list to 64

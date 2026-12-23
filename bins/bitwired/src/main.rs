@@ -15,6 +15,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig};
@@ -95,8 +96,26 @@ fn old_config_notice(config: &EngineConfig) -> Option<String> {
     })
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
+/// How long exit waits for work left on blocking threads, such as a
+/// plugin still compiling, which cannot be cancelled (PLUGINS §8.1).
+/// Tokio's runtime waits for such work without end when dropped; past
+/// this the engine exits without it.
+const EXIT_WAIT: Duration = Duration::from_secs(5);
+
+fn main() -> ExitCode {
+    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            say(format_args!("the async runtime did not start: {error}"));
+            return ExitCode::FAILURE;
+        }
+    };
+    let code = runtime.block_on(serve());
+    runtime.shutdown_timeout(EXIT_WAIT);
+    code
+}
+
+async fn serve() -> ExitCode {
     let config = match config_from_args() {
         Ok(config) => config,
         Err(message) => {

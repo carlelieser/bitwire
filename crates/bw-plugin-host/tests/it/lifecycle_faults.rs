@@ -4,11 +4,13 @@
 use std::time::Duration;
 
 use crate::support::guest::{DATA, Guest, RESULT, byte, word};
-use crate::support::host::id;
+use crate::support::host::{Harness, id, request};
 use crate::support::lifecycle::Plugins;
 use bw_core::api::plugin::PluginStatus;
 use bw_core::plugin::PluginId;
-use bw_core::ports::{DisabledReason, PluginStatePort, PluginsPort};
+use bw_core::ports::{ClockPort, DisabledReason, PluginStatePort, PluginsPort};
+use bw_plugin_host::activity::CRASH_LOOP_FAULTS;
+use bw_plugin_host::host::FaultKind;
 
 const INIT: &str = "lifecycle@1.0.0-rc.1|init";
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -151,4 +153,18 @@ async fn disabling_saves_the_change_before_the_plugin_stops() {
     disable.await.expect("disabled");
 
     assert_eq!(saved, Some(DisabledReason::User));
+}
+
+#[tokio::test]
+async fn a_call_to_a_plugin_that_faulted_too_often_is_refused_as_crash_looping() {
+    let harness = Harness::new();
+    let mut instance = harness.start(&Guest::new().build(), "", &[]).await.expect("starts");
+    let activity = &harness.host.ports().activity;
+    for _ in 0..CRASH_LOOP_FAULTS {
+        activity.fault(&id(), harness.clock.now());
+    }
+
+    let refused = instance.resolve(&request()).await.expect_err("refused");
+
+    assert_eq!(refused.kind, FaultKind::CrashLoop, "{}", refused.message);
 }

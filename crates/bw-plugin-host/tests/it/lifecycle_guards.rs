@@ -1,15 +1,22 @@
 //! What the engine holds a plugin to however it is installed or resumed
 //! (PLUGINS §4, §8; ADR-0005: a plugin fault never takes the engine down).
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::support::guest::Guest;
 use crate::support::host::id;
 use crate::support::lifecycle::Plugins;
+use crate::support::packageless::Packageless;
+use crate::support::timing::poll_once;
 use bw_core::api::plugin::PluginStatus;
-use bw_core::plugin::Capability;
+use bw_core::plugin::{Capability, PluginId};
 use bw_core::ports::{PluginInstall, PluginRefusalKind, PluginStatePort, PluginsPort};
+#[cfg(unix)]
+use bw_plugin_host::lifecycle::OPEN_FLAGS;
+use bw_plugin_host::host::SHUTDOWN_TIMEOUT;
 use bw_plugin_host::lifecycle::{Unavailable, is_device_or_share};
+use bw_testkit::fakes::MemoryState;
 
 const INIT: &str = "lifecycle@1.0.0-rc.1|init";
 /// `init`'s default timeout (PLUGINS §3.2).
@@ -34,17 +41,17 @@ async fn a_required_capability_this_engine_does_not_provide_refuses_the_install(
 }
 
 #[tokio::test]
-async fn an_export_of_the_wrong_type_is_kept_off_and_never_runs() {
+async fn an_export_of_the_wrong_type_refuses_the_install_and_nothing_is_stored() {
     let plugins = Plugins::new();
 
-    let (_, change) = plugins
+    let refusal = plugins
         .install(&crate::support::component_with_mistyped_resolve(), "")
         .await
-        .expect("stored as faulted");
+        .expect_err("refused");
 
-    assert_eq!(change, bw_core::plugin::PluginChange::Faulted);
-    let listed = plugins.lifecycle.list().await.expect("listed");
-    assert_eq!(listed[0].status, PluginStatus::Faulted);
+    assert_eq!(refusal.kind, PluginRefusalKind::InvalidPackage, "{}", refusal.message);
+    assert_eq!(plugins.state.plugin(&id()).await.expect("store"), None);
+    assert_eq!(plugins.lifecycle.list().await.expect("listed"), Vec::new());
 }
 
 #[cfg(unix)]
@@ -55,6 +62,9 @@ async fn a_named_pipe_is_refused_without_waiting_for_a_writer() {
     let made = std::process::Command::new("mkfifo").arg(&pipe).status();
     assert!(made.expect("mkfifo runs").success(), "pipe made");
 
+    // Asserted first: opened with these flags, a pipe with no writer opens
+    // at once, so the inspect below cannot wait for one.
+    assert_ne!(OPEN_FLAGS & libc::O_NONBLOCK, 0, "packages open without waiting");
     let refusal = plugins.lifecycle.inspect(pipe).await.expect_err("refused");
 
     assert_eq!(refusal.kind, PluginRefusalKind::UnreadablePath);
@@ -172,4 +182,46 @@ async fn exiting_shuts_each_running_plugin_down() {
         .map(|line| line.message)
         .collect();
     assert_eq!(said, ["bye"]);
+}
+
+#[tokio::test]
+async fn exiting_stops_every_plugin_at_once_within_one_timeout() {
+    let plugins = Plugins::new();
+    let looping = Guest::new()
+        .body("lifecycle@1.0.0-rc.1|shutdown", "(loop (br 0))")
+        .build();
+    for plugin in ["dev.example.one", "dev.example.two"] {
+        plugins.stored(plugin, &looping).await;
+    }
+    assert_eq!(plugins.lifecycle.resume().await.expect("resumed").len(), 2);
+
+    let mut exit = std::pin::pin!(plugins.lifecycle.shutdown());
+    let first = poll_once(&mut exit).await;
+    plugins.clock.advance(SHUTDOWN_TIMEOUT);
+    let second = poll_once(&mut exit).await;
+
+    assert!(first.is_pending(), "both shutdowns run");
+    assert!(second.is_ready(), "both end at the one timeout, not one after the other");
+    for plugin in ["dev.example.one", "dev.example.two"] {
+        let id: PluginId = plugin.parse().expect("id");
+        let said: Vec<String> = plugins.logs.lines(&id).into_iter().map(|line| line.message).collect();
+        assert_eq!(said.len(), 1, "{plugin}: {said:?}");
+        assert!(said[0].starts_with("shutdown failed"), "{plugin}: {said:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_plugin_whose_package_is_gone_stays_off_at_resume_and_says_why() {
+    let state = Arc::new(MemoryState::default());
+    let port = Arc::new(Packageless { inner: state.clone() });
+    let plugins = Plugins::reading(port, state);
+    plugins.stored("dev.example.releases", &Guest::new().build()).await;
+
+    let started = plugins.lifecycle.resume().await.expect("resumed");
+
+    assert_eq!(started, Vec::new());
+    let said: Vec<String> = plugins.logs.lines(&id()).into_iter().map(|line| line.message).collect();
+    assert_eq!(said, ["it did not start: its package is missing"]);
+    let listed = plugins.lifecycle.list().await.expect("listed");
+    assert_eq!(listed[0].status, PluginStatus::Faulted);
 }

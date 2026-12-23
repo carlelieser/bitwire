@@ -53,14 +53,19 @@ fn read(path: &Path) -> Result<Vec<u8>, PluginRefusal> {
     Ok(bytes)
 }
 
-/// Opens without waiting: a named pipe with no writer opens at once, and
-/// the open handle, not the path, is then checked to be a regular file.
+/// How a package is opened: without waiting, so a named pipe with no
+/// writer opens at once, and never as the engine's terminal.
+#[cfg(unix)]
+pub const OPEN_FLAGS: i32 = libc::O_NONBLOCK | libc::O_NOCTTY;
+
+/// Opens without waiting ([`OPEN_FLAGS`]), and the open handle, not the
+/// path, is then checked to be a regular file.
 #[cfg(unix)]
 fn open(path: &Path) -> std::io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .custom_flags(OPEN_FLAGS)
         .open(path)
 }
 

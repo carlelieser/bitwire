@@ -4,6 +4,7 @@ use bw_core::api::plugin::text;
 use bw_core::plugin::{Capability, PluginChange, PluginId, Risk};
 use bw_core::ports::{Grant, PluginInstall, PluginRecord, PluginRefusal, PluginRefusalKind};
 
+use super::running::Loaded;
 use super::{Lifecycle, read, store, stored_manifest, view};
 use crate::broker::PROVIDED;
 use crate::manifest::Manifest;
@@ -13,9 +14,11 @@ use crate::package::Package;
 const MAX_REASON_CHARS: usize = 512;
 
 impl Lifecycle {
-    /// Reads, checks and compiles the package before taking the change
-    /// lock, so a slow file or compilation holds no other change up; the
-    /// lock covers storing it and its `init`.
+    /// Reads, checks, compiles and instantiates the package once, calling
+    /// nothing, before taking the change lock, so a slow file or
+    /// compilation holds no other change up and an export of the wrong
+    /// type is refused before anything is stored; the lock covers storing
+    /// it and its `init`.
     pub(super) async fn install_package(
         &self,
         install: PluginInstall,
@@ -28,10 +31,12 @@ impl Lifecycle {
         let package = read::package(&archive, &self.engine)?;
         let record = self.reviewed(&package, &install.package_hash)?;
         let id = record.id.clone();
-        let compiled = self.compile(package).await.map_err(|message| {
+        let invalid = |message: String| {
             let reason = text::bounded(&message, MAX_REASON_CHARS);
             PluginRefusal::new(PluginRefusalKind::InvalidPackage, reason).of(&id)
-        })?;
+        };
+        let compiled = self.compile(package).await.map_err(invalid)?;
+        self.check_instantiates(&record, &compiled).await.map_err(invalid)?;
         let _changing = self.changing.lock().await;
         self.refuse_installed(&id).await?;
         self.state()
@@ -98,12 +103,23 @@ impl Lifecycle {
 
     /// Grants or revokes one requested capability; a running plugin is
     /// restarted so the change holds from its next call.
-    pub(super) async fn regrant(&self, id: &PluginId, grant: Grant) -> Result<PluginChange, PluginRefusal> {
+    pub(super) async fn regrant(
+        &self,
+        id: &PluginId,
+        grant: Grant,
+        loaded: Option<Loaded>,
+    ) -> Result<PluginChange, PluginRefusal> {
         let mut record = self.record(id).await?;
         let capability = grant.capability;
         if stored_manifest(&record)?.request(capability).is_none() {
             let reason = format!("{id} does not ask for {capability}");
             return Err(PluginRefusal::new(PluginRefusalKind::NotRequested, reason)
+                .of(id)
+                .about(capability));
+        }
+        if grant.is_granted && !PROVIDED.contains(&capability) {
+            let reason = format!("this engine does not provide {capability}, so it cannot be granted");
+            return Err(PluginRefusal::new(PluginRefusalKind::UnsupportedCapability, reason)
                 .of(id)
                 .about(capability));
         }
@@ -118,7 +134,7 @@ impl Lifecycle {
             .await
             .get(id)
             .map(|running| running.grants.clone());
-        let Some(grants) = running else {
+        let (Some(grants), Some(loaded)) = (running, loaded) else {
             self.state().put_plugin(record, None).await.map_err(store)?;
             return Ok(PluginChange::Updated);
         };
@@ -126,7 +142,7 @@ impl Lifecycle {
             grants.revoke(capability);
         }
         self.stop(id).await;
-        Ok(match self.start(record).await? {
+        Ok(match self.start_loaded(record, loaded).await? {
             PluginChange::Enabled => PluginChange::Updated,
             other => other,
         })
