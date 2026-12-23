@@ -538,8 +538,12 @@ Details the table leaves open.
 - **One input per torrent.** A torrent job's input is its magnet link with
   only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
   added from a file or from a link, so one torrent added twice is a
-  duplicate (F-1.1). The trackers and peers it was given with are kept
-  with the job.
+  duplicate (F-1.1), and so is a link of either hash of a hybrid
+  already added with both, or the other way round: both hashes are of one
+  info dictionary, so two links that share one name one torrent. The
+  trackers and peers it was given with are kept with the job. The job is
+  named after the torrent, else the link's `dn`, else its hash in hex,
+  and numbered like any job's name; its files go below that name.
 - **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
   or **High**; at least one file must download. A magnet link's `so`
   selects its files at Normal and skips the rest.

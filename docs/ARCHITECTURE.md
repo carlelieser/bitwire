@@ -576,9 +576,17 @@ pub struct SwarmJob {
 
 - **Storage.** The torrent adapter implements libtorrent's `disk_interface`
   on top of `StoragePort`, so every byte is written and read through the core.
-- **Progress.** `PieceVerified` ranges are merged into the same `SegmentMap`;
-  the piece hashes are the resource's checksums, so `Verifying` only confirms
-  the map is full.
+- **Progress.** A torrent's progress is its bitfield of verified pieces
+  (`PieceSet`, stored in `torrent_progress`), not a `SegmentMap` per file:
+  a piece is the smallest unit whose bytes are known good, it can hold the
+  ends of several files and bytes in the part store, and the session
+  resumes from the same bitfield it reports (`SwarmJob::have`), so a map
+  per file would only restate it. `PieceVerified` sets the piece's bit
+  once its bytes are flushed; the job's completed bytes are the bytes of
+  selected files in verified pieces, and its total is the selected
+  files' size. The piece hashes are the files' checksums, so `Verifying`
+  only confirms that every piece holding a byte of a selected file is in
+  the bitfield.
 - **Bandwidth.** The swarm owns its own pacing. The core recomputes the job's
   share of its download and upload buckets every second and applies it with
   `set_rates` ([§7.4](#74-bandwidth-control)).
@@ -2461,8 +2469,9 @@ A portable run must therefore skip it, which leaves its toasts answerable
 only on the screen as an elevated run's are, or undo it when it quits; the
 icon would then live in the portable folder.
 
-The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
-through libtorrent; builds without it stay pure Rust.
+The `torrent` feature of the engine's build pulls in Boost's headers
+through libtorrent, and no OpenSSL: HTTPS trackers are announced by
+`bw-adapter-http` (ADR-0007); builds without it stay pure Rust.
 
 ## 14. Testing strategy
 

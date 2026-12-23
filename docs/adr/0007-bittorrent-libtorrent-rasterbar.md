@@ -123,6 +123,19 @@ a package built with the feature carries libtorrent's `COPYING` and
 Boost's `LICENSE_1_0.txt` in `THIRD_PARTY_LICENSES` (ARCHITECTURE §15).
 Both licenses are compatible with MIT distribution (SPEC §9).
 
+## Addendum: where the tracker client lives
+
+Decided when the engine's announces were built; it corrects "Its Rust
+(the tracker client, ...)" in the addendum above. The engine announces
+through `TrackerPort` (ARCHITECTURE §6), which `bw-adapter-http`
+implements as `TrackerClient`, not `bw-adapter-torrent`. Adapters do not
+depend on one another (`xtask check-layers`), and an HTTP(S) announce
+needs that adapter's TLS stack and name lookup, so the client sits beside
+them, with the same certificate checks. It also builds in every engine,
+with or without the torrent feature, and its tests run with the ordinary
+workspace run. `bw-adapter-torrent` keeps the storage bridge, the
+settings map, and the `cxx` bridge; it makes no tracker request.
+
 ## Alternatives considered
 
 - **A Rust BitTorrent crate.** Rejected: no Rust crate covers v2/hybrid, uTP,
