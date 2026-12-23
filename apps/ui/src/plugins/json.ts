@@ -10,6 +10,9 @@ export type JsonObject = Readonly<Record<string, unknown>>;
 /** Ids of fields, groups, actions, and metadata keys. */
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
+/** An id as documents write them (PLUGINS §7.5): no quote, bracket, or space can be in one. */
+export const isId = (value: unknown): value is string => typeof value === "string" && ID.test(value);
+
 /** A choice this client does not know, as `JsonReader.choice` reads it. */
 export const UNKNOWN_CHOICE = Symbol("unknown choice");
 

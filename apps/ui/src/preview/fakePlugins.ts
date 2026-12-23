@@ -2,12 +2,13 @@
 // as the engine would, keeps what the person changes, and says so on
 // `plugin.changed`. Nothing here reaches the production build.
 
-import type { ErrorData, JobView } from "../engine/rpc.gen";
+import type { ErrorData, JobView, ProbeResult } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
+import { probePluginFields } from "../plugins/addFields";
 import { checkDescription } from "../plugins/decode";
 import type { PluginGateway } from "../plugins/gateway";
 import { type GrantedAddress, newPlaces, type Place } from "../plugins/grants";
-import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInvokeParams, PluginOptionsParams, PluginView } from "../plugins/wire";
+import type { CapabilityName, JobPluginFields, PlanStepsParams, PluginChangedEvent, PluginInvokeParams, PluginOptionsParams, PluginView } from "../plugins/wire";
 import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, HOSTILE, hostileDoc, MEDIA, MIRROR_QUESTION, MIRRORS, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
 import { ACTION_EFFECTS, pluginViews, sampleLogs } from "./pluginList";
 import { PACKAGES } from "./pluginPackages";
@@ -225,6 +226,16 @@ export class FakePlugins implements PluginGateway {
 
   jobFields(job: JobView): JobPluginFields {
     return PLUGIN_JOB_FIELDS[job.name] ?? {};
+  }
+
+  /** The fake engine writes them into its answer as the engine will. */
+  probeFields(probe: ProbeResult) {
+    return probePluginFields(probe);
+  }
+
+  /** No rule of the preview plans a plugin step yet. */
+  planSteps(params: PlanStepsParams) {
+    return wait(() => ({ rows: params.inputs.map(() => ({ steps: [] })) }));
   }
 
   listen(listener: (event: PluginChangedEvent) => void): () => void {

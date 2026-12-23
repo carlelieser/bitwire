@@ -55,6 +55,7 @@ function createSettingsSession(props: SettingsTabProps, onSaved: () => void) {
     gateway: props.plugins.gateway,
     scheduler: props.plugins.scheduler,
     pluginId: props.entry.plugin.id,
+    surface: "settings",
     form: startForm(props.description.settings, props.entry.settings ?? {}, props.entry.userInfoRemoved),
     jobIds: [],
     send: (values) => props.plugins.gateway.setSettings(props.entry.plugin.id, values).then(() => undefined),

@@ -1,12 +1,15 @@
 // The client reads ui-schema documents, `when` predicates, field values,
 // patterns, action effects, the hosts a url field grants, the links a
-// plugin may open, and a url setting in a predicate as the cases shared with
-// the engine and the desktop shell say (api/plugin-ui-cases.json), so they
-// cannot drift.
+// plugin may open, a url setting in a predicate, and the add dialog's plugin
+// values as the cases shared with the engine and the desktop shell say
+// (api/plugin-ui-cases.json), so they cannot drift.
 
 import { describe, expect, it } from "vitest";
 
 import sharedCases from "../../../../api/plugin-ui-cases.json";
+import { type AddRefusal, type CheckedAdd, refusedAdd, type RunningPlugin } from "./addChecks";
+import { type AddPlace, addPlace } from "./addPath";
+import { refusedValues, type ValueRefusal } from "./addValues";
 import { checkDescription, checkForm } from "./decode";
 import { fieldOf } from "./decodeFields";
 import { type Effect, effectsOf, isOpenable } from "./effects";
@@ -91,6 +94,40 @@ interface LinkCase {
   place?: string;
 }
 
+interface AddPathCase {
+  about: string;
+  path: string;
+  place: AddPlace | null;
+}
+
+interface AddValuesCase {
+  about: string;
+  fields: unknown[];
+  values: Record<string, unknown>;
+  job?: Partial<JobFacts>;
+  refused: ValueRefusal | null;
+}
+
+interface AddChecksCase {
+  about: string;
+  params: CheckedAdd;
+  plugins: { id: string; extensions: RunningPlugin["extensions"]; document: unknown }[];
+  resolvers: { input: string; mime?: string; resolver: string }[];
+  defaultQueue: string;
+  refused: AddRefusal | null;
+}
+
+function worldOf(entry: AddChecksCase) {
+  const plugins = new Map(
+    entry.plugins.map((plugin) => {
+      const checked = plugin.document === null ? undefined : checkDescription(plugin.document);
+      return [plugin.id, { extensions: plugin.extensions, ...(checked?.isValid === true ? { description: checked.value } : {}) }] as const;
+    }),
+  );
+  const firstResolver = (input: string, mime: string | undefined) => entry.resolvers.find((each) => each.input === input && each.mime === mime)?.resolver;
+  return { plugins, firstResolver, defaultQueue: entry.defaultQueue };
+}
+
 interface GrantCase {
   about: string;
   capabilities: { name: CapabilityView["name"]; scope: CapabilityView["scope"]; state: CapabilityView["state"] }[];
@@ -120,6 +157,9 @@ const cases = sharedCases as unknown as {
   grants: GrantCase[];
   links: LinkCase[];
   settingsReads: SettingsReadCase[];
+  addPaths: AddPathCase[];
+  addValues: AddValuesCase[];
+  addChecks: AddChecksCase[];
 };
 
 /** What `settings.f` reads, in a form and in the main window, given the value a client of either scope was sent. */
@@ -207,6 +247,20 @@ describe("shared plugin UI cases", () => {
 
   it.each(cases.settingsReads)("url setting in a predicate: $about", (entry) => {
     expect([...settingRead(entry.field, entry.admin), ...settingRead(entry.field, entry.read)]).toEqual([entry.read, entry.read, entry.read, entry.read]);
+  });
+
+  it.each(cases.addPaths)("add path: $about", (entry) => {
+    expect(addPlace(entry.path) ?? null).toEqual(entry.place);
+  });
+
+  it.each(cases.addValues)("add values: $about", (entry) => {
+    const fields = entry.fields.flatMap((raw, index) => fieldOf(raw, `fields[${index}]`) ?? []);
+    expect(fields).toHaveLength(entry.fields.length);
+    expect(refusedValues(fields, entry.values, entry.job === undefined ? undefined : { queue: "", tags: [], meta: {}, ...entry.job } as JobFacts) ?? null).toEqual(entry.refused);
+  });
+
+  it.each(cases.addChecks)("add checks: $about", (entry) => {
+    expect(refusedAdd(entry.params, worldOf(entry)) ?? null).toEqual(entry.refused);
   });
 
   it.each(cases.links)("link: $about", (entry) => {
