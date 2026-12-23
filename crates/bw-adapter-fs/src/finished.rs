@@ -59,7 +59,10 @@ impl Refusal {
 
 /// The file at `placed` below `folder`, with its size and modification
 /// time as opened.
-pub(crate) fn open_finished(folder: &Path, placed: &str) -> Result<(OpenPart, u64, SystemTime), StorageError> {
+pub(crate) fn open_finished(
+    folder: &Path,
+    placed: &str,
+) -> Result<(OpenPart, u64, SystemTime), StorageError> {
     let target = folder.join(placed);
     let names = placed_names(placed)
         .ok_or_else(|| refused(&target, StorageErrorKind::NotFound, "not a path below the folder"))?;

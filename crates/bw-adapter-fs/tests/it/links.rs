@@ -83,7 +83,10 @@ async fn a_hard_linked_finished_file_is_opened() {
 async fn a_fifo_at_a_finished_name_is_refused_without_waiting() {
     let dir = tempfile::tempdir().expect("temp dir");
     let fifo = dir.path().join("seeded.bin");
-    let made = std::process::Command::new("mkfifo").arg(&fifo).status().expect("mkfifo");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .expect("mkfifo");
     assert!(made.success(), "mkfifo failed");
     let writing = fifo.clone();
     let writer = std::thread::spawn(move || std::fs::OpenOptions::new().write(true).open(writing).map(drop));
