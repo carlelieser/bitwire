@@ -59,8 +59,11 @@ export type Field =
 
 export type FieldType = Field["type"];
 
+/** A map's entries as the form edits them, in order: a key may be empty or repeated until it is fixed. */
+export type MapRows = [key: string, value: string][];
+
 /** What a form holds for a field; `button` and `info` hold nothing. */
-export type FieldValue = string | number | boolean | string[] | Record<string, string> | undefined;
+export type FieldValue = string | number | boolean | string[] | Record<string, string> | MapRows | undefined;
 
 export type FormValues = Readonly<Record<string, FieldValue>>;
 

@@ -70,4 +70,13 @@ describe("plugin form", () => {
     expect(next.values).toEqual({ topic: "news", loud: undefined });
     expect([...next.touched]).toEqual(["topic", "loud"]);
   });
+
+  it("edits a map as rows, refuses a repeated key, and sends an object", () => {
+    const fields = fieldsOf([{ id: "headers", type: "map", label: "Headers", default: { Accept: "*/*" } }]);
+    const form = startForm(fields);
+    expect(form.values.headers).toEqual([["Accept", "*/*"]]);
+    const repeated = edit(form, "headers", [["Accept", "*/*"], ["Accept", "x"]]);
+    expect(problemsOf(repeated)).toEqual({ headers: { kind: "duplicateKey", index: 1 } });
+    expect(sentValues(edit(form, "headers", [["Accept", "*/*"], ["X-Token", "1"]]))).toEqual({ headers: { Accept: "*/*", "X-Token": "1" } });
+  });
 });

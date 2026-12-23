@@ -2210,6 +2210,29 @@ column picker under the plugin's name. Plugin forms (`show-form`,
 sheet "Finish signing in to {plugin} in your browser." with **Cancel**; it
 closes on success or after 10 minutes.
 
+**Plugin field messages.** A value the client refuses shows under its
+field once the field was edited or the form was sent, and focus goes to the
+first refused field when a send is stopped: "Enter a value." ("Choose an
+option." for a select, "Choose a folder." for a path), "This isn't in the
+form the plugin expects.", "Use at least {n} characters.", "Use at most {n}
+characters.", "Enter a number.", "Enter {min} or more.", "Enter {max} or
+less.", "Enter a value in steps of {step}.", "Choose one of the options.",
+"Use at most {n} entries.", "Entry {n} isn't in the form the plugin
+expects.", "Key {n} is empty or isn't in the form the plugin expects.",
+"Key {n} is used twice.", "Enter a full address, such as
+https://example.com.", "Use an address that starts with {schemes}." A value
+the engine refuses shows its words under the field until the field changes.
+An option source that is loading reads "Loading choices…"; one that failed
+reads "Couldn't load the choices: {reason}" with **Retry**. A select with
+nothing chosen reads its placeholder, else "Choose…". A form whose plugin is
+turned off or removed while it is open keeps what was typed, locks its
+fields and its submit button, and says "{plugin} was turned off, so this
+form can't be sent." or "{plugin} was removed, so this form can't be
+sent."; turning the plugin on again unlocks it. A send or a `button` that
+fails for another reason shows an alert in the sheet: "{plugin} couldn't do
+this: {reason}", "{plugin} isn't allowed to do this: {reason}" with **Open
+Permissions**, or "This didn't go through: {reason}".
+
 **Plugin actions and effects.** A context action, a global action, and a
 `button` field run at once; their effects follow in order (PLUGINS §7.4,
 §7.5). A failed action shows the toast "{plugin} couldn't run {action}:

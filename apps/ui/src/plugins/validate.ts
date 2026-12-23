@@ -2,7 +2,7 @@
 // is sent. The engine and the plugin may still refuse what passes them.
 
 import { matches } from "./patternMatch";
-import type { Choice, Field, FieldValue, ListField, MapField, NumberField, Pattern, UrlField } from "./schema";
+import type { Choice, Field, FieldValue, ListField, MapField, MapRows, NumberField, Pattern, UrlField } from "./schema";
 
 export type FieldProblem =
   | { kind: "required" }
@@ -28,6 +28,7 @@ const isEmpty = (value: FieldValue): boolean => {
   return Array.isArray(value) ? value.length === 0 : typeof value === "object" && Object.keys(value).length === 0;
 };
 
+const isStrings = (value: FieldValue): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 const fits = (pattern: Pattern | undefined, text: string) => pattern === undefined || matches(pattern.matcher, text);
 const lengthOf = (text: string) => [...text].length;
 
@@ -101,11 +102,11 @@ function checkSet(field: Field, value: FieldValue, choices?: readonly Choice[]):
     case "select":
       return typeof value === "string" ? checkChoices(choices, [value]) : { kind: "notAChoice" };
     case "multiselect":
-      return Array.isArray(value) ? checkChoices(choices, value) : { kind: "notAChoice" };
+      return isStrings(value) ? checkChoices(choices, value) : { kind: "notAChoice" };
     case "list":
-      return Array.isArray(value) ? checkList(field, value) : { kind: "pattern" };
+      return isStrings(value) ? checkList(field, value) : { kind: "pattern" };
     case "map":
-      return typeof value === "object" && !Array.isArray(value) ? checkMap(field, Object.entries(value)) : { kind: "keyPattern", index: 0 };
+      return typeof value === "object" ? checkMap(field, Array.isArray(value) ? (value as MapRows) : Object.entries(value)) : { kind: "keyPattern", index: 0 };
   }
   return undefined;
 }

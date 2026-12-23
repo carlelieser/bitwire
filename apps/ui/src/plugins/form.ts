@@ -3,7 +3,7 @@
 // Settings forms, `show-form` and `needs-input` forms all use it.
 
 import { holds, type PredicateSettings } from "./evaluate";
-import type { Choice, Field, FieldValue, FormValues } from "./schema";
+import type { Choice, Field, FieldValue, FormValues, MapRows } from "./schema";
 import { checkValue, type FieldProblem } from "./validate";
 
 export interface FormState {
@@ -26,7 +26,9 @@ const holdsValue = (field: Field) => !HOLDS_NOTHING.has(field.type);
 function startValue(field: Field, saved: Readonly<Record<string, unknown>>): FieldValue {
   const stored = saved[field.id];
   const isStored = stored !== undefined && field.type !== "secret";
-  return (isStored ? stored : "default" in field ? field.default : undefined) as FieldValue;
+  const value = (isStored ? stored : "default" in field ? field.default : undefined) as FieldValue;
+  const isMapObject = field.type === "map" && typeof value === "object" && !Array.isArray(value);
+  return isMapObject ? Object.entries(value) : value;
 }
 
 /** Values from what is saved, else each field's default; secrets start empty, and a saved one is marked. */
@@ -91,6 +93,11 @@ export function shownProblems(state: FormState, loaded: LoadedChoices = {}): Rec
   return Object.fromEntries(Object.entries(all).filter(([id]) => state.isSubmitted || state.touched.has(id)));
 }
 
+/** A value as it is sent: a map's rows become an object. */
+function wireValue(field: Field, value: FieldValue): unknown {
+  return field.type === "map" && Array.isArray(value) ? Object.fromEntries(value as MapRows) : value;
+}
+
 /**
  * What is sent: the shown fields' values, without fields that hold nothing.
  * A secret left empty is left out, keeping a saved one.
@@ -99,7 +106,7 @@ export function sentValues(state: FormState): Record<string, unknown> {
   const entries = shownFields(state).flatMap((field) => {
     const value = state.values[field.id];
     const isKeptSecret = field.type === "secret" && (value === "" || value === undefined);
-    return !holdsValue(field) || isKeptSecret || value === undefined ? [] : [[field.id, value] as const];
+    return !holdsValue(field) || isKeptSecret || value === undefined ? [] : [[field.id, wireValue(field, value)] as const];
   });
   return Object.fromEntries(entries);
 }
