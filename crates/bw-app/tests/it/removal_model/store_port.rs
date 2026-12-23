@@ -99,6 +99,10 @@ impl StatePort for ModelStore {
         self.read(self.shared.inner.job_with_log(job, after)).await
     }
 
+    async fn removal_work(&self, limit: usize) -> Result<Vec<bw_core::ports::RemovalWork>, StateError> {
+        self.read(self.shared.inner.removal_work(limit)).await
+    }
+
     async fn purge(&self) -> Result<(), StateError> {
         self.read(self.shared.inner.purge()).await
     }

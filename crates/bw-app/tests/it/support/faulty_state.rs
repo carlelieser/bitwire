@@ -202,6 +202,10 @@ impl StatePort for FaultyState {
         self.inner.request_context(job).await
     }
 
+    async fn removal_work(&self, limit: usize) -> Result<Vec<bw_core::ports::RemovalWork>, StateError> {
+        self.inner.removal_work(limit).await
+    }
+
     async fn purge(&self) -> Result<(), StateError> {
         self.inner.purge().await
     }

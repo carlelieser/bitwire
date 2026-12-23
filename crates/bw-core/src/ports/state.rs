@@ -4,7 +4,7 @@ use async_trait::async_trait;
 
 use super::{
     FoundJobs, JobBelongings, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, StateError,
+    RemovalWork, ResourceRecord, StateError,
 };
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
@@ -91,6 +91,9 @@ pub trait StatePort: Send + Sync {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError>;
 
+    /// The first `limit` rows of file work removals owe, by job id.
+    async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError>;
+
     /// Overwrites what deleted records left behind in the store's files, so
     /// a forgotten job cannot be read back from them (F-7.3).
     async fn purge(&self) -> Result<(), StateError>;
@@ -128,8 +131,14 @@ pub enum StateWrite {
     /// Removes a job's last response, if it has one.
     DeleteLastResponse(JobId),
     /// Removes a job with its resources, segment maps, request context,
-    /// last response, and log.
+    /// last response, and log; not the file work its removal owes.
     DeleteJob(JobId),
+    /// Inserts or replaces the file work a removal owes a job.
+    PutRemovalWork(RemovalWork),
+    /// Removes the file work owed a job, if any is.
+    DeleteRemovalWork(JobId),
+    /// Removes every row of owed file work.
+    ClearRemovalWork,
     /// Adds an entry to the job's log, which must exist, and drops the
     /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
     AppendLog {

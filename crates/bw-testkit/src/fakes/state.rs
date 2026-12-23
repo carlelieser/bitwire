@@ -7,7 +7,8 @@ use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
     FoundJobs, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord,
-    QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    QueueRecord, RemovalWork, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort,
+    StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use tokio::sync::watch;
@@ -143,6 +144,10 @@ impl StatePort for MemoryState {
             let record = data.jobs.get(&job).map(|record| JobRecord::clone(record));
             record.map(|record| (record, data.log.of_job(job, after)))
         })
+    }
+
+    async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError> {
+        self.read(|data| data.removal_work.values().take(limit).cloned().collect())
     }
 
     async fn purge(&self) -> Result<(), StateError> {

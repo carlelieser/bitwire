@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use bw_core::checksum::Checksum;
-use bw_core::ids::{JobId, ResourceId};
+use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
-    HostProfile, JobBelongings, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError,
-    StateErrorKind, StateWrite,
+    HostProfile, JobBelongings, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext,
+    StateError, StateErrorKind, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 
@@ -24,6 +24,8 @@ pub(super) struct Data {
     pub(super) contexts: HashMap<JobId, SealedContext>,
     pub(super) responses: HashMap<JobId, ProbeResponse>,
     pub(super) log: MemoryLog,
+    /// File work removals owe, by job.
+    pub(super) removal_work: BTreeMap<JobId, RemovalWork>,
 }
 
 fn missing(what: &str) -> StateError {
@@ -57,12 +59,7 @@ impl Data {
     pub(super) fn apply(&mut self, write: StateWrite) -> Result<(), StateError> {
         match write {
             StateWrite::PutQueue(queue) => put(&mut self.queues, queue.clone(), |q| q.id == queue.id),
-            StateWrite::DeleteQueue(id) => {
-                if self.jobs.values().any(|job| job.queue == id) {
-                    return Err(missing("queue that no job is in"));
-                }
-                self.queues.retain(|queue| queue.id != id);
-            }
+            StateWrite::DeleteQueue(id) => self.delete_queue(id)?,
             StateWrite::PutJob(job) => self.put_job(*job)?,
             StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
             StateWrite::PutRequestContext { job, sealed } => self.put_context(job, sealed)?,
@@ -89,10 +86,21 @@ impl Data {
                 self.settings.insert(key, value);
             }
             StateWrite::DeleteSetting(key) => drop(self.settings.remove(&key)),
+            StateWrite::PutRemovalWork(work) => drop(self.removal_work.insert(work.job, work)),
+            StateWrite::DeleteRemovalWork(job) => drop(self.removal_work.remove(&job)),
+            StateWrite::ClearRemovalWork => self.removal_work.clear(),
             StateWrite::PutHostProfile { host, profile } => {
                 self.hosts.insert(host, profile);
             }
         }
+        Ok(())
+    }
+
+    fn delete_queue(&mut self, id: QueueId) -> Result<(), StateError> {
+        if self.jobs.values().any(|job| job.queue == id) {
+            return Err(missing("queue that no job is in"));
+        }
+        self.queues.retain(|queue| queue.id != id);
         Ok(())
     }
 

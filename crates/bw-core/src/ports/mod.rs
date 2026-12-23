@@ -17,6 +17,7 @@ mod plugin_state;
 mod policy;
 mod protocol;
 mod records;
+mod removal_work;
 mod resolver;
 mod state;
 mod state_error;
@@ -41,6 +42,7 @@ pub use plugin_state::{
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use records::{DiskFull, JobBelongings, JobRecord, QueueRecord, ResourceRecord};
+pub use removal_work::{FileWork, MAX_STARTUP_WORK, RemovalWork};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{HostProfile, SealedContext, StatePort, StateWrite};
 pub use state_error::{StateError, StateErrorKind};
