@@ -3,6 +3,7 @@
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
 use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::ports::AdapterFailure;
 use bw_core::text_bounds::TooLong;
 
 pub fn invalid_params(message: impl Into<String>) -> RpcError {
@@ -35,14 +36,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
 pub fn app_error(error: AppError) -> RpcError {
     let mut data = ErrorData::of(error_kind(&error));
     match &error {
-        AppError::Adapter(failure) | AppError::Credentials(failure) => {
-            data.error = Some(ErrorCause {
-                kind: failure.kind,
-                status: failure.status,
-                detail: failure.detail,
-                challenge: failure.challenge.as_deref().cloned(),
-            });
-        }
+        AppError::Adapter(failure) | AppError::Credentials(failure) => data.error = Some(cause(failure)),
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
@@ -72,6 +66,16 @@ pub fn app_error(error: AppError) -> RpcError {
         _ => {}
     }
     RpcError::with_data(data, error.to_string())
+}
+
+/// Why a call that reached the source failed, as a failed job says it.
+fn cause(failure: &AdapterFailure) -> ErrorCause {
+    ErrorCause {
+        kind: failure.kind,
+        status: failure.status,
+        detail: failure.detail,
+        challenge: failure.challenge.as_deref().cloned(),
+    }
 }
 
 /// A link or folder past its bound, at `path` in the params.
