@@ -4,12 +4,14 @@
 
 import type { ErrorData, JobView } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
+import { checkDescription } from "../plugins/decode";
 import type { PluginGateway } from "../plugins/gateway";
 import { type GrantedAddress, newPlaces, type Place } from "../plugins/grants";
 import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInvokeParams, PluginOptionsParams, PluginView } from "../plugins/wire";
 import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, HOSTILE, hostileDoc, MEDIA, MIRROR_QUESTION, MIRRORS, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
 import { ACTION_EFFECTS, pluginViews, sampleLogs } from "./pluginList";
 import { PACKAGES } from "./pluginPackages";
+import { type ClientScope, readSettings } from "./settingsRead";
 
 const ANSWER_MS = 250;
 /** The preview plugins' secret fields. */
@@ -50,13 +52,17 @@ const refusal = (message: string, data: Refusal) => new EngineError({ code: data
 export class FakePlugins implements PluginGateway {
   readonly isAvailable = true;
   private plugins: PluginView[] = pluginViews();
-  private readonly settings: Record<string, Record<string, unknown>> = { [GITHUB]: { owner: "bitwire", token: false }, [NTFY]: { topic: "bitwire-downloads", token: true } };
+  /** Mirror Finder's were saved by an older version: a region it no longer offers, and a relay with a user name and password, which the engine takes out when it reads them. */
+  private readonly settings: Record<string, Record<string, unknown>> = { [GITHUB]: { owner: "bitwire", token: false }, [NTFY]: { topic: "bitwire-downloads", token: true }, [MIRRORS]: { region: "af", relay: "tcp://mirror:hunter2@relay.lan:7000" } };
   private readonly listeners = new Set<(event: PluginChangedEvent) => void>();
   private seq = 0;
   private optionsAsked = 0;
   private testsSent = 0;
 
-  constructor(private readonly canSideload = true) {}
+  constructor(
+    private readonly canSideload = true,
+    private readonly scope: ClientScope = "admin",
+  ) {}
 
   list() {
     return wait(() => ({ plugins: structuredClone(this.plugins), canSideload: this.canSideload }));
@@ -117,8 +123,14 @@ export class FakePlugins implements PluginGateway {
     this.emit(id, "signIn", { signInId: "preview-sign-in", outcome: "done", effects: [{ kind: "showToast", tone: "success", message: "Signed in to GitHub as preview-user." }] });
   }
 
+  /** As the engine answers a client of this fake's scope: a `url` value without user info, and below `admin` its origin alone. */
   getSettings(id: string) {
-    return wait(() => ({ values: { ...this.settings[id] } }));
+    return wait(() => readSettings(this.fieldsOf(id), this.settings[id] ?? {}, this.scope));
+  }
+
+  private fieldsOf(id: string) {
+    const checked = checkDescription(DOCUMENTS[id]?.() ?? { version: 1 });
+    return checked.isValid ? checked.value.settings : [];
   }
 
   /** A topic of `taken` is refused under its field, as the plugin's own check would. A secret is kept as saved, never as its text. */

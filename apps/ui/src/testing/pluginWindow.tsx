@@ -16,6 +16,8 @@ export interface FakePlugin {
   status?: PluginView["status"];
   document: unknown;
   settings?: Record<string, unknown>;
+  /** The `url` fields whose saved user name and password the engine took out of `settings`. */
+  userInfoRemoved?: string[];
   /** The rest of its `plugin.list` row. */
   view?: Partial<PluginView>;
 }
@@ -28,7 +30,7 @@ export async function answerReads(plugins: GatedPlugins, list: readonly FakePlug
   await settleReads();
   for (const plugin of list.filter((each) => pluginView(each).status === "enabled")) {
     plugins.take("ui").answer({ id: plugin.id, document: plugin.document });
-    plugins.take("getSettings").answer({ values: plugin.settings ?? {} });
+    plugins.take("getSettings").answer({ values: plugin.settings ?? {}, ...(plugin.userInfoRemoved === undefined ? {} : { userInfoRemoved: plugin.userInfoRemoved }) });
   }
   await settleReads();
 }

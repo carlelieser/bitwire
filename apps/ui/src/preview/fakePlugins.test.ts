@@ -3,6 +3,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import sharedCases from "../../../../api/plugin-ui-cases.json";
+import { fieldOf } from "../plugins/decodeFields";
 import { checkDescription, checkForm } from "../plugins/decode";
 import { effectsOf } from "../plugins/effects";
 import type { PluginChangedEvent } from "../plugins/wire";
@@ -12,6 +14,7 @@ import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, hostileDoc, MIRROR_QUESTION, MI
 import { ACTION_EFFECTS } from "./pluginList";
 import { PACKAGE_PATHS, PACKAGES } from "./pluginPackages";
 import { SCENARIOS } from "./scenario";
+import { readSettings } from "./settingsRead";
 
 const NOW = 1_800_000_000;
 
@@ -84,6 +87,24 @@ describe("FakePlugins", () => {
     await expect(answered(plugins.setSettings(NTFY, { topic: "taken" }))).rejects.toMatchObject({ code: 1104, data: { path: "values.topic" } });
     await answered(plugins.disable(GITHUB));
     expect(heard.map((event) => event.change)).toEqual(["settings", "disabled"]);
+  });
+
+  it.each(sharedCases.settingsReads)("returns a url setting's origin alone below admin scope, and its user info at none, as the shared cases say: $about", (entry) => {
+    const field = fieldOf(entry.field, "field");
+    const fields = field === undefined ? [] : [field];
+    const removed = "isUserInfoRemoved" in entry && entry.isUserInfoRemoved ? ["f"] : undefined;
+    expect([readSettings(fields, { f: entry.saved }, "read"), readSettings(fields, { f: entry.saved }, "admin")]).toEqual([
+      { values: { f: entry.read }, ...(removed === undefined ? {} : { userInfoRemoved: removed }) },
+      { values: { f: entry.admin }, ...(removed === undefined ? {} : { userInfoRemoved: removed }) },
+    ]);
+  });
+
+  it("answers a read-scope client with a url's origin and an admin client with the whole address", async () => {
+    const [reader, admin] = [new FakePlugins(true, "read"), new FakePlugins(true, "admin")];
+    const webhook = "https://ntfy.example/bitwire?auth=tk_1";
+    await Promise.all([answered(reader.setSettings(NTFY, { server: webhook })), answered(admin.setSettings(NTFY, { server: webhook }))]);
+    const [read, full] = await Promise.all([answered(reader.getSettings(NTFY)), answered(admin.getSettings(NTFY))]);
+    expect([read.values["server"], read.values["topic"], full.values["server"]]).toEqual(["https://ntfy.example", "bitwire-downloads", webhook]);
   });
 
   it("is in the plugins scenario only", () => {

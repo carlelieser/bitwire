@@ -59,12 +59,16 @@ const SELF_LABELLED: ReadonlySet<FieldType> = new Set(["bool", "button", "info",
 export interface PluginFieldProps extends Omit<ControlProps, "describedBy" | "isInvalid"> {
   /** What is wrong with the value: the engine's refusal or the client's own check. */
   message: string | undefined;
+  /** Something to know about the value that is not wrong with it; a message shows instead. */
+  note?: string | undefined;
 }
 
 export function PluginField(props: PluginFieldProps) {
   const hintId = () => `${props.inputId}-hint`;
   const messageId = () => `${props.inputId}-message`;
-  const describedBy = () => [props.field.description === undefined ? undefined : hintId(), props.message === undefined ? undefined : messageId()].filter((id) => id !== undefined).join(" ") || undefined;
+  const note = () => (props.message === undefined ? props.note : undefined);
+  const below = () => (props.message !== undefined ? messageId() : note() === undefined ? undefined : `${props.inputId}-note`);
+  const describedBy = () => [props.field.description === undefined ? undefined : hintId(), below()].filter((id) => id !== undefined).join(" ") || undefined;
   return (
     <div class="bw-field plugin-field" data-type={props.field.type}>
       <Show when={!SELF_LABELLED.has(props.field.type)}>
@@ -82,6 +86,7 @@ export function PluginField(props: PluginFieldProps) {
         )}
       </Show>
       <Show when={props.message}>{(text) => <FieldMessage id={messageId()} severity="danger" text={text()} />}</Show>
+      <Show when={note()}>{(text) => <FieldMessage id={`${props.inputId}-note`} severity="info" text={text()} />}</Show>
     </div>
   );
 }

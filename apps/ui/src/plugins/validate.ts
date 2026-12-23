@@ -8,7 +8,8 @@ import type { Choice, Field, FieldValue, MapRows, MultiselectField, NumberField,
 
 export type { FieldProblem } from "./fieldProblem";
 
-const isEmpty = (value: FieldValue): boolean => {
+/** `""`, no value, or an empty list or map; a `bool` is never empty. */
+export const isEmpty = (value: FieldValue): boolean => {
   if (value === undefined || value === "") {
     return true;
   }
