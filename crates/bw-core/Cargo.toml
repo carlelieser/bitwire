@@ -22,6 +22,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 roaring = "0.12"
 unicode-normalization = "0.1"
+unicase = "2.9"
 ulid = { version = "3", default-features = false }
 percent-encoding = "2"
 idna = "1"
