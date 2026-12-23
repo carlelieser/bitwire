@@ -95,6 +95,10 @@ export interface AddOptions {
    */
   referrer?: Secret;
   /**
+   * How every job of the call begins; `queued` when absent.
+   */
+  start?: AddStart;
+  /**
    * Replaces Bitwire's own `User-Agent`.
    */
   userAgent?: string;
@@ -139,6 +143,14 @@ export interface AddResult {
    */
   skippedCount?: number;
 }
+
+/**
+ * How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are
+ * stored in this state in the add's own write, so a job added paused never
+ * starts, however soon its queue has a slot. From v0.2, **Start at…**
+ * adds a value here, `{ "at": seconds }`, by the same seam.
+ */
+export type AddStart = "queued" | "paused";
 
 /**
  * The values a setting takes: its choices, or its kind with its range.

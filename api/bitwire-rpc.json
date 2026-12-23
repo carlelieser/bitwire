@@ -158,6 +158,10 @@
             ],
             "description": "An `http` or `https` URL sent as `Referer`, without its fragment.\nIt can name a private page, so it is a secret like the cookies."
           },
+          "start": {
+            "$ref": "#/components/schemas/AddStart",
+            "description": "How every job of the call begins; `queued` when absent."
+          },
           "userAgent": {
             "description": "Replaces Bitwire's own `User-Agent`.",
             "type": [
@@ -228,6 +232,21 @@
           "jobs"
         ],
         "type": "object"
+      },
+      "AddStart": {
+        "description": "How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are\nstored in this state in the add's own write, so a job added paused never\nstarts, however soon its queue has a slot. From v0.2, **Start at…**\nadds a value here, `{ \"at\": seconds }`, by the same seam.",
+        "oneOf": [
+          {
+            "const": "queued",
+            "description": "Queued: its queue starts it when it has a slot.",
+            "type": "string"
+          },
+          {
+            "const": "paused",
+            "description": "Paused by the person, until resumed.",
+            "type": "string"
+          }
+        ]
       },
       "AllowedValues": {
         "description": "The values a setting takes: its choices, or its kind with its range.",
