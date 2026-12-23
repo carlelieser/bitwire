@@ -34,6 +34,17 @@ function urlFields(values: Record<string, unknown>): GrantedAddress[] {
   return [...server, ...relay];
 }
 
+const ASSETS_BY_PLATFORM: Readonly<Record<string, readonly string[]>> = {
+  macos: ["universal.dmg", "universal.pkg"],
+  windows: ["x64-setup.exe", "x64.msi", "arm64.msi"],
+  linux: ["x86_64.AppImage", "amd64.deb", "x86_64.rpm"],
+};
+
+function releaseAssets(platform: unknown): { value: string; label: string }[] {
+  const assets = typeof platform === "string" && Object.hasOwn(ASSETS_BY_PLATFORM, platform) ? ASSETS_BY_PLATFORM[platform] : [];
+  return (assets ?? []).map((asset) => ({ value: `bitwire-2.3.0-${asset}`, label: `bitwire-2.3.0-${asset}` }));
+}
+
 const wait = <T>(value: () => T): Promise<T> => new Promise((resolve, reject) => setTimeout(() => {
   try {
     resolve(value());
@@ -65,8 +76,11 @@ export class FakePlugins implements PluginGateway {
     return wait(() => ({ id, document: DOCUMENTS[id]?.() ?? { version: 1 } }));
   }
 
-  /** The first question fails, as a rate-limited API would, so **Retry** can be seen. */
+  /** The first question for repositories fails, as a rate-limited API would, so **Retry** can be seen; a release's assets follow the platform asked with. */
   options(params: PluginOptionsParams) {
+    if (params.fieldId === "asset") {
+      return wait(() => ({ choices: releaseAssets(params.settings["platform"]) }));
+    }
     this.optionsAsked += 1;
     const owner = typeof params.settings["owner"] === "string" ? params.settings["owner"] : "bitwire";
     return wait(() => {

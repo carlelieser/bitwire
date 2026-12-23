@@ -7,6 +7,7 @@ import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
 import { EventBus } from "./events";
+import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
 import { FakeJobs } from "./fakeJobs";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
 import { FakeLogs } from "./fakeLog";
@@ -39,6 +40,8 @@ export class FakeEngine implements EngineMethods {
   private readonly slowSearch: SlowSearch;
   private readonly queues: FakeQueues;
   private readonly settings: FakeSettings;
+  /** Whether the scenario's engine runs plugins, so probe answers name them and adds check their values. */
+  private readonly hasPlugins: boolean;
   private readonly simulation: Simulation;
   private readonly undo: FakeUndo;
   private readonly space: Scenario["space"];
@@ -46,6 +49,7 @@ export class FakeEngine implements EngineMethods {
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
+    this.hasPlugins = scenario.hasPlugins === true;
     const queueList = scenario.queues();
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");
     this.jobs.seedRequests(sample.requests ?? new Map());
@@ -136,8 +140,16 @@ export class FakeEngine implements EngineMethods {
   };
   jobCounts: EngineApi["jobCounts"] = async () => jobCounts(this.jobs.all());
   jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
-  jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
-  jobAdd: EngineApi["jobAdd"] = async (params) => this.jobs.add(params, this.settings.get()["storage.conflict"]);
+  jobProbe: EngineApi["jobProbe"] = async (params) => {
+    const probe = this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
+    return this.hasPlugins ? { ...probe, ...probePlugins(params.input) } : probe;
+  };
+  jobAdd: EngineApi["jobAdd"] = async (params) => {
+    if (this.hasPlugins) {
+      checkPluginValues(params);
+    }
+    return this.jobs.add(params, this.settings.get()["storage.conflict"]);
+  };
   jobPreviewNames: EngineApi["jobPreviewNames"] = async (params) => {
     const folderOf = (row: PreviewInput) => params.options?.directory ?? this.previewFolder(params.options?.queue ?? this.jobs.defaultQueue, row);
     return previewNames(this.jobs.all(), params, { policy: this.settings.get()["storage.conflict"], folderOf });
