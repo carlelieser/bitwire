@@ -209,8 +209,9 @@ mod bridge {
 
 // SAFETY: every method of `Session` calls only libtorrent's
 // `session_handle` and `torrent_handle`, which are thread-safe (they post
-// to or wait on the network thread), and its own handle table is behind a
-// mutex.
+// to or wait on the network thread); its own handle table is behind a
+// mutex, and `pop_alerts` holds another from libtorrent's pop until every
+// alert is copied out, since the next pop frees them.
 unsafe impl Send for Session {}
 // SAFETY: as above; no method needs exclusive access.
 unsafe impl Sync for Session {}

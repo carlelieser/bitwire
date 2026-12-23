@@ -452,6 +452,9 @@ struct SessionState {
   std::unique_ptr<lt::session> session;
   lt::session_proxy proxy;
   mutable std::mutex mutex;
+  // Held from popping libtorrent's alerts until they are copied out: the
+  // next pop frees them.
+  mutable std::mutex alerts_mutex;
   std::map<std::uint32_t, lt::torrent_handle> torrents;
   int max_torrent_bytes = 0;
   int max_pieces = 0;
@@ -713,6 +716,7 @@ void Session::post_updates() const noexcept {
 rust::Vec<AlertRecord> Session::pop_alerts() const noexcept {
   rust::Vec<AlertRecord> out;
   try {
+    std::lock_guard<std::mutex> lock(state->alerts_mutex);
     std::vector<lt::alert*> alerts;
     state->session->pop_alerts(&alerts);
     for (auto const* a : alerts) {
