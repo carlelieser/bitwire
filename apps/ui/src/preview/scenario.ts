@@ -10,6 +10,7 @@ import { integrityJobs } from "./integrityJobs";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
 import { manyJobs } from "./manyJobs";
+import { pluginJobs } from "./pluginJobs";
 import { signInJobs } from "./signInJobs";
 import { BUSY_TICK_MS, busySearchJobs, filterSearchJobs, searchJobs } from "./searchJobs";
 import { requestJobs, requestTabJobs } from "./requestJobs";
@@ -60,6 +61,8 @@ export interface Scenario {
   desktop: DesktopPlan;
   /** Categories the settings still list but the engine no longer knows, as after another window removed them: a job given one is refused. */
   retiredCategories?: readonly string[];
+  /** The engine has plugins: the preview's fake ones (`pluginList.ts`); without, none, as the engine has today. */
+  hasPlugins?: boolean;
 }
 
 const LEFT_OVER: LeftOver = { found: "/Users/preview/Library/Application Support/Bitwire/config.toml", readFrom: "/Users/preview/.config/bitwire/config.toml" };
@@ -252,6 +255,13 @@ export const SCENARIOS = {
   "notifications-unreported": { ...EVERYTHING, description: "The system does not say whether Bitwire may notify, as on Linux.", desktop: { clipboardAccess: "allowed", permission: "unreported" } },
   "notifications-screen-only": { ...EVERYTHING, description: "Bitwire runs as administrator on Windows, so notifications are answered only on the screen.", desktop: { clipboardAccess: "allowed", permission: "screenOnly" } },
   "notifications-unreadable": { ...EVERYTHING, description: "The shell can't ask the system about notifications.", desktop: { clipboardAccess: "allowed", permission: "unreadable" } },
+  plugins: {
+    ...EVERYTHING,
+    description:
+      "Plugins: GitHub Releases (settings in groups, an option source whose first answer fails, a sign-in that finishes after 3 s, columns, a Release panel, actions with every effect, one opening a javascript: link the client refuses), ntfy (every other field type; its test button fails once; a topic of `taken` is refused; an update waits), Mirror Finder (asks a question of `paused-needs-input.bin`), Media Info (turned off, which pauses `paused-downloader-off.bin`), a plugin whose text is markup, one whose description is refused, a faulted one with an update that adds a permission, and a blocked one. Installing from a file always fails.",
+    jobs: pluginJobs,
+    hasPlugins: true,
+  },
 } satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

@@ -101,6 +101,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |
 | `notifications-denied`, `notifications-unknown`, `notifications-unreported`, `notifications-screen-only`, `notifications-unreadable` | The Notifications section where the system has turned notifications off, has not been asked, does not say (Linux), answers them only on the screen (Windows, run as administrator), or can't be asked |
 | `connection-refused` | The engine refuses the shell's token: the start-failed screen with the engine's reason |
+| `plugins` | The engine has plugins, which only this scenario has: GitHub Releases and ntfy between them use every field type, predicate, and effect, with an option source that fails once, a test button that fails once, and a sign-in that finishes after 3 s; Mirror Finder asks `paused-needs-input.bin` a question; Media Info is turned off; one plugin's text is markup, one's description is refused, one is faulted, one blocked. Every other scenario has none, as the engine does today |
 
 Checksums: the add dialog's Name and Checksum fields and the editor's Checksum
 field work against the fake engine, which refuses a text the real engine would
