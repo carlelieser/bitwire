@@ -84,7 +84,8 @@ instead of running the thread. Tokio fires a timer only when a worker gets back 
 so a tick source on the runtime would stop while guests held every
 worker. Each yield looks at the call's timeout before the guest runs
 again. A call therefore holds a worker for at most one tick and one
-instruction; Wasmtime checks the epoch only at function entries and loop
+instruction, and ends after its timeout within one tick plus the
+runtime's timer latency; Wasmtime checks the epoch only at function entries and loop
 headers, and the longest instruction, a `memory.fill` or `memory.copy`
 of the whole memory, took 22 ms at the 256 MiB host maximum (PLUGINS §5).
 

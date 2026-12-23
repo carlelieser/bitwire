@@ -449,8 +449,8 @@ Rules:
   after each tick. At each yield the call's timeout, measured on the
   engine's injected clock, is looked at before the guest runs again. A
   call thus holds an engine thread for at most one tick and the
-  instruction it is running, and ends no later than its first epoch check
-  after its timeout, at most one tick and one instruction late. One
+  instruction it is running, and ends at its first epoch check after its
+  timeout is seen, within one tick plus the runtime's timer latency. One
   instruction runs to its end: the longest is a `memory.fill` or
   `memory.copy` of the whole memory, measured at 22 ms for 256 MiB, the
   host maximum, and 5 ms for the 64 MiB default (first touch of the
