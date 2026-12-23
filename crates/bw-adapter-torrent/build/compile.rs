@@ -1,7 +1,9 @@
 //! The C++ build: libtorrent from the folders its CMake build compiles,
 //! with the definitions below, and the bridge with the same public ones.
-//! Every flag is fixed here rather than taken from the profile, so a debug
-//! and a release build compile the same objects and sccache serves both.
+//! The flags set here do not follow the profile, so a debug and a release
+//! build compile the same objects and sccache serves both. The `cc` crate
+//! still adds the compiler and flags the environment names (`CXX`,
+//! `CXXFLAGS`, `CPPFLAGS`, and their per-target forms).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,6 +37,27 @@ const PUBLIC: &[Define] = &[
     ("TORRENT_HAVE_MMAP", Some("0")),
     ("NDEBUG", None),
 ];
+/// The standard library's cheap bounds checks: libc++'s fast hardening
+/// mode and libstdc++'s assertions; each library ignores the other's.
+const STANDARD_LIBRARY_CHECKS: &[Define] = &[
+    ("_LIBCPP_HARDENING_MODE", Some("_LIBCPP_HARDENING_MODE_FAST")),
+    ("_GLIBCXX_ASSERTIONS", None),
+];
+/// Stack canaries, and checked string and memory calls; the platform's own
+/// `_FORTIFY_SOURCE`, if it sets one, is replaced, so the level is the same
+/// everywhere.
+const GCC_HARDENING: &[&str] = &[
+    "-fstack-protector-strong",
+    "-U_FORTIFY_SOURCE",
+    "-D_FORTIFY_SOURCE=2",
+];
+/// Control-flow protection, by target architecture, where the compiler
+/// takes it: Intel CET and Arm BTI with return-address signing. Not on
+/// Apple targets, whose arm64 ABI has neither.
+const CONTROL_FLOW: &[(&str, &str)] = &[
+    ("x86_64", "-fcf-protection=full"),
+    ("aarch64", "-mbranch-protection=standard"),
+];
 /// CMake's definitions for Windows, Windows 10 and later.
 const WINDOWS: &[Define] = &[
     ("_WIN32_WINNT", Some("0x0A00")),
@@ -49,7 +72,16 @@ const LIBRARY: &[Define] = &[
     ("BOOST_EXCEPTION_DISABLE", None),
     ("BOOST_ASIO_HAS_STD_CHRONO", None),
 ];
-const MSVC_FLAGS: &[&str] = &["/bigobj", "/permissive-", "/utf-8", "/Zc:__cplusplus", "/EHsc"];
+/// CMake's MSVC flags, then control-flow guard and the SDL checks.
+const MSVC_FLAGS: &[&str] = &[
+    "/bigobj",
+    "/permissive-",
+    "/utf-8",
+    "/Zc:__cplusplus",
+    "/EHsc",
+    "/guard:cf",
+    "/sdl",
+];
 /// What libtorrent links against, by target OS, as its CMake build does.
 const SYSTEM_LIBRARIES: &[(&str, &[&str])] = &[
     (
@@ -61,6 +93,7 @@ const SYSTEM_LIBRARIES: &[(&str, &[&str])] = &[
 
 struct Target {
     os: String,
+    arch: String,
     is_msvc: bool,
 }
 
@@ -71,6 +104,7 @@ pub fn run() {
     pins::check(&pins::load(&manifest), &vendor);
     let target = Target {
         os: std::env::var("CARGO_CFG_TARGET_OS").expect("cargo sets the target OS"),
+        arch: std::env::var("CARGO_CFG_TARGET_ARCH").expect("cargo sets the target architecture"),
         is_msvc: std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc"),
     };
     compile_bridge(&manifest, &target, &vendor);
@@ -145,6 +179,22 @@ fn configure(build: &mut cc::Build, target: &Target, vendor: &Path) {
         .flag("-fvisibility=hidden")
         .flag("-fvisibility-inlines-hidden");
     build.flag_if_supported(format!("-ffile-prefix-map={}=/vendor", vendor.display()));
+    harden(build, target);
+}
+
+/// The hardening a GCC or Clang build gets (ADR-0007 addendum, "Hardened").
+fn harden(build: &mut cc::Build, target: &Target) {
+    for flag in GCC_HARDENING {
+        build.flag(flag);
+    }
+    for (name, value) in STANDARD_LIBRARY_CHECKS {
+        build.define(name, *value);
+    }
+    let is_apple = matches!(target.os.as_str(), "macos" | "ios");
+    let control_flow = CONTROL_FLOW.iter().find(|(arch, _)| *arch == target.arch);
+    if let Some((_, flag)) = control_flow.filter(|_| !is_apple) {
+        build.flag_if_supported(flag);
+    }
 }
 
 /// The `.cpp` and `.cc` files of `folder`, sorted, so every build lists
