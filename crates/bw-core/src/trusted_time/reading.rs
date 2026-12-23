@@ -34,3 +34,8 @@ impl Reading {
         self.drift(later).unsigned_abs() <= SLACK.as_secs()
     }
 }
+
+/// [`SLACK`] in whole seconds.
+pub(super) fn slack_seconds() -> i64 {
+    i64::try_from(SLACK.as_secs()).unwrap_or(i64::MAX)
+}

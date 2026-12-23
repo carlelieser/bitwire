@@ -8,6 +8,7 @@ use bw_core::retention::Retention;
 use super::steps::{Boot, Ending, Sequence, Set, Step};
 use crate::support::history::DAY;
 
+mod brief;
 mod clock;
 mod sessions;
 

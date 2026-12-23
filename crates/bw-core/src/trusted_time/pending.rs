@@ -3,7 +3,8 @@
 
 use std::time::Duration;
 
-use super::{Reading, SLACK, StoredPending};
+use super::reading::slack_seconds;
+use super::{Reading, StoredPending};
 use crate::time::Timestamp;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,8 +159,4 @@ impl Pending {
             Anchor::Read { reading, .. } => reading.expected(at),
         }
     }
-}
-
-fn slack_seconds() -> i64 {
-    i64::try_from(SLACK.as_secs()).unwrap_or(i64::MAX)
 }

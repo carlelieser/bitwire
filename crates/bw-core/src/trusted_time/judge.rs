@@ -72,8 +72,16 @@ impl TrustedTime {
 
     /// Believes `belief`, and owes the jobs placed up to `through` an
     /// ageing start at it, or at the highest time ever believed where that
-    /// is later.
+    /// is later. A belief behind that time beyond the slack, as a clock
+    /// that restored a stale time at boot gives, owes only the jobs placed
+    /// before this run's first reading, which completed before the time
+    /// last believed, and lets no job age as it completes.
     fn hold(&mut self, belief: Reading, through: u64) {
+        let is_behind = self.is_behind_highest(belief.wall);
+        let through = match self.first_place {
+            Some(first) if is_behind => through.min(first),
+            _ => through,
+        };
         let at = self
             .highest
             .map_or(belief.wall, |highest| highest.max(belief.wall));
@@ -84,7 +92,7 @@ impl TrustedTime {
             },
             None => Ageing { at, through },
         });
-        self.has_held = true;
+        self.has_held |= !is_behind;
         self.believe(belief);
     }
 

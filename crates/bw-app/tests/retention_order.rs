@@ -88,7 +88,9 @@ async fn days_keep_a_download_finished_while_the_clock_read_1970() {
 
 #[tokio::test(start_paused = true)]
 /// The clock was put back a day once it had been believed fast: the
-/// downloads that complete after live a day longer, never shorter.
+/// downloads that complete after wait for a hold not behind the fast
+/// time, an hour after the real time passes it, so they live a day and up
+/// to an hour longer, never shorter.
 async fn days_age_the_downloads_of_a_fast_day_from_then() {
     let history = History::start(Retention::Days(1), 100).await;
     run_a_day_fast(&history).await;
@@ -110,7 +112,9 @@ async fn days_age_the_downloads_of_a_fast_day_from_then() {
         "aged from the fast time it was trusted at"
     );
     history.passes_until(completed + 2 * day + EVERY).await;
-    assert!(!history.is_listed(new.id).await, "two days after it completed");
+    assert!(history.is_listed(new.id).await, "aged from the hold after the fast time");
+    history.passes_until(completed + 2 * day + HOUR + EVERY).await;
+    assert!(!history.is_listed(new.id).await, "two days and an hour after it completed");
     assert!(!history.is_listed(fast.id).await);
 }
 

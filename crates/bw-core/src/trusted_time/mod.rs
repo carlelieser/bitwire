@@ -29,12 +29,16 @@
 //! ageing, an ageing start: the time it believes, or the highest time ever
 //! believed, or the job's own completion time, whichever is latest. Jobs
 //! placed later, as while a watch was under way, wait for the next hold.
-//! What a hold owes is stored until it is written. A job that completes
-//! starts to age at once only while a hold was reached in this run, no
+//! A hold that believes a time behind the highest time ever believed
+//! beyond the slack owes only the jobs placed before the run's first
+//! reading. What a hold owes is stored until it is written. A job that
+//! completes starts to age at once only while a hold not behind the
+//! highest time ever believed beyond the slack was reached in this run, no
 //! reading is watched, and the wall clock is in step with the trusted
 //! time: at the wall clock, never later than the trusted time nor earlier
-//! than the highest time ever believed or its own completion time. A hold
-//! reached is not forgotten within the run. Neither a reading followed
+//! than the highest time ever believed or its own completion time, and
+//! not at all when that time is behind the highest beyond the slack. A
+//! hold reached is not forgotten within the run. Neither a reading followed
 //! down nor one followed in step is stored: a restart forgets it, so its
 //! hour must pass within one run.
 
@@ -82,8 +86,13 @@ pub struct TrustedTime {
     highest: Option<Timestamp>,
     /// The ageing starts the holds owe, until they are written.
     owed: Option<Ageing>,
-    /// A hold was reached in this run; never cleared within it.
+    /// A hold was reached in this run that believes a time not behind
+    /// `highest`; never cleared within it.
     has_held: bool,
+    /// The last place in the completion order handed out as this run's
+    /// first reading was taken: a hold behind `highest` owes only the jobs
+    /// placed up to it, which completed in earlier runs.
+    first_place: Option<u64>,
     /// A reading was taken in this run: the first is always watched, as
     /// the time the engine was off is not known, so a clock that stood
     /// still while it was off reads in step with the belief stored.
@@ -116,6 +125,7 @@ impl TrustedTime {
     /// the last place in the completion order handed out, and says what
     /// to age by.
     pub fn observe(&mut self, now: Reading, completions: u64) -> Verdict {
+        self.first_place.get_or_insert(completions);
         let floor = self.lower_bound(now.at);
         self.pending = self.pending.and_then(|pending| pending.follow(now, floor));
         let verdict = match self.pending {
@@ -131,13 +141,18 @@ impl TrustedTime {
     /// reached in this run, no reading is watched, and `now` is in step
     /// with the trusted time, the wall clock, never later than the trusted
     /// time nor earlier than the highest time ever believed. `None`
-    /// otherwise: the job waits for the next hold that begins after it.
+    /// otherwise, or when that time is behind the highest time ever
+    /// believed beyond the slack: the job may have completed well after
+    /// it, so it waits for the next hold that begins after it.
     pub fn ageing_start(&self, now: Reading) -> Option<Timestamp> {
         let is_held_in_step = self.has_held && self.pending.is_none();
         let trusted = self.trusted.filter(|_| is_held_in_step)?;
         let at = trusted
             .keeps_pace(now)
             .then(|| now.wall.min(trusted.expected(now.at)))?;
+        if self.is_behind_highest(at) {
+            return None;
+        }
         Some(self.highest.map_or(at, |highest| highest.max(at)))
     }
 
@@ -167,6 +182,13 @@ impl TrustedTime {
         if self.owed == Some(ageing) {
             self.owed = None;
         }
+    }
+
+    /// Whether `time` is behind the highest time ever believed beyond the slack.
+    fn is_behind_highest(&self, time: Timestamp) -> bool {
+        let slack = reading::slack_seconds();
+        self.highest
+            .is_some_and(|highest| time.0 < highest.0.saturating_sub(slack))
     }
 
     fn lower_bound(&self, at: Duration) -> Option<Timestamp> {

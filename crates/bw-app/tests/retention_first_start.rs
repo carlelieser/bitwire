@@ -7,6 +7,7 @@ mod support;
 
 use std::time::Duration;
 
+use bw_core::ports::StatePort;
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use support::history::{Begin, DAY, History, START};
@@ -43,8 +44,9 @@ async fn a_past_date_believed_first_never_ages_old_history_from_it() {
 
 /// A first hour three days ahead is believed; set right, the clock reads
 /// behind the highest time believed, so nothing goes, and is held an hour
-/// later: new downloads then start to age at that highest time, a delay of
-/// the error's size.
+/// later, behind that time: a new download then waits, and starts to age
+/// at that highest time at the first hold of the next run, a delay of the
+/// error's size.
 #[tokio::test(start_paused = true)]
 async fn a_future_date_believed_first_deletes_nothing_and_delays_new_ageing() {
     let ahead = 3 * DAY;
@@ -57,6 +59,7 @@ async fn a_future_date_believed_first_deletes_nothing_and_delays_new_ageing() {
     let downloaded = history.download().await;
 
     assert!(history.is_listed(old).await, "aged from the date ahead");
+    assert_eq!(downloaded.ages_from, None, "waits for a hold not behind the highest");
     let highest: i64 = history
         .mark("history.highest")
         .await
@@ -64,8 +67,11 @@ async fn a_future_date_believed_first_deletes_nothing_and_delays_new_ageing() {
         .parse()
         .expect("time");
     assert!(highest > history.now() + ahead - DAY, "the date ahead");
+    let history = history.restart(HOUR, 0).await;
+    history.passes_until(HOUR).await;
+    let job = history.fixture.state.job(downloaded.id).await.expect("read");
     assert_eq!(
-        downloaded.ages_from,
+        job.expect("listed").ages_from,
         Some(Timestamp(highest)),
         "never before the highest time believed"
     );

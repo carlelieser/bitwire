@@ -686,14 +686,22 @@ User-editable.
   download that finished late in it. What a hold owes is kept in
   `history.ageing` (the time and the last place it covers) until it is
   written, so a stop or a crash in between leaves it to the next start's
-  pass. A job that completes while a hold was reached in this run, no
-  reading is watched, and the wall clock is in step with the trusted time
-  starts to age at once: at the wall clock, never later than the trusted
-  time nor earlier than `history.highest` or its own completion time. So
-  a clock that read 2020 for a while and was then set right never makes
-  the downloads of that while look old, and after a genuine backward
-  correction the jobs that complete until the trusted time is back at
-  `history.highest` live longer by the size of the correction: a delay,
+  pass. A hold that believes a time more than 2 minutes behind
+  `history.highest`, as one of a clock that restored a stale time at boot
+  does, owes only the jobs placed before the run's first reading, which
+  completed before the time last believed: a download of that run may have
+  completed long after `history.highest`. A job that completes while a hold
+  not behind `history.highest` by more than 2 minutes was reached in this
+  run, no reading is watched, and the wall clock is in step with the
+  trusted time starts to age at once: at the wall clock, never later than
+  the trusted time nor earlier than `history.highest` or its own
+  completion time; at a time more than 2 minutes behind
+  `history.highest` it waits for a hold. So a clock that read 2020 for a
+  while and was then set right never makes the downloads of that while
+  look old, and after a genuine backward correction the jobs that complete
+  until the trusted time is back at `history.highest` wait for a hold not
+  behind it, or the first hold of a later run, and start to age at
+  `history.highest`: a delay of the correction's size and up to an hour,
   never a deletion. A job is out when it started to age more than N days
   ago. Items keep the N most recently completed by the order jobs
   completed in, which only moves forward whatever the clock reads: a
@@ -715,8 +723,8 @@ User-editable.
   history look old once the clock is right. One on a date in the future
   that is held removes nothing: the history from before the upgrade ages
   from that date, the clock set right reads behind `history.highest`, and
-  the downloads that complete start to age at `history.highest`, so the
-  cost is a delay of the error's size.
+  the downloads that complete then wait, and start to age at
+  `history.highest`, so the cost is a delay of the error's size.
   The engine applies the policy as it starts, every 15 minutes, and when the
   setting changes, and removes the jobs it has run out for the way a
   person's removal from history does: `job.removed` is sent for each, the
