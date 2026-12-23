@@ -93,7 +93,7 @@ impl TargetPath {
 
 /// How a volume compares file names (ARCHITECTURE §7.5): two names are one
 /// name there when their [`NameFolding::key`]s are equal.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct NameFolding {
     /// `Report.pdf` and `report.pdf` are one name.
     pub is_case_insensitive: bool,

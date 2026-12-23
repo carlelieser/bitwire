@@ -1,6 +1,9 @@
 //! File names that jobs hold in their folders, finished or not, compared
 //! as each folder's volume compares names (ARCHITECTURE §7.5).
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::path::{ConflictPolicy, NameFolding, TargetPath, numbered};
@@ -20,10 +23,64 @@ pub(crate) fn taken(target: &TargetPath) -> AppError {
 #[derive(Default)]
 pub(crate) struct Claims {
     targets: Vec<TargetPath>,
+    /// The targets' names as each folding asked about compares them, so a
+    /// look-up does not compare against every target.
+    indexes: HashMap<NameFolding, Folded>,
+}
+
+/// A name as one folding compares it: its folder and its folded name.
+type FoldedName = (Option<PathBuf>, Option<String>);
+
+fn folded(path: &Path, folding: NameFolding) -> FoldedName {
+    let name = path.file_name().map(|name| folding.key(&name.to_string_lossy()));
+    (path.parent().map(Path::to_path_buf), name)
+}
+
+/// The held targets' names, and their parts' names, under one folding,
+/// each with how many targets have it.
+#[derive(Default)]
+struct Folded {
+    names: HashMap<FoldedName, usize>,
+    parts: HashMap<FoldedName, usize>,
+}
+
+impl Folded {
+    fn of(targets: &[TargetPath], folding: NameFolding) -> Self {
+        let mut folded = Self::default();
+        for target in targets {
+            folded.insert(target, folding);
+        }
+        folded
+    }
+
+    fn insert(&mut self, target: &TargetPath, folding: NameFolding) {
+        *self.names.entry(folded(target.as_path(), folding)).or_default() += 1;
+        *self
+            .parts
+            .entry(folded(&target.part_path(), folding))
+            .or_default() += 1;
+    }
+
+    fn remove(&mut self, target: &TargetPath, folding: NameFolding) {
+        forget(&mut self.names, folded(target.as_path(), folding));
+        forget(&mut self.parts, folded(&target.part_path(), folding));
+    }
+}
+
+fn forget(names: &mut HashMap<FoldedName, usize>, name: FoldedName) {
+    if let Some(count) = names.get_mut(&name) {
+        *count -= 1;
+        if *count == 0 {
+            names.remove(&name);
+        }
+    }
 }
 
 impl Claims {
     fn insert(&mut self, target: TargetPath) {
+        for (folding, index) in &mut self.indexes {
+            index.insert(&target, *folding);
+        }
         self.targets.push(target);
     }
 
@@ -31,20 +88,24 @@ impl Claims {
     /// its file anew.
     pub(crate) fn release(&mut self, target: &TargetPath) {
         if let Some(index) = self.targets.iter().position(|held| held == target) {
-            self.targets.swap_remove(index);
+            let held = self.targets.swap_remove(index);
+            for (folding, index) in &mut self.indexes {
+                index.remove(&held, *folding);
+            }
         }
     }
 
     /// Whether `target`, or its part, is a name a held target or its part
     /// has, as `folding` compares names.
-    fn holds(&self, target: &TargetPath, folding: NameFolding) -> bool {
-        let part = target.part_path();
-        self.targets.iter().any(|held| {
-            let is_its_part = folding.is_same(&held.part_path(), target.as_path());
-            folding.is_same(held.as_path(), target.as_path())
-                || is_its_part
-                || folding.is_same(held.as_path(), &part)
-        })
+    fn holds(&mut self, target: &TargetPath, folding: NameFolding) -> bool {
+        let targets = &self.targets;
+        let index = self
+            .indexes
+            .entry(folding)
+            .or_insert_with(|| Folded::of(targets, folding));
+        let own = folded(target.as_path(), folding);
+        let is_held = index.names.contains_key(&own) || index.parts.contains_key(&own);
+        is_held || index.names.contains_key(&folded(&target.part_path(), folding))
     }
 }
 
@@ -53,7 +114,8 @@ impl Engine {
     pub(crate) async fn refuse_claimed(&self, id: JobId, target: &TargetPath) -> Result<(), AppError> {
         let shared = &self.core.shared;
         let folding = shared.folding(target).await?;
-        if shared.claimed_targets(Some(id)).await?.holds(target, folding) {
+        let mut claimed = shared.claimed_targets(Some(id)).await?;
+        if claimed.holds(target, folding) {
             return Err(taken(target));
         }
         Ok(())
@@ -108,8 +170,8 @@ impl Shared {
     /// The first of `name`, `name (1).ext`, ... that no job other than
     /// `job` holds in `job`'s folder, nor a file under `Rename`.
     pub(crate) async fn free_target(&self, job: &JobRecord, name: &str) -> Result<TargetPath, AppError> {
-        let claimed = self.claimed_targets(Some(job.id)).await?;
-        self.first_free(self.target(job, name)?, &claimed, job.conflict.policy)
+        let mut claimed = self.claimed_targets(Some(job.id)).await?;
+        self.first_free(self.target(job, name)?, &mut claimed, job.conflict.policy)
             .await
     }
 
@@ -124,7 +186,7 @@ impl Shared {
     async fn first_free(
         &self,
         wanted: TargetPath,
-        claimed: &Claims,
+        claimed: &mut Claims,
         policy: ConflictPolicy,
     ) -> Result<TargetPath, AppError> {
         let folding = self.folding(&wanted).await?;
