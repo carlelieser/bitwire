@@ -542,7 +542,12 @@ decomposed Unicode forms as one. `bw-adapter-fs` learns case from the
 volume, looking up the deepest existing folder on the path with its
 letters' case swapped and comparing device and inode; normalization
 follows the platform (ignored on Apple file systems, compared bytewise
-elsewhere).
+elsewhere). Two names are one where their `NameFolding::key`s are equal:
+on a volume that ignores case the key upper-cases each character alone,
+as NTFS does through its `$UpCase` table, then applies full Unicode case
+folding, as APFS does, so it is at least as coarse as either (`ς` and
+`σ`, `ß` and `ss`, `ı` and `i` are one name); on one that ignores
+normalization it compares the composed form.
 
 `finalize` never replaces a file, under any policy: a taken name fails
 with `AlreadyExists` except under `Rename`, which numbers around it. A

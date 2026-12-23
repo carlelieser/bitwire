@@ -16,6 +16,7 @@ mod invisible_names;
 mod job_category_wire;
 mod job_wire;
 mod locators_and_ids;
+mod name_folding;
 mod plugin;
 mod plugin_kv;
 mod ports;
