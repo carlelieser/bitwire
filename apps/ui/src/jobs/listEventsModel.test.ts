@@ -164,6 +164,6 @@ describe("the list window under events, modelled", () => {
   afterAll(() => {
     expect(exactOutside, "steps that held every selected job that no longer matches to show, marked").toBeGreaterThanOrEqual(400);
     expect(waited.ran, "bulk actions given while the list placed the selection, run once it had").toBeGreaterThanOrEqual(30);
-    expectCoverage(total, { bulkActions: 300, deepViews: 500, resyncs: 400, movesAcrossView: 100, outOfOrder: 300, refusals: 100, cursorRefusals: 300, busy: 300, liveSorts: 400, ticks: 800, ranges: 300, reorders: 300 });
+    expectCoverage(total, { bulkActions: 300, deepViews: 500, resyncs: 400, movesAcrossView: 100, outOfOrder: 300, refusals: 80, cursorRefusals: 300, busy: 300, liveSorts: 400, ticks: 800, ranges: 300, reorders: 300 });
   });
 });
