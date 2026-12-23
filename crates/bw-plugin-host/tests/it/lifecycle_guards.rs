@@ -51,13 +51,34 @@ async fn an_export_of_the_wrong_type_refuses_the_install_and_nothing_is_stored()
     assert_eq!(plugins.lifecycle.list().await.expect("listed"), Vec::new());
 }
 
+/// Opens both ends of the named pipe at `path` without waiting, so that
+/// opening it again never waits whatever flags it is opened with.
+#[cfg(unix)]
+fn hold_both_ends(path: &std::path::Path) -> [std::fs::File; 2] {
+    use std::os::unix::fs::OpenOptionsExt;
+    let open = |is_writer: bool| {
+        std::fs::OpenOptions::new()
+            .read(!is_writer)
+            .write(is_writer)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(path)
+            .expect("an end of the pipe opens")
+    };
+    let reader = open(false);
+    [reader, open(true)]
+}
+
+/// The pipe's other ends are held open, so a broken check fails this test
+/// rather than leaving it waiting; that a pipe with no writer opens at once
+/// is the unit test beside the opening code.
 #[cfg(unix)]
 #[tokio::test]
-async fn a_named_pipe_is_refused_without_waiting_for_a_writer() {
+async fn a_named_pipe_is_refused_as_not_a_file() {
     let plugins = Plugins::new();
     let pipe = plugins.write("", &[]).with_file_name("pipe.bwx");
     let made = std::process::Command::new("mkfifo").arg(&pipe).status();
     assert!(made.expect("mkfifo runs").success(), "pipe made");
+    let _ends = hold_both_ends(&pipe);
 
     let refusal = plugins.lifecycle.inspect(pipe).await.expect_err("refused");
 

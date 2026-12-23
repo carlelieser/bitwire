@@ -53,14 +53,19 @@ fn read(path: &Path) -> Result<Vec<u8>, PluginRefusal> {
     Ok(bytes)
 }
 
-/// Opens without waiting: a named pipe with no writer opens at once, and
-/// the open handle, not the path, is then checked to be a regular file.
+/// How a package is opened: without waiting, so a named pipe with no
+/// writer opens at once, and never as the engine's terminal.
+#[cfg(unix)]
+const OPEN_FLAGS: i32 = libc::O_NONBLOCK | libc::O_NOCTTY;
+
+/// Opens without waiting ([`OPEN_FLAGS`]), and the open handle, not the
+/// path, is then checked to be a regular file.
 #[cfg(unix)]
 fn open(path: &Path) -> std::io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .custom_flags(OPEN_FLAGS)
         .open(path)
 }
 
@@ -125,5 +130,24 @@ fn check_runnable(manifest: &Manifest) -> Result<(), PluginRefusal> {
             Err(PluginRefusal::new(PluginRefusalKind::InvalidPackage, reason))
         }
         None => Ok(()),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::open;
+
+    /// Read from the open handle: a check that never opens a pipe, so a
+    /// lost flag fails it instead of leaving it waiting for a writer.
+    #[test]
+    fn a_package_is_opened_without_waiting() {
+        let folder = tempfile::tempdir().expect("temporary folder");
+        let path = folder.path().join("plugin.bwx");
+        std::fs::write(&path, b"package").expect("written");
+        let file = open(&path).expect("opens");
+
+        let flags = rustix::fs::fcntl_getfl(&file).expect("its flags read");
+
+        assert!(flags.contains(rustix::fs::OFlags::NONBLOCK), "opened without waiting");
     }
 }
