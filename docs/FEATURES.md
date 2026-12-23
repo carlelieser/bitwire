@@ -1500,7 +1500,10 @@ the code and data.
   and the window does not call them yet.
 - A change of view, filter, or sort reads the list again from the top; the
   rows shown stay until the first page of the new read comes, except for a
-  new search text (**Search**).
+  new search text (**Search**). The same view, filters, search, and sort
+  again read nothing and order nothing anew. While reads are under way, no
+  job shows twice and no row of another query shows; a read refused before
+  its first page leaves the list shown as it was, marked rows and all.
 - Events keep the list current without reading it again. Rows held take
   what each event carries. The jobs that events add, update, change the
   state of, or remove are checked again together, once events pause for
@@ -1511,7 +1514,12 @@ the code and data.
   find each one's exact place, several jobs' at once, at most 1,000 ids a
   read. A job that matches now goes there; one that falls after the last row
   read while more of the order is to come is left to the page that brings
-  it; one that no longer matches leaves. A one-row read gives the count
+  it; one that no longer matches leaves. When the last row read was itself
+  touched, the next page begins after the key that row had when it was
+  read, so the first id of that page, read alone, says which jobs past the
+  rows read it is to bring: those before it go after the last row read now,
+  and wait for no page. A selected job that waits for its page leaves for
+  that page once deselected. A one-row read gives the count
   again. One check runs at a time, events during it going into the next; it
   places each job after a neighbour by id and moves it there in the order as
   it is when the answer comes, so a page of ids, another check, or a removal
@@ -1520,12 +1528,19 @@ the code and data.
   read the list again from the top, through the view and the 200 rows past
   it, looking there for the row the view was on; however much of the order
   was read before, no more is read now. Lost events
-  (`events.resync`) read it again around the view: from the page of ids the
-  view is in, then the first page, which brings the count; the ids between
-  stay as read, and the rows in and near view are read again. Jobs touched
-  before lost events, and those of a check they cut short, stay touched and
-  are checked once that read is in. The engine's return builds the list
-  again (below).
+  (`events.resync`) do the same: nothing read before is trusted, so the
+  list is read again from the top through the view and the 200 rows past
+  it, behind the order shown, which stays, its rows read again in and near
+  view, until the new read holds more ids than that; then the new order
+  takes its place at once, rows it has not read yet stay shown until read,
+  and the view goes back to the row it was on. Selected jobs shown marked
+  as no longer matching stay at the top, marked, and are read again by id
+  wherever they are: one gone leaves, and one that matches again leaves the
+  top for its page. Under a sort by a live value the new read comes in the
+  order the list is read in, and no row moves after. Jobs touched before
+  lost events, and those of a check they cut short, stay touched and are
+  checked once that read is in. The engine's return builds the list again
+  (below).
 - Rows moving while the person looks: the first row in view that no event
   touched stays at its place on screen, so rows coming or going above it do
   not move what is being read. Under a sort by a live value no row moves:
