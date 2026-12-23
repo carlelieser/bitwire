@@ -35,7 +35,7 @@ impl Jobs {
 
     /// Gives each `Complete` job of `jobs`, in order, the place after every
     /// job that completed before, and starts its age now, as when it has
-    /// just completed. Returns the write that stores the order's new end,
+    /// just completed, never before its completion time. Returns the write that stores the order's new end,
     /// for the batch that stores the jobs. The caller holds the jobs lock.
     pub(crate) async fn place_as_completed(
         &self,
@@ -50,7 +50,7 @@ impl Jobs {
         for job in jobs.iter_mut().filter(|job| is_complete(job)) {
             last += 1;
             job.completion = Some(last);
-            job.ages_from = ages_from;
+            job.ages_from = ages_from.map(|at| job.completed_at.map_or(at, |completed| at.max(completed)));
         }
         Ok(vec![StateWrite::PutSetting {
             key: COMPLETIONS_SETTING.to_owned(),
