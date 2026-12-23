@@ -18,6 +18,9 @@ pub struct Stored {
     pub pending: Option<StoredPending>,
     /// The ageing starts a hold owes that are not all written yet.
     pub ageing: Option<Ageing>,
+    /// The last wall clock reading the engine took and acted on: the next
+    /// start is behind it when it reads earlier beyond the slack.
+    pub read: Option<Timestamp>,
 }
 
 /// A watched reading, as a run leaves it.

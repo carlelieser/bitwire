@@ -28,6 +28,7 @@ fn a_watch_between_ends_the_following_down() {
         highest: None,
         pending: None,
         ageing: None,
+        read: None,
     };
     let mut belief = TrustedTime::starting_from(stored, Duration::ZERO);
     for minute in 0..=60 {

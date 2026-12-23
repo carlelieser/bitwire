@@ -10,6 +10,7 @@ use crate::support::history::DAY;
 
 mod brief;
 mod clock;
+mod readings;
 mod sessions;
 
 const MINUTE: i64 = 60;

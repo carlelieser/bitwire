@@ -62,7 +62,7 @@ impl Engine {
         let jobs = &self.core.shared.jobs;
         let mut trust = jobs.belief().await?;
         let completions = jobs.last_completion().await?;
-        let verdict = trust.observe(jobs.reading(), completions);
+        let verdict = trust.observe(jobs.noted_reading().await?, completions);
         // The ageing starts owed are written first, as the pass writes them
         // before it removes: counted unwritten, the jobs they start would
         // be missed. Each is a start the belief's rules give for this

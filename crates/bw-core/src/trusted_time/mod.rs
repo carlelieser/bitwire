@@ -5,20 +5,22 @@
 //! running time since it was believed. Each pass, each mark while a
 //! reading is watched, and each stop takes in a reading, with the last
 //! place in the completion order handed out before it was read, by these
-//! rules:
+//! rules. Each reading the engine acts on, these and those of a
+//! completion, an Undo, and a count, is stored as the last reading in the
+//! write of what it stamps:
 //!
 //! | Belief before                   | The reading                         | Belief after; what the history ages by |
 //! |---------------------------------|-------------------------------------|----------------------------------------|
 //! | nothing trusted, no watch       | any                                 | watch it from nothing; nothing ages    |
 //! | no watch, no reading yet in this run | any                            | watch it from nothing; age by the lower bound |
-//! | no watch, no reading yet in this run, the reading behind the time the last run's last reading expected (a watch's next expected time, or the trusted time) beyond the slack | any | watch it from nothing, never adding running time while readings of this run are in step with it; age by the lower bound |
+//! | no reading yet in this run, the reading behind the last run's floor beyond the slack: the latest of a stored watch's next expected time, the trusted time as it ended, and the last reading it took at a pass, a mark, a stop, a completion, an Undo, or a count | any | watch it from nothing, never adding running time while readings of this run are in step with it; age by the lower bound |
 //! | watch begun at a start behind the last run's last reading | in step with it | add nothing; age by the lower bound; a stop stores it with nothing watched |
 //! | watch begun at a start behind the last run's last reading | off it | as a watch begun in this run |
 //! | trusted, no watch, read in this run | in step                         | age by it, or by the trusted time where that is earlier; stop following down; follow it in step from it, unless already followed from an earlier reading it is in step with |
 //! | trusted, no watch, read in this run | behind beyond the slack         | stop following in step; follow it down: age by it, and follow it from this reading unless already followed from one it is in step with |
 //! | trusted, no watch, read in this run | ahead beyond the slack          | stop following in step and down; watch it from nothing; age by the lower bound |
-//! | watch the last run stored       | not behind its expected time beyond the slack | resume it from this reading with its watched time |
-//! | watch the last run stored       | behind its expected time beyond the slack | drop it; take the reading as with no watch |
+//! | watch the last run stored       | not behind the last run's floor beyond the slack | resume it from this reading with its watched time |
+//! | watch the last run stored       | behind the last run's floor beyond the slack | drop it; take the reading as with no watch |
 //! | watch read in this run          | in step with it                     | add the running time since; age by the lower bound |
 //! | watch resumed, not yet credited by an in-step reading in this run | off it | as a watch the last run stored: resume it from this reading with its watched time, or drop it |
 //! | watch begun in this run, or credited by an in-step reading in this run | ahead of it beyond the slack, or behind it and not ahead of the lower bound beyond the slack | drop it; take the reading as with no watch |
@@ -96,9 +98,11 @@ pub struct TrustedTime {
     /// it.
     has_held: bool,
     /// The wall time the last run's last reading expected as this run
-    /// began: the watched reading's next expected time, or the trusted
-    /// time as it ended.
+    /// began: the latest of the watched reading's next expected time, the
+    /// trusted time as it ended, and the last reading it took and acted on.
     start_floor: Option<Timestamp>,
+    /// The last reading taken in this run, stored as the next start's floor.
+    last_read: Option<Timestamp>,
     /// A reading was taken in this run: the first is always watched, as
     /// the time the engine was off is not known, so a clock that stood
     /// still while it was off reads in step with the belief stored.
@@ -108,12 +112,13 @@ pub struct TrustedTime {
 impl TrustedTime {
     /// Belief at start, from what the last run stored, as of `at`.
     pub fn starting_from(stored: Stored, at: Duration) -> Self {
+        let expected = stored.pending.map(|pending| pending.expected);
         Self {
             trusted: stored.seen.map(|wall| Reading { wall, at }),
             pending: stored.pending.map(Pending::stored),
             highest: stored.highest.max(stored.seen),
             owed: stored.ageing,
-            start_floor: stored.pending.map(|pending| pending.expected).or(stored.seen),
+            start_floor: [expected, stored.seen, stored.read].into_iter().flatten().max(),
             ..Self::default()
         }
     }
@@ -125,6 +130,7 @@ impl TrustedTime {
             highest: self.highest.max(self.lower_bound(at)),
             pending: self.pending.map(|pending| pending.to_store(at)),
             ageing: self.owed,
+            read: self.last_read,
         }
     }
 
@@ -133,6 +139,9 @@ impl TrustedTime {
     /// to age by.
     pub fn observe(&mut self, now: Reading, completions: u64) -> Verdict {
         let floor = self.lower_bound(now.at);
+        if self.is_behind_start(now) {
+            self.pending = None;
+        }
         self.pending = self.pending.and_then(|pending| pending.follow(now, floor));
         let verdict = match self.pending {
             Some(pending) => self.watch(pending, now, completions),
@@ -140,6 +149,7 @@ impl TrustedTime {
         };
         self.highest = self.highest.max(self.lower_bound(now.at));
         self.has_read = true;
+        self.last_read = Some(now.wall);
         verdict
     }
 

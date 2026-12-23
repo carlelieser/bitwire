@@ -152,7 +152,7 @@ async fn the_count_writes_what_a_hold_owes_before_counting() {
 }
 
 /// What the hold owes is written by the first count: a second finds
-/// nothing owed, writes nothing, and counts the same.
+/// nothing owed, writes only the reading it took, and counts the same.
 #[tokio::test(start_paused = true)]
 async fn a_second_count_writes_nothing_and_counts_the_same() {
     let (history, old) = owing().await;
@@ -178,8 +178,8 @@ async fn a_second_count_writes_nothing_and_counts_the_same() {
     assert_eq!(ages_from().await, aged);
     assert_eq!(
         *history.fixture.state.commits().borrow(),
-        written,
-        "the second count wrote"
+        written + 1,
+        "the second count wrote more than its reading"
     );
 }
 

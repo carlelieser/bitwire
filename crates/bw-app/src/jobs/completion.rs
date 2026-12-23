@@ -5,7 +5,9 @@
 use bw_core::job::State;
 use bw_core::ports::{Ageing, JobRecord, StateWrite};
 use bw_core::time::Timestamp;
+use bw_core::trusted_time::Reading;
 
+use super::trust::read_write;
 use super::{Jobs, stamp};
 use crate::AppError;
 
@@ -23,46 +25,58 @@ impl Jobs {
         job: &mut JobRecord,
         previous: State,
     ) -> Result<(Timestamp, Vec<StateWrite>), AppError> {
-        let at = self.clock.wall();
-        stamp(job, previous, at);
+        let now = self.reading();
+        stamp(job, previous, now.wall);
         let placed = if previous == State::Complete {
             Vec::new()
         } else {
-            self.place_as_completed(std::slice::from_mut(job)).await?
+            self.place_completed_at(std::slice::from_mut(job), now).await?
         };
-        Ok((at, placed))
+        Ok((now.wall, placed))
     }
 
-    /// Gives each `Complete` job of `jobs`, in order, the place after every
-    /// job that completed before, and starts its age now, as when it has
-    /// just completed, never before its completion time. Returns the write that stores the order's new end,
-    /// for the batch that stores the jobs. The caller holds the jobs lock.
+    /// As [`Self::place_completed_at`], by the wall clock now.
     pub(crate) async fn place_as_completed(
         &self,
         jobs: &mut [JobRecord],
+    ) -> Result<Vec<StateWrite>, AppError> {
+        self.place_completed_at(jobs, self.reading()).await
+    }
+
+    /// Gives each `Complete` job of `jobs`, in order, the place after every
+    /// job that completed before, and starts its age at `now`, as when it
+    /// has just completed, never before its completion time. Returns the
+    /// writes that store the order's new end and `now` as the last reading
+    /// acted on, for the batch that stores the jobs. The caller holds the
+    /// jobs lock.
+    async fn place_completed_at(
+        &self,
+        jobs: &mut [JobRecord],
+        now: Reading,
     ) -> Result<Vec<StateWrite>, AppError> {
         let is_complete = |job: &JobRecord| job.state == State::Complete;
         if !jobs.iter().any(is_complete) {
             return Ok(Vec::new());
         }
         let mut last = self.last_completion().await?;
-        let ages_from = self.ageing_start();
+        let ages_from = self.ageing_start(now);
         for job in jobs.iter_mut().filter(|job| is_complete(job)) {
             last += 1;
             job.completion = Some(last);
             job.ages_from = ages_from.map(|at| job.completed_at.map_or(at, |completed| at.max(completed)));
         }
-        Ok(vec![StateWrite::PutSetting {
+        let order = StateWrite::PutSetting {
             key: COMPLETIONS_SETTING.to_owned(),
             value: last.to_string(),
-        }])
+        };
+        Ok(vec![order, read_write(now)])
     }
 
-    /// When a job that completes now starts to age; `None` while the
+    /// When a job that completes at `now` starts to age; `None` while the
     /// belief does not age it at once, and it waits for the next hold.
-    fn ageing_start(&self) -> Option<Timestamp> {
+    fn ageing_start(&self, now: Reading) -> Option<Timestamp> {
         let trust = self.belief.lock().expect("trust lock");
-        trust.as_ref()?.ageing_start(self.reading())
+        trust.as_ref()?.ageing_start(now)
     }
 
     /// Starts at most `limit` of the complete jobs `ageing` takes ageing,

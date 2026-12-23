@@ -7,7 +7,7 @@ use std::str::FromStr;
 use bw_core::ports::Ageing;
 use bw_core::ports::StateWrite;
 use bw_core::time::Timestamp;
-use bw_core::trusted_time::{Stored, StoredAgeing, StoredPending, TrustedTime, Verdict};
+use bw_core::trusted_time::{Reading, Stored, StoredAgeing, StoredPending, TrustedTime, Verdict};
 
 use super::Jobs;
 use crate::AppError;
@@ -20,6 +20,9 @@ const HIGHEST_SETTING: &str = "history.highest";
 const PENDING_SETTING: &str = "history.pending";
 /// The ageing starts a hold owes, until written: see [`StoredAgeing`]'s text.
 const AGEING_SETTING: &str = "history.ageing";
+/// The last wall clock reading the engine took and acted on, which the
+/// next start is checked against.
+const READ_SETTING: &str = "history.read";
 
 impl Jobs {
     /// A copy of the belief, loaded from the store at its first use.
@@ -33,15 +36,28 @@ impl Jobs {
     }
 
     /// Takes in the wall clock, read after the last place in the
-    /// completion order, stores the belief it leaves, and says what to age by.
+    /// completion order, stores the belief it leaves, and says what to age
+    /// by. The jobs lock is held from the reading to its write, so the
+    /// last reading stored is the last one taken.
     pub(crate) async fn observe_time(&self) -> Result<(Verdict, TrustedTime), AppError> {
         let mut trust = self.belief().await?;
+        let held = self.hold().await;
         let completions = self.last_completion().await?;
         let now = self.reading();
         let verdict = trust.observe(now, completions);
         *self.belief.lock().expect("trust lock") = Some(trust);
-        self.commit(writes(trust.stored(now.at))).await?;
+        held.commit(writes(trust.stored(now.at))).await?;
         Ok((verdict, trust))
+    }
+
+    /// Reads the wall clock and stores it as the last reading acted on,
+    /// before the caller acts on it, under the jobs lock so no later
+    /// reading is stored first.
+    pub(crate) async fn noted_reading(&self) -> Result<Reading, AppError> {
+        let held = self.hold().await;
+        let now = self.reading();
+        held.commit(vec![read_write(now)]).await?;
+        Ok(now)
     }
 
     /// Notes that what a hold owed, `ageing`, is written in full.
@@ -70,11 +86,13 @@ impl Jobs {
         let ageing = self
             .mark::<StoredAgeing>(AGEING_SETTING, "an ageing start")
             .await?;
+        let read = self.mark::<i64>(READ_SETTING, "a time").await?;
         Ok(Stored {
             seen: seen.map(Timestamp),
             highest: highest.map(Timestamp),
             pending,
             ageing: ageing.map(|StoredAgeing(ageing)| ageing),
+            read: read.map(Timestamp),
         })
     }
 
@@ -92,6 +110,12 @@ impl Jobs {
     }
 }
 
+/// The write that stores `now` as the last reading taken and acted on, in
+/// the batch of what it stamps, so a crash keeps both or neither.
+pub(crate) fn read_write(now: Reading) -> StateWrite {
+    mark_write(READ_SETTING, Some(now.wall.0.to_string()))
+}
+
 fn writes(stored: Stored) -> Vec<StateWrite> {
     let marks = [
         (SEEN_SETTING, stored.seen.map(|seen| seen.0.to_string())),
@@ -104,6 +128,7 @@ fn writes(stored: Stored) -> Vec<StateWrite> {
             AGEING_SETTING,
             stored.ageing.map(|ageing| StoredAgeing(ageing).to_string()),
         ),
+        (READ_SETTING, stored.read.map(|read| read.0.to_string())),
     ];
     marks
         .into_iter()
