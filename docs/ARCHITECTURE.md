@@ -746,6 +746,55 @@ A "connection" is one concurrent range request. Over HTTP/2 and HTTP/3 the
 adapter multiplexes requests on one transport connection and opens another
 only when adaptive probing shows it raises throughput.
 
+Every request the engine sends through a protocol adapter, for a job or
+for `job.probe`, counts as a connection under `connections.per_host` and
+`connections.global`: a job's probe, its range requests and their retries,
+a sidecar checksum lookup
+([FEATURES F-4.1](FEATURES.md#f-41-checksum-verification--mvp--fr-i1-fr-i2)),
+and `job.probe`'s probe. A request counts against the host of the link it
+was sent for, wherever a redirect takes it. Requests the engine does not
+send through an adapter for a job have bounds of their own and do not
+count: the BitTorrent slice's tracker announces and peer connections,
+which its swarm bounds ([§6.3](#63-swarmport)), and the requests plugins
+send over `bitwire:plugin/http`, which the plugin host bounds by its
+instance limits ([PLUGINS §3.2](PLUGINS.md#32-limits)).
+
+The engine reaches its protocol adapters, built-in or plugin, only through
+one gateway, which sends a probe or opens a range only under a permit: a
+place under both caps, granted for one source. The request goes to the
+permit's source, so a permit counts for one host, and the gateway borrows
+the permit for as long as the request or its response lasts, so one
+permit backs one request at a time. A reply with `Retry-After` quiets the
+host before the gateway hands the permit back, so no request waiting for
+that place sends before the quiet period is in force. Quiet periods are
+kept in memory and end with the engine; a restart starts every host free
+to send (FEATURES F-2.3). A request waits for its place first come,
+first served, behind every request, of any job or `job.probe`, that
+asked before it, so no job on a host waits for ever while others start.
+It waits for the host's cap and then the global one; every request takes
+its places in that order, so the two caps cannot hold each other up. A
+job's probe lets go of its place as the probe returns, before the job
+plans its ranges, so it never waits on its own connections, which then
+queue like any other request. A pause, stop, or removal while a job's
+request waits for its place ends the wait at once.
+
+While a job wants a place under a cap and holds none there (it waits in
+line for one, or its probe returned and its first range has not opened),
+no other job that holds a place there takes another, and one granted a
+place while it does gives the place back, unless enough places stand free
+for every such job. Each job keeps what it holds; the next place to come
+free, at the latest when another job's range ends, goes to the job
+without. A place counts for its job only once the request holds both:
+one held while the request waits for the other cap holds no job back. A
+lowered limit retires places as they come back, and a request holding
+the host's place while it waits for a global one gives its host place up
+as retired once the global one comes, then asks for both again, behind
+every request waiting by then; so no request is sent past a lowered
+limit, and those open go on. A job counts
+in the speed limiter's shares ([§7.4](#74-bandwidth-control)) from the
+start of its attempt, before its probe waits, so the jobs under a limit
+trim to make room for it.
+
 ### 7.3 Resume and validation
 
 Range requests carry `If-Range` with the stored validator (strong ETag, else

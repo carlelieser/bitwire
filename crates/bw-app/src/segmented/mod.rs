@@ -19,6 +19,7 @@ mod replace;
 mod response;
 mod retrying;
 mod segment;
+mod turns;
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -26,13 +27,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bw_core::ids::JobId;
-use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
+use bw_core::ports::{ClockPort, NetEnvPort, StoragePort, VerifyPort};
 use bw_core::request::{RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
-use self::link::Link;
+use self::link::{Lane, Link};
 use self::pending::Pending;
 pub(crate) use self::quiet::Quiet;
 pub(crate) use self::range_checks::{RangeChecks, with_pieces};
@@ -40,15 +41,15 @@ use self::replace::Handover;
 use self::retrying::Retrying;
 use crate::Tuning;
 use crate::actor::Halt;
-use crate::bandwidth::Pace;
-use crate::caps::{Acquiring, HostCaps, Permit};
+use crate::bandwidth::{Pace, Paced};
+use crate::caps::{Acquiring, HostCaps, Permit, Pressure};
 use crate::jobs::Jobs;
 use crate::progress::Progress;
 use crate::retry::Backoff;
 
 /// What every connection of one job shares.
 pub(crate) struct Fetch {
-    pub protocol: Arc<dyn ProtocolPort>,
+    pub protocol: Arc<Paced>,
     pub storage: Arc<dyn StoragePort>,
     pub progress: Arc<Progress>,
     pub source: SourceRef,
@@ -102,6 +103,8 @@ pub(crate) enum Turn {
     Permitted(Permit),
     /// A failed connection's backoff is over.
     Due,
+    /// Who holds or wants the caps' places changed.
+    Pressed,
 }
 
 /// The running connections of one attempt.
@@ -126,6 +129,7 @@ pub(crate) struct Connections {
     caps: HostCaps,
     /// At most one wait at a time, so jobs take turns under a full cap.
     acquiring: Option<Acquiring>,
+    pressure: Pressure,
     pace: Pace,
     /// The limiter's waits for the job as of the last sample, and whether
     /// it waited in the sample before.
@@ -154,6 +158,7 @@ impl Connections {
             sampled_at: now,
             caps: limits.caps.clone(),
             acquiring: None,
+            pressure: limits.caps.pressure(),
             pace: limits.pace.clone(),
             waits: limits.pace.waits(),
             is_paced: false,
@@ -186,15 +191,18 @@ impl Connections {
             .map_or(self.adapt.target, |cap| cap.min(self.adapt.target))
     }
 
-    /// The next connection to end, permit to arrive, or backoff or quiet
-    /// period to end; `None` once no connection runs and none is waited for.
+    /// The next connection to end, permit to arrive, backoff or quiet
+    /// period to end, or change in who holds the caps' places while that
+    /// matters; `None` once no connection runs and none is waited for.
     pub async fn next(&mut self) -> Option<Turn> {
         let (has_tasks, is_acquiring) = (!self.tasks.is_empty(), self.acquiring.is_some());
+        let is_pressed = self.is_pressed();
         let due = self.next_due(self.clock.now());
         let backoff = due.map(|due| due.saturating_duration_since(self.clock.now()));
         let clock = Arc::clone(&self.clock);
-        let acquiring = &mut self.acquiring;
+        let (acquiring, pressure) = (&mut self.acquiring, &mut self.pressure);
         tokio::select! {
+            () = pressure.changed(), if is_pressed => Some(Turn::Pressed),
             () = clock.sleep(backoff.unwrap_or_default()), if due.is_some() => Some(Turn::Due),
             permit = async { acquiring.as_mut().expect("checked").await }, if is_acquiring => {
                 Some(Turn::Permitted(permit))
@@ -206,57 +214,6 @@ impl Connections {
             }
             else => None,
         }
-    }
-
-    pub fn on_turn(&mut self, turn: Turn, now: Instant) -> Result<(), Halt> {
-        match turn {
-            Turn::Ended(id, outcome) => self.on_ended(id, outcome, now),
-            Turn::Permitted(permit) => {
-                self.on_permitted(permit, now);
-                Ok(())
-            }
-            Turn::Due => {
-                self.on_due(now);
-                Ok(())
-            }
-        }
-    }
-
-    /// Opens a connection with the permit waited for, unless the count
-    /// has since dropped.
-    fn on_permitted(&mut self, permit: Permit, now: Instant) {
-        self.acquiring = None;
-        let has_room = self.running() < self.allowed();
-        if has_room && !self.is_quiet(now) && self.open_next(permit, now) {
-            self.fill(now);
-        }
-        self.publish();
-    }
-
-    /// Hands the ended connection's slot on. A connection that failed
-    /// while it still held a range is retried or fails the attempt, and the
-    /// claims of a response it ended before checking are fetched again. Any
-    /// `Retry-After` quiets the host for every job.
-    fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
-        let link = self.links.remove(&id).expect("every task has a link");
-        if let Err(Halt::Failure { failure, .. }) = &outcome {
-            self.fetch.quiet.hold_back_host(failure, now);
-        }
-        match outcome {
-            Err(halt) if link.read.rejected().is_some() => self.on_rejected(&link, halt)?,
-            Err(halt) if !link.is_retired && !link.is_racer => self.on_failed(&link, halt, now)?,
-            outcome => {
-                self.requeue(&link);
-                // The connection still writing the last claim ends on its
-                // own; retiring it would let `close` cancel the write.
-                if outcome.is_ok() && !link.segment.is_writing() {
-                    self.retire_segment(&link.segment);
-                }
-            }
-        }
-        self.fill(now);
-        self.publish();
-        Ok(())
     }
 
     /// Stops every connection and waits until none can still write.
@@ -271,14 +228,12 @@ impl Connections {
         if link.is_recheck {
             hold.keep(link.segment.remaining().end);
         }
-        let task = link::run(Arc::clone(&self.fetch), hold, Arc::clone(&link.read));
-        let id = self
-            .tasks
-            .spawn(async move {
-                let _permit = permit;
-                task.await
-            })
-            .id();
+        let lane = Lane {
+            hold,
+            read: Arc::clone(&link.read),
+            permit,
+        };
+        let id = self.tasks.spawn(link::run(Arc::clone(&self.fetch), lane)).id();
         self.links.insert(id, link);
     }
 
