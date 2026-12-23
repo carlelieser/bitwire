@@ -101,9 +101,22 @@ export interface AddOptions {
 }
 
 /**
- * `job.add`'s result.
+ * `job.add`'s result. Its size does not grow with the jobs past the
+ * views it lists: about 30 bytes an added job, for `ids`.
  */
 export interface AddResult {
+  /**
+   * How many jobs were added.
+   */
+  addedCount?: number;
+  /**
+   * The id of every added job, in the order of `inputs`.
+   */
+  ids?: string[];
+  /**
+   * The first added jobs, in the order of `inputs`: at most 1,000, and
+   * fewer when their views would pass 4 MiB.
+   */
   jobs: JobView[];
   /**
    * The inputs that added no job, each with why. Absent when none.
@@ -116,9 +129,14 @@ export interface AddResult {
    */
   requestOptionsNotApplied?: number[];
   /**
-   * The existing jobs `onDuplicate: "skip"` left in place.
+   * The first existing jobs `onDuplicate: "skip"` left in place, listed
+   * as `jobs` is.
    */
   skipped?: JobView[];
+  /**
+   * How many existing jobs `onDuplicate: "skip"` left in place.
+   */
+  skippedCount?: number;
 }
 
 /**
@@ -474,8 +492,8 @@ export interface ErrorData {
    */
   locked?: SettingLocked;
   /**
-   * `invalid_params`: the most rows one `job.previewNames` or
-   * `job.checkDuplicates` takes, when `inputs` held more.
+   * `invalid_params`: the most rows one `job.add`, `job.previewNames`,
+   * or `job.checkDuplicates` takes, when `inputs` held more.
    */
   maxRows?: number;
   /**
@@ -1686,7 +1704,8 @@ export interface JobPreviewNamesParams {
 export interface JobAddParams {
   /**
    * URLs, magnet links, or absolute file paths, one job each; an entry
-   * also gives that job's name or checksum.
+   * also gives that job's name or checksum. At most 10,000; more is
+   * refused with `data.maxRows`, and nothing is added.
    */
   inputs: AddInput[];
   onDuplicate?: OnDuplicate;

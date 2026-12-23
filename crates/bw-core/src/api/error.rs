@@ -134,8 +134,8 @@ pub struct ErrorData {
     /// category: what the setting `data.path` names allows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowed: Option<AllowedValues>,
-    /// `invalid_params`: the most rows one `job.previewNames` or
-    /// `job.checkDuplicates` takes, when `inputs` held more.
+    /// `invalid_params`: the most rows one `job.add`, `job.previewNames`,
+    /// or `job.checkDuplicates` takes, when `inputs` held more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
 }

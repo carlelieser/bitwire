@@ -1556,6 +1556,26 @@ Conventions:
   `{ index, reason }`: reason `file_exists` for an entry with its own
   `name` and policy `skip` whose name a file already has
   ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
+- `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
+  `invalid_params` with `data.maxRows` `10000`, refused before anything
+  else, so nothing is added. The whole call is one message, at most 16
+  MiB, which 10,000 links of about 1.6 KB fill; a client with more inputs,
+  or longer ones, splits them over several calls, each a batch of its own
+  (F-1.5). The 10,000 allow the largest batch F-1.5 names, a 1,000-entry
+  import, ten times over.
+- `job.add`'s result does not grow with the jobs past what it lists:
+  `addedCount`, `ids` (every added job's id, in the order of `inputs`,
+  about 30 bytes each), and `jobs`, the views of the first added jobs, at
+  most 1,000 (as a bulk command lists) and at most 4 MiB of views, so a
+  few very long links list fewer; `skipped` and `skippedCount` say the
+  same of the jobs `onDuplicate: "skip"` left in place, and
+  `requestOptionsNotApplied` and `notAdded` hold indices. So the largest
+  result is under 9 MiB, and a client that needs the views past the
+  listed ones reads them by id (`job.list` with `ids`) or from
+  `job.added`. The fields are new in API version 1 and each has a
+  default: an older client ignores them and, reading `jobs` alone, sees at
+  most the first 1,000 jobs of a larger add; an older engine sends none of
+  them, and a client then reads `jobs` as every added job.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.

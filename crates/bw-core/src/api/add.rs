@@ -11,12 +11,22 @@ use super::request::{CredentialsParams, OptionsChange, RequestHeader, RequestPar
 use crate::path::ConflictPolicy;
 use crate::request::Secret;
 
-/// `job.add`.
+/// The most inputs one `job.add` takes (ARCHITECTURE §9.2).
+pub const MAX_ADD_ROWS: usize = 10_000;
+/// The most jobs of each kind, added and skipped, that `job.add`'s result
+/// lists as views, as a bulk command lists at most 1,000.
+pub const MAX_ADD_LISTED: usize = 1_000;
+/// The most bytes of views of each kind that `job.add`'s result lists, so
+/// the result fits one message however long the links are.
+pub const MAX_ADD_LISTED_BYTES: usize = 4 * 1024 * 1024;
+
+/// `job.add`. The whole call is one message, at most 16 MiB.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddParams {
     /// URLs, magnet links, or absolute file paths, one job each; an entry
-    /// also gives that job's name or checksum.
+    /// also gives that job's name or checksum. At most 10,000; more is
+    /// refused with `data.maxRows`, and nothing is added.
     pub inputs: Vec<AddInput>,
     #[serde(default)]
     pub options: AddOptions,
@@ -122,13 +132,26 @@ pub enum OnDuplicate {
     Replace,
 }
 
-/// `job.add`'s result.
+/// `job.add`'s result. Its size does not grow with the jobs past the
+/// views it lists: about 30 bytes an added job, for `ids`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AddResult {
+    /// The first added jobs, in the order of `inputs`: at most 1,000, and
+    /// fewer when their views would pass 4 MiB.
     pub jobs: Vec<JobView>,
-    /// The existing jobs `onDuplicate: "skip"` left in place.
+    /// How many jobs were added.
+    #[serde(rename = "addedCount", default)]
+    pub added_count: u64,
+    /// The id of every added job, in the order of `inputs`.
+    #[serde(default)]
+    pub ids: Vec<String>,
+    /// The first existing jobs `onDuplicate: "skip"` left in place, listed
+    /// as `jobs` is.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<JobView>,
+    /// How many existing jobs `onDuplicate: "skip"` left in place.
+    #[serde(rename = "skippedCount", default)]
+    pub skipped_count: u64,
     /// The indices in `inputs` of the inputs left out as duplicates that
     /// carried request options, shared or their own, which no job took:
     /// the existing job keeps its own. Absent when none.

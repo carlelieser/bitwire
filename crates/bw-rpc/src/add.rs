@@ -3,7 +3,7 @@
 
 use bw_app::{AddJob, Engine, NewJob, check_connections};
 use bw_core::api::RpcError;
-use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams};
+use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, MAX_ADD_ROWS};
 use bw_core::api::request::OptionsChange;
 use bw_core::checksum::Checksum;
 use bw_core::limit_rules::{LimitField, LimitRefusal, check_limit};
@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::errors::invalid_params;
 use crate::jobs::{OPTIONS, published_checksum, user_checksum};
+use crate::names::too_many_rows;
 use crate::queues::queue_id;
 use crate::request::{limit_refused, refused, request_change, request_context, within};
 use crate::{Outcome, parse, reply};
@@ -34,6 +35,9 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     let params: AddParams = parse(params)?;
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
+    }
+    if params.inputs.len() > MAX_ADD_ROWS {
+        return Err(too_many_rows(MAX_ADD_ROWS));
     }
     let own = params.inputs.iter().map(|input| match input {
         AddInput::Entry(entry) => entry.category.as_ref(),

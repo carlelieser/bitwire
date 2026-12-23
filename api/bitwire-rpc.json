@@ -169,9 +169,25 @@
         "type": "object"
       },
       "AddResult": {
-        "description": "`job.add`'s result.",
+        "description": "`job.add`'s result. Its size does not grow with the jobs past the\nviews it lists: about 30 bytes an added job, for `ids`.",
         "properties": {
+          "addedCount": {
+            "default": 0,
+            "description": "How many jobs were added.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ids": {
+            "default": [],
+            "description": "The id of every added job, in the order of `inputs`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "jobs": {
+            "description": "The first added jobs, in the order of `inputs`: at most 1,000, and\nfewer when their views would pass 4 MiB.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
@@ -194,11 +210,18 @@
             "type": "array"
           },
           "skipped": {
-            "description": "The existing jobs `onDuplicate: \"skip\"` left in place.",
+            "description": "The first existing jobs `onDuplicate: \"skip\"` left in place, listed\nas `jobs` is.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
             "type": "array"
+          },
+          "skippedCount": {
+            "default": 0,
+            "description": "How many existing jobs `onDuplicate: \"skip\"` left in place.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -1004,7 +1027,7 @@
             "description": "`invalid_input`: the setting a layer above the stored ones fixes."
           },
           "maxRows": {
-            "description": "`invalid_params`: the most rows one `job.previewNames` or\n`job.checkDuplicates` takes, when `inputs` held more.",
+            "description": "`invalid_params`: the most rows one `job.add`, `job.previewNames`,\nor `job.checkDuplicates` takes, when `inputs` held more.",
             "format": "uint64",
             "minimum": 0,
             "type": [
@@ -4239,7 +4262,7 @@
           "name": "inputs",
           "required": true,
           "schema": {
-            "description": "URLs, magnet links, or absolute file paths, one job each; an entry\nalso gives that job's name or checksum.",
+            "description": "URLs, magnet links, or absolute file paths, one job each; an entry\nalso gives that job's name or checksum. At most 10,000; more is\nrefused with `data.maxRows`, and nothing is added.",
             "items": {
               "$ref": "#/components/schemas/AddInput"
             },
