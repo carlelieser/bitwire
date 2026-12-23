@@ -51,6 +51,7 @@ async fn a_waiting_job_logs_why_and_until_when_at_the_clock_time() {
         error: JobErrorKind::HttpStatus,
         message: "HTTP 503".to_owned(),
         retry_at: NOW + 30,
+        is_truncated: false,
     };
     assert_eq!(last.event, retrying);
     assert_eq!(last.event.level(), LogLevel::Warning);

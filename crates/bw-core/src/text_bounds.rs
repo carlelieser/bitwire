@@ -1,13 +1,16 @@
 //! How long the text a job holds may be (ARCHITECTURE §9.2), so that one
-//! job's view always fits a message with room to spare. [`check`] refuses
-//! a longer link or folder before anything is stored, wherever it comes
-//! from; [`cut`] shortens, for a view, what a job stored before the bounds
-//! and what the engine or a server wrote, which nothing refused.
+//! job's view always fits a message with room to spare. Every text is
+//! bounded where it enters the engine: [`check`] refuses a longer link,
+//! host, or folder a person or a client gave, before anything is stored;
+//! [`cut_owned`] cuts what a server or the system produced, and the cut is
+//! recorded. [`cut`] remains for a view of a job stored before the bounds.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::filename::cut_to;
+use url::Url;
+
+use crate::filename::{MAX_NAME_BYTES, cut_to};
 use crate::locator::Locator;
 
 /// The most bytes a job's link, magnet link, or file path may hold.
@@ -19,6 +22,12 @@ pub const MAX_DIRECTORY_BYTES: usize = 32 * 1024;
 pub const MAX_MESSAGE_BYTES: usize = MAX_INPUT_BYTES + 8 * 1024;
 /// The most bytes of a media type, or of a full volume's name, a view shows.
 pub const MAX_LABEL_BYTES: usize = 1024;
+/// The most bytes of a host name: a longer one has no DNS name (RFC 1035
+/// §3.1: 255 octets on the wire, 253 as text), so it cannot resolve.
+pub const MAX_HOST_BYTES: usize = 253;
+/// The most bytes of an origin the engine shows: `https://`, a host, and
+/// `:65535`.
+pub const MAX_ORIGIN_BYTES: usize = "https://".len() + MAX_HOST_BYTES + ":65535".len();
 
 /// The most bytes one job's view, without the parts `job.get` includes,
 /// takes as JSON. Each text above is at most six times its bytes once
@@ -42,6 +51,13 @@ pub enum JobText {
     Mime,
     /// The name of the volume a `disk_full` pause found full.
     DiskFullVolume,
+    /// The host of a link, which a refusal names.
+    Host,
+    /// A file name a server suggested.
+    Name,
+    /// An origin: the one that asked a failed job for a sign-in, or where a
+    /// redirect in its log went.
+    Origin,
 }
 
 impl JobText {
@@ -53,6 +69,9 @@ impl JobText {
             Self::ErrorMessage => "errorMessage",
             Self::Mime => "mime",
             Self::DiskFullVolume => "diskFullVolume",
+            Self::Host => "host",
+            Self::Name => "name",
+            Self::Origin => "origin",
         }
     }
 
@@ -63,6 +82,9 @@ impl JobText {
             Self::Directory => MAX_DIRECTORY_BYTES,
             Self::ErrorMessage => MAX_MESSAGE_BYTES,
             Self::Mime | Self::DiskFullVolume => MAX_LABEL_BYTES,
+            Self::Host => MAX_HOST_BYTES,
+            Self::Name => MAX_NAME_BYTES,
+            Self::Origin => MAX_ORIGIN_BYTES,
         }
     }
 }
@@ -89,6 +111,14 @@ impl std::fmt::Display for TooLong {
             JobText::ErrorMessage => "the message",
             JobText::Mime => "the media type",
             JobText::DiskFullVolume => "the volume's name",
+            JobText::Host => {
+                return write!(
+                    formatter,
+                    "the link's host may hold at most {MAX_HOST_BYTES} bytes"
+                );
+            }
+            JobText::Origin => "the origin",
+            JobText::Name => "the name",
         };
         write!(
             formatter,
@@ -109,13 +139,32 @@ pub fn check(text: JobText, value: &str) -> Result<(), TooLong> {
     Err(TooLong { text, bytes })
 }
 
-/// Refuses a link whose text, as a view shows it, is longer than a job's may be.
+/// Refuses a link whose text, as a view shows it, is longer than a job's
+/// may be, or whose host no name lookup can resolve.
 pub fn check_input(input: &Locator) -> Result<(), TooLong> {
-    check(JobText::Input, &input.to_string())
+    check(JobText::Input, &input.to_string())?;
+    match input {
+        Locator::Url(url) => check_host(url),
+        _ => Ok(()),
+    }
+}
+
+/// Refuses a URL whose host is longer than any name can be.
+pub fn check_host(url: &Url) -> Result<(), TooLong> {
+    check(JobText::Host, url.host_str().unwrap_or_default())
 }
 
 /// `value` within its bound, cut at a character, and whether it was cut.
 pub fn cut(text: JobText, value: &str) -> (&str, bool) {
     let kept = cut_to(value, text.max_bytes());
     (kept, kept.len() < value.len())
+}
+
+/// `value` within its bound, cut at a character, and whether it was cut:
+/// what a server or the system gave, as the engine keeps it.
+pub fn cut_owned(text: JobText, mut value: String) -> (String, bool) {
+    let kept = cut_to(&value, text.max_bytes()).len();
+    let is_cut = kept < value.len();
+    value.truncate(kept);
+    (value, is_cut)
 }

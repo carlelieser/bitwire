@@ -75,6 +75,9 @@ pub struct Setup {
     pub bounds: Bounds,
     /// The jobs and queues the engine finds as it starts.
     pub state: Arc<MemoryState>,
+    /// How many events each subscriber's buffer holds; the engine's
+    /// `SUBSCRIBER_BUFFER` when absent.
+    pub subscriber_buffer: Option<usize>,
 }
 
 /// A server for an engine over `protocol` and `storage`.
@@ -84,7 +87,7 @@ pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<
 
 /// A server for an engine over `protocol` and `storage`, started with `setup`.
 pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Setup) -> Arc<ServerConfig> {
-    let (sender, _) = broadcast::channel(SUBSCRIBER_BUFFER);
+    let (sender, _) = broadcast::channel(setup.subscriber_buffer.unwrap_or(SUBSCRIBER_BUFFER));
     let credentials = setup.credentials;
     let ports = Ports {
         state: setup.state,

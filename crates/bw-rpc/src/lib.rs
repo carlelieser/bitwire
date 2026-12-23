@@ -16,6 +16,7 @@ mod frame;
 mod fs;
 mod jobs;
 mod list;
+mod listed;
 mod listener;
 mod names;
 mod openrpc;
@@ -87,7 +88,7 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let (mut reader, mut writer) = tokio::io::split(stream);
-    let (outbound, mut pending) = mpsc::channel::<Vec<u8>>(OUTBOUND_BUFFER);
+    let (outbound, mut pending) = mpsc::channel::<Vec<u8>>(config.bounds.outbound_messages);
     let writing = tokio::spawn(async move {
         while let Some(message) = pending.recv().await {
             frame::write(&mut writer, &message).await?;

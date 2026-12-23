@@ -133,6 +133,7 @@ fn record(n: u64, queue: QueueId, download_limit: Option<u64>) -> JobRecord {
         is_category_chosen: false,
         is_folder_by_category: false,
         is_file_replaced: false,
+        truncated: Vec::new(),
         conflict: Default::default(),
     }
 }

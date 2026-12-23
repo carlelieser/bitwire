@@ -8,15 +8,18 @@ use bw_core::api::commands::{
     ConnectionStatus, ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView,
     UpdateParams,
 };
-use bw_core::api::job::{JobLogView, JobView, JobsResult};
+use bw_core::api::job::{JobLogView, JobView};
+use bw_core::api::listing::Listing;
 use bw_core::api::remove::RemoveResult;
 use bw_core::api::request::RequestView;
 use bw_core::ids::JobId;
-use bw_core::ports::JobRecord;
+use bw_core::segment::{self, ShownBound};
+use bw_core::text_bounds::{self, JobText};
 use serde_json::Value;
 
 use crate::errors::{app_error, invalid_params};
 use crate::jobs::{folder, job_id, job_view, locator, user_checksum};
+use crate::listed::jobs_result;
 use crate::queues::queue_id;
 use crate::request::{app_error_within, refused, request_change};
 use crate::select::Selected;
@@ -59,7 +62,11 @@ async fn add_connections(engine: &Engine, id: JobId, view: &mut JobView) -> Resu
     let open = engine.connections(id).await.map_err(app_error)?;
     let views = open.connections.iter().map(|connection| ConnectionView {
         status: status(connection.status),
-        host: open.host.clone(),
+        // A host stored before the bounds is cut as it is shown.
+        host: open
+            .host
+            .as_deref()
+            .map(|host| text_bounds::cut(JobText::Origin, host).0.to_owned()),
         remaining: [connection.remaining.start, connection.remaining.end],
         bytes_per_second: connection.bytes_per_second,
         is_racer: connection.is_racer,
@@ -73,12 +80,18 @@ async fn add_connections(engine: &Engine, id: JobId, view: &mut JobView) -> Resu
 
 async fn segments(engine: &Engine, id: JobId) -> Result<SegmentsView, RpcError> {
     let segments = engine.segments(id).await.map_err(app_error)?;
+    let shown = segment::shown(
+        &segments.complete,
+        &segments.failed,
+        ShownBound::of(segments.size),
+    );
     let pairs =
         |ranges: &[std::ops::Range<u64>]| ranges.iter().map(|range| [range.start, range.end]).collect();
     Ok(SegmentsView {
         size: segments.size,
-        complete: pairs(&segments.complete),
-        failed: pairs(&segments.failed),
+        complete: pairs(&shown.complete),
+        failed: pairs(&shown.failed),
+        cell_bytes: shown.cell_bytes,
     })
 }
 
@@ -108,14 +121,14 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
 
 /// Checks every id first; then retries each, stopping at the first a
 /// retry does not apply to.
-pub async fn retry(engine: &Engine, params: Value) -> Outcome {
+pub async fn retry(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let params: RetryParams = parse(params)?;
     let selected = Selected::find(engine, &params.jobs).await?;
     let mut changed = Vec::new();
     for id in &selected.ids {
         changed.extend(selected.outcome(engine.retry(*id, params.is_restart).await)?);
     }
-    jobs_result(engine, &changed)
+    jobs_result(engine, &changed, listing)
 }
 
 pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
@@ -138,18 +151,12 @@ pub async fn forget(engine: &Engine, params: Value) -> Outcome {
     reply(&RemoveResult { removed, undo: None })
 }
 
-pub async fn pause_all(engine: &Engine) -> Outcome {
-    jobs_result(engine, &engine.pause_all().await.map_err(app_error)?)
+pub async fn pause_all(engine: &Engine, listing: Listing) -> Outcome {
+    jobs_result(engine, &engine.pause_all().await.map_err(app_error)?, listing)
 }
 
-pub async fn resume_all(engine: &Engine) -> Outcome {
-    jobs_result(engine, &engine.resume_all().await.map_err(app_error)?)
-}
-
-pub fn jobs_result(engine: &Engine, jobs: &[JobRecord]) -> Outcome {
-    reply(&JobsResult {
-        jobs: jobs.iter().map(|job| job_view(engine, job)).collect(),
-    })
+pub async fn resume_all(engine: &Engine, listing: Listing) -> Outcome {
+    jobs_result(engine, &engine.resume_all().await.map_err(app_error)?, listing)
 }
 
 fn wire_count(count: usize) -> u32 {

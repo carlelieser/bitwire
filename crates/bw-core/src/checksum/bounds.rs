@@ -64,3 +64,23 @@ pub fn with_added(existing: &[Checksum], found: &[Checksum]) -> Vec<Checksum> {
         .cloned()
         .collect()
 }
+
+/// `existing` with `pieces`, each replacing one of the same range and
+/// algorithm. Pieces are kept only as the evidence of why a job stopped
+/// checking a server's content digests, so they never crowd out a
+/// whole-file checksum: past [`MAX_CHECKSUMS`] the newest are dropped.
+pub fn with_pieces(existing: &[Checksum], pieces: Vec<Checksum>) -> Vec<Checksum> {
+    let is_replaced = |checksum: &Checksum| {
+        let is_piece = matches!(checksum.scope, ChecksumScope::Range(_));
+        is_piece
+            && pieces
+                .iter()
+                .any(|piece| piece.scope == checksum.scope && piece.algorithm == checksum.algorithm)
+    };
+    let kept: Vec<Checksum> = existing
+        .iter()
+        .filter(|checksum| !is_replaced(checksum))
+        .cloned()
+        .collect();
+    kept.into_iter().chain(pieces).take(MAX_CHECKSUMS).collect()
+}
