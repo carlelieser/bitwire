@@ -119,7 +119,14 @@ impl Peer {
     }
 
     pub async fn start_with(storage: MemoryStorage, layers: Layers) -> Self {
-        Self::start_in(storage, Setup { layers, ..Setup::default() }).await
+        Self::start_in(
+            storage,
+            Setup {
+                layers,
+                ..Setup::default()
+            },
+        )
+        .await
     }
 
     pub async fn start_in(storage: MemoryStorage, setup: Setup) -> Self {
@@ -152,7 +159,14 @@ impl Peer {
 
     /// A peer that has said hello to an engine reading `layers`.
     pub async fn ready_with(storage: MemoryStorage, layers: Layers) -> Self {
-        Self::ready_in(storage, Setup { layers, ..Setup::default() }).await
+        Self::ready_in(
+            storage,
+            Setup {
+                layers,
+                ..Setup::default()
+            },
+        )
+        .await
     }
 
     /// A peer that has said hello to an engine started with `setup`.

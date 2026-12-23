@@ -111,7 +111,11 @@ fn a_release_before_any_look_up_is_seen_by_the_first_one() {
 fn a_name_is_held_by_a_part_and_a_part_by_a_name() {
     let mut claims = claims_of(&[target("a", "file.bin")]);
     let part_name = target("a", "file.bin").part_path();
-    let part_name = part_name.file_name().expect("a name").to_string_lossy().into_owned();
+    let part_name = part_name
+        .file_name()
+        .expect("a name")
+        .to_string_lossy()
+        .into_owned();
 
     assert!(claims.holds(&target("a", &part_name), EXACT));
     claims.insert(target("b", &part_name));

@@ -75,9 +75,7 @@ fn each_listed_entry_is_encoded_once_into_the_message_that_carries_it() {
         max_bytes: MAX_LISTED_BYTES,
     };
 
-    let listed = rule
-        .first((0..4).map(|_| Counted(&encodings)))
-        .expect("listed");
+    let listed = rule.first((0..4).map(|_| Counted(&encodings))).expect("listed");
     let message = serde_json::to_vec(&Value::Array(listed)).expect("a message");
 
     assert_eq!(encodings.get(), 4);

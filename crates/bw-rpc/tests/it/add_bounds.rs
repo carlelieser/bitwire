@@ -20,12 +20,22 @@ fn links(count: usize) -> Vec<String> {
 
 /// A peer of a server with `bounds`.
 async fn bounded(bounds: Bounds) -> Peer {
-    Peer::ready_in(MemoryStorage::default(), Setup { bounds, ..Setup::default() }).await
+    Peer::ready_in(
+        MemoryStorage::default(),
+        Setup {
+            bounds,
+            ..Setup::default()
+        },
+    )
+    .await
 }
 
 fn listing(max_entries: usize, max_bytes: usize) -> Bounds {
     Bounds {
-        listing: Listing { max_entries, max_bytes },
+        listing: Listing {
+            max_entries,
+            max_bytes,
+        },
         ..Bounds::default()
     }
 }
@@ -86,8 +96,14 @@ async fn views_stop_before_the_one_that_would_pass_the_listed_bytes() {
 
     let jobs = added["jobs"].as_array().expect("jobs");
     assert!(!jobs.is_empty() && jobs.len() < 6, "{} views listed", jobs.len());
-    assert!(encoded_len(jobs) <= max_bytes, "{} bytes of views", encoded_len(jobs));
-    let next = peer.ok("job.get", json!({ "id": added["ids"][jobs.len()] })).await;
+    assert!(
+        encoded_len(jobs) <= max_bytes,
+        "{} bytes of views",
+        encoded_len(jobs)
+    );
+    let next = peer
+        .ok("job.get", json!({ "id": added["ids"][jobs.len()] }))
+        .await;
     let mut one_more = jobs.clone();
     one_more.push(next);
     assert!(encoded_len(&one_more) > max_bytes);
@@ -130,7 +146,8 @@ async fn a_reply_too_large_for_a_message_is_an_error_and_the_connection_stays() 
 const LISTED_ID_BYTES: usize = "\"01JZ0000000000000000000000\",".len();
 /// `requestOptionsNotApplied` and `notAdded` at their longest: an index of
 /// five digits, and `{"index":…,"reason":"file_exists"},`.
-const INDICES_BYTES: usize = MAX_ADD_ROWS * ("12345,".len() + "{\"index\":12345,\"reason\":\"file_exists\"},".len());
+const INDICES_BYTES: usize =
+    MAX_ADD_ROWS * ("12345,".len() + "{\"index\":12345,\"reason\":\"file_exists\"},".len());
 /// The counts, the field names, and the response around the result.
 const ENVELOPE_BYTES: usize = 4 * 1024;
 

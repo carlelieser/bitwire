@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 use bw_app::Engine;
+use bw_core::api::Request;
 use bw_core::api::events::{
     JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, JobUpdatedEvent, LimitsEvent, ProgressEvent,
     ResyncEvent,
@@ -12,7 +13,6 @@ use bw_core::api::events::{
 use bw_core::api::job::JobView;
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
-use bw_core::api::Request;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::ports::DomainEvent;
