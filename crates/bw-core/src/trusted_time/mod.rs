@@ -11,7 +11,7 @@
 //! |---------------------------------|-------------------------------------|----------------------------------------|
 //! | nothing trusted, no watch       | any                                 | watch it from nothing; nothing ages    |
 //! | no watch, no reading yet in this run | any                            | watch it from nothing; age by the lower bound |
-//! | trusted, no watch, read in this run | in step                         | believe it; age by it; follow it in step from it, unless already followed from an earlier reading it is in step with |
+//! | trusted, no watch, read in this run | in step                         | believe it; age by it; stop following down; follow it in step from it, unless already followed from an earlier reading it is in step with |
 //! | trusted, no watch, read in this run | behind beyond the slack         | stop following in step; follow it down: age by it, and follow it from this reading unless already followed from one it is in step with |
 //! | trusted, no watch, read in this run | ahead beyond the slack          | stop following in step and down; watch it from nothing; age by the lower bound |
 //! | watch the last run stored       | not behind its expected time beyond the slack | resume it from this reading with its watched time |
@@ -33,8 +33,10 @@
 //! starts to age at once only while a hold was reached in this run, no
 //! reading is watched, and the wall clock is in step with the trusted
 //! time: at the wall clock, never later than the trusted time nor earlier
-//! than the highest time ever believed. Neither a reading followed down
-//! nor one followed in step is stored: a restart forgets it.
+//! than the highest time ever believed or its own completion time. A hold
+//! reached is not forgotten within the run. Neither a reading followed
+//! down nor one followed in step is stored: a restart forgets it, so its
+//! hour must pass within one run.
 
 use std::time::Duration;
 
