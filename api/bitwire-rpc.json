@@ -1882,9 +1882,25 @@
         "type": "object"
       },
       "JobsResult": {
-        "description": "Results that list jobs: `job.pause`, `job.resume`, `job.move`,\n`job.retry`, `engine.pauseAll`, `engine.resumeAll`.",
+        "description": "Results that list the jobs a command changed: `job.pause`,\n`job.resume`, `job.move`, `job.retry`, `engine.pauseAll`,\n`engine.resumeAll`. Its size does not grow with the jobs past what it\nlists ([`listing`](crate::api::listing)).",
         "properties": {
+          "changedCount": {
+            "default": 0,
+            "description": "How many jobs the command changed.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ids": {
+            "default": [],
+            "description": "The ids of the first 100,000 changed jobs, in the same order; every\none while `changedCount` is no more.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "jobs": {
+            "description": "The first changed jobs, in the order they changed: at most 1,000,\nand fewer when their views would pass 4 MiB.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
