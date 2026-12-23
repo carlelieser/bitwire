@@ -91,6 +91,11 @@ impl GatedState {
             .replace(Box::new(is_refused));
     }
 
+    /// Stores every batch again.
+    pub fn accept_batches(&self) {
+        self.refused.lock().expect("refusal").take();
+    }
+
     /// The next `count` reads of the queues fail, as a failing disk.
     pub fn fail_next_queues_reads(&self, count: usize) {
         self.failing_queues_reads.store(count, Ordering::SeqCst);

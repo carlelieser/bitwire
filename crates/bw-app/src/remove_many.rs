@@ -53,7 +53,23 @@ impl Engine {
     /// to the Trash or its parts deleted. Undo holds each batch from its
     /// commit, so a call cut short keeps what it removed.
     pub async fn remove_jobs(&self, ids: &[JobId], removal: Removal) -> Result<RemovedJobs, AppError> {
-        let undo = self.open_undo(false);
+        self.remove_jobs_into(ids, removal, None).await
+    }
+
+    /// Like [`Engine::remove_jobs`], adding the removed jobs to removal
+    /// `into` when given, so that one Undo brings back what several calls
+    /// removed; its window starts again as this call ends. A removal whose
+    /// window closed is [`AppError::UnknownRemoval`], and nothing changes.
+    pub async fn remove_jobs_into(
+        &self,
+        ids: &[JobId],
+        removal: Removal,
+        into: Option<RemovalId>,
+    ) -> Result<RemovedJobs, AppError> {
+        let undo = match into {
+            Some(id) => self.reopen_undo(id)?,
+            None => self.open_undo(false),
+        };
         let removing = Removing {
             removal,
             undo: undo.id,

@@ -9,7 +9,7 @@ use bw_core::api::remove::{KeptData, RemoveParams, RemoveResult, RestoreParams, 
 use bw_core::api::select::MAX_LISTED;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
-use bw_core::ids::JobId;
+use bw_core::ids::{JobId, RemovalId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
@@ -86,9 +86,10 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
         StateGroup::Finished => Group::Finished,
         StateGroup::Unfinished => Group::Unfinished,
     });
+    let into = params.undo.as_deref().map(undo_id).transpose()?;
     let selected = Selected::find(engine, &params.jobs).await?;
     let removed = engine
-        .remove_jobs(&selected.ids, Removal { data, expect })
+        .remove_jobs_into(&selected.ids, Removal { data, expect }, into)
         .await
         .map_err(app_error)?;
     let kept = removed.data_kept.iter().take(MAX_LISTED);
@@ -127,10 +128,7 @@ pub fn removed_result(selected: &Selected, removed: &Bulk<JobId>) -> RemoveResul
 
 pub async fn restore(engine: &Engine, params: Value) -> Outcome {
     let params: RestoreParams = parse(params)?;
-    let removal = params
-        .undo
-        .parse()
-        .map_err(|_| invalid_params(format!("{:?} is not an undo id", params.undo)))?;
+    let removal = undo_id(&params.undo)?;
     let restored = engine.restore(removal).await.map_err(app_error)?;
     let jobs = if restored.jobs.len() <= MAX_LISTED {
         &restored.jobs[..]
@@ -143,7 +141,14 @@ pub async fn restore(engine: &Engine, params: Value) -> Outcome {
         restored_count: count(restored.jobs.len()),
         files_not_restored: not_restored.map(ToString::to_string).collect(),
         files_not_restored_count: count(restored.files_not_restored.len()),
+        remaining_count: count(restored.remaining),
+        error: restored.failure.map(app_error),
     })
+}
+
+fn undo_id(text: &str) -> Result<RemovalId, RpcError> {
+    text.parse()
+        .map_err(|_| invalid_params(format!("{text:?} is not an undo id")))
 }
 
 /// The job as clients see it; checksums no verifier computes show as unsupported.

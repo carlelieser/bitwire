@@ -1862,6 +1862,7 @@
         "description": "Results that list jobs: `job.pause`, `job.resume`, `job.move`,\n`job.retry`, `engine.pauseAll`, `engine.resumeAll`.",
         "properties": {
           "changedCount": {
+            "default": 0,
             "description": "How many jobs changed.",
             "format": "uint64",
             "minimum": 0,
@@ -1882,6 +1883,7 @@
             "type": "array"
           },
           "skippedCount": {
+            "default": 0,
             "description": "How many it skipped.",
             "format": "uint64",
             "minimum": 0,
@@ -1889,9 +1891,24 @@
           }
         },
         "required": [
-          "jobs",
-          "changedCount",
-          "skippedCount"
+          "jobs"
+        ],
+        "type": "object"
+      },
+      "KeptData": {
+        "description": "A removed job whose data the disk would not let go.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/StorageErrorKind",
+            "description": "Why the disk refused."
+          }
+        },
+        "required": [
+          "id",
+          "storage"
         ],
         "type": "object"
       },
@@ -3113,6 +3130,26 @@
         ],
         "type": "object"
       },
+      "RefusedBy": {
+        "description": "What refused the batch of a `failed` job.",
+        "oneOf": [
+          {
+            "const": "store",
+            "description": "The state store.",
+            "type": "string"
+          },
+          {
+            "const": "disk",
+            "description": "The disk.",
+            "type": "string"
+          },
+          {
+            "const": "engine",
+            "description": "The engine, as when it is stopping.",
+            "type": "string"
+          }
+        ]
+      },
       "RemoteChange": {
         "description": "What to do when the stored bytes cannot be confirmed against the source\n(`resume.on_remote_change`, ARCHITECTURE §7.3).",
         "oneOf": [
@@ -3136,6 +3173,20 @@
       "RemoveResult": {
         "description": "The jobs named in `ids` that a command left as they were. A command\ngiven a `filter` passes over such jobs and lists none.",
         "properties": {
+          "dataKept": {
+            "description": "Removed jobs whose file would not go to the Trash, or whose part\nwould not be deleted: the data stays where it was, and `undo`\nbrings the job back. The first 1,000.",
+            "items": {
+              "$ref": "#/components/schemas/KeptData"
+            },
+            "type": "array"
+          },
+          "dataKeptCount": {
+            "default": 0,
+            "description": "How many removed jobs kept their data so.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "removed": {
             "description": "The removed jobs' ids, when no more than 1,000 were removed; empty\npast that.",
             "items": {
@@ -3144,6 +3195,7 @@
             "type": "array"
           },
           "removedCount": {
+            "default": 0,
             "description": "How many jobs were removed.",
             "format": "uint64",
             "minimum": 0,
@@ -3157,12 +3209,14 @@
             "type": "array"
           },
           "skippedCount": {
+            "default": 0,
             "description": "How many it skipped.",
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
           },
           "trashedCount": {
+            "default": 0,
             "description": "How many of their files went to the Trash.",
             "format": "uint64",
             "minimum": 0,
@@ -3177,10 +3231,7 @@
           }
         },
         "required": [
-          "removed",
-          "removedCount",
-          "trashedCount",
-          "skippedCount"
+          "removed"
         ],
         "type": "object"
       },
@@ -3368,6 +3419,17 @@
       },
       "RestoreResult": {
         "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RpcError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the batch that did not come back failed, as a refused call\nsays it; absent when every job came back."
+          },
           "filesNotRestored": {
             "description": "Ids of restored jobs whose files did not come back: a file has the\nname now, so the file stays in the Trash, or the Trash no longer holds\nit. The first 1,000.",
             "items": {
@@ -3376,6 +3438,7 @@
             "type": "array"
           },
           "filesNotRestoredCount": {
+            "default": 0,
             "description": "How many files did not come back.",
             "format": "uint64",
             "minimum": 0,
@@ -3388,7 +3451,15 @@
             },
             "type": "array"
           },
+          "remainingCount": {
+            "default": 0,
+            "description": "How many jobs did not come back because a batch failed (`error`\nsays why); the same `undo` brings them back while its window is\nopen, and they keep their names until then.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "restoredCount": {
+            "default": 0,
             "description": "How many jobs came back.",
             "format": "uint64",
             "minimum": 0,
@@ -3397,9 +3468,7 @@
         },
         "required": [
           "jobs",
-          "restoredCount",
-          "filesNotRestored",
-          "filesNotRestoredCount"
+          "filesNotRestored"
         ],
         "type": "object"
       },
@@ -3775,7 +3844,7 @@
           },
           {
             "const": "failed",
-            "description": "The store or the disk refused; the job is as it was.",
+            "description": "The batch that held the job failed, and the job is as it was;\n`refused` says what refused it.",
             "type": "string"
           }
         ]
@@ -3787,6 +3856,17 @@
           },
           "reason": {
             "$ref": "#/components/schemas/SkipReason"
+          },
+          "refused": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefusedBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `failed` only."
           }
         },
         "required": [
@@ -4534,6 +4614,17 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "undo",
+          "required": false,
+          "schema": {
+            "description": "`undo` from an earlier `job.remove` whose window is still open: the\njobs this call removes join it, so one Undo brings back what a\nclient removed in several calls, and its 60 s start again when this\ncall ends. One whose window closed is `not_found`, and nothing\nchanges.",
+            "type": [
+              "string",
               "null"
             ]
           }

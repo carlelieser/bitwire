@@ -4,9 +4,10 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::RpcError;
 use super::job::JobView;
-use crate::ports::StorageErrorKind;
 use super::select::{Selection, Skips};
+use crate::ports::StorageErrorKind;
 
 /// `job.remove`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -25,6 +26,13 @@ pub struct RemoveParams {
     /// asked about. Without it, each job is removed as it is then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expect: Option<StateGroup>,
+    /// `undo` from an earlier `job.remove` whose window is still open: the
+    /// jobs this call removes join it, so one Undo brings back what a
+    /// client removed in several calls, and its 60 s start again when this
+    /// call ends. One whose window closed is `not_found`, and nothing
+    /// changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -81,7 +89,7 @@ pub struct RestoreParams {
     pub undo: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreResult {
     /// The restored jobs, when no more than 1,000 came back; empty past
@@ -97,4 +105,13 @@ pub struct RestoreResult {
     /// How many files did not come back.
     #[serde(default)]
     pub files_not_restored_count: u64,
+    /// How many jobs did not come back because a batch failed (`error`
+    /// says why); the same `undo` brings them back while its window is
+    /// open, and they keep their names until then.
+    #[serde(default)]
+    pub remaining_count: u64,
+    /// Why the batch that did not come back failed, as a refused call
+    /// says it; absent when every job came back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<RpcError>,
 }

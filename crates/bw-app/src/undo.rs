@@ -12,7 +12,7 @@ use bw_core::log::LoggedEntry;
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobBelongings, JobRecord, ResourceRecord, StateWrite, Trashed};
 
-use crate::{Engine, fresh};
+use crate::{AppError, Engine, fresh};
 
 /// A removed job as Undo brings it back.
 #[derive(Debug)]
@@ -57,12 +57,17 @@ impl Removed {
 }
 
 /// What [`Engine::restore`] brought back.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Restored {
     pub jobs: Vec<JobRecord>,
     /// The restored jobs whose files did not come back: a file has the name
     /// now, so the file stays in the Trash, or the Trash no longer holds it.
     pub files_not_restored: Vec<JobId>,
+    /// How many jobs the removal still holds, which a later call with the
+    /// same id brings back; none unless `failure` stopped it.
+    pub remaining: usize,
+    /// What refused the batch that did not come back.
+    pub failure: Option<AppError>,
 }
 
 /// Removals Undo can bring back: each from its first commit, while its
@@ -73,10 +78,10 @@ pub(crate) struct Removals {
 }
 
 #[derive(Debug)]
-pub(crate) struct Held {
+struct Held {
     /// When the window closes; `None` while the call that removes runs.
     until: Option<Instant>,
-    pub jobs: Vec<Removed>,
+    jobs: Vec<Removed>,
 }
 
 impl Removals {
@@ -87,6 +92,16 @@ impl Removals {
             jobs: Vec::new(),
         };
         self.lock().insert(id, held);
+    }
+
+    /// Opens removal `id` again for a call that adds to it, while its
+    /// window is open at `now`; its window starts again when that call
+    /// ends. Whether it could.
+    pub fn reopen(&self, id: RemovalId, now: Instant) -> bool {
+        let mut open = self.lock();
+        close_by(&mut open, now);
+        let held = open.get_mut(&id).filter(|held| held.until.is_some());
+        held.map(|held| held.until = None).is_some()
     }
 
     /// Adds the records of a batch about to be stored, so their names are
@@ -130,15 +145,38 @@ impl Removals {
         self.lock().remove(&id);
     }
 
-    /// Removal `id`, while its window is open at `now`.
-    pub fn take(&self, id: RemovalId, now: Instant) -> Option<Held> {
+    /// What `make` makes of the first `count` records of removal `id`,
+    /// while its window is open at `now`; `None` when it is not.
+    pub fn peek<T>(
+        &self,
+        id: RemovalId,
+        count: usize,
+        now: Instant,
+        make: impl FnOnce(&[Removed]) -> T,
+    ) -> Option<T> {
         let mut open = self.lock();
         close_by(&mut open, now);
-        open.remove(&id)
+        let held = open.get(&id).filter(|held| held.until.is_some())?;
+        Some(make(&held.jobs[..count.min(held.jobs.len())]))
     }
 
-    pub fn hold(&self, id: RemovalId, held: Held) {
-        self.lock().insert(id, held);
+    /// Takes the first `count` records of removal `id` out, as their jobs
+    /// are back on the list; forgets `id` once it holds none.
+    pub fn take_first(&self, id: RemovalId, count: usize) -> Vec<Removed> {
+        let mut open = self.lock();
+        let Some(held) = open.get_mut(&id) else {
+            return Vec::new();
+        };
+        let taken = held.jobs.drain(..count.min(held.jobs.len())).collect();
+        if held.jobs.is_empty() {
+            open.remove(&id);
+        }
+        taken
+    }
+
+    /// How many records removal `id` still holds.
+    pub fn left(&self, id: RemovalId) -> usize {
+        self.lock().get(&id).map_or(0, |held| held.jobs.len())
     }
 
     /// Forgets every removal whose window closed by `now`.
@@ -211,6 +249,20 @@ impl Engine {
             is_final,
             is_ended: false,
         }
+    }
+
+    /// Removal `id` again, for a call whose jobs join it.
+    pub(crate) fn reopen_undo(&self, id: RemovalId) -> Result<OpenUndo, AppError> {
+        let shared = &self.core.shared;
+        if !shared.removals.reopen(id, shared.jobs.clock.now()) {
+            return Err(AppError::UnknownRemoval(id));
+        }
+        Ok(OpenUndo {
+            engine: self.clone(),
+            id,
+            is_final: false,
+            is_ended: false,
+        })
     }
 
     /// Starts the undo window of `id` on the engine's clock; false when it

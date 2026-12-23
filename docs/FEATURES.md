@@ -2575,6 +2575,17 @@ After confirming:
   moved out), the row still comes back, and a second toast says "Bitwire
   couldn't bring back 1 file from the Trash." / "Bitwire couldn't bring
   back {n} files from the Trash.", with no action.
+- One **Undo** covers the whole removal, however many engine calls the
+  window split it into (an engine call takes at most 250,000 jobs; each
+  later call joins the first one's Undo). The engine brings the jobs back
+  1,000 at a time, each thousand at once; if one thousand cannot come
+  back (the database refuses, say), those before it stay back, the toast
+  "Bitwire couldn't undo: {reason}" says so, and the rest stay removed
+  under the same Undo, their names still kept for them, so **Undo**
+  again, while the removal is kept, brings back the rest.
+- A removed download whose file would not go to the Trash, or whose
+  partial data would not be deleted, is still removed; its data stays
+  where it was, and **Undo** brings it back.
 - Cancel has none: partial data is deleted at once. Neither has **Forget
   job** (F-7.3).
 
