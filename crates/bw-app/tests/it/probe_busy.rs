@@ -28,10 +28,7 @@ async fn a_probe_of_a_quiet_host_answers_busy_at_once_and_sends_nothing() {
     let probing = hosted.engine.probe(input, RequestContext::default());
     let probed = within(probing).await.expect("the probe was answered");
 
-    assert!(
-        matches!(probed, Err(AppError::HostQuiet)),
-        "{probed:?}"
-    );
+    assert!(matches!(probed, Err(AppError::HostQuiet)), "{probed:?}");
     assert_eq!(asked.elapsed(), Duration::ZERO);
     assert_eq!(hosted.server.arrived().len(), 1, "the probe was sent");
 }
