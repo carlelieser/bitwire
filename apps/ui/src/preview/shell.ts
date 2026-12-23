@@ -53,6 +53,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     openSettings: async (section) => deps.openSettings(section),
     onShowSection: () => () => undefined,
     chooseFolder: async (current) => (record(`chooseFolder ${current}`), FOLDER),
+    choosePluginPackage: async () => (record("choosePluginPackage"), "/Users/preview/Downloads/example-plugin.bwx"),
     announceClientSettings: () => deps.channel.postMessage(CLIENT_SETTINGS),
     onClientSettings: (listener) => {
       deps.channel.addEventListener("message", listener);

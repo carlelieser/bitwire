@@ -45,6 +45,16 @@ async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Optio
     Some(folder.into_path().ok()?.display().to_string())
 }
 
+/// Asks for a plugin package to install (`.bwx`); `None` when cancelled.
+#[tauri::command]
+async fn choose_plugin_package(window: WebviewWindow) -> Option<String> {
+    let dialog = window.dialog().file().set_parent(&window).add_filter("Bitwire plugin", &["bwx"]);
+    let (sender, chosen) = tokio::sync::oneshot::channel();
+    dialog.pick_file(move |file| drop(sender.send(file)));
+    let file = chosen.await.ok().flatten()?;
+    Some(file.into_path().ok()?.display().to_string())
+}
+
 /// The state the commands share.
 fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder
@@ -74,6 +84,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         add::window::take_add_text,
         add::window::close_add,
         choose_folder,
+        choose_plugin_package,
         job_file::open_job_file,
         job_file::reveal_job_file,
         clipboard::clipboard_access,
