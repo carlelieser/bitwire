@@ -8,6 +8,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StateWrite};
 use bw_core::request_rules;
 use bw_core::segment::SegmentMap;
+use bw_core::text_bounds;
 
 use crate::jobs::{self, Change};
 use crate::{AppError, Data, Engine};
@@ -47,6 +48,7 @@ impl Engine {
     /// login the old link still holds counts as the job's credentials and
     /// moves into its context.
     pub async fn refresh_source(&self, id: JobId, input: Locator) -> Result<JobRecord, AppError> {
+        text_bounds::check_input(&input).map_err(AppError::TooLong)?;
         if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
             let reason = "the new link must not hold a user name or password; give them as credentials";
             return Err(AppError::InvalidInput(reason.to_owned()));

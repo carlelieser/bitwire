@@ -9,9 +9,11 @@ use bw_core::api::add::AddInput;
 use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::locator::Locator;
 use bw_core::request_rules;
+use bw_core::text_bounds::{self, JobText};
 
 use crate::errors::app_error;
-use crate::jobs::{OPTIONS, locator};
+use crate::errors::too_long;
+use crate::jobs::{OPTIONS, locator_at};
 use crate::request::{app_error_within, refused};
 
 /// Each entry's input, in order, or the first refusal.
@@ -23,7 +25,7 @@ pub(super) fn links(inputs: &[AddInput]) -> Result<Vec<Locator>, RpcError> {
 /// The entry's input, refused at its own path when the login it holds could
 /// not be sent; the engine moves that login into the credentials.
 fn link(index: usize, input: &AddInput) -> Result<Locator, RpcError> {
-    let link = locator(input.input())?;
+    let link = locator_at(input.input(), &input_path(index, input))?;
     if let Err(refusal) = request_rules::take_login(link.clone()) {
         return Err(refused(refusal.at(&input_path(index, input))));
     }
@@ -65,8 +67,12 @@ fn at_path(error: AppError, path: &str) -> RpcError {
     RpcError::with_data(data, error.to_string())
 }
 
-/// The call's folder, which must be absolute.
+/// The call's folder, which must be absolute and within a job's bound.
 pub(crate) fn directory(folder: Option<&str>) -> Result<Option<PathBuf>, RpcError> {
+    if let Some(text) = folder {
+        let path = format!("{OPTIONS}.directory");
+        text_bounds::check(JobText::Directory, text).map_err(|refusal| too_long(refusal, &path))?;
+    }
     let directory = folder.map(PathBuf::from);
     if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
         return Err(RpcError::new(

@@ -1585,8 +1585,50 @@ Conventions:
   existing jobs an add left in place), and a command's jobs that it left
   as they were are listed as `unchanged`, each `{ id, reason }`, with
   `unchangedCount`; no method uses one name for both.
+- **A job's texts are bounded** (`text_bounds`, `checksum`), so one job's
+  view is a small part of a listing and of a frame:
+
+  | Text | Bound |
+  | --- | --- |
+  | link (`input`), as given and as shown | 64 KiB (`MAX_INPUT_BYTES`) |
+  | folder (`directory`) of a job, a queue, a category, or `storage.default_dir` | 32 KiB (`MAX_DIRECTORY_BYTES`) |
+  | the reason a job failed (`error.message`), which may quote the link | 72 KiB (`MAX_MESSAGE_BYTES`) |
+  | `mime`, the full volume's name (`diskFull.volume`) | 1 KiB (`MAX_LABEL_BYTES`) |
+  | file name | 255 bytes (§6, already) |
+  | header values and request options | 8 KiB each, 64 KiB in all (§9.2 request options, already) |
+  | a checksum's digest; its algorithm's name | 64 bytes; 32 bytes |
+  | checksums a job keeps | 16 (`MAX_CHECKSUMS`): those it had first, later ones dropped |
+
+  One check in bw-core holds them, before anything is stored. bw-rpc
+  applies it where each text is in the params — `job.add`,
+  `job.update`, `job.refreshSource`, `job.probe`,
+  `job.checkDuplicates`, `job.previewNames`, `queue.create`,
+  `queue.update`, and the folder settings — and bw-app again in every
+  add, folder change, and `refreshSource`, so a route that adds without
+  a call (an import) meets it too. The native host's `open` hands links
+  to the add dialog, and so to `job.add`. A server's digest fields past
+  a bound are skipped. Longer is `invalid_input`,
+  with `data.field` (`input` or `directory`), `data.path` where it is
+  (`inputs[3]`, `inputs[3].input`, `options.directory`), and
+  `data.size` `{ bytes, maxBytes }`; the message never quotes it. A
+  checksum or name past its bound is `invalid_input` too, quoted only
+  when short. The arithmetic: escaped as JSON, a byte takes at most six
+  (a control character), so the link takes at most 384 KiB, the folder
+  192 KiB, the reason 432 KiB, the labels 12 KiB, the name 1.5 KiB, the
+  sign-in realm 3 KiB, and 16 checksums about 7 KiB; with the rest under
+  2 KiB, a view is under 1,040 KiB, and `MAX_VIEW_BYTES` (1,280 KiB) is
+  asserted over the largest one. So a 4 MiB listing holds at least three
+  views and a 16 MiB frame twelve; a link of a few KiB, as nearly all
+  are, lists 1,000.
+- **A job stored before the bounds** is still listed and read: its view
+  shows each text past its bound cut to it, at a character boundary,
+  and names the cut ones in `truncated` (`input`, `directory`,
+  `errorMessage`, `mime`, `diskFullVolume`); a view with nothing cut
+  has no `truncated`. The stored job is unchanged, so the engine still
+  downloads the whole link; `truncated` lets a client say a text is cut
+  rather than show it as whole.
 - No message the engine writes passes the frame limit. A reply that would
-  (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
+  (a `job.list` page of 1,000 jobs whose stored views are 16 KB each, say)
   is answered with `internal` and the reason in its place, and the
   connection stays; a notification that would is replaced by
   `events.resync` (§9.4). The engine closes a connection that sends a
@@ -1935,7 +1977,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be (`data.field`: `input` or `directory`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |

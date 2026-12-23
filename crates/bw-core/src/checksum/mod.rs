@@ -6,6 +6,13 @@ use std::ops::Range;
 use crate::ids::ResourceId;
 use crate::time::Timestamp;
 
+mod bounds;
+
+pub use bounds::{
+    MAX_ALGORITHM_NAME_BYTES, MAX_CHECKSUM_TEXT_BYTES, MAX_CHECKSUMS, MAX_DIGEST_BYTES, fits, with_added,
+    with_found,
+};
+
 /// A checksum algorithm. Algorithms outside the built-in set are carried by
 /// name for verifier plugins.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -195,20 +202,14 @@ impl fmt::Display for ChecksumError {
 impl std::error::Error for ChecksumError {}
 
 impl Checksum {
-    /// A whole-file checksum from a hex digest, checked against the
-    /// algorithm's digest length when it is built in. An empty digest or
-    /// algorithm name is refused.
+    /// A whole-file checksum from a hex digest that [`fits`] its algorithm.
     pub fn whole_file(
         algorithm: Algorithm,
         hex: &str,
         origin: ChecksumOrigin,
     ) -> Result<Self, ChecksumError> {
-        let digest = Digest::from_hex(hex.trim()).filter(|digest| !digest.as_bytes().is_empty());
-        let expected_len = algorithm.digest_len();
-        let is_named = !algorithm.name().is_empty();
-        let is_valid = |digest: &Digest| expected_len.is_none_or(|len| digest.as_bytes().len() == len);
-        let expected = digest
-            .filter(|digest| is_named && is_valid(digest))
+        let expected = Digest::from_hex(hex.trim())
+            .filter(|digest| fits(&algorithm, digest.as_bytes().len()))
             .ok_or_else(|| ChecksumError {
                 algorithm: algorithm.clone(),
                 input: hex.to_owned(),
@@ -270,36 +271,4 @@ fn algorithm_of_length(length: usize) -> Algorithm {
     .into_iter()
     .find(|algorithm| algorithm.digest_len().is_some_and(|bytes| bytes * 2 == length));
     guessed.unwrap_or_else(|| Algorithm::Other(String::new()))
-}
-
-/// Whether two checksums expect the same digest of the same bytes.
-fn is_same(old: &Checksum, new: &Checksum) -> bool {
-    let covered = |checksum: &Checksum| (checksum.scope.clone(), checksum.resource);
-    (&old.algorithm, &old.expected) == (&new.algorithm, &new.expected) && covered(old) == covered(new)
-}
-
-/// `existing` with the whole-file checksums of `origin` replaced by those
-/// just `found` there. One found again unchanged keeps what verifying it
-/// found; piece checksums, which no probe finds, stay.
-pub fn with_found(existing: &[Checksum], found: &[Checksum], origin: ChecksumOrigin) -> Vec<Checksum> {
-    let kept = existing
-        .iter()
-        .filter(|checksum| checksum.origin != origin || checksum.scope != ChecksumScope::WholeFile)
-        .cloned();
-    let fresh = found.iter().map(|new| {
-        let earlier = existing
-            .iter()
-            .find(|old| old.origin == origin && is_same(old, new));
-        earlier.unwrap_or(new).clone()
-    });
-    kept.chain(fresh).collect()
-}
-
-/// `existing` with those `found` that it lacks added: after a mismatch the
-/// checksums the file failed stay, whatever the source says next.
-pub fn with_added(existing: &[Checksum], found: &[Checksum]) -> Vec<Checksum> {
-    let fresh = found
-        .iter()
-        .filter(|new| !existing.iter().any(|old| is_same(old, new)));
-    existing.iter().chain(fresh).cloned().collect()
 }

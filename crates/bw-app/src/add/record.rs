@@ -3,6 +3,7 @@
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
+use bw_core::text_bounds;
 
 use super::{AddJob, NewJob};
 use crate::edit::valid_name;
@@ -43,11 +44,13 @@ impl Engine {
         Ok((record, name.map(|_| id)))
     }
 
-    /// Refuses a relative folder and an input no protocol takes.
+    /// Refuses a relative folder, a link or folder past its bound, and an
+    /// input no protocol takes.
     fn check(&self, add: &AddJob) -> Result<(), AppError> {
         if let Some(directory) = &add.directory {
             absolute(directory)?;
         }
+        text_bounds::check_input(&add.input).map_err(AppError::TooLong)?;
         self.check_input(&add.input)
     }
 

@@ -1,8 +1,6 @@
 //! `job.get` with its includes, the job editor's and history's commands,
 //! and the commands on every job at once.
 
-use std::path::PathBuf;
-
 use bw_app::ConnectionStatus as Live;
 use bw_app::{Engine, JobChange};
 use bw_core::api::RpcError;
@@ -18,7 +16,7 @@ use bw_core::ports::JobRecord;
 use serde_json::Value;
 
 use crate::errors::{app_error, invalid_params};
-use crate::jobs::{job_id, job_view, locator, user_checksum};
+use crate::jobs::{folder, job_id, job_view, locator, user_checksum};
 use crate::queues::queue_id;
 use crate::request::{app_error_within, refused, request_change};
 use crate::select::Selected;
@@ -89,7 +87,7 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
     let request = request_change(&params.options()).map_err(refused)?;
     let change = JobChange {
         name: params.name,
-        directory: params.directory.map(PathBuf::from),
+        directory: params.directory.as_deref().map(folder).transpose()?,
         queue: params.queue.as_deref().map(queue_id).transpose()?,
         checksum: params
             .checksum

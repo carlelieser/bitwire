@@ -26,5 +26,6 @@ mod segments;
 mod sidebar_groups;
 mod sidecar;
 mod support;
+mod text_bounds;
 mod transition_properties;
 mod transition_table;

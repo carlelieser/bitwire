@@ -7,6 +7,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
 use bw_core::limit_rules::{LimitField, checked_rate};
 use bw_core::ports::{DomainEvent, JobRecord, QueueRecord, StateWrite};
+use bw_core::text_bounds::{self, JobText};
 
 use crate::actor::Stop;
 use crate::jobs::Placement;
@@ -261,6 +262,8 @@ fn slots(count: u16) -> Result<u16, AppError> {
 }
 
 fn folder(directory: PathBuf) -> Result<PathBuf, AppError> {
+    let text = directory.display().to_string();
+    text_bounds::check(JobText::Directory, &text).map_err(AppError::TooLong)?;
     if directory.is_absolute() {
         return Ok(directory);
     }

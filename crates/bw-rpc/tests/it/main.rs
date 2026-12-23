@@ -36,4 +36,5 @@ mod shared_origins;
 mod sort_cases;
 mod stop;
 mod support;
+mod text_bounds;
 mod undo;
