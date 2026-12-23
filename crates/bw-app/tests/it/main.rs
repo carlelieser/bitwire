@@ -29,6 +29,7 @@ mod elapsed;
 mod engine;
 mod folders;
 mod history;
+mod host_model;
 mod host_quiet;
 mod host_requests;
 mod host_shares;
