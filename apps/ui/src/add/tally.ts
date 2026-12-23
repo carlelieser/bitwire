@@ -39,8 +39,8 @@ export interface Tally extends Sums {
   changes: (key: string) => number;
 }
 
-/** Keeps the sums of what `contribution` says of each row; what it reads besides the row (settings, plugins) is tracked too. */
-export function createTally(rows: RowReader, contribution: (entry: Entry) => Contribution): Tally {
+/** Sums that move by the difference between a row's share before and after, counting each key's changes. */
+function createMovingSums() {
   const sums = new Map<string, number>();
   const changed = new Map<string, number>();
   const [version, setVersion] = createSignal(0);
@@ -55,20 +55,18 @@ export function createTally(rows: RowReader, contribution: (entry: Entry) => Con
       setVersion((count) => count + 1);
     }
   };
-  const owner = getOwner();
+  const reader = readerOf(sums);
+  const tally: Tally = {
+    amount: (key) => (version(), reader.amount(key)),
+    keys: (prefix) => (version(), reader.keys(prefix)),
+    changes: (key) => (version(), changed.get(key) ?? 0),
+  };
+  return { move, tally };
+}
+
+/** Runs `watch` for each row while it is in the list, under the caller's owner; what it returns is called once the row leaves or the owner goes. */
+export function forEachRow(rows: RowReader, watch: (input: string) => () => void) {
   const watched = new Map<string, () => void>();
-  const watch = (input: string) =>
-    createRoot((dispose) => {
-      let share: Contribution = {};
-      createComputed(() => {
-        const entry = rows.row(input);
-        const next = entry === undefined ? {} : contribution(entry);
-        untrack(() => move(share, next));
-        share = next;
-      });
-      onCleanup(() => move(share, {}));
-      return dispose;
-    }, owner);
   createComputed(
     on(rows.order, (order) =>
       batch(() => {
@@ -82,10 +80,24 @@ export function createTally(rows: RowReader, contribution: (entry: Entry) => Con
     ),
   );
   onCleanup(() => watched.forEach((dispose) => dispose()));
-  const reader = readerOf(sums);
-  return {
-    amount: (key) => (version(), reader.amount(key)),
-    keys: (prefix) => (version(), reader.keys(prefix)),
-    changes: (key) => (version(), changed.get(key) ?? 0),
-  };
+}
+
+/** Keeps the sums of what `contribution` says of each row; what it reads besides the row (settings, plugins) is tracked too. */
+export function createTally(rows: RowReader, contribution: (entry: Entry) => Contribution): Tally {
+  const { move, tally } = createMovingSums();
+  const owner = getOwner();
+  const watch = (input: string) =>
+    createRoot((dispose) => {
+      let share: Contribution = {};
+      createComputed(() => {
+        const entry = rows.row(input);
+        const next = entry === undefined ? {} : contribution(entry);
+        untrack(() => move(share, next));
+        share = next;
+      });
+      onCleanup(() => move(share, {}));
+      return dispose;
+    }, owner);
+  forEachRow(rows, watch);
+  return tally;
 }

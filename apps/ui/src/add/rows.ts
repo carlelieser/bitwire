@@ -27,6 +27,16 @@ export interface RowStore {
 /** What reads the rows without changing them. */
 export type RowReader = Pick<RowStore, "order" | "row">;
 
+/** Makes the cells say `inputs`: a cell kept keeps its row, one that goes says none, a new one starts as `make` gives it. */
+function reconcile(cells: Map<string, Cell>, inputs: readonly string[], make: (input: string) => Entry) {
+  const kept = new Set(inputs);
+  for (const [input, cell] of [...cells].filter(([input]) => !kept.has(input))) {
+    cells.delete(input);
+    cell[1](undefined);
+  }
+  inputs.filter((input) => !cells.has(input)).forEach((input) => cells.set(input, createSignal<Entry | undefined>(make(input))));
+}
+
 export function createRowStore(): RowStore {
   const cells = new Map<string, Cell>();
   const [order, setOrder] = createSignal<readonly string[]>([]);
@@ -47,12 +57,7 @@ export function createRowStore(): RowStore {
   };
   const replace = (inputs: readonly string[], make: (input: string) => Entry) =>
     batch(() => {
-      const kept = new Set(inputs);
-      for (const [input, cell] of [...cells].filter(([input]) => !kept.has(input))) {
-        cells.delete(input);
-        cell[1](undefined);
-      }
-      inputs.filter((input) => !cells.has(input)).forEach((input) => cells.set(input, createSignal<Entry | undefined>(make(input))));
+      reconcile(cells, inputs, make);
       setOrder(inputs);
     });
   const entries = () => order().flatMap((input) => row(input) ?? []);
