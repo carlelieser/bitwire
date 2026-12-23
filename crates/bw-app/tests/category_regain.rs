@@ -97,6 +97,11 @@ async fn a_category_gone_with_its_flag_hands_its_jobs_back_at_start() {
 
     let job = second.engine.job(id).await.expect("job");
     assert_eq!(job.category, "disk_images");
+    let counts = second.engine.job_counts().await.expect("counts");
+    assert_eq!(
+        counts.categories.into_iter().collect::<Vec<_>>(),
+        [("disk_images".to_owned(), 1)]
+    );
 }
 
 #[tokio::test(start_paused = true)]

@@ -170,7 +170,10 @@ impl LiveSettings {
         drop(held);
         jobs.events.publish(DomainEvent::SettingsChanged);
         for job in regained {
-            jobs.events.publish(DomainEvent::JobUpdated { job: job.id });
+            jobs.events.publish(DomainEvent::JobUpdated {
+                job: job.id,
+                has_moved: true,
+            });
         }
         Ok(())
     }
