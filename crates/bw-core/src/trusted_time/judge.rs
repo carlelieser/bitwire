@@ -71,7 +71,7 @@ impl TrustedTime {
     pub(super) fn watch(&mut self, pending: Pending, now: Reading, completions: u64) -> Verdict {
         let watched = pending.watched(now.at);
         if watched >= HOLD {
-            self.hold(pending.believed(now.at), pending.completions());
+            self.hold(pending.believed(now.at), now, pending.completions());
             return self.judge(now, completions);
         }
         Verdict::Pending(Watch {
@@ -86,8 +86,11 @@ impl TrustedTime {
     /// is later. A belief behind that time beyond the slack, as a clock
     /// that restored a stale time at boot gives, owes only the jobs placed
     /// before this run's first reading, which completed before the time
-    /// last believed, and lets no job age as it completes.
-    fn hold(&mut self, belief: Reading, through: u64) {
+    /// last believed, and lets no job age as it completes; so does one the
+    /// reading `now` it is reached at does not keep pace with, as a watch
+    /// resumed across a shutdown believes a time behind the clock by the
+    /// time the engine was off.
+    fn hold(&mut self, belief: Reading, now: Reading, through: u64) {
         let is_behind = self.is_behind_highest(belief.wall);
         let through = match self.first_place {
             Some(first) if is_behind => through.min(first),
@@ -103,7 +106,7 @@ impl TrustedTime {
             },
             None => Ageing { at, through },
         });
-        self.has_held |= !is_behind;
+        self.has_held |= !is_behind && belief.keeps_pace(now);
         self.believe(belief);
     }
 
@@ -134,7 +137,7 @@ impl TrustedTime {
         match self.in_step {
             Some(followed) if followed.reading.keeps_pace(now) => {
                 if followed.is_held_by(now) {
-                    self.hold(followed.line_at(now), followed.completions);
+                    self.hold(followed.line_at(now), now, followed.completions);
                     self.in_step = Some(from);
                 }
             }
@@ -148,7 +151,7 @@ impl TrustedTime {
         match self.lower {
             Some(lower) if lower.reading.keeps_pace(now) => {
                 if lower.is_held_by(now) {
-                    self.hold(now, lower.completions);
+                    self.hold(now, now, lower.completions);
                 }
             }
             _ => {

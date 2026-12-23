@@ -691,7 +691,8 @@ User-editable.
   does, owes only the jobs placed before the run's first reading, which
   completed before the time last believed: a download of that run may have
   completed long after `history.highest`. A job that completes while a hold
-  not behind `history.highest` by more than 2 minutes was reached in this
+  not behind `history.highest` by more than 2 minutes, whose wall clock
+  reading was within 2 minutes of the time it believes, was reached in this
   run, no reading is watched, and the wall clock is in step with the
   trusted time starts to age at once: at the wall clock, never later than
   the trusted time nor earlier than `history.highest` or its own

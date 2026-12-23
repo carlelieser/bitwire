@@ -33,7 +33,8 @@
 //! beyond the slack owes only the jobs placed before the run's first
 //! reading. What a hold owes is stored until it is written. A job that
 //! completes starts to age at once only while a hold not behind the
-//! highest time ever believed beyond the slack was reached in this run, no
+//! highest time ever believed beyond the slack, whose reading kept pace
+//! with the time it believes, was reached in this run, no
 //! reading is watched, and the wall clock is in step with the trusted
 //! time: at the wall clock, never later than the trusted time nor earlier
 //! than the highest time ever believed or its own completion time, and
@@ -87,7 +88,8 @@ pub struct TrustedTime {
     /// The ageing starts the holds owe, until they are written.
     owed: Option<Ageing>,
     /// A hold was reached in this run that believes a time not behind
-    /// `highest`; never cleared within it.
+    /// `highest` and that its reading kept pace with; never cleared within
+    /// it.
     has_held: bool,
     /// The last place in the completion order handed out as this run's
     /// first reading was taken: a hold behind `highest` owes only the jobs

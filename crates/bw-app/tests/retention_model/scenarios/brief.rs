@@ -57,6 +57,28 @@ fn w3_a_step_back_restarts_the_time_watched() {
     ));
 }
 
+/// W4: a watch resumed after a day off is held ten minutes into the next
+/// run, believing a time a day behind the clock. A clock set back to that
+/// time is in step with it, but no hold kept step with it: a download then
+/// must not age from it.
+#[test]
+fn w4_a_hold_the_clock_is_not_in_step_with_lets_no_download_age_at_once() {
+    passes(&begin(
+        days(1),
+        vec![
+            minutes(50),
+            off(DAY, Boot::Kept),
+            minutes(10),
+            step_clock(-DAY),
+            minutes(2),
+            Step::Download,
+            minutes(5),
+            correct(),
+            minutes(70),
+        ],
+    ));
+}
+
 /// The lateness W3's fix allows: a clock two hours ahead at every start,
 /// stepped back a minute into each 30-minute run, is never held, and the
 /// history ages by the lower bound alone.
