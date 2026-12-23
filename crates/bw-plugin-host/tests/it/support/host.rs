@@ -6,6 +6,7 @@ use std::time::Duration;
 use bw_core::plugin::{Capability, PluginId};
 use bw_core::ports::{PluginRecord, PluginStatePort};
 use bw_core::time::Timestamp;
+use bw_plugin_host::activity::Activities;
 use bw_plugin_host::broker::Grants;
 use bw_plugin_host::host::bindings::bitwire::plugin::types::RequestContext;
 use bw_plugin_host::host::bindings::exports::bitwire::plugin::resolver::{Locator, ResolveRequest};
@@ -29,6 +30,8 @@ pub struct Harness {
     pub gate: Arc<Gate>,
     /// The host's epoch ticker, moved only by the test.
     pub ticks: ManualTicker,
+    /// The host's record of each plugin's calls and faults.
+    pub activity: Arc<Activities>,
 }
 
 impl Harness {
@@ -52,12 +55,13 @@ impl Harness {
         let gate = Arc::new(Gate::new(state.clone()));
         let port: Arc<dyn PluginStatePort> = if is_gated { gate.clone() } else { state.clone() };
         let ticks = ManualTicker::default();
+        let activity = Arc::new(Activities::default());
         let ports = HostPorts {
             state: port,
             clock: clock.clone(),
             net: Arc::new(FakeNetEnv::default()),
             logs: logs.clone(),
-            activity: Arc::default(),
+            activity: activity.clone(),
             ticker: Arc::new(ticks.clone()),
         };
         let host = PluginHost::new(config, ports).expect("host starts");
@@ -68,6 +72,7 @@ impl Harness {
             logs,
             gate,
             ticks,
+            activity,
         }
     }
 
