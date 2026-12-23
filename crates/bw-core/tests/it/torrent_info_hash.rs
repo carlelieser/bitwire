@@ -20,9 +20,20 @@ fn a_hybrid_is_named_by_both_hashes_of_its_info_dictionary() {
         "v2 names a hybrid"
     );
     assert!(hybrid.is_same_torrent(&v1) && hybrid.is_same_torrent(&v2));
+    assert!(hybrid.is_same_torrent(&hybrid));
     assert!(!v1.is_same_torrent(&v2), "no hash in common");
     let other = InfoHashes::of_info(b"d4:name1:ye", TorrentVersion::V1);
     assert!(!hybrid.is_same_torrent(&other));
+}
+
+#[test]
+fn metadata_is_of_a_named_torrent_only_when_it_carries_every_hash_named() {
+    let hybrid = InfoHashes::of_info(INFO, TorrentVersion::Hybrid);
+    let v1 = InfoHashes::of_info(INFO, TorrentVersion::V1);
+    let v2 = InfoHashes::of_info(INFO, TorrentVersion::V2);
+    assert!(!v1.is_same_torrent(&hybrid), "v1 metadata for a hybrid link");
+    assert!(!v2.is_same_torrent(&hybrid), "v2 metadata for a hybrid link");
+    assert!(v1.is_same_torrent(&v1) && v2.is_same_torrent(&v2));
 }
 
 #[test]

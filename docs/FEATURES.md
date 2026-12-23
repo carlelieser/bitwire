@@ -543,6 +543,9 @@ Details the table leaves open.
 - **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
   or **High**; at least one file must download. A magnet link's `so`
   selects its files at Normal and skips the rest.
+  A skipped file's bytes in a piece it shares with a downloading file are
+  kept in the job's part store, not written into the skipped file, so the
+  piece can be seeded; selecting the file later moves them into it.
 - **Share ratio.** Uploaded bytes over downloaded bytes, or over the size
   of the selected files for a job that downloaded nothing (its files were
   already on disk). A job seeds until its ratio reaches the limit
@@ -553,8 +556,14 @@ Details the table leaves open.
   through the same proxy, TLS, and private-network rules as HTTP jobs
   (F-2.5, F-2.6), and hands the peers they return to the swarm; the swarm
   library makes no request of its own (ADR-0007). Web seeds are kept with
-  the job but not used yet. A private torrent (BEP 27) gets peers from its
-  trackers only, never from DHT, PEX, or LSD.
+  the job but not used yet. A tracker or web seed URL that holds a user
+  name or password is left out, since no sign-in goes with it. A private
+  torrent (BEP 27), whether read from a file or fetched from peers, gets
+  peers from its trackers only, never from DHT, PEX, or LSD.
+- **Metadata from peers.** The info dictionary peers send for a magnet
+  link is hashed as sent and compared with every hash the link names
+  before it is decoded; one that lacks a hash the link names (a v1-only
+  dictionary for a hybrid link) is refused.
 - **Logs.** A tracker's URL is logged as its origin alone, since a private
   tracker's path or query holds the user's passkey; peer addresses are
   never logged.

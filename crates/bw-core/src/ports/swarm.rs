@@ -1,24 +1,26 @@
 //! Peer swarms, which do not fetch byte ranges from one source
 //! (ARCHITECTURE §6.3, ADR-0004). A protocol adapter that joins one
 //! returns a `SwarmPort` from `ProtocolPort::swarm`; storage, scheduling,
-//! and bandwidth stay with the core.
+//! bandwidth, and trackers stay with the core.
 
+use std::fmt;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use bytes::Bytes;
 
 use super::{ProtocolError, StorageError, StoragePort};
 use crate::ids::JobId;
 use crate::path::PartHandle;
-use crate::torrent::{FilePriority, InfoHashes, Metainfo, PieceSet, Trackers};
+use crate::torrent::{FilePriority, InfoHashes, Metainfo, PieceSet};
 
 /// Joins swarms. One session per job, and none while the job is neither
 /// active nor seeding, so no swarm traffic happens otherwise (G7).
 #[async_trait]
 pub trait SwarmPort: Send + Sync {
     /// Joins the swarm for `job`; every byte is written and read through
-    /// `storage`, in the job's parts.
+    /// `storage`, in the job's parts and its part store.
     async fn join(
         &self,
         job: SwarmJob,
@@ -26,15 +28,25 @@ pub trait SwarmPort: Send + Sync {
     ) -> Result<Box<dyn SwarmSession>, ProtocolError>;
 }
 
-/// A job's place in its swarm, from join until `leave`.
+/// A job's place in its swarm, from join until `leave` or drop.
+///
+/// Dropping a session without `leave` stops all of its traffic and lets go
+/// of `storage` before the drop returns, as `leave` does, without flushing.
+/// A private torrent's session (BEP 27) never uses DHT, PEX, or LSD, and
+/// connects only to peers given through `add_peers`.
 #[async_trait]
 pub trait SwarmSession: Send {
-    /// What happened next. A session with nothing to report waits.
+    /// What happened next; a session with nothing to report waits.
+    ///
+    /// Cancel-safe: dropping the future before it completes loses nothing,
+    /// and the next call reports what that one would have. `Metadata`,
+    /// `PieceVerified`, `Finished`, and `StorageFailed` are never dropped
+    /// or merged; `Stats` may be, the later one carrying the totals.
     async fn next_event(&mut self) -> SwarmEvent;
 
     /// The job's share of the download and upload buckets, in bytes per
-    /// second, recomputed by the core every second (ARCHITECTURE §7.4);
-    /// `None` is unlimited.
+    /// second, recomputed by the core every second (ARCHITECTURE §7.4).
+    /// `None` is unlimited; `Some(0)` moves no payload that way at all.
     fn set_rates(&self, down: Option<u64>, up: Option<u64>);
 
     /// What each file of the torrent is worth fetching, in its order. A
@@ -42,46 +54,79 @@ pub trait SwarmSession: Send {
     /// priority: the core joins again to give it one.
     fn set_file_priorities(&self, priorities: &[FilePriority]);
 
-    /// Leaves the swarm: stops every peer, tracker, and DHT exchange for
-    /// the job, and flushes and lets go of its parts.
+    /// Peers the engine found for the torrent: from its trackers, which it
+    /// announces to itself, or a magnet link's `x.pe`. At most
+    /// [`MAX_ADDED_PEERS`] are taken from one call; the rest are ignored,
+    /// so the engine sends no more than that at once.
+    fn add_peers(&self, peers: &[SocketAddr]);
+
+    /// Leaves the swarm: stops every peer and DHT exchange for the job,
+    /// flushes its parts and its part store, and lets go of `storage`.
     async fn leave(self: Box<Self>);
 }
 
-/// What a session needs to join.
-#[derive(Clone, Debug)]
+/// The most peers one `add_peers` call hands a session, four times the 50
+/// a BEP 3 tracker answers with by default.
+pub const MAX_ADDED_PEERS: usize = 200;
+
+/// What a session needs to join, and to join again after leaving: the
+/// resume state keeps the same.
+#[derive(Clone)]
 pub struct SwarmJob {
     pub job: JobId,
     pub info_hashes: InfoHashes,
-    /// The torrent, when its metadata is known. `None` joins only to fetch
-    /// it from peers (BEP 9): the session's first event is `Metadata`.
+    /// The torrent, when its metadata is known: its info dictionary's
+    /// bytes and the v2 piece layers a `.torrent` gave. `None` joins only
+    /// to fetch the info dictionary from peers (BEP 9): the session's
+    /// first event is `Metadata`. It carries no trackers or web seeds.
     pub torrent: Option<Arc<Metainfo>>,
-    /// Where to announce: the torrent's trackers and a magnet link's.
-    pub trackers: Trackers,
-    /// Peers a magnet link named (`x.pe`).
-    pub peers: Vec<SocketAddr>,
     /// The part of each file of the torrent, in its order; `None` for a
     /// file that is not written (padding, a link) or was skipped.
     pub parts: Vec<Option<PartHandle>>,
+    /// Where bytes of written files without a part go when a piece they
+    /// share with a file that has one is fetched, as
+    /// [`PartStoreLayout`](crate::torrent::PartStoreLayout) lays them out.
+    /// `None` only when every written file has a part.
+    pub part_store: Option<PartHandle>,
     pub priorities: Vec<FilePriority>,
-    /// The pieces verified on disk before this session.
+    /// The pieces verified before this session: every byte of each is on
+    /// disk, in its file's part or the part store, padding aside.
     pub have: PieceSet,
     /// The starting rates, as `set_rates` takes them.
     pub down: Option<u64>,
     pub up: Option<u64>,
 }
 
+/// Names the job and counts what it holds, never its bytes.
+impl fmt::Debug for SwarmJob {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SwarmJob")
+            .field("job", &self.job)
+            .field("info_hashes", &self.info_hashes)
+            .field("torrent", &self.torrent)
+            .field("parts", &self.parts.iter().flatten().count())
+            .field("has_part_store", &self.part_store.is_some())
+            .field("have", &self.have.count())
+            .field("down", &self.down)
+            .field("up", &self.up)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What a session reports.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SwarmEvent {
-    /// The torrent's metadata, fetched from peers and checked against the
-    /// job's info hashes.
-    Metadata(Arc<Metainfo>),
-    /// A piece hashed right and is on disk.
+    /// The info dictionary peers sent, as sent. The core checks it with
+    /// `Metainfo::from_fetched_info` against the job's hashes, which
+    /// refuses one of another torrent.
+    Metadata(Bytes),
+    /// A piece hashed right, and every byte of it is on disk.
     PieceVerified(u32),
     /// A piece hashed wrong; its bytes are fetched again.
     PieceFailed(u32),
     Stats(SwarmStats),
-    /// Every piece of every selected file is verified.
+    /// Every piece holding a byte of a file with a part is verified.
     Finished,
     /// The session cannot go on.
     Failed(ProtocolError),
