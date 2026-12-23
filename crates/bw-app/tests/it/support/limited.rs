@@ -48,6 +48,7 @@ impl Parts {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: Arc::new(MemoryCredentials::default()),
+            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let engine = Engine::start(ports, settings, Layers::default())
             .await

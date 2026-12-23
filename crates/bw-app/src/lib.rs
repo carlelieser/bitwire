@@ -62,7 +62,7 @@ use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{
     ClockPort, CredentialPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort,
-    VerifyPort,
+    TrackerPort, VerifyPort,
 };
 use bw_core::request::RequestOptions;
 
@@ -95,6 +95,8 @@ pub struct Ports {
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     /// Holds the key that seals request contexts at rest.
     pub credentials: Arc<dyn CredentialPort>,
+    /// Announces torrents to their trackers (FEATURES F-2.10).
+    pub trackers: Arc<dyn TrackerPort>,
 }
 
 /// What the clipboard monitor offers until `clipboard.extensions` says otherwise.

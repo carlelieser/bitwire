@@ -65,6 +65,7 @@ impl Download {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: Vec::new(),
             credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
+            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let settings = Settings {
             checkpoint_interval: Duration::from_secs(3_600),

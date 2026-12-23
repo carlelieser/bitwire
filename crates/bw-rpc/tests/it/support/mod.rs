@@ -93,6 +93,7 @@ async fn boot(
         net_env: Arc::new(bw_testkit::fakes::FakeNetEnv::default()),
         verifiers: vec![Arc::new(bw_testkit::fakes::FnvVerifier::default())],
         credentials,
+        trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
     };
     let engine = Engine::start(ports, Settings::new(folder()), layers)
         .await

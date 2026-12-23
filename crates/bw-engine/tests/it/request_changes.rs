@@ -50,6 +50,7 @@ impl Setup {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: Vec::new(),
             credentials: Arc::new(MemoryCredentials::default()),
+            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let settings = Settings::new(self.folder.path().to_owned());
         Engine::start(ports, settings, Layers::default())

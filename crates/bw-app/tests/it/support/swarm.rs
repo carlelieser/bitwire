@@ -38,6 +38,7 @@ impl SwarmFixture {
             net_env: setup.net_env,
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: setup.credentials,
+            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await
