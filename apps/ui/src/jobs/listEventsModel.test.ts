@@ -8,14 +8,16 @@
 // wait; the engine goes away and comes back, and a new window opens at the
 // row in view. After every step, once nothing is left to read and every
 // pause and retry has run, the window is held to the engine with no
-// exception (testing/listOracle.ts).
+// exception (testing/listOracle.ts). After a new query, or the engine's
+// return, every selected job that exists and no longer matches shows,
+// marked, until a change or a failed read makes that unsure.
 
-import { afterAll, describe, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 
 import { addCoverage, expectCoverage, noCoverage } from "../testing/listCoverage";
 import { CHANGES } from "../testing/listChanges";
 import { COMMON, type ModelState, noteShown, type Operation, runStep, setInput, settle } from "../testing/listModel";
-import { isLive } from "../testing/listRecord";
+import { isLive, paramsOf } from "../testing/listRecord";
 import { MODEL_JOBS, MODEL_SIZES, modelJobs, modelSizing, VIEW_ROWS } from "../testing/listModelJobs";
 import { expectIdle } from "../testing/listOracle";
 import { FIRST_RECORD } from "../testing/listRecord";
@@ -33,6 +35,8 @@ const MOST_CHECKED = 30;
 
 /** Whether the window hears the engine's events now, and the events that keep the window current. */
 const hearing = new WeakMap<ModelState, { isDeaf: boolean; events: ListEvents }>();
+/** How many steps held every selected job that no longer matches to show, marked, with at least one marked. */
+let exactOutside = 0;
 
 /** A window and its events on the model's engine, as the jobs page builds them, and again on the engine's return. */
 function connect(model: ModelState): void {
@@ -42,6 +46,16 @@ function connect(model: ModelState): void {
   const events = new ListEvents({ api: list.api, scheduler, window: model.window, onRows: () => undefined, onAnchor, mostChecked: MOST_CHECKED });
   const ears = hearing.get(model);
   hearing.set(model, { isDeaf: ears?.isDeaf ?? false, events });
+}
+
+/** After a new query or the engine's return, unless a read is to fail before its selected jobs are placed. */
+function placesSelected(model: ModelState): void {
+  model.isEveryOutsideShown = paramsOf(model.record) !== null && model.list.failures.length === 0;
+}
+
+/** Anything that may leave a selected job unmarked: a change of a job, or a read made to fail. */
+function unsure(op: Operation): Operation {
+  return (model) => ((model.isEveryOutsideShown = false), op(model));
 }
 
 /** The engine goes away and comes back: changes meanwhile go unheard; a new window, opened at the row in view, reads the list again and keeps the selection. */
@@ -63,6 +77,7 @@ const awayAndBack: Operation = async (model) => {
     (id === undefined ? model.window.setQuery(model.query) : model.window.openAt(model.query, id));
   }
   model.window.show(first, last);
+  placesSelected(model);
   model.coverage.resyncs += 1;
 };
 
@@ -101,7 +116,21 @@ const manyTouched: Operation = async (model) => {
 /** The pause after events passes while other reads wait, so a check runs among them. */
 const pause: Operation = (model) => model.scheduler.advance(EVENT_PAUSE_MS);
 
-const OPERATIONS: readonly Operation[] = [...COMMON, heardChanges, heardChanges, heardChanges, heardChanges, lostChanges, lostChanges, manyTouched, pause, pause, awayAndBack];
+/** COMMON's query changes (3 to 7) place the selected jobs; its failures (13 to 15) make that unsure. */
+const common = COMMON.map((op, index): Operation => {
+  if (index >= 13) {
+    return unsure(op);
+  }
+  return index < 3 || index > 7 ? op : async (model) => {
+    const before = JSON.stringify(paramsOf(model.record));
+    await op(model);
+    if (JSON.stringify(paramsOf(model.record)) !== before) {
+      placesSelected(model);
+    }
+  };
+});
+
+const OPERATIONS: readonly Operation[] = [...common, ...[heardChanges, heardChanges, heardChanges, heardChanges, lostChanges, lostChanges, manyTouched].map(unsure), pause, pause, awayAndBack];
 
 const total = noCoverage();
 
@@ -122,11 +151,13 @@ describe("the list window under events, modelled", () => {
     await expectIdle(model);
     for (let step = 0; step < STEPS; step += 1) {
       await runStep(model, OPERATIONS);
+      exactOutside += model.isEveryOutsideShown && model.window.rows.outsideCount > 0 ? 1 : 0;
     }
     addCoverage(total, model.coverage);
   });
 
   afterAll(() => {
+    expect(exactOutside, "steps that held every selected job that no longer matches to show, marked").toBeGreaterThanOrEqual(400);
     expectCoverage(total, { deepViews: 500, resyncs: 400, movesAcrossView: 100, outOfOrder: 300, refusals: 100, cursorRefusals: 300, busy: 300, liveSorts: 400, ticks: 800, ranges: 300, reorders: 300 });
   });
 });
