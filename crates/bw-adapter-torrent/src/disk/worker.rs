@@ -196,7 +196,7 @@ fn failure(kind: StorageErrorKind, operation: &'static str, message: String) -> 
 }
 
 fn outside(operation: &'static str) -> StorageError {
-    let message = "the bytes asked for are outside the torrent".to_owned();
+    let message = "the bytes asked for are outside their piece or the torrent".to_owned();
     failure(StorageErrorKind::Other, operation, message)
 }
 

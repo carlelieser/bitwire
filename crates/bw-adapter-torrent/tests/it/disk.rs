@@ -90,7 +90,7 @@ async fn a_block_hash_is_of_that_block_only() {
     assert_eq!(
         done,
         DiskDone::BlockHash {
-            id: 1 + disk_writes(),
+            id: 1 + disk_writes(&disk.torrent),
             result: Ok(merkle::block_hash(tail)),
         }
     );
@@ -211,4 +211,24 @@ async fn a_flush_that_fails_fails_its_fence() {
         result.expect_err("the flush failed").kind,
         StorageErrorKind::UnknownPart
     );
+}
+
+#[tokio::test]
+async fn bytes_past_their_piece_are_refused() {
+    let mut disk = disk(Version::V1, None).await;
+    disk.write_all().await;
+
+    let done = disk
+        .run(|id| DiskJob::Read {
+            id,
+            piece: 0,
+            offset: u32::try_from(PIECE).expect("small"),
+            len: 16,
+        })
+        .await;
+
+    let DiskDone::Read { result, .. } = done else {
+        panic!("{done:?}");
+    };
+    result.expect_err("a read past the piece is refused");
 }

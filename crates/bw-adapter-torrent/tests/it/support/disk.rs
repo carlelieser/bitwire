@@ -90,32 +90,19 @@ impl Disk {
         self.done.recv().await.expect("a completion")
     }
 
-    /// Writes every written file's bytes in 16 KiB blocks of each piece, as
-    /// peers deliver them.
+    /// Writes every written file's bytes as peers deliver them: in blocks
+    /// of a piece, never across one's edge.
     pub async fn write_all(&mut self) {
-        let [first, second] = contents();
-        let files = [first, second];
-        let written = self.torrent.files().iter().filter(|file| file.is_written());
-        let spans: Vec<(u64, Vec<u8>)> = written
-            .zip(files)
-            .map(|(file, data)| (file.offset, data))
-            .collect();
-        for (offset, data) in spans {
-            for (index, block) in data.chunks(BLOCK).enumerate() {
-                let at = offset + (index * BLOCK) as u64;
-                let piece = u32::try_from(at / PIECE).expect("small");
-                let within = u32::try_from(at % PIECE).expect("small");
-                let data = Bytes::copy_from_slice(block);
-                let done = self
-                    .run(|id| DiskJob::Write {
-                        id,
-                        piece,
-                        offset: within,
-                        data,
-                    })
-                    .await;
-                assert!(matches!(done, DiskDone::Write { result: Ok(()), .. }), "{done:?}");
-            }
+        for (piece, offset, data) in writes(&self.torrent) {
+            let done = self
+                .run(|id| DiskJob::Write {
+                    id,
+                    piece,
+                    offset,
+                    data,
+                })
+                .await;
+            assert!(matches!(done, DiskDone::Write { result: Ok(()), .. }), "{done:?}");
         }
     }
 
@@ -148,10 +135,27 @@ pub fn v1_space(torrent: &Metainfo) -> Vec<u8> {
     space
 }
 
-/// How many writes `write_all` makes: one per 16 KiB block of each file.
-pub fn disk_writes() -> u64 {
-    contents()
-        .iter()
-        .map(|data| data.len().div_ceil(BLOCK) as u64)
-        .sum()
+/// The writes of `write_all`: each written file's bytes, cut at every
+/// 16 KiB block edge of the piece space.
+fn writes(torrent: &Metainfo) -> Vec<(u32, u32, Bytes)> {
+    let written = torrent.files().iter().filter(|file| file.is_written());
+    let mut writes = Vec::new();
+    for (file, data) in written.zip(contents()) {
+        let mut done = 0;
+        while done < data.len() {
+            let at = file.offset + done as u64;
+            let within = usize::try_from(at % PIECE).expect("small");
+            let len = (BLOCK - within % BLOCK).min(data.len() - done);
+            let piece = u32::try_from(at / PIECE).expect("small");
+            let offset = u32::try_from(within).expect("small");
+            writes.push((piece, offset, Bytes::copy_from_slice(&data[done..done + len])));
+            done += len;
+        }
+    }
+    writes
+}
+
+/// How many writes `write_all` makes on `torrent`.
+pub fn disk_writes(torrent: &Metainfo) -> u64 {
+    writes(torrent).len() as u64
 }
