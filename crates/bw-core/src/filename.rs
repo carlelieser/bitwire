@@ -136,6 +136,11 @@ mod tests {
     ];
 
     #[test]
+    fn one_pass_removes_invisible_characters_before_it_tests_device_names() {
+        assert_eq!(pass("CO\u{200B}N"), "_CON");
+    }
+
+    #[test]
     fn no_name_needs_the_most_passes() {
         let config = Config {
             cases: 2048,
