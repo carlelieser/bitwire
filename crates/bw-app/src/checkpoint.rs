@@ -116,12 +116,19 @@ fn publish(shared: &Shared, synced: &[Synced]) {
     }
 }
 
-/// Checkpoints every `interval` until the engine is gone.
+/// Checkpoints every `interval` while a job is tracked, until the engine
+/// is gone; with none, it waits for one and never wakes on the clock.
 pub(crate) async fn run(core: Weak<Core>, interval: Duration) {
-    let Some(clock) = core.upgrade().map(|core| Arc::clone(&core.shared.jobs.clock)) else {
+    let Some((clock, mut tracking)) = core.upgrade().map(|core| {
+        let jobs = &core.shared.jobs;
+        (Arc::clone(&jobs.clock), jobs.tracking())
+    }) else {
         return;
     };
     loop {
+        if tracking.wait_for(|count| *count > 0).await.is_err() {
+            return;
+        }
         clock.sleep(interval.max(Duration::from_millis(1))).await;
         let Some(core) = core.upgrade() else {
             return;

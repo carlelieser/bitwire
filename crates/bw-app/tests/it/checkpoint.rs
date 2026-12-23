@@ -180,3 +180,22 @@ async fn a_restarted_engine_fetches_only_the_blocks_its_map_is_missing() {
         Some(&body()[..])
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_engine_with_nothing_running_never_wakes_to_checkpoint() {
+    let setup = Setup::default();
+    let woke = setup.woke.clone();
+    let _fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+    crate::support::idle().await;
+    let before = *woke.borrow();
+
+    // A thousand checkpoint intervals of the fixture's settings.
+    tokio::time::advance(std::time::Duration::from_secs(1)).await;
+    crate::support::idle().await;
+
+    assert_eq!(
+        *woke.borrow(),
+        before,
+        "the engine woke with no job to checkpoint"
+    );
+}

@@ -8,19 +8,43 @@ use std::sync::{Arc, MutexGuard};
 use bw_core::ids::JobId;
 use bw_core::log::LogEntry;
 use bw_core::ports::StateWrite;
+use tokio::sync::watch;
 
 use super::Jobs;
 use crate::progress::Progress;
 
-pub(super) type Running = std::sync::Mutex<HashMap<JobId, Arc<Progress>>>;
+/// The running jobs' progress, and how many there are, which the
+/// checkpointer waits on so an idle engine never wakes for it.
+pub(super) struct Running {
+    jobs: std::sync::Mutex<HashMap<JobId, Arc<Progress>>>,
+    count: watch::Sender<usize>,
+}
+
+impl Default for Running {
+    fn default() -> Self {
+        Self {
+            jobs: std::sync::Mutex::default(),
+            count: watch::Sender::new(0),
+        }
+    }
+}
 
 impl Jobs {
     pub fn track(&self, progress: Arc<Progress>) {
-        self.running().insert(progress.job, progress);
+        let mut running = self.running();
+        running.insert(progress.job, progress);
+        self.running.count.send_replace(running.len());
     }
 
     pub fn untrack(&self, job: JobId) {
-        self.running().remove(&job);
+        let mut running = self.running();
+        running.remove(&job);
+        self.running.count.send_replace(running.len());
+    }
+
+    /// How many jobs are tracked, as it changes; it ends with the engine.
+    pub fn tracking(&self) -> watch::Receiver<usize> {
+        self.running.count.subscribe()
     }
 
     /// The progress of `job` while it runs.
@@ -33,7 +57,7 @@ impl Jobs {
     }
 
     fn running(&self) -> MutexGuard<'_, HashMap<JobId, Arc<Progress>>> {
-        self.running.lock().expect("running jobs lock")
+        self.running.jobs.lock().expect("running jobs lock")
     }
 }
 
