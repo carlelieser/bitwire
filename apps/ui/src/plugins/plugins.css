@@ -108,3 +108,16 @@
 .plugin-failed {
   margin: 0;
 }
+
+.plugin-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plugin-panel-title {
+  margin: 0;
+  font: var(--type-title-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+}

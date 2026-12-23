@@ -7,6 +7,10 @@ import type { SelectedJobs } from "../jobs/selected";
 import type { ClientSettingsStore } from "../settings/client";
 import { type ActionDeps, paletteActions } from "./actions";
 import type { PaletteContext } from "./commands";
+import type { Item } from "./model";
+import { type Plugins, usePlugins } from "../plugins/context";
+import { globalCall } from "../plugins/menu";
+import { contributors, paletteItems } from "../plugins/surfaces";
 
 export interface ContextDeps extends ActionDeps {
   data: Pick<JobsData, "table" | "counts" | "queueNames" | "categoryLabels">;
@@ -17,9 +21,24 @@ export interface ContextDeps extends ActionDeps {
   limit: Pick<SpeedLimit, "current" | "presets">;
 }
 
+/** Each plugin's palette actions, run as the context menu's are. */
+function pluginItems(plugins: Plugins | undefined): () => Item[] {
+  if (plugins === undefined) {
+    return () => [];
+  }
+  return () =>
+    paletteItems(contributors(plugins.entries())).map((item) => ({
+      id: `plugin:${item.pluginId}/${item.action.id}`,
+      group: "Plugin actions",
+      label: `${item.pluginName}: ${item.action.label}`,
+      run: () => void plugins.runner.run(globalCall(item)),
+    }));
+}
+
 /** Read when the palette opens and as it changes, so it always reflects the list now. */
 export function createPaletteContext(deps: ContextDeps): () => PaletteContext {
   const actions = paletteActions(deps);
+  const plugins = pluginItems(usePlugins());
   return () => ({
     isDimmed: deps.isDimmed(),
     isMac: deps.isMac,
@@ -31,5 +50,6 @@ export function createPaletteContext(deps: ContextDeps): () => PaletteContext {
     settings: deps.client.settings(),
     speedLimit: { current: deps.limit.current(), presets: deps.limit.presets() },
     actions,
+    pluginActions: plugins(),
   });
 }

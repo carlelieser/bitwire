@@ -18,6 +18,7 @@ async function loaded(plugins: GatedPlugins, list: PluginView[], documents: Reco
   await flush();
   for (const entry of list.filter((each) => each.hasUi && ["enabled", "updateNeedsApproval"].includes(each.status))) {
     plugins.take("ui").answer({ id: entry.id, document: documents[entry.id] ?? { version: 1 } });
+    plugins.take("getSettings").answer({ values: { topic: entry.id } });
   }
   await flush();
 }
@@ -41,6 +42,7 @@ describe("PluginContributions", () => {
     await loaded(plugins, [plugin("a", { name: "Alpha" }), plugin("off", { status: "disabled" }), plugin("plain", { hasUi: false })], { a: { version: 1, globalActions: [{ id: "go", label: "Go" }] } });
     expect(contributions.entries.map((entry) => [entry.plugin.id, entry.description?.globalActions.length])).toEqual([["a", 1], ["off", undefined], ["plain", undefined]]);
     expect(plugins.waiting("ui")).toHaveLength(0);
+    expect(contributions.entries[0]?.settings).toEqual({ topic: "a" });
   });
 
   it("cleans and cuts every plugin-chosen word of the list once, as it is read", async () => {
@@ -113,12 +115,15 @@ describe("PluginContributions", () => {
     await flush();
     expect(contributions.entries.map((entry) => [entry.plugin.id, entry.isLoading])).toEqual([["slow", true], ["quick", true]]);
     const [slow, quick] = [plugins.take("ui"), plugins.take("ui")];
+    plugins.take("getSettings").answer({ values: {} });
+    plugins.take("getSettings").answer({ values: { topic: "q" } });
     quick?.answer({ id: "quick", document: { version: 1, globalActions: [{ id: "go", label: "Go" }] } });
     await flush();
     expect(contributions.entries.map((entry) => [entry.plugin.id, entry.isLoading ?? false, entry.description?.globalActions.length])).toEqual([["slow", true, undefined], ["quick", false, 1]]);
     slow?.answer({ id: "slow", document: { version: 1 } });
     await flush();
     expect(contributions.entries.every((entry) => entry.description !== undefined)).toBe(true);
+    expect(contributions.entries[1]?.settings).toEqual({ topic: "q" });
   });
 
   it("asks a description again on the backoff when the link drops, and turns it off when the plugin refuses", async () => {
@@ -136,6 +141,7 @@ describe("PluginContributions", () => {
     expect(plugins.waiting("ui")).toHaveLength(0);
     scheduler.advance(1);
     plugins.take("ui").answer({ id: "a", document: { version: 1 } });
+    plugins.waiting("getSettings").at(-1)?.answer({ values: {} });
     await flush();
     expect(contributions.entries[0]?.description).toBeDefined();
     expect(plugins.waiting("list")).toHaveLength(0);

@@ -11,10 +11,12 @@ import type { PluginGateway } from "./gateway";
 import type { Description } from "./schema";
 import type { PluginChangedEvent, PluginListResult, PluginView } from "./wire";
 
-/** A plugin and its checked description; `problem` says why a description was refused, `isLoading` that it has not arrived. */
+/** A plugin, its checked description and saved settings; `problem` says why either could not be read, `isLoading` that they have not arrived. */
 export interface PluginEntry {
   plugin: PluginView;
   description?: Description;
+  /** As `plugin.getSettings` answered: what `settings.<id>` predicates read. */
+  settings?: Readonly<Record<string, unknown>>;
   problem?: string;
   isLoading?: boolean;
 }
@@ -26,17 +28,17 @@ export type ContributionsState =
   | { kind: "failed"; reason: string };
 
 /** Changes after which the list is read again. */
-const LIST_CHANGES: ReadonlySet<string> = new Set(["installed", "uninstalled", "enabled", "disabled", "updated", "faulted"]);
+const LIST_CHANGES: ReadonlySet<string> = new Set(["installed", "uninstalled", "enabled", "disabled", "updated", "faulted", "settings"]);
 
 /** Statuses in which the plugin runs: one awaiting approval of an update still runs its old version (PLUGINS §4). */
-const RUNNING: ReadonlySet<PluginView["status"]> = new Set(["enabled", "updateNeedsApproval"]);
+export const RUNNING: ReadonlySet<PluginView["status"]> = new Set(["enabled", "updateNeedsApproval"]);
 
 const hasContribution = (plugin: PluginView) => plugin.hasUi && RUNNING.has(plugin.status);
 
 /** A description that fails its check turns its plugin's contribution off alone. */
-function described(plugin: PluginView, document: unknown): PluginEntry {
+function described(plugin: PluginView, document: unknown, settings: Readonly<Record<string, unknown>>): PluginEntry {
   const checked = checkDescription(document);
-  return checked.isValid ? { plugin, description: checked.value } : { plugin, problem: checked.problem };
+  return checked.isValid ? { plugin, description: checked.value, settings } : { plugin, problem: checked.problem };
 }
 
 /** One read of the list, and the backoff of a description asked again after the link dropped. */
@@ -109,13 +111,13 @@ export class PluginContributions {
   }
 
   private describe(plugin: PluginView, asking: Asking): void {
-    this.gateway.ui(plugin.id).then(
-      (answer) => asking.read === this.read && this.replace(described(plugin, answer.document)),
+    Promise.all([this.gateway.ui(plugin.id), this.gateway.getSettings(plugin.id)]).then(
+      ([answer, saved]) => asking.read === this.read && this.replace(described(plugin, answer.document, saved.values)),
       (error: unknown) => asking.read === this.read && this.undescribed(plugin, error, asking),
     );
   }
 
-  /** A dropped link is asked again on the backoff; a refusal by the engine or the plugin turns that contribution off. */
+  /** A dropped link is asked again on the backoff; a refusal of the description or the settings by the engine or the plugin turns that contribution off. */
   private undescribed(plugin: PluginView, error: unknown, asking: Asking): void {
     if (!(error instanceof LinkError)) {
       this.replace({ plugin, problem: pluginReason(error) });

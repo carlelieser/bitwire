@@ -47,6 +47,8 @@ export interface PaletteContext {
   /** The engine's limit, `undefined` until it is known, and its presets, slowest first. */
   speedLimit: { current: number | null | undefined; presets: readonly number[] };
   actions: Actions;
+  /** The Plugin actions group's items, none while the engine has no plugins. */
+  pluginActions?: readonly Item[];
 }
 
 const ACTIVE_STATES: readonly ViewState[] = ["downloading", "queued", "waiting"];
@@ -172,6 +174,7 @@ export function buildSources(context: PaletteContext): Sources {
     selection: selectionItems(context),
     goTo: [...viewItems(context), ...settingsItems(context)],
     commands: commandItems(context),
+    pluginActions: context.isDimmed ? [] : (context.pluginActions ?? []),
     downloads: (query) => downloadItems(context, query),
     addLink: (url) => ({ id: "add-link", group: "Top", label: `Add ${url}`, run: () => context.actions.add(url) }),
     speedLimit: (rate) => typedLimit(context, rate),

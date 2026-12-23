@@ -2251,6 +2251,24 @@ password" reads as the plugin's. A sign-in opens the browser and shows a
 sheet "Finish signing in to {plugin} in your browser." with **Cancel**; it
 closes on success or after 10 minutes.
 
+**Plugin surfaces in the main window.** A plugin's context actions are
+listed, with the labels it gives, when their `when` holds for every
+selected job (PLUGINS §7.3), and act on all of them; they are left out
+while the engine is away. The palette's **Plugin actions** follow
+**Commands** in the empty palette too. A plugin panel leaves out a row
+the job has no value for, and a panel with none; a `url` row shows its
+address as text with **Open** beside it when it is an `http` or `https`
+address. **Answer…** opens the job's question as a plugin form whose
+submit sends `job.answer`; a question that fails its check shows the
+toast "{plugin} asked a question Bitwire can't show." **Turn on
+{plugin}** sends `plugin.enable`; a refusal shows "Couldn't turn on
+{plugin}: {reason}". The sign-in sheet is titled "Sign in to {plugin}";
+**Cancel** only closes it (the engine ends the flow), a failed sign-in
+shows "Signing in to {plugin} didn't finish.", an expired one "Signing in
+to {plugin} stopped after 10 minutes.", and a browser that can't be
+opened "Bitwire couldn't open the sign-in: {reason}". `revealJob` from
+the Settings window does nothing, as that window has no list.
+
 **Plugin field messages.** A value the client refuses shows under its
 field once the field was edited or the form was sent, and focus goes to the
 first refused field when a send is stopped: "Enter a value." ("Choose an
