@@ -3,12 +3,16 @@
 //! is opened and opened without blocking, so a FIFO is never waited on.
 
 use std::fs::File;
+use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
+
+use bw_core::ports::FileIdentity;
 
 use rustix::fs::{AtFlags, FileType, Mode, OFlags, Stat, fcntl_setfl, fstat, open, openat, statat};
 use rustix::io::Errno;
 
-use super::Refusal;
+use super::{Refusal, packed};
 
 const FOLDER: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
@@ -56,4 +60,15 @@ fn check_kind(stat: &Stat) -> Result<(), Refusal> {
         FileType::Symlink => Err(Refusal::Link),
         _ => Err(Refusal::NotAFile),
     }
+}
+
+/// The device, inode, and change time of `file`.
+pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
+    let metadata = file.metadata()?;
+    Ok(packed([
+        metadata.dev(),
+        metadata.ino(),
+        metadata.ctime().cast_unsigned(),
+        metadata.ctime_nsec().cast_unsigned(),
+    ]))
 }
