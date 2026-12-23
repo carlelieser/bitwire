@@ -41,6 +41,38 @@ before the engine can start.
 
 ## Tests
 
+Run the Rust tests from the repository root with
+[cargo-nextest](https://nexte.st), which runs each test in its own process:
+
+```sh
+cargo nextest run --workspace --locked --no-fail-fast
+```
+
+`.config/nextest.toml` names any test still running after a minute and
+never retries one. Because each test has its own process, a test owns all
+of its state: no statics, environment variables, temp paths or ports shared
+with another test, and no order between tests.
+
+A crate's integration tests are one test binary, `tests/it`: each file is
+a module declared in `tests/it/main.rs`, and shared code is an ordinary
+module of it (`tests/it/support`). Every binary is linked on its own and
+checked by macOS on its first run, so a new test file goes in `tests/it/`
+with a `mod` line, never directly in `tests/`. A file stays a binary of its
+own only when it must: it sets its process's environment
+(`bw-adapter-fs/tests/system_trash.rs`, `bw-rpc-client/tests/relative_data_dir.rs`),
+or its tests start it as a stand-in engine that ignores being asked to
+stop (`apps/desktop/tests/stop`).
+A test that runs its own binary as a child names itself with
+`bw_testkit::executable::test_name(module_path!(), ...)`.
+
+No crate has doc examples to run, so every library sets `doctest = false`.
+A crate that gains one removes that line, and
+`cargo test --workspace --doc --locked` then runs as well.
+
+Builds are faster with [sccache](https://github.com/mozilla/sccache), which
+is optional: install it and set `[build] rustc-wrapper = "sccache"` in your
+own `~/.cargo/config.toml`, not the repository's.
+
 A test must pass or fail the same way on any machine, however slow. So an
 assertion follows an event, never a duration:
 

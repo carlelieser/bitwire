@@ -10,6 +10,8 @@ import type { EngineInfo, EngineTransport } from "../engine/transport";
 import { sizeBase } from "../jobs/format";
 import { JobSync } from "../jobs/sync";
 import { JobTable } from "../jobs/table";
+import type { PluginGateway } from "../plugins/gateway";
+import { PluginsProvider } from "../plugins/context";
 import type { Shell } from "../shell";
 import { ToastHost, toasts } from "../components";
 import { CategoriesProvider } from "../categories/context";
@@ -24,6 +26,8 @@ import { reportAdded } from "./standalone";
 export interface AddWindowProps {
   transport: EngineTransport;
   shell: Shell;
+  /** The engine's plugins; without, the engine's gateway, which has none yet. */
+  plugins?: PluginGateway | undefined;
 }
 
 export function AddWindow(props: AddWindowProps) {
@@ -38,7 +42,9 @@ export function AddWindow(props: AddWindowProps) {
       <ToastHost queue={toasts} />
       <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} />
       <Show when={session()} keyed>
-        <StandaloneDialog {...props} />
+        <PluginsProvider gateway={props.plugins} ports={props.shell}>
+          <StandaloneDialog {...props} />
+        </PluginsProvider>
       </Show>
     </>
   );

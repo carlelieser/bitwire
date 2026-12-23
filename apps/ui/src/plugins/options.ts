@@ -9,6 +9,7 @@ import type { PluginGateway } from "./gateway";
 import { pluginReason } from "./pluginText";
 import type { Choice } from "./schema";
 import { shownText } from "./text";
+import type { OptionRow, OptionSurface } from "./wire";
 
 /** How long settings must hold still before a source is asked again. */
 export const OPTIONS_DELAY_MS = 300;
@@ -19,6 +20,10 @@ export interface OptionsDeps {
   gateway: Pick<PluginGateway, "options">;
   scheduler: Scheduler;
   pluginId: string;
+  /** Where the fields are (PLUGINS §6 `options-request`). */
+  surface: OptionSurface;
+  /** The add-dialog row a row's own section is about; none elsewhere. */
+  row?: OptionRow;
   /** A field's choices changed. */
   onChange: (fieldId: string, state: OptionsState) => void;
 }
@@ -93,7 +98,8 @@ export class OptionsLoader {
     this.asked.set(id, { key: JSON.stringify(settings), ticket });
     this.deps.onChange(id, { kind: "loading" });
     const isCurrent = () => !this.isStopped && this.asked.get(id)?.ticket === ticket;
-    this.deps.gateway.options({ id: this.deps.pluginId, fieldId: id, settings }).then(
+    const where = { surface: this.deps.surface, ...(this.deps.row === undefined ? {} : { row: this.deps.row }) };
+    this.deps.gateway.options({ id: this.deps.pluginId, fieldId: id, ...where, settings }).then(
       (answer) => isCurrent() && this.deps.onChange(id, { kind: "loaded", choices: choicesFrom(answer.choices) }),
       (error: unknown) => isCurrent() && this.deps.onChange(id, { kind: "failed", reason: pluginReason(error) }),
     );
