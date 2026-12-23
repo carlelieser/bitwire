@@ -540,7 +540,11 @@ Details the table leaves open.
   `ws` `http` and `https` URLs, each at most 2,048 bytes, without repeats,
   256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
   given as an IP address and port, since a host name would be looked up
-  before the job runs; `so` (BEP 53) selects files by index and range.
+  before the job runs; `so` (BEP 53) selects files by index and range:
+  only a link's first `so` is read, it keeps at most 256 indices and
+  ranges, kept as ranges however many files they cover, and one that is
+  not indices and ranges within 500,000 files selects nothing, so every
+  file downloads.
 - **One input per torrent.** A torrent job's input is its magnet link with
   only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
   added from a file or from a link, so one torrent added twice is a

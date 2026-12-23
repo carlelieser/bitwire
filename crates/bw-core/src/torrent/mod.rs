@@ -27,5 +27,5 @@ pub use magnet::{Magnet, MagnetErrorKind};
 pub use metainfo::{Metainfo, TorrentFile};
 pub use pieces::FileSpan;
 pub use seeding::{Ratio, SeedLimits, SeedProgress, SeedStop, Seeding};
-pub use selection::{FilePriority, Selection};
+pub use selection::{FilePriority, SelectedFiles, Selection};
 pub use trackers::{Sources, Trackers};

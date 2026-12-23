@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bw_core::torrent::{
-    FilePriority, Metainfo, Ratio, SeedLimits, SeedProgress, SeedStop, Seeding, Selection,
+    FilePriority, Metainfo, Ratio, SeedLimits, SeedProgress, SeedStop, Seeding, SelectedFiles, Selection,
 };
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
@@ -38,7 +38,8 @@ fn padding_is_never_selected_and_sizes_count_what_is() {
 #[test]
 fn select_only_picks_written_files_by_index() {
     let torrent = hybrid();
-    let selection = Selection::only(&torrent, &[1, 2, 40]);
+    let chosen = SelectedFiles::parse("1-2,40").expect("a selection");
+    let selection = Selection::only(&torrent, &chosen);
     let priorities = selection.priorities().to_vec();
     assert_eq!(
         priorities,

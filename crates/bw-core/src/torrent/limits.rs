@@ -44,6 +44,9 @@ pub const MAX_TRACKERS: usize = 256;
 /// Web seeds kept from a torrent or a magnet link.
 pub const MAX_WEB_SEEDS: usize = 64;
 
+/// Indices and ranges a magnet link's `so` may name.
+pub const MAX_SELECTED_RANGES: usize = 256;
+
 /// Peer addresses kept from a magnet link (`x.pe`).
 pub const MAX_MAGNET_PEERS: usize = 64;
 

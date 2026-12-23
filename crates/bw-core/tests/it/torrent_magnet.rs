@@ -1,7 +1,7 @@
 //! Magnet links: each hash form reads, conflicting or broken hashes are
 //! refused, and every list in a link is cleaned and bounded.
 
-use bw_core::torrent::{Magnet, MagnetErrorKind, TorrentVersion};
+use bw_core::torrent::{Magnet, MagnetErrorKind, TorrentVersion, limits};
 
 const HEX: &str = "c12fe1c06bba254a9dc9f519b335aa7c1367a88a";
 const BASE32: &str = "YEX6DQDLXISUVHOJ6UM3GNNKPQJWPKEK";
@@ -79,14 +79,42 @@ fn keeps_only_usable_trackers_seeds_and_literal_peers() {
     assert_eq!(peers, ["10.0.0.1:6881", "[::1]:6881"]);
 }
 
+/// The ranges a link's `so` selects.
+fn selected(query: &str) -> Option<Vec<std::ops::RangeInclusive<u32>>> {
+    let link = magnet(&format!("xt=urn:btih:{HEX}&{query}")).expect("parses");
+    link.selected_files.map(|files| files.ranges().to_vec())
+}
+
 #[test]
 fn select_only_reads_indices_and_ranges_within_bounds() {
-    let link = magnet(&format!("xt=urn:btih:{HEX}&so=4-6,0,2,5")).expect("parses");
-    assert_eq!(link.selected_files, Some(vec![0, 2, 4, 5, 6]));
-    let past = magnet(&format!("xt=urn:btih:{HEX}&so=0-500000")).expect("parses");
-    assert_eq!(past.selected_files, None);
-    let backwards = magnet(&format!("xt=urn:btih:{HEX}&so=3-1")).expect("parses");
-    assert_eq!(backwards.selected_files, None);
+    assert_eq!(selected("so=4-6,0,2,5"), Some(vec![0..=0, 2..=2, 4..=6]));
+    assert_eq!(selected("so=0-3,2-5,6,9"), Some(vec![0..=6, 9..=9]));
+    assert_eq!(selected("so=0-500000"), None);
+    assert_eq!(selected("so=3-1"), None);
+}
+
+#[test]
+fn only_the_first_select_is_read() {
+    assert_eq!(selected("so=1&so=2"), Some(vec![1..=1]));
+    assert_eq!(selected("so=x&so=2"), None);
+}
+
+#[test]
+fn a_select_holds_at_most_its_bound_of_ranges_whatever_it_covers() {
+    let parts = |count: u32| {
+        (0..count)
+            .map(|part| format!("{}", part * 2))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let bound = u32::try_from(limits::MAX_SELECTED_RANGES).expect("small");
+    assert_eq!(
+        selected(&format!("so={}", parts(bound))).map(|ranges| ranges.len()),
+        Some(limits::MAX_SELECTED_RANGES)
+    );
+    assert_eq!(selected(&format!("so={}", parts(bound + 1))), None);
+    let whole = "&so=0-499999".repeat(5_000);
+    assert_eq!(selected(&whole[1..]), Some(vec![0..=499_999]));
 }
 
 #[test]

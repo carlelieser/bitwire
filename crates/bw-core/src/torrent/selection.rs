@@ -1,10 +1,60 @@
 //! Which of a torrent's files download, and how eagerly (FEATURES F-2.10,
 //! "File selection").
 
+use std::ops::RangeInclusive;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::limits::{MAX_FILES, MAX_SELECTED_RANGES};
 use super::metainfo::{Metainfo, TorrentFile};
+
+/// The files a magnet link's `so` names (BEP 53), as ranges of indices,
+/// ascending and merged: at most `MAX_SELECTED_RANGES`, whatever they
+/// cover, so reading one costs what its text is long.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SelectedFiles(Vec<RangeInclusive<u32>>);
+
+impl SelectedFiles {
+    /// `0,2,4-6`; `None` when a part is not an index or a range, an index
+    /// is past the most files a torrent may have, or there are more than
+    /// `MAX_SELECTED_RANGES` parts.
+    pub fn parse(value: &str) -> Option<Self> {
+        if value.split(',').count() > MAX_SELECTED_RANGES {
+            return None;
+        }
+        let mut ranges = value.split(',').map(range).collect::<Option<Vec<_>>>()?;
+        ranges.sort_unstable_by_key(|range| *range.start());
+        let mut merged: Vec<RangeInclusive<u32>> = Vec::with_capacity(ranges.len());
+        for range in ranges {
+            match merged.last_mut() {
+                Some(last) if *range.start() <= last.end().saturating_add(1) => {
+                    *last = *last.start()..=*last.end().max(range.end());
+                }
+                _ => merged.push(range),
+            }
+        }
+        Some(Self(merged))
+    }
+
+    pub fn ranges(&self) -> &[RangeInclusive<u32>] {
+        &self.0
+    }
+
+    pub fn contains(&self, index: u32) -> bool {
+        let after = self.0.partition_point(|range| *range.start() <= index);
+        after > 0 && self.0[after - 1].contains(&index)
+    }
+}
+
+/// `4` or `4-6`, within the most files a torrent may have.
+fn range(part: &str) -> Option<RangeInclusive<u32>> {
+    let limit = u32::try_from(MAX_FILES).ok()?;
+    let (first, last) = part.split_once('-').unwrap_or((part, part));
+    let first: u32 = first.trim().parse().ok()?;
+    let last: u32 = last.trim().parse().ok()?;
+    (first <= last && last < limit).then_some(first..=last)
+}
 
 /// A file's priority; `skip` leaves it out. Peers are asked for the
 /// pieces of higher files first.
@@ -59,18 +109,18 @@ impl Selection {
         Self(torrent.files().iter().map(priority).collect())
     }
 
-    /// Only the written files in `chosen` (indices), at `normal`, as a
-    /// magnet link's `so` asks; an index past the last is ignored.
-    pub fn only(torrent: &Metainfo, chosen: &[u32]) -> Self {
-        let files = torrent.files();
-        let mut selection = Self(vec![FilePriority::Skip; files.len()]);
-        for &index in chosen {
-            let index = usize::try_from(index).unwrap_or(usize::MAX);
-            if files.get(index).is_some_and(TorrentFile::is_written) {
-                selection.0[index] = FilePriority::Normal;
+    /// Only the written files in `chosen`, at `normal`, as a magnet link's
+    /// `so` asks; an index past the last is ignored.
+    pub fn only(torrent: &Metainfo, chosen: &SelectedFiles) -> Self {
+        let priority = |(index, file): (usize, &TorrentFile)| {
+            let is_chosen = u32::try_from(index).is_ok_and(|index| chosen.contains(index));
+            if is_chosen && file.is_written() {
+                FilePriority::Normal
+            } else {
+                FilePriority::Skip
             }
-        }
-        selection
+        };
+        Self(torrent.files().iter().enumerate().map(priority).collect())
     }
 
     /// The priorities as stored, when there is one per file of `torrent`
