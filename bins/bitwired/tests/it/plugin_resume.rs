@@ -46,7 +46,10 @@ async fn client(data_dir: &Path) -> Client {
         .await
         .expect("connects");
     let token = read_token(data_dir).expect("token");
-    client.hello(&token, crate::support::client_info()).await.expect("hello");
+    client
+        .hello(&token, crate::support::client_info())
+        .await
+        .expect("hello");
     client
 }
 
