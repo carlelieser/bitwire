@@ -7,9 +7,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::library_time;
 use crate::settling;
 
-/// Test code that reads the real clock for a reason, by path from the root.
+/// Test code, and library code of the test-support crates, that reads the
+/// real clock for a reason, by path from the root.
 pub const ALLOWED: &[(&str, &str)] = &[
     ("crates/bw-testkit/src/bench.rs", "benchmarks measure real time"),
     (
@@ -31,6 +33,14 @@ pub const ALLOWED: &[(&str, &str)] = &[
     (
         "apps/desktop/tests/stop/clock.rs",
         "an origin the manual clock never waits on",
+    ),
+    (
+        "crates/bw-testkit/src/fakes/paused_clock.rs",
+        "a clock made of Tokio timers: it moves only in a test that paused Tokio's time",
+    ),
+    (
+        "crates/bw-testkit/src/server/tls.rs",
+        "dates a test certificate by the real day; nothing waits on it",
     ),
 ];
 
@@ -91,6 +101,11 @@ fn first_test_line(relative: &Path, text: &str) -> Option<usize> {
 }
 
 fn check_file(relative: &Path, text: &str, first: usize) -> Vec<Finding> {
+    if library_time::is_support_library(relative) {
+        let mut findings = library_time::check_file(relative, text);
+        findings.extend(settling::check_file(relative, text, first));
+        return findings;
+    }
     let is_tokio_instant = imports_tokio_instant(text);
     let has_real_time_test = has_unpaused_tokio_test(text);
     let lines = text.lines().enumerate().skip(first);
