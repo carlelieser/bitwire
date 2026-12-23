@@ -130,7 +130,7 @@ async fn a_name_a_removal_took_stays_its_own_until_undo_can_no_longer_bring_it_b
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stop_leaves_file_work_still_undone_after_its_bound() {
+async fn a_stop_reports_only_the_file_work_whose_end_it_knows() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let mut ids = Vec::new();
     for name in ["one", "two"] {
@@ -149,7 +149,8 @@ async fn a_stop_leaves_file_work_still_undone_after_its_bound() {
     };
     fixture.storage.hold_next_trash();
     let engine = fixture.engine.clone();
-    let removing = tokio::spawn(async move { engine.remove_jobs(&ids, trash).await });
+    let asked = ids.clone();
+    let removing = tokio::spawn(async move { engine.remove_jobs(&asked, trash).await });
     fixture.storage.trash_held().await;
 
     let engine = fixture.engine.clone();
@@ -162,8 +163,13 @@ async fn a_stop_leaves_file_work_still_undone_after_its_bound() {
     let removed = removing.await.expect("task").expect("remove");
 
     assert_eq!(removed.jobs.done.len(), 2, "both left the list");
-    assert_eq!(removed.data_kept.len(), 2, "both files stayed");
-    assert_eq!(removed.trashed, 0, "nothing reached the Trash");
+    let kept: Vec<_> = removed.data_kept.iter().map(|(id, _)| *id).collect();
+    assert_eq!(
+        kept,
+        [ids[1]],
+        "only the file whose move never began surely stayed"
+    );
+    assert_eq!(removed.trashed, 0, "no move is known to have reached the Trash");
 }
 
 #[tokio::test(start_paused = true)]

@@ -1,5 +1,9 @@
 //! What a batch of `job.remove` does with the data of the jobs it took
 //! off the list: files to the Trash, parts deleted (ARCHITECTURE §9.2).
+//! Past a stop's bound no more of it begins: a job whose data needed
+//! work is reported as kept and stays restorable; one whose move was
+//! under way is in neither count, since the move may still finish, and
+//! Undo no longer holds it.
 
 use std::collections::HashMap;
 
@@ -19,12 +23,21 @@ pub(crate) enum Work {
     Discard(Option<TargetPath>),
 }
 
+impl Work {
+    /// Whether the data needs a call to the disk.
+    fn is_on_disk(&self) -> bool {
+        matches!(self, Self::Trash(_) | Self::Discard(Some(_)))
+    }
+}
+
 /// How a removed job's data was dealt with.
 enum Dealt {
     /// Undo can bring the job back, with its file from the Trash if it went.
     Restorable(Option<Trashed>),
     /// Its part is gone, so the removal is final.
     Final,
+    /// A stop's bound passed while its data moved: where it is is unknown.
+    Unknown,
 }
 
 impl Engine {
@@ -45,7 +58,7 @@ impl Engine {
         let removals = &self.core.shared.removals;
         let ids = taken.iter().map(|(id, _)| *id).collect();
         removals.settle(undo, &ids, |removed| match dealt.remove(&removed.job.id) {
-            Some(Dealt::Final) => false,
+            Some(Dealt::Final | Dealt::Unknown) => false,
             Some(Dealt::Restorable(trashed)) => {
                 removed.trashed = trashed;
                 true
@@ -55,14 +68,18 @@ impl Engine {
         removed
     }
 
-    /// [`Engine::deal_with`], unless a stop's bound passed first: past it
-    /// the data stays where it is, and the job is reported as kept.
+    /// [`Engine::deal_with`] within a stop's bound: work on disk not begun
+    /// by then leaves the data where it is, and the job is reported as kept.
     async fn deal_with_until_stop(&self, work: &Work) -> Result<Dealt, StorageErrorKind> {
-        tokio::select! {
-            biased;
-            () = self.until_stop_bound() => Err(StorageErrorKind::Other),
-            dealt = self.deal_with(work) => dealt,
+        if !work.is_on_disk() {
+            return self.deal_with(work).await;
         }
+        if self.is_past_stop_bound() {
+            return Err(StorageErrorKind::Other);
+        }
+        self.until_stop(self.deal_with(work))
+            .await
+            .unwrap_or(Ok(Dealt::Unknown))
     }
 
     async fn deal_with(&self, work: &Work) -> Result<Dealt, StorageErrorKind> {

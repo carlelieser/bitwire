@@ -64,6 +64,8 @@ impl Engine {
     /// Brings the files of the first batch back first, then stores its
     /// jobs in one transaction: a crash between them leaves files in their
     /// folders and no job missing its file. `None` once nothing is held.
+    /// Past a stop's bound no more files move, and only the jobs before
+    /// the first one not moved come back.
     async fn restore_batch(&self, id: RemovalId) -> Result<Option<Restored>, AppError> {
         let removals = &self.core.shared.removals;
         let _one = self.core.restoring.lock().await;
@@ -75,18 +77,26 @@ impl Engine {
         let mut back = HashSet::new();
         let mut files_not_restored = Vec::new();
         for (job, target, trashed) in &files {
-            if self.untrash(target, trashed.as_ref()).await {
+            // Past a stop's bound the rest stay held, their files unknown or untouched.
+            let Some(is_back) = self.untrash_until_stop(target, trashed.as_ref()).await else {
+                break;
+            };
+            if is_back {
                 back.insert(*job);
             } else {
                 files_not_restored.push(*job);
             }
         }
+        let count = back.len() + files_not_restored.len();
+        if count == 0 {
+            return Err(AppError::Stopping);
+        }
         // A file back in its folder stays there whatever the commit does.
-        removals.peek(id, files.len(), |records| {
+        removals.peek(id, count, |records| {
             let returned = records.iter_mut().filter(|one| back.contains(&one.job.id));
             returned.for_each(|one| one.trashed = None);
         });
-        let jobs = self.put_back(id, files.len()).await?;
+        let jobs = self.put_back(id, count).await?;
         Ok(Some(Restored {
             jobs,
             files_not_restored,
@@ -135,6 +145,18 @@ impl Engine {
             .flat_map(|(one, job)| writes(one, job))
             .collect();
         (returned, writes)
+    }
+
+    /// [`Engine::untrash`] within a stop's bound: `None` past it, when the
+    /// move never began or may still finish.
+    async fn untrash_until_stop(&self, target: &TargetPath, trashed: Option<&Trashed>) -> Option<bool> {
+        if !matches!(trashed, Some(Trashed::Restorable(_))) {
+            return Some(self.untrash(target, trashed).await);
+        }
+        if self.is_past_stop_bound() {
+            return None;
+        }
+        self.until_stop(self.untrash(target, trashed)).await
     }
 
     /// Whether the job's file is in its folder, or never went to the Trash.

@@ -1,7 +1,8 @@
 //! One batch of `job.remove` (ARCHITECTURE §9.2), in this order: the
 //! jobs are marked so that none starts, taken off the list in one
 //! transaction, then stopped; only then are their files moved to the
-//! Trash or their parts deleted. So nothing happens to a job that stays.
+//! Trash or their parts deleted. So nothing happens to a job that stays,
+//! and each phase that waits ends at a stop's bound.
 
 use std::collections::HashMap;
 
@@ -10,7 +11,6 @@ use bw_core::job::State;
 use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobBelongings, JobRecord, StateWrite, StorageErrorKind};
 
-use crate::actor::Stop;
 use crate::bulk::{Bulk, Skip, Skipped};
 use crate::remove::{Data, Removal};
 use crate::remove_data::Work;
@@ -68,7 +68,7 @@ impl Engine {
         let taken = self.commit_removals(&candidates, removing, &mut skips).await?;
         // Only a job off the list is stopped, so one that stays runs on as it was.
         for (id, _) in &taken {
-            self.core.halt(*id, Stop::Pause).await;
+            self.halt_until_stop(*id).await;
         }
         let mut removed = self.deal_with_data(&taken, removing.undo).await;
         removed.jobs.done = taken.into_iter().map(|(id, _)| id).collect();
