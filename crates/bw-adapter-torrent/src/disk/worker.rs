@@ -93,10 +93,11 @@ impl Worker {
     }
 
     async fn fence(&self, id: u64, is_flushing: bool) -> DiskDone {
-        if is_flushing {
-            self.flush().await;
-        }
-        DiskDone::Fence { id }
+        let result = match is_flushing {
+            true => self.flush().await,
+            false => Ok(()),
+        };
+        DiskDone::Fence { id, result }
     }
 
     async fn read_piece(&self, piece: u32, offset: u32, len: u64) -> Result<Bytes, StorageError> {
@@ -171,12 +172,17 @@ impl Worker {
             .map_err(|error| hashing_failed(&error))
     }
 
-    /// Flushes every part; a part that cannot flush failed a write before,
-    /// which that write's completion reported.
-    async fn flush(&self) {
+    /// Flushes every part, the rest still after one fails; the first
+    /// failure is the outcome.
+    async fn flush(&self) -> Result<(), StorageError> {
+        let mut outcome = Ok(());
         for part in self.layout.parts() {
-            self.storage.flush(&part).await.ok();
+            let flushed = self.storage.flush(&part).await;
+            if outcome.is_ok() {
+                outcome = flushed;
+            }
         }
+        outcome
     }
 }
 

@@ -182,9 +182,33 @@ async fn jobs_complete_in_the_order_they_came() {
     let mut order = Vec::new();
     for _ in 0..3 {
         order.push(match disk.done.recv().await.expect("a completion") {
-            DiskDone::Write { id, .. } | DiskDone::Fence { id } => id,
+            DiskDone::Write { id, .. } | DiskDone::Fence { id, .. } => id,
             other => panic!("{other:?}"),
         });
     }
     assert_eq!(order, [1, 2, 3]);
+}
+
+#[tokio::test]
+async fn a_flush_that_fails_fails_its_fence() {
+    let mut disk = disk(Version::V1, None).await;
+    let Target::Part { part, .. } = disk.targets[0] else {
+        panic!("the first file has a part");
+    };
+    disk.storage.discard(part).await.expect("discarded");
+
+    let done = disk
+        .run(|id| DiskJob::Fence {
+            id,
+            is_flushing: true,
+        })
+        .await;
+
+    let DiskDone::Fence { result, .. } = done else {
+        panic!("{done:?}");
+    };
+    assert_eq!(
+        result.expect_err("the flush failed").kind,
+        StorageErrorKind::UnknownPart
+    );
 }
