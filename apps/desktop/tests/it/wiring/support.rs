@@ -10,7 +10,7 @@ use bitwire_desktop::notify::content::{Effect, Notification};
 use bitwire_desktop::notify::desk::Desk;
 use bitwire_desktop::notify::refused;
 use bitwire_desktop::session::{self, Connection};
-use bitwire_desktop::{clipboard, tray::Tray, update::Updates};
+use bitwire_desktop::{Dock, clipboard, tray::Tray, update::Updates};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
 use serde_json::Value;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -71,6 +71,7 @@ pub fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
     app.manage(Connection::new(Some(Folders::in_data(data_dir.to_owned()))));
     app.manage(Tray::default());
+    app.manage(Dock::default());
     app.manage(Updates::default());
     app.manage(clipboard::Watching::default());
     let desk: Arc<dyn Desk<MockRuntime>> = Arc::clone(desk) as _;
