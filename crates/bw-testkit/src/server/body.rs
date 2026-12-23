@@ -1,19 +1,21 @@
 use std::io;
-use std::time::Duration;
+use std::mem;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use bw_core::ports::ClockPort;
 use bytes::Bytes;
+use futures_util::stream;
 use http::Response;
 use http::StatusCode;
-use http_body_util::combinators::BoxBody;
-use http_body_util::{BodyExt, StreamBody};
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Empty, StreamBody};
 use hyper::body::Frame;
-use tokio::sync::mpsc;
-use tokio::time::Instant;
-use tokio_stream::wrappers::ReceiverStream;
 
+use super::wire::{Flushes, Wire};
 use super::{Fault, Gate};
 
-pub(super) type Body = BoxBody<Bytes, io::Error>;
+pub(super) type Body = UnsyncBoxBody<Bytes, io::Error>;
 
 /// Bytes per body frame, so drops and stalls land mid-body.
 const FRAME_LEN: usize = 1024;
@@ -24,117 +26,145 @@ pub(super) struct Sending {
     pub rate: Option<u64>,
     /// The response's content digests are of other bytes.
     pub is_digest_wrong: bool,
+    pub wire: Wire,
 }
 
-type Sender = mpsc::Sender<Result<Frame<Bytes>, io::Error>>;
+type Item = Result<Frame<Bytes>, io::Error>;
 
+/// A body that produces each frame when the connection asks for it, so
+/// everything it waits for is an event on the clock, a gate, or a flush.
 pub(super) fn stream(body: Bytes, sending: Sending) -> Body {
-    let (sender, receiver) = mpsc::channel(4);
     let cut = match &sending.fault {
         Some(
             Fault::DropAfter(bytes) | Fault::StallAfter { bytes, .. } | Fault::Held { after: bytes, .. },
         ) => Some(index(*bytes).min(body.len())),
         _ => None,
     };
-    tokio::spawn(async move {
-        let mut pace = Pace::new(sending.rate);
-        let Some(cut) = cut else {
-            send(&sender, body, &mut pace).await;
+    let frames = Frames {
+        body,
+        at: 0,
+        cut,
+        is_cut: false,
+        is_open: false,
+        owed: 0,
+        pace: Pace::new(sending.rate, Arc::clone(&sending.wire.clock)),
+        fault: sending.fault,
+        wire: sending.wire,
+    };
+    StreamBody::new(stream::unfold(frames, Frames::next)).boxed_unsync()
+}
+
+struct Frames {
+    body: Bytes,
+    at: usize,
+    cut: Option<usize>,
+    /// The fault at the cut has been applied.
+    is_cut: bool,
+    /// The gate of a held body has opened for good.
+    is_open: bool,
+    /// Bytes of the last frame the pace has not yet waited for.
+    owed: usize,
+    pace: Pace,
+    fault: Option<Fault>,
+    wire: Wire,
+}
+
+impl Frames {
+    async fn next(mut self) -> Option<(Item, Self)> {
+        self.pace.after(mem::take(&mut self.owed)).await;
+        if self.cut == Some(self.at) && !self.is_cut {
+            self.is_cut = true;
+            if let Some(reset) = self.misbehave().await {
+                self.at = self.body.len();
+                return Some((Err(reset), self));
+            }
+        }
+        if self.at >= self.body.len() {
+            return None;
+        }
+        self.wait_at_gate().await;
+        let frame = self.take_frame();
+        Some((Ok(frame), self))
+    }
+
+    /// Stalls on the clock, or drops once what was sent has been flushed to
+    /// the socket; returns the error that ends a dropped body.
+    async fn misbehave(&mut self) -> Option<io::Error> {
+        match &self.fault {
+            Some(Fault::StallAfter { pause, .. }) => {
+                self.wire.clock.sleep(*pause).await;
+                None
+            }
+            Some(Fault::DropAfter(_)) => {
+                Flushes::next(self.wire.flushes.clone()).await;
+                Some(io::Error::new(io::ErrorKind::ConnectionReset, "injected drop"))
+            }
+            _ => None,
+        }
+    }
+
+    /// After the cut, a held body lets each frame through only as the gate does.
+    async fn wait_at_gate(&mut self) {
+        let Some(Fault::Held { gate, .. }) = &self.fault else {
             return;
         };
-        if !send(&sender, body.slice(..cut), &mut pace).await {
+        if self.is_open || self.cut.is_some_and(|cut| self.at < cut) {
             return;
         }
-        let rest = body.slice(cut..);
-        if let Some(Fault::Held { gate, .. }) = &sending.fault {
-            send_held(&sender, rest, gate).await;
-        } else if misbehave(sending.fault.as_ref(), &sender).await {
-            send(&sender, rest, &mut pace).await;
-        }
-    });
-    StreamBody::new(ReceiverStream::new(receiver)).boxed()
+        let gate: Gate = gate.clone();
+        self.is_open = gate.pass().await;
+    }
+
+    fn take_frame(&mut self) -> Frame<Bytes> {
+        let limit = match self.cut {
+            Some(cut) if self.at < cut => cut,
+            _ => self.body.len(),
+        };
+        let end = (self.at + FRAME_LEN).min(limit);
+        let frame = self.body.slice(self.at..end);
+        self.owed = frame.len();
+        self.at = end;
+        Frame::data(frame)
+    }
 }
 
 /// Holds a body to its rate cap: each frame waits until the bytes sent so
 /// far are no ahead of `rate` per second since the first.
 struct Pace {
     rate: Option<u64>,
+    clock: Arc<dyn ClockPort>,
     started: Instant,
     sent: u64,
 }
 
 impl Pace {
-    fn new(rate: Option<u64>) -> Self {
+    fn new(rate: Option<u64>, clock: Arc<dyn ClockPort>) -> Self {
         Self {
             rate,
-            started: Instant::now(),
+            started: clock.now(),
+            clock,
             sent: 0,
         }
     }
 
     async fn after(&mut self, bytes: usize) {
         self.sent += bytes as u64;
-        if let Some(rate) = self.rate.filter(|rate| *rate > 0) {
-            let due = Duration::from_secs_f64(self.sent as f64 / rate as f64);
-            tokio::time::sleep_until(self.started + due).await;
-        }
-    }
-}
-
-/// Sends `body` in frames; returns whether the client is still reading.
-async fn send(sender: &Sender, body: Bytes, pace: &mut Pace) -> bool {
-    for frame in body.chunks(FRAME_LEN) {
-        if sender
-            .send(Ok(Frame::data(Bytes::copy_from_slice(frame))))
-            .await
-            .is_err()
-        {
-            return false;
-        }
-        pace.after(frame.len()).await;
-    }
-    true
-}
-
-/// Sends `body` in frames, each once the gate lets it through.
-async fn send_held(sender: &Sender, body: Bytes, gate: &Gate) {
-    let mut is_open = false;
-    for frame in body.chunks(FRAME_LEN) {
-        is_open = is_open || gate.pass().await;
-        if sender
-            .send(Ok(Frame::data(Bytes::copy_from_slice(frame))))
-            .await
-            .is_err()
-        {
+        let Some(rate) = self.rate.filter(|rate| *rate > 0 && bytes > 0) else {
             return;
+        };
+        let due = Duration::from_secs_f64(self.sent as f64 / rate as f64);
+        let behind = self.clock.now().saturating_duration_since(self.started);
+        if let Some(wait) = due.checked_sub(behind) {
+            self.clock.sleep(wait).await;
         }
     }
-}
-
-/// How long a drop waits so bytes already sent reach the socket first.
-const FLUSH_GRACE: Duration = Duration::from_millis(50);
-
-/// Drops or stalls; returns whether to keep sending.
-async fn misbehave(fault: Option<&Fault>, sender: &Sender) -> bool {
-    if let Some(Fault::StallAfter { pause, .. }) = fault {
-        tokio::time::sleep(*pause).await;
-        return true;
-    }
-    tokio::time::sleep(FLUSH_GRACE).await;
-    let dropped = io::Error::new(io::ErrorKind::ConnectionReset, "injected drop");
-    let _ = sender.send(Err(dropped)).await;
-    false
 }
 
 pub(super) fn empty(status: StatusCode) -> Response<Body> {
-    let mut response = Response::new(stream(
-        Bytes::new(),
-        Sending {
-            fault: None,
-            rate: None,
-            is_digest_wrong: false,
-        },
-    ));
+    let body = Empty::<Bytes>::new()
+        .map_err(|never| match never {})
+        .boxed_unsync();
+    let mut response = Response::new(body);
     *response.status_mut() = status;
     response
 }
