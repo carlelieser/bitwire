@@ -82,12 +82,16 @@ impl Machine {
             .filter(|job| job.state == State::Complete)
             .map(|job| (job.id, job.ages_from.map(|at| at.0)))
             .collect();
-        let (kept, removed): (Vec<Tracked>, _) = self.jobs.iter().partition(|job| listed.contains_key(&job.id));
+        let (kept, removed): (Vec<Tracked>, _) =
+            self.jobs.iter().partition(|job| listed.contains_key(&job.id));
         let now = self.truth();
         self.jobs = kept;
         for job in self.jobs.iter_mut().filter(|job| job.stamped.is_none()) {
             if let Some(ages_from) = listed[&job.id] {
-                job.stamped = Some(Stamp { seen_at: now, ages_from });
+                job.stamped = Some(Stamp {
+                    seen_at: now,
+                    ages_from,
+                });
                 self.tally.stamped(job, now);
             }
         }

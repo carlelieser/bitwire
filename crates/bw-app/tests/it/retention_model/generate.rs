@@ -36,7 +36,11 @@ impl Draw {
 
     fn signed(&mut self, low: u64, high: u64) -> i64 {
         let size = i64::try_from(self.between(low, high)).expect("small");
-        if self.next().is_multiple_of(2) { size } else { -size }
+        if self.next().is_multiple_of(2) {
+            size
+        } else {
+            -size
+        }
     }
 
     fn pick<T: Copy>(&mut self, choices: &[T]) -> T {

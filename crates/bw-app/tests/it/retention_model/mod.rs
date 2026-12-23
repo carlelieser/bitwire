@@ -23,11 +23,12 @@
 //! reading is a behind start, or a later reading of that run whose error
 //! is within SLACK of the excluded reading before it: a clock whose error
 //! began at a behind start is not excused in that run, however long it
-//! keeps step. A behind start later on breaks any window. A window is *qualifying* once it kept step for
-//! HOLD of running time in all and is not excluded. It is *in force* from
-//! the true time of its first reading through that of the last reading
-//! that kept step with it, and on until the true time of the first
-//! reading that broke it, or until now while none has.
+//! keeps step. A behind start later on breaks any window. A window is
+//! *qualifying* once it kept step for HOLD of running time in all and is
+//! not excluded. It is *in force* from the true time of its first reading
+//! through that of the last reading that kept step with it, and on until
+//! the true time of the first reading that broke it, or until now while
+//! none has.
 //!
 //! The allowance, per job. A job removed at true time T may go no more
 //! than this before its days have passed by the true time since it
@@ -52,7 +53,29 @@
 //!
 //! Seeds 1 to 500, each a sequence of 60 steps, in blocks of 50; a seed
 //! that fails is printed with the shortest list of its steps that still
-//! fails.
+//! fails. Each block also asserts the coverage it reaches, in `FLOORS`.
+//!
+//! Mutations of `bw_core::trusted_time` this test kills, each applied
+//! alone to the engine as it stands and reverted, with the seeds whose
+//! removal came early (the first few) and the scenarios that failed:
+//!
+//! | | Mutation | Seeds | Scenarios |
+//! |---|---|---|---|
+//! | M1 | believe a forward jump at once | 15, 17, 27, 29, 31 (60 seeds) | w2, w3, a clock put right before a download, glitches and jumps, restarts on a date set forward, 5 more |
+//! | M2 | hold after 10 minutes | 4, 14, 15, 17, 27 (61 seeds) | w2, w3, stood still, a clock put right before a download, 4 more |
+//! | M3 | count the time off as running time at a resumed watch | 14, 15, 84, 114, 134 (23 seeds) | w3, restarts on a date set forward |
+//! | M4 | no first reading of a run is taken as behind the last | 27, 29, 31, 73, 86 (14 seeds) | a clock from a start behind the last |
+//! | M5 | re-anchor the trusted time on every reading in step | none | w2 |
+//! | M6 | the hold before 87119367: one behind the highest time owes the jobs placed before the run's first reading, at that time | none | none: equivalent under the bar since a start behind the last earns nothing (see below) |
+//! | M7 | stamp a completion from the wall clock, accepted or not | 18, 43, 152, 202, 355 (7 seeds) | w4, stood still |
+//! | M8 | keep a stored watch's time across a start behind it | 29, 31, 33, 48, 73 (23 seeds) | a start behind a stored watch, a clock from a start behind the last |
+//!
+//! M6 can no longer go early beyond the bar. A hold behind the highest
+//! time believed now believes a clock behind that the bar's own rule held
+//! for an hour, and a job it owes at the highest time goes early by its
+//! completion less that time, which is less than that clock's error; the
+//! scenario `a_hold_on_a_firmware_date_a_run_later_owes_no_job_of_a_run_that_watched`
+//! reaches it, 148,380 s early against 253,860 s allowed.
 
 mod bar;
 mod checks;
@@ -147,15 +170,31 @@ fn check_seeds(block: usize) {
 
 /// What each block of 50 seeds reaches on this engine, exactly: the
 /// counts are deterministic, so these are lower bounds with no margin.
-const FLOORS: [Coverage; 10] = [UNMEASURED; 10];
-const UNMEASURED: Coverage = Coverage {
-    removals: 0,
-    after_correction: 0,
-    held: 0,
-    passes: 0,
-    excepted: 0,
-    unexcepted: 0,
-};
+const FLOORS: [Coverage; 10] = [
+    floor([238, 19, 370, 1061, 17, 25]),
+    floor([223, 8, 353, 992, 18, 18]),
+    floor([259, 7, 371, 1073, 13, 22]),
+    floor([192, 17, 296, 994, 20, 15]),
+    floor([219, 18, 413, 1055, 16, 21]),
+    floor([233, 39, 395, 1046, 21, 22]),
+    floor([205, 23, 383, 1040, 9, 30]),
+    floor([285, 36, 426, 1022, 23, 16]),
+    floor([227, 21, 371, 1020, 21, 20]),
+    floor([197, 22, 406, 1014, 26, 15]),
+];
+
+/// A floor from its counts, in the order of [`Coverage`]'s fields.
+const fn floor(counts: [u64; 6]) -> Coverage {
+    let [removals, after_correction, held, passes, excepted, unexcepted] = counts;
+    Coverage {
+        removals,
+        after_correction,
+        held,
+        passes,
+        excepted,
+        unexcepted,
+    }
+}
 
 #[test]
 fn seeds_1_to_50() {

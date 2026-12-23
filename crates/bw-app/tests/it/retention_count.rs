@@ -157,7 +157,16 @@ async fn the_count_writes_what_a_hold_owes_before_counting() {
 async fn a_second_count_writes_nothing_and_counts_the_same() {
     let (history, old) = owing().await;
     let engine = &history.fixture.engine;
-    let ages_from = async || history.fixture.state.job(old).await.expect("read").expect("listed").ages_from;
+    let ages_from = async || {
+        history
+            .fixture
+            .state
+            .job(old)
+            .await
+            .expect("read")
+            .expect("listed")
+            .ages_from
+    };
     let first = engine.count_expired("1d").await.expect("count");
     let written = *history.fixture.state.commits().borrow();
     let aged = ages_from().await;
@@ -167,7 +176,11 @@ async fn a_second_count_writes_nothing_and_counts_the_same() {
     assert!(aged.is_some(), "the first count wrote the ageing start");
     assert_eq!(second, first);
     assert_eq!(ages_from().await, aged);
-    assert_eq!(*history.fixture.state.commits().borrow(), written, "the second count wrote");
+    assert_eq!(
+        *history.fixture.state.commits().borrow(),
+        written,
+        "the second count wrote"
+    );
 }
 
 /// A watch resumed after a day and an hour off has ten minutes left, and
@@ -210,7 +223,16 @@ async fn a_count_that_reaches_a_hold_itself_changes_nothing_when_repeated() {
     history.pass_after(50 * minute).await;
     history.clock.suspend(15 * minute);
     let engine = &history.fixture.engine;
-    let ages_from = async || history.fixture.state.job(old).await.expect("read").expect("listed").ages_from;
+    let ages_from = async || {
+        history
+            .fixture
+            .state
+            .job(old)
+            .await
+            .expect("read")
+            .expect("listed")
+            .ages_from
+    };
     let first = engine.count_expired("1d").await.expect("count");
     let aged = ages_from().await;
 

@@ -206,7 +206,11 @@ impl Bar {
                 .iter()
                 .filter_map(move |window| window.held(last.at, None))
         });
-        self.broken.iter().copied().chain(open.into_iter().flatten()).collect()
+        self.broken
+            .iter()
+            .copied()
+            .chain(open.into_iter().flatten())
+            .collect()
     }
 
     /// For a job that completed or came back by Undo at `origin`, whose

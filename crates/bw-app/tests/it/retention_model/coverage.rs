@@ -55,7 +55,10 @@ impl Coverage {
                 coverage.unexcepted,
             ]
         };
-        counts(self).iter().zip(counts(floor)).all(|(count, floor)| *count >= floor)
+        counts(self)
+            .iter()
+            .zip(counts(floor))
+            .all(|(count, floor)| *count >= floor)
     }
 }
 

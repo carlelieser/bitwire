@@ -158,6 +158,34 @@ fn a_clock_put_right_before_a_download_allows_it_nothing() {
     }
 }
 
+/// Seed 359's path once a start behind the last earns nothing: the job
+/// Undo brings back three days into a run that ends while watching is left
+/// unstamped, and the flat battery's date at the next start is held only
+/// at the start after it, which keeps that date in step. That hold is
+/// behind the highest time believed, three days before the Undo. Owing
+/// the job there, as before 87119367, removes it 148,380 s early, which
+/// the bar allows: the date kept step for an hour of a run whose start
+/// was not behind, and the job's ageing start was stamped while it was
+/// believed, so this pins the path without being able to fail it.
+#[test]
+fn a_hold_on_a_firmware_date_a_run_later_owes_no_job_of_a_run_that_watched() {
+    passes(&begin(
+        days(2),
+        vec![
+            Step::Download,
+            hours(1),
+            off(3 * DAY, Boot::Kept),
+            Step::RemoveAndUndo(0),
+            off(4 * HOUR, Boot::FlatBattery),
+            minutes(30),
+            off(10 * 60, Boot::Kept),
+            minutes(66),
+            correct(),
+            hours(2),
+        ],
+    ));
+}
+
 /// A flat battery's date at a start behind a run whose clock was a day
 /// ahead is never excused, whatever the run before read.
 #[test]
