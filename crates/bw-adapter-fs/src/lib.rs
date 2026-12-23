@@ -28,7 +28,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
+use bw_core::ports::{
+    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+};
 use bytes::Bytes;
 
 use crate::io::storage_error;

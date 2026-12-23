@@ -120,7 +120,11 @@ async fn priorities_change_alone(state: &dyn StatePort, id: JobId) {
     );
     commit(state, vec![put_progress(id, progress(5))]).await;
     let priorities = read(state, id).await.0.map(|torrent| torrent.priorities);
-    assert_eq!(priorities, Some(selected), "a checkpoint leaves the priorities alone");
+    assert_eq!(
+        priorities,
+        Some(selected),
+        "a checkpoint leaves the priorities alone"
+    );
 }
 
 async fn options_read_back(state: &dyn StatePort) {

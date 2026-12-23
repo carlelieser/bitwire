@@ -20,9 +20,11 @@ const JOB: JobId = JobId::from_parts(1, 1);
 fn options(path: &Path) -> Value {
     let connection = Connection::open(path).expect("raw open");
     let text: String = connection
-        .query_row("SELECT options FROM jobs WHERE id = ?1", [JOB.to_string()], |row| {
-            row.get(0)
-        })
+        .query_row(
+            "SELECT options FROM jobs WHERE id = ?1",
+            [JOB.to_string()],
+            |row| row.get(0),
+        )
         .expect("options");
     serde_json::from_str(&text).expect("JSON")
 }
@@ -31,7 +33,10 @@ fn store_later_options(path: &Path) {
     let later = r#"{"conflict":"rename","maxConnections":9,"later":{"a":[1,null]}}"#;
     let connection = Connection::open(path).expect("raw open");
     connection
-        .execute("UPDATE jobs SET options = ?1 WHERE id = ?2", [later, &JOB.to_string()])
+        .execute(
+            "UPDATE jobs SET options = ?1 WHERE id = ?2",
+            [later, &JOB.to_string()],
+        )
         .expect("store a later version's options");
 }
 
