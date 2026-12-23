@@ -9,6 +9,8 @@ import { person, settleReads } from "../testing/user";
 import { EntryList } from "./EntryList";
 import { type AddForm, createAddForm } from "./form";
 
+/** The list's height, its CSS max height, which jsdom does not lay out. */
+const LIST_HEIGHT = 240;
 /** Rows in a 240 px list of 37 px rows, and 8 beyond its lower edge. */
 const DRAWN = 7 + 8;
 
@@ -21,6 +23,7 @@ async function open(count: number) {
     form = createAddForm(api, links(count), () => undefined);
     return <EntryList form={form} sizeBase={1000} />;
   });
+  Object.defineProperty(screen.getByRole("list"), "clientHeight", { configurable: true, value: LIST_HEIGHT });
   await settleReads();
   return form as AddForm;
 }

@@ -109,13 +109,14 @@ export function createListWindow(layout: RowLayout, options: WindowOptions = {})
       viewport.scrollTop = top;
     }
   };
-  /** Scrolls the least distance that brings row `index` into view. */
+  /** Scrolls the least distance that brings row `index` into view, from where the viewport is now: a scroll whose event has not come yet counts. */
   const reveal = (index: number) => {
     if (index < 0 || index >= layout.count()) {
       return;
     }
-    const bottom = layout.top(index + 1) - height();
-    scrollTo(Math.min(Math.max(scrollTop(), bottom), layout.top(index)));
+    const now = viewport === undefined ? { top: scrollTop(), height: height() } : { top: viewport.scrollTop, height: viewport.clientHeight };
+    const bottom = layout.top(index + 1) - now.height;
+    scrollTo(Math.min(Math.max(now.top, bottom), layout.top(index)));
   };
   /** How many rows a page holds, at least one. */
   const pageRows = () => Math.max(1, layout.endAt(scrollTop() + height()) - layout.indexAt(scrollTop()) - 1);
