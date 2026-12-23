@@ -42,9 +42,9 @@ mod wire {
 
     use bw_adapter_torrent::identity::{CLIENT_NAME, PEER_ID_PREFIX};
     use bw_adapter_torrent::session::{Session, Settings};
+    use bw_core::torrent::Metainfo;
     use bw_core::torrent::bencode::{self, Dict, Value};
     use bw_core::torrent::limits::DECODE;
-    use bw_core::torrent::Metainfo;
     use bw_testkit::torrent::{TorrentBuilder, Version};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
@@ -134,7 +134,11 @@ mod wire {
 
         let offers = |greeting: &Greeting, name: &str| {
             let extensions = handshake(&greeting.extensions);
-            extensions.dict("m").expect("a list of extensions").get(name).is_some()
+            extensions
+                .dict("m")
+                .expect("a list of extensions")
+                .get(name)
+                .is_some()
         };
         assert!(offers(&public, "ut_pex"), "a public torrent offers it");
         assert!(!offers(&private, "ut_pex"), "a private torrent does not");

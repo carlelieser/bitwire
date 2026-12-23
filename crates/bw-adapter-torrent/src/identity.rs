@@ -47,7 +47,11 @@ pub const fn peer_id_prefix(version: &str) -> Option<[u8; 8]> {
             part += 1;
             if part == 3 {
                 prefix[6] = if byte == b'-' { b'Z' } else { b'0' };
-                return if byte == b'.' && index < bytes.len() { None } else { Some(prefix) };
+                return if byte == b'.' && index < bytes.len() {
+                    None
+                } else {
+                    Some(prefix)
+                };
             }
             value = 0;
             digits = 0;

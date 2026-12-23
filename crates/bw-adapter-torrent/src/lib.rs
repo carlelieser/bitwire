@@ -2,11 +2,11 @@
 //! (ADR-0007). The C++ builds only with the `libtorrent` feature.
 
 pub mod disk;
-pub mod identity;
 #[cfg(feature = "libtorrent")]
 mod ffi;
 #[cfg(feature = "libtorrent")]
 mod host;
+pub mod identity;
 #[cfg(feature = "libtorrent")]
 pub mod session;
 pub mod torrent_file;
