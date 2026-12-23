@@ -1452,7 +1452,11 @@ Conventions:
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options? }` for the options only its own job
-  takes. The shared `options.conflict` (`rename`, `overwrite`, `skip`,
+  takes, and, from v0.2, the plugin values of its row: `answers`
+  `{ <plugin id>: values }` for the resolver that takes its input and
+  `stepOptions` `{ "plugin:<id>/<name>": values }` for plugin
+  post-processors, checked and refused as [PLUGINS §7.5](PLUGINS.md#75-client-contract)
+  "The add dialog" says. The shared `options.conflict` (`rename`, `overwrite`, `skip`,
   `fail`) is used instead of `storage.conflict` ([§7.5](#75-disk-io)). A
   checksum is `algorithm:hex`, or bare hex named by its length (32 digits
   MD5, 40 SHA-1, 64 SHA-256, 128 SHA-512); anything else is `invalid_input`
@@ -1534,7 +1538,8 @@ Conventions:
   row order (unparseable, or a login it may not send), then the shared
   secrets' single origin; (3) each row's own options, in row order: its
   request options, the secrets it may not send to its input, its
-  checksums, `overwrite` without a name; (4) the engine's check of each
+  plugin `answers` and `stepOptions`, its checksums, `overwrite` without a
+  name; (4) the engine's check of each
   row, in row order: its name, its input (`unsupported_locator` with
   `data.path` `inputs[N]`, or `inputs[N].input` for an entry), its
   category, its queue (`not_found`); (5) duplicates under
@@ -1547,6 +1552,11 @@ Conventions:
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.
+  From v0.2 its answer also names the running plugin whose resolver takes
+  the link (`plugin` `{ id, extension }`) and the plugin post-processors of
+  the pipeline the engine plans for it (`steps[]` `{ pluginId, extension,
+  scope }`), which decide the plugin fields the add dialog shows for the
+  row ([PLUGINS §7.5](PLUGINS.md#75-client-contract) "The add dialog").
 - `job.previewNames` answers, before an add, what `job.add` would do to
   each row's name under the policy and choices it would be given. It is a
   sibling of `job.probe` and not an extension of it: a probe asks a

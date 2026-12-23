@@ -3058,10 +3058,18 @@ would take them. A refusal names the row and field (`data.path`, such as
 `inputs[1].options.headers[0].value`), and the dialog shows it under that
 row's field.
 
-**Plugin fields** (v0.2): when the URL matches a resolver plugin that
-declares `addDialog` fields, they appear below the Checksum field under the
-plugin's name, rendered like plugin settings; values are passed to the
-resolver as answers.
+**Plugin fields** (v0.2): when `job.probe` says a running plugin's resolver
+takes the row's link and that plugin declares `addDialog` fields for it,
+they appear below the Checksum field (with several URLs, in the row's
+detail panel) under "From {plugin}", rendered like plugin settings; values
+are passed to the resolver as answers. The `stepOptions` fields of each
+plugin post-processor the probe says the row's pipeline runs appear beside
+them, and those of a `batch` step once below Queue with "Applies to {n}
+rows". A value the field's checks refuse, or the engine refuses, shows
+under the field and the row reads "Options not valid" or "Options refused"
+with "See {plugin}", **Download** disabled until it is edited. Nothing is
+remembered across opens. With no plugins the dialog is as above. The rules
+are in [PLUGINS §7.5](PLUGINS.md#75-client-contract) "The add dialog".
 
 **Checksum:** one field; the algorithm is detected from length or an
 `algo:` prefix (MD5, SHA-1, SHA-256, SHA-512, BLAKE3; bare BLAKE3 digests are
