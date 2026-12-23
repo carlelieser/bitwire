@@ -23,6 +23,8 @@ export function problemText(problem: FieldProblem, field: Field): string {
   switch (problem.kind) {
     case "required":
       return required(field);
+    case "wrongType":
+      return "This isn't the kind of value the plugin expects.";
     case "pattern":
       return "This isn't in the form the plugin expects.";
     case "tooShort":

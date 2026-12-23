@@ -3,6 +3,7 @@
 
 export type FieldProblem =
   | { kind: "required" }
+  | { kind: "wrongType" }
   | { kind: "pattern" }
   | { kind: "tooShort"; min: number }
   | { kind: "tooLong"; max: number }
