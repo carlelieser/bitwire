@@ -22,7 +22,8 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
          queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
          state = excluded.state, total_bytes = excluded.total_bytes,
          completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
-         completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
+         completed_at = excluded.completed_at, options = bw_kept_options(jobs.options, excluded.options),
+         position = excluded.position,
          error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
          started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
          disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed,
@@ -38,7 +39,8 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
 /// watch, hold what is stored: it sets only the others, so a checkpoint
 /// rewrites no index and fires no trigger. Its parameters are `PUT_JOB`'s.
 const PUT_UNINDEXED: &str = "UPDATE jobs SET
-         completed_bytes = ?7, completed_at = ?9, options = ?10, error_message = ?12, mime = ?13,
+         completed_bytes = ?7, completed_at = ?9, options = bw_kept_options(options, ?10),
+         error_message = ?12, mime = ?13,
          has_ranges = ?14, started_at = ?15, elapsed_seconds = ?16, disk_full_volume = ?17,
          disk_full_needed = ?18, retry_at = ?19, mismatch_restarts = ?20, has_seen_content_digest = ?22,
          error_detail = ?23, context_revision = ?24, is_category_chosen = ?26,

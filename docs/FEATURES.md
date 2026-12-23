@@ -551,7 +551,8 @@ Details the table leaves open.
   already on disk). A job seeds until its ratio reaches the limit
   (`torrent.seed_ratio`, 1.0) or it has seeded for the time limit
   (`torrent.seed_time`, none), whichever comes first; time held on a
-  metered network does not count.
+  metered network does not count. A ratio limit is at most 100; a job's
+  own larger one is kept as 100.
 - **Trackers and web seeds.** The engine announces to trackers itself,
   through the same proxy, TLS, and private-network rules as HTTP jobs
   (F-2.5, F-2.6), and hands the peers they return to the swarm; the swarm
