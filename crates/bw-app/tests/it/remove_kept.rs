@@ -108,10 +108,17 @@ async fn an_update_to_a_job_being_removed_changes_nothing() {
         ..JobChange::default()
     };
     let updated = fixture.engine.update_job(id, change).await;
+    // Refused before it looks at what it is given (§9.2's order).
+    let unknown = JobChange {
+        category: Some(Some("no such category".to_owned())),
+        ..JobChange::default()
+    };
+    let checked = fixture.engine.update_job(id, unknown).await;
     let job = fixture.state.job(id).await.expect("read").expect("still listed");
     port.release();
     removing.await.expect("task").expect("remove");
 
     assert!(matches!(updated, Err(AppError::NotAllowed { .. })), "{updated:?}");
+    assert!(matches!(checked, Err(AppError::NotAllowed { .. })), "{checked:?}");
     assert_eq!((job.state, job.name), (State::Active, before.name));
 }
