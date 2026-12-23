@@ -77,6 +77,15 @@ describe("jobs", () => {
     expect((await engine.jobAdd({ inputs: [input], onDuplicate: "skip" })).skipped).toHaveLength(1);
   });
 
+  it("adds every link of a call, those a probe would refuse too, as the engine adds without probing", async () => {
+    const { engine } = start();
+    const inputs = ["https://files.example/a-broken.tar", "https://files.example/b-small.zip"];
+
+    const { jobs } = await engine.jobAdd({ inputs });
+
+    expect(jobs.map((job) => job.input)).toEqual(inputs);
+  });
+
   it("starts an added job on the next tick", async () => {
     const { engine } = start();
     const [added] = (await engine.jobAdd({ inputs: ["https://example.com/small-file.bin"] })).jobs;
