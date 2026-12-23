@@ -3247,10 +3247,14 @@ focused, so moving to a treatment does not choose it.
 and sends the next as one answers: the engine answers a connection's calls
 one after another (ARCHITECTURE §9.2), so more would only wait on the
 connection ahead of the window's own calls, a Download or a Pause among
-them. A probe the person asks for (**Retry**, **Sign in**, an edited option)
-goes before rows still waiting from a paste; a row removed while waiting is
-not probed, and none is sent once the dialog closes. A waiting row reads
-"Checking…".
+them. Probes go in this order: first one the person asks for (**Retry**,
+**Sign in**, an edited option); then the selected row and the rows drawn in
+the list, top to bottom, so a row scrolled into view or picked is probed
+next rather than after the rest of a paste; then the other rows waiting, in
+the order they came into the list. A row scrolled out of view goes back to
+its place in that order, and a scroll reorders only the rows it draws. A
+row removed while waiting is not probed, and none is sent once the dialog
+closes. A waiting row reads "Checking…".
 
 **Many rows.** The list draws only the rows in view and eight beyond them,
 as the job list does, so a paste of 10,000 links draws a screenful; each row

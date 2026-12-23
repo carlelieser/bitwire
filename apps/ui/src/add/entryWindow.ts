@@ -3,7 +3,7 @@
 // beyond, the row that holds focus wherever it is, one row reached by Tab,
 // and the arrow keys, Home, End, and the page keys moving between rows.
 
-import { type Accessor, batch, createMemo, createSelector, createSignal, onCleanup, untrack } from "solid-js";
+import { type Accessor, batch, createEffect, createMemo, createSelector, createSignal, onCleanup, untrack } from "solid-js";
 
 import { createListWindow, type ListWindow, measuredRows } from "../components/listWindow";
 import type { RowReader } from "./rows";
@@ -57,6 +57,8 @@ export interface EntryWindowDeps {
   /** The row selected, which Tab reaches. */
   selected: Accessor<string | undefined>;
   select: (input: string) => void;
+  /** Told the selected row and the rows drawn, whenever they change. */
+  onShown?: (inputs: readonly string[]) => void;
 }
 
 /** The rows drawn and where each is in the whole list: those in view, and the one holding focus wherever it is. */
@@ -114,10 +116,20 @@ function createElements(measure: (input: string, height: number) => void) {
   return { attach, inputOf, get: (input: string) => elements.get(input) };
 }
 
+/** Tells `onShown` the selected row, then the rows drawn, as they change: a scroll costs the rows it draws. */
+function followShown(deps: EntryWindowDeps, drawn: () => ReadonlyMap<string, number>) {
+  createEffect(() => {
+    const selected = deps.selected();
+    const inputs = [...drawn().keys()];
+    deps.onShown?.(selected === undefined ? inputs : [selected, ...inputs]);
+  });
+}
+
 export function createEntryWindow(deps: EntryWindowDeps) {
   const layout = measuredRows(deps.rows.order, ROW_ESTIMATE);
   const view = createListWindow(layout, { height: LIST_HEIGHT });
   const { shown, pinned, drawn, setFocused } = createDrawn(deps.rows, view);
+  followShown(deps, drawn);
   const isSelected = createSelector(deps.selected);
   const isTabStop = createSelector(() => {
     const current = deps.selected() ?? deps.rows.order()[0];

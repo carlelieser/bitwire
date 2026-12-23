@@ -20,7 +20,7 @@ interface ListProps {
 
 /** One row per entry: checkbox, name, size, type, status; the arrow keys, Home, End, and the page keys move between rows. */
 export function EntryList(props: ListProps) {
-  const list = createEntryWindow({ rows: props.form, selected: () => props.form.selected()?.input, select: props.form.select });
+  const list = createEntryWindow({ rows: props.form, selected: () => props.form.selected()?.input, select: props.form.select, onShown: props.form.showing });
   const { layout, view } = list;
   return (
     <>

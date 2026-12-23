@@ -108,5 +108,5 @@ export function createProber(api: EngineApi, peek: (input: string) => Entry | un
   const probeNew = (input: string) => start(input, false, true);
   const reprobe = (input: string) => pauses.start(input, () => probe(input));
   onCleanup(() => queue.clear());
-  return { probe, probeNew, reprobe, cancel };
+  return { probe, probeNew, reprobe, cancel, show: queue.show };
 }

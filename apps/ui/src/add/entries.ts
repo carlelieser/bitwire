@@ -80,7 +80,7 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
   const [rejected, setRejected] = createSignal<string[]>([]);
   const update: Update = rows.update;
   const peek = (input: string) => untrack(() => rows.row(input));
-  const { probe, probeNew, reprobe, cancel } = createProber(api, peek, update);
+  const { probe, probeNew, reprobe, cancel, show } = createProber(api, peek, update);
   /** Each line once, in a set, so a paste of thousands of links costs work in proportion to them. */
   const parse = () =>
     batch(() => {
@@ -137,5 +137,7 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
   };
   /** The row's **Retry** or **Sign in**: probes again, with its sign-in when one is typed. */
   const retry = (input: string) => probe(input, true);
-  return { text, edit, append, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, probe, retry, signInDone, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
+  /** The rows drawn in the list and the one selected, whose probes go before the other rows still waiting. */
+  const showing = show;
+  return { text, edit, append, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, probe, retry, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
 }
