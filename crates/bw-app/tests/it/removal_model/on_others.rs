@@ -1,0 +1,73 @@
+//! The replies of the calls beside removal and Undo: an add takes a name
+//! no job on the list or held by Undo has, and the name a link gives when
+//! nothing has it; a stop ends its process.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use bw_core::ports::JobRecord;
+
+use super::calls::{Kind, Reply};
+use super::oracle::{Adding, Oracle};
+use super::spec;
+use crate::support::folder;
+
+pub fn answered(
+    oracle: &mut Oracle,
+    (n, kind): (usize, Kind),
+    reply: Reply,
+    now: Duration,
+) -> Result<(), String> {
+    let adding = oracle.adding.remove(&n);
+    match (kind, reply) {
+        (Kind::Add(_), Reply::Added(outcome)) => match (adding, *outcome) {
+            (Some(adding), Ok(job)) => added(oracle, (&adding, &job), now),
+            (None, Ok(_)) => Err(format!("add {n} never began")),
+            (_, Err(_)) => Ok(()),
+        },
+        (Kind::Clips(is_on), Reply::Patched(outcome)) => {
+            oracle.has_clips = outcome.is_ok().then_some(is_on);
+            Ok(())
+        }
+        (Kind::PauseAll, Reply::PausedAll(paused)) => oracle.paused_all(n, &paused),
+        (Kind::Stop, Reply::Stopped) => {
+            oracle.coverage.count("stop");
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The name a link gives a file, before anything has it.
+pub fn plain(link: &str) -> PathBuf {
+    folder().join(link.rsplit('/').next().unwrap_or_default())
+}
+
+fn added(oracle: &mut Oracle, (adding, job): (&Adding, &JobRecord), now: Duration) -> Result<(), String> {
+    let path = spec::path_in(job, &job.name);
+    let held = oracle.surely_held(now);
+    if let Some(one) = held
+        .iter()
+        .find(|one| oracle.fold(&one.file()) == oracle.fold(&path))
+    {
+        return Err(format!(
+            "an add took {}, the name of {}, which Undo holds",
+            job.name,
+            one.id()
+        ));
+    }
+    let is_settled = !adding.is_disturbed && adding.began == now;
+    let is_free = is_settled && !oracle.is_name_maybe_taken(&adding.wanted, job.id, now);
+    if is_free && path != adding.wanted {
+        let wanted = adding.wanted.display();
+        return Err(format!(
+            "an add named its job {}, and {wanted} was free",
+            job.name
+        ));
+    }
+    oracle.coverage.count("added again");
+    if path != adding.wanted {
+        oracle.coverage.count("names clash");
+    }
+    Ok(())
+}

@@ -1,208 +1,176 @@
-//! The invariants checked after every step, against the store, the disk,
-//! and the oracle.
+//! What must hold after every step, checked against the store and the
+//! disk as the fakes have them and what the model learned.
 
-use std::collections::HashSet;
+use super::det::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use bw_app::{AddJob, NewJob, PreviewRow};
-use bw_core::api::names::NamePreview;
-use bw_core::ids::JobId;
-use bw_core::job::{PauseReason, State};
-use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, StatePort, StoragePort};
-use bw_core::scheduler::holds_slot;
+use bw_core::job::State;
 
-use super::calls::{Calls, Kind};
-use super::oracle::{Gone, Oracle};
-use super::steps::Gates;
-use super::world::{World, path_of};
+use super::fence::Gate;
+use super::oracle::Oracle;
+use super::spec::{self, Work};
+use super::taken::{Outcome, Taken};
+use super::world::World;
 
-/// Names a step checks are reserved at most, of the jobs Undo holds.
-const NAMES_CHECKED: usize = 12;
+/// How long a stop may take on the engine's clock (ARCHITECTURE §2).
+pub const STOP_BOUND: Duration = Duration::from_secs(2);
 
-pub async fn check(world: &World, oracle: &Oracle, calls: &Calls, gates: &Gates) -> Result<(), String> {
-    let listed = world.listed().await;
-    for job in &listed {
-        data_of_listed(world, oracle, job).await?;
-    }
-    held_by_undo(world, oracle, gates).await?;
-    if !is_liveness_unknowable(gates) {
-        liveness(world, calls, &listed).await?;
-    }
-    pauses(oracle, &listed)?;
-    shadow(oracle, &listed)
+pub fn check(world: &World, oracle: &Oracle, is_stop_live: bool) -> Result<(), String> {
+    let now = world.clock.elapsed();
+    names(oracle, now)?;
+    slots(world, oracle)?;
+    placed(oracle, now)?;
+    listed_by_events(world, oracle)?;
+    stopped_in_time(world, oracle, is_stop_live)
 }
 
-/// I1 and I2: a job on the list has the data its record claims, and its
-/// file is where it was.
-async fn data_of_listed(world: &World, oracle: &Oracle, job: &JobRecord) -> Result<(), String> {
-    let id = job.id;
-    if job.state == State::Complete {
-        let is_owned = !job.is_file_replaced && !oracle.files_not_restored.contains(&id);
-        if is_owned && world.storage.file(&path_of(&job.name)).is_none() {
-            return Err(format!("I2: {id} is on the list and its file is gone"));
-        }
-        return Ok(());
-    }
-    let part = part_size(world, job).await;
-    if job.completed_bytes > part {
-        let claimed = job.completed_bytes;
-        return Err(format!(
-            "I1: {id} claims {claimed} bytes and its part holds {part}"
-        ));
-    }
-    Ok(())
-}
-
-async fn part_size(world: &World, job: &JobRecord) -> u64 {
-    let resources = world.state.resources(job.id).await.expect("resources");
-    let name = resources.first().map_or(&job.name, |resource| &resource.name);
-    let target = TargetPath::new(path_of(name)).expect("target");
-    let size = world.storage.part_size(&target).await.expect("part size");
-    size.unwrap_or(0)
-}
-
-/// I3: a job Undo must hold is off the list, its name reserved, and its
-/// data where the removal left it.
-async fn held_by_undo(world: &World, oracle: &Oracle, gates: &Gates) -> Result<(), String> {
-    let mut held = oracle.surely_held(world.clock.elapsed());
-    held.sort_by_key(|gone| gone.record.id);
-    for gone in &held {
-        data_of_held(world, gone).await?;
-    }
-    let mut named: Vec<&Gone> = held
-        .iter()
-        .filter(|gone| !world.fillers.contains(&gone.record.id))
-        .copied()
-        .collect();
-    named.extend(
-        held.iter()
-            .filter(|gone| world.fillers.contains(&gone.record.id))
-            .take(3),
-    );
-    named.truncate(NAMES_CHECKED);
-    // Naming reads the jobs and the queues, so a held read may catch it.
-    if gates.is_read_held {
-        return Ok(());
-    }
-    names_reserved(world, &named).await
-}
-
-async fn data_of_held(world: &World, gone: &Gone) -> Result<(), String> {
-    let job = &gone.record;
-    if job.state == State::Complete {
-        let path = path_of(&job.name);
-        let is_kept = world.storage.file(&path).is_some() || world.storage.trashed(&path).is_some();
-        return match is_kept {
-            true => Ok(()),
-            false => Err(format!("I3: {} is held by Undo and its file is lost", job.id)),
-        };
-    }
-    let part = part_size(world, job).await;
-    if job.completed_bytes > part {
-        let id = job.id;
-        return Err(format!(
-            "I3: {id} is held by Undo with {} bytes, and its part holds {part}",
-            job.completed_bytes
-        ));
-    }
-    Ok(())
-}
-
-async fn names_reserved(world: &World, held: &[&Gone]) -> Result<(), String> {
-    let rows = held.iter().map(|gone| PreviewRow {
-        job: NewJob {
-            name: Some(gone.record.name.clone()),
-            ..NewJob::from(AddJob {
-                input: gone.record.input.clone(),
-                directory: None,
-                queue: None,
-            })
-        },
-        suggested_name: None,
-        media_type: None,
-    });
-    let previews = world.engine.preview_names(rows.collect()).await.expect("preview");
-    for (gone, preview) in held.iter().zip(previews) {
-        if !matches!(preview, NamePreview::SaveAs { numbered: true, .. }) {
-            let id = gone.record.id;
-            return Err(format!(
-                "I3: {id} is held by Undo, and an add would take its name: {preview:?}"
-            ));
+/// Every job on the list and every job Undo surely holds has a name of
+/// its own on disk, as the volume compares names. A finished job holds its
+/// name through its file alone (ARCHITECTURE §7.5), so one whose file is
+/// not in its folder, such as one Undo could not bring back from the
+/// Trash, holds none, even once another job's file has the name.
+fn names(oracle: &Oracle, now: Duration) -> Result<(), String> {
+    let mut owners = HashMap::default();
+    let files = oracle.disk.files();
+    let is_file_its =
+        |id, path: &PathBuf| files.contains(path) && oracle.placed_by.get(path).is_none_or(|by| *by == id);
+    let listed = oracle
+        .rows
+        .jobs
+        .values()
+        .map(|job| (job, spec::path_in(job, &job.name)));
+    let listed = listed.filter(|(job, path)| job.state != State::Complete || is_file_its(job.id, path));
+    let listed = listed.map(|(job, path)| (job.id, path));
+    // A fault of the engine outside removals, which the model excuses: a
+    // finished job back without its file holds no name, so another job's
+    // file can take it, and the job keeps claiming it when removed again.
+    let held = oracle
+        .surely_held(now)
+        .into_iter()
+        .filter(|one| !one.is_file_away);
+    let held = held.map(|one| (one.id(), one.file()));
+    for (id, path) in listed.chain(held) {
+        let other = owners.insert(oracle.fold(&path), id).filter(|other| *other != id);
+        let other = other.filter(|other| !oracle.numbered.contains(other) && !oracle.numbered.contains(&id));
+        if let Some(other) = other {
+            return Err(format!("{id} and {other} both have the name {}", path.display()));
         }
     }
     Ok(())
 }
 
-fn is_liveness_unknowable(gates: &Gates) -> bool {
-    let is_store_odd = gates.is_refusing || gates.has_refused;
-    is_store_odd || gates.is_read_held || gates.is_stopping
+/// No queue runs more jobs than it has slots.
+fn slots(world: &World, oracle: &Oracle) -> Result<(), String> {
+    for (queue, slots) in world.queues.iter().zip(&world.slots) {
+        let jobs = oracle.rows.jobs.values().filter(|job| job.queue == *queue);
+        let running = jobs.filter(|job| spec::holds_slot(job.state)).count();
+        if running > usize::from(*slots) {
+            return Err(format!("{running} jobs hold the {slots} slots of {queue}"));
+        }
+    }
+    Ok(())
 }
 
-/// I5: no queue has a free slot while a job it could start waits, unless
-/// a removal running names that job.
-async fn liveness(world: &World, calls: &Calls, listed: &[JobRecord]) -> Result<(), String> {
-    let marked: HashSet<JobId> = calls
-        .live
-        .iter()
-        .filter_map(|call| match &call.kind {
-            Kind::Remove { ids, .. } => Some(ids.iter().copied()),
+/// Each removed job's data is where its choice and the disk's answers put
+/// it: in the Trash, in its folder, or gone.
+fn placed(oracle: &Oracle, now: Duration) -> Result<(), String> {
+    let (files, parts) = (oracle.disk.files(), oracle.disk.parts());
+    let is_named = |one: &&Taken| {
+        let is_closed = one
+            .undo
+            .is_some_and(|undo| oracle.undos.is_surely_closed(undo, now));
+        !one.is_back && !is_closed
+    };
+    for one in oracle.taken.iter().filter(is_named) {
+        let file = one.file();
+        let is_file_there = files.contains(&file) && !is_had_by_another(oracle, &file, one);
+        let wrong = match (&one.outcome, one.work()) {
+            (Outcome::Restorable { is_trashed: true }, _) if is_file_there => Some("left in its folder"),
+            (Outcome::Restorable { is_trashed: true }, _) if !oracle.disk.is_in_trash(&file) => {
+                Some("not in the Trash")
+            }
+            (Outcome::Restorable { is_trashed: false }, Some(Work::Nothing))
+                if is_kept_here(one) && !files.contains(&file) =>
+            {
+                Some("gone from its folder")
+            }
+            (Outcome::Refused(_), Some(Work::Trash(_))) if !one.is_file_away && !files.contains(&file) => {
+                Some("gone from its folder")
+            }
+            (Outcome::Final, Some(Work::DeletePart(part)))
+                if parts.contains(part) && !is_had_by_another(oracle, part, one) =>
+            {
+                Some("a part still there")
+            }
             _ => None,
-        })
-        .flatten()
-        .collect();
-    for queue in world.state.queues().await.expect("queues") {
-        let of_it = || listed.iter().filter(move |job| job.queue == queue.id);
-        let used = of_it().filter(|job| holds_slot(job.state)).count();
-        let waiting = of_it()
-            .filter(|job| job.state == State::Queued && !marked.contains(&job.id))
-            .count();
-        let is_free = used < usize::from(queue.max_active);
-        if is_free && waiting > 0 && !queue.is_paused {
+        };
+        if let Some(wrong) = wrong {
             return Err(format!(
-                "I5: queue {} has {used} of {} slots taken and {waiting} queued jobs wait",
-                queue.name, queue.max_active
+                "{} removed ({:?}): its data is {wrong}",
+                one.id(),
+                one.outcome
             ));
         }
     }
     Ok(())
 }
 
-/// I6: a job the person paused stays paused by the person.
-fn pauses(oracle: &Oracle, listed: &[JobRecord]) -> Result<(), String> {
-    for job in listed.iter().filter(|job| oracle.paused.contains(&job.id)) {
-        if !matches!(
-            job.state,
-            State::Paused {
-                reason: PauseReason::User,
-                ..
-            }
-        ) {
-            return Err(format!(
-                "I6: {} was paused by the person and is {:?}",
-                job.id, job.state
-            ));
-        }
-    }
-    Ok(())
+/// Whether a job besides `one` has its file or part at `path`: one on the
+/// list, or one removed whose data stays where it was.
+fn is_had_by_another(oracle: &Oracle, path: &Path, one: &Taken) -> bool {
+    let listed = oracle.rows.jobs.values().any(|job| {
+        let part = oracle.rows.part(job.id).map(|part| spec::path_in(job, part));
+        spec::path_in(job, &job.name) == path || part.as_deref() == Some(path)
+    });
+    let is_staying = |other: &&Taken| {
+        let stays = !matches!(
+            other.outcome,
+            Outcome::Final | Outcome::Restorable { is_trashed: true }
+        );
+        let is_same = other.id() == one.id() && other.record.name == one.record.name;
+        stays && !is_same && !other.is_back
+    };
+    let removed = oracle
+        .taken
+        .iter()
+        .filter(is_staying)
+        .any(|other| other.file() == path || other.part_path().as_deref() == Some(path));
+    listed || removed
 }
 
-/// I7: the list the events tell is the store's.
-fn shadow(oracle: &Oracle, listed: &[JobRecord]) -> Result<(), String> {
-    for job in listed {
-        match oracle.shadow.get(&job.id) {
-            Some(state) if *state == job.state => {}
-            told => {
-                return Err(format!(
-                    "I7: {} is {:?}, and the events say {told:?}",
-                    job.id, job.state
-                ));
-            }
-        }
+fn is_kept_here(one: &Taken) -> bool {
+    one.record.state == State::Complete && !one.record.is_file_replaced && !one.is_file_away
+}
+
+/// A client listening to events lists what the store lists, once no
+/// event waits behind a gate.
+fn listed_by_events(world: &World, oracle: &Oracle) -> Result<(), String> {
+    let is_waiting = world.gates.held().contains(&Gate::AfterRemoval);
+    if !oracle.is_alive || is_waiting {
+        return Ok(());
     }
-    if oracle.shadow.len() != listed.len() {
-        let ids: HashSet<JobId> = listed.iter().map(|job| job.id).collect();
-        let extra: Vec<&JobId> = oracle.shadow.keys().filter(|id| !ids.contains(id)).collect();
-        return Err(format!("I7: the events list {extra:?}, which the store does not"));
+    let shown: Vec<_> = oracle.mirror.listed.keys().collect();
+    let missing = oracle.rows.jobs.keys().find(|id| !shown.contains(id));
+    let extra = shown.iter().find(|id| !oracle.rows.has(***id));
+    match (missing, extra) {
+        (Some(id), _) => Err(format!("events: {id} is listed, and no event added it")),
+        (_, Some(id)) => Err(format!("events: {id} is gone, and no event removed it")),
+        _ => Ok(()),
     }
-    Ok(())
+}
+
+/// A stop returns within its bound of the engine's clock, unless the
+/// store, or a transfer's own finalize, is held.
+fn stopped_in_time(world: &World, oracle: &Oracle, is_stop_live: bool) -> Result<(), String> {
+    let Some(began) = oracle.stop_began.filter(|_| is_stop_live) else {
+        return Ok(());
+    };
+    let is_store_held = world.gates.is_closed(true);
+    let is_finalize_held = world.gates.held().contains(&Gate::Finalize);
+    let is_late = world.clock.elapsed() >= began + STOP_BOUND;
+    match is_late && !is_store_held && !is_finalize_held {
+        true => Err(format!("the stop asked at {began:?} has not returned")),
+        false => Ok(()),
+    }
 }

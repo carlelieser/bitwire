@@ -1,88 +1,35 @@
 //! A step as a failure lists it: jobs by the order the model made them
-//! (`j0`), the finished jobs a large world starts with as one count, and
-//! removals by the order they appeared (`u0`).
+//! (`j0`), and removals by the order the model learned of them (`u0`).
 
-use std::fmt::Write;
-
-use bw_core::ids::{JobId, RemovalId};
-
-use super::steps::{Hold, Step};
+use super::oracle::Oracle;
+use super::steps::Step;
 use super::world::World;
 
-#[derive(Default)]
-pub struct Names {
-    undos: Vec<RemovalId>,
+pub fn step(world: &World, oracle: &Oracle, step: &Step) -> String {
+    named(world, oracle, format!("{step:?}"))
 }
 
-impl Names {
-    pub fn step(&mut self, world: &World, step: &Step) -> String {
-        match step {
-            Step::Remove {
-                ids,
-                removal,
-                into,
-                hold,
-            } => {
-                let into = into.map(|undo| self.undo(undo));
-                let (ids, hold) = (jobs(world, ids), self.hold(world, *hold));
-                format!(
-                    "Remove {ids} {:?} expect {:?} into {into:?} hold {hold}",
-                    removal.data, removal.expect
-                )
-            }
-            Step::Restore { undo, hold, .. } => {
-                let hold = self.hold(world, *hold);
-                format!("Restore {} hold {hold}", self.undo(*undo))
-            }
-            Step::RefuseCommitsOf(job) => format!("RefuseCommitsOf {}", job_name(world, *job)),
-            Step::Finish(job) => format!("Finish {}", job_name(world, *job)),
-            Step::FailNextOpen(job) => format!("FailNextOpen {}", job_name(world, *job)),
-            Step::Pause(job) => format!("Pause {}", job_name(world, *job)),
-            Step::Resume(job) => format!("Resume {}", job_name(world, *job)),
-            Step::AddAgain(job) => format!("AddAgain {}", job_name(world, *job)),
-            other => format!("{other:?}"),
+/// `text` with every job and removal by its short name.
+pub fn named(world: &World, oracle: &Oracle, mut text: String) -> String {
+    for (index, (id, _)) in world.made().iter().enumerate() {
+        for form in [format!("{id:?}"), id.to_string()] {
+            text = text.replace(&form, &format!("j{index}"));
         }
     }
-
-    fn undo(&mut self, undo: RemovalId) -> String {
-        let index = self
-            .undos
-            .iter()
-            .position(|known| *known == undo)
-            .unwrap_or_else(|| {
-                self.undos.push(undo);
-                self.undos.len() - 1
-            });
-        format!("u{index}")
-    }
-
-    fn hold(&self, world: &World, hold: Hold) -> String {
-        match hold {
-            Hold::ReadOf(job) => format!("read of {}", job_name(world, job)),
-            other => format!("{other:?}"),
+    for (index, id) in oracle.undos.ids().iter().enumerate() {
+        for form in [format!("{id:?}"), id.to_string()] {
+            text = text.replace(&form, &format!("u{index}"));
         }
     }
+    text
 }
 
-pub fn job_name(world: &World, job: JobId) -> String {
-    if let Some(index) = world.jobs.iter().position(|(id, _)| *id == job) {
-        return format!("j{index}");
-    }
-    match world.fillers.iter().position(|id| *id == job) {
-        Some(index) => format!("f{index}"),
-        None => job.to_string(),
-    }
-}
-
-fn jobs(world: &World, ids: &[JobId]) -> String {
-    let mut listed = String::from("[");
-    let fillers = ids.iter().filter(|id| world.fillers.contains(id)).count();
-    for id in ids.iter().filter(|id| !world.fillers.contains(id)) {
-        let _ = write!(listed, "{} ", job_name(world, *id));
-    }
-    if fillers > 0 {
-        let _ = write!(listed, "+{fillers} finished");
-    }
-    listed.push(']');
-    listed
+/// The legend of the job names, with their links.
+pub fn jobs(world: &World) -> String {
+    let made = world.made();
+    let named = made
+        .iter()
+        .enumerate()
+        .map(|(index, (id, link))| format!("j{index}={id} {link}"));
+    named.collect::<Vec<_>>().join(", ")
 }

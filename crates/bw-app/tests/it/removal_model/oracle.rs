@@ -1,190 +1,291 @@
-//! What the model knows: the list as the events tell it, each job off the
-//! list and what Undo should hold of it, and each Undo a reply named.
+//! What the model knows, learned only from the ledger: the store's
+//! transactions, the disk's operations, the events, and when each call
+//! began and answered. Nothing here is read from the engine's replies;
+//! the replies are checked against it.
 
-use std::collections::{HashMap, HashSet};
+use super::det::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
-use bw_app::Data;
+use bw_app::{Data, Group};
 use bw_core::ids::{JobId, RemovalId};
-use bw_core::job::State;
-use bw_core::ports::{DomainEvent, JobRecord};
-use bw_core::scheduler::holds_slot;
+use bw_testkit::fakes::MemoryStorage;
 
-use super::calls::{Calls, Kind};
+use super::calls::Kind;
+use super::coverage::Coverage;
+use super::mirror::Mirror;
+use super::on_pause::Pausing;
+use super::taken::Taken;
+use super::truth::Rows;
+use super::undos::Undos;
 
-/// A job off the list.
-#[derive(Clone, Debug)]
-pub struct Gone {
-    /// As the model last saw it on the list.
-    pub record: JobRecord,
-    /// When it left, on the engine's clock.
-    pub at: Duration,
-    /// Whether Undo can bring it back, when the model can tell.
-    pub keeps: Option<bool>,
-    pub undo: Option<RemovalId>,
+/// Whether a removal surely is open, as a call on it began.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Open {
+    Surely,
+    Not,
+    Unknown,
 }
 
+/// A removal call as the model follows it.
 #[derive(Clone, Debug)]
-pub struct Undo {
-    pub id: RemovalId,
-    /// How many jobs it holds, when the model can tell.
-    pub held: Option<usize>,
-    /// When its window last started.
-    pub started: Duration,
-    /// Restores of it running that began alone while it was surely open.
-    pub pinned: usize,
-    /// Calls begun on it: restores, and removals that add to it.
-    pub touched: usize,
-    /// A restore emptied it.
-    pub is_spent: bool,
+pub struct Removing {
+    /// Its ids, each once, in order: the engine batches these.
+    pub ids: Vec<JobId>,
+    pub data: Data,
+    pub expect: Option<Group>,
+    pub into: Option<RemovalId>,
+    pub into_open: Open,
+    /// Its jobs seen off the list while it ran.
+    pub absent: HashSet<JobId>,
+    /// Its jobs seen on the list outside the group it confirmed.
+    pub unfit: HashSet<JobId>,
+    /// Its jobs another removal named while it ran.
+    pub contested: HashSet<JobId>,
+    /// The first of its batches the store refused.
+    pub refused: Option<usize>,
+    /// Its client went away; the batch it was in runs on.
+    pub is_dropped: bool,
 }
 
-#[derive(Default)]
+impl Removing {
+    /// The batch `id` is in.
+    pub fn batch_of(&self, id: JobId) -> Option<usize> {
+        let index = self.ids.iter().position(|one| *one == id)?;
+        Some(index / super::world::BATCH)
+    }
+
+    /// Whether one batch holds every job of `ids`.
+    pub fn batches_together(&self, ids: &[JobId]) -> bool {
+        let batches: HashSet<Option<usize>> = ids.iter().map(|id| self.batch_of(*id)).collect();
+        batches.len() == 1 && !batches.contains(&None)
+    }
+}
+
+/// A restore call as the model follows it.
+#[derive(Clone, Debug)]
+pub struct Restoring {
+    pub undo: RemovalId,
+    pub open: Open,
+    /// How many jobs the removal held as it began.
+    pub held: usize,
+    /// No other call used the removal while it ran.
+    pub is_alone: bool,
+    /// The store refused one of its batches.
+    pub is_refused: bool,
+    /// Its client went away; the batch it was in runs on.
+    pub is_dropped: bool,
+}
+
+/// An add of a link as the model follows it.
+#[derive(Clone, Debug)]
+pub struct Adding {
+    /// The name its link gives.
+    pub wanted: PathBuf,
+    pub began: Duration,
+    /// Something happened to that name on disk while it ran.
+    pub is_disturbed: bool,
+}
+
 pub struct Oracle {
-    /// The list as `job.added`, `job.removed`, and `job.state` tell it.
-    pub shadow: HashMap<JobId, State>,
-    seen: usize,
-    pub last_seen: HashMap<JobId, JobRecord>,
-    pub gone: HashMap<JobId, Gone>,
-    pub undos: Vec<Undo>,
-    /// Jobs the person paused, until the person resumes them.
-    pub paused: HashSet<JobId>,
-    pub files_not_restored: HashSet<JobId>,
-    pub window: Duration,
+    pub rows: Rows,
+    pub taken: Vec<Taken>,
+    pub undos: Undos,
+    pub kinds: HashMap<usize, Kind>,
+    pub removing: HashMap<usize, Removing>,
+    pub restoring: HashMap<usize, Restoring>,
+    pub adding: HashMap<usize, Adding>,
+    /// Calls dropped, or ended with their process; they never answer.
+    pub dropped: HashSet<usize>,
+    pub mirror: Mirror,
+    /// How far the ledger has been read.
+    pub seen: usize,
+    pub is_alive: bool,
+    /// When the stop of the process running began.
+    pub stop_began: Option<Duration>,
+    /// Whether the user category the model adds is in effect; `None`
+    /// while a change of it runs.
+    pub has_clips: Option<bool>,
+    pub coverage: Coverage,
+    /// Jobs whose own write the store refused since this process began:
+    /// their task ends with it, as on main, and nothing drives them till a
+    /// restart.
+    pub stranded: HashSet<JobId>,
+    pub pausing: Pausing,
+    /// Each file a listed job's finalize placed, by path.
+    pub placed_by: HashMap<PathBuf, JobId>,
+    /// Jobs whose finalize numbered their file away from its planned name.
+    pub numbered: HashSet<JobId>,
+    /// Parts held in their finalize, as their job places its file.
+    pub placing: HashSet<PathBuf>,
+    pub is_case_insensitive: bool,
+    /// The disk, as the storage fake has it.
+    pub disk: Arc<MemoryStorage>,
 }
 
 impl Oracle {
-    pub fn new(listed: &[JobRecord], seen: usize, window: Duration) -> Self {
+    pub fn new(disk: Arc<MemoryStorage>, is_case_insensitive: bool) -> Self {
         Self {
-            shadow: listed.iter().map(|job| (job.id, job.state)).collect(),
-            seen,
-            last_seen: listed.iter().map(|job| (job.id, job.clone())).collect(),
-            window,
-            ..Self::default()
+            rows: Rows::default(),
+            taken: Vec::new(),
+            undos: Undos::default(),
+            kinds: HashMap::default(),
+            removing: HashMap::default(),
+            restoring: HashMap::default(),
+            adding: HashMap::default(),
+            dropped: HashSet::default(),
+            mirror: Mirror::default(),
+            seen: 0,
+            is_alive: false,
+            stop_began: None,
+            has_clips: Some(true),
+            coverage: Coverage::default(),
+            stranded: HashSet::default(),
+            pausing: Pausing::default(),
+            placed_by: HashMap::default(),
+            numbered: HashSet::default(),
+            placing: HashSet::default(),
+            is_case_insensitive,
+            disk,
         }
     }
 
-    /// Replays the events since the last look; an event the shadow list
-    /// cannot take is an I7 failure.
-    pub fn replay(&mut self, events: &[DomainEvent], calls: &Calls, now: Duration) -> Result<(), String> {
-        for event in &events[self.seen.min(events.len())..] {
-            self.replay_one(event, calls, now)?;
-        }
-        self.seen = events.len();
-        Ok(())
-    }
-
-    fn replay_one(&mut self, event: &DomainEvent, calls: &Calls, now: Duration) -> Result<(), String> {
-        match event {
-            DomainEvent::JobAdded { job, .. } => {
-                let back = self.gone.remove(job).map(|gone| returning(gone.record.state));
-                let before = self.shadow.insert(*job, back.unwrap_or(State::Queued));
-                match before {
-                    Some(state) => Err(format!("I7: {job} added while listed as {state:?}")),
-                    None => Ok(()),
-                }
+    /// Notes what `step` is about to do that the ledger will not say.
+    pub fn before(&mut self, world: &super::world::World, step: &super::steps::Step) {
+        use super::steps::Step;
+        let now = world.clock.elapsed();
+        match step {
+            Step::Clips(_) => self.has_clips = None,
+            Step::Crash if self.is_alive => self.coverage.count("crash"),
+            Step::Refuse(super::store::Refusal::TransferOf(_)) => self.coverage.count("transfer refused"),
+            Step::Remove { ids, .. } if ids.iter().collect::<HashSet<_>>().len() > super::world::BATCH => {
+                self.coverage.count("batched");
             }
-            DomainEvent::JobRemoved { job } => {
-                let state = self
-                    .shadow
-                    .remove(job)
-                    .ok_or(format!("I7: {job} removed while not listed"))?;
-                let seen = self
-                    .last_seen
-                    .get(job)
-                    .cloned()
-                    .ok_or(format!("I7: {job} never seen"))?;
-                let record = JobRecord { state, ..seen };
-                let keeps = keeps(&record, &calls.removals_of(*job));
-                let gone = Gone {
-                    record,
-                    at: now,
-                    keeps,
-                    undo: None,
-                };
-                self.gone.insert(*job, gone);
-                Ok(())
+            Step::Restore { undo, .. }
+                if self.undos.get(*undo).is_some_and(|undo| undo.until == Some(now)) =>
+            {
+                self.coverage.count("restore at the window's end");
             }
-            DomainEvent::JobState {
-                job,
-                previous,
-                current,
-                ..
-            } => self.changed(*job, (*previous, *current)),
-            _ => Ok(()),
+            _ => {}
         }
     }
 
-    fn changed(&mut self, job: JobId, (previous, current): (State, State)) -> Result<(), String> {
-        let listed = self
-            .shadow
-            .get_mut(&job)
-            .ok_or(format!("I7: {job} changed while not listed"))?;
-        if *listed != previous {
-            return Err(format!(
-                "I7: {job} went {previous:?} -> {current:?}, but the events left it {listed:?}"
-            ));
+    pub fn fold(&self, path: &Path) -> String {
+        super::spec::fold(path, self.is_case_insensitive)
+    }
+
+    /// Whether something may have the name `wanted`, besides job `except`:
+    /// a job on the list, a job Undo may hold, or a file or part on disk.
+    pub fn is_name_maybe_taken(&self, wanted: &Path, except: JobId, now: Duration) -> bool {
+        let key = self.fold(wanted);
+        let is_key = |path: &Path| self.fold(path) == key;
+        let listed = self.rows.jobs.values().filter(|job| job.id != except);
+        let is_listed = listed.into_iter().any(|job| {
+            let part = self.rows.part(job.id).map(|part| super::spec::path_in(job, part));
+            is_key(&super::spec::path_in(job, &job.name)) || part.is_some_and(|part| is_key(&part))
+        });
+        // Undo holds every job a batch took until its file work is done,
+        // which only the batch's reply tells.
+        let is_maybe = |one: &&Taken| is_held(one) || (!one.is_reported && !one.is_ended && !one.is_back);
+        let maybe_held = self.taken.iter().filter(is_maybe).filter(|one| {
+            one.undo
+                .is_none_or(|undo| !self.undos.is_surely_closed(undo, now))
+        });
+        let is_held_name = maybe_held
+            .into_iter()
+            .any(|one| is_key(&one.file()) || one.part_path().is_some_and(|part| is_key(&part)));
+        let on_disk = self.disk.files().into_iter().chain(self.disk.parts());
+        is_listed || is_held_name || on_disk.into_iter().any(|path| is_key(&path))
+    }
+    /// Jobs removal `undo` holds now, as far as the model knows: restorable,
+    /// not back, and of the process running.
+    pub fn held(&self, undo: RemovalId) -> usize {
+        let held = self.taken.iter().filter(|one| one.undo == Some(undo));
+        held.filter(|one| is_held(one)).count()
+    }
+
+    /// Whether every job removal `undo` may hold is known to the model.
+    pub fn is_held_known(&self, undo: RemovalId) -> bool {
+        let maybe = |one: &&Taken| one.undo.is_none() && one.options.len() > 1;
+        let is_ambiguous = self.taken.iter().filter(maybe).any(|one| {
+            let intos = one.options.iter().map(|(call, _)| self.undo_of(*call));
+            intos.into_iter().any(|into| into.is_none_or(|into| into == undo))
+        });
+        let undo = self.undos.get(undo);
+        !is_ambiguous && undo.is_some_and(|undo| !undo.is_uncertain)
+    }
+
+    /// Whether job `id`, on the list, is placing its file at a gate.
+    pub fn is_placing(&self, id: JobId) -> bool {
+        let job = self.rows.get(id);
+        let part = job.and_then(|job| self.rows.part(job.id).map(|part| spec_path(job, part)));
+        part.is_some_and(|part| self.placing.contains(&part))
+    }
+
+    /// Counts a removal running that names a job placing its file.
+    pub fn meet_placing(&mut self) {
+        let removals = self.removing.values();
+        if removals
+            .flat_map(|removing| removing.ids.iter())
+            .any(|id| self.is_placing(*id))
+        {
+            self.coverage.count("met a job placing");
         }
-        *listed = current;
-        Ok(())
     }
 
-    pub fn undo_mut(&mut self, id: RemovalId) -> Option<&mut Undo> {
-        self.undos.iter_mut().find(|undo| undo.id == id)
+    pub fn undo_of(&self, call: usize) -> Option<RemovalId> {
+        self.removing.get(&call).and_then(|removing| removing.into)
     }
 
-    /// Whether removal `undo` is surely still open at `now`.
-    pub fn is_surely_open(&self, undo: &Undo, now: Duration) -> bool {
-        !undo.is_spent && (undo.pinned > 0 || now < undo.started + self.window)
+    /// Call `n` was dropped: its batch in hand runs on, using its removal
+    /// for as long as the model cannot tell.
+    pub fn drop_call(&mut self, n: usize) {
+        self.dropped.insert(n);
+        self.kinds.remove(&n);
+        let removal = self.removing.get_mut(&n).map(|removing| {
+            removing.is_dropped = true;
+            removing.into
+        });
+        let restore = self.restoring.get_mut(&n).map(|restoring| {
+            restoring.is_dropped = true;
+            restoring.undo
+        });
+        let undo = removal
+            .flatten()
+            .or(restore)
+            .and_then(|undo| self.undos.get_mut(undo));
+        if let Some(undo) = undo {
+            undo.is_uncertain = true;
+        }
     }
 
-    /// The jobs Undo must still hold at `now`: those it surely keeps, of a
-    /// removal surely open, or removed so lately that its window cannot
-    /// have closed.
-    pub fn surely_held(&self, now: Duration) -> Vec<&Gone> {
-        let is_held = |gone: &&Gone| {
-            let undo = gone
-                .undo
-                .and_then(|id| self.undos.iter().find(|undo| undo.id == id));
-            let is_open = match undo {
-                Some(undo) => self.is_surely_open(undo, now),
-                None => now < gone.at + self.window,
-            };
-            gone.keeps == Some(true) && is_open
+    /// The jobs Undo surely holds now: of a removal surely open, or of a
+    /// removal call still running.
+    pub fn surely_held(&self, now: Duration) -> Vec<&Taken> {
+        let is_sure = |one: &&Taken| match one.undo {
+            Some(undo) => self.undos.is_surely_open(undo, now),
+            None => one.options.iter().all(|(call, _)| {
+                self.removing
+                    .get(call)
+                    .is_some_and(|removing| !removing.is_dropped)
+            }),
         };
-        self.gone.values().filter(is_held).collect()
+        self.taken
+            .iter()
+            .filter(|one| is_held(one))
+            .filter(is_sure)
+            .collect()
     }
 }
 
-/// Whether Undo keeps `record` once removed, as every removal running
-/// that names it would remove it; `None` when they differ, or the disk
-/// decides.
-fn keeps(record: &JobRecord, removals: &[&Kind]) -> Option<bool> {
-    let verdicts: HashSet<Option<bool>> = removals
-        .iter()
-        .map(|kind| match kind {
-            Kind::Remove { data, .. } => keeps_by(record, *data),
-            _ => None,
-        })
-        .collect();
-    match verdicts.len() {
-        1 => verdicts.into_iter().next().flatten(),
-        _ => None,
-    }
+/// Whether Undo holds `one`: its data stays or is in the Trash, a restore
+/// has not brought it back, and its process runs.
+pub fn is_held(one: &Taken) -> bool {
+    let is_pending = one.outcome == super::taken::Outcome::Pending;
+    (one.outcome.is_restorable() || is_pending) && !one.is_back && !one.is_ended
 }
 
-/// Whether Undo keeps `record` removed as `data` says; `None` when that
-/// depends on whether its part would go.
-pub fn keeps_by(record: &JobRecord, data: Data) -> Option<bool> {
-    let is_complete = record.state == State::Complete;
-    match data {
-        Data::Keep => Some(true),
-        _ if is_complete => Some(true),
-        _ => None,
-    }
-}
-
-/// The state a job comes back in.
-pub fn returning(state: State) -> State {
-    if holds_slot(state) { State::Queued } else { state }
+fn spec_path(job: &bw_core::ports::JobRecord, name: &str) -> PathBuf {
+    super::spec::path_in(job, name)
 }

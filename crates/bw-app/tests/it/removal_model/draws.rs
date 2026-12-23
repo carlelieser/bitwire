@@ -2,137 +2,198 @@
 
 use std::time::Duration;
 
-use bw_app::Removal;
-use bw_core::ids::JobId;
+use bw_app::{Group, Removal};
+use bw_core::ids::{JobId, RemovalId};
 use bw_core::job::State;
 
-use super::calls::Calls;
+use super::fence::Gate;
 use super::oracle::Oracle;
 use super::rng::Draw;
-use super::steps::{DATA, Gates, Hold, Step, group};
-use super::world::World;
+use super::steps::{DATA, Step};
+use super::store::Refusal;
+use super::world::{RETRY, World};
 
-const ADVANCES: [u64; 6] = [1, 5, 20, 31, 45, 61];
+const ADVANCES: [u64; 7] = [1, 2, 5, 20, 31, 45, 61];
+const FAILING: [&str; 6] = ["trash", "restore", "discard", "prepare", "finalize", "part_size"];
 
 /// What the next step is drawn from.
 pub struct Scene<'a> {
     pub world: &'a World,
     pub oracle: &'a Oracle,
-    pub calls: &'a Calls,
-    pub gates: &'a Gates,
+    pub has_calls: bool,
 }
 
 impl Scene<'_> {
     pub fn draw(&self, draw: &mut Draw) -> Step {
-        if self.gates.is_stopping {
-            return self.after_stop(draw);
+        if self.world.engine().is_none() {
+            return self.while_down(draw);
         }
         loop {
-            let weights = [14, 8, 3, 3, 3, 6, 2, 3, 3, 3, 8, 6, 1];
-            let step = match draw.weighted(&weights) {
-                0 => Some(self.remove(draw)),
-                1 => self.restore(draw),
-                2 => Some(self.store_step(draw)),
-                3 => Some(Step::FailNext(if draw.chance(1, 2) {
-                    "trash"
-                } else {
-                    "discard"
-                })),
-                4 => (!self.calls.is_empty()).then(|| Step::DropCall(draw.below(8))),
-                5 => Some(Step::Finish(self.made(draw))),
-                6 => Some(Step::FailNextOpen(self.made(draw))),
-                7 => Some(Step::Pause(self.made(draw))),
-                8 => Some(Step::Resume(self.made(draw))),
-                9 => Some(Step::AddAgain(self.made(draw))),
-                10 => Some(Step::Release),
-                11 => Some(advance(draw)),
-                _ => Some(Step::Stop),
-            };
-            if let Some(step) = step {
+            let weights = [14, 8, 3, 3, 4, 3, 6, 2, 2, 2, 3, 3, 2, 8, 6, 2, 1, 1];
+            if let Some(step) = self.pick(draw.weighted(&weights), draw) {
                 return step;
             }
         }
     }
 
-    fn after_stop(&self, draw: &mut Draw) -> Step {
-        match draw.weighted(&[4, 3, 2, 1]) {
-            0 => Step::Release,
+    fn pick(&self, which: usize, draw: &mut Draw) -> Option<Step> {
+        Some(match which {
+            0 => self.remove(draw),
+            1 => self.restore(draw)?,
+            2 => Step::Hold(self.gate(draw)),
+            3 => self.refusal(draw),
+            4 => Step::FailNext(FAILING[draw.below(FAILING.len())]),
+            5 if self.has_calls => Step::DropCall(draw.below(8)),
+            5 => return None,
+            6 => self.finish(draw),
+            7 => Step::FailNextOpen(self.made(draw)),
+            8 => Step::Pause(self.made(draw)),
+            9 => Step::Resume(self.made(draw)),
+            10 => Step::PauseAll,
+            11 => Step::AddAgain(self.made(draw)),
+            12 => Step::Clips(draw.chance(1, 2)),
+            13 => Step::Release,
+            14 => advance(draw),
+            15 => self.to_window_end(draw)?,
+            16 => Step::Stop,
+            _ => Step::Crash,
+        })
+    }
+
+    fn while_down(&self, draw: &mut Draw) -> Step {
+        match draw.weighted(&[6, 2, 1]) {
+            0 => Step::Restart,
             1 => advance(draw),
-            2 => Step::Finish(self.made(draw)),
-            _ => Step::DropCall(draw.below(8)),
+            _ => Step::Finish {
+                job: self.made(draw),
+                hold: None,
+            },
         }
     }
 
     /// One of the jobs the model made, on the list or not.
     fn made(&self, draw: &mut Draw) -> JobId {
-        self.world.jobs[draw.below(self.world.jobs.len())].0
-    }
-
-    fn is_complete(&self, job: JobId) -> bool {
-        let state = self.oracle.shadow.get(&job).copied();
-        state == Some(State::Complete)
+        let made = self.world.made();
+        made[draw.below(made.len())].0
     }
 
     fn remove(&self, draw: &mut Draw) -> Step {
-        let mut ids: Vec<JobId> = (0..=draw.below(3)).map(|_| self.made(draw)).collect();
+        let count = 1 + draw.below(6);
+        let mut ids: Vec<JobId> = (0..count).map(|_| self.made(draw)).collect();
+        if let Some(id) = self.finishing().filter(|_| draw.chance(1, 2)) {
+            ids[0] = id;
+        }
         if draw.chance(1, 6) {
             ids.push(ids[0]);
         }
-        if !self.world.fillers.is_empty() && draw.chance(1, 3) {
-            ids.extend(&self.world.fillers);
-        }
         let data = DATA[draw.below(DATA.len())];
+        let state = self.oracle.rows.get(ids[0]).map(|job| job.state);
         let expect = match draw.below(6) {
             0..=2 => None,
-            pick => Some(group(self.is_complete(ids[0]), pick == 5)),
+            pick => Some(group(state == Some(State::Complete), pick == 5)),
         };
-        let into = draw
-            .chance(1, 4)
-            .then(|| draw.pick(&self.oracle.undos).map(|undo| undo.id))
-            .flatten();
+        let into = self.undo(draw).filter(|_| draw.chance(1, 4));
+        let hold = match draw.below(8) {
+            0 | 1 => Some(Gate::ReadOf(ids[draw.below(ids.len())])),
+            2 => Some(Gate::Trash),
+            3 => Some(Gate::Discard),
+            4 => Some(Gate::AfterRemoval),
+            _ => None,
+        };
         Step::Remove {
-            hold: self.hold_for_removal(draw, &ids),
             ids,
             removal: Removal { data, expect },
             into,
+            hold,
         }
     }
 
-    fn hold_for_removal(&self, draw: &mut Draw, ids: &[JobId]) -> Hold {
-        match draw.below(6) {
-            0 | 1 if !self.gates.is_read_held => Hold::ReadOf(*draw.pick(ids).expect("an id")),
-            2 if !self.gates.is_trash_held => Hold::Trash,
-            _ => Hold::Nothing,
-        }
+    fn undo(&self, draw: &mut Draw) -> Option<RemovalId> {
+        let undos = self.oracle.undos.ids();
+        draw.pick(&undos).copied()
     }
 
     fn restore(&self, draw: &mut Draw) -> Option<Step> {
-        let undo = draw.pick(&self.oracle.undos)?.id;
-        let hold = match draw.below(3) {
-            0 if !self.gates.is_untrash_held => Hold::Untrash,
-            1 if !self.gates.is_read_held => Hold::Queues,
-            _ => Hold::Nothing,
+        let undo = self.undo(draw)?;
+        let hold = match draw.below(5) {
+            0 | 1 => Some(Gate::Untrash),
+            2 => Some(Gate::Queues),
+            _ => None,
         };
+        let is_untrash_refused = draw.chance(1, 3);
         Some(Step::Restore {
             undo,
             hold,
-            expected: None,
+            is_untrash_refused,
         })
     }
 
-    fn store_step(&self, draw: &mut Draw) -> Step {
-        if self.gates.is_refusing {
+    /// A job verifying or placing its file, which a removal aims at often.
+    fn finishing(&self) -> Option<JobId> {
+        let is_verifying = |id: JobId| {
+            self.oracle
+                .rows
+                .get(id)
+                .is_some_and(|job| job.state == State::Verifying)
+        };
+        let made = self.world.made().into_iter().map(|(id, _)| id);
+        made.into_iter()
+            .find(|id| self.oracle.is_placing(*id) || is_verifying(*id))
+    }
+
+    /// A job's link finishes; often with its verify or its finalize held,
+    /// so a removal meets the job verifying or placing its file.
+    fn finish(&self, draw: &mut Draw) -> Step {
+        let job = self.made(draw);
+        let hold = match draw.below(5) {
+            0 => Some(Gate::ReadOf(job)),
+            1 => Some(Gate::Hash),
+            2 => Some(Gate::Finalize),
+            _ => None,
+        };
+        Step::Finish { job, hold }
+    }
+
+    fn gate(&self, draw: &mut Draw) -> Gate {
+        match draw.below(4) {
+            0 | 1 => Gate::Finalize,
+            2 => Gate::ReadOf(self.made(draw)),
+            _ => Gate::AfterRemoval,
+        }
+    }
+
+    fn refusal(&self, draw: &mut Draw) -> Step {
+        let is_refusing = self.world.store.refusal.lock().expect("refusal").is_some();
+        if is_refusing && draw.chance(2, 3) {
             return Step::AcceptCommits;
         }
-        let filler = draw.pick(&self.world.fillers).copied();
-        let job = match filler {
-            Some(filler) if draw.chance(1, 3) => filler,
-            _ => self.made(draw),
-        };
-        Step::RefuseCommitsOf(job)
+        let job = self.made(draw);
+        Step::Refuse(match draw.chance(1, 2) {
+            true => Refusal::RemovalOf(job),
+            false => Refusal::TransferOf(job),
+        })
+    }
+
+    /// Moves the clock to exactly when a removal's window closes.
+    fn to_window_end(&self, draw: &mut Draw) -> Option<Step> {
+        let now = self.world.clock.elapsed();
+        let undo = self.oracle.undos.get(self.undo(draw)?)?;
+        let until = undo.until.filter(|until| *until > now && undo.uses == 0)?;
+        Some(Step::Advance(until - now))
     }
 }
 
 fn advance(draw: &mut Draw) -> Step {
-    Step::Advance(Duration::from_secs(ADVANCES[draw.below(ADVANCES.len())]))
+    match draw.chance(1, 8) {
+        true => Step::Advance(RETRY + Duration::from_secs(1)),
+        false => Step::Advance(Duration::from_secs(ADVANCES[draw.below(ADVANCES.len())])),
+    }
+}
+
+/// The group a removal confirms for a job, or the other one.
+pub fn group(is_complete: bool, is_other: bool) -> Group {
+    match is_complete != is_other {
+        true => Group::Finished,
+        false => Group::Unfinished,
+    }
 }

@@ -1,8 +1,9 @@
 //! The model's source: each link serves half its body, then holds until
 //! the model lets that link finish; a link can fail its next open.
 
-use std::collections::HashSet;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+use super::det::{HashSet, Signal};
 
 use async_trait::async_trait;
 use bw_core::ids::AdapterId;
@@ -12,26 +13,27 @@ use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, Probe, Protocol
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use bytes::Bytes;
-use tokio::sync::watch;
 use url::Url;
 
-const CHUNK: u64 = 4 * 1024;
-/// Four chunks: one connection fetches it all.
-pub const SIZE: u64 = 4 * CHUNK;
-/// What a held stream has delivered while it waits.
-const HELD_AT: u64 = 2 * CHUNK;
+const CHUNK: u64 = 32 * 1024;
+/// Two blocks of the segment map, well under a segment worth a second
+/// connection: one connection fetches it all.
+pub const SIZE: u64 = 2 * bw_core::segment::BLOCK_SIZE;
+/// What a held stream has delivered while it waits: a whole block, so a
+/// job stopped there resumes with what its part holds, and checks it.
+const HELD_AT: u64 = bw_core::segment::BLOCK_SIZE;
 
 #[derive(Default)]
 pub struct ModelProtocol {
     /// Links whose streams run to their end.
-    released: watch::Sender<HashSet<String>>,
+    released: Arc<Signal<HashSet<String>>>,
     failing: Mutex<HashSet<String>>,
 }
 
 impl ModelProtocol {
     /// Lets every stream of `url` finish, now and later.
     pub fn finish(&self, url: &str) {
-        self.released.send_modify(|released| {
+        self.released.modify(|released| {
             released.insert(url.to_owned());
         });
     }
@@ -81,7 +83,7 @@ impl ProtocolPort for ModelProtocol {
         Ok(Box::new(HeldStream {
             position: request.range.start,
             end: request.range.end.min(SIZE),
-            released: self.released.subscribe(),
+            released: Arc::clone(&self.released),
             url,
         }))
     }
@@ -90,7 +92,7 @@ impl ProtocolPort for ModelProtocol {
 struct HeldStream {
     position: u64,
     end: u64,
-    released: watch::Receiver<HashSet<String>>,
+    released: Arc<Signal<HashSet<String>>>,
     url: String,
 }
 
@@ -102,8 +104,7 @@ impl ByteStream for HeldStream {
         }
         if self.position >= HELD_AT {
             let url = self.url.clone();
-            let released = self.released.wait_for(|released| released.contains(&url)).await;
-            released.expect("the protocol outlives its streams");
+            self.released.wait_for(|released| released.contains(&url)).await;
         }
         let end = (self.position + CHUNK).min(self.end);
         let chunk = vec![
