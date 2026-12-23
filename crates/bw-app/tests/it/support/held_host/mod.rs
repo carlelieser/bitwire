@@ -2,7 +2,8 @@
 //! requests alike, until the test answers it, and counts how many are open
 //! at once on each host and in all.
 
-use std::collections::HashMap;
+mod ledger;
+
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -12,64 +13,17 @@ use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort, Retry};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
-use bw_testkit::fakes::Changes;
 use bytes::Bytes;
 use tokio::sync::{oneshot, watch};
 use url::Url;
 
+pub use self::ledger::Held;
+use self::ledger::{Answer, Ledger, Open};
 use super::body;
-
-/// One request the server holds.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Held {
-    pub id: u64,
-    pub url: String,
-    pub is_probe: bool,
-}
-
-/// How the server answers a held request.
-enum Answer {
-    Serve,
-    Fail,
-}
-
-#[derive(Default)]
-struct Ledger {
-    next_id: u64,
-    held: Vec<(Held, oneshot::Sender<Answer>)>,
-    open: HashMap<String, usize>,
-    peak_per_host: usize,
-    peak: usize,
-    /// Every request in the order it arrived.
-    arrived: Vec<Held>,
-    changes: Changes,
-}
-
-impl Ledger {
-    fn open_now(&self) -> usize {
-        self.open.values().sum()
-    }
-}
 
 #[derive(Default)]
 pub struct HeldHost {
     ledger: Arc<Mutex<Ledger>>,
-}
-
-/// Counts a request as open until it is dropped.
-struct Open {
-    ledger: Arc<Mutex<Ledger>>,
-    host: String,
-}
-
-impl Drop for Open {
-    fn drop(&mut self) {
-        let mut ledger = self.ledger.lock().expect("lock");
-        let open = ledger.open.get_mut(&self.host).expect("counted on arrival");
-        *open -= 1;
-        ledger.held.retain(|(_, answer)| !answer.is_closed());
-        ledger.changes.report();
-    }
 }
 
 impl HeldHost {
