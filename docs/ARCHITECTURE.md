@@ -1609,7 +1609,7 @@ Conventions:
   | file name | 255 bytes (§6, already) |
   | header values and request options | 8 KiB each, 64 KiB in all (§9.2 request options, already) |
   | a checksum's digest; its algorithm's name | 64 bytes; 32 bytes |
-  | checksums a job keeps | 16 (`MAX_CHECKSUMS`): those it had first, later ones dropped |
+  | checksums a job keeps | 16 (`MAX_CHECKSUMS`): those it had first, later ones dropped; the piece checksums that show why it stopped checking a server's content digests ([§7.6](#76-verification)) only fill what its whole-file ones leave |
 
   One check in bw-core holds them, before anything is stored. bw-rpc
   applies it where each text is in the params — `job.add`,

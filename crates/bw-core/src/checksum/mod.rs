@@ -10,7 +10,7 @@ mod bounds;
 
 pub use bounds::{
     MAX_ALGORITHM_NAME_BYTES, MAX_CHECKSUM_TEXT_BYTES, MAX_CHECKSUMS, MAX_DIGEST_BYTES, fits, with_added,
-    with_found,
+    with_found, with_pieces,
 };
 
 /// A checksum algorithm. Algorithms outside the built-in set are carried by
