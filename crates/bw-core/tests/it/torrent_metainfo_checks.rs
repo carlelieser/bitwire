@@ -1,7 +1,14 @@
-//! What a torrent is checked against beyond its form.
+//! What a torrent is checked against beyond its form, and against
+//! torrents and hash trees made outside this repository.
 
+use bw_core::torrent::merkle::{block_hash, layer_of_blocks, root_of_blocks, root_of_layer};
 use bw_core::torrent::{Metainfo, MetainfoErrorKind, limits};
-use bw_testkit::torrent::{Bencode, TorrentBuilder, Version};
+use bw_testkit::torrent::{Bencode, TorrentBuilder, Version, upstream};
+use sha2::{Digest, Sha256};
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
 
 fn refusal(torrent: &Bencode) -> MetainfoErrorKind {
     Metainfo::parse(&torrent.encode()).expect_err("refused").kind
@@ -94,4 +101,74 @@ fn paths_too_long_in_all_are_refused_though_the_tree_names_each_folder_once() {
     let many = limits::MAX_PATH_COMPONENTS / 51 + 1;
     let refused = Metainfo::from_info(&deep(many, 6)).expect_err("refused");
     assert_eq!(refused.kind, MetainfoErrorKind::PathsTooLong);
+}
+
+#[test]
+fn libtorrent_s_own_torrents_parse_to_the_hashes_its_tests_assert() {
+    let named = upstream::ALL
+        .iter()
+        .filter(|vector| vector.name != upstream::INVALID_NAME_2.name);
+    for vector in named {
+        let torrent =
+            Metainfo::parse(vector.bytes).unwrap_or_else(|error| panic!("{}: {error}", vector.name));
+        let hashes = torrent.info_hashes();
+        let v1 = hashes.v1().map(|hash| hex(&hash));
+        let v2 = hashes.v2().map(|hash| hex(&hash));
+        let root = torrent.files().first().and_then(|file| file.pieces_root);
+        let expected = [vector.v1, vector.v2, vector.root];
+        let found = [v1, v2, root.map(|root| hex(&root))];
+        for (expected, found) in expected.into_iter().zip(found) {
+            if let Some(expected) = expected {
+                assert_eq!(found.as_deref(), Some(expected), "{}", vector.name);
+            }
+        }
+    }
+}
+
+#[test]
+fn libtorrent_s_torrent_named_dot_dot_is_refused_as_nameless() {
+    let refused = Metainfo::parse(upstream::INVALID_NAME_2.bytes).expect_err("refused");
+    assert_eq!(refused.kind, MetainfoErrorKind::MissingName);
+}
+
+/// The root of a file whose bytes are `data`, as the core works it out.
+fn core_root(data: &[u8], piece_length: u64) -> ([u8; 32], Vec<[u8; 32]>) {
+    let blocks: Vec<[u8; 32]> = data.chunks(16 * 1024).map(block_hash).collect();
+    if data.len() as u64 <= piece_length {
+        return (root_of_blocks(&blocks).expect("a block"), Vec::new());
+    }
+    let layer = layer_of_blocks(&blocks, piece_length);
+    (root_of_layer(&layer, piece_length).expect("a piece"), layer)
+}
+
+#[test]
+fn the_core_s_hash_trees_match_trees_worked_out_apart() {
+    let fixture = include_str!("../../../bw-testkit/fixtures/merkle.txt");
+    for row in fixture.lines().filter(|line| !line.starts_with('#')) {
+        let [piece_length, size, root, layer_hash] =
+            <[&str; 4]>::try_from(row.split(' ').collect::<Vec<_>>()).expect("four columns");
+        let piece_length: u64 = piece_length.parse().expect("a piece length");
+        let size: u32 = size.parse().expect("a size");
+        let data: Vec<u8> = (0..size).map(|index| (index % 251) as u8).collect();
+        let (core_root, layer) = core_root(&data, piece_length);
+        assert_eq!(hex(&core_root), root, "{row}");
+        if !layer.is_empty() {
+            assert_eq!(hex(&Sha256::digest(layer.concat())), layer_hash, "{row}");
+        }
+        let builder = TorrentBuilder::new("f", Version::V2)
+            .piece_length(piece_length)
+            .single(data);
+        let torrent = Metainfo::parse(&builder.build()).unwrap_or_else(|error| panic!("{row}: {error}"));
+        assert_eq!(torrent.files()[0].pieces_root, Some(core_root), "{row}");
+    }
+}
+
+#[test]
+fn a_padding_file_keeps_its_piece_space_and_is_never_written() {
+    let torrent = Metainfo::parse(&with_first_file_attr(Version::V1, "p").encode()).expect("parses");
+    let files = torrent.files();
+    assert!(!files[0].is_written() && files[0].place.is_none());
+    assert_eq!((files[1].offset, files[1].size), (20_000, 100));
+    assert_eq!(torrent.total_size(), 100);
+    assert_eq!(torrent.piece_count(), 20_100_u64.div_ceil(16 * 1024));
 }
