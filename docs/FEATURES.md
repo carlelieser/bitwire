@@ -494,7 +494,7 @@ segmented FTP where the server allows parallel sessions.
 | ------------------------ | ------------------------------------------------------------ |
 | Formats                  | `.torrent` v1, v2, hybrid; magnet links                      |
 | Discovery                | Trackers (HTTP, UDP), DHT, PEX, LSD                          |
-| Transport                | TCP, uTP, encryption preferred                               |
+| Transport                | TCP, uTP, encryption preferred (obfuscation, see below)      |
 | File selection           | Pick files and per-file priority before/after start          |
 | Seeding                  | Ratio and time limits (default ratio 1.0); pauses on metered networks |
 | Sequential mode          | Optional, for preview                                        |
@@ -504,6 +504,13 @@ segmented FTP where the server allows parallel sessions.
 - No DHT, tracker, or peer traffic occurs unless a torrent job is active or seeding.
 
 Details the table leaves open.
+
+- **Encryption is obfuscation.** "Encryption preferred" is BitTorrent's
+  message stream encryption (MSE/PE): it hides the protocol from simple
+  traffic shaping, not what is sent from anyone on the path. It
+  authenticates no peer, and the swarm library draws its keys from a
+  generator that is not cryptographically secure (ADR-0007, "No
+  OpenSSL"). The UI never calls a torrent's traffic private or secure.
 
 - **Untrusted metadata.** A `.torrent` file, and the info dictionary peers
   send for a magnet link, is at most 32 MiB; a larger one, or a peer
