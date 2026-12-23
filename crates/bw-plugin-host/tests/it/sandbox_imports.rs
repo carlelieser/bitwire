@@ -4,10 +4,11 @@
 
 use crate::support::guest::{DATA, Guest, RESULT, SCRATCH};
 use crate::support::host::{Harness, NOW, id, request};
+use crate::support::timing::backstop;
 use crate::support::with_items;
 use bw_core::plugin::Capability;
 use bw_core::ports::{KvEntry, KvKey, KvWrite, PluginStatePort};
-use bw_plugin_host::host::{Fault, FaultKind, HostConfig, MAX_IMPORT_ARGUMENT_BYTES, MAX_RESOURCES};
+use bw_plugin_host::host::{Fault, FaultKind, MAX_IMPORT_ARGUMENT_BYTES, MAX_RESOURCES, ResolverInstance};
 use wasmtime::Trap;
 
 const RESOLVE: &str = "resolver@1.0.0-rc.1|resolve";
@@ -65,14 +66,11 @@ async fn an_argument_past_the_bound_traps_before_the_host_copies_it() {
     assert!(is_lifting_refused(&long_secret), "{long_secret}");
 }
 
-/// 100 keys of 256 bytes, so each listing hands the guest 25,600 bytes.
-async fn fill(harness: &Harness) {
-    for index in 0..100 {
+/// Stores an empty value under each of `names`.
+async fn fill(harness: &Harness, names: impl IntoIterator<Item = String>) {
+    for name in names {
         let entry = KvEntry {
-            key: KvKey {
-                plugin: id(),
-                key: format!("{index:03}{}", "k".repeat(253)),
-            },
+            key: KvKey { plugin: id(), key: name },
             value: Vec::new(),
             expires_at: None,
         };
@@ -81,32 +79,64 @@ async fn fill(harness: &Harness) {
     }
 }
 
+/// `list-keys` of the empty prefix after the key at `after` (`None`
+/// when `after` is 0), `limit` keys at most, its answer at `SCRATCH`.
+fn list_keys(list: u32, after: u32, limit: u32) -> String {
+    let is_after = u32::from(after != 0);
+    format!(
+        "(call {list} (i32.const {DATA}) (i32.const 0) (i32.const {is_after}) (i32.const {after}) \
+         (i32.const {is_after}) (i32.const {limit}) (i32.const {SCRATCH}))"
+    )
+}
+
+async fn started_with_storage(harness: &Harness, guest: Vec<u8>) -> ResolverInstance {
+    let started = harness.start(&guest, "[capabilities]\nstorage = {}", &[Capability::Storage]);
+    started.await.expect("starts")
+}
+
 #[tokio::test]
-async fn listing_keys_is_charged_by_the_byte() {
-    // 20 listings cost 20,000 fuel as calls and 512,000 more by the byte,
-    // past the 300,000 the call has.
-    let harness = Harness::with_config(HostConfig {
-        fuel_per_call: 300_000,
-        yield_interval: 300_000,
-    });
+async fn listing_keys_is_charged_for_each_key_at_its_row() {
+    // 95 one-byte keys: 40 listings cost 40,000 fuel as calls and 247,000
+    // more at 65 a key, past the 200,000 the call has; by their bytes
+    // alone they would cost 3,800.
+    let harness = Harness::with_config(backstop(200_000));
     let guest = Guest::new();
-    let list = guest.import("bitwire:plugin/kv", "list-keys");
+    let list = list_keys(guest.import("bitwire:plugin/kv", "list-keys"), 0, 1_000);
     let body = format!(
         "(local $calls i32)\n(drop (memory.grow (i32.const 15)))\n\
-         (loop (call {list} (i32.const {DATA}) (i32.const 0) (i32.const {SCRATCH}))\n \
-         (local.set $calls (i32.add (local.get $calls) (i32.const 1)))\n (br_if 0 (i32.lt_u (local.get $calls) (i32.const 20))))\n \
+         (loop {list}\n \
+         (local.set $calls (i32.add (local.get $calls) (i32.const 1)))\n (br_if 0 (i32.lt_u (local.get $calls) (i32.const 40))))\n \
          i32.const {RESULT}"
     );
-    let guest = guest.body(RESOLVE, &body).build();
-    let mut instance = harness
-        .start(&guest, "[capabilities]\nstorage = {}", &[Capability::Storage])
-        .await
-        .expect("starts");
-    fill(&harness).await;
+    let mut instance = started_with_storage(&harness, guest.body(RESOLVE, &body).build()).await;
+    fill(&harness, (0x20_u8..0x7f).map(|byte| char::from(byte).to_string())).await;
 
     let fault = instance.resolve(&request()).await.expect_err("out of fuel");
 
     assert_eq!(fault.kind, FaultKind::OutOfFuel, "{fault}");
+}
+
+#[tokio::test]
+async fn a_listing_pages_after_its_key_and_refuses_a_limit_of_none() {
+    // The guest traps unless the page after "b" of 2 keys starts at "c",
+    // and a listing of no keys is refused.
+    let harness = Harness::new();
+    let guest = Guest::new().data(DATA, "b");
+    let list = guest.import("bitwire:plugin/kv", "list-keys");
+    let (paged, refused) = (list_keys(list, DATA, 2), list_keys(list, 0, 0));
+    let (ptr, len) = (SCRATCH + 4, SCRATCH + 8);
+    let body = format!(
+        "{paged}\n (if (i32.load8_u (i32.const {SCRATCH})) (then unreachable))\n \
+         (if (i32.ne (i32.load (i32.const {len})) (i32.const 2)) (then unreachable))\n \
+         (if (i32.ne (i32.load8_u (i32.load (i32.load (i32.const {ptr})))) (i32.const 99)) (then unreachable))\n \
+         {refused}\n (if (i32.eqz (i32.load8_u (i32.const {SCRATCH}))) (then unreachable))\n i32.const {RESULT}"
+    );
+    let mut instance = started_with_storage(&harness, guest.body(RESOLVE, &body).build()).await;
+    fill(&harness, ["a", "b", "c", "d", "e"].map(str::to_owned)).await;
+
+    let answer = instance.resolve(&request()).await;
+
+    assert!(answer.is_ok(), "{:?}", answer.err());
 }
 
 /// A component whose own core module, as it starts, makes `count` handles

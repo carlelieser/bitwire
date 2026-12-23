@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bw_core::plugin::PluginId;
-use bw_core::ports::{KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError};
+use bw_core::ports::{KvKey, KvListing, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::{Notify, Semaphore};
@@ -72,8 +72,8 @@ impl PluginStatePort for Gate {
         self.inner.kv_delete(key).await
     }
 
-    async fn kv_keys(&self, key: &KvKey, now: Timestamp) -> Result<Vec<String>, StateError> {
-        self.inner.kv_keys(key, now).await
+    async fn kv_keys(&self, listing: &KvListing, now: Timestamp) -> Result<Vec<String>, StateError> {
+        self.inner.kv_keys(listing, now).await
     }
 
     async fn kv_bytes(&self, plugin: &PluginId) -> Result<u64, StateError> {

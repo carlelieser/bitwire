@@ -1,11 +1,12 @@
 //! `PluginStatePort` in memory, beside [`MemoryState`]'s engine state.
 
 use std::collections::BTreeMap;
+use std::ops::Bound;
 
 use async_trait::async_trait;
 use bw_core::plugin::PluginId;
 use bw_core::ports::{
-    KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError, StateErrorKind, kv_row_bytes,
+    KvKey, KvListing, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError, StateErrorKind, kv_row_bytes,
 };
 use bw_core::time::Timestamp;
 
@@ -144,15 +145,23 @@ impl PluginStatePort for MemoryState {
         Ok(())
     }
 
-    async fn kv_keys(&self, key: &KvKey, now: Timestamp) -> Result<Vec<String>, StateError> {
+    async fn kv_keys(&self, listing: &KvListing, now: Timestamp) -> Result<Vec<String>, StateError> {
         let plugins = self.plugins.lock().expect("plugins lock");
-        let Some(store) = plugins.stores.get(&key.plugin) else {
+        let Some(store) = plugins.stores.get(listing.plugin()) else {
             return Ok(Vec::new());
         };
+        let (start, is_inclusive) = listing.start();
+        let from = if is_inclusive {
+            Bound::Included(start)
+        } else {
+            Bound::Excluded(start)
+        };
         let live = store
-            .iter()
-            .filter(|(name, entry)| name.starts_with(&key.key) && entry.is_live(now));
-        Ok(live.map(|(name, _)| name.clone()).collect())
+            .range::<str, _>((from, Bound::Unbounded))
+            .take_while(|(name, _)| name.starts_with(listing.prefix()))
+            .filter(|(_, entry)| entry.is_live(now))
+            .map(|(name, _)| Ok::<_, StateError>(name.clone()));
+        listing.page(live)
     }
 
     async fn kv_bytes(&self, plugin: &PluginId) -> Result<u64, StateError> {

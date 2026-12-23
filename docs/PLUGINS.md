@@ -283,6 +283,13 @@ each between drains, one log line per line.
   (`host-error.invalid`) before it reaches the store. A write first drops
   the plugin's expired keys, and they stay dropped when the write is then
   refused for the quota (`host-error.quota-exceeded`).
+- `kv.list-keys` pages through the keys of a prefix in byte order: the
+  keys after `after` only, at most `limit` of them, where `limit` is 1 to
+  1,000 (any other is `host-error.invalid`), and a reply stops before its
+  keys' bytes pass 64 KiB. An empty list means there are no more. The
+  store reads a page by range on the plugin and key, so a page costs the
+  same however many keys lie outside it, and each key returned costs the
+  call fuel at what its row counts against the quota: its bytes and 64.
 
 ## 4. Capabilities
 
@@ -442,8 +449,9 @@ Rules:
   host maximum, and 5 ms for the 64 MiB default (first touch of the
   pages; 5 ms and 1.5 ms after; Apple M1 Max). A host import costs 1,000 units of fuel,
   `log.write` and the `kv` imports one more per byte they take or hand
-  back, and the guest also yields every 100,000 units. A component may
-  create at most 64 instances, 64 tables of 2²⁰ elements, and 16
+  back (`kv.list-keys` 64 more for each key, [§3.2](#32-limits)), and
+  the guest also yields every 100,000 units. A component may create at
+  most 64 instances, 64 tables of 2²⁰ elements, and 16
   memories; a store holds at most 1,024 resources (streams, pollables);
   one `get-random-bytes` call returns at most 64 KiB; the native stack is
   512 KiB, and deeper recursion traps. A resolver built by a real
@@ -1010,7 +1018,7 @@ interface kv {
     get: func(key: string) -> result<option<list<u8>>, host-error>;
     set: func(key: string, value: list<u8>, ttl-seconds: option<u32>) -> result<_, host-error>;
     delete: func(key: string) -> result<_, host-error>;
-    list-keys: func(prefix: string) -> result<list<string>, host-error>;
+    list-keys: func(prefix: string, after: option<string>, limit: u32) -> result<list<string>, host-error>;
 }
 
 interface credentials {

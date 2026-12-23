@@ -105,8 +105,12 @@ impl HostState {
 
     /// Charges host work on `bytes` against the call's fuel, a unit a byte.
     pub(super) fn charge(&mut self, bytes: usize) {
-        let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
-        self.charged = self.charged.saturating_add(bytes);
+        self.charge_fuel(u64::try_from(bytes).unwrap_or(u64::MAX));
+    }
+
+    /// Charges `fuel` units of host work against the call's fuel.
+    pub(super) fn charge_fuel(&mut self, fuel: u64) {
+        self.charged = self.charged.saturating_add(fuel);
     }
 
     /// Writes one line to the plugin log through the call's bounds.
