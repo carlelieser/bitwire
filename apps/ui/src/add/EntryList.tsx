@@ -1,5 +1,5 @@
 import { RotateCw } from "lucide-solid";
-import { Index, Match, Show, Switch } from "solid-js";
+import { createSelector, For, Match, Show, Switch } from "solid-js";
 
 import { SegmentedControl } from "../components";
 import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/format";
@@ -21,10 +21,13 @@ const CHOICES = [
 
 /** One row per entry: checkbox, name, size, type, status (FEATURES §5 "Add dialog"). */
 export function EntryList(props: { form: AddForm; sizeBase: SizeBase; names?: (() => NameState) | undefined }) {
+  const isSelected = createSelector(() => props.form.selected()?.input);
   return (
     <>
       <div class="add-entries" role="list" aria-label="Downloads to add">
-        <Index each={props.form.entries()}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} />}</Index>
+        <For each={props.form.order()}>
+          {(input) => <Show when={props.form.row(input)}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} isSelected={isSelected(input)} />}</Show>}
+        </For>
       </div>
       <ClashAnnouncement form={props.form} names={props.names} />
     </>
@@ -48,14 +51,14 @@ function ClashAnnouncement(props: { form: AddForm; names: (() => NameState) | un
   );
 }
 
-function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; names: (() => NameState) | undefined }) {
+function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; names: (() => NameState) | undefined; isSelected: boolean }) {
   const name = () => displayName(props.entry);
   const probe = () => (props.entry.status.kind === "ready" ? props.entry.status.probe : undefined);
   const preview = () => (props.names === undefined ? undefined : previewOf(props.names(), props.entry.input));
   const clash = () => clashLine(preview());
   const extension = () => name().match(/(\.[^.]+)$/)?.[1] ?? "";
   return (
-    <div class="add-entry" role="listitem" aria-current={props.form.entries().length > 1 && props.form.selected()?.input === props.entry.input} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
+    <div class="add-entry" role="listitem" aria-current={props.form.count() > 1 && props.isSelected} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
       <input type="checkbox" checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
       <FileIcon extension={extension()} />
       <span class="add-entry-name" title={linkWithoutLogin(props.entry.input)}>
@@ -66,7 +69,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; name
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
       <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} onRetry={() => props.form.retry(props.entry.input)} />
-      <Show when={props.form.entries().length > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
+      <Show when={props.form.count() > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
       <Show when={clash()}>
@@ -84,7 +87,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; name
           </div>
         )}
       </Show>
-      <Show when={props.form.entries().length > 1 && isOverwritten(props.entry) && !isReplaceRuledOut(preview())}>
+      <Show when={props.form.count() > 1 && isOverwritten(props.entry) && !isReplaceRuledOut(preview())}>
         <div class="add-entry-note">{`Overwrite is on: an existing ${name()} is replaced.`}</div>
       </Show>
       <PluginNotes notes={props.form.plugins.notes(props.entry)} />

@@ -1,7 +1,7 @@
 // The add dialog (FEATURES §5 "Add dialog", F-1.1): paste or type inputs,
 // see each one probed, then add them running or paused.
 
-import { type Accessor, createEffect, createSignal, For, on, onMount, Show } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
 
 import { useCategories } from "../categories/context";
 import type { LiveCategories } from "../categories/list";
@@ -17,18 +17,20 @@ import { savedFolder } from "./destination";
 import { type Destination, EntryAdvanced, EntryCategory, EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
 import { EntryList } from "./EntryList";
 import { createJobChanges, createNamePreview, type NameState } from "./namePreview";
-import { previewQuestion } from "./nameClash";
+import { MAX_PREVIEW_ROWS, previewQuestion } from "./nameClash";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm, type PluginRows } from "./form";
-import { toAdd } from "./model";
+import { isToAdd } from "./model";
 import { addNotice } from "./notices";
 import { PerRow } from "./PerRow";
 import { createAddPlugins } from "./pluginForms";
 import { RowPluginSections, SharedPluginSections } from "./PluginSections";
-import { FolderField, spaceQuestion } from "./AddFolder";
+import { type FolderContext, FolderField, spaceQuestion } from "./AddFolder";
 import { createQueues, type Queues } from "./queues";
 import type { Arrival } from "./session";
 import { createFreeSpace, shortage, shortageText } from "./space";
+import { folderShare, sortedFolders } from "./sorted";
+import { createTally } from "./tally";
 import { addsOnKey } from "./submitKey";
 import "./add.css";
 
@@ -60,16 +62,18 @@ export function AddDialog(props: AddDialogProps) {
   const form = createAddForm(props.api, props.initial, props.findJob, pluginsFor);
   const queues = createQueues(props.api, localStorage, props.queue);
   const categories = useCategories();
-  const checked = () => toAdd(form.entries()).map((entry) => entry.input).join("\n");
+  const checked = createMemo(() => form.tally.changes("toAdd"));
+  const folderShares = createTally(form, (entry) => folderShare(entry, categories()));
+  const folderContext = (): FolderContext => ({ queue: queues.selected(), categories: categories(), sorted: sortedFolders(folderShares, categories()) });
   const jobChanges = createJobChanges(props.transport);
   const names = createNamePreview(
     props.api,
-    () => previewQuestion({ entries: form.entries(), folder: form.folder(), queue: queues.selected()?.id }, form.isFolderValid()),
+    () => previewQuestion({ entries: form.first(isToAdd, MAX_PREVIEW_ROWS), folder: form.folder(), queue: queues.selected()?.id }, form.isFolderValid()),
     () => [categories(), jobChanges()],
   );
   const advanced = createAdvancedState(localStorage);
   const fallback = createDefaultConnections(props.api);
-  const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected(), categories()), checked);
+  const space = createFreeSpace(props.api, () => spaceQuestion(form, folderContext()), checked);
   createEffect(on(() => props.arrival?.(), (arrived) => arrived !== undefined && form.append(arrived.text), { defer: true }));
   const add = async (isPaused: boolean) => {
     if (!form.canSubmit()) {
@@ -81,7 +85,7 @@ export function AddDialog(props: AddDialogProps) {
     }
   };
   const footer = <Footer canSubmit={form.canSubmit()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;
-  const body = <AddBody {...props} form={form} names={names} queues={queues} categories={categories} space={space} advanced={advanced} fallback={fallback} onAdd={(isPaused) => void add(isPaused)} />;
+  const body = <AddBody {...props} form={form} names={names} queues={queues} categories={categories} folderContext={folderContext} space={space} advanced={advanced} fallback={fallback} onAdd={(isPaused) => void add(isPaused)} />;
   return (
     <Show
       when={props.isStandalone === true}
@@ -103,6 +107,7 @@ interface AddBodyProps extends AddDialogProps {
   names: Accessor<NameState>;
   queues: Queues;
   categories: Accessor<LiveCategories>;
+  folderContext: Accessor<FolderContext>;
   space: ReturnType<typeof createFreeSpace>;
   advanced: AdvancedState;
   fallback: () => number | undefined;
@@ -113,7 +118,7 @@ interface AddBodyProps extends AddDialogProps {
 function AddBody(props: AddBodyProps) {
   const { form, queues, categories } = props;
   // One row's Name and Checksum sit apart, as "Layout, one URL" puts them.
-  const isAlone = () => form.entries().length === 1;
+  const isAlone = () => form.count() === 1;
   const alone = () => (isAlone() ? form.selected() : undefined);
   const amongSeveral = () => (isAlone() ? undefined : form.selected());
   const destination: Destination = (entry) => savedFolder(entry, { folder: form.folder(), queue: queues.selected(), categories: categories() });
@@ -135,14 +140,14 @@ function AddBody(props: AddBodyProps) {
       </Show>
       <InputField form={form} />
       <Rejected lines={form.rejected()} />
-      <Show when={form.entries().length > 0}>
+      <Show when={form.count() > 0}>
         <EntryList form={form} sizeBase={props.sizeBase} names={props.names} />
       </Show>
       <PerRow entry={amongSeveral()}>
         {(entry) => <EntryDetail form={form} entry={entry()} destination={destination} names={props.names} categories={categories} state={props.advanced} fallback={props.fallback()} hasPlugins={form.plugins.rowSections(entry()).length > 0} plugins={<RowPluginSections plugins={form.plugins} entry={entry()} />} />}
       </PerRow>
       <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} destination={destination} names={props.names} />}</Show>
-      <FolderField form={form} queue={queues.selected()} categories={categories} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
+      <FolderField form={form} context={props.folderContext} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
       <Show when={queues.failure()}>
         {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
       </Show>
@@ -160,7 +165,7 @@ function AddBody(props: AddBodyProps) {
 /** The warning for a volume with less room than the checked rows need. */
 function ShortageAlert(props: AddBodyProps) {
   return (
-    <Show when={shortage(props.form.entries(), props.space())}>
+    <Show when={shortage(props.form.tally, props.space())}>
       {(found) => (
         <InlineAlert severity="warning" action={{ label: "Change folder", onClick: () => void props.form.chooseFolder(props.chooseFolder) }}>
           {shortageText(found(), props.sizeBase)}

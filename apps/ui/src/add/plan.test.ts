@@ -11,16 +11,23 @@ import { ManualScheduler } from "../testing/manualScheduler";
 import { flush } from "../testing/gatedPlugins";
 import { checking, type Entry, probed } from "./model";
 import { createPlan, PLAN_DELAY_MS, planInput } from "./plan";
+import { createRowStore } from "./rows";
 
 const LINK = "https://files.example/a.iso";
+
+/** `count` rows, each checking. */
+function rowsOf(count: number) {
+  const rows = createRowStore();
+  rows.replace(Array.from({ length: count }, (_, index) => `https://files.example/${index}`), (input) => checking(input));
+  return rows;
+}
 
 function setup(count: number, isWanted = true) {
   const asked: PlanStepsParams[] = [];
   const scheduler = new ManualScheduler();
-  const entries = Array.from({ length: count }, (_, index) => checking(`https://files.example/${index}`));
   const gateway = { planSteps: async (params: PlanStepsParams) => (asked.push(params), { rows: params.inputs.map(() => ({ steps: [] })) }) };
   const [queue] = createSignal<string | undefined>("q1");
-  createRoot(() => createPlan({ gateway, scheduler, entries: () => entries, queue, isWanted: () => isWanted }));
+  createRoot(() => createPlan({ gateway, scheduler, rows: rowsOf(count), queue, isWanted: () => isWanted }));
   return { asked, scheduler };
 }
 
@@ -55,15 +62,15 @@ describe("the plan's questions", () => {
     const scheduler = new ManualScheduler();
     const asked: PlanStepsParams[] = [];
     const gateway = { planSteps: async (params: PlanStepsParams) => (asked.push(params), { rows: params.inputs.map(() => ({ steps: [] })) }) };
-    const [entries, setEntries] = createSignal<readonly Entry[]>(Array.from({ length: 10_000 }, (_, index) => checking(`https://files.example/${index}`)));
-    createRoot(() => createPlan({ gateway, scheduler, entries, queue: () => "q1", isWanted: () => true }));
+    const rows = createRoot(() => rowsOf(10_000));
+    createRoot(() => createPlan({ gateway, scheduler, rows, queue: () => "q1", isWanted: () => true }));
     scheduler.advance(PLAN_DELAY_MS);
     for (let page = 0; page < 20; page++) {
       await flush();
     }
     expect(asked).toHaveLength(20);
 
-    setEntries((all) => all.map((entry, index) => (index === 4_321 ? { ...entry, name: "renamed.iso" } : entry)));
+    rows.update("https://files.example/4321", (entry) => ({ ...entry, name: "renamed.iso" }));
     scheduler.advance(PLAN_DELAY_MS);
     await flush();
     expect(asked.slice(20)).toEqual([{ inputs: [{ input: "https://files.example/4321", name: "renamed.iso" }], options: { queue: "q1" } }]);

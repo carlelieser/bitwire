@@ -23,7 +23,8 @@ function failedProbe(entry: Entry, error: unknown): Entry {
   return place === undefined ? probed(entry, failed) : { ...probed(entry, refusedStatus(entry)), refusals: refusalAt({ ...place, scope: "own" }, typedHeaders(entry.request)) };
 }
 
-export function createProber(api: EngineApi, entries: () => readonly Entry[], update: Update) {
+/** `peek` reads a row without tracking it. */
+export function createProber(api: EngineApi, peek: (input: string) => Entry | undefined, update: Update) {
   /** The probe each input is waiting on. */
   const latest = new Map<string, number>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -45,7 +46,7 @@ export function createProber(api: EngineApi, entries: () => readonly Entry[], up
   const probe = (input: string, isAsked = false) => {
     const run = (latest.get(input) ?? 0) + 1;
     latest.set(input, run);
-    const entry = entries().find((row) => row.input === input);
+    const entry = peek(input);
     const credentials = signInFor(entry, isAsked);
     const options = probeParams(entry?.request ?? blankDraft(), credentials);
     const isLatest = () => latest.get(input) === run;
