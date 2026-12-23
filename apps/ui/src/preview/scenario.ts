@@ -63,6 +63,16 @@ export interface Scenario {
   retiredCategories?: readonly string[];
   /** The engine has plugins: the preview's fake ones (`pluginList.ts`); without, none, as the engine has today. */
   hasPlugins?: boolean;
+  /** What the add dialog starts with when the address gives no `text`. */
+  addText?: () => string;
+  /** How long the engine takes to answer a probe; at once when absent. */
+  probeMs?: number;
+}
+
+/** 10,000 links of every size the fake engine knows, and some it refuses. */
+function manyLinks(): string {
+  const kinds = ["small.zip", "big.iso", "unknown-size.bin", "broken.tar", "huge.mkv"];
+  return Array.from({ length: 10_000 }, (_, index) => `https://files.example/batch/${index + 1}-${kinds[index % kinds.length]}`).join("\n");
 }
 
 const LEFT_OVER: LeftOver = { found: "/Users/preview/Library/Application Support/Bitwire/config.toml", readFrom: "/Users/preview/.config/bitwire/config.toml" };
@@ -121,6 +131,7 @@ export const SCENARIOS = {
   "space-unreadable": { ...EVERYTHING, description: "The engine cannot read the volume's free space.", space: { kind: "unreadable" } },
   "undo-files-gone": { ...EVERYTHING, description: "Undo brings rows back, but the Trash was emptied of their files.", undo: "filesGone" },
   "undo-expired": { ...EVERYTHING, description: "Undo comes too late: the engine has made the removal final.", undo: "expired" },
+  "many-links": { ...EVERYTHING, description: "The add dialog starts with 10,000 links, each probed in 5 ms, two at a time as the dialog sends them: for the list's window, its keys, and its long tasks.", addText: manyLinks, probeMs: 5 },
   "many-jobs": { ...EVERYTHING, description: "10,000 downloads, 100 of them running and reporting progress every 250 ms: for measuring scrolling (`bitwirePreview.measureScroll`).", jobs: manyJobs, progressEveryMs: 250 },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
