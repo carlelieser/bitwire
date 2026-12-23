@@ -13,7 +13,7 @@ import { afterAll, describe, it } from "vitest";
 
 import { addCoverage, expectCoverage, noCoverage } from "../testing/listCoverage";
 import { CHANGES, sendPast, tick } from "../testing/listChanges";
-import { COMMON, type ModelState, newModel, noteChanged, type Operation, runStep, select, setInput, settle } from "../testing/listModel";
+import { COMMON, type ModelState, newModel, noteChanged, type Operation, REFUSALS, runStep, select, setInput, settle } from "../testing/listModel";
 import { MODEL_JOBS, MODEL_SIZES, modelJobs, modelSizing, VIEW_ROWS } from "../testing/listModelJobs";
 import { expectIdle } from "../testing/listOracle";
 import { drained, GatedList } from "../testing/gatedList";
@@ -26,7 +26,7 @@ import { EVENT_PAUSE_MS, ListEvents } from "./listEvents";
 import { ListWindow } from "./listWindow";
 
 const SEEDS = Array.from({ length: 120 }, (_, index) => 5_000 + index * 11);
-const STEPS = 40;
+const STEPS = 50;
 const NOW = 1_800_000_000;
 /** Fewer touched jobs than the app's 500 read the list again, so the model's 240 jobs reach it. */
 const MOST_CHECKED = 30;
@@ -78,20 +78,41 @@ const manyTouched: Operation = async (model) => {
   await (model.random.next() < 0.5 ? model.list.engine.jobPause({ ids: run }) : model.list.engine.jobResume({ ids: run }));
 };
 
+/** Rows in view, unmarked, of jobs the engine still has, a few of them. */
+async function pickInView(model: ModelState): Promise<string[]> {
+  await drained(model.list, model.scheduler);
+  const known = new Set((await model.list.engine.jobList({ fields: "ids", limit: 1_000_000 })).ids ?? []);
+  const { first, last } = model.window.view;
+  return model.window
+    .ids()
+    .slice(first, last + 1)
+    .filter((id) => known.has(id) && !model.window.rows.isOutside(id) && model.random.next() < 0.3);
+}
+
 /** A few rows in view selected, then moved toward the end of the order read, by name unless the list is read by name or place, where the list may not have read: they wait for their page. */
 const waitSelected: Operation = async (model) => {
   if (model.record.reading.by !== "name" && model.record.reading.by !== "position") {
     setInput(model, { sort: { key: "name", direction: model.random.pick(["ascending", "descending"] as const) } });
   }
-  await drained(model.list, model.scheduler);
-  const { first, last } = model.window.view;
-  const picked = model.window
-    .ids()
-    .slice(first, last + 1)
-    .filter((id) => !model.window.rows.isOutside(id) && model.random.next() < 0.3);
+  const picked = await pickInView(model);
   select(model, [...model.selected, ...picked]);
   for (const id of picked) {
     await sendPast(model, id);
+  }
+};
+
+/** Rows in view selected and made to stop matching, heard, where the list's search or state lets one: they stay, marked, until deselected. */
+const leaveSelected: Operation = async (model) => {
+  const picked = await pickInView(model);
+  select(model, [...model.selected, ...picked]);
+  const engine = model.list.engine;
+  for (const id of picked) {
+    noteChanged(model, id);
+    if (model.record.search !== "") {
+      await engine.jobUpdate({ id, name: `omega-${model.random.below(1_000_000)}.iso` });
+    } else {
+      await (model.random.next() < 0.5 ? engine.jobPause({ ids: [id] }) : engine.jobResume({ ids: [id] }));
+    }
   }
 };
 
@@ -105,7 +126,7 @@ const deselectWaiting: Operation = (model) => {
 /** The pause after events passes while other reads wait, so a check runs among them. */
 const pause: Operation = (model) => model.scheduler.advance(EVENT_PAUSE_MS);
 
-const OPERATIONS: readonly Operation[] = [...COMMON, heardChanges, heardChanges, heardChanges, heardChanges, lostChanges, lostChanges, manyTouched, pause, pause, waitSelected, deselectWaiting];
+const OPERATIONS: readonly Operation[] = [...COMMON, heardChanges, heardChanges, heardChanges, heardChanges, lostChanges, lostChanges, manyTouched, pause, pause, waitSelected, waitSelected, waitSelected, deselectWaiting, deselectWaiting, leaveSelected, lostChanges, ...REFUSALS];
 
 const total = noCoverage();
 
@@ -135,6 +156,6 @@ describe("the list window under events, modelled", () => {
   });
 
   afterAll(() => {
-    expectCoverage(total, { deepViews: 500, resyncs: 400, movesAcrossView: 100, outOfOrder: 300, refusals: 100, cursorRefusals: 300, busy: 300, liveSorts: 400, ticks: 800, ranges: 300, reorders: 300 });
+    expectCoverage(total, { deepViews: 500, resyncs: 400, movesAcrossView: 100, outOfOrder: 300, refusals: 100, cursorRefusals: 300, busy: 300, liveSorts: 400, ticks: 800, ranges: 300, reorders: 300, awaitedSteps: 100, deselectedWaiting: 30, resyncsMarked: 50 });
   });
 });
