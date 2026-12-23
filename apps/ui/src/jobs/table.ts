@@ -29,6 +29,8 @@ function isIdentityChanged(before: JobView, after: JobView): boolean {
 
 export class JobTable {
   private rows = new Map<string, Row>();
+  /** Each input's first job, built when first asked and dropped when a job comes, goes, or changes; progress leaves it. */
+  private byInput: Map<string, string> | undefined;
   /** Every job, in display order. */
   private order: string[] = [];
   /** The ids of `order` the list shows: the view's jobs, and selected ones that left it. */
@@ -46,6 +48,7 @@ export class JobTable {
   /** Replaces every job, as after `job.list`. */
   load(jobs: readonly JobView[]): void {
     const before = this.rows;
+    this.byInput = undefined;
     this.rows = new Map(jobs.map((job) => [job.id, { ...readRow(job, before.get(job.id)), speed: 0, connections: 0 }]));
     this.reorder();
   }
@@ -114,7 +117,15 @@ export class JobTable {
   withInput(input: string): Row | undefined {
     const link = linkWithoutLogin(input);
     const written = URL.parse(link)?.href ?? link;
-    return [...this.rows.values()].find((row) => row.job.input === written);
+    this.byInput ??= this.inputIndex();
+    const id = this.byInput.get(written);
+    return id === undefined ? undefined : this.rows.get(id);
+  }
+
+  private inputIndex(): Map<string, string> {
+    const index = new Map<string, string>();
+    this.rows.forEach((row, id) => index.has(row.job.input) || index.set(row.job.input, id));
+    return index;
   }
 
   /** `null` returns to the default order: newest first. */
@@ -162,6 +173,7 @@ export class JobTable {
 
   private put(job: JobView): Change {
     const existing = this.rows.get(job.id);
+    this.byInput = undefined;
     this.rows.set(job.id, putRow(job, existing));
     if (existing !== undefined) {
       return this.settle(existing.job, job);
@@ -188,6 +200,7 @@ export class JobTable {
 
   private changeState(event: JobStateEvent): Change {
     const existing = this.rows.get(event.id);
+    this.byInput = undefined;
     this.rows.set(event.id, stateRow(event.job, existing));
     if (existing === undefined) {
       this.insert(event.id);
@@ -200,6 +213,7 @@ export class JobTable {
     if (!this.rows.delete(id)) {
       return "none";
     }
+    this.byInput = undefined;
     this.order = this.order.filter((existing) => existing !== id);
     this.refilter();
     return "membership";

@@ -1,9 +1,14 @@
 //! The fault server over a raw TCP client, so its faults are observed
-//! exactly as sent. Time is paused, so a timed fault lasts exactly as long
-//! as it says, and its timer fires only once every task waits.
+//! exactly as sent. Timed faults wait on a manual clock the test moves once
+//! the server sleeps on it.
 
+use std::future::Future;
+use std::pin::pin;
+use std::sync::Arc;
 use std::time::Duration;
 
+use bw_core::time::Timestamp;
+use bw_testkit::fakes::ManualClock;
 use bw_testkit::server::{Fault, FaultServer, Gate, Redirect, Resource};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -57,6 +62,19 @@ fn parse(raw: &[u8]) -> Reply {
         headers,
         body: raw[split + 4..].to_vec(),
     }
+}
+
+/// Runs `steps` while `reply` comes in, and fails if the reply ends first.
+/// No timer bounds the wait: paused time jumps to a pending timer whenever
+/// the runtime parks, even while a socket's bytes are still on their way.
+async fn alongside<T>(reply: impl Future<Output = T>, steps: impl Future<Output = ()>) -> T {
+    let mut reply = pin!(reply);
+    tokio::select! {
+        biased;
+        _ = &mut reply => panic!("the reply ended before the test's steps"),
+        () = steps => {}
+    }
+    reply.await
 }
 
 async fn server() -> FaultServer {
@@ -115,16 +133,73 @@ async fn drop_cuts_the_body_short_once() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn stall_pauses_mid_body() {
-    let server = server().await;
+async fn stall_pauses_mid_body_until_the_clock_moves() {
+    let clock = Arc::new(ManualClock::new(Timestamp(0)));
+    let server = FaultServer::start_on(clock.clone()).await;
+    server.serve("/file", Resource::new(BODY));
     let pause = Duration::from_millis(300);
     server.inject("/file", Fault::StallAfter { bytes: 3, pause });
 
-    let started = tokio::time::Instant::now();
-    let reply = get(&server, "/file", &[]).await;
+    let release = async {
+        let stalled = clock.sleeping(|_| true).await;
+        assert_eq!(stalled.due - stalled.started, pause);
+        clock.advance(pause);
+    };
+    let reply = alongside(get(&server, "/file", &[]), release).await;
 
-    assert_eq!(started.elapsed(), pause);
     assert_eq!(reply.body, BODY);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rate_cap_paces_frames_on_the_clock() {
+    let clock = Arc::new(ManualClock::new(Timestamp(0)));
+    let server = FaultServer::start_on(clock.clone()).await;
+    let body = vec![7; 3 * 1024];
+    server.serve("/file", Resource::new(body.clone()));
+    server.limit_rate(Some(1024));
+
+    let release = async {
+        for second in 1..=2 {
+            let due = Duration::from_secs(second);
+            clock.sleeping(|sleeper| sleeper.due == due).await;
+            clock.advance_to(due);
+        }
+    };
+    let reply = alongside(get(&server, "/file", &[]), release).await;
+
+    assert_eq!(reply.body, body);
+}
+
+/// Stands for bytes still in the kernel when the runtime parks: the body
+/// moves on only after paused time has passed any timer a test could set
+/// as a bound, and the steps still see the sleep it then makes.
+#[tokio::test(start_paused = true)]
+async fn steps_alongside_a_reply_wait_however_late_the_server_moves() {
+    let clock = Arc::new(ManualClock::new(Timestamp(0)));
+    let server = FaultServer::start_on(clock.clone()).await;
+    let body = vec![7; 2 * 1024];
+    server.serve("/file", Resource::new(body.clone()));
+    server.limit_rate(Some(1024));
+    let gate = Gate::new();
+    let held = Fault::Held {
+        after: 0,
+        gate: gate.clone(),
+    };
+    server.inject("/file", held);
+    let late = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(30 * 24 * 60 * 60)).await;
+        gate.open();
+    });
+
+    let release = async {
+        let second = Duration::from_secs(1);
+        clock.sleeping(|sleeper| sleeper.due == second).await;
+        clock.advance_to(second);
+    };
+    let reply = alongside(get(&server, "/file", &[]), release).await;
+
+    assert_eq!(reply.body, body);
+    late.await.expect("the gate opened");
 }
 
 #[tokio::test(start_paused = true)]

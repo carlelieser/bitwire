@@ -1,10 +1,11 @@
 // The virtualized job list (FEATURES §5 "Job list", DESIGN §4.2): only rows
 // in view exist in the DOM, so 10,000 jobs scroll like 10.
 
-import { type Accessor, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { type Accessor, createEffect, createMemo, For, on, Show } from "solid-js";
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
+import { createListWindow, fixedRows } from "../components/listWindow";
 import type { JobAction } from "./actions";
 import { pointAnchor } from "./anchors";
 import type { ColumnState } from "./columnState";
@@ -16,9 +17,6 @@ import { createRowSignals, type RowSource } from "./rowSignals";
 import { click, contextTarget, prune, type Selection } from "./selection";
 import type { WithRows } from "./selectedRows";
 import type { Row, Sort } from "./table";
-
-/** Rows drawn beyond each edge so fast scrolling shows no gaps. */
-const OVERSCAN = 8;
 
 /** The list as the window read it. */
 export interface ListRows extends RowSource {
@@ -78,66 +76,22 @@ export interface JobListProps {
   reorder: RowMoves;
 }
 
-/** The viewport's height and width, as it is resized. */
-function observeSize(element: () => HTMLDivElement | undefined, setHeight: (height: number) => void, onWidth: (width: number) => void) {
-  onMount(() => {
-    const viewport = element();
-    const observer = new ResizeObserver(() => {
-      setHeight(viewport?.clientHeight ?? 0);
-      onWidth(viewport?.clientWidth ?? 0);
-    });
-    if (viewport !== undefined) {
-      observer.observe(viewport);
-    }
-    onCleanup(() => observer.disconnect());
-  });
-}
-
-/** The rows in view, told to the list as they change, and those drawn: the ids read from `first` on. */
-function createRowsInView(list: ListRows, place: { scrollTop: Accessor<number>; height: Accessor<number>; rowHeight: Accessor<number> }) {
-  const inView = createMemo(() => {
-    const first = Math.floor(place.scrollTop() / place.rowHeight());
-    return { first, last: Math.max(first, Math.ceil((place.scrollTop() + place.height()) / place.rowHeight()) - 1) };
-  }, undefined, { equals: (left, right) => left.first === right.first && left.last === right.last });
-  createEffect(() => list.show(inView().first, inView().last));
-  return createMemo(() => {
-    const ids = list.ids();
-    const first = Math.max(0, inView().first - OVERSCAN);
-    const last = Math.min(ids.length, inView().last + 1 + OVERSCAN);
-    return { first, ids: ids.slice(first, last) };
-  });
-}
-
-/** Scroll position, viewport height, and the rows they put in view. */
+/** The list's rows in view, told to the list as they change, those drawn, and the scroll to where the list wants its top row. */
 function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (width: number) => void) {
-  const [scrollTop, setScrollTop] = createSignal(0);
-  const [height, setHeight] = createSignal(0);
-  let viewport: HTMLDivElement | undefined;
-  observeSize(() => viewport, setHeight, onWidth);
-  const visible = createRowsInView(list, { scrollTop, height, rowHeight });
-  const scrollTo = (top: number) => {
-    if (viewport !== undefined) {
-      viewport.scrollTop = top;
-    }
-    setScrollTop(top);
-  };
-  /** Scrolls the least distance that brings row `index` into view. */
-  const reveal = (index: number) => {
-    if (viewport !== undefined && index >= 0) {
-      const top = index * rowHeight();
-      scrollTo(Math.min(Math.max(viewport.scrollTop, top + rowHeight() - viewport.clientHeight), top));
-    }
-  };
+  const view = createListWindow(fixedRows(() => list.extent(), rowHeight), { onWidth });
+  createEffect(() => list.show(view.inView().first, view.inView().last));
+  const visible = createMemo(() => {
+    const { first, last } = view.range();
+    return { first, ids: list.ids().slice(first, last) };
+  });
   createEffect(() => {
     const anchor = list.anchorIndex();
     if (anchor !== null) {
-      scrollTo(anchor * rowHeight());
+      view.scrollTo(anchor * rowHeight());
       list.clearAnchor();
     }
   });
-  const extent = () => list.extent();
-  const pageRows = () => Math.max(1, Math.floor(height() / rowHeight()) - 1);
-  return { visible, extent, reveal, toTop: () => scrollTo(0), attach: (element: HTMLDivElement) => (viewport = element), onScroll: () => setScrollTop(viewport?.scrollTop ?? 0), pageRows };
+  return { ...view, visible, extent: () => list.extent() };
 }
 
 interface Pointer {

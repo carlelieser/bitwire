@@ -29,7 +29,7 @@ function ignoreComposing(event: KeyboardEvent): void {
   }
 }
 
-/** One of several choices in a list that opens below; type to jump to one. */
+/** One of several choices in a list that opens below; type to jump to one. The list takes a value of "" for none chosen and shows its placeholder, so the placeholder is that choice's label. */
 export function Select<Value extends string>(props: SelectProps<Value>) {
   const selected = () => props.options.find((option) => option.value === props.value) ?? { value: props.value, label: props.value };
   return (
@@ -40,6 +40,7 @@ export function Select<Value extends string>(props: SelectProps<Value>) {
       value={selected()}
       disabled={props.disabled}
       disallowEmptySelection
+      placeholder={selected().label}
       onChange={(option) => option !== null && option.value !== props.value && props.onChange(option.value)}
       itemComponent={(item) => (
         <Primitive.Item item={item.item} class="bw-menu-item bw-select-item">

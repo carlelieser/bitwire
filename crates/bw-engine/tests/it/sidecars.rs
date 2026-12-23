@@ -4,8 +4,9 @@
 
 use std::time::Duration;
 
+use crate::support::deadline::poll_once;
 use crate::support::{Download, PATH, paths, sha256_hex, until};
-use bw_app::{AddJob, NewJob, SIDECAR_DEADLINE, Settings};
+use bw_app::{AddJob, NewJob, Settings};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin};
 use bw_testkit::server::{Fault, Gate, Redirect, Resource};
 
@@ -19,27 +20,6 @@ async fn discovering() -> Download {
         ..settings
     })
     .await
-}
-
-/// What `lookup` gives once the clock passes its deadline, after `ready`
-/// completes while it runs; the test fails if the lookup goes on past it.
-async fn by_the_deadline<T>(
-    download: &Download,
-    lookup: impl Future<Output = T>,
-    ready: impl Future<Output = ()>,
-) -> T {
-    let mut lookup = std::pin::pin!(lookup);
-    tokio::select! {
-        biased;
-        _ = &mut lookup => panic!("the lookup ended before the test was ready"),
-        () = ready => {}
-    }
-    download.clock.advance(SIDECAR_DEADLINE);
-    tokio::select! {
-        biased;
-        found = &mut lookup => found,
-        () = std::future::ready(()) => panic!("the lookup went on past its deadline"),
-    }
 }
 
 fn sidecar_resource(text: String) -> Resource {
@@ -125,7 +105,7 @@ async fn a_sidecar_that_never_answers_publishes_nothing_by_the_deadline() {
 
     let input = download.locator(PATH);
     let lookup = download.engine.published_checksum(&input);
-    let published = by_the_deadline(&download, lookup, gate.held()).await;
+    let published = download.deadline().passes(lookup, gate.held()).await;
 
     assert_eq!(published, None);
     assert_eq!(
@@ -157,18 +137,17 @@ async fn a_retry_after_from_a_sidecar_quiets_the_host() {
     );
 }
 
-/// The host allows one connection, and a download holds it.
+/// The host allows one connection, and a download's range request holds
+/// it. The probe before it holds none, so it is let through: its one byte
+/// comes before the hold.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sidecar_waits_for_a_free_connection_to_its_host() {
     let download = discovering().await;
     let gate = Gate::new();
-    download.server.inject(
-        PATH,
-        Fault::Held {
-            after: 0,
-            gate: gate.clone(),
-        },
-    );
+    for after in [1, 0] {
+        let gate = gate.clone();
+        download.server.inject(PATH, Fault::Held { after, gate });
+    }
     let user = Checksum::whole_file(
         Algorithm::Sha256,
         &sha256_hex(&download.body),
@@ -177,10 +156,14 @@ async fn a_sidecar_waits_for_a_free_connection_to_its_host() {
     download.add(user.expect("checksum")).await;
     gate.held().await;
     let asked = paths(&download.server).len();
+    assert_eq!(
+        asked, 2,
+        "the probe and the range request that holds the connection"
+    );
 
     let input = download.locator(PATH);
     let lookup = download.engine.published_checksum(&input);
-    let published = by_the_deadline(&download, lookup, tokio::task::yield_now()).await;
+    let published = download.deadline().passes(lookup, std::future::ready(())).await;
 
     assert_eq!(published, None);
     assert_eq!(
@@ -247,11 +230,10 @@ async fn a_sidecar_sends_nothing_to_a_host_gone_quiet_while_it_waited() {
     gate.held().await;
     let input = download.locator(PATH);
     let mut lookup = std::pin::pin!(download.engine.published_checksum(&input));
-    tokio::select! {
-        biased;
-        _ = &mut lookup => panic!("the lookup did not wait for a connection"),
-        () = tokio::task::yield_now() => {}
-    }
+    assert!(
+        poll_once(&mut lookup).await.is_pending(),
+        "the lookup did not wait for a connection"
+    );
 
     quiet_by_another_job(&download).await;
     let asked = paths(&download.server).len();
