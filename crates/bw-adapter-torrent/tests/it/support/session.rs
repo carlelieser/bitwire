@@ -97,7 +97,8 @@ impl Side {
                 parts.push(None);
                 continue;
             }
-            let target = TargetPath::new(PathBuf::from(folder).join(torrent.path(index).join("_"))).expect("absolute");
+            let target =
+                TargetPath::new(PathBuf::from(folder).join(torrent.path(index).join("_"))).expect("absolute");
             let part = storage.prepare(&target, Some(file.size), Preallocate::None).await;
             let part = part.expect("prepare");
             let data = written.next().expect("a content per written file");
