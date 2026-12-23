@@ -52,9 +52,13 @@ const MOVES: ReadonlySet<JobAction> = new Set(["moveTop", "moveBottom", "moveToQ
 
 type ActionRun = (action: JobAction, ids: string[], queue?: string) => void;
 
-/** Every action acts on every selected job; while a new query is yet to say which of them it does not match, the action waits for it, so its question counts them right. */
-export function oncePlaced(window: { whenPlaced: (run: () => void) => void }, run: ActionRun): ActionRun {
-  return (action, ids, queue) => window.whenPlaced(() => run(action, ids, queue));
+/**
+ * Every action acts on every selected job; while a new query is yet to say
+ * which of them it does not match, the action waits for it, so its question
+ * counts them right. Giving one ends what the list said of the last let go.
+ */
+export function oncePlaced(window: { whenPlaced: (run: () => void) => void }, run: ActionRun, onGiven: () => void = () => undefined): ActionRun {
+  return (action, ids, queue) => (onGiven(), window.whenPlaced(() => run(action, ids, queue)));
 }
 
 /** Sends each action where it is done: the engine, the shell for files, or `handlers` for the questions and the clipboard. */

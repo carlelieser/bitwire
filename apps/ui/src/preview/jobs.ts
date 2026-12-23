@@ -38,6 +38,8 @@ export interface SampleJobs {
   pagedSearch?: string;
   /** Jobs that flip between running and paused on every tick of the engine. */
   flipping?: string[];
+  /** Jobs of unknown size whose size becomes known, as these bytes, on their first tick downloading, as a server's answer brings it. */
+  sizing?: ReadonlyMap<string, number>;
 }
 
 /** How long a slow log takes to answer its first read. */

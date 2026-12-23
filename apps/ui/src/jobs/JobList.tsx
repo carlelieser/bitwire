@@ -10,7 +10,7 @@ import { pointAnchor } from "./anchors";
 import type { ColumnState } from "./columnState";
 import { JobHeader } from "./JobHeader";
 import { JobRow } from "./JobRow";
-import { createKeyHandler } from "./listKeys";
+import { createKeyHandler, type HeldAction } from "./listKeys";
 import { createRowDrag, type RowDrag, type RowMoves } from "./rowDrag";
 import { createRowSignals, type RowSource } from "./rowSignals";
 import { click, contextTarget, prune, type Selection } from "./selection";
@@ -58,6 +58,8 @@ export interface JobListProps {
   isBusy: () => boolean;
   /** A key waits for ids not read yet, as select-all or End may. */
   onWaiting: (isWaiting: boolean) => void;
+  /** An action that waits for a new query to place the selected jobs. */
+  held?: HeldAction;
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
   onSort: (sort: Sort | null) => void;
   /** Jobs to select and scroll to once they are all in the table. */

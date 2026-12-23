@@ -1411,8 +1411,10 @@ the code and data.
   order. Clicking the header again re-sorts. Going from such a sort to one
   the engine applies, the default included, reads the list again from the
   top, the rows shown staying until the first page comes, as the rows held
-  are no longer in the order read. The header of the column sorted
-  by carries `aria-sort`.
+  are no longer in the order read. The list stays scrolled where it was,
+  as for any other change of sort, and the rows the new order puts there
+  are read: no row of the live sort's order is looked for in the new one.
+  The header of the column sorted by carries `aria-sort`.
 - The engine sorts by Added, Name, Size, State, and Checksum, the values
   it stores, and by queue position, a queue view's default order
   (`job.list` `sort`, ARCHITECTURE §9.2). Progress, Speed, ETA, and Connections change live and only the
@@ -1452,7 +1454,15 @@ the code and data.
   of the selected jobs it does not hold, have come, which of them it no
   longer matches is not known: an action given meanwhile waits for them,
   the grid busy, and then acts on every job selected when it was given. An
-  action still waiting when the engine goes away is let go.
+  action still waiting is let go, and never runs, when that read is refused
+  or fails (a later try that reads it runs nothing), when a new view,
+  filter, search, or sort begins another read, when the engine goes away,
+  or when a key but a modifier (`Esc` among them) or a click in the grid
+  comes first; that key or click does nothing else. The list then says
+  once, in an info inline alert above it, "The action wasn't done: it was
+  waiting for the list to read which selected downloads it acts on.",
+  until the next action is given. While the list's read is refused or
+  failed, an action given waits for nothing and acts on the jobs selected.
 
 **Reading the list:**
 
@@ -1490,7 +1500,10 @@ the code and data.
   and the window does not call them yet.
 - A change of view, filter, or sort reads the list again from the top; the
   rows shown stay until the first page of the new read comes, except for a
-  new search text (**Search**).
+  new search text (**Search**). The same view, filters, search, and sort
+  again read nothing and order nothing anew. While reads are under way, no
+  job shows twice and no row of another query shows; a read refused before
+  its first page leaves the list shown as it was, marked rows and all.
 - Events keep the list current without reading it again. Rows held take
   what each event carries. The jobs that events add, update, change the
   state of, or remove are checked again together, once events pause for
@@ -1501,7 +1514,12 @@ the code and data.
   find each one's exact place, several jobs' at once, at most 1,000 ids a
   read. A job that matches now goes there; one that falls after the last row
   read while more of the order is to come is left to the page that brings
-  it; one that no longer matches leaves. A one-row read gives the count
+  it; one that no longer matches leaves. When the last row read was itself
+  touched, the next page begins after the key that row had when it was
+  read, so the first id of that page, read alone, says which jobs past the
+  rows read it is to bring: those before it go after the last row read now,
+  and wait for no page. A selected job that waits for its page leaves for
+  that page once deselected. A one-row read gives the count
   again. One check runs at a time, events during it going into the next; it
   places each job after a neighbour by id and moves it there in the order as
   it is when the answer comes, so a page of ids, another check, or a removal
@@ -1510,12 +1528,19 @@ the code and data.
   read the list again from the top, through the view and the 200 rows past
   it, looking there for the row the view was on; however much of the order
   was read before, no more is read now. Lost events
-  (`events.resync`) read it again around the view: from the page of ids the
-  view is in, then the first page, which brings the count; the ids between
-  stay as read, and the rows in and near view are read again. Jobs touched
-  before lost events, and those of a check they cut short, stay touched and
-  are checked once that read is in. The engine's return builds the list
-  again (below).
+  (`events.resync`) do the same: nothing read before is trusted, so the
+  list is read again from the top through the view and the 200 rows past
+  it, behind the order shown, which stays, its rows read again in and near
+  view, until the new read holds more ids than that; then the new order
+  takes its place at once, rows it has not read yet stay shown until read,
+  and the view goes back to the row it was on. Selected jobs shown marked
+  as no longer matching stay at the top, marked, and are read again by id
+  wherever they are: one gone leaves, and one that matches again leaves the
+  top for its page. Under a sort by a live value the new read comes in the
+  order the list is read in, and no row moves after. Jobs touched before
+  lost events, and those of a check they cut short, stay touched and are
+  checked once that read is in. The engine's return builds the list again
+  (below).
 - Rows moving while the person looks: the first row in view that no event
   touched stays at its place on screen, so rows coming or going above it do
   not move what is being read. Under a sort by a live value no row moves:
@@ -1580,7 +1605,7 @@ it is given: a job added since is not among them, and a selected job that
 has since left the list is, shown dimmed (**Sorting and order**). It acts
 on every one of them, though the list holds the rows of only some: before
 it runs, the rows the list lacks are read from the engine by id, 1,000 a
-read (100 reads for 100,000 jobs), and a read that fails refuses the whole
+read (100 reads for 100,000 jobs), the grid busy meanwhile, and a read that fails refuses the whole
 action with the toast "Bitwire couldn't read the selected downloads:
 {reason}", so none acts on part of the selection. So do `Space`, `Delete`,
 `⌘/Ctrl+C`, Reveal, the details' buttons, the context menu, and the command
@@ -2495,9 +2520,10 @@ listed, with the labels it gives, when their `when` holds for every
 selected job (PLUGINS §7.3), and act on all of them; they are left out
 while the engine is away. The menu lists them by the selected rows the
 list holds; a chosen one first reads the rows of every selected job, as
-the bulk actions do, weighs its `when` on all of them again, and runs on
-every selected job only if it still holds for each, doing nothing
-otherwise. The palette's **Plugin actions** follow
+the bulk actions do, the grid busy while they are read, weighs its `when`
+on all of them again, and runs on every selected job only if it still
+holds for each; otherwise it does nothing, and the toast "{label} doesn't
+apply to every selected download, so it wasn't run." says so. The palette's **Plugin actions** follow
 **Commands** in the empty palette too. A plugin panel leaves out a row
 the job has no value for, and a panel with none; a `url` row shows its
 address as text with **Open** beside it when it is an `http` or `https`
@@ -2902,7 +2928,8 @@ completes; the sheet then closes.
 
 #### Confirmation dialogs
 
-Modal alert dialogs. The safe button is the default and answers `Enter` and
+Modal alert dialogs. Their counts group digits as the system writes
+numbers ("Remove 1,500 downloads?"). The safe button is the default and answers `Enter` and
 `Esc`; the destructive button uses the destructive style and sits on the
 platform's trailing side. No "Don't ask again". Files go to the Trash or
 Recycle Bin, never deleted outright; partial data, unusable outside Bitwire,
@@ -2912,7 +2939,7 @@ is deleted.
 | --- | --- | --- | --- | --- |
 | Cancel (incomplete) | "Cancel {name}?" / "Cancel {n} downloads?" | "{size} downloaded so far." | "Delete downloaded data" (on) | **Keep downloading** / **Cancel download** |
 | Remove (finished) | "Remove {name} from the list?" / "Remove {n} downloads from the list?" | "The file stays on disk unless you choose otherwise." | "Move the file to the Trash" (off) | **Keep** / **Remove** |
-| `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
+| `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} aren't finished and will be cancelled." ("1 isn't finished and will be cancelled."); {k} counts every job not complete, paused, queued, and failed ones too, as all of them are cancelled | Both above, same defaults | **Keep** / **Remove** |
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |

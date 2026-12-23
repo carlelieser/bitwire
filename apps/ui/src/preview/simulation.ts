@@ -27,13 +27,16 @@ export class Simulation {
   private readonly held: ReadonlyMap<string, number>;
   /** Jobs that change between running and paused on every tick. */
   private readonly flipping: ReadonlySet<string>;
+  /** Jobs of unknown size, and the size each learns on its first tick downloading. */
+  private readonly sizing: ReadonlyMap<string, number>;
 
-  constructor(jobs: FakeJobs, bus: EventBus, sample: Pick<SampleJobs, "retrying" | "held" | "flipping">) {
+  constructor(jobs: FakeJobs, bus: EventBus, sample: Pick<SampleJobs, "retrying" | "held" | "flipping" | "sizing">) {
     this.jobs = jobs;
     this.bus = bus;
     this.retrying = new Set(sample.retrying);
     this.held = new Map(sample.held.map((held) => [held.id, held.verifiedBytes]));
     this.flipping = new Set(sample.flipping);
+    this.sizing = sample.sizing ?? new Map();
   }
 
   /** One second passes; `now` is Unix seconds. */
@@ -82,13 +85,13 @@ export class Simulation {
       return;
     }
     const bytesPerSecond = speedOf(entry.id);
-    const total = entry.totalBytes;
+    const total = entry.totalBytes ?? this.sizing.get(entry.id);
     const completedBytes = total === undefined ? entry.completedBytes + bytesPerSecond : Math.min(total, entry.completedBytes + bytesPerSecond);
     if (total !== undefined && completedBytes >= total) {
       this.finishDownload(entry, completedBytes, now);
       return;
     }
-    this.jobs.quietly(entry.id, { completedBytes });
+    this.jobs.quietly(entry.id, total === undefined ? { completedBytes } : { completedBytes, totalBytes: total });
     progress.push({ id: entry.id, bytesPerSecond, completedBytes, connections: CONNECTIONS, ...(total === undefined ? {} : { totalBytes: total }) });
   }
 

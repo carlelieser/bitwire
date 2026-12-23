@@ -35,6 +35,13 @@ export interface KeyTarget {
   onEnter: () => void;
   onMenu: (anchor: MenuAnchor) => void;
   reorder: RowMoves;
+  /** An action that waits for a new query to place the selected jobs; a key or a click lets it go. */
+  held?: HeldAction;
+}
+
+export interface HeldAction {
+  isHolding: () => boolean;
+  letGo: () => void;
 }
 
 /** Where a jump lands, as an index into the whole list. */
@@ -131,9 +138,10 @@ const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta
 /**
  * Alt+↑/↓ reorders, arrows and Home, End, and the page keys move, ⌘/Ctrl+A
  * selects all, Space pauses or resumes, ⌘/Ctrl+R reveals, Delete removes,
- * Shift+F10 opens the menu. While a key waits for ids, any other key, Escape
- * among them, only cancels the wait, so none acts on the selection from
- * before it; `cancel` ends it for a click.
+ * Shift+F10 opens the menu. While a key waits for ids, or an action for the
+ * selected jobs to be placed, any other key, Escape among them, only ends the
+ * wait and lets the action go, so none acts on the selection from before
+ * it; `cancel` does so for a click.
  */
 export function createKeyHandler(target: KeyTarget) {
   const jumps = createJumps(target);
@@ -155,15 +163,18 @@ export function createKeyHandler(target: KeyTarget) {
    * the key that ends a wait does nothing else, not even those; Tab still
    * moves the focus, so the grid never holds it.
    */
+  const isHolding = () => target.held?.isHolding() ?? false;
+  const cancel = () => (jumps.cancel(), target.held?.letGo());
   const onWaitKey = (event: KeyboardEvent) => {
-    if (!jumps.isWaiting() || MODIFIERS.has(event.key)) {
+    const isWaiting = jumps.isWaiting() || isHolding();
+    if (!isWaiting || MODIFIERS.has(event.key)) {
       return;
     }
-    jumps.cancel();
+    cancel();
     if (event.key !== "Tab") {
       event.preventDefault();
       event.stopPropagation();
     }
   };
-  return { onKeyDown, onWaitKey, isWaiting: jumps.isWaiting, cancel: jumps.cancel };
+  return { onKeyDown, onWaitKey, isWaiting: jumps.isWaiting, cancel };
 }

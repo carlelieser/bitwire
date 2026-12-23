@@ -58,9 +58,10 @@ function dropGone(data: JobsData, input: ListInput) {
 }
 
 /** The window and what keeps it current: events, and the view, filters, search, and sort the person sets. */
-function createWindow(data: JobsData, environment: ListEnvironment, onAnchor: (index: number) => void) {
+function createWindow(data: JobsData, environment: ListEnvironment, told: { onAnchor: (index: number) => void; onLetGo: () => void }) {
   const scheduler = environment.scheduler ?? BROWSER_SCHEDULER;
-  const window = new ListWindow({ api: data.api, scheduler, onChange: data.refresh.now, onAnchor });
+  const { onAnchor, onLetGo } = told;
+  const window = new ListWindow({ api: data.api, scheduler, onChange: data.refresh.now, onAnchor, onLetGo });
   const events = new ListEvents({ api: data.api, scheduler, window, onRows: data.refresh.markDirty, onAnchor });
   const stopListening = data.listen((notification) => events.receive(notification));
   onCleanup(() => (stopListening(), events.stop(), window.stop()));
@@ -120,7 +121,9 @@ export function createJobList(data: JobsData, environment: ListEnvironment) {
   const resolved = createMemo(() => (data.refresh.revision(), resolve(input.filters())));
   const query = createQueryText(input.text, environment.scheduler ?? BROWSER_SCHEDULER);
   const [anchorIndex, setAnchorIndex] = createSignal<number | null>(null);
-  const window = createWindow(data, environment, setAnchorIndex);
+  /** An action that waited was let go: the list says so until the next action is given. */
+  const [isLetGo, setLetGo] = createSignal(false);
+  const window = createWindow(data, environment, { onAnchor: setAnchorIndex, onLetGo: () => setLetGo(true) });
   createComputed(on(environment.view, (view) => input.setFilters(filtersForView(input.filters(), view))));
   dropGone(data, input);
   followQuery(window, environment, { resolved, query });
@@ -148,6 +151,9 @@ export function createJobList(data: JobsData, environment: ListEnvironment) {
     setSort: input.setSort,
     anchorIndex,
     clearAnchor: () => setAnchorIndex(null),
+    held: { isHolding: () => (revision(), window.isHolding), letGo: () => window.letGo() },
+    isLetGo,
+    clearLetGo: () => setLetGo(false),
   };
 }
 
