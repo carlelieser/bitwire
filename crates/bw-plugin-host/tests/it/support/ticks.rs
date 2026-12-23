@@ -3,14 +3,14 @@
 
 use std::sync::{Arc, Mutex};
 
-use bw_plugin_host::host::{Epoch, TickSource};
+use bw_plugin_host::host::{Epoch, EpochTicker};
 
 #[derive(Clone, Default)]
-pub struct ManualTicks {
+pub struct ManualTicker {
     epoch: Arc<Mutex<Option<Epoch>>>,
 }
 
-impl ManualTicks {
+impl ManualTicker {
     /// Moves the epoch one tick; the source must have started.
     pub fn tick(&self) {
         let epoch = self.epoch.lock().expect("ticks lock");
@@ -18,7 +18,7 @@ impl ManualTicks {
     }
 }
 
-impl TickSource for ManualTicks {
+impl EpochTicker for ManualTicker {
     fn start(&self, epoch: Epoch) -> std::io::Result<Box<dyn Send + Sync>> {
         *self.epoch.lock().expect("ticks lock") = Some(epoch);
         Ok(Box::new(()))

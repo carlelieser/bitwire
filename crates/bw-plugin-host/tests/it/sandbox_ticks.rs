@@ -6,7 +6,7 @@ use std::future::poll_fn;
 use std::task::Poll;
 use std::time::Duration;
 
-use bw_plugin_host::host::{Epoch, ThreadTicks, TickSource};
+use bw_plugin_host::host::{Epoch, ThreadTicker, EpochTicker};
 
 /// Yields of the busy future before it gives up: far more than a thread
 /// that ticks without waiting needs to be scheduled, and few enough that
@@ -28,7 +28,7 @@ fn ticks_arrive_while_the_runtime_s_only_worker_is_held() {
     let epoch = Epoch::new(wasmtime::Engine::default());
 
     let has_seen_a_tick = runtime.block_on(async {
-        let _ticking = ThreadTicks::new(Duration::ZERO)
+        let _ticking = ThreadTicker::new(Duration::ZERO)
             .start(epoch.clone())
             .expect("the source starts");
         // Never pending: the worker stays held until a tick is seen.

@@ -21,7 +21,7 @@ use wasmtime::Engine;
 use wasmtime::component::{Component, Linker};
 
 pub use engine::MAX_WASM_STACK;
-pub use epoch::{EPOCH_TICK, Epoch, ThreadTicks, TickSource};
+pub use epoch::{EPOCH_TICK, Epoch, ThreadTicker, EpochTicker};
 pub use fault::{Fault, FaultKind};
 pub use imports::{MAX_KEY_BYTES, MAX_VALUE_BYTES};
 pub use instance::{PluginSetup, ResolverInstance};
@@ -103,7 +103,7 @@ impl PluginHost {
     pub fn new(config: HostConfig, ports: HostPorts) -> wasmtime::Result<Self> {
         let engine = Engine::new(&engine::config())?;
         let linker = imports::linker(&engine)?;
-        let ticker = Ticker::new(engine.clone(), Arc::clone(&ports.ticks));
+        let ticker = Ticker::new(engine.clone(), Arc::clone(&ports.ticker));
         Ok(Self {
             engine,
             linker,

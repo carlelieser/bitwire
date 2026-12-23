@@ -55,25 +55,25 @@ impl Epoch {
     }
 }
 
-/// What moves the epoch while calls are in flight; it stops when the
-/// handle it returns drops.
-pub trait TickSource: Send + Sync {
+/// The port that moves the epoch while calls are in flight: it only
+/// ticks, and stops when the handle it returns drops.
+pub trait EpochTicker: Send + Sync {
     fn start(&self, epoch: Epoch) -> io::Result<Box<dyn Send + Sync>>;
 }
 
 /// Ticks every `interval` on a thread of its own, which exists only while
 /// a call is in flight.
-pub struct ThreadTicks {
+pub struct ThreadTicker {
     interval: Duration,
 }
 
-impl ThreadTicks {
+impl ThreadTicker {
     pub fn new(interval: Duration) -> Self {
         Self { interval }
     }
 }
 
-impl Default for ThreadTicks {
+impl Default for ThreadTicker {
     /// Every [`EPOCH_TICK`], as the engine ticks.
     fn default() -> Self {
         Self::new(EPOCH_TICK)
@@ -82,12 +82,12 @@ impl Default for ThreadTicks {
 
 /// The ticking thread; dropping it stops the thread and waits for it,
 /// which is at once, as the thread is woken from its wait.
-struct Ticking {
+struct TickThread {
     is_stopped: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
-impl Drop for Ticking {
+impl Drop for TickThread {
     fn drop(&mut self) {
         self.is_stopped.store(true, Ordering::SeqCst);
         if let Some(thread) = self.thread.take() {
@@ -98,7 +98,7 @@ impl Drop for Ticking {
     }
 }
 
-impl TickSource for ThreadTicks {
+impl EpochTicker for ThreadTicker {
     fn start(&self, epoch: Epoch) -> io::Result<Box<dyn Send + Sync>> {
         let is_stopped = Arc::new(AtomicBool::new(false));
         let stop = Arc::clone(&is_stopped);
@@ -111,7 +111,7 @@ impl TickSource for ThreadTicks {
                     epoch.tick();
                 }
             })?;
-        Ok(Box::new(Ticking {
+        Ok(Box::new(TickThread {
             is_stopped,
             thread: Some(thread),
         }))
@@ -127,15 +127,15 @@ struct Running {
 #[derive(Clone)]
 pub struct Ticker {
     epoch: Epoch,
-    source: Arc<dyn TickSource>,
+    port: Arc<dyn EpochTicker>,
     running: Arc<Mutex<Running>>,
 }
 
 impl Ticker {
-    pub fn new(engine: Engine, source: Arc<dyn TickSource>) -> Self {
+    pub fn new(engine: Engine, port: Arc<dyn EpochTicker>) -> Self {
         Self {
             epoch: Epoch::new(engine),
-            source,
+            port,
             running: Arc::default(),
         }
     }
@@ -146,7 +146,7 @@ impl Ticker {
     pub fn enter(&self) -> io::Result<InFlight> {
         let mut running = self.lock();
         if running.calls == 0 {
-            running.ticking = Some(self.source.start(self.epoch.clone())?);
+            running.ticking = Some(self.port.start(self.epoch.clone())?);
             self.epoch.tick();
         }
         running.calls += 1;
