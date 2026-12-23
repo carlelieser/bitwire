@@ -236,7 +236,11 @@ async fn all<F: Future<Output = ()>>(stops: Vec<F>) {
     let mut stops: Vec<Pin<Box<F>>> = stops.into_iter().map(Box::pin).collect();
     std::future::poll_fn(|context| {
         stops.retain_mut(|stop| stop.as_mut().poll(context).is_pending());
-        if stops.is_empty() { Poll::Ready(()) } else { Poll::Pending }
+        if stops.is_empty() {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
     })
     .await;
 }

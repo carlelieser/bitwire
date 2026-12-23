@@ -46,7 +46,10 @@ async fn holds_no_change<F: Future>(plugins: &Plugins, held: &HeldPackage, start
     let disabled = poll_once(&mut disable).await;
 
     held.open();
-    assert!(matches!(disabled, Poll::Ready(Ok(()))), "the change waited for a compile");
+    assert!(
+        matches!(disabled, Poll::Ready(Ok(()))),
+        "the change waited for a compile"
+    );
     drop(start.await);
 }
 

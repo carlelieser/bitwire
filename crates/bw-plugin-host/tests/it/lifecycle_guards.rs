@@ -32,7 +32,10 @@ async fn a_required_capability_this_engine_does_not_provide_refuses_the_install(
 
     assert_eq!(refusal.kind, PluginRefusalKind::UnsupportedCapability);
     assert_eq!(refusal.capability, Some(Capability::Notify));
-    assert_eq!(refusal.message, "it needs a newer version of Bitwire to show notifications");
+    assert_eq!(
+        refusal.message,
+        "it needs a newer version of Bitwire to show notifications"
+    );
     assert_eq!(
         plugins.state.plugin(&id()).await.expect("store"),
         None,
@@ -49,7 +52,12 @@ async fn an_export_of_the_wrong_type_refuses_the_install_and_nothing_is_stored()
         .await
         .expect_err("refused");
 
-    assert_eq!(refusal.kind, PluginRefusalKind::InvalidPackage, "{}", refusal.message);
+    assert_eq!(
+        refusal.kind,
+        PluginRefusalKind::InvalidPackage,
+        "{}",
+        refusal.message
+    );
     assert_eq!(plugins.state.plugin(&id()).await.expect("store"), None);
     assert_eq!(plugins.lifecycle.list().await.expect("listed"), Vec::new());
 }
@@ -219,10 +227,18 @@ async fn exiting_stops_every_plugin_at_once_within_one_timeout() {
     let second = poll_once(&mut exit).await;
 
     assert!(first.is_pending(), "both shutdowns run");
-    assert!(second.is_ready(), "both end at the one timeout, not one after the other");
+    assert!(
+        second.is_ready(),
+        "both end at the one timeout, not one after the other"
+    );
     for plugin in ["dev.example.one", "dev.example.two"] {
         let id: PluginId = plugin.parse().expect("id");
-        let said: Vec<String> = plugins.logs.lines(&id).into_iter().map(|line| line.message).collect();
+        let said: Vec<String> = plugins
+            .logs
+            .lines(&id)
+            .into_iter()
+            .map(|line| line.message)
+            .collect();
         assert_eq!(said.len(), 1, "{plugin}: {said:?}");
         assert!(said[0].starts_with("shutdown failed"), "{plugin}: {said:?}");
     }
@@ -233,12 +249,19 @@ async fn a_plugin_whose_package_is_gone_stays_off_at_resume_and_says_why() {
     let state = Arc::new(MemoryState::default());
     let port = Arc::new(Packageless { inner: state.clone() });
     let plugins = Plugins::reading(port, state);
-    plugins.stored("dev.example.releases", &Guest::new().build()).await;
+    plugins
+        .stored("dev.example.releases", &Guest::new().build())
+        .await;
 
     let started = plugins.lifecycle.resume().await.expect("resumed");
 
     assert_eq!(started, Vec::new());
-    let said: Vec<String> = plugins.logs.lines(&id()).into_iter().map(|line| line.message).collect();
+    let said: Vec<String> = plugins
+        .logs
+        .lines(&id())
+        .into_iter()
+        .map(|line| line.message)
+        .collect();
     assert_eq!(said, ["it did not start: its package is missing"]);
     let listed = plugins.lifecycle.list().await.expect("listed");
     assert_eq!(listed[0].status, PluginStatus::Faulted);

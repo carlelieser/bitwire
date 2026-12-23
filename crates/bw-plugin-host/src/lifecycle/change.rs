@@ -38,7 +38,9 @@ impl Lifecycle {
         };
         self.refuse_installed(&id).await?;
         let compiled = self.compile(package).await.map_err(invalid)?;
-        self.check_instantiates(&record, &compiled).await.map_err(invalid)?;
+        self.check_instantiates(&record, &compiled)
+            .await
+            .map_err(invalid)?;
         let _changing = self.changing.lock().await;
         self.refuse_installed(&id).await?;
         self.state()
@@ -121,9 +123,11 @@ impl Lifecycle {
         }
         if grant.is_granted && !PROVIDED.contains(&capability) {
             let reason = format!("it needs a newer version of Bitwire to {}", capability.action());
-            return Err(PluginRefusal::new(PluginRefusalKind::UnsupportedCapability, reason)
-                .of(id)
-                .about(capability));
+            return Err(
+                PluginRefusal::new(PluginRefusalKind::UnsupportedCapability, reason)
+                    .of(id)
+                    .about(capability),
+            );
         }
         record.grants.retain(|granted| *granted != capability);
         if grant.is_granted {

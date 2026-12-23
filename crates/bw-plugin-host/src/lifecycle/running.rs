@@ -37,7 +37,11 @@ fn setup(record: &PluginRecord) -> PluginSetup {
 impl Lifecycle {
     /// Starts `record`'s plugin from its `loaded` package and stores it as
     /// on, or as off and failed when it does not start.
-    pub(super) async fn start_loaded(&self, record: PluginRecord, loaded: Loaded) -> Result<PluginChange, PluginRefusal> {
+    pub(super) async fn start_loaded(
+        &self,
+        record: PluginRecord,
+        loaded: Loaded,
+    ) -> Result<PluginChange, PluginRefusal> {
         let started = match loaded.compiled {
             Ok(compiled) if loaded.digest == record.digest => self.instantiate(&record, &compiled).await,
             Ok(_) => Err("its package changed while it compiled".to_owned()),
@@ -80,7 +84,11 @@ impl Lifecycle {
 
     /// Compiles and links `package` once no other package compiles.
     pub(super) async fn compile(&self, package: Package) -> Result<Compiled, String> {
-        let _compiling = self.compiling.acquire().await.map_err(|error| error.to_string())?;
+        let _compiling = self
+            .compiling
+            .acquire()
+            .await
+            .map_err(|error| error.to_string())?;
         self.build(package).await
     }
 
@@ -97,7 +105,11 @@ impl Lifecycle {
     /// Instantiates `compiled` under every guard into a store that is
     /// dropped at once: Wasmtime checks export types only here. The check
     /// is of a plugin not yet installed, so it leaves no log or counters.
-    pub(super) async fn check_instantiates(&self, record: &PluginRecord, compiled: &Compiled) -> Result<(), String> {
+    pub(super) async fn check_instantiates(
+        &self,
+        record: &PluginRecord,
+        compiled: &Compiled,
+    ) -> Result<(), String> {
         let checked = ResolverInstance::instantiate(&self.host, compiled, &setup(record))
             .await
             .map(drop)

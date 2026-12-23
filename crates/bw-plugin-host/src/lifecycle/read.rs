@@ -148,6 +148,9 @@ mod tests {
 
         let flags = rustix::fs::fcntl_getfl(&file).expect("its flags read");
 
-        assert!(flags.contains(rustix::fs::OFlags::NONBLOCK), "opened without waiting");
+        assert!(
+            flags.contains(rustix::fs::OFlags::NONBLOCK),
+            "opened without waiting"
+        );
     }
 }

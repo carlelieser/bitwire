@@ -9,7 +9,12 @@ use bw_core::plugin::PluginChange;
 use bw_core::ports::{PluginStatePort, PluginsPort};
 
 fn said(plugins: &Plugins) -> Vec<String> {
-    plugins.logs.lines(&id()).into_iter().map(|line| line.message).collect()
+    plugins
+        .logs
+        .lines(&id())
+        .into_iter()
+        .map(|line| line.message)
+        .collect()
 }
 
 #[tokio::test]
@@ -33,6 +38,10 @@ async fn the_fixture_is_removed_after_its_on_uninstall() {
 
         plugins.lifecycle.uninstall(&id()).await.expect("removed");
 
-        assert_eq!(plugins.state.plugin(&id()).await.expect("store"), None, "{profile:?}");
+        assert_eq!(
+            plugins.state.plugin(&id()).await.expect("store"),
+            None,
+            "{profile:?}"
+        );
     }
 }

@@ -195,7 +195,12 @@ async fn installing_a_plugin_twice_is_refused() {
         .await
         .expect_err("twice");
 
-    assert_eq!(refusal.kind, PluginRefusalKind::AlreadyInstalled, "{}", refusal.message);
+    assert_eq!(
+        refusal.kind,
+        PluginRefusalKind::AlreadyInstalled,
+        "{}",
+        refusal.message
+    );
 }
 
 #[tokio::test]

@@ -158,7 +158,10 @@ async fn disabling_saves_the_change_before_the_plugin_stops() {
 #[tokio::test]
 async fn a_call_to_a_plugin_that_faulted_too_often_is_refused_as_crash_looping() {
     let harness = Harness::new();
-    let mut instance = harness.start(&Guest::new().build(), "", &[]).await.expect("starts");
+    let mut instance = harness
+        .start(&Guest::new().build(), "", &[])
+        .await
+        .expect("starts");
     for _ in 0..CRASH_LOOP_FAULTS {
         harness.activity.fault(&id(), harness.clock.now());
     }

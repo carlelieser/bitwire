@@ -56,7 +56,11 @@ impl ResolverInstance {
     /// functions. Wasmtime checks the types of a component's exports when
     /// it is instantiated, so installing instantiates a package once this
     /// way, and drops it, before anything is stored.
-    pub async fn instantiate(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Result<Self, Fault> {
+    pub async fn instantiate(
+        host: &PluginHost,
+        compiled: &Compiled,
+        setup: &PluginSetup,
+    ) -> Result<Self, Fault> {
         let manifest = compiled.manifest();
         let lifecycle = timeout(manifest, LIFECYCLE_TIMEOUT.0, LIFECYCLE_TIMEOUT.1);
         let guard = Guard::new(Arc::clone(&host.ports().clock), host.ticker().clone());
