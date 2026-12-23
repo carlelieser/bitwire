@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <new>
 
 namespace bitwire {
 
@@ -63,7 +64,13 @@ void finish_read(DiskState::Read& read, lt::storage_error error, std::vector<cha
     read.handler(lt::disk_buffer_holder(heap_buffers(), nullptr, 0), error);
     return;
   }
-  char* buffer = new char[std::max<std::size_t>(data.size(), 1)];
+  char* buffer = new (std::nothrow) char[std::max<std::size_t>(data.size(), 1)];
+  if (buffer == nullptr) {
+    auto const no_memory = boost::system::errc::make_error_code(boost::system::errc::not_enough_memory);
+    read.handler(lt::disk_buffer_holder(heap_buffers(), nullptr, 0),
+                 lt::storage_error(no_memory, lt::operation_t::alloc_cache_piece));
+    return;
+  }
   std::memcpy(buffer, data.data(), data.size());
   read.handler(lt::disk_buffer_holder(heap_buffers(), buffer, read.length), lt::storage_error());
 }
@@ -88,13 +95,20 @@ void finish_hash(DiskState::Hash& job, lt::storage_error error, std::vector<char
 
 }  // namespace
 
+// Each completion copies its result, then hands it to the network thread.
+// A handler that throws there is caught: an exception out of a posted
+// handler would end the network thread.
+
 void DiskCore::complete_read(ReadDone const& done) const noexcept {
   try {
     auto error = storage_error(done.error, lt::operation_t::file_read);
     std::vector<char> data(done.data.begin(), done.data.end());
-    state->post([s = state, id = done.id, error, data = std::move(data)] {
-      auto node = s->reads.extract(id);
-      if (!node.empty()) finish_read(node.mapped(), error, data);
+    state->post([s = state, id = done.id, error, data = std::move(data)]() noexcept {
+      try {
+        auto node = s->reads.extract(id);
+        if (!node.empty()) finish_read(node.mapped(), error, data);
+      } catch (...) {
+      }
     });
   } catch (...) {
   }
@@ -102,11 +116,14 @@ void DiskCore::complete_read(ReadDone const& done) const noexcept {
 
 void DiskCore::complete_write(WriteDone const& done) const noexcept {
   auto error = storage_error(done.error, lt::operation_t::file_write);
-  state->post([s = state, id = done.id, error] {
-    auto node = s->writes.extract(id);
-    if (node.empty()) return;
-    s->wrote(node.mapped().bytes);
-    node.mapped().handler(error);
+  state->post([s = state, id = done.id, error]() noexcept {
+    try {
+      auto node = s->writes.extract(id);
+      if (node.empty()) return;
+      s->wrote(node.mapped().bytes);
+      node.mapped().handler(error);
+    } catch (...) {
+    }
   });
 }
 
@@ -115,9 +132,12 @@ void DiskCore::complete_hash(HashDone const& done) const noexcept {
     auto error = storage_error(done.error, lt::operation_t::file_read);
     std::vector<char> v1(done.v1.begin(), done.v1.end());
     std::vector<char> v2(done.v2.begin(), done.v2.end());
-    state->post([s = state, id = done.id, error, v1 = std::move(v1), v2 = std::move(v2)] {
-      auto node = s->hashes.extract(id);
-      if (!node.empty()) finish_hash(node.mapped(), error, v1, v2);
+    state->post([s = state, id = done.id, error, v1 = std::move(v1), v2 = std::move(v2)]() noexcept {
+      try {
+        auto node = s->hashes.extract(id);
+        if (!node.empty()) finish_hash(node.mapped(), error, v1, v2);
+      } catch (...) {
+      }
     });
   } catch (...) {
   }
@@ -128,18 +148,22 @@ void DiskCore::complete_block_hash(HashDone const& done) const noexcept {
   if (!error && done.v2.size() != lt::sha256_hash::size()) error = bad_result(lt::operation_t::file_read);
   lt::sha256_hash hash;
   if (!error) std::memcpy(hash.data(), done.v2.data(), hash.size());
-  state->post([s = state, id = done.id, error, hash] {
-    auto node = s->block_hashes.extract(id);
-    if (node.empty()) return;
-    node.mapped().handler(node.mapped().piece, hash, error);
+  state->post([s = state, id = done.id, error, hash]() noexcept {
+    try {
+      auto node = s->block_hashes.extract(id);
+      if (!node.empty()) node.mapped().handler(node.mapped().piece, hash, error);
+    } catch (...) {
+    }
   });
 }
 
 void DiskCore::complete_fence(std::uint64_t id) const noexcept {
-  state->post([s = state, id] {
-    auto node = s->fences.extract(id);
-    if (node.empty() || !node.mapped()) return;
-    node.mapped()();
+  state->post([s = state, id]() noexcept {
+    try {
+      auto node = s->fences.extract(id);
+      if (!node.empty() && node.mapped()) node.mapped()();
+    } catch (...) {
+    }
   });
 }
 

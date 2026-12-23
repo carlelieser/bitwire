@@ -180,8 +180,13 @@ rust::Vec<AlertRecord> Session::pop_alerts() const noexcept {
       out.push_back(std::move(r));
     }
   } catch (...) {
-    AlertRecord r{AlertKind::Dropped, 0, -1, {}, TorrentStats{0, 0, 0, 0, 0, 0}};
-    out.push_back(std::move(r));
+    // Alerts were lost; say so, which the caller recovers from. If even
+    // that cannot be allocated, the records so far are returned and the
+    // next pop reports the loss.
+    try {
+      out.push_back(AlertRecord{AlertKind::Dropped, 0, -1, {}, TorrentStats{0, 0, 0, 0, 0, 0}});
+    } catch (...) {
+    }
   }
   return out;
 }

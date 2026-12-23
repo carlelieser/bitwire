@@ -17,8 +17,16 @@ lt::storage_error unknown_storage(lt::operation_t op) noexcept {
   return storage_error(DiskErrorCode::NotFound, op);
 }
 
+// What a job gets when the network thread cannot allocate for it: the peer
+// is let go, and the torrent goes on (`torrent::handle_disk_error`).
+lt::storage_error no_memory(lt::operation_t op) noexcept {
+  return lt::storage_error(boost::system::errc::make_error_code(boost::system::errc::not_enough_memory), op);
+}
+
 // libtorrent's disk interface, forwarding every job to the Rust worker of
-// its storage. Network thread only.
+// its storage. Network thread only. No method lets an exception out: one
+// would end the network thread, and the process with it. A job that cannot
+// be queued for want of memory completes with `no_memory`.
 class DiskIo final : public lt::disk_interface {
  public:
   DiskIo(lt::io_context& io, lt::settings_interface const& settings, Host const& host)
@@ -47,7 +55,11 @@ class DiskIo final : public lt::disk_interface {
   void remove_torrent(lt::storage_index_t storage) override {
     auto const index = static_cast<std::uint32_t>(storage);
     m_host.detach(index);
-    m_free.push_back(index);
+    try {
+      m_free.push_back(index);
+    } catch (...) {
+      // The index is never used again; nothing else is lost.
+    }
   }
 
   void async_read(lt::storage_index_t storage, lt::peer_request const& r,
@@ -56,7 +68,13 @@ class DiskIo final : public lt::disk_interface {
     auto const id = m_ids++;
     DiskRequest job{id, static_cast<std::uint32_t>(static_cast<int>(r.piece)),
                     static_cast<std::uint32_t>(r.start), static_cast<std::uint32_t>(r.length), false, false};
-    m_state->reads.emplace(id, DiskState::Read{r.length, std::move(handler)});
+    DiskState::Read read{r.length, std::move(handler)};
+    try {
+      m_state->reads.emplace(id, std::move(read));
+    } catch (...) {
+      if (read.handler) post_read_error(std::move(read.handler), no_memory(lt::operation_t::file_read));
+      return;
+    }
     if (!m_host.read(index(storage), job)) {
       fail_read(id, unknown_storage(lt::operation_t::file_read));
     }
@@ -70,7 +88,13 @@ class DiskIo final : public lt::disk_interface {
     DiskRequest job{id, static_cast<std::uint32_t>(static_cast<int>(r.piece)),
                     static_cast<std::uint32_t>(r.start), static_cast<std::uint32_t>(r.length), false, false};
     auto& state = *m_state;
-    state.writes.emplace(id, DiskState::Write{r.length, std::move(handler)});
+    DiskState::Write write{r.length, std::move(handler)};
+    try {
+      state.writes.emplace(id, std::move(write));
+    } catch (...) {
+      if (write.handler) state.post([h = std::move(write.handler)] { h(no_memory(lt::operation_t::file_write)); });
+      return false;
+    }
     state.queued_bytes += r.length;
     auto const data = rust::Slice<std::uint8_t const>(reinterpret_cast<std::uint8_t const*>(buf),
                                                       static_cast<std::size_t>(r.length));
@@ -81,12 +105,14 @@ class DiskIo final : public lt::disk_interface {
       state.post([h = std::move(h)] { h(unknown_storage(lt::operation_t::file_write)); });
       return false;
     }
-    if (state.queued_bytes > state.max_queued_bytes) {
-      state.is_over = true;
+    if (state.queued_bytes <= state.max_queued_bytes) return false;
+    state.is_over = true;
+    try {
       if (o) state.observers.push_back(o);
-      return true;
+    } catch (...) {
+      // This peer is not told when the disk catches up; it asks again.
     }
-    return false;
+    return true;
   }
 
   void async_hash(lt::storage_index_t storage, lt::piece_index_t piece, lt::span<lt::sha256_hash> v2,
@@ -97,7 +123,15 @@ class DiskIo final : public lt::disk_interface {
     bool const is_v1 = static_cast<bool>(flags & lt::disk_interface::v1_hash);
     DiskRequest job{id, static_cast<std::uint32_t>(static_cast<int>(piece)), 0,
                     static_cast<std::uint32_t>(v2.size()), is_v1, false};
-    m_state->hashes.emplace(id, DiskState::Hash{piece, v2, is_v1, std::move(handler)});
+    DiskState::Hash hash{piece, v2, is_v1, std::move(handler)};
+    try {
+      m_state->hashes.emplace(id, std::move(hash));
+    } catch (...) {
+      if (hash.handler) {
+        m_state->post([h = std::move(hash.handler), piece] { h(piece, lt::sha1_hash(), no_memory(lt::operation_t::file_read)); });
+      }
+      return;
+    }
     if (!m_host.hash(index(storage), job)) {
       HashDone done{id, {}, {}, DiskErrorCode::NotFound};
       DiskCore(m_state).complete_hash(done);
@@ -111,7 +145,15 @@ class DiskIo final : public lt::disk_interface {
     auto const id = m_ids++;
     DiskRequest job{id, static_cast<std::uint32_t>(static_cast<int>(piece)),
                     static_cast<std::uint32_t>(offset), 0, false, false};
-    m_state->block_hashes.emplace(id, DiskState::BlockHash{piece, std::move(handler)});
+    DiskState::BlockHash hash{piece, std::move(handler)};
+    try {
+      m_state->block_hashes.emplace(id, std::move(hash));
+    } catch (...) {
+      if (hash.handler) {
+        m_state->post([h = std::move(hash.handler), piece] { h(piece, lt::sha256_hash(), no_memory(lt::operation_t::file_read)); });
+      }
+      return;
+    }
     if (!m_host.block_hash(index(storage), job)) {
       HashDone done{id, {}, {}, DiskErrorCode::NotFound};
       DiskCore(m_state).complete_block_hash(done);
@@ -196,19 +238,29 @@ class DiskIo final : public lt::disk_interface {
 
   // `handler` runs once every job of `storage` before it is done; with
   // `is_flushing`, once its parts are flushed too.
-  void fence(lt::storage_index_t storage, bool is_flushing, std::function<void()> handler) {
+  void fence(lt::storage_index_t storage, bool is_flushing, std::function<void()> handler) noexcept {
     auto const id = m_ids++;
-    m_state->fences.emplace(id, std::move(handler));
+    try {
+      m_state->fences.emplace(id, std::move(handler));
+    } catch (...) {
+      // No room to wait for the jobs before: run it now rather than never.
+      if (handler) m_state->post(std::move(handler));
+      return;
+    }
     if (!m_host.fence(index(storage), DiskRequest{id, 0, 0, 0, false, is_flushing})) {
       DiskCore(m_state).complete_fence(id);
     }
   }
 
-  void fail_read(std::uint64_t id, lt::storage_error const& error) {
+  void post_read_error(std::function<void(lt::disk_buffer_holder, lt::storage_error const&)> h,
+                       lt::storage_error const& error) noexcept {
+    m_state->post([h = std::move(h), error] { h(lt::disk_buffer_holder(heap_buffers(), nullptr, 0), error); });
+  }
+
+  void fail_read(std::uint64_t id, lt::storage_error const& error) noexcept {
     auto node = m_state->reads.extract(id);
     if (node.empty()) return;
-    auto h = std::move(node.mapped().handler);
-    m_state->post([h = std::move(h), error] { h(lt::disk_buffer_holder(heap_buffers(), nullptr, 0), error); });
+    post_read_error(std::move(node.mapped().handler), error);
   }
 
   // Nothing is posted from here on, and every waiting handler is let go:
