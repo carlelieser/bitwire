@@ -10,6 +10,7 @@ use bw_core::log::LogEntry;
 use bw_core::ports::StateWrite;
 
 use super::Jobs;
+use crate::log;
 use crate::progress::Progress;
 
 pub(super) type Running = std::sync::Mutex<HashMap<JobId, Arc<Progress>>>;
@@ -55,7 +56,7 @@ impl Waiting {
 
     pub fn writes(&self, job: JobId) -> impl Iterator<Item = StateWrite> {
         let entries = self.entries.clone().into_iter();
-        entries.map(move |entry| StateWrite::AppendLog { job, entry })
+        entries.map(move |entry| log::note(job, entry.at, entry.event))
     }
 
     pub fn restore(self) {

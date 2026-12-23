@@ -4,10 +4,11 @@ use std::path::PathBuf;
 
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{JobConflict, JobRecord};
+use bw_core::text_bounds::JobText;
 
 /// `{"directory": "...", "maxConnections": 4, "downloadLimit": 500000,
-/// "conflict": "...", "fileReplaced": true}`, all but `conflict` only
-/// when set. Directories arrive as JSON strings over RPC, so
+/// "conflict": "...", "fileReplaced": true, "truncated": ["mime"]}`, all
+/// but `conflict` only when set. Directories arrive as JSON strings over RPC, so
 /// they are UTF-8.
 pub fn encode_options(job: &JobRecord) -> String {
     let mut options = serde_json::Map::new();
@@ -24,6 +25,10 @@ pub fn encode_options(job: &JobRecord) -> String {
     options.insert("conflict".to_owned(), encode_conflict(&job.conflict));
     if job.is_file_replaced {
         options.insert("fileReplaced".to_owned(), serde_json::Value::Bool(true));
+    }
+    if !job.truncated.is_empty() {
+        let cut = serde_json::to_value(&job.truncated).expect("text names are JSON strings");
+        options.insert("truncated".to_owned(), cut);
     }
     serde_json::Value::Object(options).to_string()
 }
@@ -94,4 +99,19 @@ pub fn decode_directory(text: &str) -> Option<Option<PathBuf>> {
         None => Some(None),
         Some(directory) => Some(Some(PathBuf::from(directory.as_str()?))),
     }
+}
+
+/// The texts cut as they were stored; `None` when the JSON is damaged. A
+/// name this version does not know is left out, as the text it named is
+/// one this version never shows.
+pub fn decode_truncated(text: &str) -> Option<Vec<JobText>> {
+    let options: serde_json::Value = serde_json::from_str(text).ok()?;
+    let Some(names) = options.get("truncated") else {
+        return Some(Vec::new());
+    };
+    let names = names.as_array()?;
+    let known = names
+        .iter()
+        .filter_map(|name| serde_json::from_value(name.clone()).ok());
+    Some(known.collect())
 }

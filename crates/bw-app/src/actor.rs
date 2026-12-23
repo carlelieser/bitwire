@@ -159,6 +159,7 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
         error: failure.kind,
         message: failure.message,
         retry_at: retry_at.0,
+        is_truncated: false,
     };
     let change = Change {
         event: Event::Stalled,

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use url::Url;
 
-use crate::filename::cut_to;
+use crate::filename::{MAX_NAME_BYTES, cut_to};
 use crate::locator::Locator;
 
 /// The most bytes a job's link, magnet link, or file path may hold.
@@ -53,8 +53,11 @@ pub enum JobText {
     DiskFullVolume,
     /// The host of a link, which a refusal names.
     Host,
-    /// The origin that asked a failed job for a sign-in.
-    ChallengeOrigin,
+    /// A file name a server suggested.
+    Name,
+    /// An origin: the one that asked a failed job for a sign-in, or where a
+    /// redirect in its log went.
+    Origin,
 }
 
 impl JobText {
@@ -67,7 +70,8 @@ impl JobText {
             Self::Mime => "mime",
             Self::DiskFullVolume => "diskFullVolume",
             Self::Host => "host",
-            Self::ChallengeOrigin => "challengeOrigin",
+            Self::Name => "name",
+            Self::Origin => "origin",
         }
     }
 
@@ -79,7 +83,8 @@ impl JobText {
             Self::ErrorMessage => MAX_MESSAGE_BYTES,
             Self::Mime | Self::DiskFullVolume => MAX_LABEL_BYTES,
             Self::Host => MAX_HOST_BYTES,
-            Self::ChallengeOrigin => MAX_ORIGIN_BYTES,
+            Self::Name => MAX_NAME_BYTES,
+            Self::Origin => MAX_ORIGIN_BYTES,
         }
     }
 }
@@ -106,8 +111,14 @@ impl std::fmt::Display for TooLong {
             JobText::ErrorMessage => "the message",
             JobText::Mime => "the media type",
             JobText::DiskFullVolume => "the volume's name",
-            JobText::Host => return write!(formatter, "the link's host may hold at most {MAX_HOST_BYTES} bytes"),
-            JobText::ChallengeOrigin => "the origin",
+            JobText::Host => {
+                return write!(
+                    formatter,
+                    "the link's host may hold at most {MAX_HOST_BYTES} bytes"
+                );
+            }
+            JobText::Origin => "the origin",
+            JobText::Name => "the name",
         };
         write!(
             formatter,

@@ -16,7 +16,7 @@ struct Shown {
 impl Shown {
     fn text(&mut self, text: JobText, value: &str) -> String {
         let (kept, is_cut) = cut(text, value);
-        if is_cut {
+        if is_cut && !self.truncated.contains(&text) {
             self.truncated.push(text);
         }
         kept.to_owned()
@@ -63,7 +63,10 @@ fn reason(job: &JobRecord, shown: &mut Shown) -> (Option<PausedReason>, Option<J
                     .as_deref()
                     .map(|message| shown.text(JobText::ErrorMessage, message)),
                 detail: job.error_detail,
-                challenge: job.error_challenge.clone(),
+                challenge: job.error_challenge.clone().map(|mut challenge| {
+                    challenge.origin = shown.text(JobText::Origin, &challenge.origin);
+                    challenge
+                }),
             }),
         ),
         _ => (None, None),
@@ -92,7 +95,11 @@ impl JobView {
     /// The view of `job`; a checksum whose algorithm `is_supported` refuses
     /// shows as unsupported.
     pub fn new(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Self {
-        let mut shown = Shown::default();
+        // What was cut as it was stored, then what a job stored before the
+        // bounds holds past them, cut as it is shown.
+        let mut shown = Shown {
+            truncated: job.truncated.clone(),
+        };
         let texts = Texts::of(job, &mut shown);
         Self {
             id: job.id.to_string(),

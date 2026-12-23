@@ -17,9 +17,9 @@ use rustls::pki_types::CertificateDer;
 use rustls_platform_verifier::Verifier;
 use url::Url;
 
-use bw_core::text_bounds;
 use bw_core::ports::AdapterFailure;
 use bw_core::response::ProbeResponse;
+use bw_core::text_bounds;
 
 use crate::auth::{self, Tried};
 use crate::failure;

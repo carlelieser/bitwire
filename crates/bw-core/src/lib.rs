@@ -10,6 +10,7 @@ pub mod filename;
 pub mod ids;
 pub mod insecure_hosts;
 pub mod job;
+pub mod job_texts;
 pub mod limit_rules;
 pub mod location;
 pub mod locator;

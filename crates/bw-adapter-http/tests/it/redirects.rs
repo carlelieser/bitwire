@@ -219,7 +219,10 @@ async fn a_redirect_to_a_host_no_name_can_be_fails_without_a_lookup() {
         .expect_err("the redirect is refused");
 
     assert_eq!(failure.kind, JobErrorKind::Network);
-    assert_eq!(failure.detail, Some(bw_core::ports::FailureDetail::UnresolvedHost));
+    assert_eq!(
+        failure.detail,
+        Some(bw_core::ports::FailureDetail::UnresolvedHost)
+    );
     assert_eq!(failure.retry, Retry::Fatal);
     assert!(!failure.message.contains(&host[..63]), "{}", failure.message);
 }

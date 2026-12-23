@@ -89,7 +89,11 @@ impl ErrorField {
             JobText::Input => Some(Self::Input),
             JobText::Directory => Some(Self::Directory),
             JobText::Host => Some(Self::Host),
-            JobText::ErrorMessage | JobText::Mime | JobText::DiskFullVolume | JobText::ChallengeOrigin => None,
+            JobText::ErrorMessage
+            | JobText::Mime
+            | JobText::DiskFullVolume
+            | JobText::Origin
+            | JobText::Name => None,
         }
     }
 }

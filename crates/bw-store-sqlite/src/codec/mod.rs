@@ -20,7 +20,7 @@ use rusqlite::types::Type;
 
 pub use self::options::{
     decode_conflict, decode_directory, decode_download_limit, decode_file_replaced, decode_max_connections,
-    encode_options,
+    decode_truncated, encode_options,
 };
 
 pub fn encode_state(state: State) -> String {

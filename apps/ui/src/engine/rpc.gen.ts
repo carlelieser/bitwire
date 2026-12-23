@@ -532,7 +532,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "input" | "directory";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "input" | "directory" | "host";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -681,7 +681,7 @@ export interface JobStateEvent {
 /**
  * A text of a job that has a bound, as a view and a refusal name it.
  */
-export type JobText = "input" | "directory" | "errorMessage" | "mime" | "diskFullVolume";
+export type JobText = "input" | "directory" | "errorMessage" | "mime" | "diskFullVolume" | "host" | "name" | "origin";
 
 /**
  * `job.updated`.
@@ -934,6 +934,10 @@ export type LogEntryView = {
 } | {
   kind: "started";
 } | {
+  /**
+   * `to` was cut to its bound as it was stored.
+   */
+  isTruncated?: boolean;
   kind: "redirected";
   to: string;
 } | {
@@ -944,10 +948,15 @@ export type LogEntryView = {
   count: number;
   error: JobErrorKind;
   firstAt: number;
+  /**
+   * `message` was cut to its bound as it was stored.
+   */
+  isTruncated?: boolean;
   kind: "connection_failed";
   message: string;
 } | {
   error: JobErrorKind;
+  isTruncated?: boolean;
   kind: "retrying";
   message: string;
   retryAt: number;
@@ -974,6 +983,7 @@ export type LogEntryView = {
 } | {
   detail?: FailureDetail;
   error: JobErrorKind;
+  isTruncated?: boolean;
   kind: "failed";
   message?: string;
   storage?: StorageFault;
@@ -1189,6 +1199,10 @@ export interface ProbeResult {
   publishedChecksum?: PublishedChecksum;
   size?: number;
   suggestedName?: string;
+  /**
+   * The texts the server gave past their bound, cut: `name`, `mime`.
+   */
+  truncated?: JobText[];
 }
 
 /**
@@ -1439,6 +1453,12 @@ export type Secret = string;
  * The bytes of a job's file that are written.
  */
 export interface SegmentsView {
+  /**
+   * Present when the exact ranges were more than 4,096 a list: both are
+   * read in cells of this many bytes, a cell complete only when all of
+   * it is and failed when any of it is.
+   */
+  cell_bytes?: number;
   /**
    * `[start, end)` pairs, in order, not touching.
    */

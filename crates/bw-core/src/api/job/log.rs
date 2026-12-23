@@ -31,7 +31,8 @@ impl From<&LoggedEntry> for LogEntryView {
             seq: logged.seq,
             at: logged.entry.at.0,
             level: logged.entry.event.level(),
-            event: logged.entry.event.clone(),
+            // An entry stored before the bounds is cut as it is shown.
+            event: logged.entry.event.clone().bounded(),
         }
     }
 }

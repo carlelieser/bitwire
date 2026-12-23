@@ -41,6 +41,7 @@ fn failed() -> LogEvent {
         message: Some("the credential store is locked".to_owned()),
         storage: None,
         detail: Some(FailureDetail::CredentialsUnavailable),
+        is_truncated: false,
     }
 }
 
@@ -181,6 +182,7 @@ fn merged_failures() -> LogEntry {
             message: "failed at 1009".to_owned(),
             count: 1_000,
             first_at: 10,
+            is_truncated: false,
         },
     }
 }

@@ -1201,6 +1201,11 @@
             "const": "directory",
             "description": "A job's or a queue's folder.",
             "type": "string"
+          },
+          {
+            "const": "host",
+            "description": "The host of a job's link: past 253 bytes no name lookup resolves it.",
+            "type": "string"
           }
         ]
       },
@@ -1658,6 +1663,21 @@
           {
             "const": "diskFullVolume",
             "description": "The name of the volume a `disk_full` pause found full.",
+            "type": "string"
+          },
+          {
+            "const": "host",
+            "description": "The host of a link, which a refusal names.",
+            "type": "string"
+          },
+          {
+            "const": "name",
+            "description": "A file name a server suggested.",
+            "type": "string"
+          },
+          {
+            "const": "origin",
+            "description": "An origin: the one that asked a failed job for a sign-in, or where a\nredirect in its log went.",
             "type": "string"
           }
         ]
@@ -2154,6 +2174,10 @@
           {
             "description": "The probe was redirected; `to` is where the redirects ended, its\nscheme, host, and port alone.",
             "properties": {
+              "isTruncated": {
+                "description": "`to` was cut to its bound as it was stored.",
+                "type": "boolean"
+              },
               "kind": {
                 "const": "redirected",
                 "type": "string"
@@ -2208,6 +2232,10 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "isTruncated": {
+                "description": "`message` was cut to its bound as it was stored.",
+                "type": "boolean"
+              },
               "kind": {
                 "const": "connection_failed",
                 "type": "string"
@@ -2230,6 +2258,9 @@
             "properties": {
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "isTruncated": {
+                "type": "boolean"
               },
               "kind": {
                 "const": "retrying",
@@ -2387,6 +2418,9 @@
               },
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "isTruncated": {
+                "type": "boolean"
               },
               "kind": {
                 "const": "failed",
@@ -3006,6 +3040,13 @@
               "string",
               "null"
             ]
+          },
+          "truncated": {
+            "description": "The texts the server gave past their bound, cut: `name`, `mime`.",
+            "items": {
+              "$ref": "#/components/schemas/JobText"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -3483,6 +3524,15 @@
       "SegmentsView": {
         "description": "The bytes of a job's file that are written.",
         "properties": {
+          "cell_bytes": {
+            "description": "Present when the exact ranges were more than 4,096 a list: both are\nread in cells of this many bytes, a cell complete only when all of\nit is and failed when any of it is.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "complete": {
             "description": "`[start, end)` pairs, in order, not touching.",
             "items": {

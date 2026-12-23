@@ -40,6 +40,7 @@ pub(crate) fn untouched(id: JobId, queue: QueueId, input: Locator) -> JobRecord 
         ignores_content_digest: false,
         has_seen_content_digest: false,
         is_file_replaced: false,
+        truncated: Vec::new(),
         conflict: Default::default(),
         category: String::new(),
         is_category_chosen: false,

@@ -13,6 +13,8 @@ use bw_core::api::listing::Listing;
 use bw_core::api::remove::RemoveResult;
 use bw_core::api::request::RequestView;
 use bw_core::ids::JobId;
+use bw_core::segment::{self, ShownBound};
+use bw_core::text_bounds::{self, JobText};
 use serde_json::Value;
 
 use crate::errors::{app_error, invalid_params};
@@ -60,7 +62,11 @@ async fn add_connections(engine: &Engine, id: JobId, view: &mut JobView) -> Resu
     let open = engine.connections(id).await.map_err(app_error)?;
     let views = open.connections.iter().map(|connection| ConnectionView {
         status: status(connection.status),
-        host: open.host.clone(),
+        // A host stored before the bounds is cut as it is shown.
+        host: open
+            .host
+            .as_deref()
+            .map(|host| text_bounds::cut(JobText::Origin, host).0.to_owned()),
         remaining: [connection.remaining.start, connection.remaining.end],
         bytes_per_second: connection.bytes_per_second,
         is_racer: connection.is_racer,
@@ -74,12 +80,18 @@ async fn add_connections(engine: &Engine, id: JobId, view: &mut JobView) -> Resu
 
 async fn segments(engine: &Engine, id: JobId) -> Result<SegmentsView, RpcError> {
     let segments = engine.segments(id).await.map_err(app_error)?;
+    let shown = segment::shown(
+        &segments.complete,
+        &segments.failed,
+        ShownBound::of(segments.size),
+    );
     let pairs =
         |ranges: &[std::ops::Range<u64>]| ranges.iter().map(|range| [range.start, range.end]).collect();
     Ok(SegmentsView {
         size: segments.size,
-        complete: pairs(&segments.complete),
-        failed: pairs(&segments.failed),
+        complete: pairs(&shown.complete),
+        failed: pairs(&shown.failed),
+        cell_bytes: shown.cell_bytes,
     })
 }
 

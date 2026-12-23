@@ -1606,12 +1606,17 @@ Conventions:
   | folder (`directory`) of a job, a queue, a category, or `storage.default_dir` | 32 KiB (`MAX_DIRECTORY_BYTES`) |
   | the reason a job failed (`error.message`), which may quote the link | 72 KiB (`MAX_MESSAGE_BYTES`) |
   | `mime`, the full volume's name (`diskFull.volume`) | 1 KiB (`MAX_LABEL_BYTES`) |
+  | a link's host | 253 bytes (`MAX_HOST_BYTES`) |
+  | an origin: `error.challenge.origin`, `answeredBy`, a redirect's `to` in the log, a connection's `host` | 267 bytes (`MAX_ORIGIN_BYTES`) |
+  | a log entry's `message` | 72 KiB (`MAX_MESSAGE_BYTES`) |
   | file name | 255 bytes (§6, already) |
   | header values and request options | 8 KiB each, 64 KiB in all (§9.2 request options, already) |
   | a checksum's digest; its algorithm's name | 64 bytes; 32 bytes |
   | checksums a job keeps | 16 (`MAX_CHECKSUMS`): those it had first, later ones dropped; the piece checksums that show why it stopped checking a server's content digests ([§7.6](#76-verification)) only fill what its whole-file ones leave |
 
-  One check in bw-core holds them, before anything is stored. bw-rpc
+  Each text is bounded where it enters the engine, so nothing stored is
+  past its bound. A text a person or a client gives — a link, a folder, a
+  checksum, a name — is refused, by one check in bw-core. bw-rpc
   applies it where each text is in the params — `job.add`,
   `job.update`, `job.refreshSource`, `job.probe`,
   `job.checkDuplicates`, `job.previewNames`, `queue.create`,
@@ -1637,7 +1642,14 @@ Conventions:
   its row, `data.path` `inputs[3]`, and a job already added that sorting
   would move past it keeps the folder it has. A
   checksum or name past its bound is `invalid_input` too, quoted only
-  when short. The arithmetic: escaped as JSON, a byte takes at most six
+  when short. A text a server or the system produces — a failure's
+  reason, a media type, a volume's name, a sign-in's origin, a log
+  entry's message or redirect — is cut at a character boundary as it is
+  stored (`job_texts::GivenTexts` on every change of a job,
+  `LogEvent::bounded` on every log entry), and the cut recorded: a job
+  keeps the names of its cut texts with its options and its view lists
+  them in `truncated`; a log entry says `isTruncated: true`. A text a
+  later change replaces loses its record. The arithmetic: escaped as JSON, a byte takes at most six
   (a control character), so the link takes at most 384 KiB, the folder
   192 KiB, the reason 432 KiB, the labels 12 KiB, the name 1.5 KiB, the
   sign-in realm 3 KiB, and 16 checksums about 7 KiB; with the rest under
@@ -1648,8 +1660,28 @@ Conventions:
 - **A job stored before the bounds** is still listed and read: its view
   shows each text past its bound cut to it, at a character boundary,
   and names the cut ones in `truncated` (`input`, `directory`,
-  `errorMessage`, `mime`, `diskFullVolume`); a view with nothing cut
-  has no `truncated`. The stored job is unchanged, so the engine still
+  `errorMessage`, `mime`, `diskFullVolume`, `origin`), with those cut
+  as they were stored; a view with nothing cut has no `truncated`. Its
+  log entries and a connection's host are cut as they are shown, the
+  same way. Cutting as shown is only for such rows: since the bounds,
+  nothing is stored past them.
+- **Every reply and event that carries job data has a bound**, built
+  from the bounds above; `reply_bounds` in bw-core's tests builds the
+  worst case of every field at once from these constants and asserts
+  each row:
+
+  | Reply or event | What it holds | Bound |
+  | --- | --- | --- |
+  | a job's view: `job.get`, `job.update`, `job.refreshSource`, each listed view, `job.added`, `job.updated`, `job.state` | the texts above, escaped at most six bytes a byte; 16 checksums; `truncated`, at most every text's name once | `MAX_VIEW_BYTES` (1,280 KiB) |
+  | `job.list`, `job.find`, `job.add`'s and a command's `jobs` | views by the listing rule | `MAX_LISTED_BYTES` (4 MiB) of views, plus `ids`: at most 100,000 (`MAX_LISTED_IDS`), or for `job.add` its rows, at most 10,000 |
+  | `job.get` `include: ["request"]` | the request options (64 KiB in all); `lastResponse`: at most 64 headers, names 128 bytes, values 256 bytes, `answeredBy` an origin | under 600 KiB escaped |
+  | `include: ["segments"]` | `complete` and `failed`, at most 4,096 ranges each (`MAX_SHOWN_RANGES`); past it both are read in cells of `cellBytes`, a power of two of 64 KiB blocks | 2 × 4,096 pairs of numbers, under 360 KiB |
+  | `include: ["connections"]` | one per open connection, each holding one of the job's connection permits, so at most 32 (`connections.per_job`); `host` an origin | under 64 KiB |
+  | `job.probe` | `suggestedName` 255 bytes and `mime` 1 KiB, cut and named in `truncated`; `publishedChecksum`: a checksum, and the sidecar's link, the probed link with a suffix | under 400 KiB escaped |
+  | error data | `data.size`, `data.path`, `data.field`, `data.rule`; a probe's `data.error`: kind, status, detail, `challenge` (an origin, its schemes, a realm of 128 characters), `response` as `lastResponse` | under 32 KiB |
+  | `job.progress` | per moving job: its id and numbers | 160 bytes a job; past a frame it is `events.resync` (§9.4) |
+
+  So `job.get` with every include is under 6 MiB, well within a frame. The stored job is unchanged, so the engine still
   downloads the whole link; `truncated` lets a client say a text is cut
   rather than show it as whole.
 - No message the engine writes passes the frame limit. A reply that would

@@ -74,6 +74,7 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         is_category_chosen: false,
         is_folder_by_category: false,
         is_file_replaced: false,
+        truncated: Vec::new(),
         conflict: Default::default(),
     }
 }
