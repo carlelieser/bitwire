@@ -6,6 +6,7 @@ use bw_core::ports::{JobCounts, JobCursor, JobPage, JobQuery, JobRecord, Probe, 
 use bw_core::request::{RequestContext, SourceRef};
 use bw_core::request_rules;
 
+use crate::gateway::Probing;
 use crate::{AppError, Engine, fresh};
 
 impl Engine {
@@ -58,8 +59,12 @@ impl Engine {
             locator: input,
             state: None,
         };
-        let options = shared.settings.get().request_options();
-        let probed = protocol.probe(&source, &context, options).await;
+        let probing = Probing {
+            source: &source,
+            context: &context,
+            options: shared.settings.get().request_options(),
+        };
+        let probed = protocol.probe(probing).await;
         protocol.release(source.id);
         match probed {
             Ok(probe) => Ok(probe),

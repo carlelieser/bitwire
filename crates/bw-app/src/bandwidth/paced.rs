@@ -1,22 +1,23 @@
-//! A job's protocol with every stream it opens paced by the limiter.
+//! A job's gateway with every stream it opens paced by the limiter.
 //! Probes are not paced: they read no body.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use bw_core::ids::{AdapterId, JobId, SourceId};
-use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{ByteStream, ContentDigests, JobRecord, Probe, ProtocolError, ProtocolPort};
-use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
+use bw_core::ids::JobId;
+use bw_core::ports::{ByteStream, ContentDigests, JobRecord, ProtocolError};
+use bw_core::request::RangeRequest;
 use bytes::Bytes;
 
 use super::Bandwidth;
 use super::turns::{Quantum, Reader, Turns};
+use crate::caps::Permit;
+use crate::gateway::Gateway;
 use url::Url;
 
 pub(crate) struct Paced {
-    inner: Arc<dyn ProtocolPort>,
+    inner: Gateway,
     turns: Arc<Turns>,
     pace: Pace,
 }
@@ -45,7 +46,7 @@ impl Paced {
     /// Paces `job`'s transfer over `inner` under its own limit and its
     /// queue's bucket, until the job moves; ends once this and every
     /// stream it opened drop.
-    pub fn new(bandwidth: &Arc<Bandwidth>, job: &JobRecord, inner: Arc<dyn ProtocolPort>) -> Self {
+    pub fn new(bandwidth: &Arc<Bandwidth>, job: &JobRecord, inner: Gateway) -> Self {
         let changes = bandwidth.join(job);
         let pace = Pace {
             bandwidth: Arc::clone(bandwidth),
@@ -61,34 +62,15 @@ impl Paced {
     pub fn pace(&self) -> Pace {
         self.pace.clone()
     }
-}
 
-#[async_trait]
-impl ProtocolPort for Paced {
-    fn id(&self) -> AdapterId {
-        self.inner.id()
-    }
-
-    fn handles(&self, locator: &Locator) -> Handles {
-        self.inner.handles(locator)
-    }
-
-    async fn probe(
+    /// Opens `request` under `permit`, paced.
+    pub async fn open(
         &self,
-        source: &SourceRef,
-        context: &RequestContext,
-        options: RequestOptions,
-    ) -> Result<Probe, ProtocolError> {
-        self.inner.probe(source, context, options).await
-    }
-
-    fn release(&self, source: SourceId) {
-        self.inner.release(source);
-    }
-
-    async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
+        permit: &Permit,
+        request: RangeRequest,
+    ) -> Result<Box<dyn ByteStream>, ProtocolError> {
         let left = request.range.end.saturating_sub(request.range.start);
-        let inner = self.inner.open(request).await?;
+        let inner = self.inner.open(permit, request).await?;
         let reader = Reader {
             quantum: Quantum::default(),
             left,

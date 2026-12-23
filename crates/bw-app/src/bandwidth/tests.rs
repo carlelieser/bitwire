@@ -19,6 +19,9 @@ use tokio::sync::watch;
 use url::Url;
 
 use super::{Bandwidth, Paced};
+use crate::Settings;
+use crate::caps::ConnectionCaps;
+use crate::gateway::Gateway;
 
 const CHUNK: usize = 4 * 1024;
 const LENGTH: u64 = 640_000;
@@ -204,9 +207,12 @@ async fn run(a_queue: QueueId, is_changing: bool) -> (Duration, u64) {
     let b_queue = QueueId::from_parts(2, 2);
     bandwidth.set_queue(b_queue, Some(QUEUE_LIMIT));
     let a = record(1, a_queue, Some(2_000));
-    let _a = Paced::new(&bandwidth, &a, Arc::new(AtOnce));
-    let b = Paced::new(&bandwidth, &record(2, b_queue, None), Arc::new(AtOnce));
-    let stream = b.open(whole(&a.input)).await.expect("open");
+    let gateway = Gateway::new(Arc::new(AtOnce));
+    let _a = Paced::new(&bandwidth, &a, gateway.clone());
+    let b = Paced::new(&bandwidth, &record(2, b_queue, None), gateway);
+    let caps = ConnectionCaps::new(&Settings::new(std::env::temp_dir()));
+    let permit = caps.for_host(None).try_acquire().expect("a free cap");
+    let stream = b.open(&permit, whole(&a.input)).await.expect("open");
     let other = OtherJob {
         bandwidth: &bandwidth,
         queue: a_queue,

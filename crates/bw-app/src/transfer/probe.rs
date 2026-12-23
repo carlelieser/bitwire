@@ -10,6 +10,7 @@ use bw_core::response::ProbeResponse;
 use super::Attempt;
 use super::remote::Remote;
 use crate::actor::Halt;
+use crate::gateway::Probing;
 use crate::halt::protocol_failure;
 use crate::hosts;
 use crate::jobs::Change;
@@ -72,10 +73,12 @@ impl Attempt<'_> {
         if let Some(quiet) = quiet.as_ref().filter(|_| !self.is_quiet_waived) {
             self.wait_for_host(quiet).await?;
         }
-        let options = self.shared.settings.get().request_options();
-        let probe = self
-            .until_stopped(remote.protocol.probe(&remote.source, &remote.context, options))
-            .await?;
+        let probing = Probing {
+            source: &remote.source,
+            context: &remote.context,
+            options: self.shared.settings.get().request_options(),
+        };
+        let probe = self.until_stopped(remote.protocol.probe(probing)).await?;
         if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&probe, &quiet) {
             let backoff = Backoff::from(&*self.shared.settings.get());
             quiet.hold_back(failure, clock.now(), &backoff);
