@@ -190,14 +190,16 @@ export class ListWindow {
   /**
    * The order shown changed, by whatever changed it: it is shown again, and
    * what it now puts in and near view is read, once the work that changed it
-   * is done, so no caller can leave rows unread by forgetting to ask.
+   * is done, so no caller can leave rows unread by forgetting to ask. Changes
+   * until the scheduler's next turn are told once, so a burst of removals
+   * still costs one pass over the order.
    */
   private orderChanged(): void {
     if (this.isOrderTold) {
       return;
     }
     this.isOrderTold = true;
-    queueMicrotask(() => {
+    this.deps.scheduler.after(0, () => {
       this.isOrderTold = false;
       this.changed();
     });
