@@ -8,9 +8,9 @@ use bw_core::ports::ClockPort;
 use wasmtime::{AsContext, CallHook, Store, StoreHookState, Trap};
 
 use super::epoch::Ticker;
-use crate::activity::{CRASH_LOOP_FAULTS, FAULT_WINDOW};
 use super::fault::{Fault, FaultKind};
 use super::state::{FUEL_PER_HOST_CALL, HostState};
+use crate::activity::{CRASH_LOOP_FAULTS, FAULT_WINDOW};
 
 /// The instance's store, or none once a fault discarded it.
 pub type Slot = Option<Store<HostState>>;

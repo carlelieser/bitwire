@@ -128,7 +128,9 @@ impl HostState {
 
     /// Whether the plugin faulted too often to be called again.
     pub(super) fn is_crash_looping(&self) -> bool {
-        self.ports.activity.is_crash_looping(&self.plugin, self.ports.clock.now())
+        self.ports
+            .activity
+            .is_crash_looping(&self.plugin, self.ports.clock.now())
     }
 
     /// Moves what the guest printed into the log, one line per line.
