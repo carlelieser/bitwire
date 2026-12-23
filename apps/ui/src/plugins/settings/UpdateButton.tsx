@@ -46,11 +46,13 @@ function UpdateApproval(props: { plugin: PluginView; reviewed: Reviewed; onAppro
     <Sheet title={`Update ${name()} to ${props.reviewed.version}?`} fromPlugin={name()} isOpen={true} width={520} onClose={() => props.onKeep()} footer={footer}>
       <div class="plugin-sheet-body">
         <p class="plugin-message">{`${name()} ${props.reviewed.version} asks for new permissions. Until you approve them, ${name()} ${props.plugin.version} keeps running.`}</p>
-        <Show when={props.reviewed.isMismatched}>
-          <InlineAlert severity="danger">{`Bitwire can't tell which permissions ${name()} ${props.reviewed.version} asks for, so it can't update it.`}</InlineAlert>
+        <Show
+          when={!props.reviewed.isMismatched}
+          fallback={<InlineAlert severity="danger">{`Bitwire can't tell which permissions ${name()} ${props.reviewed.version} asks for, so it can't update it.`}</InlineAlert>}
+        >
+          <CapabilityList label="New permissions" capabilities={props.reviewed.capabilities} />
+          <HighRiskConsent pluginName={name()} capabilities={props.reviewed.capabilities} isUnderstood={isUnderstood()} onChange={setUnderstood} />
         </Show>
-        <CapabilityList label="New permissions" capabilities={props.reviewed.capabilities} />
-        <HighRiskConsent pluginName={name()} capabilities={props.reviewed.capabilities} isUnderstood={isUnderstood()} onChange={setUnderstood} />
       </div>
     </Sheet>
   );

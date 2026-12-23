@@ -2408,8 +2408,8 @@ version the sheet named (`plugin.update { id, version }`), even when
 another was offered since. An offer that says it adds capabilities
 (`addsCapabilities`) but lists none, or lists some but says it adds none,
 also opens the sheet, with the inline alert, error, "Bitwire can't tell
-which permissions {plugin} {version} asks for, so it can't update it." and
-**Approve and update** off. Auto-disable after 5 faults
+which permissions {plugin} {version} asks for, so it can't update it." in
+place of the list, and **Approve and update** off. Auto-disable after 5 faults
 in 10 minutes posts an OS notification; the plugin page shows an inline
 alert with **Turn on again** and **View activity**.
 
