@@ -21,14 +21,7 @@ async fn eight_jobs_at_the_lowest_limit_run_two_connections_each_and_none_stalls
     let protocol = urls.iter().fold(Flowing::default(), |protocol, url| {
         protocol.serving(url, 8 * BLOCK)
     });
-    // Room on the host for every job's probe besides two jobs' eight
-    // connections: a job joins the limit's shares only once it probed.
-    let roomy = Settings {
-        connections_per_host: 64,
-        connections_global: 128,
-        ..settings(8)
-    };
-    let fixture = Limited::start(protocol, roomy).await;
+    let fixture = Limited::start(protocol, settings(8)).await;
     fixture
         .engine
         .set_download_limit(Some(1_000))
