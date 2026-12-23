@@ -46,11 +46,13 @@ export class ListWindow {
   private liveSorts = 0;
   /** Runs once the read under way brings its first page. */
   private onRead: (() => void) | null = null;
+  /** A change of the order is told once the work that made it is done. */
+  private isOrderTold = false;
 
   constructor(deps: WindowDeps) {
     this.deps = deps;
     this.sizes = deps.sizes ?? LIST_SIZES;
-    this.held = new WindowRows(deps.meter ?? NO_METER, this.sizes.maxRows);
+    this.held = new WindowRows(deps.meter ?? NO_METER, this.sizes.maxRows, () => this.orderChanged());
     const more = () => (deps.onChange(), this.pump());
     const onPage = () => (this.findAnchor(), this.read(), more());
     this.reader = new ListReader({ source: { api: deps.api, sizes: this.sizes }, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
@@ -175,14 +177,16 @@ export class ListWindow {
    * lost events, when the engine no longer takes a cursor, or when too many
    * jobs changed to check: nothing read before is trusted. The order and
    * rows shown stay until the new read reaches past the view, then it takes
-   * their place at once, and the view goes back to the row it was on. Under
+   * their place at once, and the view goes back to the row it was on; an
+   * older list's, shown while a new one's first page has not come, still
+   * go when that page comes. Under
    * a live sort the new read comes in the order the list is read in.
    */
   rebuild(): void {
     this.held.distrust();
     const id = this.held.ids()[this.range.first];
     const until = this.range.last + this.sizes.lookahead;
-    this.restart(id === undefined ? null : { id, until }, until);
+    this.restart(id === undefined ? null : { id, until }, this.reader.keepFor(until));
   }
 
   stop(): void {
@@ -200,6 +204,22 @@ export class ListWindow {
   changed(): void {
     this.deps.onChange();
     this.pump();
+  }
+
+  /**
+   * The order shown changed, by whatever changed it: it is shown again, and
+   * what it now puts in and near view is read, once the work that changed it
+   * is done, so no caller can leave rows unread by forgetting to ask.
+   */
+  private orderChanged(): void {
+    if (this.isOrderTold) {
+      return;
+    }
+    this.isOrderTold = true;
+    queueMicrotask(() => {
+      this.isOrderTold = false;
+      this.changed();
+    });
   }
 
   /** `keepThrough`: the rows shown stay until the new read holds more ids than that, as a new sort or filter of the same search keeps them until its first page; `null`: they go at once. */

@@ -5,16 +5,18 @@
 // (listOracle.ts) after every step.
 
 import { EngineError } from "../engine/errors";
-import type { ErrorField } from "../engine/rpc.gen";
+import type { ErrorField, JobView } from "../engine/rpc.gen";
+import { viewState } from "../jobs/format";
 import { listQuery, type ListQuery } from "../jobs/listQuery";
 import type { ListWindow } from "../jobs/listWindow";
 import type { Sort } from "../jobs/tableOrder";
-import { type Coverage } from "./listCoverage";
+import { type Coverage, noCoverage } from "./listCoverage";
 import { drained, type GatedList, idle } from "./gatedList";
-import { liveSorted } from "./listLiveModel";
+import { type LiveValues, liveSorted } from "./listLiveModel";
 import { MODEL_SIZES, VIEW_ROWS } from "./listModelJobs";
 import { expectIdle, expectInFlight } from "./listOracle";
-import { FILTERS, isLive, LIVE, nextRecord, paramsOf, type QueryRecord, SEARCHES, STORED, VIEWS } from "./listRecord";
+import { FILTERS, FIRST_RECORD, isLive, LIVE, nextRecord, paramsOf, type QueryRecord, SEARCHES, STORED, VIEWS } from "./listRecord";
+import { ReadLog } from "./listReads";
 import { truthOf } from "./listTruth";
 import type { ManualScheduler } from "./manualScheduler";
 import type { Seeded } from "./seeded";
@@ -29,10 +31,16 @@ export interface ModelState {
   /** What the list hands the window for it, as the app works it out. */
   query: ListQuery | null;
   selected: Set<string>;
-  /** Under a live sort, the order it must show, and the window's count of reads from the top when it was taken: a read from the top since lists in the order read, and no row moves from it. */
-  live: { sort: Sort; order: string[]; epoch: number } | null;
-  /** Jobs changed since the live order was taken in a way that can move them in the order read, so their place there says nothing of how far it is read. */
+  /** Under a live sort, the order it must show; `null` once a read from the top was made, as it lists in the order read, and no row moves from it. */
+  live: { sort: Sort; order: string[] | null } | null;
+  /** Jobs changed since the read the live order came from was made, in a way that can move them in the order read, so their place there says nothing of how far it is read. */
   shifted: Set<string>;
+  /** What the engine answered, as the gate saw it: which list's rows may show, and whether one was read from the top. */
+  reads: ReadLog;
+  /** The live values of each job's last progress the window heard; none in a model without events. */
+  heard: Map<string, LiveValues>;
+  /** Runs before a live sort is clicked: a model with events has the engine send progress then, so the rows held show the values the model heard. */
+  beforeLive?: Operation;
   /** A new search text whose first page has not come. */
   isSearchPending: boolean;
   /** Whether every selected job the list no longer matches must show, marked, as FEATURES has it once the list places them. */
@@ -48,6 +56,14 @@ export interface ModelState {
 
 export type Operation = (model: ModelState) => void | Promise<void>;
 
+/** A model of `window` on `list` as the person first finds it, hearing what the gate lets through. */
+export function newModel(parts: Pick<ModelState, "window" | "list" | "scheduler" | "random" | "now">): ModelState {
+  const model: ModelState = { ...parts, record: FIRST_RECORD, query: null, selected: new Set(), live: null, shifted: new Set(), reads: new ReadLog(), heard: new Map(), isSearchPending: false, isEveryOutsideShown: false, refusals: { isArmed: false, isStuck: false }, coverage: noCoverage(), added: 0 };
+  /** Jobs changed before a read from the top is made are where that read puts them. */
+  parts.list.onCall = (event) => (model.reads.hear(event) ? (model.shifted = new Set()) : undefined);
+  return model;
+}
+
 /** What the person sets, handed to the window as the list hands it. */
 export function setInput(model: ModelState, change: Partial<Omit<QueryRecord, "reading">>): void {
   const record = nextRecord(model.record, change);
@@ -56,8 +72,9 @@ export function setInput(model: ModelState, change: Partial<Omit<QueryRecord, "r
   model.isSearchPending ||= record.search !== model.record.search;
   model.record = record;
   const isLiveRead = !isSameParams && isLive(record.sort);
-  model.live = isSameParams && isSameSort ? model.live : isLiveRead ? { sort: record.sort as Sort, order: [], epoch: -1 } : null;
+  model.live = isSameParams && isSameSort ? model.live : isLiveRead ? { sort: record.sort as Sort, order: null } : null;
   model.shifted = isSameParams && isSameSort ? model.shifted : new Set();
+  model.reads.ask(paramsOf(record));
   model.query = listQuery(model.query, { view: record.view, filters: record.filters, query: record.search, sort: record.sort });
   model.window.setQuery(model.query);
 }
@@ -70,33 +87,28 @@ export async function clickLive(model: ModelState): Promise<void> {
   if (paramsOf(model.record) === null || JSON.stringify(paramsOf(next)) !== before) {
     return setInput(model, { sort });
   }
+  await model.beforeLive?.(model);
   const { window } = model;
   const truth = await truthOf(model.list.engine, paramsOf(next));
   /** Marked rows are sorted with the rest, and keep that place when their jobs match again. */
   const listed = window.ids();
   const held = listed.filter((id) => window.row(id) !== undefined);
-  const live = (id: string) => ({ speed: window.row(id)?.speed ?? 0, connections: window.row(id)?.connections ?? 0 });
-  const sorted = liveSorted(held, sort, { job: (id) => truth.jobs.get(id) as never, live });
+  const job = (id: string) => truth.jobs.get(id) as JobView;
+  const sorted = liveSorted(held, sort, { job, live: (id) => liveOf(model, job(id)) });
   const rest = listed.filter((id) => window.row(id) === undefined);
   /** Rows events moved stay where they were, so the rows held need not be the start of the engine's order: those rows stay unplaced. */
   const shifted = model.shifted;
   setInput(model, { sort });
-  model.live = { sort, order: [...sorted, ...rest], epoch: window.epoch };
+  model.live = { sort, order: [...sorted, ...rest] };
   model.shifted = shifted;
   model.coverage.liveSorts += 1;
 }
 
-/**
- * What the window shows changed. Once a read from the top under a live sort
- * is in, as after lost events, its order is the one no row moves from: the
- * model takes it then, before events place anything in it.
- */
-export function noteShown(model: ModelState): void {
-  const { window, live } = model;
-  if (live !== null && live.epoch !== window.epoch && !window.isAwaitingPage) {
-    model.live = { sort: live.sort, order: window.ids().filter((id) => !window.rows.isOutside(id)), epoch: window.epoch };
-    model.shifted = new Set();
-  }
+const NO_LIVE: LiveValues = { speed: 0, connections: 0 };
+
+/** The live values a row of `job` shows, by the model's own record of the progress the window heard: none for a job not downloading. */
+export function liveOf(model: ModelState, job: JobView): LiveValues {
+  return viewState(job.state) === "downloading" ? (model.heard.get(job.id) ?? NO_LIVE) : NO_LIVE;
 }
 
 /** How many rows the list has, read or not. */
@@ -192,6 +204,7 @@ async function answerOne(model: ModelState): Promise<boolean> {
   model.coverage.outOfOrder += at > 0 ? 1 : 0;
   list.answerAt(at);
   await drained(list, model.scheduler);
+  model.reads.settled();
   return true;
 }
 
@@ -203,6 +216,7 @@ export async function settle(model: ModelState): Promise<void> {
   }
   model.list.failures.length = 0;
   await idle(model.list, model.scheduler);
+  model.reads.settled();
 }
 
 /** After a refusal, a change of the params, which reads the list again. */

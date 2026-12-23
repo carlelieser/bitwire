@@ -12,13 +12,15 @@
 import { afterAll, describe, it } from "vitest";
 
 import { addCoverage, expectCoverage, noCoverage } from "../testing/listCoverage";
-import { CHANGES } from "../testing/listChanges";
-import { COMMON, type ModelState, noteShown, type Operation, runStep, setInput, settle } from "../testing/listModel";
+import { CHANGES, tick } from "../testing/listChanges";
+import { COMMON, type ModelState, newModel, type Operation, runStep, setInput, settle } from "../testing/listModel";
 import { MODEL_JOBS, MODEL_SIZES, modelJobs, modelSizing, VIEW_ROWS } from "../testing/listModelJobs";
 import { expectIdle } from "../testing/listOracle";
-import { FIRST_RECORD } from "../testing/listRecord";
 import { drained, GatedList } from "../testing/gatedList";
 import { ManualScheduler } from "../testing/manualScheduler";
+import type { EngineNotification } from "../engine/transport";
+import type { JobProgress, JobView } from "../engine/rpc.gen";
+import { viewState } from "./format";
 import { seeded } from "../testing/seeded";
 import { EVENT_PAUSE_MS, ListEvents } from "./listEvents";
 import { ListWindow } from "./listWindow";
@@ -54,6 +56,17 @@ const lostChanges: Operation = async (model) => {
   model.coverage.resyncs += 1;
 };
 
+/** The model's own record of the live values the window heard: each job's last progress, none once it stops downloading. */
+function hear(model: ModelState, notification: EngineNotification): void {
+  if (notification.method === "job.progress") {
+    (notification.params as { jobs: JobProgress[] }).jobs.forEach((each) => model.heard.set(each.id, { speed: each.bytesPerSecond, connections: each.connections }));
+  }
+  const job = (notification.params as { job?: JobView }).job;
+  if (notification.method === "job.state" && job !== undefined && viewState(job.state) !== "downloading") {
+    model.heard.delete(job.id);
+  }
+}
+
 /** More jobs paused or resumed at once than a check takes. */
 const manyTouched: Operation = async (model) => {
   await drained(model.list, model.scheduler);
@@ -78,12 +91,14 @@ describe("the list window under events, modelled", () => {
     const scheduler = new ManualScheduler();
     /** The list scrolls to the row the window or its events keep in view, as the grid does once it hears. */
     const onAnchor = (index: number) => queueMicrotask(() => model.window.show(index, index + VIEW_ROWS - 1));
-    const window = new ListWindow({ api: list.api, scheduler, onChange: () => noteShown(model), onAnchor, sizes: MODEL_SIZES });
+    const window = new ListWindow({ api: list.api, scheduler, onChange: () => undefined, onAnchor, sizes: MODEL_SIZES });
     const events = new ListEvents({ api: list.api, scheduler, window, onRows: () => undefined, onAnchor, mostChecked: MOST_CHECKED });
-    const model: ModelState = { window, list, scheduler, random: seeded(seed), record: FIRST_RECORD, query: null, selected: new Set(), live: null, shifted: new Set(), isSearchPending: false, isEveryOutsideShown: false, refusals: { isArmed: false, isStuck: false }, coverage: noCoverage(), added: 0, now: NOW };
+    const model = newModel({ window, list, scheduler, random: seeded(seed), now: NOW });
+    /** The rows held show the values of the progress the engine sends just before a live sort is clicked. */
+    model.beforeLive = tick;
     const ears = { isDeaf: false };
     hearing.set(model, ears);
-    list.engine.bus.listen((notification) => (ears.isDeaf ? undefined : events.receive(notification)));
+    list.engine.bus.listen((notification) => (ears.isDeaf ? undefined : (hear(model, notification), events.receive(notification))));
     setInput(model, {});
     window.show(0, VIEW_ROWS - 1);
     await settle(model);

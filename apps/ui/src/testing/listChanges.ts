@@ -80,7 +80,7 @@ const moveByOrder: Operation = (model) => {
 };
 
 /** A second of the engine's downloads: progress, speeds, and finished jobs; it moves the jobs it finishes, and those whose size it makes known, in a sort by state or size. */
-const tick: Operation = async (model) => {
+export const tick: Operation = async (model) => {
   const states = async () => new Map((await model.list.engine.jobList({ limit: 1_000_000 })).jobs.map((job) => [job.id, `${job.state} ${job.totalBytes}`]));
   const before = await states();
   model.now += 1;
