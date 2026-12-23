@@ -509,12 +509,17 @@ export interface ErrorData {
    */
   queryLimit?: QueryLimit;
   /**
+   * `internal`: what went wrong, when a client can act on it.
+   */
+  reason?: InternalReason;
+  /**
    * `invalid_input`: the rule the refused speed limit broke.
    */
   rule?: LimitRule;
   /**
    * `invalid_input` of a link or folder longer than a job's may be
-   * (ARCHITECTURE §9.2): how long it was, and the most it may be.
+   * (ARCHITECTURE §9.2), and `internal` of a reply too large for a
+   * message: how long it was, and the most it may be.
    */
   size?: SizeExceeded;
   /**
@@ -577,6 +582,11 @@ export interface IgnoredSetting {
 }
 
 export type Include = "segments" | "connections" | "request" | "log";
+
+/**
+ * Why a call failed as `internal`, when a client can do better than say so.
+ */
+export type InternalReason = "reply_too_large";
 
 /**
  * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
@@ -882,7 +892,8 @@ export interface ListResult {
    */
   jobs: JobView[];
   /**
-   * Absent on the last page.
+   * Absent on the last page; present whenever more follow, however
+   * many jobs this page holds.
    */
   nextCursor?: string;
   /**
@@ -1652,7 +1663,9 @@ export interface JobListParams {
    */
   ids?: string[];
   /**
-   * 1 to 1,000; defaults to 100.
+   * 1 to 1,000; defaults to 100. A page of jobs may hold fewer, when
+   * their views would pass the listing's bytes, and still give
+   * `nextCursor` (ARCHITECTURE §9.2).
    */
   limit?: number;
   /**

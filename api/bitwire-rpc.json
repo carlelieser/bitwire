@@ -1053,6 +1053,17 @@
             ],
             "description": "`invalid_params`: the limit a refused `job.list` query went past."
           },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InternalReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`internal`: what went wrong, when a client can act on it."
+          },
           "rule": {
             "anyOf": [
               {
@@ -1073,7 +1084,7 @@
                 "type": "null"
               }
             ],
-            "description": "`invalid_input` of a link or folder longer than a job's may be\n(ARCHITECTURE §9.2): how long it was, and the most it may be."
+            "description": "`invalid_input` of a link or folder longer than a job's may be\n(ARCHITECTURE §9.2), and `internal` of a reply too large for a\nmessage: how long it was, and the most it may be."
           },
           "storage": {
             "anyOf": [
@@ -1379,6 +1390,16 @@
           {
             "const": "log",
             "description": "The job's stored events, oldest first.",
+            "type": "string"
+          }
+        ]
+      },
+      "InternalReason": {
+        "description": "Why a call failed as `internal`, when a client can do better than say so.",
+        "oneOf": [
+          {
+            "const": "reply_too_large",
+            "description": "The reply would pass the frame limit (`data.size`); a smaller page,\nor fewer ids, fits (ARCHITECTURE §9.2).",
             "type": "string"
           }
         ]
@@ -2069,7 +2090,7 @@
             "type": "array"
           },
           "nextCursor": {
-            "description": "Absent on the last page.",
+            "description": "Absent on the last page; present whenever more follow, however\nmany jobs this page holds.",
             "type": [
               "string",
               "null"
@@ -4135,7 +4156,7 @@
           "name": "limit",
           "required": false,
           "schema": {
-            "description": "1 to 1,000; defaults to 100.",
+            "description": "1 to 1,000; defaults to 100. A page of jobs may hold fewer, when\ntheir views would pass the listing's bytes, and still give\n`nextCursor` (ARCHITECTURE §9.2).",
             "format": "uint32",
             "minimum": 0,
             "type": [
