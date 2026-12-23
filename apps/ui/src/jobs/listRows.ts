@@ -32,7 +32,7 @@ export class WindowRows {
   private pages = 0;
   private lastPage: readonly string[] = [];
   /** While a read from the top comes in behind the order shown: its ids, and the jobs whose rows it read. */
-  private fresh: { order: IdOrder; read: Set<string>; count: number | undefined; edge: readonly string[] } | null = null;
+  private fresh: { order: IdOrder; read: Set<string>; count: number | undefined; edge: readonly string[]; isSameList: boolean } | null = null;
   /** Rows kept from before a read from the top: shown until read again, and let go once out of reach. */
   private readonly stale = new Set<string>();
   /** How many jobs the list holds in all, from the engine. */
@@ -94,8 +94,8 @@ export class WindowRows {
   }
 
   /** A read from the top begins behind the order shown, which stays until `adopt`. */
-  beginFresh(): void {
-    this.fresh = { order: new IdOrder(this.meter), read: new Set(), count: undefined, edge: [] };
+  beginFresh(isSameList: boolean): void {
+    this.fresh = { order: new IdOrder(this.meter), read: new Set(), count: undefined, edge: [], isSameList };
   }
 
   /** How many ids the read from the top behind the order shown has; `undefined` when there is none. */
@@ -117,7 +117,8 @@ export class WindowRows {
       return;
     }
     this.fresh = null;
-    const marked = [...this.outside].filter((id) => this.pinned.has(id) && !fresh.order.has(id));
+    /** Marks say a job no longer matches this list: a new list's are its own to make. */
+    const marked = fresh.isSameList ? [...this.outside].filter((id) => this.pinned.has(id) && !fresh.order.has(id)) : [];
     this.order.replace([...marked, ...fresh.order.ids()]);
     this.outside.clear();
     marked.forEach((id) => this.outside.add(id));

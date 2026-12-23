@@ -75,8 +75,10 @@ export class ListReader {
    * A read from the top of `params`. `keepThrough`: the order and rows shown
    * stay until this read holds more ids than that, or all of them, then it
    * takes their place at once; `null`: nothing shows until it comes.
+   * `isSameList`: a read again of the list shown, as after lost events,
+   * which keeps its marks.
    */
-  restart(params: ListParams | null, keepThrough: number | null): void {
+  restart(params: ListParams | null, keepThrough: number | null, isSameList: boolean): void {
     this.generation += 1;
     this.pages.reset();
     this.fetcher.clear();
@@ -85,7 +87,7 @@ export class ListReader {
     if (this.keepThrough === null) {
       this.deps.held.clear(isNothing ? 0 : undefined);
     } else {
-      this.deps.held.beginFresh();
+      this.deps.held.beginFresh(isSameList);
     }
     this.phase.begin(isNothing);
   }

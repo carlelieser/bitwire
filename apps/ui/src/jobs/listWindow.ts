@@ -143,7 +143,7 @@ export class ListWindow {
       return;
     }
     const isSameSearch = before.params !== null && next.params !== null && before.params.query === next.params.query;
-    this.restart(null, isSameSearch ? 0 : null);
+    this.restart(null, isSameSearch ? 0 : null, isSame);
   }
 
   /** Reads `next` from the top and goes to the job `id`, as a list built again after the engine's return does. */
@@ -186,7 +186,7 @@ export class ListWindow {
     this.held.distrust();
     const id = this.held.ids()[this.range.first];
     const until = this.range.last + this.sizes.lookahead;
-    this.restart(id === undefined ? null : { id, until }, this.reader.keepFor(until));
+    this.restart(id === undefined ? null : { id, until }, this.reader.keepFor(until), true);
   }
 
   stop(): void {
@@ -222,9 +222,9 @@ export class ListWindow {
     });
   }
 
-  /** `keepThrough`: the rows shown stay until the new read holds more ids than that, as a new sort or filter of the same search keeps them until its first page; `null`: they go at once. */
-  private restart(anchor: ListWindow["anchor"], keepThrough: number | null): void {
-    this.reader.restart(this.query.params, keepThrough);
+  /** `keepThrough`: the rows shown stay until the new read holds more ids than that, as a new sort or filter of the same search keeps them until its first page; `null`: they go at once. `isSameList`: a read again of the list shown, which keeps its marks. */
+  private restart(anchor: ListWindow["anchor"], keepThrough: number | null, isSameList = false): void {
+    this.reader.restart(this.query.params, keepThrough, isSameList);
     this.through = -1;
     this.anchor = anchor;
     this.deps.onChange();
