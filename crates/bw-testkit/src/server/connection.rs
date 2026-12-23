@@ -65,15 +65,16 @@ impl Open {
 
     fn count(state: &State, is_connection: bool) -> Self {
         let mut shared = state.lock().expect("fault server lock");
-        let connections = &mut shared.connections;
-        if is_connection {
-            connections.accepted += 1;
-            connections.open += 1;
-            connections.peak_open = connections.peak_open.max(connections.open);
-        } else {
-            connections.in_flight += 1;
-            connections.peak_in_flight = connections.peak_in_flight.max(connections.in_flight);
-        }
+        shared.tally(|connections| {
+            if is_connection {
+                connections.accepted += 1;
+                connections.open += 1;
+                connections.peak_open = connections.peak_open.max(connections.open);
+            } else {
+                connections.in_flight += 1;
+                connections.peak_in_flight = connections.peak_in_flight.max(connections.in_flight);
+            }
+        });
         Self {
             state: Arc::clone(state),
             is_connection,
@@ -83,12 +84,15 @@ impl Open {
 
 impl Drop for Open {
     fn drop(&mut self) {
+        let is_connection = self.is_connection;
         let mut shared = self.state.lock().expect("fault server lock");
-        let count = if self.is_connection {
-            &mut shared.connections.open
-        } else {
-            &mut shared.connections.in_flight
-        };
-        *count = count.saturating_sub(1);
+        shared.tally(|connections| {
+            let count = if is_connection {
+                &mut connections.open
+            } else {
+                &mut connections.in_flight
+            };
+            *count = count.saturating_sub(1);
+        });
     }
 }
