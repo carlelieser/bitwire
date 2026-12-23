@@ -16,6 +16,7 @@ mod trash_bin;
 
 use gate::Gate;
 use meeting::Meeting;
+use rules::{error, to_index, unknown};
 use trash_bin::TrashBin;
 
 /// Part files and finalized files held in memory.
@@ -67,40 +68,6 @@ impl MemoryStorage {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().expect("storage lock")
-    }
-}
-
-fn error(kind: StorageErrorKind, operation: &'static str, path: Option<&Path>) -> StorageError {
-    StorageError {
-        kind,
-        operation,
-        path: path.map(Path::to_owned),
-        message: format!("{kind:?}"),
-    }
-}
-
-fn unknown(operation: &'static str) -> StorageError {
-    error(StorageErrorKind::UnknownPart, operation, None)
-}
-
-fn to_index(offset: u64) -> usize {
-    usize::try_from(offset).expect("in-memory offsets fit in usize")
-}
-
-impl State {
-    fn part(&mut self, part: &PartHandle, operation: &'static str) -> Result<&mut Part, StorageError> {
-        self.parts.get_mut(&part.id()).ok_or_else(|| unknown(operation))
-    }
-
-    /// Fails `operation` once when the test asked for it.
-    fn fail_if_asked(&mut self, operation: &'static str, path: &Path) -> Result<(), StorageError> {
-        if let Some((failing, kind)) = self.failing
-            && failing == operation
-        {
-            self.failing = None;
-            return Err(error(kind, operation, Some(path)));
-        }
-        Ok(())
     }
 }
 
