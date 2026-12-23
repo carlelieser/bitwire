@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use bw_core::time::Timestamp;
-use bw_core::trusted_time::{LastRead, Reading, Stored, TrustedTime};
+use bw_core::trusted_time::{LastRead, Reading, Stored, StoredHighest, TrustedTime};
 
 const SEEN: i64 = 1_700_000_000;
 /// How far ahead of the time last believed the start reads.
@@ -21,7 +21,7 @@ const RAN: i64 = 81 * 60;
 fn after_step(step: i64) -> (Option<Timestamp>, Option<Timestamp>) {
     let stored = Stored {
         seen: Some(Timestamp(SEEN)),
-        highest: None,
+        highest: StoredHighest::Absent,
         pending: None,
         ageing: None,
         read: LastRead::Absent,
@@ -65,7 +65,7 @@ fn a_step_back_ahead_of_the_lower_bound_watches_the_reading_stepped_to_anew() {
 fn a_step_back_does_not_count_the_time_watched_before_it() {
     let stored = Stored {
         seen: Some(Timestamp(SEEN)),
-        highest: None,
+        highest: StoredHighest::Absent,
         pending: None,
         ageing: None,
         read: LastRead::Absent,

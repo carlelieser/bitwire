@@ -7,7 +7,9 @@ use std::str::FromStr;
 use bw_core::ports::Ageing;
 use bw_core::ports::StateWrite;
 use bw_core::time::Timestamp;
-use bw_core::trusted_time::{LastRead, Reading, Stored, StoredAgeing, StoredPending, TrustedTime, Verdict};
+use bw_core::trusted_time::{
+    LastRead, Reading, Stored, StoredAgeing, StoredHighest, StoredPending, TrustedTime, Verdict,
+};
 
 use super::Jobs;
 use crate::AppError;
@@ -25,14 +27,25 @@ const AGEING_SETTING: &str = "history.ageing";
 const READ_SETTING: &str = "history.read";
 
 impl Jobs {
-    /// A copy of the belief, loaded from the store at its first use.
+    /// A copy of the belief, loaded from the store at its first use, by
+    /// one caller at a time, so what the load writes comes before any
+    /// write of the belief it starts.
     pub(crate) async fn belief(&self) -> Result<TrustedTime, AppError> {
-        if let Some(trust) = *self.belief.lock().expect("trust lock") {
+        if let Some(trust) = self.loaded() {
+            return Ok(trust);
+        }
+        let _loading = self.loading.lock().await;
+        if let Some(trust) = self.loaded() {
             return Ok(trust);
         }
         let stored = self.load_belief().await?;
-        let mut trust = self.belief.lock().expect("trust lock");
-        Ok(*trust.get_or_insert_with(|| TrustedTime::starting_from(stored, self.clock.since_boot())))
+        let trust = TrustedTime::starting_from(stored, self.clock.since_boot());
+        *self.belief.lock().expect("trust lock") = Some(trust);
+        Ok(trust)
+    }
+
+    fn loaded(&self) -> Option<TrustedTime> {
+        *self.belief.lock().expect("trust lock")
     }
 
     /// Takes in the wall clock, read after the last place in the
@@ -77,11 +90,11 @@ impl Jobs {
     /// What the last run stored. A mark that cannot be read is reported in
     /// the engine's log. `history.read` is then taken as a reading the
     /// start is behind, as none would lower the floor the start is checked
-    /// against; any other is read as none, so the history waits for a
-    /// reading watched for an hour.
+    /// against, and `history.highest` is rebuilt; any other is read as
+    /// none, so the history waits for a reading watched for an hour.
     async fn load_belief(&self) -> Result<Stored, AppError> {
         let seen = self.mark::<i64>(SEEN_SETTING, "a time").await?;
-        let highest = self.mark::<i64>(HIGHEST_SETTING, "a time").await?;
+        let highest = self.read_mark::<i64>(HIGHEST_SETTING).await?;
         let pending = self
             .mark::<StoredPending>(PENDING_SETTING, "a watched reading")
             .await?;
@@ -91,28 +104,60 @@ impl Jobs {
         let read = match self.mark::<i64>(READ_SETTING, "a time").await? {
             Mark::Absent => LastRead::Absent,
             Mark::Held(read) => LastRead::At(Timestamp(read)),
-            Mark::Unreadable => LastRead::Unreadable,
+            Mark::Unreadable(_) => LastRead::Unreadable,
         };
-        Ok(Stored {
+        let mut stored = Stored {
             seen: seen.held().map(Timestamp),
-            highest: highest.held().map(Timestamp),
+            highest: StoredHighest::Absent,
             pending: pending.held(),
             ageing: ageing.held().map(|StoredAgeing(ageing)| ageing),
             read,
-        })
+        };
+        stored.highest = match highest {
+            Mark::Absent => StoredHighest::Absent,
+            Mark::Held(highest) => StoredHighest::At(Timestamp(highest)),
+            Mark::Unreadable(text) => self.rebuild_highest(&stored, &text).await?,
+        };
+        Ok(stored)
+    }
+
+    /// Rebuilds an unreadable `history.highest`, `text`, from the believed
+    /// times the store still holds, writes it back before the belief
+    /// writes anything, and says so in the engine's log.
+    async fn rebuild_highest(&self, stored: &Stored, text: &str) -> Result<StoredHighest, AppError> {
+        let latest = self.state.latest_ageing_start().await?;
+        let rebuilt = stored.rebuilt_highest(latest);
+        let value = rebuilt.map(|highest| highest.0.to_string());
+        self.state
+            .commit(vec![mark_write(HIGHEST_SETTING, value)])
+            .await?;
+        let shown = |time: Option<Timestamp>| time.map_or("none".to_owned(), |time| time.0.to_string());
+        let ageing = stored.ageing.map(|ageing| ageing.at);
+        let _ = self.warnings.send(format!(
+            "{HIGHEST_SETTING} holds {text:?}, which is not a time; rebuilt as {}, the latest of {SEEN_SETTING} ({}), the time {AGEING_SETTING} holds ({}), and the latest ageing start of a complete job ({})",
+            shown(rebuilt),
+            shown(stored.seen),
+            shown(ageing),
+            shown(latest),
+        ));
+        Ok(rebuilt.map_or(StoredHighest::Absent, StoredHighest::At))
     }
 
     async fn mark<T: FromStr>(&self, key: &str, what: &str) -> Result<Mark<T>, AppError> {
+        let mark = self.read_mark(key).await?;
+        if let Mark::Unreadable(stored) = &mark {
+            let _ = self.warnings.send(format!(
+                "{key} holds {stored:?}, which is not {what}; history ages again after an hour of watching the clock"
+            ));
+        }
+        Ok(mark)
+    }
+
+    async fn read_mark<T: FromStr>(&self, key: &str) -> Result<Mark<T>, AppError> {
         let Some(stored) = self.state.setting(key).await? else {
             return Ok(Mark::Absent);
         };
-        if let Ok(value) = stored.parse() {
-            return Ok(Mark::Held(value));
-        }
-        let _ = self.warnings.send(format!(
-            "{key} holds {stored:?}, which is not {what}; history ages again after an hour of watching the clock"
-        ));
-        Ok(Mark::Unreadable)
+        Ok(stored.parse().map_or(Mark::Unreadable(stored), Mark::Held))
     }
 }
 
@@ -120,14 +165,15 @@ impl Jobs {
 enum Mark<T> {
     Absent,
     Held(T),
-    Unreadable,
+    /// The text stored, which is not a mark.
+    Unreadable(String),
 }
 
 impl<T> Mark<T> {
     fn held(self) -> Option<T> {
         match self {
             Self::Held(value) => Some(value),
-            Self::Absent | Self::Unreadable => None,
+            Self::Absent | Self::Unreadable(_) => None,
         }
     }
 }
@@ -143,7 +189,7 @@ fn writes(stored: Stored) -> Vec<StateWrite> {
         (SEEN_SETTING, stored.seen.map(|seen| seen.0.to_string())),
         (
             HIGHEST_SETTING,
-            stored.highest.map(|highest| highest.0.to_string()),
+            stored.highest.time().map(|highest| highest.0.to_string()),
         ),
         (PENDING_SETTING, stored.pending.map(|pending| pending.to_string())),
         (

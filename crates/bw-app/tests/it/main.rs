@@ -80,6 +80,7 @@ mod retention_clock;
 mod retention_count;
 mod retention_first_start;
 mod retention_lost_count;
+mod retention_lost_highest;
 mod retention_model;
 mod retention_order;
 mod retention_passes;

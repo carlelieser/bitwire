@@ -50,6 +50,8 @@ pub(crate) struct Jobs {
     /// What the wall clock is believed to read, loaded from the store at
     /// its first use and kept. `None` until loaded.
     belief: std::sync::Mutex<Option<TrustedTime>>,
+    /// Held while the belief is loaded, so it is loaded once.
+    loading: Mutex<()>,
     /// Lines for the engine's log, sent as they happen.
     pub warnings: broadcast::Sender<String>,
     lock: Mutex<()>,
@@ -64,6 +66,7 @@ impl Jobs {
             events,
             clock,
             belief: std::sync::Mutex::default(),
+            loading: Mutex::new(()),
             warnings: broadcast::Sender::new(WARNINGS_KEPT),
             lock: Mutex::new(()),
             running: Running::default(),

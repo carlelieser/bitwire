@@ -13,7 +13,7 @@ pub struct Stored {
     /// The trusted time as of the last pass; `None` before any was.
     pub seen: Option<Timestamp>,
     /// The highest trusted time ever believed.
-    pub highest: Option<Timestamp>,
+    pub highest: StoredHighest,
     /// A reading ahead of it still watched.
     pub pending: Option<StoredPending>,
     /// The ageing starts a hold owes that are not all written yet.
@@ -42,6 +42,51 @@ impl LastRead {
         match self {
             Self::At(time) => Some(time),
             Self::Absent | Self::Unreadable => None,
+        }
+    }
+}
+
+/// The highest trusted time ever believed, as a start finds it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StoredHighest {
+    /// None is stored, as before a first pass.
+    #[default]
+    Absent,
+    At(Timestamp),
+    /// One is stored that cannot be read: it is rebuilt, as reading none
+    /// would lower the floor no job ages from before.
+    Unreadable,
+}
+
+impl StoredHighest {
+    /// The time, when one is stored and readable.
+    pub fn time(self) -> Option<Timestamp> {
+        match self {
+            Self::At(time) => Some(time),
+            Self::Absent | Self::Unreadable => None,
+        }
+    }
+}
+
+impl Stored {
+    /// What an unreadable `highest` is rebuilt as: the latest of the
+    /// believed times the store still holds, `seen`, the time `ageing`
+    /// holds, and `latest_ageing_start`, the latest a complete job ages
+    /// from. No raw reading is among them: none was believed.
+    pub fn rebuilt_highest(&self, latest_ageing_start: Option<Timestamp>) -> Option<Timestamp> {
+        let ageing = self.ageing.map(|ageing| ageing.at);
+        [self.seen, ageing, latest_ageing_start]
+            .into_iter()
+            .flatten()
+            .max()
+    }
+
+    /// The floor no job ages from before, as the last run left it.
+    pub(super) fn highest_floor(&self) -> Option<Timestamp> {
+        match self.highest {
+            StoredHighest::Absent => self.seen,
+            StoredHighest::At(highest) => self.seen.max(Some(highest)),
+            StoredHighest::Unreadable => self.rebuilt_highest(None),
         }
     }
 }

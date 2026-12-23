@@ -63,7 +63,7 @@ mod verdict;
 use judge::Followed;
 use pending::Pending;
 pub use reading::Reading;
-pub use stored::{LastRead, NotAMark, Stored, StoredAgeing, StoredPending};
+pub use stored::{LastRead, NotAMark, Stored, StoredAgeing, StoredHighest, StoredPending};
 pub use verdict::{Verdict, Watch};
 
 /// How far the wall clock may stray from the time that passed and still
@@ -119,7 +119,7 @@ impl TrustedTime {
         Self {
             trusted: stored.seen.map(|wall| Reading { wall, at }),
             pending: stored.pending.map(Pending::stored),
-            highest: stored.highest.max(stored.seen),
+            highest: stored.highest_floor(),
             owed: stored.ageing,
             start_floor: [expected, stored.seen, stored.read.time()]
                 .into_iter()
@@ -137,7 +137,10 @@ impl TrustedTime {
     pub fn stored(&self, at: Duration) -> Stored {
         Stored {
             seen: self.lower_bound(at),
-            highest: self.highest.max(self.lower_bound(at)),
+            highest: self
+                .highest
+                .max(self.lower_bound(at))
+                .map_or(StoredHighest::Absent, StoredHighest::At),
             pending: self.pending.and_then(|pending| pending.to_store(at)),
             ageing: self.owed,
             read: self.last_read.map_or(LastRead::Absent, LastRead::At),
