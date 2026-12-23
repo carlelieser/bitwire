@@ -228,10 +228,19 @@ Rules:
   would be, never decoded first. So an escape of a character no host may
   hold makes it no host (`tcp://evil.com%2F.good.com:1`,
   `tcp://good.com%40evil.com:1`, `tcp://evil.com%3A80:1`, `tcp://a%00b:1`):
-  the field refuses it (`notAUrl`) and it adds no place. A numeric host is
+  the field refuses it (`notAUrl`) and it adds no place. So does a host
+  with an empty label once the one trailing dot is dropped (`tcp://..:1`,
+  `tcp://good.com..:1`, `https://a..b/`): it is no host, never `.` or
+  `good.com.`. A numeric host is
   shown and granted in its canonical dotted form (`tcp://2130706433:22` and
-  `tcp://0x7f.1:22` are `127.0.0.1`), an IPv6 one in brackets, lower case,
-  shortest form. Port 0 reaches nothing, so the field refuses it
+  `tcp://0x7f.1:22` are `127.0.0.1`), an IPv6 one in brackets as the WHATWG
+  URL Standard serializes it: lower case, RFC 5952's shortest form, and
+  every group in hexadecimal, an IPv4-mapped address included
+  (`[::ffff:127.0.0.1]` is `[::ffff:7f00:1]`, never the dotted tail an
+  operating system may print). The address the plugin later connects to
+  (an `http` request's URL, a `sockets` connection's host) is read by this
+  same rule before it is compared with the grant, so `tcp://exa%6dple.com:1`
+  and `tcp://example.com:1` are one place. Port 0 reaches nothing, so the field refuses it
   (`portZero`) and it adds no place. `network`
   grants the host on any port, `sockets` the host on the URL's port, or the
   scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`); every other

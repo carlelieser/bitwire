@@ -128,6 +128,9 @@
     {"about": "a socket url field's address with its port passes", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://nas.example:7000", "problem": null},
     {"about": "a socket url field's https address takes its default port", "field": {"id": "f", "type": "url", "label": "F", "grant": "sockets"}, "value": "https://nas.example/", "problem": null},
     {"about": "a tcp host with an escaped slash is no address", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://evil.com%2F.good.com:1", "problem": {"kind": "notAUrl"}},
+    {"about": "a tcp host of empty labels is no address", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://..:1", "problem": {"kind": "notAUrl"}},
+    {"about": "a tcp host ending in two dots is no address", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://good.com..:1", "problem": {"kind": "notAUrl"}},
+    {"about": "an IPv4-mapped IPv6 tcp host is an address", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://[::ffff:127.0.0.1]:22", "problem": null},
     {"about": "a tcp host with an escaped @ is no address", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://good.com%40evil.com:1", "problem": {"kind": "notAUrl"}},
     {"about": "a tcp host with an escaped colon is no address", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://evil.com%3A80:1", "problem": {"kind": "notAUrl"}},
     {"about": "a tcp host with an escaped NUL is no address", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"], "grant": "sockets"}, "value": "tcp://a%00b:1", "problem": {"kind": "notAUrl"}},
@@ -349,7 +352,12 @@
     {"about": "port 0 adds no place", "capabilities": [], "fields": [{"grant": "sockets", "url": "tcp://nas.example:0"}, {"grant": "network", "url": "https://nas.example:0/"}], "asked": []},
     {"about": "port 65536 is no address", "capabilities": [], "fields": [{"grant": "sockets", "url": "tcp://nas.example:65536"}], "asked": []},
     {"about": "one trailing dot on a tcp host is dropped", "capabilities": [], "fields": [{"grant": "sockets", "url": "tcp://NAS.example.:7000"}], "asked": [{"grant": "sockets", "host": "nas.example", "port": 7000}]},
-    {"about": "an IPv6 host of a tcp address is named in lower case and shortest form", "capabilities": [], "fields": [{"grant": "sockets", "url": "tcp://[2001:DB8:0:0::1]:7000"}], "asked": [{"grant": "sockets", "host": "[2001:db8::1]", "port": 7000}]}
+    {"about": "an IPv6 host of a tcp address is named in lower case and shortest form", "capabilities": [], "fields": [{"grant": "sockets", "url": "tcp://[2001:DB8:0:0::1]:7000"}], "asked": [{"grant": "sockets", "host": "[2001:db8::1]", "port": 7000}]},
+    {"about": "a host of empty labels is no host, not a dot", "capabilities": [], "fields": [{"grant": "sockets", "url": "tcp://..:1"}], "asked": []},
+    {"about": "a host ending in two dots is no host, not the host with one", "capabilities": [], "fields": [{"grant": "sockets", "url": "tcp://good.com..:1"}, {"grant": "network", "url": "https://good.com../"}], "asked": []},
+    {"about": "an empty label inside or before a host makes it no host", "capabilities": [], "fields": [{"grant": "network", "url": "https://a..b/"}, {"grant": "network", "url": "https://.a.example/"}], "asked": []},
+    {"about": "an IPv4-mapped IPv6 host is named in hexadecimal groups, as a web address names it", "capabilities": [], "fields": [{"grant": "sockets", "url": "tcp://[::ffff:127.0.0.1]:22"}], "asked": [{"grant": "sockets", "host": "[::ffff:7f00:1]", "port": 22}]},
+    {"about": "an escaped letter and the letter are one place", "capabilities": [{"name": "sockets", "scope": {"fieldHosts": [{"fieldId": "relay", "host": "example.com", "port": 1}]}, "state": "granted"}], "fields": [{"grant": "sockets", "url": "tcp://exa%6dple.com:1"}], "asked": []}
   ],
   "links": [
     {"about": "a web address opens", "url": "https://github.com/bitwire", "opens": true, "place": "github.com"},
