@@ -43,16 +43,22 @@ fn pass(suggested: &str) -> String {
     let visible = invisible::keep(suggested);
     let last = visible.rsplit(['/', '\\']).next().unwrap_or_default();
     let composed: String = last.nfc().collect();
-    let named = if is_device_name(&composed) {
-        format!("_{composed}")
-    } else {
-        composed
-    };
+    let named = ordinary(&composed);
     let cut = truncate(trim_name(&named));
     if cut.is_empty() {
         FALLBACK.to_owned()
     } else {
         cut.to_owned()
+    }
+}
+
+/// `name`, made a plain file name where Windows would read it as a device
+/// (`_` before it), so it can never open a port.
+fn ordinary(name: &str) -> String {
+    if is_device_name(name) {
+        format!("_{name}")
+    } else {
+        name.to_owned()
     }
 }
 
