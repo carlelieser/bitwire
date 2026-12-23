@@ -7,7 +7,7 @@ use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
-use bw_core::ports::{AdapterFailure, Preallocate, Retry, StoragePort};
+use bw_core::ports::{AdapterFailure, Preallocate, Retry, StorageErrorKind, StoragePort};
 
 fn path() -> PathBuf {
     folder().join("file.bin")
@@ -112,4 +112,20 @@ async fn a_job_waiting_to_retry_leaves_no_part() {
         .expect("remove");
 
     assert!(!has_part(&fixture).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_part_already_gone_is_not_listed_as_kept() {
+    let (fixture, id) = halfway().await;
+    fixture.storage.fail_next_with("discard", StorageErrorKind::NotFound);
+
+    let removed = fixture
+        .engine
+        .remove_jobs(&[id], bw_app::Removal::default())
+        .await
+        .expect("remove");
+
+    assert_eq!(removed.jobs.done, [id]);
+    assert_eq!(removed.data_kept, [], "nothing was left to keep");
+    assert_eq!(removed.undo, None, "its data is gone, so the removal is final");
 }

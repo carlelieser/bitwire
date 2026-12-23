@@ -1489,7 +1489,8 @@ Conventions:
      files moved to the Trash and parts deleted. A job whose file or part
      the disk will not let go is still removed: its data stays where it
      was, the result lists it in `dataKept` (`{ id, storage }`, the first
-     1,000, with `dataKeptCount`), and Undo brings it back.
+     1,000, with `dataKeptCount`), and Undo brings it back. A part
+     already gone is not kept data: the job is removed for good.
   A batch whose commit the store refuses moves no file and deletes no
   part; when it is the first, the call fails with the store's error. A
   batch, once begun, runs to its end even when the call is dropped, and

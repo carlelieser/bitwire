@@ -214,7 +214,11 @@ impl Engine {
                     Ok(part) => storage.discard(part).await,
                     Err(error) => Err(error),
                 };
-                discarded.map(|()| Dealt::Final).map_err(|error| error.kind)
+                match discarded {
+                    // A part already gone leaves nothing to keep.
+                    Err(error) if error.kind != StorageErrorKind::NotFound => Err(error.kind),
+                    _ => Ok(Dealt::Final),
+                }
             }
         }
     }

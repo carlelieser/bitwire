@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use bw_core::path::NameFolding;
-use bw_core::ports::FreeSpace;
+use bw_core::ports::{FreeSpace, StorageErrorKind};
 
 use super::MemoryStorage;
 
@@ -79,7 +79,12 @@ impl MemoryStorage {
     /// fail with `Other`, as when a file will not move or the engine stops
     /// midway; a failed finalize or discard keeps the part.
     pub fn fail_next(&self, operation: &'static str) {
-        self.lock().failing = Some(operation);
+        self.fail_next_with(operation, StorageErrorKind::Other);
+    }
+
+    /// Fails the next `operation` call as `kind` does.
+    pub fn fail_next_with(&self, operation: &'static str, kind: StorageErrorKind) {
+        self.lock().failing = Some((operation, kind));
     }
 
     /// Holds the next `trash` call until [`Self::release_trash`].

@@ -44,7 +44,7 @@ struct State {
     /// How every folder compares names; exact unless a test says otherwise.
     folding: NameFolding,
     /// The operation whose next call fails.
-    failing: Option<&'static str>,
+    failing: Option<(&'static str, StorageErrorKind)>,
 }
 
 #[derive(Debug)]
@@ -94,9 +94,11 @@ impl State {
 
     /// Fails `operation` once when the test asked for it.
     fn fail_if_asked(&mut self, operation: &'static str, path: &Path) -> Result<(), StorageError> {
-        if self.failing == Some(operation) {
+        if let Some((failing, kind)) = self.failing
+            && failing == operation
+        {
             self.failing = None;
-            return Err(error(StorageErrorKind::Other, operation, Some(path)));
+            return Err(error(kind, operation, Some(path)));
         }
         Ok(())
     }
