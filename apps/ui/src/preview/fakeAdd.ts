@@ -1,13 +1,20 @@
 // The fake engine's `job.add`: one job per input, or the duplicate's
-// treatment, as the engine decides (ARCHITECTURE §9.2).
+// treatment, as the engine decides, within the engine's bounds: how many
+// inputs a call takes, and an answer that lists views of the first jobs only,
+// with the count and id of every one (ARCHITECTURE §9.2).
 
-import type { AddEntry, AddResult, ChecksumView, ConflictPolicy, JobAddParams, JobView, NotAdded } from "../engine/rpc.gen";
+import type { AddEntry, AddInput, AddResult, ChecksumView, ConflictPolicy, JobAddParams, JobView, NotAdded } from "../engine/rpc.gen";
 import { type CategoryList, checkAddCategories, withCategory } from "./categories";
 import { givenChecksums } from "./fakeChecksums";
 import { hasFile } from "./fakeConflicts";
 import { checkKeychainAdd } from "./fakeKeychain";
 import { type Planned, planAdd, withoutLogin } from "./fakeRequest";
 import { refused } from "./refusals";
+
+const MAX_ROWS = 10_000;
+const MAX_LISTED = 1_000;
+const MAX_LISTED_BYTES = 4 * 1024 * 1024;
+const ENCODER = new TextEncoder();
 
 /** Where `job.add` puts a job: its queue, the checksums it came with, and the folder asked for. */
 export interface Placement {
@@ -25,39 +32,84 @@ export interface AddHost {
   create(given: AddEntry, placement: Placement, plan: Planned): JobView;
 }
 
-/** `job.add`; a job without its own policy takes `conflict`, the setting as it is now, and `skip` leaves out a file's name. */
-export function addJobs(host: AddHost, params: JobAddParams, conflict: ConflictPolicy): AddResult {
+/** Refuses a call with more inputs than one takes, before anything is added. */
+function checkRows(inputs: readonly AddInput[]): void {
+  if (inputs.length > MAX_ROWS) {
+    throw refused({ kind: "invalid_params", maxRows: MAX_ROWS }, `inputs has more than ${MAX_ROWS} rows`);
+  }
+}
+
+/** The first jobs' views, up to the count and the bytes an answer lists. */
+function listed(jobs: readonly JobView[]): JobView[] {
+  let bytes = 0;
+  const views: JobView[] = [];
+  for (const job of jobs.slice(0, MAX_LISTED)) {
+    bytes += ENCODER.encode(JSON.stringify(job)).length;
+    if (bytes > MAX_LISTED_BYTES) {
+      break;
+    }
+    views.push(job);
+  }
+  return views;
+}
+
+/** What one add did. */
+interface Outcome {
+  added: JobView[];
+  skipped: JobView[];
+  notApplied: number[];
+  notAdded: NotAdded[];
+}
+
+function answer({ added, skipped, notApplied, notAdded }: Outcome): AddResult {
+  const skips = skipped.length === 0 ? {} : { skipped: listed(skipped), skippedCount: skipped.length };
+  const notes = { ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }), ...(notAdded.length === 0 ? {} : { notAdded }) };
+  return { jobs: listed(added), addedCount: added.length, ids: added.map((job) => job.id), ...skips, ...notes };
+}
+
+/** The call's entries, refused as the engine refuses them before adding any. */
+function entriesOf(host: AddHost, params: JobAddParams): AddEntry[] {
+  checkRows(params.inputs);
   checkAddCategories(params.inputs, params.options?.category, host.categories());
   const entries = params.inputs.map((given): AddEntry => withCategory(withoutLogin(typeof given === "string" ? { input: given } : given), params.options?.category));
-  const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
-  const added: JobView[] = [];
-  const skipped: JobView[] = [];
-  const policy = params.onDuplicate ?? "error";
-  const queue = params.options?.queue ?? host.defaultQueue;
   const unsupported = entries.find((entry) => entry.input.includes("unsupported"));
   if (unsupported !== undefined) {
     throw refused({ kind: "unsupported_locator" }, `no adapter downloads ${unsupported.input}`);
   }
+  return entries;
+}
+
+/** The first job of each input, as a duplicate is found. */
+function byInput(jobs: readonly JobView[]): Map<string, JobView> {
+  return new Map([...jobs].reverse().map((job) => [job.input, job]));
+}
+
+/** `job.add`; a job without its own policy takes `conflict`, the setting as it is now, and `skip` leaves out a file's name. */
+export function addJobs(host: AddHost, params: JobAddParams, conflict: ConflictPolicy): AddResult {
+  const entries = entriesOf(host, params);
+  const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
+  const outcome: Outcome = { added: [], skipped: [], notApplied: [], notAdded: [] };
+  const policy = params.onDuplicate ?? "error";
+  const queue = params.options?.queue ?? host.defaultQueue;
   const plans = planAdd(params.inputs, params.options);
-  const notApplied: number[] = [];
-  const notAdded: NotAdded[] = [];
   checkKeychainAdd(entries.map((entry) => entry.input));
+  const existing = byInput(host.all());
   for (const [index, entry] of entries.entries()) {
-    const existing = host.all().find((job) => job.input === entry.input);
+    const found = existing.get(entry.input);
     const plan = { conflict, ...plans[index] };
     if (plan.conflict === "skip" && hasFile(host.all(), entry.name, params.options?.directory)) {
-      notAdded.push({ index, reason: "file_exists" });
-    } else if (existing === undefined || policy === "add") {
-      added.push(host.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
+      outcome.notAdded.push({ index, reason: "file_exists" });
+    } else if (found === undefined || policy === "add") {
+      outcome.added.push(host.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
     } else if (policy === "skip") {
-      skipped.push(existing);
-      notApplied.push(...(plan.request === undefined ? [] : [index]));
+      outcome.skipped.push(found);
+      outcome.notApplied.push(...(plan.request === undefined ? [] : [index]));
     } else if (policy === "replace") {
-      host.remove([existing.id]);
-      added.push(host.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
+      host.remove([found.id]);
+      outcome.added.push(host.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
     } else {
-      throw refused({ kind: "duplicate", jobId: existing.id }, `job ${existing.id} already downloads this`);
+      throw refused({ kind: "duplicate", jobId: found.id }, `job ${found.id} already downloads this`);
     }
   }
-  return { jobs: added, ...(skipped.length === 0 ? {} : { skipped }), ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }), ...(notAdded.length === 0 ? {} : { notAdded }) };
+  return answer(outcome);
 }

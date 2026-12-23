@@ -101,7 +101,8 @@ export class FakeJobs {
 
   select(selection: Selection): JobView[] {
     const { ids, filter } = selection;
-    const isChosen = (entry: JobView) => ids === undefined || ids.includes(entry.id);
+    const chosen = new Set(ids);
+    const isChosen = (entry: JobView) => ids === undefined || chosen.has(entry.id);
     const isInQueue = (entry: JobView) => filter?.queue === undefined || entry.queue === filter.queue;
     const isInState = (entry: JobView) => filter?.state === undefined || entry.state === filter.state;
     const isInCategory = (entry: JobView) => filter?.category === undefined || entry.category === filter.category;
@@ -259,7 +260,7 @@ export class FakeJobs {
     const sorted = categoryFields(given.category, { name, mime: probe.mime }, this.categories());
     const directory = placement.directory ?? this.folderFor(queue, sorted.category);
     const conflict = plan.conflict ?? "rename";
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf().length, conflict, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.jobs.size, conflict, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);
