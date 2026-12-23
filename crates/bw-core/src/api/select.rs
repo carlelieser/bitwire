@@ -97,6 +97,7 @@ pub struct SkippedJob {
 #[serde(rename_all = "camelCase")]
 pub struct Skips {
     /// How many it skipped.
+    #[serde(default)]
     pub skipped_count: u64,
     /// The first 1,000 it skipped.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

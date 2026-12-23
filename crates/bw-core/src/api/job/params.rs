@@ -43,6 +43,7 @@ pub struct JobsResult {
     /// that, as the events carry each change.
     pub jobs: Vec<JobView>,
     /// How many jobs changed.
+    #[serde(default)]
     pub changed_count: u64,
     #[serde(flatten)]
     pub skips: Skips,

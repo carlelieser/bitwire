@@ -43,8 +43,10 @@ pub struct RemoveResult {
     /// past that.
     pub removed: Vec<String>,
     /// How many jobs were removed.
+    #[serde(default)]
     pub removed_count: u64,
     /// How many of their files went to the Trash.
+    #[serde(default)]
     pub trashed_count: u64,
     #[serde(flatten)]
     pub skips: Skips,
@@ -86,11 +88,13 @@ pub struct RestoreResult {
     /// that, as each is announced with `job.added`.
     pub jobs: Vec<JobView>,
     /// How many jobs came back.
+    #[serde(default)]
     pub restored_count: u64,
     /// Ids of restored jobs whose files did not come back: a file has the
     /// name now, so the file stays in the Trash, or the Trash no longer holds
     /// it. The first 1,000.
     pub files_not_restored: Vec<String>,
     /// How many files did not come back.
+    #[serde(default)]
     pub files_not_restored_count: u64,
 }
