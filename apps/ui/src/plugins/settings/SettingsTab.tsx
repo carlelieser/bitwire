@@ -7,7 +7,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { Button, ConfirmDialog, InlineAlert } from "../../components";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
-import { startForm } from "../form";
+import { shownFields, startForm } from "../form";
 import { type FormHandlers, FormFields } from "../FormFields";
 import { failureText } from "../PluginFormSheet";
 import type { Description } from "../schema";
@@ -23,10 +23,10 @@ export interface SettingsTabProps {
   onOpenPermissions: () => void;
 }
 
-/** The places the form's `url` fields with `grant` would add, which the plugin can't reach yet. */
+/** The places the shown `url` fields with `grant` would add, which the plugin can't reach yet; a hidden field's value is not sent. */
 function placesToAllow(session: FormSession, entry: PluginEntry): Place[] {
   const form = session.view.form;
-  const addresses = form.fields.flatMap((field) => {
+  const addresses = shownFields(form).flatMap((field) => {
     const value = form.values.get(field.id);
     return field.type === "url" && field.grant !== undefined && typeof value === "string" ? [{ grant: field.grant, url: value }] : [];
   });
