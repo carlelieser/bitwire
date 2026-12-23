@@ -81,7 +81,7 @@ export class FakePlugins implements PluginGateway {
       return { effects: [{ kind: "beginSignIn", signInId: "preview-sign-in", url: "https://github.com/login/oauth/authorize?client_id=preview" }] };
     }
     if (key === `${GITHUB}/show-latest`) {
-      return { effects: [{ kind: "revealJob", jobId: params.jobIds[0] ?? "" }] };
+      return { effects: [{ kind: "revealJob", jobId: "gh1" }] };
     }
     if (key === `${NTFY}/test`) {
       this.testsSent += 1;

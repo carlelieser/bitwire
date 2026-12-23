@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+
+import type { JobView } from "../engine/rpc.gen";
+import { job } from "../sidebar/fixtures";
+import type { PluginEntry } from "./contributions";
+import { checkDescription } from "./decode";
+import { globalCall, pluginMenu, withPluginGroup } from "./menu";
+import { formatMeta } from "./metaFormat";
+import type { Description } from "./schema";
+import { columnsOf, columnValue, contextItems, contributors, panelsFor, paletteItems, pluginPause } from "./surfaces";
+import type { PluginView } from "./wire";
+
+function described(raw: unknown): Description {
+  const checked = checkDescription(raw);
+  if (!checked.isValid) {
+    throw new Error(`test description is not valid: ${checked.problem}`);
+  }
+  return checked.value;
+}
+
+const view = (id: string, status: PluginView["status"] = "enabled"): PluginView => ({ id, name: id.toUpperCase(), version: "1", description: "", status, isSideloaded: false, hasUi: true, capabilities: [] });
+
+const DOC = described({
+  version: 1,
+  settings: [{ id: "token", type: "secret", label: "Token" }, { id: "topic", type: "string", label: "Topic" }],
+  contextActions: [
+    { id: "iso", label: "For disk images", when: "job.ext == 'iso'" },
+    { id: "signed", label: "Signed in", when: "settings.token == 'saved'" },
+    { id: "topic", label: "With a topic", when: "settings.topic != ''" },
+    { id: "one", label: "One at a time", when: "selection.count == 1" },
+  ],
+  globalActions: [{ id: "check", label: "Check now" }, { id: "tray", label: "Tray only", placement: "tray" }],
+  columns: [{ id: "release", label: "Release", metaKey: "release" }],
+  jobPanels: [{ id: "panel", label: "Release", when: "job.meta.release != ''", fields: [{ label: "Tag", metaKey: "release" }, { label: "Size", metaKey: "bytes", format: "bytes" }, { label: "Missing", metaKey: "none" }] }],
+});
+
+const entries = (settings: Record<string, unknown> = { token: true, topic: "" }): PluginEntry[] => [
+  { plugin: view("a"), description: DOC, settings },
+  { plugin: view("off", "disabled"), description: DOC },
+  { plugin: view("bad"), problem: "`document.version` is not valid" },
+];
+
+const iso = job("j1", { name: "disk.iso" });
+const zip = job("j2", { name: "files.zip" });
+const noFields = () => ({});
+
+describe("plugin surfaces", () => {
+  it("take only enabled plugins whose description checked, reading a saved secret as saved", () => {
+    const found = contributors(entries());
+    expect(found.map((plugin) => plugin.id)).toEqual(["a"]);
+    expect(found[0]?.settings).toEqual({ token: "saved", topic: "" });
+    expect(contributors(entries({ token: "the secret itself" }))[0]?.settings).toEqual({ token: "" });
+  });
+
+  it("list a context action when its predicate holds for every selected job, acting on all of them", () => {
+    const labels = (jobs: JobView[]) => contextItems(contributors(entries()), jobs, noFields).map((item) => item.action.label);
+    expect(labels([iso])).toEqual(["For disk images", "Signed in", "One at a time"]);
+    expect(labels([iso, zip])).toEqual(["Signed in"]);
+    expect(contextItems(contributors(entries()), [iso, zip], noFields)[0]?.jobIds).toEqual(["j1", "j2"]);
+    expect(labels([])).toEqual([]);
+  });
+
+  it("put the plugin group before Cancel and Remove, and give every item a call", () => {
+    const menu = pluginMenu(contextItems(contributors(entries()), [iso], noFields));
+    const groups = withPluginGroup([[{ id: "pause", label: "Pause" }], [{ id: "cancel", label: "Cancel…" }]], menu.group);
+    expect(groups.map((group) => group[0]?.id)).toEqual(["pause", "plugin:a/iso", "cancel"]);
+    expect(withPluginGroup([[{ id: "open", label: "Open" }]], menu.group).map((group) => group[0]?.id)).toEqual(["open", "plugin:a/iso"]);
+    expect(withPluginGroup([[{ id: "open", label: "Open" }]], [])).toHaveLength(1);
+    expect(menu.calls.get("plugin:a/iso")).toEqual({ pluginId: "a", pluginName: "A", actionId: "iso", label: "For disk images", jobIds: ["j1"] });
+  });
+
+  it("list palette actions only, as calls about no job", () => {
+    const items = paletteItems(contributors(entries()));
+    expect(items.map((item) => item.action.id)).toEqual(["check"]);
+    expect(items[0] === undefined ? undefined : globalCall(items[0]).jobIds).toEqual([]);
+  });
+
+  it("show a panel whose when holds, with the rows the job has values for", () => {
+    const fields = { pluginMeta: { a: { release: "v2", bytes: "2000000" } } };
+    const panels = panelsFor(contributors(entries()), iso, fields);
+    expect(panels.map((panel) => panel.rows.map((row) => [row.label, formatMeta(row.value, row.format, 1000)]))).toEqual([
+      [
+        ["Tag", "v2"],
+        ["Size", "2.0 MB"],
+      ],
+    ]);
+    expect(panelsFor(contributors(entries()), iso, {})).toEqual([]);
+  });
+
+  it("name each column by plugin and read its value from the job's metadata", () => {
+    const [column] = columnsOf(contributors(entries()));
+    expect(column?.key).toBe("plugin:a:release");
+    expect(column === undefined ? undefined : [columnValue(column, { pluginMeta: { a: { release: "v2" } } }), columnValue(column, {})]).toEqual(["v2", undefined]);
+  });
+
+  it("tell a question and a turned-off plugin apart, and nothing without the plugin", () => {
+    const plugin = { id: "m", name: "Mirror Finder" };
+    expect(pluginPause(job("j", { state: "paused", pausedReason: "input_required" }), { plugin, inputForm: { title: "Q" } })).toEqual({ kind: "answer", pluginId: "m", pluginName: "Mirror Finder", form: { title: "Q" } });
+    expect(pluginPause(job("j", { state: "paused", pausedReason: "adapter_disabled" }), { plugin })?.kind).toBe("turnOn");
+    expect(pluginPause(job("j", { state: "paused", pausedReason: "adapter_disabled" }), {})).toBeUndefined();
+    expect(pluginPause(job("j", { state: "paused", pausedReason: "input_required" }), { plugin })).toBeUndefined();
+  });
+});
+
+describe("formatMeta", () => {
+  it("shows each format, and text for a value that isn't one", () => {
+    expect(formatMeta("90", "duration", 1000)).toBe("2 min");
+    expect(formatMeta("1234567", "number", 1000)).toBe((1234567).toLocaleString());
+    expect(formatMeta("soon", "datetime", 1000)).toBe("soon");
+    expect(formatMeta("<b>x</b>\u200B", "text", 1000)).toBe("<b>x</b>");
+  });
+});
