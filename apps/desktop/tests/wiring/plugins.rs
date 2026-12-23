@@ -19,7 +19,9 @@ async fn choosing_an_item_hands_its_token_to_the_main_window() {
         drop(sender.send(event.payload().to_owned()));
     });
 
-    choose(app.handle(), "plugin:gh/open-releases").await.expect("chosen");
+    choose(app.handle(), "plugin:gh/open-releases")
+        .await
+        .expect("chosen");
 
     assert_eq!(told.try_recv().as_deref(), Ok("\"gh/open-releases\""));
 }

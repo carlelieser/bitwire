@@ -39,18 +39,9 @@ pub async fn choose<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), Stri
 async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), String> {
     match action {
         Action::Show => window::show(app),
-        Action::ShowJob(id) => {
-            window::show(app);
-            tell(app, SHOW_JOB, &id)?;
-        }
-        Action::ShowView(key) => {
-            window::show(app);
-            tell(app, SHOW_VIEW, key)?;
-        }
-        Action::Plugin(token) => {
-            window::show(app);
-            tell(app, PLUGIN_ACTION, &token)?;
-        }
+        Action::ShowJob(id) => forward(app, SHOW_JOB, &id)?,
+        Action::ShowView(key) => forward(app, SHOW_VIEW, key)?,
+        Action::Plugin(token) => forward(app, PLUGIN_ACTION, &token)?,
         Action::Add => {
             add::open(app, "").map_err(|error| format!("Bitwire can't open the add dialog: {error}."))?
         }
@@ -76,6 +67,12 @@ async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), Strin
         }
     }
     Ok(())
+}
+
+/// Brings the main window forward and tells it.
+fn forward<R: Runtime>(app: &AppHandle<R>, event: &str, detail: &str) -> Result<(), String> {
+    window::show(app);
+    tell(app, event, detail)
 }
 
 fn tell<R: Runtime>(app: &AppHandle<R>, event: &str, detail: &str) -> Result<(), String> {
