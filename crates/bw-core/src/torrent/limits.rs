@@ -22,6 +22,14 @@ pub const MAX_FILES: usize = 500_000;
 /// Folders a file may sit in below the torrent's own folder.
 pub const MAX_PATH_DEPTH: usize = 64;
 
+/// Path components over every file, each file's counted whole: a v2 file
+/// tree names a folder once for all the files in it, and this keeps the
+/// work of laying those paths out within a bound.
+pub const MAX_PATH_COMPONENTS: usize = 3_000_000;
+
+/// Bytes of path components over every file, each file's counted whole.
+pub const MAX_PATH_BYTES: usize = 32 * 1024 * 1024;
+
 /// Pieces in one torrent (libtorrent's own bound).
 pub const MAX_PIECES: u64 = 0x0020_0000;
 

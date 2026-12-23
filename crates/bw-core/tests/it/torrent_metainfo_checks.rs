@@ -1,6 +1,6 @@
 //! What a torrent is checked against beyond its form.
 
-use bw_core::torrent::{Metainfo, MetainfoErrorKind};
+use bw_core::torrent::{Metainfo, MetainfoErrorKind, limits};
 use bw_testkit::torrent::{Bencode, TorrentBuilder, Version};
 
 fn refusal(torrent: &Bencode) -> MetainfoErrorKind {
@@ -68,4 +68,30 @@ fn a_v2_file_tree_out_of_order_is_refused() {
     let unsorted = v2_info(&[leaf("b"), leaf("a")].concat());
     let refused = Metainfo::from_info(&unsorted).expect_err("refused");
     assert_eq!(refused.kind, MetainfoErrorKind::InvalidFileTree);
+}
+
+/// A v2 info dictionary of `files` files, all in one folder 50 deep (a
+/// v2 tree's nesting is bounded by the decode's depth too) whose folders'
+/// names are `name_bytes` long, as the files' names are.
+fn deep(files: usize, name_bytes: usize) -> Vec<u8> {
+    let mut entries = Vec::new();
+    for file in 0..files {
+        entries.extend(leaf(&format!("{file:0name_bytes$}")));
+    }
+    for depth in (0..50).rev() {
+        let name = format!("{depth:0name_bytes$}");
+        entries = [format!("{}:{name}d", name.len()).as_bytes(), &entries, b"e"].concat();
+    }
+    v2_info(&entries)
+}
+
+#[test]
+fn paths_too_long_in_all_are_refused_though_the_tree_names_each_folder_once() {
+    let fits = limits::MAX_PATH_BYTES / (51 * 255);
+    Metainfo::from_info(&deep(fits, 255)).expect("within the bounds");
+    let refused = Metainfo::from_info(&deep(fits + 1, 255)).expect_err("refused");
+    assert_eq!(refused.kind, MetainfoErrorKind::PathsTooLong);
+    let many = limits::MAX_PATH_COMPONENTS / 51 + 1;
+    let refused = Metainfo::from_info(&deep(many, 6)).expect_err("refused");
+    assert_eq!(refused.kind, MetainfoErrorKind::PathsTooLong);
 }

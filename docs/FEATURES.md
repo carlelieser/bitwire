@@ -514,8 +514,10 @@ Details the table leaves open.
   nesting of at most 64, at most 3,000,000 values (libtorrent's own
   default), and no form with a
   second spelling (a leading zero, `-0`, a key twice in one dictionary).
-  A torrent has at most 500,000 files, 64 folders above any file, and
-  2,097,152 pieces of a power-of-two size from 16 KiB to 512 MiB; a hybrid
+  A torrent has at most 500,000 files, 64 folders above any file,
+  3,000,000 path components and 32 MiB of path names over all its files
+  (each file's path counted whole, though a v2 file tree names a folder
+  once), and 2,097,152 pieces of a power-of-two size from 16 KiB to 512 MiB; a hybrid
   whose v1 and v2 file lists disagree, and a v2 piece layer that does not
   hash to its file's root, are refused. Each refusal names its reason, and
   the file it is about.
