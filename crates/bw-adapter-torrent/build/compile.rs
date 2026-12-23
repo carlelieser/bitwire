@@ -79,7 +79,9 @@ pub fn run() {
 
 /// The bridge, warnings as errors: it is Bitwire's own code.
 fn compile_bridge(manifest: &Path, target: &Target, vendor: &Path) {
-    let mut build = cxx_build::bridge(manifest.join("src/ffi.rs"));
+    // Relative to the manifest, which is the build script's folder, so the
+    // generated header is `bw-adapter-torrent/src/ffi.rs.h`.
+    let mut build = cxx_build::bridge("src/ffi.rs");
     configure(&mut build, target, vendor);
     build
         .include(manifest.join("cpp"))

@@ -157,6 +157,73 @@ Boost's `LICENSE_1_0.txt` in `THIRD_PARTY_LICENSES` (ARCHITECTURE §15,
 RELEASING "Third-party notices"). Both licenses are compatible with MIT
 distribution (SPEC §9).
 
+## Addendum: the bridge and the session
+
+Built in `bw-adapter-torrent` (`src/ffi.rs`, `cpp/bridge.cc`,
+`src/host.rs`, `src/session.rs`, `src/disk`).
+
+**A narrow bridge.** Only plain records cross it: a session's settings,
+a torrent to add (its bencoded info dictionary and piece layers, the
+pieces already verified, file priorities, and peer addresses), per-torrent
+rates, disk jobs and their results, and alerts copied out of libtorrent's
+queue. No libtorrent type reaches Rust. Every C++ function is `noexcept`
+and catches every exception, reporting it in its result; every Rust
+function libtorrent calls only queues work and cannot unwind, since `cxx`
+aborts on a panic there. A `Session` holds all of its state, so the crate
+has no global state; the one static is a stateless allocator that frees
+read buffers, which may outlive their session.
+
+**Threads and ownership.** libtorrent runs one network thread per session.
+It calls the disk interface and the alert wake-up there, and both only
+queue work: a disk job goes over an unbounded channel to the torrent's
+Rust worker, which runs jobs in order through `StoragePort` on the
+engine's runtime. A worker's result is posted back to the network thread
+through a shared object guarded by a mutex and an `aborted` flag, so
+nothing is posted after the disk interface aborts. libtorrent's handler
+tables are touched on the network thread only. Calls that wait for the
+network thread (adding a torrent, reading its pieces or metadata) run on
+the blocking pool. The session owns the Rust host the network thread
+calls, and destroys it only after that thread has been joined.
+
+**Every job completes.** libtorrent cannot finish shutting down while a
+peer waits on a disk job, so every job it hands over completes: one
+queued when its worker stops, or when the runtime is dropped, completes
+as a failure, and so do reads held back while uploading is off. Without
+this, a session dropped mid-transfer never ends.
+
+**Shutdown.** `Session::shutdown` aborts libtorrent through its session
+proxy, joins the network thread on the blocking pool, and then waits for
+every disk worker to finish and flush its parts. A session dropped without
+it does the same on the blocking pool, so traffic still stops.
+
+**The disk.** Each torrent's piece space maps onto the parts the core
+gave it; padding, and the gaps v2 leaves before each file, read as zeros
+and are never written. A byte of a file without a part is refused. v1
+pieces hash with SHA-1 over the whole piece, and v2 blocks with SHA-256.
+Back-pressure follows libtorrent's own watermark: written bytes not yet
+done count against `max_queued_disk_bytes`, and peers resume once the
+count falls to half. A failed write or read reaches libtorrent as an
+error code, and the storage's own `StorageError` is kept for the session
+to report, so a full disk is the core's `NoSpace`. Moving, renaming, and
+deleting files are refused; checking files trusts the core's verified
+pieces, which libtorrent takes as resume data, and libtorrent's own part
+file is never used.
+
+**Settings.** Encryption is preferred, not required (RC4 preferred over
+plaintext). uTP and TCP are on, UPnP and NAT-PMP off, and DHT and LSD as
+the caller asks. A private torrent never uses DHT, PEX, or LSD. A torrent
+gets no tracker or web seed: any in the bytes it was made from are cleared,
+and its own lists override them. Peers come only from the torrent and from
+`add_peers`. The peer id prefix is `-BW0000-` and the client name
+`Bitwire` (FEATURES F-2.10, "Peer identity"). `max_metadata_size` and
+libtorrent's own decode bounds are the core's (`torrent::limits`). The
+interface outgoing connections bind to is a setting no caller sets yet.
+
+**Rates.** libtorrent reads a limit of 0 as no limit, so `Some(0)` is
+mapped explicitly: no download puts the torrent in upload mode, where no
+piece is requested; no upload holds every read for peers until uploading
+is on again, so no payload byte is sent.
+
 ## Alternatives considered
 
 - **A Rust BitTorrent crate.** Rejected: no Rust crate covers v2/hybrid, uTP,

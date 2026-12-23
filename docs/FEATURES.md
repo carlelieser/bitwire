@@ -558,6 +558,10 @@ Details the table leaves open.
 - **Logs.** A tracker's URL is logged as its origin alone, since a private
   tracker's path or query holds the user's passkey; peer addresses are
   never logged.
+- **Peer identity.** Peers see the peer-id prefix `-BW0000-` and the
+  client name `Bitwire`, with no version, so a peer cannot tell which
+  release, platform, or swarm library a user runs. UPnP and NAT-PMP are
+  off: no port is opened on the user's router.
 
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the

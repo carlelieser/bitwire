@@ -41,14 +41,59 @@ pub fn spawn(
     completions: Arc<dyn Completions>,
     runtime: &Handle,
 ) -> (DiskQueue, JoinHandle<()>) {
-    let (jobs, mut queued) = mpsc::unbounded_channel();
+    let (jobs, queued) = mpsc::unbounded_channel();
     let worker = Worker { layout, storage };
+    let mut pending = Pending { queued, completions };
     let task = runtime.spawn(async move {
-        while let Some(job) = queued.recv().await {
-            completions.complete(worker.run(job).await);
+        while let Some(job) = pending.queued.recv().await {
+            pending.completions.complete(worker.run(job).await);
         }
     });
     (DiskQueue { jobs }, task)
+}
+
+/// The jobs still queued when the worker stops, or is dropped with its
+/// runtime: each completes as a failure, since libtorrent waits for every
+/// job it handed over before its session can end.
+struct Pending {
+    queued: mpsc::UnboundedReceiver<DiskJob>,
+    completions: Arc<dyn Completions>,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.queued.close();
+        while let Ok(job) = self.queued.try_recv() {
+            self.completions.complete(stopped(job));
+        }
+    }
+}
+
+/// What a job that was never run completes with.
+pub fn stopped(job: DiskJob) -> DiskDone {
+    let error = || {
+        let message = "the torrent's disk worker stopped".to_owned();
+        failure(StorageErrorKind::Other, "disk", message)
+    };
+    match job {
+        DiskJob::Read { id, .. } => DiskDone::Read {
+            id,
+            result: Err(error()),
+        },
+        DiskJob::Write { id, .. } => DiskDone::Write {
+            id,
+            result: Err(error()),
+        },
+        DiskJob::Hash { id, .. } => DiskDone::Hash {
+            id,
+            result: Err(error()),
+        },
+        DiskJob::BlockHash { id, .. } => DiskDone::BlockHash {
+            id,
+            result: Err(error()),
+        },
+        DiskJob::Fence { id, .. } => DiskDone::Fence { id },
+    }
 }
 
 impl Worker {

@@ -1,19 +1,224 @@
-//! The only place libtorrent is reached from Rust. Every function behind it
-//! is in `cpp/`, catches every C++ exception, and hands back Rust or plain
-//! types; no libtorrent type crosses.
+//! The only place libtorrent is reached from Rust. Every C++ function
+//! behind it is `noexcept`: it catches every exception and reports a
+//! failure in its result, and no libtorrent type crosses. Every Rust
+//! function libtorrent calls never panics and never blocks.
+//!
+//! Threads (ARCHITECTURE §6.3): libtorrent runs one network thread per
+//! session. It calls `Host`'s disk methods and `wake` there; those only
+//! queue work and return. Everything else here is called from the engine's
+//! runtime. `Session`'s calls only post to the network thread, except
+//! `add_torrent`, `have_pieces`, `metadata`, and `listen_port`, which wait
+//! for its answer and so run on the blocking pool; dropping a
+//! `SessionProxy` waits for the network thread to end, also on the
+//! blocking pool. `DiskCore`'s completions may come from any thread.
 
-// The bridge's generated glue is `unsafe` by nature; what each call may do
-// is stated with it in `cpp/bridge.h`.
+// The bridge's generated glue is `unsafe` by nature; the `unsafe impl`s
+// below state why each type may cross threads.
 #![allow(unsafe_code)]
 
 pub use bridge::*;
 
+use crate::host::Host;
+
 #[cxx::bridge(namespace = "bitwire")]
 mod bridge {
+    /// How a session is set up (`settings::TorrentSettings`).
+    struct SessionConfig {
+        listen_interfaces: String,
+        /// Empty binds outgoing connections to no interface in particular.
+        outgoing_interfaces: String,
+        peer_fingerprint: String,
+        user_agent: String,
+        is_dht: bool,
+        is_lsd: bool,
+        is_utp: bool,
+        is_tcp: bool,
+        connections_limit: i32,
+        alert_queue_size: i32,
+        max_queued_disk_bytes: i32,
+        /// The core's bounds on a torrent (`bw_core::torrent::limits`).
+        max_torrent_bytes: i32,
+        max_pieces: i32,
+        max_decode_depth: i32,
+        max_decode_tokens: i32,
+    }
+
+    /// A peer's address: an IPv4 address in the first four bytes, or IPv6.
+    struct Endpoint {
+        address: [u8; 16],
+        is_v4: bool,
+        port: u16,
+    }
+
+    /// What `add_torrent` needs. `torrent` is a bencoded dictionary with
+    /// the info dictionary under `info` and, for v2, its `piece layers`;
+    /// empty to join for metadata by `v1`/`v2` alone.
+    struct AddTorrent {
+        torrent: Vec<u8>,
+        v1: Vec<u8>,
+        v2: Vec<u8>,
+        /// A BEP 3 bitfield of the pieces already verified.
+        have: Vec<u8>,
+        /// libtorrent priorities (0, 1, 4, 7) of every file but padding.
+        priorities: Vec<u8>,
+        peers: Vec<Endpoint>,
+        is_private: bool,
+    }
+
+    /// `id` is the torrent's handle id; `error` is empty on success.
+    struct AddResult {
+        id: u32,
+        error: String,
+    }
+
+    /// Per-torrent rates in bytes per second, -1 for no limit; with
+    /// `is_download_off`, no piece is requested.
+    struct Limits {
+        download: i32,
+        upload: i32,
+        is_download_off: bool,
+    }
+
+    enum AlertKind {
+        Metadata,
+        PieceFinished,
+        HashFailed,
+        Stats,
+        TorrentError,
+        /// Alerts were lost because the queue was full.
+        Dropped,
+        Removed,
+    }
+
+    struct TorrentStats {
+        downloaded: i64,
+        uploaded: i64,
+        download_rate: i32,
+        upload_rate: i32,
+        peers: i32,
+        seeds: i32,
+    }
+
+    /// One alert, copied out of libtorrent's queue.
+    struct AlertRecord {
+        kind: AlertKind,
+        torrent: u32,
+        piece: i32,
+        message: String,
+        stats: TorrentStats,
+    }
+
+    enum DiskErrorCode {
+        None,
+        NoSpace,
+        PermissionDenied,
+        NotFound,
+        Other,
+    }
+
+    /// A disk job as libtorrent sends it. `len` is the read's length, or
+    /// for a hash the number of v2 blocks; `is_v1_hash` asks a hash for the
+    /// piece's SHA-1 too, and `is_flushing` a fence to flush the parts.
+    struct DiskRequest {
+        id: u64,
+        piece: u32,
+        offset: u32,
+        len: u32,
+        is_v1_hash: bool,
+        is_flushing: bool,
+    }
+
+    struct ReadDone {
+        id: u64,
+        data: Vec<u8>,
+        error: DiskErrorCode,
+    }
+
+    struct WriteDone {
+        id: u64,
+        error: DiskErrorCode,
+    }
+
+    /// `v1` is 20 bytes or empty; `v2` 32 bytes per block hashed.
+    struct HashDone {
+        id: u64,
+        v1: Vec<u8>,
+        v2: Vec<u8>,
+        error: DiskErrorCode,
+    }
+
+    extern "Rust" {
+        type Host;
+
+        /// The disk of the session starts; completions go to `core`.
+        fn bind_disk(self: &Host, core: SharedPtr<DiskCore>);
+        /// A torrent's storage opens as `storage`; `info_hash` is its v1
+        /// hash, or its v2 hash cut to 20 bytes. Whether one was expected.
+        fn attach(self: &Host, storage: u32, info_hash: &[u8]) -> bool;
+        fn detach(self: &Host, storage: u32);
+        /// Queues a job; `false` when `storage` has no worker.
+        fn read(self: &Host, storage: u32, job: DiskRequest) -> bool;
+        fn write(self: &Host, storage: u32, job: DiskRequest, data: &[u8]) -> bool;
+        fn hash(self: &Host, storage: u32, job: DiskRequest) -> bool;
+        fn block_hash(self: &Host, storage: u32, job: DiskRequest) -> bool;
+        fn fence(self: &Host, storage: u32, job: DiskRequest) -> bool;
+        /// Alerts are waiting.
+        fn wake(self: &Host);
+    }
+
     unsafe extern "C++" {
         include!("bw-adapter-torrent/cpp/bridge.h");
 
-        /// libtorrent's own version string. Any thread; never blocks.
+        type Session;
+        type SessionProxy;
+        type DiskCore;
+
         fn libtorrent_version() -> String;
+
+        /// Starts a session and its network thread; null with `error` set
+        /// when it cannot. Binds its listen sockets, so call it on the
+        /// blocking pool.
+        fn start_session(config: &SessionConfig, host: Box<Host>, error: &mut String) -> UniquePtr<Session>;
+        /// Waits for the network thread.
+        fn add_torrent(self: &Session, torrent: &AddTorrent) -> AddResult;
+        fn remove_torrent(self: &Session, id: u32);
+        fn set_limits(self: &Session, id: u32, limits: &Limits);
+        fn set_priorities(self: &Session, id: u32, priorities: &[u8]);
+        fn connect_peers(self: &Session, id: u32, peers: &[Endpoint]);
+        /// Asks for a `Stats` alert per torrent whose counts changed.
+        fn post_updates(self: &Session);
+        fn pop_alerts(self: &Session) -> Vec<AlertRecord>;
+        /// The BEP 3 bitfield of the pieces libtorrent holds; waits for the
+        /// network thread.
+        fn have_pieces(self: &Session, id: u32) -> Vec<u8>;
+        /// The info dictionary, once known; waits for the network thread.
+        fn metadata(self: &Session, id: u32) -> Vec<u8>;
+        /// Waits for the network thread.
+        fn listen_port(self: &Session) -> u16;
+        /// Stops the session without waiting; dropping the proxy waits for
+        /// its network thread to end.
+        fn shutdown(session: UniquePtr<Session>) -> UniquePtr<SessionProxy>;
+
+        fn complete_read(self: &DiskCore, done: &ReadDone);
+        fn complete_write(self: &DiskCore, done: &WriteDone);
+        fn complete_hash(self: &DiskCore, done: &HashDone);
+        fn complete_block_hash(self: &DiskCore, done: &HashDone);
+        fn complete_fence(self: &DiskCore, id: u64);
     }
 }
+
+// SAFETY: every method of `Session` calls only libtorrent's
+// `session_handle` and `torrent_handle`, which are thread-safe (they post
+// to or wait on the network thread), and its own handle table is behind a
+// mutex.
+unsafe impl Send for Session {}
+// SAFETY: as above; no method needs exclusive access.
+unsafe impl Sync for Session {}
+// SAFETY: the proxy only joins the network thread when dropped, which may
+// happen on any thread but the network thread itself.
+unsafe impl Send for SessionProxy {}
+// SAFETY: `DiskCore`'s completions lock its mutex before reading or
+// changing its state, and only post to the network thread.
+unsafe impl Send for DiskCore {}
+// SAFETY: as above.
+unsafe impl Sync for DiskCore {}

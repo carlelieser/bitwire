@@ -5,3 +5,5 @@
 #[cfg(feature = "libtorrent")]
 mod build;
 mod disk;
+#[cfg(feature = "libtorrent")]
+mod session;

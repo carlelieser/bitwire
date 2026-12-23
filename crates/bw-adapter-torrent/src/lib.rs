@@ -4,6 +4,10 @@
 pub mod disk;
 #[cfg(feature = "libtorrent")]
 mod ffi;
+#[cfg(feature = "libtorrent")]
+mod host;
+#[cfg(feature = "libtorrent")]
+pub mod session;
 
 /// The libtorrent release the adapter is built on.
 #[cfg(feature = "libtorrent")]
