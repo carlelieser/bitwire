@@ -78,6 +78,15 @@ impl Hosted {
         }
     }
 
+    /// Stops the engine and starts another with `settings` on the same
+    /// state, folder, and server, as a quit and a relaunch do.
+    pub async fn restart(&mut self, settings: Settings) {
+        self.engine.stop().await;
+        self.engine = Engine::start(self.fakes.ports(), settings, Layers::default())
+            .await
+            .expect("engine restarts");
+    }
+
     /// Lets the engine do all it would do now, failing if it never waits.
     pub async fn settled(&self) {
         settled(&self.fakes.clock).await;
