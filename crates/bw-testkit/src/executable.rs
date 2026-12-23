@@ -27,6 +27,15 @@ pub fn copy_executable(from: &Path, to: &Path) {
     std::fs::copy(from, to).unwrap_or_else(|error| panic!("copy {}: {error}", from.display()));
 }
 
+/// The name a test binary knows `test` by, given `module_path!()` where the
+/// test is defined: a test runs itself by that name wherever its file sits.
+pub fn test_name(module: &str, test: &str) -> String {
+    match module.split_once("::") {
+        Some((_, inner)) => format!("{inner}::{test}"),
+        None => test.to_owned(),
+    }
+}
+
 #[cfg(unix)]
 fn run_sh(script: &str, args: [&std::ffi::OsStr; 2]) {
     let status = std::process::Command::new("sh")

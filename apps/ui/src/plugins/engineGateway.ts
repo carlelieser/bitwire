@@ -31,6 +31,8 @@ export function engineGateway(): PluginGateway {
     run: absent("plugin.run"),
     answer: absent("job.answer"),
     jobFields: () => ({}),
+    probeFields: () => ({}),
+    planSteps: absent("job.planSteps"),
     listen: () => () => undefined,
   };
 }

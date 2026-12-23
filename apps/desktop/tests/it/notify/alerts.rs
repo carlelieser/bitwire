@@ -1,0 +1,84 @@
+use std::cell::Cell;
+
+use bitwire_desktop::notify::alerts::job_alert;
+use bitwire_desktop::notify::content::Kind;
+use bw_core::api::Request;
+use serde_json::json;
+
+use super::job;
+
+fn event(method: &str, previous: &str, state: &str) -> Request {
+    let job = job("disk.iso", state);
+    let params = json!({ "seq": 1, "id": job.id, "previous": previous, "job": job });
+    Request {
+        jsonrpc: "2.0".to_owned(),
+        id: None,
+        method: method.to_owned(),
+        params,
+    }
+}
+
+fn alert(event: &Request, is_attended: bool) -> Option<(Kind, String)> {
+    job_alert(event, || is_attended).map(|(kind, content)| (kind, content.title))
+}
+
+#[test]
+fn a_job_that_finishes_while_nobody_looks_notifies() {
+    assert_eq!(
+        alert(&event("job.state", "active", "complete"), false),
+        Some((Kind::Finished, "disk.iso finished".to_owned()))
+    );
+}
+
+#[test]
+fn a_job_that_fails_while_nobody_looks_notifies() {
+    assert_eq!(
+        alert(&event("job.state", "active", "failed"), false),
+        Some((Kind::Failed, "disk.iso failed".to_owned()))
+    );
+}
+
+#[test]
+fn nothing_notifies_while_the_person_looks_at_the_window() {
+    assert_eq!(alert(&event("job.state", "active", "complete"), true), None);
+    assert_eq!(alert(&event("job.state", "active", "failed"), true), None);
+}
+
+#[test]
+fn other_states_other_events_and_a_state_that_did_not_change_are_quiet() {
+    let quiet = [
+        event("job.state", "queued", "active"),
+        event("job.state", "active", "paused"),
+        event("job.state", "complete", "complete"),
+        event("job.progress", "active", "complete"),
+        Request {
+            jsonrpc: "2.0".to_owned(),
+            id: None,
+            method: "job.state".to_owned(),
+            params: json!({}),
+        },
+    ];
+    for event in &quiet {
+        assert_eq!(alert(event, false), None, "{event:?}");
+    }
+}
+
+#[test]
+fn whether_the_person_looks_is_asked_only_for_a_job_that_finished_or_failed() {
+    let asked = Cell::new(0);
+    let is_attended = || {
+        asked.set(asked.get() + 1);
+        false
+    };
+    for event in [
+        event("job.progress", "active", "active"),
+        event("job.state", "queued", "active"),
+        event("job.state", "complete", "complete"),
+    ] {
+        assert_eq!(job_alert(&event, is_attended), None);
+    }
+    assert_eq!(asked.get(), 0);
+
+    assert!(job_alert(&event("job.state", "active", "failed"), is_attended).is_some());
+    assert_eq!(asked.get(), 1);
+}

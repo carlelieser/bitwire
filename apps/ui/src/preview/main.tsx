@@ -58,7 +58,7 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
       return <LimitWindow transport={transport} shell={shell} />;
     }
     if (window === "add") {
-      return <AddWindow transport={transport} shell={shell} />;
+      return <AddWindow transport={transport} shell={shell} plugins={plugins} />;
     }
     if (query.isAddOpen) {
       setTimeout(showAdd, 500);
