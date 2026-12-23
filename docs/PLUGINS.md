@@ -1180,6 +1180,7 @@ below), and the document and the field's other values stay as they are.
 | Bound on a value | Limit |
 | ----- | ----- |
 | Pattern steps of one check of a `list` or `map` field, all its matches together (`tooMuchWork`) | 1,048,576 |
+| A `list` entry, a `map` key, a `map` value, with a pattern or without (`itemTooLong`, `keyTooLong`, `valueTooLong`) | 4,096 characters each |
 
 **Text.** Labels and every other plugin string are text, never markup.
 The client leaves out invisible formatting (Unicode category Cf), control
@@ -1270,7 +1271,8 @@ repeat of an item that adds no states still costs its count, so
 A match steps through each state of the pattern at most once per position
 of the text, so it takes at most size × (length + 1) steps. A pattern is
 compiled for the longest text its field takes (`maxLength`, else 4,096
-characters, which is also the most for a `list` entry or a `map` key), and
+characters, which is also the most for a `list` entry, a `map` key, or a
+`map` value), and
 one whose size × (that length + 1) passes 1,048,576 is refused with its
 document; a longer text never matches it. Every match one check of a `list`
 or `map` field makes is charged against one budget of 1,048,576 steps, so
@@ -1278,7 +1280,8 @@ checking a whole field costs no more than matching one text; a check that
 would pass the budget stops there and refuses the value (`tooMuchWork`,
 with the budget), whose message names the pattern's cost, not the field's
 size. Nothing else bounds a field's text in all: a field without a pattern,
-and a map's values, cost no steps. The engine charges the same budget when
+and a map's values, cost no steps, and are bounded only by each entry's,
+key's, and value's own 4,096 characters. The engine charges the same budget when
 it checks a value, so a value it saved passes the client's check and can be
 saved again unchanged.
 
@@ -1288,9 +1291,11 @@ passes unless `required`; a `bool` is never empty. Then: `string` against
 (§7.2 gives it no other bound, so a `minLength` or `pattern` on it is
 ignored); `number` against `min`,
 `max`, then `step`, counted from `min` (or 0); `select` and `multiselect`
-against the choices, once loaded; `list` against `maxItems`, then `pattern` for each entry; `map`
-against `maxItems`, then each key (not empty,
-`keyPattern`), then repeated keys; `url` must be absolute and of one of
+against the choices, once loaded; `list` against `maxItems`, then each
+entry (at most 4,096 characters, `itemTooLong`, then `pattern`); `map`
+against `maxItems`, then each key (not empty, at most 4,096 characters,
+`keyTooLong`, then `keyPattern`), then repeated keys, then each value (at
+most 4,096 characters, `valueTooLong`); `url` must be absolute and of one of
 `schemes`, then a host that reads as one (§4; `notAUrl`) when it has a host
 or a `grant`, then no user name or password (`userInfo`, below), then a
 port other than 0 (`portZero`), then, for `sockets`, a port

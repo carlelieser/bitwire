@@ -58,6 +58,13 @@ describe("a plugin's own field checks", () => {
     expect(plugins.take("setSettings").params).toEqual(["mirrors", { hosts: saved }]);
   });
 
+  it("refuses a saved map value longer than 4,096 characters, naming its key, and sends nothing", async () => {
+    const { plugins } = await openPage({ id: "mirrors", name: "Mirror Finder", document: { version: 1, settings: [{ id: "headers", type: "map", label: "Headers" }] }, settings: { headers: { Accept: "*/*", Cookie: "c".repeat(4_097) } } });
+    await person().click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText(/longer than/).textContent).toBe("The value of key 2 is longer than 4,096 characters.");
+    expect(plugins.waiting("setSettings")).toEqual([]);
+  });
+
   it("says a check that would pass the field's budget of pattern steps costs too much, and sends nothing", async () => {
     const { plugins } = await openPage(listPlugin("(a|aa){41}x$", Array.from({ length: 16 }, () => `${"a".repeat(1_000)}x`)));
     await person().click(screen.getByRole("button", { name: "Save" }));

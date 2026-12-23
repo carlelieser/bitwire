@@ -47,6 +47,12 @@ export function problemText(problem: FieldProblem, field: Field): string {
       return `Key ${problem.index + 1} is empty or isn't in the form the plugin expects.`;
     case "duplicateKey":
       return `Key ${problem.index + 1} is used twice.`;
+    case "itemTooLong":
+      return `Entry ${problem.index + 1} is longer than ${number(problem.max)} characters.`;
+    case "keyTooLong":
+      return `Key ${problem.index + 1} is longer than ${number(problem.max)} characters.`;
+    case "valueTooLong":
+      return `The value of key ${problem.index + 1} is longer than ${number(problem.max)} characters.`;
     case "tooMuchWork":
       return `Checking these entries against the plugin's pattern takes more than ${number(problem.steps)} steps, the most Bitwire spends on one field. Use fewer or shorter entries.`;
     case "notAUrl":

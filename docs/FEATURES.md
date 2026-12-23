@@ -2319,7 +2319,10 @@ less.", "Enter a value in steps of {step}.", "Choose one of the options.",
 pattern takes more than {n} steps, the most Bitwire spends on one field. Use
 fewer or shorter entries." (PLUGINS §7.5),
 "Entry {n} isn't in the form the plugin expects.", "Key {n} is empty or isn't in the form the plugin expects.",
-"Key {n} is used twice.", "Enter a full address, such as
+"Key {n} is used twice.", "Entry {n} is longer than {max} characters.",
+"Key {n} is longer than {max} characters.", "The value of key {n} is
+longer than {max} characters." (each at most 4,096 characters, PLUGINS
+§7.5), "Enter a full address, such as
 https://example.com.", "Use an address that starts with {schemes}.",
 "Take the user name and password out of the address. Enter them in the
 plugin's password or token field instead." (a `url` field's address with
