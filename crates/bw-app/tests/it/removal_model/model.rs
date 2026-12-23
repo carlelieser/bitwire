@@ -120,13 +120,13 @@ impl Model {
     async fn observe(&mut self, world: &World) -> Result<(), String> {
         let now = world.clock.elapsed();
         let events = world.events.events();
+        self.after_stop(&events)?;
         self.oracle.replay(&events, &self.calls, now)?;
         for ended in self.calls.take_ended().await {
             self.note_stop(&ended, events.len());
             self.gates.has_refused &= self.gates.is_refusing;
             replies::learn(&mut self.oracle, ended, now)?;
         }
-        self.after_stop(&events)?;
         let listed = world.listed().await;
         for job in listed {
             self.oracle.last_seen.insert(job.id, job);
@@ -140,16 +140,17 @@ impl Model {
         }
     }
 
-    /// I9: once the stop returned, no batch adds or removes a job.
+    /// I9: once the stop returned, no batch adds or removes a job. Run
+    /// before the replay, while the removed jobs are still known.
     fn after_stop(&self, events: &[DomainEvent]) -> Result<(), String> {
         let Some(at) = self.stopped_at else {
             return Ok(());
         };
-        let is_batch = |event: &&DomainEvent| {
-            matches!(
-                event,
-                DomainEvent::JobAdded { .. } | DomainEvent::JobRemoved { .. }
-            )
+        // An add may finish after the stop; a restore may not.
+        let is_batch = |event: &&DomainEvent| match event {
+            DomainEvent::JobAdded { job, .. } => self.oracle.gone.contains_key(job),
+            DomainEvent::JobRemoved { .. } => true,
+            _ => false,
         };
         match events[at..].iter().find(is_batch) {
             Some(event) => Err(format!("I9: {event:?} after the stop returned")),

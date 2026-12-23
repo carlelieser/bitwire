@@ -14,11 +14,14 @@ use super::oracle::{Oracle, Undo, keeps_by};
 pub fn learn(oracle: &mut Oracle, ended: Ended, now: Duration) -> Result<(), String> {
     match ended {
         Ended::Panicked(panic) => Err(format!("a call panicked: {panic}")),
-        Ended::Dropped(Kind::Restore {
-            undo,
-            expected: Some(_),
-        }) => {
-            unpin(oracle, undo);
+        // Its batch in hand runs on, so what the removal holds is unknown.
+        Ended::Dropped(Kind::Restore { undo, expected }) => {
+            if expected.is_some() {
+                unpin(oracle, undo);
+            }
+            if let Some(undo) = oracle.undo_mut(undo) {
+                undo.held = None;
+            }
             Ok(())
         }
         Ended::Dropped(Kind::Remove { into: Some(undo), .. }) => {
@@ -83,10 +86,11 @@ fn removed_jobs(oracle: &mut Oracle, removed: &RemovedJobs, data: Data, now: Dur
     let mut kept = 0;
     let mut is_known = true;
     for job in &removed.jobs.done {
-        let gone = oracle
-            .gone
-            .get_mut(job)
-            .ok_or(format!("I7: {job} removed with no job.removed"))?;
+        // A restore may have brought it back before this reply was read.
+        let Some(gone) = oracle.gone.get_mut(job) else {
+            is_known = false;
+            continue;
+        };
         let has_kept_data = removed.data_kept.iter().any(|(id, _)| id == job);
         let keeps = if has_kept_data {
             Some(true)
@@ -144,8 +148,9 @@ fn restored(
         .find(|one| one.id == undo)
         .map(|one| one.touched);
     let is_alone_still = expected.is_some_and(|expected| Some(expected.touched) == touched);
+    let is_held_known = expected.is_some_and(|expected| expected.held.is_some());
     let restored = match outcome {
-        Err(AppError::UnknownRemoval(_)) if is_alone_still => {
+        Err(AppError::UnknownRemoval(_)) if is_alone_still && is_held_known => {
             return Err(format!("I3: removal {undo} was open, and restore found none"));
         }
         Err(_) => return Ok(()),

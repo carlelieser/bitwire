@@ -107,9 +107,9 @@ pub fn apply(world: &World, calls: &mut Calls, gates: &mut Gates, step: &Step) {
         }
         Step::RefuseCommitsOf(job) => {
             let job = *job;
+            // The removal's and the restore's commits, not the transfer's.
             let touches = move |write: &StateWrite| match write {
-                StateWrite::PutJob(record) => record.id == job,
-                StateWrite::DeleteJob(id) => *id == job,
+                StateWrite::PutLog { job: id, .. } | StateWrite::DeleteJob(id) => *id == job,
                 _ => false,
             };
             world.port.refuse_batches_with(touches);
