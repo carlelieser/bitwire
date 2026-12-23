@@ -61,11 +61,13 @@ impl Attempt<'_> {
         tally: &mut Tally,
         parts: &Parts,
     ) -> Result<(), Halt> {
-        let interval = self.shared.settings.get().checkpoint_interval;
         let clock = std::sync::Arc::clone(&self.shared.jobs.clock);
-        let mut last = clock.now();
+        let mut due = Due {
+            last: clock.now(),
+            interval: self.shared.settings.get().checkpoint_interval,
+        };
         loop {
-            let wait = due_in(tally, last, clock.now(), interval);
+            let wait = due.wait(tally, clock.now());
             let event = tokio::select! {
                 biased;
                 stop = stopped(self.stop) => return Err(Halt::Stopped(stop)),
@@ -73,9 +75,9 @@ impl Attempt<'_> {
                 event = session.next_event() => Some(event),
             };
             let next = event.map_or(Next::Go, |event| handle(tally, event));
-            if is_due(tally, last, clock.now(), interval) {
+            if due.wait(tally, clock.now()) == Some(Duration::ZERO) {
                 self.checkpoint_torrent(tally, parts).await?;
-                last = clock.now();
+                due.last = clock.now();
             }
             match next {
                 Next::Go => {}
@@ -137,17 +139,22 @@ fn handle(tally: &mut Tally, event: SwarmEvent) -> Next {
     }
 }
 
-/// Whether pieces wait to be recorded and the interval since `last` has passed.
-fn is_due(tally: &Tally, last: Instant, now: Instant, interval: Duration) -> bool {
-    !tally.pending.is_empty() && now.duration_since(last) >= interval
+/// When the pieces verified since the last checkpoint are due to be
+/// recorded: an interval after it.
+struct Due {
+    last: Instant,
+    interval: Duration,
 }
 
-/// How long until the pending pieces are due; `None` with none pending.
-fn due_in(tally: &Tally, last: Instant, now: Instant, interval: Duration) -> Option<Duration> {
-    if tally.pending.is_empty() {
-        return None;
+impl Due {
+    /// How long until the pending pieces are due, zero once they are;
+    /// `None` with none pending.
+    fn wait(&self, tally: &Tally, now: Instant) -> Option<Duration> {
+        if !tally.has_pending() {
+            return None;
+        }
+        Some(self.interval.saturating_sub(now.duration_since(self.last)))
     }
-    Some(interval.saturating_sub(now.duration_since(last)))
 }
 
 async fn sleep_or_never(clock: &dyn bw_core::ports::ClockPort, wait: Option<Duration>) {
