@@ -2,8 +2,10 @@
 //! verifier, serving one file from a [`FaultServer`]. Its clock moves only
 //! when the test moves it.
 
+pub mod capped;
 pub mod deadline;
 pub mod stored;
+pub mod tap;
 
 use std::future::Future;
 use std::sync::Arc;
