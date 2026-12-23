@@ -1,6 +1,7 @@
 //! `PluginStatePort`: plugins read back exactly, a package stays with its
 //! plugin until replaced, removing a plugin takes its store along, and
-//! each store keeps its keys apart, honours expiry, and holds its quota.
+//! each store keeps its keys apart, honours expiry, and holds its quota
+//! with a running total.
 
 use bw_core::plugin::{Capability, PluginId};
 use bw_core::ports::{
@@ -15,6 +16,7 @@ pub async fn run(state: &dyn PluginStatePort) {
     records_read_back_exactly(state).await;
     a_package_stays_until_replaced(state).await;
     super::plugin_kv::run(state).await;
+    super::plugin_kv_totals::run(state).await;
     removing_a_plugin_removes_its_store(state).await;
 }
 

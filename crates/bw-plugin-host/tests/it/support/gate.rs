@@ -75,4 +75,8 @@ impl PluginStatePort for Gate {
     async fn kv_keys(&self, key: &KvKey, now: Timestamp) -> Result<Vec<String>, StateError> {
         self.inner.kv_keys(key, now).await
     }
+
+    async fn kv_bytes(&self, plugin: &PluginId) -> Result<u64, StateError> {
+        self.inner.kv_bytes(plugin).await
+    }
 }
