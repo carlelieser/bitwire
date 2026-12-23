@@ -2,9 +2,8 @@
 // those it no longer matches stay on screen at the top, marked (FEATURES §5
 // "Sorting and order"), so nothing selected is acted on unseen.
 
-import type { EngineApi } from "../engine/rpc.gen";
 import type { ListParams } from "./listQuery";
-import { PAGE, readOrder } from "./listRead";
+import { type ListApi, PAGE, readOrder } from "./listRead";
 import type { WindowRows } from "./listRows";
 
 /**
@@ -12,7 +11,7 @@ import type { WindowRows } from "./listRows";
  * read; those that match are left to their pages. `isCurrent` says whether
  * the answers are still wanted. Returns whether any stayed, marked.
  */
-export async function placePinned(api: EngineApi, held: WindowRows, read: { params: ListParams; isCurrent: () => boolean }): Promise<boolean> {
+export async function placePinned(api: ListApi, held: WindowRows, read: { params: ListParams; isCurrent: () => boolean }): Promise<boolean> {
   const missing = held.pinnedIds().filter((id) => !held.isRead(id));
   const outside: string[] = [];
   for (let start = 0; start < missing.length; start += PAGE) {
@@ -28,7 +27,7 @@ export async function placePinned(api: EngineApi, held: WindowRows, read: { para
 }
 
 interface PinCheckDeps {
-  api: EngineApi;
+  api: ListApi;
   held: WindowRows;
   /** Selected jobs stayed on screen, marked. */
   onMarked: () => void;

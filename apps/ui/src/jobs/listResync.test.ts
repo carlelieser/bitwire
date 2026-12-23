@@ -1,6 +1,7 @@
-// The list window read again around the view after lost events, once
-// checks and removals have moved the order under the pages it read: the
-// order must stay the engine's, every job once, as many as the count.
+// The list window read again from the top after lost events, once checks,
+// removals, or changes it never heard of have moved the order under the
+// pages it read: the order must be the engine's, every job once, as many as
+// the count.
 
 import { describe, expect, it } from "vitest";
 
@@ -62,20 +63,41 @@ describe("the list window read again after lost events", () => {
     await expectEngineOrder(list, window, drain);
   });
 
-  it("reads again from the page before when the job its page began after is gone", async () => {
+  // The reviewer's reproductions (ghost.ts, between.ts, rename.ts): a job
+  // changed while events are lost, with the view deep past the first page.
+  it.each([
+    ["removed in the first page", 50],
+    ["removed between the first page and the view", 600],
+  ])("lets go of a job %s while events were lost", async (_, at) => {
     const list = new GatedList(jobs(3_000));
-    const { window, settle, drain } = await watched(list, MIDDLE);
-    await list.engine.jobRemove({ ids: ["j1100"] });
-    await settle();
-    const before = list.calls.length;
+    const { window, drain, hearing } = await watched(list, MIDDLE);
+    const gone = window.ids()[at] as string;
+    hearing.isDeaf = true;
+    await list.engine.jobRemove({ ids: [gone] });
+    hearing.isDeaf = false;
 
     list.engine.bus.emit("events.resync", {});
     await drain();
 
-    const pages = list.calls.slice(before).filter((call) => call.ids === undefined);
-    expect(pages[0]?.cursor).toBe(list.calls[1]?.cursor);
-    await expectEngineOrder(list, window, drain);
+    expect(window.ids().indexOf(gone)).toBe(-1);
     expect(window.total).toBe(2_999);
+    await expectEngineOrder(list, window, drain);
+  });
+
+  it("moves a job renamed to the end while events were lost", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, drain, hearing } = await watched(list, MIDDLE);
+    const renamed = window.ids()[50] as string;
+    hearing.isDeaf = true;
+    await list.engine.jobUpdate({ id: renamed, name: "z-renamed.iso" });
+    hearing.isDeaf = false;
+
+    list.engine.bus.emit("events.resync", {});
+    await drain();
+
+    expect(window.ids().slice(0, 1_521).indexOf(renamed)).toBe(-1);
+    await expectEngineOrder(list, window, drain);
+    expect(window.ids().at(-1)).toBe(renamed);
   });
 
   it("reads from the top when the job its page began after goes while the page is read again", async () => {

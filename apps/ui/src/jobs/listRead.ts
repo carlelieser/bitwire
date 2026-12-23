@@ -5,13 +5,20 @@
 import { engineData } from "../engine/errors";
 import type { EngineApi, JobView, QueryLimit } from "../engine/rpc.gen";
 import type { ListParams } from "./listQuery";
+import { LIST_SIZES, type ListSizes } from "./listSizes";
 import { queryLimitOf } from "./searchQuery";
 
 /** The most ids one call pages or names (`job.list` `limit` and `ids`). */
-export const PAGE = 1000;
+export const PAGE = LIST_SIZES.page;
 
 /** What the list reads through: `job.list` alone. */
 export type ListApi = Pick<EngineApi, "jobList">;
+
+/** What the list reads through, and how much at a time. */
+export interface ListSource {
+  api: ListApi;
+  sizes: ListSizes;
+}
 
 /** The engine went away while a run of reads was under way; nothing more was asked of it. */
 export class EngineAway extends Error {
@@ -40,21 +47,27 @@ export type ReadFailure = { kind: "cursor" } | { kind: "query"; limit: QueryLimi
 const REFUSALS: ReadonlySet<string> = new Set(["invalid_params", "invalid_input", "not_found"]);
 
 /** Rows the first read brings with the order's start: a screen and its margin, so the list shows after one answer. */
-export const FIRST_ROWS = 100;
+export const FIRST_ROWS = LIST_SIZES.firstRows;
 
 export interface FirstPage extends IdsPage {
   jobs: JobView[];
 }
 
 /** The start of the order with its rows, and how many jobs match. */
-export async function readFirst(api: ListApi, params: ListParams): Promise<FirstPage> {
-  const page = await api.jobList({ ...params, limit: FIRST_ROWS });
+export async function readFirst(source: ListSource, params: ListParams): Promise<FirstPage> {
+  const page = await source.api.jobList({ ...params, limit: source.sizes.firstRows });
   return { ids: page.jobs.map((job) => job.id), jobs: page.jobs, next: page.nextCursor, total: page.total };
 }
 
-export async function readIds(api: ListApi, params: ListParams, cursor: string | undefined): Promise<IdsPage> {
-  const page = await api.jobList({ ...params, fields: "ids", limit: PAGE, ...(cursor === undefined ? {} : { cursor }) });
+export async function readIds(source: ListSource, params: ListParams, cursor: string | undefined): Promise<IdsPage> {
+  const page = await source.api.jobList({ ...params, fields: "ids", limit: source.sizes.page, ...(cursor === undefined ? {} : { cursor }) });
   return { ids: page.ids ?? [], next: page.nextCursor, total: page.total };
+}
+
+/** The first id after `cursor` in the list's order, where the next page of ids begins; `undefined` when none is left. */
+export async function readNextId(api: ListApi, params: ListParams, cursor: string): Promise<string | undefined> {
+  const page = await api.jobList({ ...params, fields: "ids", limit: 1, cursor });
+  return page.ids?.[0];
 }
 
 /** How many jobs the params match now. */
@@ -64,17 +77,17 @@ export async function readTotal(api: ListApi, params: ListParams): Promise<numbe
 }
 
 /** The named jobs that the params still match, in the list's order; a job that left is not among them. */
-export async function readRows(api: ListApi, params: ListParams, ids: readonly string[]): Promise<JobView[]> {
+export async function readRows(source: ListSource, params: ListParams, ids: readonly string[]): Promise<JobView[]> {
   const rows: JobView[] = [];
-  for (let start = 0; start < ids.length; start += PAGE) {
-    const named = ids.slice(start, start + PAGE);
-    const page = await api.jobList({ ...params, ids: named, limit: named.length });
+  for (let start = 0; start < ids.length; start += source.sizes.page) {
+    const named = ids.slice(start, start + source.sizes.page);
+    const page = await source.api.jobList({ ...params, ids: named, limit: named.length });
     rows.push(...page.jobs);
   }
   return rows;
 }
 
-/** Which of the named jobs the params match now, in the list's order; at most PAGE ids. */
+/** Which of the named jobs the params match now, in the list's order; at most a page of ids. */
 export async function readOrder(api: ListApi, params: ListParams, ids: readonly string[]): Promise<string[]> {
   const page = await api.jobList({ ...params, ids: [...ids], fields: "ids", limit: ids.length });
   return page.ids ?? [];
