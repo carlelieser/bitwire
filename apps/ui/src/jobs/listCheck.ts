@@ -45,7 +45,8 @@ export async function checkTouched(api: EngineApi, window: ListWindow, params: L
   const read = (ids: readonly string[]) => readOrder(api, params, ids);
   const set = new Set(touched);
   const isLive = window.sort !== null;
-  const placement = touched.length === 0 ? noPlacement() : isLive ? await livePlacement(api, params, window, touched) : await placeTouched(read, baseOf(window, set), touched, window.isComplete);
+  const end = { isComplete: window.isComplete, last: window.rows.edge[window.rows.edge.length - 1] };
+  const placement = touched.length === 0 ? noPlacement() : isLive ? await livePlacement(api, params, window, touched) : await placeTouched(read, baseOf(window, set), touched, end);
   const total = await readTotal(api, params);
   return { placement, total };
 }
@@ -78,8 +79,12 @@ export function applyCheck(window: ListWindow, touched: readonly string[], found
     return anchor === null || rows.isRead(anchor) ? after.set(id, anchor) : again.push(id);
   });
   const past = placement.pastRead.filter((id) => !since.removed.has(id));
+  const awaited = placement.awaited.filter((id) => after.has(id));
   if (since.hasGrown) {
-    again.push(...past);
+    again.push(...past, ...awaited);
+    awaited.forEach((id) => after.delete(id));
+  } else {
+    awaited.forEach((id) => rows.awaitPage(id));
   }
   const stays = (id: string) => rows.isPinned(id) && rows.isRead(id);
   const gone = touched.filter((id) => !placement.matched.has(id) && !since.removed.has(id));
