@@ -5,7 +5,7 @@
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::JobId;
 use bw_core::log::{LogEntry, LogEvent};
-use bw_core::ports::{JobBelongings, SealedContext, StatePort, StateWrite};
+use bw_core::ports::{JobBelongings, JobRecord, ResourceRecord, SealedContext, StatePort, StateWrite};
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
 
@@ -51,36 +51,8 @@ async fn belongings_come_back_whole(state: &dyn StatePort) {
     let owner = job(FIRST + MANY, MAIN, "kept.iso", "https://example.com/kept.iso");
     let bare = job(FIRST + MANY + 1, MAIN, "bare.iso", "https://example.com/bare.iso");
     let part = resource(FIRST + MANY + 2, owner.id);
-    let sealed = SealedContext {
-        nonce: vec![7; 24],
-        ciphertext: vec![7, 0, 7],
-    };
-    let response = ProbeResponse::capture(200, [("content-type", &b"text/plain"[..])]);
-    let entry = LogEntry {
-        at: Timestamp(1_700_000_000),
-        event: LogEvent::Added,
-    };
-    let writes = vec![
-        StateWrite::put_job(owner.clone()),
-        StateWrite::put_job(bare.clone()),
-        StateWrite::PutResource(part.clone()),
-        StateWrite::PutSegmentMap {
-            resource: part.id,
-            map: vec![1, 2],
-        },
-        StateWrite::PutRequestContext {
-            job: owner.id,
-            sealed: sealed.clone(),
-        },
-        StateWrite::PutLastResponse {
-            job: owner.id,
-            response: response.clone(),
-        },
-        StateWrite::AppendLog {
-            job: owner.id,
-            entry: entry.clone(),
-        },
-    ];
+    let mut writes = vec![StateWrite::put_job(bare.clone())];
+    writes.extend(kept_by(&owner, &part));
     commit(state, writes).await;
 
     let missing = JobId::from_parts(9, 9);
@@ -92,7 +64,7 @@ async fn belongings_come_back_whole(state: &dyn StatePort) {
     let log = state.job_log(owner.id, None).await.expect("log").entries;
     assert_eq!(
         log.iter().map(|logged| &logged.entry).collect::<Vec<_>>(),
-        [&entry]
+        [&entry()]
     );
     let expected = [
         empty(bare.id),
@@ -100,14 +72,57 @@ async fn belongings_come_back_whole(state: &dyn StatePort) {
             job: owner.id,
             resources: vec![part.clone()],
             segment_maps: vec![(part.id, vec![1, 2])],
-            request_context: Some(sealed),
-            last_response: Some(response),
+            request_context: Some(sealed()),
+            last_response: Some(response()),
             log,
         },
     ];
     assert_eq!(read, expected);
     let deletes = [owner.id, bare.id].map(StateWrite::DeleteJob);
     commit(state, deletes.into()).await;
+}
+
+/// `owner` with `part`, its map, a request context, a last response, and
+/// one log entry.
+fn kept_by(owner: &JobRecord, part: &ResourceRecord) -> Vec<StateWrite> {
+    vec![
+        StateWrite::put_job(owner.clone()),
+        StateWrite::PutResource(part.clone()),
+        StateWrite::PutSegmentMap {
+            resource: part.id,
+            map: vec![1, 2],
+        },
+        StateWrite::PutRequestContext {
+            job: owner.id,
+            sealed: sealed(),
+        },
+        StateWrite::PutLastResponse {
+            job: owner.id,
+            response: response(),
+        },
+        StateWrite::AppendLog {
+            job: owner.id,
+            entry: entry(),
+        },
+    ]
+}
+
+fn sealed() -> SealedContext {
+    SealedContext {
+        nonce: vec![7; 24],
+        ciphertext: vec![7, 0, 7],
+    }
+}
+
+fn response() -> ProbeResponse {
+    ProbeResponse::capture(200, [("content-type", &b"text/plain"[..])])
+}
+
+fn entry() -> LogEntry {
+    LogEntry {
+        at: Timestamp(1_700_000_000),
+        event: LogEvent::Added,
+    }
 }
 
 fn empty(job: JobId) -> JobBelongings {
