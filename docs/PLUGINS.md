@@ -1162,9 +1162,17 @@ groups (`(…)` and `(?:…)`, which do not capture), `|`, and the quantifiers
 `* + ? {n} {n,} {n,m}` with counts up to 1,000 (a lazy `?` after one is
 accepted and changes nothing). A pattern of more than 256 characters, or
 with anything else (back-references, look-around, `\b`, named groups), or
-that unrolls past 4,000 states is refused with its document. As with a
-regular expression's test, a pattern matches anywhere unless `^` and `$` pin
-it.
+whose size passes 4,000 is refused with its document. As with a regular
+expression's test, a pattern matches anywhere unless `^` and `$` pin it.
+
+A pattern's size is the work of building it, read from its tree before
+anything is built: 1 for a literal, `.`, class, `^`, or `$`; 1 plus the
+sizes of its items for a sequence (an empty one, as in `()`, is 1); the
+sizes of the branches plus one less than their number for `|`; and for an
+item of size s repeated, 1 + n·s + (m − n)·(s + 1) for `{n,m}` and
+1 + n·s + s + 1 for `{n,}` (`*` is `{0,}`, `+` `{1,}`, `?` `{0,1}`). A
+repeat of an item that adds no states still costs its count, so
+`((){1000}){1000}` is refused.
 
 **Field checks.** An empty value (`""`, no value, an empty list or map)
 passes unless `required`; a `bool` is never empty. Then: `string` and `text`
