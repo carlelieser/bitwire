@@ -30,6 +30,8 @@ pub struct Tracked {
     pub place: u64,
     /// The true time it completed, or came back by Undo.
     pub origin: i64,
+    /// The true time its ageing start was first seen written at.
+    pub stamped: Option<i64>,
 }
 
 pub struct Machine {
@@ -66,7 +68,12 @@ impl Machine {
         let mut live = sequence.is_clock_correct().then(|| Live::starting(seen));
         let mut jobs = Vec::new();
         for ((place, origin), id) in (1..).zip(stored).zip(history.unaged.clone()) {
-            jobs.push(Tracked { id, place, origin });
+            jobs.push(Tracked {
+                id,
+                place,
+                origin,
+                stamped: None,
+            });
             live.iter_mut().for_each(|live| live.stored(place, origin));
         }
         let mut machine = Self {
@@ -164,7 +171,12 @@ impl Machine {
 
     fn completed(&mut self, id: JobId, origin: i64, completed_at: i64) {
         let place = self.place;
-        self.jobs.push(Tracked { id, place, origin });
+        self.jobs.push(Tracked {
+            id,
+            place,
+            origin,
+            stamped: None,
+        });
         let now = self.reading_now();
         self.live
             .iter_mut()

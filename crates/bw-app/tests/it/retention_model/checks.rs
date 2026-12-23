@@ -1,7 +1,7 @@
 //! After every moment the engine acts at: the reading it took in, if
 //! any, and what the history lost, against the oracle.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::time::Duration;
 
 use bw_core::ids::JobId;
@@ -66,16 +66,22 @@ impl Machine {
         self.last = Some(reading);
     }
 
-    /// The tracked jobs the history no longer lists, taken off the tracking.
+    /// The tracked jobs the history no longer lists, taken off the
+    /// tracking; notes the true time each kept job's ageing start is
+    /// first seen written at.
     async fn removed(&mut self) -> Vec<Tracked> {
         let jobs = self.history().fixture.state.jobs(None).await.expect("jobs");
-        let listed: HashSet<JobId> = jobs
+        let listed: HashMap<JobId, bool> = jobs
             .iter()
             .filter(|job| job.state == State::Complete)
-            .map(|job| job.id)
+            .map(|job| (job.id, job.ages_from.is_some()))
             .collect();
-        let (kept, removed) = self.jobs.iter().partition(|job| listed.contains(&job.id));
+        let (kept, removed): (Vec<Tracked>, _) = self.jobs.iter().partition(|job| listed.contains_key(&job.id));
+        let now = self.truth();
         self.jobs = kept;
+        for job in self.jobs.iter_mut().filter(|job| listed[&job.id]) {
+            job.stamped.get_or_insert(now);
+        }
         for job in &removed {
             self.live.iter_mut().for_each(|live| live.removed(job.place));
         }
@@ -93,17 +99,20 @@ impl Machine {
     }
 
     /// The bar: no job goes earlier than its days by the true time, less
-    /// what the oracle allows for the clocks that kept step for an hour.
+    /// what the oracle allows it for the clocks that kept step for an hour.
     fn check_age(&self, job: &Tracked, days: u32) -> Result<(), String> {
-        let age = self.truth() - job.origin;
-        let early = i64::from(days) * DAY - age;
-        let allowed = self.bar.allowance();
-        if early <= allowed {
+        let now = self.truth();
+        let early = i64::from(days) * DAY - (now - job.origin);
+        let allowance = self.bar.allowance(job.origin, job.stamped.unwrap_or(now), now);
+        if early <= allowance.total() {
             return Ok(());
         }
         Err(format!(
-            "job at place {} removed {early}s before it was due by the true time; the oracle allows {allowed}s (ahead {}, behind {}, exception {})",
-            job.place, self.bar.ahead, self.bar.behind, self.bar.is_excepted
+            "job at place {} removed {early}s before it was due by the true time; the oracle allows it {}s (ahead {}, behind {})",
+            job.place,
+            allowance.total(),
+            allowance.ahead,
+            allowance.behind
         ))
     }
 

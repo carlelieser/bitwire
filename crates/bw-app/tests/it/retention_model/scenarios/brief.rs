@@ -134,3 +134,24 @@ fn a_clock_ahead_at_every_start_and_set_right_early_is_late_never_early() {
     }
     passes(&begin(days(1), steps));
 }
+
+/// A clock three days ahead kept step for hours and was put right before
+/// the download: its error is no allowance for that download, so an
+/// engine believing the later two-day jump at once removes it a day early.
+#[test]
+fn a_clock_put_right_before_a_download_allows_it_nothing() {
+    passes(&begin(
+        days(1),
+        vec![
+            hours(2),
+            step_clock(3 * DAY),
+            hours(2),
+            correct(),
+            hours(2),
+            Step::Download,
+            step_clock(2 * DAY),
+            minutes(16),
+        ],
+    ));
+}
+

@@ -6,29 +6,45 @@
 //!
 //! Definitions, as F-3.4 has them. SLACK is 2 minutes and HOLD an hour.
 //! A *reading* is the wall clock as the engine takes it in, at a pass, a
-//! mark, or a stop; its *error* is its wall time less the true time. A
-//! later reading of the same run *keeps step* with an earlier one when it
-//! is within SLACK of the earlier wall time plus the running time between,
-//! on the clock that counts through sleep. A run's first reading is
-//! *behind* the last when it reads more than SLACK before the wall time the
-//! last reading of the run before expected; until a reading of the run has
-//! kept step, one off the run's first is checked against that time the
-//! same way. A reading *kept step for an hour* once readings kept step with
-//! it, run by run, each later run's first not behind the last, for HOLD of
-//! running time in all. The exception (the bar's): a reading wrong by more
-//! than SLACK kept step for an hour, unless its error began at a start
-//! behind the last reading of a run whose clock was right (a stale time
-//! restored at boot), with no step of more than SLACK between.
+//! mark, a stop, a completion, an Undo, or a count: every one it takes;
+//! its *error* is its wall time less the true time. A later reading of
+//! the same run *keeps step* with an earlier one when it is within SLACK
+//! of the earlier wall time plus the running time between, on the clock
+//! that counts through sleep.
 //!
-//! The oracle asserts after every moment: in days, no job goes more than
-//! SLACK plus the largest errors ahead and behind of the readings that
-//! kept step for an hour before it earlier than its days by the true time
-//! since it completed or came back by Undo (with no exception, and a clock
-//! never off, that is SLACK); items keep exactly the newest by the order
-//! they completed in; `forever` removes nothing; `history.countExpired` is
-//! what the pass a change of the policy runs removes. While the wall clock
-//! reads the true time throughout, a job due by the ordinary schedule of
-//! holds (see `live.rs`) goes at the pass after.
+//! A *window* begins at every reading and goes on while later readings
+//! keep step with it. A run's first reading carries it on unless it reads
+//! more than SLACK before the wall time the window expected at the last
+//! reading of the run before; until a reading of that run has kept step,
+//! one off the run's first is checked against that time the same way. A
+//! window's error is its first reading's. A window is *excluded* when its
+//! error began at a run's first reading more than SLACK before the last
+//! reading of a run whose clock was right, a stale time restored at boot,
+//! with no change of the error beyond SLACK since. A window is *qualifying* once it kept step
+//! for HOLD of running time in all and is not excluded. It is *in force*
+//! from the true time of its first reading through that of the last
+//! reading that kept step with it, and on until the true time of the
+//! first reading that broke it, or until now while none has.
+//!
+//! The allowance, per job. A job removed at true time T may go no more
+//! than this before its days have passed by the true time since it
+//! completed or came back by Undo: SLACK, plus the largest error ahead
+//! of a qualifying window in force at some time from that completion to
+//! T, plus the largest error behind of a qualifying window in force at
+//! some time from that completion to the moment the job's ageing start
+//! was first seen written (T when it never was). A clock ahead makes a
+//! job look older only while it is believed as the job ages; a clock
+//! behind only through an ageing start written while it was believed.
+//! No other window counts for the job, and with no qualifying wrong
+//! window the allowance is SLACK.
+//!
+//! The oracle asserts after every moment: in days, no job goes earlier
+//! than its allowance permits; items keep exactly the newest by the order
+//! they completed in, after every pass that must have run; `forever`
+//! removes nothing; `history.countExpired` is what the pass a change of
+//! the policy runs removes. While the wall clock reads the true time
+//! throughout, a job due by the ordinary schedule of holds (see
+//! `live.rs`) goes at the pass after.
 //!
 //! Seeds 1 to 500, each a sequence of 60 steps, in blocks of 50; a seed
 //! that fails is printed with the shortest list of its steps that still
