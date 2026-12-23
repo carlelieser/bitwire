@@ -13,7 +13,7 @@ import { isOpenable } from "../effects";
 import { pluginReason } from "../pluginText";
 import { AboutTab, ActivityTab, PermissionsTab } from "./InfoTabs";
 import type { createToggle } from "./PluginList";
-import { PublisherLine } from "./PublisherBadge";
+import { PublisherLine, trustOf } from "./PublisherBadge";
 import { statusRow } from "./rows";
 import { SettingsTab } from "./SettingsTab";
 import { UpdateButton } from "./UpdateButton";
@@ -42,7 +42,7 @@ function Header(props: PluginPageProps) {
         <span class="plugin-list-meta">
           {plugin().version}
           {plugin().publisher === undefined ? "" : " · "}
-          <PublisherLine plugin={plugin()} />
+          <PublisherLine publisher={plugin().publisher?.name} trust={trustOf(plugin())} />
         </span>
         <Show when={homepage()}>
           {(url) => (

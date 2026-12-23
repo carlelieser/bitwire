@@ -101,4 +101,14 @@ describe("the install review", () => {
     await settleReads();
     expect(within(screen.getByRole("alertdialog")).getByText("Couldn't install feeds.bwx: The package changed after it was reviewed.")).toBeTruthy();
   });
+
+  it.each([
+    ["a publisher that claims verified, on a package only signed", { name: "Feeds Inc", isVerified: true }, "signed", "Unverified", true],
+    ["a package verified, whose row says nothing of it", { name: "Feeds Inc", isVerified: false }, "verified", "Verified", false],
+  ] as const)("draws the badge and the alert from one check: %s", async (_about, publisher, verification, badge, hasAlert) => {
+    await review(inspected({ publisher }, verification));
+    const sheet = screen.getByRole("alertdialog");
+    expect([...sheet.querySelectorAll(".plugin-badge")].map((shown) => shown.textContent)).toEqual([badge]);
+    expect(within(sheet).queryByText("Unverified plugin. Bitwire can't confirm who made it.") !== null).toBe(hasAlert);
+  });
 });

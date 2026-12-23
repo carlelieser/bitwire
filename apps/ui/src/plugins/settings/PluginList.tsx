@@ -13,7 +13,7 @@ import type { PluginEntry } from "../contributions";
 import { pluginReason } from "../pluginText";
 import type { PluginInspectResult } from "../wire";
 import { fileName, InstallReview, reviewOf } from "./InstallReview";
-import { PublisherLine } from "./PublisherBadge";
+import { PublisherLine, trustOf } from "./PublisherBadge";
 import { statusRow } from "./rows";
 
 export interface PluginListProps {
@@ -52,7 +52,7 @@ function Row(props: { entry: PluginEntry; toggle: ReturnType<typeof createToggle
         <span class="plugin-list-meta">
           {props.entry.plugin.version}
           {props.entry.plugin.publisher === undefined ? "" : " · "}
-          <PublisherLine plugin={props.entry.plugin} />
+          <PublisherLine publisher={props.entry.plugin.publisher?.name} trust={trustOf(props.entry.plugin)} />
         </span>
         <Show when={status().note}>{(note) => <FieldMessage id={noteId()} severity={note().severity} text={note().text} />}</Show>
       </div>
