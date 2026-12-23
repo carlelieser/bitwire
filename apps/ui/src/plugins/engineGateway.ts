@@ -25,6 +25,7 @@ export function engineGateway(): PluginGateway {
     grant: absent("plugin.grant"),
     revoke: absent("plugin.revoke"),
     update: absent("plugin.update"),
+    inspect: absent("plugin.inspect"),
     install: absent("plugin.install"),
     logs: absent("plugin.logs"),
     run: absent("plugin.run"),

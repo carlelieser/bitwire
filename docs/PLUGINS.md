@@ -220,7 +220,16 @@ Rules:
 - **User-chosen hosts.** A `url` settings field with `grant = "network"` or
   `grant = "sockets"` adds its host (and port) to the grant when the user
   saves it, after a confirmation that names the host. Changing the field
-  replaces that host; the Permissions tab lists it.
+  replaces that host; the Permissions tab lists it. The place is the URL's
+  host in Punycode, lower case, without a user name or password; `network`
+  grants the host on any port, `sockets` the host on the URL's port, or the
+  scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`). A place is
+  already reached when a `hosts` entry names it (`*` any host, `*.example.com`
+  any host under `example.com` but not `example.com` itself) with, for
+  `sockets`, its port in `ports` (no `ports`: any port), when `network = "*"`
+  covers it (not for `sockets`), or when a field added it before; a
+  capability the device lacks reaches nothing. Client and engine read this
+  the same way (`grants` in `api/plugin-ui-cases.json`).
 - `sockets` traffic does not pass through the engine's HTTP stack or proxy;
   the install dialog says so. `net.proxy-for` tells a plugin which proxy
   applies so it can tunnel itself; proxy credentials are never exposed.
@@ -1275,7 +1284,8 @@ them.
 
 | Method | Params | Result |
 | ------ | ------ | ------ |
-| `plugin.list` | — | `{ plugins: PluginView[], canSideload }`; a `PluginView` is `id`, `name`, `version`, `description`, `publisher?` `{ name, isVerified }`, `homepage?`, `license?`, `readme?`, `status` (`enabled`, `disabled`, `updateNeedsApproval`, `faulted`, `blocklisted`), `blockReason?`, `isSideloaded`, `hasUi`, `capabilities[]` (`name`, `scope`, `risk`, `isOptional`, `state`: `granted`, `revoked`, `unavailable`), `update?` `{ version, addsCapabilities }` |
+| `plugin.list` | — | `{ plugins: PluginView[], canSideload }`; a `PluginView` is `id`, `name`, `version`, `description`, `publisher?` `{ name, isVerified }`, `homepage?`, `license?`, `readme?`, `status` (`enabled`, `disabled`, `updateNeedsApproval`, `faulted`, `blocklisted`), `blockReason?`, `isSideloaded`, `hasUi`, `capabilities[]` (`name`, `scope`, `risk`, `isOptional`, `state`: `granted`, `revoked`, `unavailable`; `scope` has `hosts?`, `ports?`, `isAnyHost?`, `isLocal?`, `fieldHosts?` `{ fieldId, host, port? }[]`, `isFromFields?` when a `url` field adds hosts, `keys?`, `purpose?`, `quota?`, `programs?`, `access?`, `folders?`), `update?` `{ version, addsCapabilities, newCapabilities[] }`, `newCapabilities` being those the new version asks for that this one doesn't (each a capability as above, `state` `revoked`) |
+| `plugin.inspect` | `{ path }` | `{ plugin: PluginView, extensions[] { kind, name, intervalSeconds? }, verification, packageHash }`: what the `.bwx` at `path` on this device would install, read and checked without installing anything. `plugin` is the row `plugin.list` would show once installed (`status` `disabled`, `isSideloaded` true), its `capabilities` those the manifest asks for; `kind` is `resolver`, `protocol`, `postProcessor`, `verifier`, `signer`, `events`, `scheduled`, or `ui`; `verification` is `verified` (signed by a verified publisher, so `publisher.isVerified`), `signed`, or `unsigned`; `packageHash` is the package's SHA-256, lower-case hex. A file that is no plugin package, or one that can't install on this device, is refused with the reason |
 | `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
 | `plugin.options` | `{ id, fieldId, settings }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret |
 | `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
@@ -1287,8 +1297,12 @@ them.
 `plugin.enable`, `plugin.disable`, and `plugin.update` take `{ id }`;
 `plugin.uninstall` takes `{ id, keepCredentials }`; `plugin.grant` and
 `plugin.revoke` take `{ id, capability }`; `plugin.install` takes
-`{ path }` (a `.bwx` on this device); `plugin.run` takes `{ id, task }`.
-Each answers `{}` and is followed by `plugin.changed`.
+`{ path, packageHash }` (a `.bwx` on this device, and the `packageHash`
+`plugin.inspect` gave for it: the engine refuses the install when the file's
+hash is no longer that one, so what installs is what the person reviewed);
+`plugin.run` takes `{ id, task }`. Each answers `{}` and is followed by
+`plugin.changed`. The client installs nothing without the install review
+(FEATURES §5 "Install review") of the package `plugin.inspect` read.
 
 A value a field refuses is `invalid_input` (1104) with `data.path`
 `values.<field id>`, and the client shows its message under that field.
@@ -1320,7 +1334,7 @@ discover ─► download ─► verify signature ─► review capabilities ─�
 
 | Event            | Host behavior                                                                 |
 | ---------------- | ----------------------------------------------------------------------------- |
-| Install          | Verify signature & digest; check required capabilities exist on this platform; show manifest + capability review; user approves |
+| Install          | Verify signature & digest; check required capabilities exist on this platform; show manifest + capability review (`plugin.inspect`); user approves; install the reviewed package by its hash (`plugin.install`) |
 | Enable           | Compile/cache, instantiate, call `lifecycle.init`; failures keep it disabled   |
 | Update available | Background check (if enabled); auto-update only if capabilities unchanged      |
 | Update applied   | `migrate(from-version)` once, before the first `init` of the new version; failure rolls back to the previous version |

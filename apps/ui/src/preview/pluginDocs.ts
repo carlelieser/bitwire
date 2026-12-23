@@ -85,7 +85,10 @@ export const NTFY_DOC = {
 
 export const MIRRORS_DOC = {
   version: 1,
-  settings: [{ id: "region", type: "select", label: "Region", options: [{ value: "eu", label: "Europe" }, { value: "us", label: "Americas" }, { value: "ap", label: "Asia and Pacific" }], default: "eu" }],
+  settings: [
+    { id: "region", type: "select", label: "Region", options: [{ value: "eu", label: "Europe" }, { value: "us", label: "Americas" }, { value: "ap", label: "Asia and Pacific" }], default: "eu" },
+    { id: "relay", type: "url", label: "Mirror relay", schemes: ["tcp"], grant: "sockets", description: "A relay on your network that knows nearer mirrors." },
+  ],
   contextActions: [{ id: "find-mirror", label: "Find a faster mirror", when: "job.ext == 'iso' && job.state != 'complete' && selection.count <= 10" }],
 };
 

@@ -15,15 +15,17 @@ export interface FakePlugin {
   status?: PluginView["status"];
   document: unknown;
   settings?: Record<string, unknown>;
+  /** The rest of its `plugin.list` row. */
+  view?: Partial<PluginView>;
 }
 
-export const pluginView = (plugin: FakePlugin): PluginView => ({ id: plugin.id, name: plugin.name, version: "1.0.0", description: "", status: plugin.status ?? "enabled", isSideloaded: false, hasUi: true, capabilities: [] });
+export const pluginView = (plugin: FakePlugin): PluginView => ({ id: plugin.id, name: plugin.name, version: "1.0.0", description: "", status: plugin.status ?? "enabled", isSideloaded: false, hasUi: true, capabilities: [], ...plugin.view });
 
 /** Answers the list and every enabled plugin's description and settings. */
-export async function answerReads(plugins: GatedPlugins, list: readonly FakePlugin[]): Promise<void> {
-  plugins.take("list").answer({ plugins: list.map(pluginView), canSideload: true });
+export async function answerReads(plugins: GatedPlugins, list: readonly FakePlugin[], canSideload = true): Promise<void> {
+  plugins.take("list").answer({ plugins: list.map(pluginView), canSideload });
   await settleReads();
-  for (const plugin of list.filter((each) => (each.status ?? "enabled") === "enabled")) {
+  for (const plugin of list.filter((each) => pluginView(each).status === "enabled")) {
     plugins.take("ui").answer({ id: plugin.id, document: plugin.document });
     plugins.take("getSettings").answer({ values: plugin.settings ?? {} });
   }

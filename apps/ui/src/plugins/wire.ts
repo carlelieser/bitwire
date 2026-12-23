@@ -16,8 +16,10 @@ export interface CapabilityScope {
   isAnyHost?: boolean;
   /** `local = true`. */
   isLocal?: boolean;
-  /** Hosts the person entered in `url` fields, each with the field's id. */
-  fieldHosts?: { fieldId: string; host: string }[];
+  /** Hosts the person entered in `url` fields, each with the field's id, and the port of a `sockets` grant. */
+  fieldHosts?: { fieldId: string; host: string; port?: number }[];
+  /** A `url` settings field with this grant adds the host the person enters (PLUGINS §4 "User-chosen hosts"). */
+  isFromFields?: boolean;
   keys?: string[];
   purpose?: string;
   /** Bytes. */
@@ -59,14 +61,40 @@ export interface PluginView {
   /** It declares a `ui` extension, so `plugin.ui` describes it. */
   hasUi: boolean;
   capabilities: CapabilityView[];
-  /** A newer version the engine found. */
-  update?: { version: string; addsCapabilities: boolean };
+  /** A newer version the engine found; `newCapabilities` are those it asks for that this version doesn't, which need approval. */
+  update?: { version: string; addsCapabilities: boolean; newCapabilities?: CapabilityView[] };
 }
 
 export interface PluginListResult {
   plugins: PluginView[];
   /** `plugins.allow_sideload`: whether **Install from file…** is offered. */
   canSideload: boolean;
+}
+
+/** One thing a package adds to Bitwire, as the install review lists it (PLUGINS §2). */
+export interface PluginExtension {
+  kind: "resolver" | "protocol" | "postProcessor" | "verifier" | "signer" | "events" | "scheduled" | "ui";
+  name: string;
+  /** `scheduled`: how often it runs, in seconds. */
+  intervalSeconds?: number;
+}
+
+/** How the engine checked a package's signature (PLUGINS §9): against a verified publisher, a signature alone, or none. */
+export type PackageVerification = "verified" | "signed" | "unsigned";
+
+/**
+ * `plugin.inspect`: what a package on this device would install, read and
+ * checked without installing anything. `plugin` is the row `plugin.list`
+ * would show, its capabilities those the manifest asks for; `packageHash`
+ * is what `plugin.install` must be given, so the package installed is the
+ * one reviewed.
+ */
+export interface PluginInspectResult {
+  plugin: PluginView;
+  extensions: PluginExtension[];
+  verification: PackageVerification;
+  /** SHA-256 of the package file, lower-case hex. */
+  packageHash: string;
 }
 
 /** `plugin.ui` answers with the plugin's ui-schema v1 document, its `@` labels resolved. */
