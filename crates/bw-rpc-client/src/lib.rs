@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use bw_core::api::{API_VERSION, ClientInfo, HelloParams, HelloResult, Id, Request, RpcError, frame_header};
+use bw_core::api::{ClientInfo, SUPPORTED_VERSIONS, HelloParams, HelloResult, Id, Request, RpcError, frame_header};
 use bw_core::paths::{self, Endpoint};
 
 mod events;
@@ -112,7 +112,7 @@ impl Client {
         let params = HelloParams {
             token: token.to_owned(),
             client,
-            versions: vec![API_VERSION],
+            versions: SUPPORTED_VERSIONS.to_vec(),
         };
         self.request("api.hello", &params).await
     }

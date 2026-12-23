@@ -1393,8 +1393,12 @@ connects with the `capture` scope.
 JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 (max 16 MiB); WebSocket carries one message per text frame. The first call on
 a connection **MUST** be `api.hello { token, client, versions }`; the engine
-answers with the selected API version (currently `1`), its own version, and
-the connection's scope, or fails with `version_unsupported`.
+answers with the selected API version (currently `2`), its own version, and
+the connection's scope, or fails with `version_unsupported`. The engine
+speaks versions 2 and 1 and selects the newest the client lists. Version 2
+adds `job.add`'s `options.start`; every call and field of version 1 is
+unchanged in it, so a client reads the selected version to learn what it
+may send, and a client of version 1 is answered as before.
 
 | Namespace  | Methods                                                                                      | Scope     | Since |
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
