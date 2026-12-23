@@ -16,8 +16,6 @@ use bw_testkit::fakes::MemoryState;
 use support::faulty_state::FaultyState;
 use support::{Fixture, GatedProtocol, Setup, URL, within};
 
-const READER: &str = "a_corrupt_response_reads_as_absent_with_a_warning";
-
 #[tokio::test(start_paused = true)]
 #[ignore = "run by the test below as a process of its own"]
 async fn a_corrupt_response_reads_as_absent_with_a_warning() {
@@ -62,7 +60,13 @@ fn a_corrupt_response_read_with_nobody_reading_stderr_answers() {
     drop(reader);
 
     let output = Command::new(std::env::current_exe().expect("this test binary"))
-        .args(["--exact", READER, "--ignored", "--nocapture", "--test-threads=1"])
+        .args([
+            "--exact",
+            &reader_name(),
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .stdout(Stdio::piped())
         .stderr(writer)
         .output()
@@ -78,4 +82,11 @@ fn a_corrupt_response_read_with_nobody_reading_stderr_answers() {
         said.contains("\ntest result: ok. 1 passed; 0 failed;"),
         "the reader did not run exactly once: {said}"
     );
+}
+
+fn reader_name() -> String {
+    bw_testkit::executable::test_name(
+        module_path!(),
+        "a_corrupt_response_reads_as_absent_with_a_warning",
+    )
 }

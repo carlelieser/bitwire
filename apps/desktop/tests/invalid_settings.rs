@@ -54,8 +54,9 @@ fn engine() {
 fn launcher(dir: &Path, environment: &str) -> PathBuf {
     let script = dir.join("engine.sh");
     let text = format!(
-        "#!/bin/sh\n{environment}\nBITWIRE_TEST_DATA_DIR=\"$2\" BITWIRE_TEST_CONFIG_DIR=\"$4\" exec '{}' --exact engine --ignored --test-threads=1 --nocapture\n",
-        std::env::current_exe().expect("this test binary").display()
+        "#!/bin/sh\n{environment}\nBITWIRE_TEST_DATA_DIR=\"$2\" BITWIRE_TEST_CONFIG_DIR=\"$4\" exec '{}' --exact {} --ignored --test-threads=1 --nocapture\n",
+        std::env::current_exe().expect("this test binary").display(),
+        bw_testkit::executable::test_name(module_path!(), "engine"),
     );
     bw_testkit::executable::write_executable(&script, &text);
     script
