@@ -146,9 +146,6 @@ fn compile_libtorrent(target: &Target, vendor: &Path) {
     for (name, value) in LIBRARY {
         build.define(name, *value);
     }
-    if target.os != "windows" {
-        build.define("_FILE_OFFSET_BITS", Some("64"));
-    }
     let folders = FOLDERS.iter().flat_map(|folder| cpp_files(&root.join(folder)));
     build
         .files(folders)
@@ -171,6 +168,8 @@ fn configure(build: &mut cc::Build, target: &Target, vendor: &Path) {
         for (name, value) in WINDOWS {
             build.define(name, *value);
         }
+    } else {
+        build.define("_FILE_OFFSET_BITS", Some("64"));
     }
     if target.is_msvc {
         MSVC_FLAGS.iter().for_each(|flag| {
