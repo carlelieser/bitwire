@@ -107,7 +107,9 @@ impl fmt::Display for AppError {
             ),
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
-            Self::TooLong(refusal) | Self::SortedFolderTooLong { refusal, .. } => write!(formatter, "{refusal}"),
+            Self::TooLong(refusal) | Self::SortedFolderTooLong { refusal, .. } => {
+                write!(formatter, "{refusal}")
+            }
             Self::Category(refusal) => write!(formatter, "{refusal}"),
             Self::Locked { key, origin, .. } => {
                 write!(formatter, "{key} is set by {origin}, which takes precedence")
