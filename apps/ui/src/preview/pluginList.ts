@@ -59,6 +59,7 @@ export const ACTION_EFFECTS: Readonly<Record<string, readonly unknown[]>> = {
   [`${GITHUB}/open-release`]: [{ kind: "openUrl", url: "https://github.com/bitwire/bitwire/releases/tag/v2.3.0" }],
   [`${GITHUB}/open-changelog`]: [{ kind: "openUrl", url: "javascript:alert(1)" }],
   [`${GITHUB}/check-now`]: [{ kind: "showToast", tone: "info", message: "No new releases since 10:42." }, { kind: "refresh" }],
+  [`${GITHUB}/open-releases`]: [{ kind: "openUrl", url: "https://github.com/bitwire/bitwire/releases" }],
   [`${GITHUB}/mark-read`]: [{ kind: "showToast", tone: "success", message: "Marked v2.3.0 as read." }],
   [`${NTFY}/notify-when-done`]: [{ kind: "showToast", tone: "info", message: "ntfy will tell you when it finishes." }],
   [`${NTFY}/send-now`]: [{ kind: "showToast", tone: "success", message: "Sent to ntfy." }],
