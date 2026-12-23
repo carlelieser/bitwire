@@ -45,12 +45,9 @@ export function createProber(api: EngineApi, peek: (input: string) => Entry | un
     const isSent = (isAsked && hasWholeSignIn(draft)) || entry?.isSignInProbed === true;
     return isSent ? typedSignIn(draft) : undefined;
   };
-  /** Sends the row's probe as it is when its turn comes; nothing once a later probe or a cancel has taken its place. */
+  /** Sends the row's probe as it is when its turn comes; its answer is dropped once a later probe or a cancel has taken its place. */
   const sender = (input: string, run: number, isAsked: boolean) => () => {
     const isLatest = () => latest.get(input) === run;
-    if (!isLatest()) {
-      return Promise.resolve();
-    }
     const entry = peek(input);
     const credentials = signInFor(entry, isAsked);
     const options = probeParams(entry?.request ?? blankDraft(), credentials);
@@ -59,10 +56,11 @@ export function createProber(api: EngineApi, peek: (input: string) => Entry | un
       (error: unknown) => isLatest() && update(input, (entry) => failedProbe(entry, error)),
     );
   };
+  /** A row's run moves only here and in `cancel`, each time with its waiting probe replaced or dropped at once, so a probe the queue sends is always its row's latest. */
   const start = (input: string, isAsked: boolean, isNew: boolean) => {
+    update(input, (row) => probed(row, { kind: "checking" }));
     const run = (latest.get(input) ?? 0) + 1;
     latest.set(input, run);
-    update(input, (row) => probed(row, { kind: "checking" }));
     queue.send(input, sender(input, run, isAsked), !isNew);
   };
   /** Probes a row before those just pasted; its sign-in goes only when `isAsked`, an action of the person's, never for a pause in typing. */
