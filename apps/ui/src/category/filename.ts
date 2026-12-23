@@ -1,13 +1,16 @@
 // The name the engine saves a file under, which its category follows
 // (crates/bw-core/src/filename.rs `sanitize`): the last path component,
-// without control or bidi-override characters, leading whitespace, or
-// trailing dots and whitespace, in at most 255 bytes; `download` when
-// nothing is left. The engine also prefixes a Windows device name with `_`,
-// which changes no extension, so it is left out.
+// without control or invisible formatting characters (category Cf: the
+// bidirectional controls, zero-width characters, word joiner, byte order
+// mark), leading whitespace, or trailing dots and whitespace, in at most
+// 255 bytes; `download` when nothing is left. The engine also prefixes a
+// Windows device name with `_` and turns the `~` of a name shaped like a
+// Windows short name into `_`, which change no extension, so they are left
+// out.
 
 const FALLBACK = "download";
 const MAX_NAME_BYTES = 255;
-const HIDDEN = /[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu;
+const HIDDEN = /[\p{Cc}\p{Cf}]/gu;
 const LEADING = /^\p{White_Space}+/u;
 const TRAILING = /[.\p{White_Space}]+$/u;
 const encoder = new TextEncoder();

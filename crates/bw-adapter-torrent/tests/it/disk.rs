@@ -66,7 +66,7 @@ async fn v2_block_hashes_make_each_file_root() {
 
             let layer = merkle::layer_of_blocks(&blocks, PIECE);
             let root = merkle::root_of_layer(&layer, PIECE);
-            assert_eq!(root, file.pieces_root, "{version:?} {:?}", file.path);
+            assert_eq!(root, file.pieces_root, "{version:?} {:?}", file.place);
         }
     }
 }

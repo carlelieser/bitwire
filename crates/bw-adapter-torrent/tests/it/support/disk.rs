@@ -60,7 +60,7 @@ pub async fn disk(version: Version, skipped: Option<usize>) -> Disk {
             targets.push(Target::Absent);
             continue;
         }
-        let target = TargetPath::new(folder.join(file.path.join("_"))).expect("absolute");
+        let target = TargetPath::new(folder.join(torrent.path(index).join("_"))).expect("absolute");
         let part = storage.prepare(&target, Some(file.size), Preallocate::None).await;
         targets.push(Target::Part {
             part: part.expect("prepare"),

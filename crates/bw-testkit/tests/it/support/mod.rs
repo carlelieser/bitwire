@@ -1,6 +1,6 @@
-//! What the tests share: the fake swarm's helpers, a raw TCP client for the
-//! fault server, so its faults are observed exactly as sent, and a way to run
-//! a test's steps while a reply comes in.
+//! What the tests share: a raw TCP client for the fault server, so its
+//! faults are observed exactly as sent, a way to run a test's steps while
+//! a reply comes in, and a swarm job's setup (`swarm`).
 
 pub mod swarm;
 
