@@ -52,3 +52,10 @@ path = "fuzz_targets/filename.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "bencode"
+path = "fuzz_targets/bencode.rs"
+test = false
+doc = false
+bench = false

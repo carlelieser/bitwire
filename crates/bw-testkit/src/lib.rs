@@ -7,6 +7,7 @@
 //! - [`executable`]: programs a test writes and then runs.
 //! - [`fuzz`]: fuzz target bodies for cargo-fuzz and the smoke test.
 //! - [`server`]: an HTTP server that drops, stalls, corrupts, and lies on cue.
+//! - [`torrent`]: torrents for tests and their parsers' fuzz targets.
 
 // The one library that may print: it runs only in tests and benchmarks,
 // whose output a person reads.
@@ -18,3 +19,4 @@ pub mod executable;
 pub mod fakes;
 pub mod fuzz;
 pub mod server;
+pub mod torrent;
