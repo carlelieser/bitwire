@@ -55,6 +55,10 @@ fn placed(oracle: &mut Oracle, op: &StorageOp) {
 
 /// The removal work `op` is, if any: a move to the Trash must be one.
 fn work(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
+    if super::owed::at_start(oracle, op)? {
+        oracle.coverage.storage(op);
+        return Ok(());
+    }
     if op.operation == "trash" {
         not_back_yet(oracle, op)?;
     }

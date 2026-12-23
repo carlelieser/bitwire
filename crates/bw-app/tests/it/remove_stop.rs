@@ -173,7 +173,7 @@ async fn a_stop_reports_only_the_file_work_whose_end_it_knows() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_crash_between_a_commit_and_its_file_work_leaves_the_file_with_no_job() {
+async fn a_crash_between_a_commit_and_its_file_work_leaves_no_file_without_its_job() {
     let first = Fixture::start(GatedProtocol::open()).await;
     let add = AddJob {
         input: Locator::parse(URL).expect("URL"),
@@ -198,11 +198,9 @@ async fn a_crash_between_a_commit_and_its_file_work_leaves_the_file_with_no_job(
     let second = Fixture::start_with(setup, GatedProtocol::open()).await;
 
     assert_eq!(second.engine.jobs().await.expect("jobs"), []);
-    assert!(
-        second.storage.file(&folder().join(&name)).is_some(),
-        "the file stayed in its folder"
-    );
-    assert_eq!(second.storage.trashed(&folder().join(&name)), None);
+    // The start finishes the move the first process owed.
+    assert_eq!(second.storage.file(&folder().join(&name)), None, "no file is left with no job");
+    assert!(second.storage.trashed(&folder().join(&name)).is_some());
 }
 
 #[tokio::test(start_paused = true)]

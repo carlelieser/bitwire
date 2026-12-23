@@ -22,6 +22,7 @@ use crate::contexts::Contexts;
 use crate::jobs::Jobs;
 use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
+use crate::owed_work::{OwedAtStart, finish_owed_work};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, schedule};
@@ -111,6 +112,7 @@ const WARNINGS_KEPT: usize = 16;
 pub struct Engine {
     pub(crate) core: Arc<Core>,
     pub(crate) default_queue: QueueId,
+    pub(crate) owed_at_start: OwedAtStart,
 }
 
 /// Refuses built-in settings no engine can start with.
@@ -148,6 +150,7 @@ impl Engine {
         let jobs = Arc::new(Jobs::new(ports.state, ports.events, ports.clock));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
+        let owed_at_start = finish_owed_work(&jobs, &*ports.storage, &settings.get()).await?;
         requeue_interrupted(&jobs).await?;
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
@@ -171,7 +174,11 @@ impl Engine {
         let core = Arc::new(Core::new(shared, kick));
         run_beside(&core, kicks);
         core.kick();
-        Ok(Self { core, default_queue })
+        Ok(Self {
+            core,
+            default_queue,
+            owed_at_start,
+        })
     }
 
     /// The warnings the engine has from now on, one line each, for the

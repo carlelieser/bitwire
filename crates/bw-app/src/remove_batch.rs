@@ -153,8 +153,9 @@ impl Engine {
         let belongings = shared.jobs.state.belongings(&ids).await?;
         let (records, taken) = self.records(kept, belongings, removing.removal.data)?;
         shared.removals.add(undo, records);
-        let deletes = ids.iter().map(|id| StateWrite::DeleteJob(*id)).collect();
-        if let Err(error) = held.commit(deletes).await {
+        let uncleared = shared.removals.take_uncleared();
+        if let Err(error) = held.commit(owing(&ids, &taken, &uncleared)).await {
+            shared.removals.clear_later(uncleared);
             shared
                 .removals
                 .settle(undo, &ids.iter().copied().collect(), |_| false);
@@ -228,4 +229,15 @@ impl Removal {
         }
         kept
     }
+}
+
+/// The writes that take `ids` off the list. The file work each job is owed
+/// is stored with its deletion, so a start finishes what a crash or a stop
+/// leaves undone, and work done that the store would not clear is cleared
+/// first, so no start redoes it on a name a job removed since has.
+fn owing(ids: &[JobId], taken: &Taken, uncleared: &[JobId]) -> Vec<StateWrite> {
+    let cleared = uncleared.iter().map(|id| StateWrite::DeleteRemovalWork(*id));
+    let deletes = ids.iter().map(|id| StateWrite::DeleteJob(*id));
+    let owed = taken.iter().filter_map(|(id, work)| work.owed(*id));
+    cleared.chain(deletes).chain(owed.map(StateWrite::PutRemovalWork)).collect()
 }

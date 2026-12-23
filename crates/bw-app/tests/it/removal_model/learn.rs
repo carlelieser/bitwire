@@ -57,7 +57,9 @@ impl Oracle {
                 Ok(())
             }
             Entry::AfterStop(what) => Err(format!("{what} came from a process after its stop returned")),
+            Entry::Up => super::owed::check_started(self),
             Entry::Started => {
+                self.owed.is_starting = true;
                 self.is_alive = true;
                 self.stop_began = None;
                 self.stranded.clear();
@@ -215,6 +217,7 @@ impl Oracle {
     /// is, and every Undo goes with it.
     pub fn ended(&mut self) {
         self.is_alive = false;
+        self.owed.ended();
         self.held_parts.clear();
         // A pause owed lives in the process.
         self.pausing = super::on_pause::Pausing::default();

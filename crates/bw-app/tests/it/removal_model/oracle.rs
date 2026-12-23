@@ -77,6 +77,7 @@ pub struct Oracle {
     pub is_case_insensitive: bool,
     /// The disk, as the storage fake has it.
     pub disk: Arc<MemoryStorage>,
+    pub owed: super::owed::Owed,
 }
 
 impl Oracle {
@@ -104,6 +105,7 @@ impl Oracle {
             verify_paused: HashSet::default(),
             is_case_insensitive,
             disk,
+            owed: super::owed::Owed::default(),
         }
     }
 
