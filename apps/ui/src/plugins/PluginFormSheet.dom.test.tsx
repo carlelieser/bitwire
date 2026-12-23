@@ -196,6 +196,15 @@ describe("PluginFormSheet", () => {
     expect(sends).toHaveLength(0);
   });
 
+  it("locks for good and says so when the plugin updates to settings Bitwire can't show", () => {
+    const { session } = open({ title: "T", submit: "Save", fields: [{ id: "a", type: "string", label: "A" }] });
+    session.pluginChanged("updated");
+    settle();
+    expect(screen.getByText("ntfy sent settings Bitwire can't show.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("textbox", { name: "A" }).hasAttribute("disabled")).toBe(true);
+  });
+
   it("closes on Cancel and Escape without sending", async () => {
     const { sends, closes } = open();
     const user = person();

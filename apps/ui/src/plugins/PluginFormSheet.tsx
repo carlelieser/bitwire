@@ -8,7 +8,7 @@ import { endSentence } from "../engine/errors";
 import { type FormHandlers, FormFields } from "./FormFields";
 import type { InvokeFailure } from "./refusal";
 import type { Group } from "./schema";
-import type { FormSession, FormView } from "./session";
+import type { Availability, FormSession, FormView } from "./session";
 
 export interface PluginFormSheetProps {
   pluginName: string;
@@ -37,12 +37,15 @@ export function failureText(failure: Exclude<InvokeFailure, { kind: "fields" }>,
   }
 }
 
+const LOCKED: Readonly<Record<Exclude<Availability, "open">, (plugin: string) => string>> = {
+  removed: (plugin) => `${plugin} was removed, so this form can't be sent.`,
+  disabled: (plugin) => `${plugin} was turned off, so this form can't be sent.`,
+  refused: (plugin) => `${plugin} sent settings Bitwire can't show.`,
+};
+
 function AvailabilityAlert(props: { view: FormView; pluginName: string }) {
-  return (
-    <Show when={props.view.availability !== "open"}>
-      <InlineAlert severity="warning">{props.view.availability === "removed" ? `${props.pluginName} was removed, so this form can't be sent.` : `${props.pluginName} was turned off, so this form can't be sent.`}</InlineAlert>
-    </Show>
-  );
+  const locked = () => (props.view.availability === "open" ? undefined : LOCKED[props.view.availability]);
+  return <Show when={locked()}>{(text) => <InlineAlert severity="warning">{text()(props.pluginName)}</InlineAlert>}</Show>;
 }
 
 function FailureAlert(props: { view: FormView; pluginName: string; onOpenPermissions: (() => void) | undefined }) {

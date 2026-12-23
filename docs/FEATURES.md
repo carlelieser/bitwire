@@ -2269,7 +2269,11 @@ nothing chosen reads its placeholder, else "Choose…". A form whose plugin is
 turned off or removed while it is open keeps what was typed, locks its
 fields and its submit button, and says "{plugin} was turned off, so this
 form can't be sent." or "{plugin} was removed, so this form can't be
-sent."; turning the plugin on again unlocks it. A send or a `button` that
+sent."; turning the plugin on again unlocks it. An update of the plugin
+gives an open form the new description's fields, keeping the values of
+fields that kept their id and type, and leaves a locked form locked; when
+the new description fails its check, the form locks for good and says
+"{plugin} sent settings Bitwire can't show." A send or a `button` that
 fails for another reason shows an alert in the sheet: "{plugin} couldn't do
 this: {reason}", "{plugin} isn't allowed to do this: {reason}" with **Open
 Permissions**, or "This didn't go through: {reason}".
