@@ -34,17 +34,17 @@ async fn a_required_capability_this_engine_does_not_provide_refuses_the_install(
 }
 
 #[tokio::test]
-async fn an_export_of_the_wrong_type_is_kept_off_and_never_runs() {
+async fn an_export_of_the_wrong_type_refuses_the_install_and_nothing_is_stored() {
     let plugins = Plugins::new();
 
-    let (_, change) = plugins
+    let refusal = plugins
         .install(&crate::support::component_with_mistyped_resolve(), "")
         .await
-        .expect("stored as faulted");
+        .expect_err("refused");
 
-    assert_eq!(change, bw_core::plugin::PluginChange::Faulted);
-    let listed = plugins.lifecycle.list().await.expect("listed");
-    assert_eq!(listed[0].status, PluginStatus::Faulted);
+    assert_eq!(refusal.kind, PluginRefusalKind::InvalidPackage, "{}", refusal.message);
+    assert_eq!(plugins.state.plugin(&id()).await.expect("store"), None);
+    assert_eq!(plugins.lifecycle.list().await.expect("listed"), Vec::new());
 }
 
 #[cfg(unix)]

@@ -189,12 +189,13 @@ async fn installing_a_plugin_twice_is_refused() {
         .await
         .expect("installed");
 
+    // One that would be refused once instantiated: the id is refused first.
     let refusal = plugins
-        .install(&Guest::new().build(), "")
+        .install(&crate::support::component_with_mistyped_resolve(), "")
         .await
         .expect_err("twice");
 
-    assert_eq!(refusal.kind, PluginRefusalKind::AlreadyInstalled);
+    assert_eq!(refusal.kind, PluginRefusalKind::AlreadyInstalled, "{}", refusal.message);
 }
 
 #[tokio::test]

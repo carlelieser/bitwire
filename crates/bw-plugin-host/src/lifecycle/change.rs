@@ -13,9 +13,12 @@ use crate::package::Package;
 const MAX_REASON_CHARS: usize = 512;
 
 impl Lifecycle {
-    /// Reads, checks and compiles the package before taking the change
-    /// lock, so a slow file or compilation holds no other change up; the
-    /// lock covers storing it and its `init`.
+    /// Reads, checks, compiles and instantiates the package once, calling
+    /// nothing, before taking the change lock, so a slow file or
+    /// compilation holds no other change up and an export of the wrong
+    /// type is refused before anything is stored; the lock covers storing
+    /// it and its `init`. An installed id is refused before compiling, and
+    /// again under the lock.
     pub(super) async fn install_package(
         &self,
         install: PluginInstall,
@@ -28,10 +31,13 @@ impl Lifecycle {
         let package = read::package(&archive, &self.engine)?;
         let record = self.reviewed(&package, &install.package_hash)?;
         let id = record.id.clone();
-        let compiled = self.compile(package).await.map_err(|message| {
+        let invalid = |message: String| {
             let reason = text::bounded(&message, MAX_REASON_CHARS);
             PluginRefusal::new(PluginRefusalKind::InvalidPackage, reason).of(&id)
-        })?;
+        };
+        self.refuse_installed(&id).await?;
+        let compiled = self.compile(package).await.map_err(invalid)?;
+        self.check_instantiates(&record, &compiled).await.map_err(invalid)?;
         let _changing = self.changing.lock().await;
         self.refuse_installed(&id).await?;
         self.state()

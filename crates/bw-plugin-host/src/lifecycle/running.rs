@@ -18,6 +18,15 @@ pub(super) struct Running {
     pub grants: Grants,
 }
 
+/// What `record`'s instance starts with: its id, grants and settings.
+fn setup(record: &PluginRecord) -> PluginSetup {
+    PluginSetup {
+        id: record.id.clone(),
+        grants: Grants::new(&record.grants),
+        settings: record.settings.clone(),
+    }
+}
+
 impl Lifecycle {
     /// Starts `record`'s plugin from its stored package and stores it as
     /// on, or as off and failed when it does not start.
@@ -56,16 +65,26 @@ impl Lifecycle {
             .map_err(|error| error.to_string())
     }
 
+    /// Instantiates `compiled` under every guard into a store that is
+    /// dropped at once: Wasmtime checks export types only here. The check
+    /// is of a plugin not yet installed, so it leaves no log or counters.
+    pub(super) async fn check_instantiates(&self, record: &PluginRecord, compiled: &Compiled) -> Result<(), String> {
+        let checked = ResolverInstance::instantiate(&self.host, compiled, &setup(record))
+            .await
+            .map(drop)
+            .map_err(|fault| fault.to_string());
+        let ports = self.host.ports();
+        ports.logs.clear(&record.id);
+        ports.activity.clear(&record.id);
+        checked
+    }
+
     pub(super) async fn instantiate(
         &self,
         record: &PluginRecord,
         compiled: &Compiled,
     ) -> Result<Running, String> {
-        let setup = PluginSetup {
-            id: record.id.clone(),
-            grants: Grants::new(&record.grants),
-            settings: record.settings.clone(),
-        };
+        let setup = setup(record);
         let instance = ResolverInstance::start(&self.host, compiled, &setup)
             .await
             .map_err(|fault| fault.to_string())?;

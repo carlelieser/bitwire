@@ -1902,17 +1902,20 @@ How the engine runs the rows above for a package installed from a file:
   the digest of the package whose manifest the person reviewed, and any
   other package is refused. A capability that a newer engine provides is
   never granted by the engine's update: it waits for a new approval.
-  Reading, checking, and compiling the package happen before the engine's
-  change lock is taken, so a slow file or compilation holds no other
-  `plugin.*` change; the lock covers storing the plugin and its `init`.
-  Compiling cannot be cancelled; it is bounded by the 32 MiB package and
-  by the limits of Wasmtime's validator (wasmparser 0.263: at most
-  1,000,000 functions, 7,654,321 bytes per function body, and 50,000
-  locals per function), which Wasmtime offers no setting to lower. The type of each export is checked
-  when the component is instantiated, before any of its code runs: one of
-  the right name and the wrong type is stored off as `faulted` and never
-  runs. It then starts the plugin; if `init` fails the plugin stays installed
-  and off, and `plugin.changed` reports `installed` and then `faulted`.
+  Reading, checking, compiling and a first instantiation of the package
+  happen before the engine's change lock is taken, so a slow file or
+  compilation holds no other `plugin.*` change; the lock covers storing
+  the plugin and its `init`. Wasmtime checks the type of each export only
+  when a component is instantiated, so install instantiates the package
+  once under every guard, calls none of its functions, and drops it: an
+  export of the right name and the wrong type refuses the install
+  (`package`, 1400) before anything is stored. A package stored by an
+  older engine that fails the same check at engine start stays off as
+  `faulted`. Compiling cannot be cancelled; it is bounded by the code
+  limits of [§3](#3-package-format), at most 2.3 s at any one limit as
+  measured there. It then starts the plugin; if `init` fails the plugin
+  stays installed and off, and `plugin.changed` reports `installed` and
+  then `faulted`.
 - **Status**: off by the person is `disabled`; off after a failed `init`,
   or on but not running, is `faulted`. A plugin whose stored manifest no
   longer reads is listed as `faulted`, named by its id, with the reason
