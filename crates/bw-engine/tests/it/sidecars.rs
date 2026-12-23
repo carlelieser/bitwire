@@ -4,8 +4,9 @@
 
 use std::time::Duration;
 
+use crate::support::deadline::poll_once;
 use crate::support::{Download, PATH, paths, sha256_hex, until};
-use bw_app::{AddJob, NewJob, SIDECAR_DEADLINE, Settings};
+use bw_app::{AddJob, NewJob, Settings};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin};
 use bw_testkit::server::{Fault, Gate, Redirect, Resource};
 
@@ -19,27 +20,6 @@ async fn discovering() -> Download {
         ..settings
     })
     .await
-}
-
-/// What `lookup` gives once the clock passes its deadline, after `ready`
-/// completes while it runs; the test fails if the lookup goes on past it.
-async fn by_the_deadline<T>(
-    download: &Download,
-    lookup: impl Future<Output = T>,
-    ready: impl Future<Output = ()>,
-) -> T {
-    let mut lookup = std::pin::pin!(lookup);
-    tokio::select! {
-        biased;
-        _ = &mut lookup => panic!("the lookup ended before the test was ready"),
-        () = ready => {}
-    }
-    download.clock.advance(SIDECAR_DEADLINE);
-    tokio::select! {
-        biased;
-        found = &mut lookup => found,
-        () = std::future::ready(()) => panic!("the lookup went on past its deadline"),
-    }
 }
 
 fn sidecar_resource(text: String) -> Resource {
@@ -125,7 +105,7 @@ async fn a_sidecar_that_never_answers_publishes_nothing_by_the_deadline() {
 
     let input = download.locator(PATH);
     let lookup = download.engine.published_checksum(&input);
-    let published = by_the_deadline(&download, lookup, gate.held()).await;
+    let published = download.deadline().passes(lookup, gate.held()).await;
 
     assert_eq!(published, None);
     assert_eq!(
@@ -180,7 +160,7 @@ async fn a_sidecar_waits_for_a_free_connection_to_its_host() {
 
     let input = download.locator(PATH);
     let lookup = download.engine.published_checksum(&input);
-    let published = by_the_deadline(&download, lookup, tokio::task::yield_now()).await;
+    let published = download.deadline().passes(lookup, std::future::ready(())).await;
 
     assert_eq!(published, None);
     assert_eq!(
@@ -247,11 +227,10 @@ async fn a_sidecar_sends_nothing_to_a_host_gone_quiet_while_it_waited() {
     gate.held().await;
     let input = download.locator(PATH);
     let mut lookup = std::pin::pin!(download.engine.published_checksum(&input));
-    tokio::select! {
-        biased;
-        _ = &mut lookup => panic!("the lookup did not wait for a connection"),
-        () = tokio::task::yield_now() => {}
-    }
+    assert!(
+        poll_once(&mut lookup).await.is_pending(),
+        "the lookup did not wait for a connection"
+    );
 
     quiet_by_another_job(&download).await;
     let asked = paths(&download.server).len();

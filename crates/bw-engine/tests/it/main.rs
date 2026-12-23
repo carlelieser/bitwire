@@ -5,6 +5,7 @@ mod cleared_context;
 mod conflicts;
 mod content_digest;
 mod credentials;
+mod deadline;
 mod environment;
 mod exit_code;
 mod idle_exit;

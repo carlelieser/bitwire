@@ -4,9 +4,9 @@
 //! attempt once the host is removed, though a connection to it is pooled.
 //! The clock never moves, so no timeout or backoff can decide an outcome.
 
-use std::future::Future;
 use std::sync::Arc;
 
+use crate::support::until;
 use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
 use bw_app::{AddJob, Engine, Layers, Ports, Settings};
@@ -81,13 +81,6 @@ fn failed_kind(state: State) -> Option<JobErrorKind> {
     match state {
         State::Failed(failure) => Some(failure.kind),
         _ => None,
-    }
-}
-
-/// Lets the engine and the server run until `condition` holds.
-async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
-    while !condition().await {
-        tokio::task::yield_now().await;
     }
 }
 

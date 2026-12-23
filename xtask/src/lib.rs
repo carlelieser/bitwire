@@ -4,6 +4,7 @@ pub mod bench;
 pub mod feed;
 mod layers;
 mod metadata;
+mod settling;
 pub mod test_time;
 
 use std::path::Path;

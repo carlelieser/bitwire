@@ -30,3 +30,15 @@ fn real_sleeps_clock_reads_and_unpaused_timers_are_found() {
     ];
     assert_eq!(found, expected);
 }
+
+#[test]
+fn settling_by_a_yield_and_a_clock_moved_on_threads_are_found() {
+    let findings = check(&path("tests/fixtures/settling")).expect("scan the fixture");
+
+    let found: Vec<(PathBuf, usize)> = findings
+        .into_iter()
+        .map(|finding| (finding.path, finding.line))
+        .collect();
+    let settles = PathBuf::from("crates/demo/tests/settles.rs");
+    assert_eq!(found, [(settles.clone(), 7), (settles, 8)]);
+}
