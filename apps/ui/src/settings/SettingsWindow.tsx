@@ -27,7 +27,7 @@ export interface SettingsWindowProps {
 /** The window inside the plugins it shows. */
 export function SettingsWindow(props: SettingsWindowProps) {
   return (
-    <PluginsProvider gateway={props.plugins}>
+    <PluginsProvider gateway={props.plugins} ports={props.shell}>
       <SettingsContent {...props} />
     </PluginsProvider>
   );

@@ -36,7 +36,7 @@ export function App(props: AppProps) {
   return (
     <Switch
       fallback={
-        <PluginsProvider gateway={props.plugins}>
+        <PluginsProvider gateway={props.plugins} ports={props.shell}>
           <Window {...props} engine={engine} />
         </PluginsProvider>
       }

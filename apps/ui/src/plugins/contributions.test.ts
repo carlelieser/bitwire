@@ -17,6 +17,7 @@ async function loaded(plugins: GatedPlugins, list: PluginView[], documents: Reco
   await flush();
   for (const entry of list.filter((each) => each.hasUi && each.status === "enabled")) {
     plugins.take("ui").answer({ id: entry.id, document: documents[entry.id] ?? { version: 1 } });
+    plugins.take("getSettings").answer({ values: { topic: entry.id } });
   }
   await flush();
 }
@@ -40,6 +41,7 @@ describe("PluginContributions", () => {
     await loaded(plugins, [plugin("a", { name: "Alpha" }), plugin("off", { status: "disabled" }), plugin("plain", { hasUi: false })], { a: { version: 1, globalActions: [{ id: "go", label: "Go" }] } });
     expect(contributions.entries.map((entry) => [entry.plugin.id, entry.description?.globalActions.length])).toEqual([["a", 1], ["off", undefined], ["plain", undefined]]);
     expect(plugins.waiting("ui")).toHaveLength(0);
+    expect(contributions.entries[0]?.settings).toEqual({ topic: "a" });
   });
 
   it("turns off only the contribution of a plugin whose description fails", async () => {

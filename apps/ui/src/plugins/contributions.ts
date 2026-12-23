@@ -10,10 +10,12 @@ import type { PluginGateway } from "./gateway";
 import type { Description } from "./schema";
 import type { PluginChangedEvent, PluginView } from "./wire";
 
-/** A plugin and its checked description; `problem` says why a description was refused. */
+/** A plugin, its checked description and saved settings; `problem` says why either could not be read. */
 export interface PluginEntry {
   plugin: PluginView;
   description?: Description;
+  /** As `plugin.getSettings` answered: what `settings.<id>` predicates read. */
+  settings?: Readonly<Record<string, unknown>>;
   problem?: string;
 }
 
@@ -24,7 +26,7 @@ export type ContributionsState =
   | { kind: "failed"; reason: string };
 
 /** Changes after which the list is read again. */
-const LIST_CHANGES: ReadonlySet<string> = new Set(["installed", "uninstalled", "enabled", "disabled", "updated", "faulted"]);
+const LIST_CHANGES: ReadonlySet<string> = new Set(["installed", "uninstalled", "enabled", "disabled", "updated", "faulted", "settings"]);
 
 const hasContribution = (plugin: PluginView) => plugin.hasUi && plugin.status === "enabled";
 
@@ -88,14 +90,15 @@ export class PluginContributions {
     return { kind: "loaded", entries, canSideload: list.canSideload };
   }
 
-  /** A description the plugin cannot give, or one that fails its check, turns its contribution off alone. */
+  /** A description or settings the plugin cannot give, or a description that fails its check, turns its contribution off alone. */
   private async entryOf(plugin: PluginView): Promise<PluginEntry> {
     if (!hasContribution(plugin)) {
       return { plugin };
     }
     try {
-      const checked = checkDescription((await this.gateway.ui(plugin.id)).document);
-      return checked.isValid ? { plugin, description: checked.value } : { plugin, problem: checked.problem };
+      const [ui, saved] = await Promise.all([this.gateway.ui(plugin.id), this.gateway.getSettings(plugin.id)]);
+      const checked = checkDescription(ui.document);
+      return checked.isValid ? { plugin, description: checked.value, settings: saved.values } : { plugin, problem: checked.problem };
     } catch (error: unknown) {
       return { plugin, problem: reasonOf(error) };
     }
