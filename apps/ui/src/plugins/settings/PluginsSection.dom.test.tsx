@@ -165,6 +165,33 @@ describe("a plugin's page", () => {
     expect(screen.getByRole("status").textContent).toBe("Saved.");
   });
 
+  it("asks about a new host only once the form's own checks pass, naming a socket grant's port", async () => {
+    const BRIDGE: FakePlugin = {
+      id: "bridge",
+      name: "Bridge",
+      document: { version: 1, settings: [{ id: "daemon", type: "url", label: "Daemon", grant: "sockets", schemes: ["tcp"] }, { id: "name", type: "string", label: "Name", required: true }] },
+      settings: { daemon: "tcp://nas.local:9091", name: "" },
+      view: { capabilities: [{ name: "sockets", scope: { fieldHosts: [{ fieldId: "daemon", host: "nas.local", port: 9091 }] }, risk: "high", isOptional: false, state: "granted" }] },
+    };
+    const { plugins } = await showSection([BRIDGE]);
+    await openPage("Bridge");
+    const user = person();
+    const daemon = screen.getByRole("textbox", { name: "Daemon" });
+    await user.clear(daemon);
+    await user.type(daemon, "tcp://nas.local:9092");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Name" }).getAttribute("aria-invalid")).toBe("true");
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "home");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const question = screen.getByRole("alertdialog", { name: "From Bridge Allow Bridge to connect to nas.local:9092?" });
+    expect(within(question).getByText("Bridge can then reach nas.local:9092. You can revoke this in Permissions.")).toBeTruthy();
+    expect(within(question).getByRole("button", { name: "Allow" }).getAttribute("data-variant")).toBe("primary");
+    expect(plugins.waiting("setSettings")).toEqual([]);
+    await user.click(within(question).getByRole("button", { name: "Allow" }));
+    expect(plugins.take("setSettings").params).toEqual(["bridge", { daemon: "tcp://nas.local:9092", name: "home" }]);
+  });
+
   it("shows a value the plugin refused under its field, without asking about a known host", async () => {
     const { plugins } = await showSection([NTFY]);
     await openPage("ntfy");

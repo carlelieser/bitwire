@@ -220,7 +220,16 @@ Rules:
 - **User-chosen hosts.** A `url` settings field with `grant = "network"` or
   `grant = "sockets"` adds its host (and port) to the grant when the user
   saves it, after a confirmation that names the host. Changing the field
-  replaces that host; the Permissions tab lists it.
+  replaces that host; the Permissions tab lists it. The place is the URL's
+  host in Punycode, lower case, without a user name or password; `network`
+  grants the host on any port, `sockets` the host on the URL's port, or the
+  scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`). A place is
+  already reached when a `hosts` entry names it (`*` any host, `*.example.com`
+  any host under `example.com` but not `example.com` itself) with, for
+  `sockets`, its port in `ports` (no `ports`: any port), when `network = "*"`
+  covers it (not for `sockets`), or when a field added it before; a
+  capability the device lacks reaches nothing. Client and engine read this
+  the same way (`grants` in `api/plugin-ui-cases.json`).
 - `sockets` traffic does not pass through the engine's HTTP stack or proxy;
   the install dialog says so. `net.proxy-for` tells a plugin which proxy
   applies so it can tunnel itself; proxy credentials are never exposed.

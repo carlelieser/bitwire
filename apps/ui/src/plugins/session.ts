@@ -92,17 +92,29 @@ export class FormSession {
     return new Map([...this.state.options].flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices] as const] : [])));
   }
 
-  /** Sends the form once the client's own checks pass; one send at a time. */
-  submit(): void {
+  /**
+   * Sends the form once the client's own checks pass; one send at a time.
+   * `confirm` is asked only after they pass, and sends when it calls `send`,
+   * as when saving would let the plugin reach a new host.
+   */
+  submit(confirm: (send: () => void) => void = (send) => send()): void {
     if (!this.canCall) {
       return;
     }
     const form = submitted(this.state.form);
     const hasProblems = problemsOf(form, this.loadedChoices()).size > 0;
-    this.set({ form, failure: undefined, ...(hasProblems ? {} : { pending: { kind: "send" } }) });
+    this.set({ form, failure: undefined });
     if (!hasProblems) {
-      this.settle(this.deps.send(sentValues(form)), true);
+      confirm(() => this.send());
     }
+  }
+
+  private send(): void {
+    if (!this.canCall) {
+      return;
+    }
+    this.set({ pending: { kind: "send" } });
+    this.settle(this.deps.send(sentValues(this.state.form)), true);
   }
 
   /** Runs a `button` field's action with the form's values now (PLUGINS §7.2). */

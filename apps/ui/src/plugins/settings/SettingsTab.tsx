@@ -12,8 +12,8 @@ import { type FormHandlers, FormFields } from "../FormFields";
 import { failureText } from "../PluginFormSheet";
 import type { Description } from "../schema";
 import type { InvokeFailure } from "../refusal";
+import { newPlaces, type Place, shownPlace } from "../grants";
 import { FormSession, type FormView } from "../session";
-import { newHosts } from "./rows";
 
 export interface SettingsTabProps {
   plugins: Plugins;
@@ -23,14 +23,31 @@ export interface SettingsTabProps {
   onOpenPermissions: () => void;
 }
 
-/** The hosts of the form's `url` fields with `grant` that the plugin can't reach yet. */
-function hostsToAllow(session: FormSession, entry: PluginEntry): string[] {
+/** The places the form's `url` fields with `grant` would add, which the plugin can't reach yet. */
+function placesToAllow(session: FormSession, entry: PluginEntry): Place[] {
   const form = session.view.form;
-  const urls = form.fields.flatMap((field) => {
+  const addresses = form.fields.flatMap((field) => {
     const value = form.values.get(field.id);
-    return field.type === "url" && field.grant !== undefined && typeof value === "string" ? [value] : [];
+    return field.type === "url" && field.grant !== undefined && typeof value === "string" ? [{ grant: field.grant, url: value }] : [];
   });
-  return newHosts(urls, entry.plugin.capabilities);
+  return newPlaces(addresses, entry.plugin.capabilities);
+}
+
+/** The confirmation that names each new place as it will be granted (PLUGINS §4 "User-chosen hosts"). */
+function AllowPlaces(props: { pluginName: string; places: readonly Place[]; onAllow: () => void; onClose: () => void }) {
+  const places = () => new Intl.ListFormat("en", { type: "conjunction" }).format(props.places.map(shownPlace));
+  return (
+    <ConfirmDialog
+      title={`Allow ${props.pluginName} to connect to ${places()}?`}
+      fromPlugin={props.pluginName}
+      body={`${props.pluginName} can then reach ${places()}. You can revoke this in Permissions.`}
+      keep="Cancel"
+      confirm="Allow"
+      confirmVariant="primary"
+      onClose={props.onClose}
+      onConfirm={props.onAllow}
+    />
+  );
 }
 
 function createSettingsSession(props: SettingsTabProps, onSaved: () => void) {
@@ -87,14 +104,14 @@ export function SettingsTab(props: SettingsTabProps) {
   const [isSaved, setSaved] = createSignal(false);
   const session = createSettingsSession(props, () => setSaved(true));
   const [view, setView] = createSignal(session.view);
-  const [asking, setAsking] = createSignal<string[]>([]);
+  const [asking, setAsking] = createSignal<{ places: Place[]; send: () => void }>();
   onCleanup(session.subscribe(() => setView(session.view)));
   onCleanup(() => session.close());
-  const save = () => {
-    const hosts = hostsToAllow(session, props.entry);
-    hosts.length > 0 ? setAsking(hosts) : session.submit();
-  };
-  const host = () => asking().join(", ");
+  const save = () =>
+    session.submit((send) => {
+      const places = placesToAllow(session, props.entry);
+      places.length > 0 ? setAsking({ places, send }) : send();
+    });
   return (
     <div class="plugin-settings">
       <Show when={props.description.settings.length > 0} fallback={<p class="settings-empty">{props.entry.plugin.name} has no settings.</p>}>
@@ -102,15 +119,8 @@ export function SettingsTab(props: SettingsTabProps) {
         <FormFields idPrefix={`plugin-settings-${props.entry.plugin.id}`} view={view()} groups={props.description.groups} handlers={handlersOf(props, session, () => setSaved(false))} />
         <SaveFooter view={view()} isSaved={isSaved()} onSave={save} />
       </Show>
-      <Show when={asking().length > 0}>
-        <ConfirmDialog
-          title={`Allow ${props.entry.plugin.name} to connect to ${host()}?`}
-          body={`${props.entry.plugin.name} can then reach ${host()}. You can revoke this in Permissions.`}
-          keep="Cancel"
-          confirm="Allow"
-          onClose={() => setAsking([])}
-          onConfirm={() => (setAsking([]), session.submit())}
-        />
+      <Show when={asking()} keyed>
+        {(asked) => <AllowPlaces pluginName={props.entry.plugin.name} places={asked.places} onAllow={asked.send} onClose={() => setAsking(undefined)} />}
       </Show>
     </div>
   );

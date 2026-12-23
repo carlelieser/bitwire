@@ -16,8 +16,8 @@ export interface CapabilityScope {
   isAnyHost?: boolean;
   /** `local = true`. */
   isLocal?: boolean;
-  /** Hosts the person entered in `url` fields, each with the field's id. */
-  fieldHosts?: { fieldId: string; host: string }[];
+  /** Hosts the person entered in `url` fields, each with the field's id, and the port of a `sockets` grant. */
+  fieldHosts?: { fieldId: string; host: string; port?: number }[];
   /** A `url` settings field with this grant adds the host the person enters (PLUGINS §4 "User-chosen hosts"). */
   isFromFields?: boolean;
   keys?: string[];

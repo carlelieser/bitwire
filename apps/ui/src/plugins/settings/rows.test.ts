@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { sectionsFor } from "../../settings/catalog";
 import type { CapabilityView, PluginView } from "../wire";
-import { capabilityRow, newHosts, statusRow } from "./rows";
+import { capabilityRow, statusRow } from "./rows";
 
 const plugin = (status: PluginView["status"], blockReason?: string): PluginView => ({ id: "p", name: "P", version: "1", description: "", status, isSideloaded: false, hasUi: false, capabilities: [], ...(blockReason === undefined ? {} : { blockReason }) });
 
@@ -23,13 +23,6 @@ describe("Settings → Plugins rows", () => {
     expect(capabilityRow({ name: "files.fs", scope: { folders: [] }, risk: "high", isOptional: true, state: "revoked" }).scope).toBe("No folder chosen yet");
     expect(capabilityRow({ name: "exec", scope: { programs: ["ffprobe"] }, risk: "high", isOptional: true, state: "unavailable" }).scope).toBe("Not available on this device");
     expect(capabilityRow({ name: "sockets", scope: { hosts: ["localhost"], ports: [9091], isLocal: true }, risk: "medium", isOptional: false, state: "granted" }).scope).toBe("localhost · Ports 9091 · This device only");
-  });
-
-  it("ask to allow only the hosts a url field adds", () => {
-    const capabilities = [network({ hosts: ["api.github.com"], fieldHosts: [{ fieldId: "server", host: "ntfy.sh" }] })];
-    expect(newHosts(["https://ntfy.sh/topic", "https://api.github.com", "https://push.example.org/x", "https://push.example.org/y", "not a url"], capabilities)).toEqual(["push.example.org"]);
-    expect(newHosts(["https://anything.example"], [network({ isAnyHost: true })])).toEqual([]);
-    expect(newHosts(["https://a.example"], [])).toEqual(["a.example"]);
   });
 
   it("list the Plugins section only with an engine that has plugins", () => {

@@ -21,7 +21,7 @@ function cleanScope(scope: CapabilityScope): CapabilityScope {
     purpose: purpose === undefined ? undefined : shownText(purpose, "prose"),
     programs: labels(programs),
     folders: folders?.slice(0, LIST_BOUNDS.scope).map((folder) => shownText(folder, "value")),
-    fieldHosts: fieldHosts?.slice(0, LIST_BOUNDS.scope).map((entry) => ({ fieldId: entry.fieldId, host: label(entry.host) })),
+    fieldHosts: fieldHosts?.slice(0, LIST_BOUNDS.scope).map((entry) => ({ fieldId: entry.fieldId, host: label(entry.host), ...(entry.port === undefined ? {} : { port: entry.port }) })),
   };
   return { ...rest, ...Object.fromEntries(Object.entries(cleaned).filter(([, value]) => value !== undefined)) };
 }

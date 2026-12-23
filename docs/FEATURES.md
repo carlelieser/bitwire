@@ -2243,9 +2243,13 @@ warning): "Allow {plugin} to {sentence}?" with the install review's sentence
 for it, "You turned this permission off before.", an inline alert, warning,
 "High risk: {plugin} can then {sentence}.", and the checkbox "I understand
 this plugin can {sentence}", off, which **Allow** (primary) needs; **Cancel**
-keeps it revoked. Activity shows the newest 200 log entries. The `url` confirmation's body is "{plugin} can then reach {host}.
-You can revoke this in Permissions."; **Allow** saves, and the engine adds
-the host. **Uninstall…** asks "Uninstall {plugin}?" and returns to the list.
+keeps it revoked. Activity shows the newest 200 log entries. **Save** with a `url` field whose `grant` would add a place the
+plugin can't reach yet asks first, once the form's own checks pass: "Allow
+{plugin} to connect to {places}?", body "{plugin} can then reach {places}.
+You can revoke this in Permissions.", each place as it will be granted (the
+host in Punycode, never a user name or password, and for `sockets` its
+port, the scheme's default when the address gives none); **Allow**
+(primary) saves, and the engine adds them. **Uninstall…** asks "Uninstall {plugin}?" and returns to the list.
 
 | ui-schema type | Control |
 | --- | --- |

@@ -76,11 +76,3 @@ export function capabilityRow(capability: CapabilityView): CapabilityRow {
   const scope = capability.state === "unavailable" ? "Not available on this device" : scopeParts(capability).join(" · ");
   return { title: TITLES[capability.name], scope, risk: RISKS[capability.risk], state: capability.state };
 }
-
-/** The hosts `url` fields name that the network grant lacks: saving asks to allow each. */
-export function newHosts(urls: readonly string[], capabilities: readonly CapabilityView[]): string[] {
-  const network = capabilities.find((capability) => capability.name === "network");
-  const known = new Set([...(network?.scope.hosts ?? []), ...(network?.scope.fieldHosts ?? []).map((entry) => entry.host)]);
-  const hosts = urls.flatMap((url) => (URL.canParse(url) ? [new URL(url).hostname] : []));
-  return [...new Set(hosts)].filter((host) => host !== "" && network?.scope.isAnyHost !== true && !known.has(host));
-}
