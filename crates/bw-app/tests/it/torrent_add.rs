@@ -31,10 +31,23 @@ async fn a_torrent_file_is_stored_under_the_magnet_link_of_its_hashes() {
     assert_eq!(job.input, Locator::parse(&expected).unwrap());
     assert_eq!(job.name, "album");
     assert_eq!(job.total_bytes, Some(70_000));
-    let torrent = fixture.state.torrent(job.id).await.unwrap().expect("torrent stored");
+    let torrent = fixture
+        .state
+        .torrent(job.id)
+        .await
+        .unwrap()
+        .expect("torrent stored");
     assert_eq!(torrent.metainfo, Some(StoredMetainfo::Torrent(bytes)));
-    let progress = fixture.state.torrent_progress(job.id).await.unwrap().expect("progress stored");
-    let normal = progress.priorities.iter().filter(|priority| **priority == FilePriority::Normal);
+    let progress = fixture
+        .state
+        .torrent_progress(job.id)
+        .await
+        .unwrap()
+        .expect("progress stored");
+    let normal = progress
+        .priorities
+        .iter()
+        .filter(|priority| **priority == FilePriority::Normal);
     assert_eq!(normal.count(), 2, "both files, not the hybrid's padding");
     assert_eq!(progress.have.count(), 0);
 }
@@ -49,7 +62,9 @@ async fn priorities_choose_what_downloads_and_one_file_must() {
         ..NewTorrent::new(TorrentSource::File(Arc::new(builder.build())))
     };
 
-    let job = fixture.add_new(with(vec![FilePriority::Skip, FilePriority::High])).await;
+    let job = fixture
+        .add_new(with(vec![FilePriority::Skip, FilePriority::High]))
+        .await;
     let none = fixture
         .engine
         .add_torrents(vec![with(vec![FilePriority::Skip; 2])], OnDuplicate::Add)
@@ -72,12 +87,17 @@ async fn a_file_that_is_not_a_torrent_adds_nothing() {
     let added = fixture
         .engine
         .add_torrents(
-            vec![NewTorrent::new(TorrentSource::File(Arc::new(b"d4:spam".to_vec())))],
+            vec![NewTorrent::new(TorrentSource::File(Arc::new(
+                b"d4:spam".to_vec(),
+            )))],
             OnDuplicate::Add,
         )
         .await;
 
-    assert!(matches!(added, Err(AppError::Torrent(TorrentRefusal::Metainfo(_)))), "{added:?}");
+    assert!(
+        matches!(added, Err(AppError::Torrent(TorrentRefusal::Metainfo(_)))),
+        "{added:?}"
+    );
     assert!(fixture.engine.jobs().await.unwrap().is_empty());
 }
 
@@ -98,10 +118,18 @@ async fn a_magnet_link_is_kept_whole_beside_the_input_of_its_hashes() {
         .await
         .expect("magnet added");
 
-    assert_eq!(job.input, Locator::parse(&format!("magnet:?xt=urn:btih:{hash}")).unwrap());
+    assert_eq!(
+        job.input,
+        Locator::parse(&format!("magnet:?xt=urn:btih:{hash}")).unwrap()
+    );
     assert_eq!(job.name, "Disk image");
     assert_eq!(job.total_bytes, None);
-    let torrent = fixture.state.torrent(job.id).await.unwrap().expect("torrent stored");
+    let torrent = fixture
+        .state
+        .torrent(job.id)
+        .await
+        .unwrap()
+        .expect("torrent stored");
     assert_eq!(torrent.magnet.as_deref(), Some(link.as_str()));
     assert_eq!(torrent.metainfo, None);
     assert_eq!(fixture.state.torrent_progress(job.id).await.unwrap(), None);
@@ -130,9 +158,16 @@ async fn one_torrent_added_again_by_any_of_its_hashes_is_a_duplicate() {
         NewTorrent::new(TorrentSource::Magnet(v1_only.magnet())),
         NewTorrent::new(TorrentSource::Magnet(v1_only.magnet())),
     ];
-    let skipped = fixture.engine.add_torrents(repeated, OnDuplicate::Skip).await.unwrap();
+    let skipped = fixture
+        .engine
+        .add_torrents(repeated, OnDuplicate::Skip)
+        .await
+        .unwrap();
     assert!(skipped.jobs.is_empty());
-    assert_eq!(skipped.skipped.iter().map(|job| job.id).collect::<Vec<_>>(), vec![first.id]);
+    assert_eq!(
+        skipped.skipped.iter().map(|job| job.id).collect::<Vec<_>>(),
+        vec![first.id]
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -145,7 +180,10 @@ async fn undo_brings_a_removed_torrent_back_with_its_rows() {
     let progress = fixture.state.torrent_progress(job.id).await.unwrap();
 
     let removed = fixture.engine.remove(job.id, Data::Keep).await.unwrap();
-    let removal = fixture.engine.keep_for_undo(removed.into_iter().collect()).unwrap();
+    let removal = fixture
+        .engine
+        .keep_for_undo(removed.into_iter().collect())
+        .unwrap();
     assert_eq!(fixture.state.torrent(job.id).await.unwrap(), None);
     fixture.engine.restore(removal).await.unwrap();
 

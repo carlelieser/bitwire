@@ -44,7 +44,11 @@ fn earlier_rows<'a>(inputs: impl IntoIterator<Item = &'a Locator>) -> Vec<Option
     .collect()
 }
 
-fn earlier_torrent(seen: &mut Vec<(InfoHashes, usize)>, hashes: InfoHashes, position: usize) -> Option<usize> {
+fn earlier_torrent(
+    seen: &mut Vec<(InfoHashes, usize)>,
+    hashes: InfoHashes,
+    position: usize,
+) -> Option<usize> {
     let earlier = seen.iter().find(|(held, _)| held.shares_a_hash(&hashes));
     if let Some((_, earlier)) = earlier {
         return Some(*earlier);

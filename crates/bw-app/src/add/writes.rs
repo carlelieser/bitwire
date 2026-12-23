@@ -34,7 +34,11 @@ pub(super) fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn Clo
         job,
         sealed: sealed.clone(),
     }));
-    writes.extend(records.iter().flat_map(|record| torrent_writes(record.id, extras)));
+    writes.extend(
+        records
+            .iter()
+            .flat_map(|record| torrent_writes(record.id, extras)),
+    );
     writes.push(history::started());
     writes
 }
@@ -48,9 +52,12 @@ fn torrent_writes(job: JobId, extras: &Extras) -> Vec<StateWrite> {
         job,
         torrent: Box::new(row.record.clone()),
     };
-    let progress = row.progress.clone().map(|progress| StateWrite::PutTorrentProgress {
-        job,
-        progress: Box::new(progress),
-    });
+    let progress = row
+        .progress
+        .clone()
+        .map(|progress| StateWrite::PutTorrentProgress {
+            job,
+            progress: Box::new(progress),
+        });
     std::iter::once(torrent).chain(progress).collect()
 }

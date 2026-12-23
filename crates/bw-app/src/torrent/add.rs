@@ -68,7 +68,10 @@ pub(crate) struct TorrentRow {
 
 impl TorrentRow {
     /// The row of a `.torrent` file and the input it is stored under.
-    fn of_file(bytes: Arc<Vec<u8>>, priorities: Option<Vec<FilePriority>>) -> Result<(Locator, Self), TorrentRefusal> {
+    fn of_file(
+        bytes: Arc<Vec<u8>>,
+        priorities: Option<Vec<FilePriority>>,
+    ) -> Result<(Locator, Self), TorrentRefusal> {
         let torrent = Metainfo::parse(&bytes).map_err(TorrentRefusal::Metainfo)?;
         let selection = match priorities {
             None => Selection::all(&torrent),

@@ -77,9 +77,9 @@ pub use published::SIDECAR_DEADLINE;
 pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
-pub use torrent::{NewTorrent, TorrentRefusal, TorrentSource};
 pub use request::{RequestChange, check_connections};
 pub use settings::{ConfigFile, Layers, refusal_of};
+pub use torrent::{NewTorrent, TorrentRefusal, TorrentSource};
 pub use undo::{Removed, Restored};
 
 /// The adapters the engine runs on, chosen by the composition root.

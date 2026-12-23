@@ -52,11 +52,16 @@ fn reads_v1_hashes_in_hex_and_base32_and_v2_as_a_multihash() {
 #[test]
 fn a_torrent_job_input_names_its_hashes_alone_v1_first() {
     let hybrid = InfoHashes::of_info(INFO, TorrentVersion::Hybrid);
-    let v2 = InfoHashes::of_info(INFO, TorrentVersion::V2).v2_hex().expect("v2");
+    let v2 = InfoHashes::of_info(INFO, TorrentVersion::V2)
+        .v2_hex()
+        .expect("v2");
 
     let link = hybrid.magnet();
 
-    assert_eq!(link, format!("magnet:?xt=urn:btih:{SHA1_HEX}&xt=urn:btmh:1220{v2}"));
+    assert_eq!(
+        link,
+        format!("magnet:?xt=urn:btih:{SHA1_HEX}&xt=urn:btmh:1220{v2}")
+    );
     let only_v1 = InfoHashes::of_info(INFO, TorrentVersion::V1);
     assert_eq!(only_v1.magnet(), format!("magnet:?xt=urn:btih:{SHA1_HEX}"));
 }
