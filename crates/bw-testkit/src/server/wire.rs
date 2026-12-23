@@ -1,5 +1,5 @@
 //! What a response body waits on instead of real time: the server's clock,
-//! and the connection's flushes.
+//! and the connection's flushes; and what it tells the server's counts.
 
 use std::fmt;
 use std::io::{self, IoSlice};
@@ -12,6 +12,7 @@ use bw_core::time::Timestamp;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::watch;
 
+use super::State;
 use crate::fakes::ManualClock;
 
 /// The clock timed faults and the rate cap wait on. Until a test gives the
@@ -30,11 +31,38 @@ impl fmt::Debug for Timing {
     }
 }
 
-/// What one response body waits on.
+/// What one response body waits on, and the server it counts in.
 #[derive(Clone)]
 pub(super) struct Wire {
     pub clock: Arc<dyn ClockPort>,
     pub flushes: Flushes,
+    pub state: State,
+}
+
+impl Wire {
+    /// Counts `bytes` of body handed to the connection.
+    pub(super) fn sent(&self, bytes: usize) {
+        let bytes = bytes as u64;
+        let mut shared = self.state.lock().expect("fault server lock");
+        shared.tally(|connections| connections.body_bytes += bytes);
+    }
+
+    /// Counts the response as waiting on the rate cap until dropped.
+    pub(super) fn pacing(&self) -> Pacing {
+        let mut shared = self.state.lock().expect("fault server lock");
+        shared.tally(|connections| connections.pacing += 1);
+        Pacing(Arc::clone(&self.state))
+    }
+}
+
+/// A response waiting on the rate cap.
+pub(super) struct Pacing(State);
+
+impl Drop for Pacing {
+    fn drop(&mut self) {
+        let mut shared = self.0.lock().expect("fault server lock");
+        shared.tally(|connections| connections.pacing -= 1);
+    }
 }
 
 /// Counts the flushes a connection has finished, so a body can wait for

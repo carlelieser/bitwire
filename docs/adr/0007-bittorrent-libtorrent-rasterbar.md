@@ -43,8 +43,8 @@ Positive:
 Negative / costs:
 
 - A C++ toolchain is required to build the feature.
-- The `torrent` feature pulls in Boost's headers; it needs no OpenSSL (see
-  the addendum).
+- The adapter's `libtorrent` feature pulls in Boost's headers; it needs no
+  OpenSSL (see the addendum).
 - C++ code weakens memory safety and build reproducibility. The roadmap
   mitigates this by confining it to one feature-gated crate, vendoring and
   pinning sources, and fuzzing the FFI boundary (the fuzz targets include the
@@ -54,7 +54,7 @@ Negative / costs:
 - If BitTorrent effort runs over, the roadmap allows it to slip to v0.3.x
   without blocking v0.4.
 
-Engine builds without the `torrent` feature stay pure Rust.
+Builds without the adapter's `libtorrent` feature stay pure Rust.
 
 ## Addendum: how the sources are vendored and built
 
@@ -68,8 +68,14 @@ unpacked:
 
 | Source | Archive | Bytes | SHA-256 | License |
 | --- | --- | --- | --- | --- |
-| libtorrent-rasterbar 2.0.16 | `github.com/arvidn/libtorrent/releases/download/v2.0.16/libtorrent-rasterbar-2.0.16.tar.gz` | 4,797,821 | `8463b8d786141c3923dbf54ab34e5c3312af9913b591239cb0e30f66ead34b9b` | BSD-3-Clause |
+| libtorrent-rasterbar 2.0.16 | `github.com/arvidn/libtorrent/releases/download/v2.0.16/libtorrent-rasterbar-2.0.16.tar.gz` | 4,797,821 | `8463b8d786141c3923dbf54ab34e5c3312af9913b591239cb0e30f66ead34b9b` | BSD-3-Clause, with parts under others (see Notices) |
 | Boost 1.93.0, headers | `github.com/boostorg/boost/releases/download/boost-1.93.0/boost-1.93.0-b2-nodocs.tar.gz` | 75,910,393 | `cf649f7bb8113fcafbe5741727e70b39101c231247d20155a180de6c8f4ddb1d` | BSL-1.0 |
+
+Each unpacked tree is pinned as well, by the SHA-256 of its manifest
+(`tree_sha256`): `1ea2ff62076201530d018b81056dbcc699b7db78da6d72371862ad489030a715`
+for libtorrent's 457 files, `91c3aafa797de58c369748a6a5e40d14601bd43e434bdbe929a324a83c12cce4`
+for Boost's 16,625. Both were computed from the verified archives by the
+xtask and, separately, by an independent script over the same trees.
 
 The libtorrent sum is the one GitHub records for the release asset; the
 Boost sum matches the `.sha256` file Boost publishes beside its archive.
@@ -83,10 +89,18 @@ built or linked. Only the archive's `boost/` folder and its license are
 unpacked (189 MB on disk, never in the repository).
 
 **No OpenSSL.** libtorrent is built without TLS. It hashes with the
-system's library where there is one (CommonCrypto on macOS, CryptoAPI on
-Windows) and with its built-in SHA-1 and SHA-256 elsewhere; peer
+system's library where there is one (CommonCrypto on macOS, CNG's
+`bcrypt` on Windows 10 and later, as `_WIN32_WINNT` 0x0A00 selects in its
+`config.hpp`) and with its built-in SHA-1 and SHA-256 elsewhere; peer
 encryption (MSE/PE) uses its built-in RC4 and Boost.Multiprecision's
-Diffie-Hellman, so no system crypto library is needed anywhere. Without
+Diffie-Hellman, so no system crypto library is needed anywhere.
+That encryption is obfuscation, not confidentiality: MSE authenticates
+no one, its RC4 keys come from a Diffie-Hellman exchange that anyone on
+the path can take part in, and libtorrent draws the exchange's secret,
+peer ids, and padding from a thread-local `std::mt19937`
+(`aux::random_bytes`), not from the system's secure generator. It hides
+the BitTorrent handshake from simple traffic shaping and nothing more;
+FEATURES F-2.10's "encryption preferred" means this. Without
 TLS, libtorrent has no SSL torrents, no SSL peer connections, and no HTTPS
 trackers or web seeds. It still has a plain HTTP client, used for HTTP
 trackers, web seeds, and UPnP, so it is kept from making a request of its
@@ -103,39 +117,105 @@ F-2.10). DHT, PEX, and LSD stay in libtorrent.
 together they unpack to about 195 MB (189 MB of Boost headers, 6 MB of
 libtorrent), which every clone would carry for a feature most builds leave
 off, and Boost has no single repository a submodule could pin.
-`cargo xtask vendor-torrent` reads the pins, downloads each archive with
-the system's `curl` over HTTPS only (redirects included) from a URL that
-must start with one of the projects' own release locations, checks its
-size and SHA-256 before a byte of it is unpacked, and unpacks only the
-pinned folders of it into `.vendor/torrent/<name>` (ignored by git, or the
-folder `BITWIRE_TORRENT_VENDOR` names). It takes plain files and folders
-only: a link in a kept folder, or any entry whose path would leave the
-archive's folder, refuses the whole archive. The unpacked tree replaces the
-old one only once every entry is out, and the archive's sum is recorded
-beside it (`<name>.sha256`) last. With `--from <folder>` it takes the
-archives from a folder under their file names, so a packager or a cache
-supplies them without a network.
+`cargo xtask vendor-torrent` reads the pins and downloads each archive
+with the system's `curl`, run with `-q` first so no `~/.curlrc` is read,
+over HTTPS only (redirects included, at most three), with
+`--max-filesize` set to the pinned size and URL globbing off. A pinned URL
+must be `https://`, on exactly one of the projects' own hosts
+(`github.com`, `archives.boost.io`), below that project's release path,
+with no user name, port, query, fragment, `%` escape, backslash, `..`, or
+empty segment (`xtask/src/vendor/fetch.rs`). The archive is then read
+once, into a private copy beside the tree (`.<name>.archive`, mode 0600)
+whose size and SHA-256 are checked on the bytes copied; only that copy,
+through the same open handle, is unpacked, so swapping or rewriting the
+downloaded file after the check changes nothing. Only the pinned folders
+are unpacked, into `.vendor/torrent/<name>` (ignored by git, or the folder
+`BITWIRE_TORRENT_VENDOR` names). It takes plain files and folders only: a
+link in a kept folder, or any entry whose path would leave the archive's
+folder, refuses the whole archive. The tree is unpacked beside the old one
+and listed: its manifest, one line per file sorted by path with its
+SHA-256, size, and path (`xtask/src/vendor/tree.rs`), must hash to the
+pinned `tree_sha256`, or nothing is replaced. The tree then takes the old
+one's place and its manifest is recorded beside it (`<name>.manifest`)
+last. A tree that is already the pinned one, with its manifest, is left
+alone. With `--from <folder>` it takes the archives from a folder under
+their file names, so a packager or a cache supplies them without a
+network.
 
 **Built by the `cc` crate.** The build script never touches the network
-and runs nothing from the archives: it compiles only when every recorded
-sum is the pinned one, and otherwise fails naming the command to run. It
-compiles every `.cpp` file of the folders libtorrent's CMake build
+and runs nothing from the archives. Each time it runs it lists and hashes
+every file of each tree it compiles from, the `.vendor/torrent` trees or
+the folder `BITWIRE_TORRENT_VENDOR` names, with the same `tree.rs` the
+xtask uses, and compiles nothing unless each manifest hashes to its pinned
+`tree_sha256`; otherwise it fails naming the first file that is missing,
+extra, or changed (from the recorded manifest, when that is the pinned
+one) and the command to run. It asks cargo to run it again whenever a
+file in the trees changes. The check costs about 2 to 5 seconds per run
+(17,082 files, 195 MB, hashed on a 10-core M-series Mac); a run of the
+build script with sccache serving every C++ object took 4.2 seconds in
+all.
+
+It compiles every `.cpp` file of the folders libtorrent's CMake build
 compiles (`src`, `src/kademlia`, `src/ed25519`, and the two files of
-`deps/try_signal`), sorted, into one static library, with CMake's
-definitions and these left out: deprecated calls (`TORRENT_NO_DEPRECATE`),
-I2P, logging alerts, and torrents that share files with other torrents.
-The definitions and file list are in `build/compile.rs`. Every flag is
-fixed rather than taken from the profile, so debug and release builds
-compile the same objects: C++17, `-O2`, no debug info, hidden symbols,
-`-ffile-prefix-map` over the vendored folder, and on MSVC `/bigobj
-/permissive- /utf-8 /Zc:__cplusplus /EHsc`. libtorrent's own warnings are
-silenced; the bridge is compiled with warnings as errors. The system
-libraries linked are CMake's: CoreFoundation and SystemConfiguration on
-macOS, `bcrypt`, `mswsock`, `ws2_32`, `iphlpapi`, and `crypt32` on
-Windows. The `cc` crate compiles through sccache when cargo runs under it,
-so a rebuild reuses the C++ objects: on an M-series Mac with 10 cores a
-cold build of the 171 files takes about a minute, and a rebuild after
-cleaning the crate about three seconds.
+`deps/try_signal`), sorted, into one static library: 167 files (135 in
+`src`, `pe_crypto.cpp` among them, 20 in `src/kademlia`, 10 in
+`src/ed25519`, 2 in `deps/try_signal`). It uses CMake's definitions, with
+these parts left out by libtorrent's documented switches: deprecated
+calls (`TORRENT_NO_DEPRECATE`), I2P, logging alerts, torrents that share
+files with other torrents, piece deadlines (`TORRENT_DISABLE_STREAMING`),
+and memory-mapped storage (`TORRENT_HAVE_MMAP=0`). Piece deadlines are
+`set_piece_deadline`, for streaming playback; F-2.10's sequential mode is
+libtorrent's `sequential_download` flag, which picks pieces in order
+through the piece picker and needs no deadline, so a preview works
+without them; a feature that streams with deadlines turns the switch
+back on. The adapter replaces libtorrent's storage with its own over
+`StoragePort`, so the memory-mapped storage is never used; with mmap off,
+libtorrent's unused default falls back to its POSIX storage, which has no
+switch and stays compiled, as does Windows' `MapViewOfFile` storage,
+whose switch libtorrent does not document. The definitions and file list
+are in `build/compile.rs`. The flags set there do not follow the profile,
+so debug and release builds compile the same objects: C++17, `-O2`, no
+debug info, hidden symbols, `-ffile-prefix-map` over the vendored folder,
+and on MSVC `/bigobj /permissive- /utf-8 /Zc:__cplusplus /EHsc`. The `cc`
+crate still adds the compiler and flags the environment names (`CXX`,
+`CXXFLAGS`, `CPPFLAGS`, and their per-target forms), so a packager can
+choose the compiler; nothing in the repository sets them. libtorrent's
+own warnings are silenced; the bridge is compiled with warnings as
+errors. The system libraries linked are CMake's: CoreFoundation and
+SystemConfiguration on macOS, `bcrypt`, `mswsock`, `ws2_32`, `iphlpapi`,
+and `crypt32` on Windows. The `cc` crate compiles through sccache when
+cargo runs under it, so a rebuild reuses the C++ objects.
+
+**Hardened.** libtorrent parses what peers send, so its C++ and the
+bridge are built with the checks that cost little at run time. With GCC
+and Clang: `-fstack-protector-strong`; `_FORTIFY_SOURCE=2` (after
+`-U_FORTIFY_SOURCE`, so a platform default does not clash), which the
+`-O2` build makes effective; the standard library's cheap bounds checks,
+`_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST` for libc++ (the
+macro its `__configuration/hardening.h` documents; Apple clang 21's
+libc++ refuses the older `_LIBCPP_ENABLE_ASSERTIONS` with an error) and
+`_GLIBCXX_ASSERTIONS` for libstdc++, each ignored by the other library; and control-flow protection where the
+compiler takes it, `-fcf-protection=full` on x86-64 and
+`-mbranch-protection=standard` on Arm64 Linux, none on Apple targets,
+whose arm64 ABI uses neither. CET and BTI are enforced only when every
+object in the binary is marked, and stable Rust does not mark its own, so
+on today's toolchain these two flags are inert in the final program and
+are kept for when it does. On MSVC: `/guard:cf` and `/sdl`; control-flow
+guard also needs the final link's `/guard:cf`, which a library's build
+script cannot set. Measured on the same Mac, cold (every C++ object an
+sccache miss): 57.4 seconds before these flags and switches, the first
+build in its worktree, which also compiled the build script's Rust
+dependencies; 39.2 seconds after, with those already built. The machine
+was shared with other builds, so the two figures bound a cold build at
+under a minute but do not isolate what the flags cost.
+
+libtorrent's own asserts stay off (`NDEBUG`, so `TORRENT_USE_ASSERTS` is
+0). Its build documentation calls the debug build's asserts and
+invariant checks "pretty expensive" and has a release build turn them
+off; its `production` mode only logs a failure, with a backtrace, to
+`asserts.log` in the process's working folder and carries on, so it
+would write a file the engine never writes and stop nothing. The
+standard library's hardening above is the run-time checking kept.
 
 **Feature-gated twice.** `bw-adapter-torrent` is a workspace member, so its
 Rust builds and is tested by the ordinary workspace run like any crate.
@@ -151,11 +231,36 @@ cargo clippy -p bw-adapter-torrent --features libtorrent --all-targets --locked 
 cargo nextest run -p bw-adapter-torrent --features libtorrent --locked --no-fail-fast
 ```
 
-**Notices.** cargo-deny sees only crates, so these two are listed by hand:
-a package built with the feature carries libtorrent's `COPYING` and
-Boost's `LICENSE_1_0.txt` in `THIRD_PARTY_LICENSES` (ARCHITECTURE §15,
-RELEASING "Third-party notices"). Both licenses are compatible with MIT
-distribution (SPEC §9).
+**Notices.** cargo-deny sees only crates, so the C++ is listed by hand in
+RELEASING, "Third-party notices", which a package built with the feature
+carries in `THIRD_PARTY_LICENSES` (ARCHITECTURE §15). What each platform
+compiles, read from the vendored sources:
+
+| Code | License | Compiled on |
+| --- | --- | --- |
+| libtorrent | BSD-3-Clause | every platform |
+| `src/puff.cpp` (Mark Adler's inflate) | zlib-style (`include/libtorrent/puff.hpp`) | every platform |
+| `src/ed25519` | zlib (Orson Peters) and public domain | every platform |
+| `deps/try_signal` | BSD-3-Clause | every platform |
+| Boost headers | BSL-1.0 | every platform |
+| `src/sha1.cpp`, `src/sha256.cpp` | public domain | Linux only: macOS hashes with CommonCrypto and Windows with CNG, and both files compile to nothing there |
+| `include/libtorrent/aux_/route.h` | APSL-2.0 and 4-clause BSD (with the advertising clause) | Apple targets only |
+
+BSD-3-Clause, BSL-1.0, zlib, and public domain code are compatible with
+MIT distribution (SPEC §9). `route.h` is not settled. `src/enum_net.cpp`
+includes it when `TORRENT_USE_SYSCTL` is set, which `config.hpp` sets on
+Apple targets with no override, and picks it over the SDK's
+`<net/route.h>` whenever `TARGET_OS_IPHONE` is defined, which macOS's
+`TargetConditionals.h` does (as 0); a preprocessor run of `enum_net.cpp`
+with the build's definitions confirms it. No documented libtorrent option
+avoids it without changing behaviour: turning sysctl off drops the route
+table libtorrent reads when it opens its listen sockets.
+The SDK's own `<net/route.h>` is the same Apple header under the same
+APSL-2.0. Linux uses netlink and Windows `GetIpForwardTable`, so neither
+compiles it. Whether a macOS package may ship it is the maintainer's
+decision before one does (TODO, "Needs the maintainer"); until then
+`deny.toml`'s allow list, which covers crates only, does not name
+APSL-2.0.
 
 ## Alternatives considered
 

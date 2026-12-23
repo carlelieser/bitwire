@@ -5,8 +5,9 @@
 //! Faults are queued per path and each applies to one request, in order;
 //! requests with no queued fault are served correctly. A rate cap slows
 //! every response, and the server counts the connections and responses it
-//! has open at once, so tests can check connection limits (F-2.1). A path
-//! can ask for a sign-in before it serves anything.
+//! has open at once, so tests can check connection limits (F-2.1), and the
+//! body bytes it sent, so a test can wait until they arrived. A path can
+//! ask for a sign-in before it serves anything.
 
 mod body;
 mod connection;
@@ -26,6 +27,7 @@ use bw_core::ports::ClockPort;
 use bytes::Bytes;
 use rustls::pki_types::CertificateDer;
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 use url::Url;
@@ -37,6 +39,7 @@ pub use sign_in::{Scheme, SignIn};
 
 use self::connection::{Open, accept_loop};
 use self::wire::Timing;
+use crate::fakes::Changes;
 
 /// A body the server serves at a path.
 #[derive(Clone, Debug)]
@@ -94,6 +97,10 @@ pub struct Connections {
     /// Responses still sending; over HTTP/2 several share one connection.
     pub in_flight: u64,
     pub peak_in_flight: u64,
+    /// Responses waiting on the rate cap's clock before their next frame.
+    pub pacing: u64,
+    /// Body bytes of every response, handed to their connections so far.
+    pub body_bytes: u64,
 }
 
 #[derive(Debug, Default)]
@@ -108,7 +115,16 @@ struct Shared {
     /// Bytes per second for each response body.
     rate: Option<u64>,
     connections: Connections,
+    /// Reported on every change to `connections`.
+    changes: Changes,
     timing: Timing,
+}
+
+impl Shared {
+    fn tally(&mut self, change: impl FnOnce(&mut Connections)) {
+        change(&mut self.connections);
+        self.changes.report();
+    }
 }
 
 type State = Arc<Mutex<Shared>>;
@@ -234,6 +250,11 @@ impl FaultServer {
 
     pub fn connections(&self) -> Connections {
         self.lock().connections
+    }
+
+    /// Sees every change to [`FaultServer::connections`] after this call.
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.lock().changes.subscribe()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Shared> {

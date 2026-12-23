@@ -2,6 +2,8 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use super::tree::TreeError;
+
 /// Why a source was not vendored.
 #[derive(Debug, PartialEq, Eq)]
 pub enum VendorError {
@@ -19,16 +21,10 @@ pub enum VendorError {
         url: String,
         reason: String,
     },
-    Size {
-        source: String,
-        expected: u64,
-        actual: u64,
-    },
-    Checksum {
-        source: String,
-        expected: String,
-        actual: String,
-    },
+    /// The archive's size is not the pinned one.
+    Size(Mismatch<u64>),
+    /// The archive's SHA-256 is not the pinned one.
+    Checksum(Mismatch<String>),
     /// An entry of a verified archive that is never unpacked: a link, or
     /// a path that would leave its folder.
     Refused {
@@ -36,6 +32,18 @@ pub enum VendorError {
         entry: String,
         reason: &'static str,
     },
+    /// The unpacked tree could not be listed.
+    Tree { source: String, error: TreeError },
+    /// The SHA-256 of the unpacked tree's manifest is not the pinned one.
+    TreeChecksum(Mismatch<String>),
+}
+
+/// A pinned value of a source, and the one found.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Mismatch<T> {
+    pub source: String,
+    pub expected: T,
+    pub actual: T,
 }
 
 impl VendorError {
@@ -63,22 +71,8 @@ impl fmt::Display for VendorError {
             Self::Download { source, url, reason } => {
                 write!(formatter, "download {source} from {url}: {reason}")
             }
-            Self::Size {
-                source,
-                expected,
-                actual,
-            } => write!(
-                formatter,
-                "{source}: the archive has {actual} bytes, not {expected}"
-            ),
-            Self::Checksum {
-                source,
-                expected,
-                actual,
-            } => write!(
-                formatter,
-                "{source}: the archive's SHA-256 is {actual}, not {expected}"
-            ),
+            Self::Size(size) => size.describe(formatter, "the archive's size"),
+            Self::Checksum(sum) => sum.describe(formatter, "the archive's SHA-256"),
             Self::Refused {
                 source,
                 entry,
@@ -86,6 +80,19 @@ impl fmt::Display for VendorError {
             } => {
                 write!(formatter, "{source}: refused {entry}: {reason}")
             }
+            Self::Tree { source, error } => write!(formatter, "{source}: {error}"),
+            Self::TreeChecksum(sum) => sum.describe(formatter, "the SHA-256 of the unpacked tree's manifest"),
         }
+    }
+}
+
+impl<T: fmt::Display> Mismatch<T> {
+    fn describe(&self, formatter: &mut fmt::Formatter<'_>, what: &str) -> fmt::Result {
+        let Self {
+            source,
+            expected,
+            actual,
+        } = self;
+        write!(formatter, "{source}: {what} is {actual}, not {expected}")
     }
 }

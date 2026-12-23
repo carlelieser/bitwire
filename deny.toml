@@ -14,7 +14,11 @@ all-features = true
 yanked = "deny"
 
 [licenses]
-# Linked code must be compatible with MIT distribution (SPEC §9).
+# Linked code must be compatible with MIT distribution (SPEC §9). This list
+# covers crates only: the C++ of bw-adapter-torrent's `libtorrent` feature
+# is listed in RELEASING, "Third-party notices", and its APSL-2.0 file on
+# Apple targets awaits the maintainer's decision (TODO), so APSL-2.0 is not
+# allowed here.
 allow = [
     "MIT",
     "Apache-2.0",

@@ -137,5 +137,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 ## Needs the maintainer
 
+- [ ] Whether a macOS package may ship libtorrent's `aux_/route.h` (APSL-2.0 and 4-clause BSD), which the `libtorrent` feature compiles on Apple targets with no documented way around it ([RELEASING](RELEASING.md#third-party-notices), ADR-0007 "Notices"); before any macOS package ships the feature
 - [ ] Signing: an Apple Developer ID, the secrets in [RELEASING](RELEASING.md), and a Windows signing route (phase 5, before the beta)
 - [ ] The real update signing key: three steps in [RELEASING](RELEASING.md#signing)

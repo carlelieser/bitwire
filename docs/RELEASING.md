@@ -79,16 +79,27 @@ serve a feed written by `cargo xtask update-feed <packages> <output> --url
 ## Third-party notices
 
 cargo-deny lists the licenses of the crates a package holds. A package
-built with the `torrent` feature also holds C++ that is not a crate, and
-its `THIRD_PARTY_LICENSES` carries these by hand:
+built with `bw-adapter-torrent`'s `libtorrent` feature also holds C++ that
+is not a crate, and its `THIRD_PARTY_LICENSES` carries these by hand, all
+from the folder the `vendor-torrent` xtask unpacks (`.vendor/torrent`),
+from the archives pinned in `crates/bw-adapter-torrent/vendor/sources.toml`:
 
-| Component | License | Notice to carry |
-| --- | --- | --- |
-| libtorrent-rasterbar 2.0.16 | BSD-3-Clause | `.vendor/torrent/libtorrent/COPYING` |
-| Boost 1.93.0 (headers) | BSL-1.0 | `.vendor/torrent/boost/LICENSE_1_0.txt` |
+| Component | License | Notice to carry | Packages |
+| --- | --- | --- | --- |
+| libtorrent-rasterbar 2.0.16 | BSD-3-Clause | `libtorrent/LICENSE` (it holds `COPYING`'s text and the sections below) | all |
+| libtorrent's `puff.cpp` (Mark Adler) | zlib-style | the `puff.c` section of `libtorrent/LICENSE`, and the notice in `libtorrent/include/libtorrent/puff.hpp` | all |
+| libtorrent's `src/ed25519` (Orson Peters) | zlib, and public domain | `libtorrent/src/ed25519/LICENSE` | all |
+| libtorrent's `deps/try_signal` | BSD-3-Clause | `libtorrent/deps/try_signal/LICENSE` | all |
+| libtorrent's `sha1.cpp` and `sha256.cpp` | public domain | their sections of `libtorrent/LICENSE` | Linux |
+| libtorrent's `include/libtorrent/aux_/route.h` (Apple, and the University of California) | APSL-2.0, and BSD-4-Clause with the advertising clause | the file's own header, and the `route.h` section of `libtorrent/LICENSE` | macOS |
+| Boost 1.93.0 (headers) | BSL-1.0 | `boost/LICENSE_1_0.txt` | all |
 
-Both are in the folder `cargo xtask vendor-torrent` unpacks, from the
-archives pinned in `crates/bw-adapter-torrent/vendor/sources.toml`.
+What each platform compiles is in ADR-0007's addendum, "Notices". The
+advertising clause asks that advertising which mentions a feature or use
+of `route.h` acknowledge the University of California, Berkeley and its
+contributors. APSL-2.0 is not accepted for a package yet (TODO, "Needs
+the maintainer"): no macOS package ships the feature until that is
+decided.
 
 ## Still to do
 
