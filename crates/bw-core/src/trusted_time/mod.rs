@@ -17,10 +17,11 @@
 //! | watch the last run stored       | not behind its expected time beyond the slack | resume it from this reading with its watched time |
 //! | watch the last run stored       | behind its expected time beyond the slack | drop it; take the reading as with no watch |
 //! | watch read in this run          | in step with it                     | add the running time since; age by the lower bound |
-//! | watch resumed, no running time added in this run | off it             | as a watch the last run stored: resume it from this reading with its watched time, or drop it |
-//! | watch begun in this run, or with running time added in this run | ahead of it beyond the slack, or behind it and not ahead of the lower bound beyond the slack | drop it; take the reading as with no watch |
-//! | watch begun in this run, or with running time added in this run | behind it beyond the slack, and ahead of the lower bound beyond the slack or nothing trusted | watch it from nothing, keeping the place in the completion order the watch began at; age by the lower bound |
-//! | watch whose time reaches [`HOLD`] | any                               | hold: believe its first reading plus the running time watched, or the time the reading it goes on from expects where that is earlier, never the reading now; then take the reading as with no watch |
+//! | watch resumed, not yet credited by an in-step reading in this run | off it | as a watch the last run stored: resume it from this reading with its watched time, or drop it |
+//! | watch begun in this run, or credited by an in-step reading in this run | ahead of it beyond the slack, or behind it and not ahead of the lower bound beyond the slack | drop it; take the reading as with no watch |
+//! | watch begun in this run, or credited by an in-step reading in this run | behind it beyond the slack, and ahead of the lower bound beyond the slack or nothing trusted | watch it from nothing, keeping the place in the completion order the watch began at; age by the lower bound |
+//! | watch whose time reaches [`HOLD`] | in step with it, crediting the running time since | hold: believe its first reading plus the running time watched, or the time the reading it goes on from expects where that is earlier, never the reading now; then take the reading as with no watch |
+//! | watch the last run stored whose time had reached [`HOLD`] | the run's first reading, not behind its expected time beyond the slack | hold as above; a hold on a run's first reading starts a new watch at once: watch the reading from nothing; age by the lower bound |
 //! | followed down for [`HOLD`] of running time | in step with where it was followed from | hold: believe the reading |
 //! | followed in step for [`HOLD`] of running time | in step with where it was followed from | hold: believe where it was followed from plus the running time since, or the reading where that is earlier; follow it in step anew from this reading |
 //!
