@@ -81,7 +81,9 @@ impl Hosted {
         let id = self.add(url).await;
         let probe = self.held_of(url).await;
         self.server.serve(probe.id);
-        let range = self.held("a range request", |held| !held.is_probe).await;
+        let range = self
+            .held("a range request", |held| held.url == url && !held.is_probe)
+            .await;
         (id, range)
     }
 

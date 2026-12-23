@@ -21,13 +21,39 @@ impl Connections {
                 self.on_due(now);
                 Ok(())
             }
+            Turn::Pressed => {
+                self.on_pressed(now);
+                Ok(())
+            }
         }
     }
 
+    /// Whether a change in who holds the caps' places would change what
+    /// the job does: it wants more connections, and it waits in line or
+    /// is held back.
+    pub(super) fn is_pressed(&self) -> bool {
+        let is_short = self.running() < self.allowed();
+        is_short && (self.acquiring.is_some() || self.caps.is_held_back())
+    }
+
+    /// Leaves the line while a job that wants a connection holds none, and
+    /// opens more once none does.
+    fn on_pressed(&mut self, now: Instant) {
+        if self.caps.is_held_back() {
+            self.acquiring = None;
+        }
+        self.fill(now);
+        self.publish();
+    }
+
     /// Opens a connection with the permit waited for, unless the count
-    /// has since dropped.
+    /// has since dropped, or a job that wants a connection holds none: it
+    /// gets the permit back.
     fn on_permitted(&mut self, permit: Permit, now: Instant) {
         self.acquiring = None;
+        if self.caps.gives_way() {
+            return;
+        }
         let has_room = self.running() < self.allowed();
         if has_room && !self.is_quiet(now) && self.open_next(permit, now) {
             self.fill(now);

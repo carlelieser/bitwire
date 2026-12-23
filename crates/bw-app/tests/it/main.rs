@@ -31,6 +31,7 @@ mod folders;
 mod history;
 mod host_quiet;
 mod host_requests;
+mod host_shares;
 mod idle_exit;
 mod idle_exit_work;
 mod insecure_hosts;
