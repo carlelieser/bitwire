@@ -79,7 +79,7 @@ describe("the job context menu", () => {
     expect(plugins.take("invoke").params).toEqual([{ id: "gh", actionId: "copy-sums", jobIds: ["j1"], values: {} }]);
   });
 
-  it("leaves out an action whose predicate fails for a selected job, and runs one by pointer", async () => {
+  it("leaves out an action whose predicate fails for any one of the selected jobs", async () => {
     const zip = job("j2", { name: "files.zip", state: "complete", completedBytes: 1, totalBytes: 1 });
     await openMenu([GITHUB], [iso, zip]);
     expect(menuItems()).not.toContain("Copy checksums");
@@ -231,7 +231,7 @@ describe("the sheets plugin actions open", () => {
     expect(window.opened).toEqual(["https://github.com/bitwire"]);
   });
 
-  it("shows a form an action asks for, and a sign-in that closes when the engine says it is done", async () => {
+  it("waits for a sign-in in a sheet, which closes when the engine says it is done", async () => {
     const window = pluginWindow();
     render(() => window.wrap(() => <Palette />));
     await answerReads(window.plugins, [GITHUB]);
