@@ -114,7 +114,9 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
   an engine that idles out before a pass falls due misses none. A pass in
   progress when the engine stops is either one store transaction, so a
   stop leaves it done or not begun, or is awaited by the stop before the
-  engine exits. Every periodic pass follows this rule.
+  engine exits. Every periodic pass follows this rule. A removal's file
+  work is awaited only for a bounded time (§9.2), after which what is
+  left of it stays undone.
 
 ## 3. Layers
 
@@ -1505,7 +1507,14 @@ Conventions:
   part; when it is the first, the call fails with the store's error. A
   batch, once begun, runs to its end even when the call is dropped, and
   `engine.stop` waits for it and begins no other, so a stop finds each
-  batch done, commit and files together, or not begun (§2). The Undo is
+  batch done, commit and files together, or not begun (§2). The wait for
+  file work is bounded: 2 s on the engine's clock after the stop is
+  asked, well within the 5 s a client gives the engine to exit. Past it,
+  a batch moves no more files and deletes no more parts; the jobs it has
+  not reached are reported in `dataKept`, their data where it was, and the
+  stop goes on. A file step already under way when the bound passes is no
+  longer awaited, so its file may or may not have moved; the Undo that
+  would say where ends with the engine anyway. The Undo is
   made before the first batch and holds each batch's jobs as it commits;
   each batch uses it until the batch ends, so a call dropped before a
   batch commits still keeps an Undo for what that batch removes, and an

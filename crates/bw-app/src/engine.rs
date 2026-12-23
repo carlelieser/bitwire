@@ -88,6 +88,8 @@ pub(crate) struct Core {
     /// Read by each batch `Engine::whole` runs; `Engine::stop` takes it
     /// to wait for them.
     pub(crate) batches: tokio::sync::RwLock<()>,
+    /// When `Engine::stop` was asked, on the engine's clock.
+    pub(crate) stop_asked: watch::Sender<Option<std::time::Instant>>,
     /// One add at a time, so two cannot both miss the other's duplicate.
     pub(crate) adding: tokio::sync::Mutex<()>,
     /// One restore batch at a time, so two cannot bring the same jobs back.
@@ -151,6 +153,7 @@ impl Engine {
             kick,
             is_stopping: AtomicBool::new(false),
             batches: tokio::sync::RwLock::default(),
+            stop_asked: watch::Sender::new(None),
             adding: tokio::sync::Mutex::default(),
             restoring: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),

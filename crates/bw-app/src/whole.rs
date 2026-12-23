@@ -5,8 +5,13 @@
 
 use std::future::Future;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use crate::{AppError, Engine};
+
+/// How long a stop waits for a batch's file work (ARCHITECTURE §2): well
+/// within the 5 s a client gives the engine to exit.
+pub(crate) const STOP_BOUND: Duration = Duration::from_secs(2);
 
 impl Engine {
     /// Runs `work` on its own task, unless the engine is stopping.
@@ -30,6 +35,18 @@ impl Engine {
             // Cancelled only as the runtime shuts down.
             Err(Err(_)) => Err(AppError::Stopping),
         }
+    }
+
+    /// Returns once `STOP_BOUND` has passed since `Engine::stop` was asked,
+    /// on the engine's clock; never while no stop is.
+    pub(crate) async fn until_stop_bound(&self) {
+        let mut asked = self.core.stop_asked.subscribe();
+        let Ok(at) = asked.wait_for(Option::is_some).await.map(|at| *at) else {
+            return std::future::pending().await;
+        };
+        let clock = &self.core.shared.jobs.clock;
+        let left = at.map_or(Duration::ZERO, |at| (at + STOP_BOUND).saturating_duration_since(clock.now()));
+        clock.sleep(left).await;
     }
 
     /// Returns once no batch runs, and no new one will.

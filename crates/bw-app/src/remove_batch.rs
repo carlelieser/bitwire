@@ -184,7 +184,7 @@ impl Engine {
         let mut removed = BatchRemoved::default();
         let mut dealt = HashMap::with_capacity(taken.len());
         for (id, work) in taken {
-            match self.deal_with(work).await {
+            match self.deal_with_until_stop(work).await {
                 Ok(one) => {
                     removed.trashed += usize::from(matches!(one, Dealt::Restorable(Some(_))));
                     dealt.insert(*id, one);
@@ -203,6 +203,16 @@ impl Engine {
             None => true,
         });
         removed
+    }
+
+    /// [`Engine::deal_with`], unless a stop's bound passed first: past it
+    /// the data stays where it is, and the job is reported as kept.
+    async fn deal_with_until_stop(&self, work: &Work) -> Result<Dealt, StorageErrorKind> {
+        tokio::select! {
+            biased;
+            () = self.until_stop_bound() => Err(StorageErrorKind::Other),
+            dealt = self.deal_with(work) => dealt,
+        }
     }
 
     async fn deal_with(&self, work: &Work) -> Result<Dealt, StorageErrorKind> {

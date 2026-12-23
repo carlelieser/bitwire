@@ -127,3 +127,40 @@ async fn a_name_a_removal_took_stays_its_own_until_undo_can_no_longer_bring_it_b
     let restored = fixture.engine.restore(undo).await.expect("restore");
     assert_eq!(restored.jobs[0].name, "file.bin");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_leaves_file_work_still_undone_after_its_bound() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let mut ids = Vec::new();
+    for name in ["one", "two"] {
+        let add = AddJob {
+            input: Locator::parse(&format!("https://example.com/{name}.bin")).expect("URL"),
+            directory: None,
+            queue: None,
+        };
+        let id = fixture.engine.add(add).await.expect("add").id;
+        fixture.wait_for_state(id, State::Complete).await;
+        ids.push(id);
+    }
+    let trash = Removal {
+        data: Data::Delete,
+        expect: None,
+    };
+    fixture.storage.hold_next_trash();
+    let engine = fixture.engine.clone();
+    let removing = tokio::spawn(async move { engine.remove_jobs(&ids, trash).await });
+    fixture.storage.trash_held().await;
+
+    let engine = fixture.engine.clone();
+    let stopping = tokio::spawn(async move { engine.stop().await });
+    idle().await;
+    assert!(!stopping.is_finished(), "the stop did not wait at all");
+    tokio::time::advance(std::time::Duration::from_secs(3)).await;
+    let stopped = tokio::time::timeout(std::time::Duration::from_secs(60), stopping).await;
+    stopped.expect("the stop went on after its bound").expect("stop");
+    let removed = removing.await.expect("task").expect("remove");
+
+    assert_eq!(removed.jobs.done.len(), 2, "both left the list");
+    assert_eq!(removed.data_kept.len(), 2, "both files stayed");
+    assert_eq!(removed.trashed, 0, "nothing reached the Trash");
+}

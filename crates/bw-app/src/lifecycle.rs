@@ -102,6 +102,8 @@ impl Engine {
     /// queues them again; each logs that the engine quit.
     pub async fn stop(&self) {
         self.core.is_stopping.store(true, Ordering::SeqCst);
+        let now = self.core.shared.jobs.clock.now();
+        self.core.stop_asked.send_replace(Some(now));
         self.until_batches_end().await;
         let running: Vec<_> = self
             .core
