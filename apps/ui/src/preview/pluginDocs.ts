@@ -71,6 +71,7 @@ export const GITHUB_DOC = {
   globalActions: [
     { id: "check-now", label: "Check for new releases", placement: "palette" },
     { id: "show-latest", label: "Show the latest release", placement: "palette" },
+    { id: "open-releases", label: "Open the releases page", placement: "tray" },
   ],
   addDialog: [{ extension: "releases", fields: RELEASE_FIELDS }],
   stepOptions: [{ extension: "verify-assets", fields: [{ id: "requireSignature", type: "bool", label: "Require a signature", default: false, description: "Fail the download when the release has no signature for it." }] }],
