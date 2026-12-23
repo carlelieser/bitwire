@@ -427,9 +427,10 @@ Rules:
   advances Wasmtime's epoch every 10 ms so a running guest yields; the
   timeout itself is measured on the engine's clock. The thread only
   ticks; it sits behind the host's epoch-ticker port (tests tick by hand),
-  is started with the first call in flight and stopped with the last or
-  when the host drops, so no thread ticks while no plugin call runs, and
-  a call made after the host dropped is refused. A guest yields to the engine's
+  is started with the first call in flight and stopped with the last, so
+  no thread ticks while no plugin call runs. Once the host drops, a new
+  call is refused, and the thread ticks on only until the last call
+  already in flight ends, which that call's timeout bounds. A guest yields to the engine's
   runtime at its first epoch check (a function entry or a loop header)
   after each tick. At each yield the call's timeout, measured on the
   engine's injected clock, is looked at before the guest runs again. A

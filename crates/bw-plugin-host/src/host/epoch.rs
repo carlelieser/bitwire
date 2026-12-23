@@ -3,7 +3,8 @@
 //! async runtime at each move, so a call's timeout fires even when its
 //! guest spends little fuel per unit of time (`memory.copy`, host
 //! imports). The ticker starts with the first call in flight and stops
-//! with the last, or when the host drops; the timeout itself is measured
+//! with the last; once the host drops it refuses new calls and stops when
+//! the last call already in flight ends. The timeout itself is measured
 //! on the injected clock.
 //!
 //! The engine's ticker is a thread of its own: Tokio fires its timers only
@@ -168,12 +169,15 @@ impl Ticker {
         self.lock().ticking.is_some()
     }
 
-    /// Stops the ticker for good, calls in flight or not; the host calls
-    /// it as it drops, so no tick thread outlives the host.
+    /// Refuses every later call; the host calls it as it drops. A call
+    /// already in flight keeps its ticks until it ends, bounded by its
+    /// timeout, and the last to end stops the ticker.
     pub fn close(&self) {
         let mut running = self.lock();
         running.is_closed = true;
-        running.ticking = None;
+        if running.calls == 0 {
+            running.ticking = None;
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, Running> {

@@ -153,8 +153,8 @@ impl PluginHost {
 }
 
 impl Drop for PluginHost {
-    /// Stops the epoch ticker: a call still in flight on an instance of
-    /// this host gets no more ticks, and a later call is refused.
+    /// Closes the epoch ticker: a later call is refused, and a call still
+    /// in flight on an instance of this host keeps its ticks until it ends.
     fn drop(&mut self) {
         self.ticker.close();
     }

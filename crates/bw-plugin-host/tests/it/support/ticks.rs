@@ -16,8 +16,10 @@ pub struct ManualTicker {
 }
 
 impl ManualTicker {
-    /// Moves the epoch one tick; the ticker must have started.
+    /// Moves the epoch one tick, as the engine's thread does only while
+    /// the host holds the ticker started.
     pub fn tick(&self) {
+        assert!(self.is_running(), "the host holds no ticker started");
         let epoch = self.epoch.lock().expect("ticker lock");
         epoch.as_ref().expect("a call is in flight").tick();
     }
