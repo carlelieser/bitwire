@@ -23,6 +23,14 @@ function present<T>(entries: Record<string, T | undefined>): Record<string, T> {
   return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined)) as Record<string, T>;
 }
 
+/** A plugin's own metadata on a job, read by its own keys only: a key such as `constructor` is the plugin's, not the object's. */
+export function ownMeta(fields: JobPluginFields, pluginId: string): Readonly<Record<string, string>> {
+  const all = fields.pluginMeta;
+  const meta = all !== undefined && Object.hasOwn(all, pluginId) ? all[pluginId] : undefined;
+  const entries = meta === undefined ? [] : Object.entries(meta).filter((entry): entry is [string, string] => typeof entry[1] === "string");
+  return Object.assign(Object.create(null) as Record<string, string>, Object.fromEntries(entries));
+}
+
 /** What `job.<field>` reads for one plugin, whose own metadata alone is `job.meta`. */
 export function jobFacts(job: JobView, fields: JobPluginFields, pluginId: string): JobFacts {
   const optional = present<string | number>({
@@ -35,5 +43,5 @@ export function jobFacts(job: JobView, fields: JobPluginFields, pluginId: string
     error: job.error?.kind,
     resources: fields.resources,
   });
-  return { state: job.state, queue: job.queue, tags: [], meta: fields.pluginMeta?.[pluginId] ?? {}, ...urlParts(job.input), ...optional };
+  return { state: job.state, queue: job.queue, tags: [], meta: ownMeta(fields, pluginId), ...urlParts(job.input), ...optional };
 }
