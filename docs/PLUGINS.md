@@ -112,6 +112,22 @@ The host reads a package strictly:
 - `plugin.wasm` must be a component that validates, and its exports must
   cover `lifecycle` and the interface of every `[[extension]]` kind, at the
   `api` version.
+- Before it is validated or compiled, `plugin.wasm` is read for how much
+  code it holds, across all its core modules, and refused as
+  `code-too-large` past any of: 20,000 functions, 1 MiB in one function
+  body, 10,000 locals in one function, 16 MiB of code in all. A resolver
+  built by rustc and wit-bindgen (`crates/bw-plugin-host/fixtures/resolver`,
+  which the plugin host's tests build for `wasm32-wasip2` on demand into
+  `target/plugin-fixture`)
+  holds 586 functions, 51 KiB in its largest, 1,145 locals in one
+  function and 187 KiB of code at debug, and 255, 7 KiB, 46 and 63 KiB at
+  release; the limits leave at least 8 times the most it needs. At each
+  limit, Wasmtime 51 compiled the component in 1.9 s with 141 MiB at peak
+  (functions), 0.10 s and 42 MiB (one function's bytes), 0.03 s and
+  23 MiB (locals), and 2.3 s and 29 MiB (code in all); the fixture took
+  0.28 s and 45 MiB at debug, 0.15 s and 18 MiB at release (Apple M1 Max,
+  one run each, an optimized build with the host's Wasmtime
+  configuration, while other builds ran: load average 4 to 7).
 - The manifest's `api` and `min-engine` are checked, and an id in the
   reserved `bitwire.*` namespace is refused for any package that does not
   ship with the engine, as the package is read: no step holds a package
@@ -262,7 +278,8 @@ each between drains, one log line per line.
 
 - The KV total counts every live key of the plugin as its key's bytes, its
   value's bytes, and 64 bytes for the row, so a store of empty values is
-  bounded too. A key over 256 bytes or a value over 64 KiB is refused
+  bounded too. The store keeps the total with each write, so a write costs
+  the same however many keys the plugin holds. A key over 256 bytes or a value over 64 KiB is refused
   (`host-error.invalid`) before it reaches the store. A write first drops
   the plugin's expired keys, and they stay dropped when the write is then
   refused for the quota (`host-error.quota-exceeded`).
@@ -392,9 +409,10 @@ Rules:
                        └─────────────────────────────────────────────────┘
 ```
 
-- **Compilation**: components are compiled once and cached in an owner-only
-  directory (`<data_dir>/plugins/cache`, keyed by wasm digest, Wasmtime
-  version, and target). Cranelift where the platform allows runtime code
+- **Compilation**: components are compiled from the stored package each
+  time the engine starts them; nothing compiled is kept on disk, since
+  Wasmtime loads compiled code safely only when it is exactly what it
+  wrote, which a file in the data folder cannot promise. Cranelift where the platform allows runtime code
   generation; Wasmtime's Pulley interpreter elsewhere ([§12](#12-platform-support)).
 - **Instances**: a pool per plugin ([§3.2](#32-limits)), evicted after 60 s
   idle. Instances keep no state between calls except through `kv`, the
@@ -403,20 +421,40 @@ Rules:
   their instance until dropped. `lifecycle.init` runs once per new instance.
 - **Limits**: memory cap per store (all its memories and tables together,
   a table element counted at the size of a pointer; a growth past it traps
-  at once); epoch interruption enforces wall-time timeouts; fuel caps CPU
-  for resolver, signer, and UI calls. The engine's epoch ticks every 10 ms
-  while any call is in flight, and never while none is, and a guest yields
-  to the engine at its first epoch check (a function entry or a loop
-  header) after each tick, so the call's timeout, measured on the engine's
-  injected clock, fires however little fuel the guest spends. One
-  instruction, such as a `memory.copy` of the whole memory, runs to its
-  end; the memory cap bounds how long that takes. A host import costs
-  1,000 units of fuel, `log.write` and the `kv` imports one more per byte
-  they handle, and the guest also yields every 100,000 units. A component may create at most 64
-  instances, 64 tables of 2²⁰ elements, and 16 memories; a store holds at
-  most 1,024 resources (streams, pollables); one `get-random-bytes` call
-  returns at most 64 KiB; the native stack is 512 KiB, and deeper
-  recursion traps.
+  at once); fuel caps CPU for resolver, signer, and UI calls; epoch
+  interruption bounds how long a call holds one of the engine's threads
+  and ends it at its wall-time timeout. While any call is in flight the
+  engine's epoch ticks every 10 ms on a thread of its own, which is
+  started with the first call in flight and stopped with the last, so no
+  thread ticks while no plugin call runs; a guest yields to the engine's
+  runtime at its first epoch check (a function entry or a loop header)
+  after each tick. At each yield the call's timeout, measured on the
+  engine's injected clock, is looked at before the guest runs again. A
+  call thus holds an engine thread for at most one tick and the
+  instruction it is running, and ends no later than its first epoch check
+  after its timeout, at most one tick and one instruction late. One
+  instruction runs to its end: the longest is a `memory.fill` or
+  `memory.copy` of the whole memory, measured at 22 ms for 256 MiB, the
+  host maximum, and 5 ms for the 64 MiB default (first touch of the
+  pages; 5 ms and 1.5 ms after; Apple M1 Max). A host import costs 1,000 units of fuel,
+  `log.write` and the `kv` imports one more per byte they take or hand
+  back, and the guest also yields every 100,000 units. A component may
+  create at most 64 instances, 64 tables of 2²⁰ elements, and 16
+  memories; a store holds at most 1,024 resources (streams, pollables);
+  one `get-random-bytes` call returns at most 64 KiB; the native stack is
+  512 KiB, and deeper recursion traps. A resolver built by a real
+  toolchain runs within all of these at debug and at release.
+- **Host memory outside the cap**: the memory cap counts the guest's
+  memories and tables; the host also holds, per plugin, its compiled
+  code, bounded by the code limits of [§3](#3-package-format) (at most
+  141 MiB while compiling, measured at the limits); per store, at most
+  1,024 resources and 1,024 component-model handles (Wasmtime's default
+  of 100,000 lowered to the resources' count); and, per import call, the
+  arguments it lifts out of the guest: at most 65,792 bytes, a `kv.set`
+  key and value at their limits, past which the call traps
+  (`HostcallFuelExhausted`) before the host copies any of it, whether or
+  not this host provides the import. The plugin log keeps at most 1,000
+  lines and stdout and stderr 16 KiB each between drains.
 - **Features**: the host sets every WebAssembly feature itself rather
   than taking a Wasmtime release's defaults. It enables the component
   model, multi-value, bulk memory, extended constants, SIMD, relaxed SIMD
@@ -427,9 +465,10 @@ Rules:
 - **Linking**: a component is linked when it is compiled, so one that
   imports anything outside WASI 0.2 and `bitwire:plugin` is refused before
   it runs. An import whose capability is missing returns
-  `host-error.denied`, or `host-error.unsupported` when granted but not
-  provided by this host; `net`, which has no error to return, traps, and
-  the call ends as `capability_denied`.
+  `host-error.denied`, or `host-error.unsupported` when this host does not
+  provide it, granted or not; `net`, which has no error to return, traps,
+  and the call ends as `capability_denied`, its denial `unsupported` while
+  neither `network` nor `sockets` is provided.
 - **Cancellation**: when a job is paused or removed, or the engine stops,
   during a call, `progress.is-cancelled` turns true and blocking host imports
   return `host-error.cancelled`; after the grace period the call is
