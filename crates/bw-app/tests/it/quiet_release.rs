@@ -4,7 +4,10 @@
 //! The waiter is woken as the connection is released, before the job
 //! whose request was answered runs again (Tokio runs woken tasks in the
 //! order they woke), so a quiet period recorded only afterwards lets the
-//! waiter send first; recorded before, no order lets it.
+//! waiter send first; recorded before, no order lets it. The probe case
+//! pins that the gateway quiets the host while the probe holds its
+//! permit; the range case, that a connection does before it lets go of
+//! its lane.
 
 use std::time::Duration;
 
