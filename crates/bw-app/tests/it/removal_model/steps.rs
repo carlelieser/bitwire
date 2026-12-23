@@ -9,6 +9,7 @@ use bw_app::{AddJob, Data, Engine, Removal};
 use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::locator::Locator;
+use bw_core::ports::StorageErrorKind;
 
 use super::calls::{Calls, Kind, Reply};
 use super::fence::Gate;
@@ -35,6 +36,8 @@ pub enum Step {
     AcceptCommits,
     /// The disk refuses its next call of this kind.
     FailNext(&'static str),
+    /// The next part a discard asks for is gone, as when the person deleted it.
+    PartGone,
     DropCall(usize),
     /// Lets the job's link finish, holding the gate first: its verify's
     /// read of the job, or its finalize.
@@ -168,6 +171,9 @@ fn change(world: &World, (calls, oracle): (&mut Calls, &mut Oracle), step: &Step
         Step::Refuse(refusal) => *world.store.refusal.lock().expect("refusal") = Some(*refusal),
         Step::AcceptCommits => *world.store.refusal.lock().expect("refusal") = None,
         Step::FailNext(operation) => world.storage().fail_next(operation),
+        Step::PartGone => world
+            .storage()
+            .fail_next_with("discard", StorageErrorKind::NotFound),
         Step::DropCall(index) => {
             if let Some(n) = calls.drop_one(*index) {
                 oracle.drop_call(n);

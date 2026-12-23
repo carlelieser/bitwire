@@ -27,7 +27,7 @@ impl Oracle {
     fn learn_one(&mut self, noted: &Noted, calls: &mut Calls) -> Result<(), String> {
         let now = noted.at;
         match &noted.entry {
-            Entry::Tx { writes, is_refused } => on_tx::landed(self, writes, *is_refused),
+            Entry::Tx { writes, is_refused } => on_tx::landed(self, (writes, *is_refused), now),
             Entry::Op(op) => on_disk::op(self, op),
             Entry::Held(name, file) => {
                 on_disk::held(self, name, file.as_deref());
@@ -102,6 +102,12 @@ impl Oracle {
             into_open,
         };
         self.contest(&mut removing);
+        // A restore running can find the removal empty before this adds to it.
+        let restoring = self
+            .restoring
+            .values_mut()
+            .filter(|restoring| into == Some(restoring.undo));
+        restoring.for_each(|restoring| restoring.is_alone = false);
         self.removing.insert(n, removing);
         self.meet_placing();
     }

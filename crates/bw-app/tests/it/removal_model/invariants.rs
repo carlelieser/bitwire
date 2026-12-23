@@ -23,7 +23,29 @@ pub fn check(world: &World, oracle: &Oracle, is_stop_live: bool) -> Result<(), S
     admitted(world, oracle)?;
     placed(oracle, now)?;
     listed_by_events(world, oracle)?;
+    answered_in_time(world, oracle)?;
     stopped_in_time(world, oracle, is_stop_live)
+}
+
+/// Every wait of a removal or a restore but its commit ends within a
+/// stop's bound (ARCHITECTURE §9.2), so once the bound passed each call
+/// has answered, unless the store holds one.
+fn answered_in_time(world: &World, oracle: &Oracle) -> Result<(), String> {
+    let Some(began) = oracle.stop_began.filter(|_| oracle.is_alive) else {
+        return Ok(());
+    };
+    if world.clock.elapsed() < began + STOP_BOUND || world.gates.is_closed(true) {
+        return Ok(());
+    }
+    let removing = oracle.removing.iter().filter(|(_, one)| !one.is_dropped);
+    let restoring = oracle.restoring.iter().filter(|(_, one)| !one.is_dropped);
+    let pending = removing.map(|(n, _)| n).chain(restoring.map(|(n, _)| n)).min();
+    match pending {
+        Some(n) => Err(format!(
+            "call {n} has not answered, past the bound of the stop asked at {began:?}"
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Every job on the list and every job Undo surely holds has a name of
@@ -206,16 +228,29 @@ fn listed_by_events(world: &World, oracle: &Oracle) -> Result<(), String> {
 }
 
 /// A stop returns within its bound of the engine's clock, unless the
-/// store, or a transfer's own finalize, is held.
+/// store, or a disk call of a transfer, is held: the stop waits for each
+/// transfer to end, as main does.
 fn stopped_in_time(world: &World, oracle: &Oracle, is_stop_live: bool) -> Result<(), String> {
     let Some(began) = oracle.stop_began.filter(|_| is_stop_live) else {
         return Ok(());
     };
     let is_store_held = world.gates.is_closed(true);
-    let is_finalize_held = world.gates.held().contains(&Gate::Finalize);
+    let is_transfer_held = world.gates.held().contains(&Gate::Finalize) || is_part_held(oracle);
     let is_late = world.clock.elapsed() >= began + STOP_BOUND;
-    match is_late && !is_store_held && !is_finalize_held {
+    match is_late && !is_store_held && !is_transfer_held {
         true => Err(format!("the stop asked at {began:?} has not returned")),
         false => Ok(()),
     }
+}
+
+/// Whether a disk call a transfer makes on its listed job's part waits at
+/// a gate; the Trash's calls are a removal's or a restore's.
+fn is_part_held(oracle: &Oracle) -> bool {
+    let is_transfers = |name: &str| !matches!(name, "trash" | "restore");
+    oracle.rows.jobs.values().any(|job| {
+        let part = oracle.rows.part(job.id).map(|part| spec::path_in(job, part));
+        let is_held =
+            |(name, path): &(&str, std::path::PathBuf)| is_transfers(name) && part.as_ref() == Some(path);
+        oracle.held_parts.iter().any(is_held)
+    })
 }

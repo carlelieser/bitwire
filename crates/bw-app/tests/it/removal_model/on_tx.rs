@@ -2,6 +2,8 @@
 //! with what work for their data; which restore brought which back, and
 //! whether each came back as it should.
 
+use std::time::Duration;
+
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::job::State;
 use bw_core::ports::{JobRecord, StateWrite};
@@ -12,7 +14,11 @@ use super::spec;
 use super::taken::{Outcome, Taken};
 use super::truth::Landed;
 
-pub fn landed(oracle: &mut Oracle, writes: &[StateWrite], is_refused: bool) -> Result<(), String> {
+pub fn landed(
+    oracle: &mut Oracle,
+    (writes, is_refused): (&[StateWrite], bool),
+    now: Duration,
+) -> Result<(), String> {
     if is_refused {
         refused(oracle, writes);
         return Ok(());
@@ -20,7 +26,7 @@ pub fn landed(oracle: &mut Oracle, writes: &[StateWrite], is_refused: bool) -> R
     let landed = oracle.rows.apply(writes);
     let ids: Vec<JobId> = landed.removed.iter().map(|(job, _)| job.id).collect();
     for (record, part) in &landed.removed {
-        took(oracle, (record, part.as_deref()), &ids)?;
+        took(oracle, (record, part.as_deref()), (&ids, now))?;
     }
     for record in &landed.added {
         came_back(oracle, record)?;
@@ -76,7 +82,7 @@ fn is_file_away(oracle: &Oracle, id: JobId) -> bool {
 fn took(
     oracle: &mut Oracle,
     (record, part): (&JobRecord, Option<&str>),
-    ids: &[JobId],
+    (ids, now): (&[JobId], Duration),
 ) -> Result<(), String> {
     let options: Vec<(usize, spec::Work)> = oracle
         .removing
@@ -92,8 +98,9 @@ fn took(
         ));
     }
     // A job the removal takes is the pause's to skip, not to pause later.
-    oracle.pausing.owed.remove(&record.id);
+    oracle.pausing.took(record.id);
     let mut taken = new_taken(oracle, (record, part), options);
+    taken.at = now;
     taken.narrow(|_, _| true);
     oracle.coverage.took(record);
     let naming = oracle
@@ -137,6 +144,8 @@ fn new_taken(
         is_file_away: is_file_away(oracle, record.id),
         untrash: None,
         unsure: Vec::new(),
+        at: Duration::ZERO,
+        is_own_removal: intos.iter().all(Option::is_none),
     }
 }
 

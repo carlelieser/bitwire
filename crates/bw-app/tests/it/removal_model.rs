@@ -30,6 +30,7 @@ mod on_tx;
 mod oracle;
 mod protocol;
 mod rng;
+mod scenes;
 mod spec;
 mod steps;
 mod store;

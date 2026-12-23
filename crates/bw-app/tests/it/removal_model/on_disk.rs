@@ -55,6 +55,13 @@ fn placed(oracle: &mut Oracle, op: &StorageOp) {
 
 /// The removal work `op` is, if any: a move to the Trash must be one.
 fn work(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
+    if op.operation == "trash" {
+        not_back_yet(oracle, op)?;
+    }
+    // A part a listed job holds is its transfer's, not a removal's.
+    if op.operation != "trash" && is_listed_part(oracle, &op.path) {
+        return Ok(());
+    }
     let learned = oracle
         .taken
         .iter_mut()
@@ -70,6 +77,21 @@ fn work(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
             op.path.display()
         )),
         _ => Ok(()),
+    }
+}
+
+/// A restore waits for the batch still moving its jobs' files, so none
+/// goes to the Trash once its job is back on the list.
+fn not_back_yet(oracle: &Oracle, op: &StorageOp) -> Result<(), String> {
+    let last = oracle.taken.iter().rev().find(|one| one.file() == op.path);
+    let back = last.filter(|one| one.is_back && !one.is_ended && oracle.rows.has(one.id()));
+    match back {
+        Some(one) => Err(format!(
+            "{} went to the Trash after a restore brought {} back",
+            op.path.display(),
+            one.id()
+        )),
+        None => Ok(()),
     }
 }
 
@@ -93,17 +115,29 @@ fn untrash(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
     Ok(())
 }
 
+fn is_listed_part(oracle: &Oracle, path: &Path) -> bool {
+    oracle.rows.jobs.values().any(|job| {
+        let part = oracle.rows.part(job.id);
+        part.is_some_and(|part| spec::path_in(job, part) == path)
+    })
+}
+
 /// Bytes go only to the part of a job on the list.
 fn written(oracle: &Oracle, op: &StorageOp) -> Result<(), String> {
-    let is_listed_part = oracle.rows.jobs.values().any(|job| {
-        let part = oracle.rows.part(job.id);
-        part.is_some_and(|part| spec::path_in(job, part) == op.path)
-    });
-    let is_removed_part = oracle.taken.iter().any(|one| {
-        let is_final = matches!(one.outcome, Outcome::Final | Outcome::Cut);
-        let is_settled = is_final || (one.is_reported && !one.is_back);
-        is_settled && one.part_path().as_deref() == Some(&op.path)
-    });
+    let is_listed_part = is_listed_part(oracle, &op.path);
+    let is_its = |one: &&Taken| one.part_path().as_deref() == Some(&op.path);
+    // A job whose removal is still under way can write till its halt ends,
+    // even on a part name an earlier removal freed.
+    let is_halting = oracle
+        .taken
+        .iter()
+        .filter(is_its)
+        .any(|one| one.outcome == Outcome::Pending);
+    let is_removed_part = !is_halting
+        && oracle.taken.iter().filter(is_its).any(|one| {
+            let is_final = matches!(one.outcome, Outcome::Final | Outcome::Cut);
+            (is_final || one.is_reported) && !one.is_back
+        });
     if is_removed_part && !is_listed_part {
         return Err(format!(
             "{} bytes went to {}, the part of a removed job",

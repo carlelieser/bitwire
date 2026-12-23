@@ -19,6 +19,20 @@ pub struct Pausing {
     pub marked: HashMap<usize, HashSet<JobId>>,
     /// Jobs a pauseAll passed over, still to be paused at their unmark.
     pub owed: HashSet<JobId>,
+    /// By call, the jobs it may pass over that a removal took meanwhile.
+    pub taken: HashMap<usize, HashSet<JobId>>,
+}
+
+impl Pausing {
+    /// A removal took job `id`: no pause running owes it anything.
+    pub fn took(&mut self, id: JobId) {
+        self.owed.remove(&id);
+        for (call, marked) in &self.marked {
+            if marked.contains(&id) {
+                self.taken.entry(*call).or_default().insert(id);
+            }
+        }
+    }
 }
 
 impl Oracle {
@@ -50,6 +64,7 @@ impl Oracle {
     /// beside it, or is no longer running.
     pub fn paused_all(&mut self, n: usize, reply: &Result<Bulk<JobRecord>, AppError>) -> Result<(), String> {
         let marked = self.pausing.marked.remove(&n).unwrap_or_default();
+        let taken = self.pausing.taken.remove(&n).unwrap_or_default();
         let Ok(paused) = reply else {
             return Ok(());
         };
@@ -58,7 +73,9 @@ impl Oracle {
                 continue;
             }
             if marked.contains(job) {
-                self.pausing.owed.insert(*job);
+                if !taken.contains(job) {
+                    self.pausing.owed.insert(*job);
+                }
                 self.coverage.count("pause all passed over");
                 continue;
             }
@@ -77,9 +94,12 @@ impl Oracle {
     /// or the store refused the job's own writes, the pause's among them.
     pub fn paid(&mut self, skipped: &[Skipped]) -> Result<(), String> {
         for Skipped { job, .. } in skipped {
-            let is_marked = self.removing.values().any(|removing| removing.ids.contains(job));
+            // The removal still marking it owes the pause, as it lets go.
+            if self.removing.values().any(|removing| removing.ids.contains(job)) {
+                continue;
+            }
             let is_owed = self.pausing.owed.remove(job) && !self.stranded.contains(job);
-            if is_marked || !is_owed {
+            if !is_owed {
                 continue;
             }
             let state = self.rows.get(*job).map(|row| row.state);

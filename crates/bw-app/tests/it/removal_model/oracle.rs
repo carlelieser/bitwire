@@ -273,6 +273,8 @@ impl Oracle {
     pub fn surely_held(&self, now: Duration) -> Vec<&Taken> {
         let is_sure = |one: &&Taken| match one.undo {
             Some(undo) => self.undos.is_surely_open(undo, now),
+            // A removal no call has named yet holds its jobs a window at least.
+            None if one.is_own_removal && now < one.at + super::undos::WINDOW => true,
             None => one.options.iter().all(|(call, _)| {
                 self.removing
                     .get(call)
@@ -281,8 +283,7 @@ impl Oracle {
         };
         self.taken
             .iter()
-            .filter(|one| is_held(one))
-            .filter(is_sure)
+            .filter(|one| is_held(one) && is_sure(one))
             .collect()
     }
 }

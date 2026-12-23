@@ -68,6 +68,10 @@ pub struct Taken {
     /// Operations on its part that its own transfer, still running, can
     /// have made as well as one of the calls: learned once one call is left.
     pub unsure: Vec<StorageOp>,
+    /// When the transaction took it.
+    pub at: std::time::Duration,
+    /// Each call that may have taken it opened a removal of its own.
+    pub is_own_removal: bool,
 }
 
 impl Taken {
@@ -123,11 +127,13 @@ impl Taken {
         // The job's own transfer can touch its part till its halt ends, and
         // the removal's own work comes after: the last word on a part wins.
         let is_revisable = !self.is_reported && matches!(self.work(), Some(Work::DeletePart(_)));
-        if self.outcome != Outcome::Pending && !is_revisable {
-            return false;
-        }
         let is_for = |work: &Work| is_op_of(work, op);
-        if !self.options.iter().any(|(_, work)| is_for(work)) {
+        let is_its = self.options.iter().any(|(_, work)| is_for(work));
+        // A call a stop's bound cut off still lands, as the disk carries it out.
+        if self.outcome == Outcome::Cut {
+            return is_its && self.is_in_flight;
+        }
+        if (self.outcome != Outcome::Pending && !is_revisable) || !is_its {
             return false;
         }
         if self.work().is_none() && spec::holds_slot(self.record.state) {
@@ -141,8 +147,11 @@ impl Taken {
             _ => deleted(op),
         };
         self.is_prepared |= op.operation == "prepare";
-        if let Some(outcome) = settled {
-            self.outcome = outcome;
+        match settled {
+            Some(outcome) => self.outcome = outcome,
+            // A part made again after its deletion is there once more.
+            None if is_revisable && op.outcome.is_ok() => self.outcome = Outcome::Pending,
+            None => {}
         }
         true
     }

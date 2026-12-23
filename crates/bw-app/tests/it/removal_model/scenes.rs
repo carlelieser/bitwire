@@ -1,0 +1,182 @@
+//! Draws that steer a sequence into the scenes a fix is for: each draws
+//! only when the world holds what its scene needs.
+
+use std::time::Duration;
+
+use bw_app::{Group, Removal};
+use bw_core::ids::JobId;
+use bw_core::job::State;
+use bw_core::ports::JobRecord;
+
+use super::draws::Scene;
+use super::fence::Gate;
+use super::oracle::is_held;
+use super::rng::Draw;
+use super::spec;
+use super::steps::{DATA, Step};
+use super::store::Refusal;
+use super::taken::Taken;
+use super::world::RETRY;
+
+impl Scene<'_> {
+    /// The `which`th scene's step, when the world holds what it needs.
+    pub fn scene(&self, which: usize, draw: &mut Draw) -> Option<Step> {
+        match which {
+            0 => self.remove_finishing(draw),
+            1 => self.pause_beside(draw),
+            2 => self.add_again_dropped(draw),
+            3 => self.remove_waiting(draw),
+            4 => self.retry_while_marked(),
+            _ => self.remove_refused(draw),
+        }
+    }
+
+    /// A removal of a waiting job, held as it reads the job it marked, which
+    /// it gives back half the time as not finished.
+    fn remove_waiting(&self, draw: &mut Draw) -> Option<Step> {
+        let waiting = self.listed(|job| job.state == State::Waiting);
+        let job = *draw.pick(&waiting)?;
+        let expect = draw.chance(1, 2).then_some(Group::Finished);
+        let data = DATA[draw.below(DATA.len())];
+        Some(Step::Remove {
+            ids: vec![job],
+            removal: Removal { data, expect },
+            into: None,
+            hold: Some(Gate::ReadOf(job)),
+        })
+    }
+
+    /// The clock past every retry while a removal holds a waiting job it
+    /// marked, so its retry falls due under the mark.
+    fn retry_while_marked(&self) -> Option<Step> {
+        let named = self
+            .oracle
+            .removing
+            .values()
+            .flat_map(|removing| removing.ids.iter());
+        let mut named = named.filter_map(|id| self.oracle.rows.get(*id));
+        let is_waiting = named.any(|job| job.state == State::Waiting);
+        let is_held = !self.world.gates.held().is_empty();
+        (is_waiting && is_held).then_some(Step::Advance(RETRY + Duration::from_secs(1)))
+    }
+
+    /// A removal of a running job whose removal the store refuses, or the
+    /// refusal of one, so the job stays and runs on as it was.
+    fn remove_refused(&self, draw: &mut Draw) -> Option<Step> {
+        let refusal = *self.world.store.refusal.lock().expect("refusal");
+        if let Some(Refusal::RemovalOf(job)) = refusal.filter(|_| draw.chance(2, 3)) {
+            let data = DATA[draw.below(DATA.len())];
+            let removal = Removal { data, expect: None };
+            let ids = vec![job];
+            return self.oracle.rows.has(job).then_some(Step::Remove {
+                ids,
+                removal,
+                into: None,
+                hold: None,
+            });
+        }
+        let running = self.listed(|job| spec::holds_slot(job.state));
+        draw.pick(&running)
+            .map(|job| Step::Refuse(Refusal::RemovalOf(*job)))
+    }
+
+    /// The listed jobs `is_wanted` picks, in a fixed order.
+    fn listed(&self, is_wanted: impl Fn(&JobRecord) -> bool) -> Vec<JobId> {
+        let mut ids: Vec<JobId> = self
+            .oracle
+            .rows
+            .jobs
+            .values()
+            .filter(|job| is_wanted(job))
+            .map(|job| job.id)
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    /// A removal of a job verifying or placing its file and of the jobs
+    /// queued first in its queue, so a slot that frees while the batch
+    /// waits for the file must pass over them to the next.
+    fn remove_finishing(&self, draw: &mut Draw) -> Option<Step> {
+        let finishing = self.finishing()?;
+        // Often one only, so a job queued behind it is left to start.
+        let first = self
+            .queued_first(finishing)
+            .into_iter()
+            .take(1 + draw.below(3) / 2);
+        let ids = std::iter::once(finishing).chain(first).collect();
+        let data = DATA[draw.below(DATA.len())];
+        Some(Step::Remove {
+            ids,
+            removal: Removal { data, expect: None },
+            into: None,
+            hold: None,
+        })
+    }
+
+    /// A pause of a job running beside one a removal waits for as it
+    /// places its file, so a slot frees while the removal's marks stand.
+    fn pause_beside(&self, draw: &mut Draw) -> Option<Step> {
+        let (oracle, rows) = (self.oracle, &self.oracle.rows);
+        let named = oracle
+            .removing
+            .values()
+            .flat_map(|removing| removing.ids.iter().copied());
+        let placing = named.filter(|id| oracle.is_placing(*id));
+        let queues: Vec<_> = placing
+            .filter_map(|id| rows.get(id).map(|job| job.queue))
+            .collect();
+        let is_beside = |job: &&bw_core::ports::JobRecord| {
+            let is_running = spec::holds_slot(job.state) && !oracle.is_placing(job.id);
+            is_running && queues.contains(&job.queue)
+        };
+        let mut beside: Vec<JobId> = rows.jobs.values().filter(is_beside).map(|job| job.id).collect();
+        beside.sort_unstable();
+        draw.pick(&beside).copied().map(Step::Pause)
+    }
+
+    /// An add of the link of a job a dropped call took into a removal of its
+    /// own, whose name its Undo holds, as nothing can name that removal.
+    fn add_again_dropped(&self, draw: &mut Draw) -> Option<Step> {
+        let oracle = self.oracle;
+        let is_dropped = |one: &&Taken| {
+            let calls = one.options.iter().map(|(call, _)| oracle.removing.get(call));
+            one.is_own_removal
+                && calls
+                    .into_iter()
+                    .all(|call| call.is_some_and(|call| call.is_dropped))
+        };
+        let held = oracle.taken.iter().filter(|one| is_held(one));
+        let ids: Vec<JobId> = held.filter(is_dropped).map(|one| one.id()).collect();
+        draw.pick(&ids).copied().map(Step::AddAgain)
+    }
+
+    /// A job verifying or placing its file, which a removal aims at often.
+    pub fn finishing(&self) -> Option<JobId> {
+        let is_verifying = |id: JobId| {
+            self.oracle
+                .rows
+                .get(id)
+                .is_some_and(|job| job.state == State::Verifying)
+        };
+        let made = self.world.made().into_iter().map(|(id, _)| id);
+        made.into_iter()
+            .find(|id| self.oracle.is_placing(*id) || is_verifying(*id))
+    }
+
+    /// The queued jobs of `job`'s queue, first in line first.
+    fn queued_first(&self, job: JobId) -> Vec<JobId> {
+        let rows = &self.oracle.rows;
+        let Some(queue) = rows.get(job).map(|job| job.queue) else {
+            return Vec::new();
+        };
+        let mut queued: Vec<_> = rows
+            .jobs
+            .values()
+            .filter(|one| one.queue == queue && one.state == State::Queued)
+            .map(|one| (one.position, one.id))
+            .collect();
+        queued.sort_unstable();
+        queued.into_iter().map(|(_, id)| id).collect()
+    }
+}
