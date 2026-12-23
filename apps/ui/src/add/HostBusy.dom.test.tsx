@@ -1,7 +1,8 @@
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
-import { fakeApi } from "../request/fakeApi";
+import { EngineError } from "../engine/errors";
+import { fakeApi, type Intercept } from "../request/fakeApi";
 import { person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 
@@ -13,9 +14,9 @@ const NOW_MS = Date.UTC(2027, 0, 15, 10, 0, 0);
 /** The engine's wait for a connection, independent of the fake's own constant. */
 const ENGINE_WAIT_MS = 5000;
 
-async function open(link: string) {
+async function open(link: string, intercept?: Intercept) {
   vi.setSystemTime(NOW_MS);
-  const { api, calls, transport } = await fakeApi("request-options");
+  const { api, calls, transport } = await fakeApi("request-options", intercept);
   render(() => (
     <AddDialog api={api} transport={transport} isStandalone={false} initial={link} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
   ));
@@ -23,8 +24,8 @@ async function open(link: string) {
   return { user: person(), calls };
 }
 
-async function answered(link: string) {
-  const opened = await open(link);
+async function answered(link: string, intercept?: Intercept) {
+  const opened = await open(link, intercept);
   await vi.advanceTimersByTimeAsync(ENGINE_WAIT_MS);
   return opened;
 }
@@ -79,5 +80,39 @@ describe("a link whose host is busy", () => {
 
     expect(probes(calls)).toHaveLength(2);
     expect(within(row()).getByText("Connections in use")).toBeTruthy();
+  });
+});
+
+describe("a failed row whose Retry finds the host busy", () => {
+  const failsFirst = (): Intercept => {
+    let isFirst = true;
+    return (method) => {
+      if (method !== "job.probe" || !isFirst) {
+        return undefined;
+      }
+      isFirst = false;
+      return new EngineError({ code: 1104, message: "connection reset", data: { kind: "invalid_input", error: { kind: "network" } } as never });
+    };
+  };
+
+  it("is checked again and no longer shows its failure", async () => {
+    const { user } = await answered(BUSY, failsFirst());
+    expect(checkbox().checked).toBe(false);
+
+    await retry(user);
+
+    expect(within(row()).queryByText("Failed")).toBeNull();
+    expect(within(row()).getByText("Connections in use")).toBeTruthy();
+    expect(checkbox().checked).toBe(true);
+  });
+
+  it("stays unchecked when the person unchecked it", async () => {
+    const { user } = await answered(BUSY);
+    await user.click(checkbox());
+
+    await retry(user);
+
+    expect(within(row()).getByText("Connections in use")).toBeTruthy();
+    expect(checkbox().checked).toBe(false);
   });
 });

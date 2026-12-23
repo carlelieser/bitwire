@@ -58,7 +58,7 @@ export interface Entry {
   categoryRefusal?: string;
   /** Set when the last probe that answered was sent with the row's sign-in, which stays in later probes until it is edited. */
   isSignInProbed?: boolean;
-  /** Set when a failed probe unchecked the row, so a probe that then succeeds checks it again. */
+  /** Set when a failed probe unchecked the row, so a probe that then succeeds or finds the host busy checks it again. */
   isHeldBack?: boolean;
   /** What **Use published checksum** put in the Checksum field; once edited, the field is the person's own. */
   usedPublished?: string;
@@ -169,12 +169,15 @@ export function refusedStatus(entry: Entry): Status {
   return probe === undefined ? { kind: "refused" } : { kind: "refused", probe };
 }
 
-/** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds checks it again. */
+/** Answers that let a row be added: a probe that succeeded, or one the engine did not send. */
+const ADDABLE: ReadonlySet<Status["kind"]> = new Set(["ready", "busy"]);
+
+/** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds or finds the host busy checks it again. */
 export function probed(entry: Entry, status: Status): Entry {
   if (status.kind === "failed") {
     return { ...entry, status, isChecked: false, isHeldBack: true };
   }
-  if (status.kind === "ready" && entry.isHeldBack === true) {
+  if (ADDABLE.has(status.kind) && entry.isHeldBack === true) {
     return { ...entry, status, isChecked: true, isHeldBack: false };
   }
   return { ...entry, status };

@@ -3284,7 +3284,11 @@ checked and **Download** stays enabled. When the global limit is the one
 in use, the row says that all of Bitwire's connections are in use by
 other downloads instead, and names no server as the cause; when the
 server asked to wait, the row says until when, and that the download
-starts after that, as info with **Retry** as well.
+starts after that, as info with **Retry** as well. A row the dialog
+unchecked because its probe failed is checked again when a later probe
+succeeds or finds the connections in use or the server asking to wait,
+and its failure is no longer shown; a row the person unchecked stays
+unchecked whatever a probe answers.
 
 **Many rows.** The list draws only the rows in view and eight beyond them,
 as the job list does, so a paste of 10,000 links draws a screenful; each row
