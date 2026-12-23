@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use bw_core::api::HostBusy;
 use bw_core::ids::{JobId, ResourceId, SourceId};
 use bw_core::locator::Locator;
 use bw_core::ports::{ClockPort, JobCounts, JobCursor, JobPage, JobQuery, JobRecord, Probe, ProtocolError};
@@ -15,7 +14,7 @@ use crate::{AppError, Engine, fresh};
 
 /// How long `job.probe` waits for a connection to the host, on the
 /// engine's clock, before it answers that the host is busy.
-pub const PROBE_WAIT: Duration = Duration::from_secs(3);
+pub const PROBE_WAIT: Duration = Duration::from_secs(5);
 
 impl Engine {
     pub async fn job(&self, id: JobId) -> Result<JobRecord, AppError> {
@@ -94,15 +93,15 @@ impl Engine {
 async fn probe_permit(clock: &dyn ClockPort, caps: &HostCaps) -> Result<Permit, AppError> {
     let is_quiet = || caps.quiet_until(clock.now()).is_some();
     if is_quiet() {
-        return Err(AppError::HostBusy(HostBusy::Quiet));
+        return Err(AppError::HostQuiet);
     }
     let permit = tokio::select! {
         biased;
         permit = caps.acquire() => permit,
-        () = clock.sleep(PROBE_WAIT) => return Err(AppError::HostBusy(HostBusy::Connections)),
+        () = clock.sleep(PROBE_WAIT) => return Err(AppError::ConnectionsBusy),
     };
     if is_quiet() {
-        return Err(AppError::HostBusy(HostBusy::Quiet));
+        return Err(AppError::HostQuiet);
     }
     Ok(permit)
 }

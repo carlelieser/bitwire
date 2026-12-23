@@ -462,10 +462,6 @@ export interface ErrorData {
    */
   field?: ErrorField;
   /**
-   * `host_busy`: what kept the host from taking the call's request.
-   */
-  hostBusy?: HostBusy;
-  /**
    * `duplicate`: the job that already has the input.
    */
   jobId?: string;
@@ -518,7 +514,7 @@ export type ErrorField = "download" | "downloadLimit" | "limits.download" | "lim
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
  * Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
  */
-export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy" | "superseded" | "host_busy";
+export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy" | "superseded" | "connections_busy" | "host_quiet";
 
 /**
  * What went wrong, beyond the kind, for a client to word the failure
@@ -538,11 +534,6 @@ export interface GroupCount {
   count: number;
   id: string;
 }
-
-/**
- * Why `job.probe` answered `host_busy` (ARCHITECTURE §9.3).
- */
-export type HostBusy = "connections" | "quiet";
 
 /**
  * Why a layer's entry is not in effect although the policy is.

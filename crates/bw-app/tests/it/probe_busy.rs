@@ -5,7 +5,6 @@
 use std::time::Duration;
 
 use bw_app::AppError;
-use bw_core::api::HostBusy;
 use bw_core::locator::Locator;
 use bw_core::request::RequestContext;
 use tokio::time::Instant;
@@ -30,7 +29,7 @@ async fn a_probe_of_a_quiet_host_answers_busy_at_once_and_sends_nothing() {
     let probed = within(probing).await.expect("the probe was answered");
 
     assert!(
-        matches!(probed, Err(AppError::HostBusy(HostBusy::Quiet))),
+        matches!(probed, Err(AppError::HostQuiet)),
         "{probed:?}"
     );
     assert_eq!(asked.elapsed(), Duration::ZERO);

@@ -6,7 +6,6 @@
 use std::time::Duration;
 
 use bw_app::{AppError, Data};
-use bw_core::api::HostBusy;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::request::RequestContext;
@@ -168,8 +167,8 @@ impl Model {
         let input = Locator::parse(&url).expect("test URL");
         let probing = async move {
             match engine.probe(input, RequestContext::default()).await {
-                Err(AppError::HostBusy(HostBusy::Connections)) => Probed::Connections,
-                Err(AppError::HostBusy(HostBusy::Quiet)) => Probed::Quiet,
+                Err(AppError::ConnectionsBusy) => Probed::Connections,
+                Err(AppError::HostQuiet) => Probed::Quiet,
                 _ => Probed::Answered,
             }
         };

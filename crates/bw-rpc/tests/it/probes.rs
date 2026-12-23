@@ -1,6 +1,6 @@
 //! `job.probe` over the wire while its host is busy (ARCHITECTURE §9.2):
 //! answered apart, so later calls on the connection go first; waiting at
-//! most `PROBE_WAIT` on the engine's clock, then answering `host_busy`;
+//! most `PROBE_WAIT` on the engine's clock, then answering `connections_busy`;
 //! and gone with its connection, whether the client hangs up or the engine
 //! stops.
 
@@ -75,17 +75,17 @@ async fn a_probe_waiting_for_a_busy_host_holds_up_no_later_call() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_probe_answers_host_busy_once_it_has_waited_its_bound() {
+async fn a_probe_answers_connections_busy_once_it_has_waited_its_bound() {
     let (mut peer, _) = busy_host().await;
 
     let asked = Instant::now();
     let busy = peer.call("job.probe", json!({ "input": URL })).await;
 
     assert_eq!(asked.elapsed(), PROBE_WAIT);
-    let error = busy.error.expect("host busy");
+    let error = busy.error.expect("connections busy");
     assert_eq!(
         (error.code, error.data),
-        (1503, json!({ "kind": "host_busy", "hostBusy": "connections" }))
+        (1503, json!({ "kind": "connections_busy" }))
     );
     assert_eq!(peer.protocol.probes(), 1, "the probe was sent");
 }

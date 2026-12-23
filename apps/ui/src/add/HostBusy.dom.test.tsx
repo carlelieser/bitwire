@@ -22,11 +22,12 @@ const download = () => screen.getByRole("button", { name: "Download" }) as HTMLB
 const probes = (calls: [string, unknown][]) => calls.filter(([method]) => method === "job.probe");
 
 describe("a link whose host is busy", () => {
-  it("reads Host busy with why, stays checked, and can be added", async () => {
+  it("says other downloads use the connections, stays checked, and can be added", async () => {
     await open(BUSY);
 
-    expect(within(row()).getByText("Host busy")).toBeTruthy();
-    expect(within(row()).getByText("All its connections are in use")).toBeTruthy();
+    expect(within(row()).getByText("Connections in use")).toBeTruthy();
+    expect(within(row()).getByText("By other downloads; details come when it starts")).toBeTruthy();
+    expect(within(row()).queryByText("The server asked to wait")).toBeNull();
     expect((within(row()).getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
     expect(download().disabled).toBe(false);
   });
@@ -45,6 +46,6 @@ describe("a link whose host is busy", () => {
     await settleReads();
 
     expect(probes(calls)).toHaveLength(2);
-    expect(within(row()).getByText("Host busy")).toBeTruthy();
+    expect(within(row()).getByText("Connections in use")).toBeTruthy();
   });
 });
