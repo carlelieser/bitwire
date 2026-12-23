@@ -3,15 +3,16 @@
 // rule for invisible characters removes (`keep`, on the name as given), the
 // last path component, in NFC, without leading whitespace or trailing dots
 // and whitespace, in at most 255 bytes, the rule run again until nothing
-// changes; `download` when nothing is left. The engine also prefixes a
-// Windows device name with `_` and turns the `~` of a name shaped like a
-// Windows short name into `_`, which change no extension, so they are left
-// out.
+// changes, at most 8 times, past which the name is `download`; `download`
+// when nothing is left. The engine also prefixes a Windows device name with
+// `_` and turns the `~` of a name shaped like a Windows short name into `_`,
+// which change no extension, so they are left out.
 
 import { keep } from "../text/invisible";
 
 const FALLBACK = "download";
 const MAX_NAME_BYTES = 255;
+const MAX_PASSES = 8;
 const LEADING = /^\p{White_Space}+/u;
 const TRAILING = /[.\p{White_Space}]+$/u;
 const encoder = new TextEncoder();
@@ -36,11 +37,18 @@ function cutToBytes(text: string, limit: number): string {
 
 /** The name the engine saves a file suggested as `suggested` under. */
 export function sanitizeName(suggested: string): string {
-  let name = once(suggested);
-  for (let again = once(name); again !== name; again = once(name)) {
+  let name = suggested;
+  for (let passes = 0; passes < MAX_PASSES; passes += 1) {
+    const again = once(name);
+    if (again === name) {
+      return name;
+    }
     name = again;
   }
-  return name;
+  if (import.meta.env.DEV) {
+    throw new Error(`sanitizeName: ${JSON.stringify(suggested)} still changes after ${MAX_PASSES} passes`);
+  }
+  return FALLBACK;
 }
 
 /** The engine's rule once; it runs again until nothing changes, so a cut never leaves a joiner parted from what it joins. */

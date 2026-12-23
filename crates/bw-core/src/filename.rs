@@ -5,6 +5,8 @@ use unicode_normalization::UnicodeNormalization;
 use crate::text::invisible;
 
 const FALLBACK: &str = "download";
+/// The most passes of the rule [`sanitize`] runs (ARCHITECTURE §12.3).
+const MAX_PASSES: usize = 8;
 /// The longest file name, in bytes, that fits every supported file system.
 pub const MAX_NAME_BYTES: usize = 255;
 /// Names Windows opens as devices, with or without an extension: the list
@@ -27,17 +29,32 @@ const DEVICE_DIGITS: [char; 13] = [
 /// its last path component, NFC-normalized, no Windows device name or 8.3
 /// short-name form, without trailing dots and spaces, at most 255 bytes;
 /// never empty, `.`, or `..`. The rule runs again on its result until
-/// nothing changes, so a cut never leaves a joiner parted from what it
-/// joins, and applying it to its own output changes nothing (ARCHITECTURE
-/// §12.3).
+/// nothing changes, at most 8 times, past which the name is `download`, so a
+/// cut never leaves a joiner parted from what it joins, and applying it to
+/// its own output changes nothing (ARCHITECTURE §12.3).
 pub fn sanitize(suggested: &str) -> String {
-    let mut name = pass(suggested);
-    loop {
+    settle(suggested).0
+}
+
+/// The rule run until nothing changes, and how many passes that took.
+fn settle(suggested: &str) -> (String, usize) {
+    let mut name = suggested.to_owned();
+    let mut passes = 0;
+    let mut is_settled = false;
+    while !is_settled && passes < MAX_PASSES {
         let again = pass(&name);
-        if again == name {
-            return name;
-        }
+        is_settled = again == name;
         name = again;
+        passes += 1;
+    }
+    debug_assert!(
+        is_settled,
+        "sanitize: {suggested:?} still changes after {MAX_PASSES} passes"
+    );
+    if is_settled {
+        (name, passes)
+    } else {
+        (FALLBACK.to_owned(), passes)
     }
 }
 
@@ -116,4 +133,67 @@ pub(crate) fn cut_to(text: &str, limit: usize) -> &str {
         end -= 1;
     }
     &text[..end]
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use proptest::prelude::*;
+    use proptest::test_runner::{Config, RngSeed, TestRunner};
+
+    use super::*;
+
+    /// Pieces that make a pass change what the one before left: joiners and
+    /// what they join, marks NFC reorders, device names, dots, spaces, and
+    /// runs long enough to reach the 255-byte cut.
+    const PIECES: [&str; 20] = [
+        "a",
+        "\u{e9}",
+        "e\u{301}",
+        ".",
+        " ",
+        "/",
+        "CON",
+        "\u{200b}",
+        "\u{200c}",
+        "\u{200d}",
+        "\u{1f469}",
+        "\u{915}",
+        "\u{94d}",
+        "\u{93c}",
+        "\u{628}",
+        "\u{fe0f}",
+        "\u{1f3f4}",
+        "\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+        "\u{1f469}\u{200d}\u{1f4bb}",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ];
+
+    #[test]
+    fn one_pass_removes_invisible_characters_before_it_tests_device_names() {
+        assert_eq!(pass("CO\u{200B}N"), "_CON");
+    }
+
+    #[test]
+    fn no_name_needs_the_most_passes() {
+        let config = Config {
+            cases: 2048,
+            rng_seed: RngSeed::Fixed(0x00ca_9a55),
+            failure_persistence: None,
+            ..Config::default()
+        };
+        let names = prop::collection::vec(prop::sample::select(PIECES.to_vec()), 0..120)
+            .prop_map(|pieces| pieces.concat());
+        let most = Cell::new(0);
+        TestRunner::new(config)
+            .run(&names, |name| {
+                let (_, passes) = settle(&name);
+                most.set(most.get().max(passes));
+                prop_assert!(passes < MAX_PASSES, "{name:?} took {passes} passes");
+                Ok(())
+            })
+            .expect("every name settles before the most passes");
+        eprintln!("the most passes any name took: {}", most.get());
+    }
 }

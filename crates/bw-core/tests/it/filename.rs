@@ -121,3 +121,8 @@ fn a_name_shaped_like_a_windows_short_name_loses_its_tilde() {
         assert_eq!(sanitize(suggested), suggested, "{suggested:?}");
     }
 }
+
+#[test]
+fn a_joiner_is_judged_before_nfc_reorders_the_marks_beside_it() {
+    assert_eq!(sanitize("\u{915}\u{94d}\u{93c}\u{200c}"), "\u{915}\u{93c}\u{94d}");
+}

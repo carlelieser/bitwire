@@ -19,4 +19,8 @@ describe("the name the engine saves a file under", () => {
   it("leaves them out before it composes the name", () => {
     expect(sanitizeName("cafe\u200b\u0301.txt")).toBe("caf\u00e9.txt");
   });
+
+  it("judges a joiner before NFC reorders the marks beside it", () => {
+    expect(sanitizeName("\u0915\u094d\u093c\u200c")).toBe("\u0915\u093c\u094d");
+  });
 });
