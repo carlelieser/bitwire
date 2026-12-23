@@ -95,9 +95,30 @@ impl Attempt<'_> {
     }
 
     /// Moves the part into place under the job's conflict policy and runs
-    /// the remaining steps. A name taken under `Skip` or `Fail` leaves the
-    /// part where it is; under `Overwrite` the file goes to the Trash first.
-    async fn place(&self, prepared: &Prepared, checksums: Vec<Checksum>) -> Result<(), Halt> {
+    /// the remaining steps, once no removal has the job marked, and with
+    /// any removal that marks it meanwhile waiting till the job is
+    /// complete. A name taken under `Skip` or `Fail` leaves the part where
+    /// it is; under `Overwrite` the file goes to the Trash first.
+    async fn place(&mut self, prepared: &Prepared, checksums: Vec<Checksum>) -> Result<(), Halt> {
+        let placed = match self.placing().await {
+            Ok(placed) => placed,
+            Err(halt) => return Err(self.let_go(prepared, halt).await),
+        };
+        let outcome = self.place_now(prepared, checksums).await;
+        drop(placed);
+        outcome
+    }
+
+    /// Closes the part of an attempt stopped before it placed it, for its
+    /// removal to delete or the next attempt to verify again.
+    async fn let_go(&self, prepared: &Prepared, halt: Halt) -> Halt {
+        match self.shared.storage.close(prepared.progress.part).await {
+            Ok(()) => halt,
+            Err(error) => storage_halt(error),
+        }
+    }
+
+    async fn place_now(&self, prepared: &Prepared, checksums: Vec<Checksum>) -> Result<(), Halt> {
         self.settle_size(prepared).await?;
         let (jobs, progress) = (&self.shared.jobs, &prepared.progress);
         let job = jobs.get(self.id).await.map_err(|_| Halt::Gone)?;

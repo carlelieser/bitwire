@@ -74,6 +74,7 @@ mod removal_model;
 mod remove;
 mod remove_kept;
 mod remove_marked;
+mod remove_placing;
 mod remove_races;
 mod remove_stop;
 mod replace;

@@ -48,8 +48,9 @@ fn starts(event: Event) -> bool {
 
 impl Jobs {
     /// Marks the jobs of `ids` no other batch has marked as being removed,
-    /// under the jobs lock, so a change that would start one lands before
-    /// the mark or waits; those are the batch's to unmark.
+    /// under the jobs lock, so a change that would start one, or a placing
+    /// of its file, lands before the mark or waits; those are the batch's
+    /// to unmark.
     pub async fn mark_removing(&self, ids: &[JobId]) -> Vec<JobId> {
         let _guard = self.lock.lock().await;
         let mut marked = self.removing.marked();

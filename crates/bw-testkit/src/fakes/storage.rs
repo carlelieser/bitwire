@@ -28,6 +28,7 @@ pub struct MemoryStorage {
     meeting: Meeting,
     trash_gate: Gate,
     restore_gate: Gate,
+    finalize_gate: Gate,
 }
 
 #[derive(Debug, Default)]
@@ -147,6 +148,7 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
+        self.finalize_gate.pass().await;
         let mut state = self.lock();
         let target = state.part(&part, "finalize")?.target.clone();
         let part = state.parts.remove(&part.id()).expect("part checked above");
@@ -207,7 +209,10 @@ impl StoragePort for MemoryStorage {
         let refused = state.fail_if_asked("part_size", path);
         state.note("part_size", path, &refused);
         refused?;
-        let open = state.parts.values().find(|part| !part.is_unlinked && part.target == path);
+        let open = state
+            .parts
+            .values()
+            .find(|part| !part.is_unlinked && part.target == path);
         let data = open.map(|part| &part.data).or_else(|| state.closed.get(path));
         Ok(data.map(|data| data.len() as u64))
     }

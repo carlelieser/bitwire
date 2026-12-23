@@ -1,0 +1,69 @@
+//! A removal against a job placing its file (ARCHITECTURE §9.2): a job
+//! begins placing only under the jobs lock and while no batch has it
+//! marked, and a batch waits for a job of its own that began first, so
+//! each job is judged before its file exists or once it is complete.
+
+use crate::remove_races::{add_to, gated};
+use crate::support::{GatedProtocol, URL, folder, idle};
+use bw_app::{Data, Removal};
+use bw_core::job::State;
+
+const TRASH: Removal = Removal {
+    data: Data::Delete,
+    expect: None,
+};
+
+#[tokio::test(start_paused = true)]
+async fn a_batch_waits_for_a_file_being_placed_and_takes_it_as_finished() {
+    let (fixture, _port) = gated(GatedProtocol::held()).await;
+    let id = fixture.engine.add(add_to(URL, None)).await.expect("add").id;
+    fixture.wait_for_state(id, State::Active).await;
+    fixture.storage.hold_next_finalize();
+    fixture.protocol.release();
+    fixture.storage.finalize_held().await;
+    let engine = fixture.engine.clone();
+
+    let removing = tokio::spawn(async move { engine.remove_jobs(&[id], TRASH).await });
+    idle().await;
+    assert!(!removing.is_finished(), "the batch waits for the file");
+    fixture.storage.release_finalize();
+    let removed = removing.await.expect("task").expect("remove");
+
+    let file = folder().join("file.bin");
+    assert_eq!(removed.jobs.done, [id]);
+    assert_eq!(removed.trashed, 1, "judged complete, its file went to the Trash");
+    assert!(fixture.storage.trashed(&file).is_some());
+    assert_eq!(fixture.storage.file(&file), None, "no file is left with no job");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_marked_before_it_places_its_file_never_places_it() {
+    let (fixture, port) = gated(GatedProtocol::held()).await;
+    let id = fixture.engine.add(add_to(URL, None)).await.expect("add").id;
+    fixture.wait_for_state(id, State::Active).await;
+    let engine = fixture.engine.clone();
+
+    // The batch marks the job and waits at its read while the transfer
+    // fetches the rest and comes to place its file.
+    port.hold_next_read_of(id);
+    let removing = tokio::spawn(async move { engine.remove_jobs(&[id], TRASH).await });
+    port.read_held().await;
+    fixture.protocol.release();
+    idle().await;
+    port.release();
+    let removed = removing.await.expect("task").expect("remove");
+
+    let file = folder().join("file.bin");
+    assert_eq!(removed.jobs.done, [id]);
+    assert_eq!(removed.trashed, 0, "taken unfinished");
+    assert_eq!(
+        fixture.storage.file(&file),
+        None,
+        "the part never became the file"
+    );
+    assert_eq!(
+        fixture.storage.parts(),
+        Vec::<std::path::PathBuf>::new(),
+        "its part is deleted"
+    );
+}

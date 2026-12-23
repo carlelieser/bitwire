@@ -8,8 +8,9 @@ use bw_core::job::Event;
 use super::Attempt;
 use crate::AppError;
 use crate::actor::Halt;
+use crate::jobs::Placed;
 
-impl Attempt<'_> {
+impl<'a> Attempt<'a> {
     /// Returns once no removal has the job marked; a stop ends the wait.
     pub(crate) async fn while_marked(&mut self) -> Result<(), Halt> {
         let shared = self.shared;
@@ -30,4 +31,14 @@ impl Attempt<'_> {
         }
     }
 
+    /// The job placing its file, once no removal has it marked.
+    pub(super) async fn placing(&mut self) -> Result<Placed<'a>, Halt> {
+        let shared = self.shared;
+        loop {
+            if let Some(placed) = shared.jobs.begin_placing(self.id).await {
+                return Ok(placed);
+            }
+            self.while_marked().await?;
+        }
+    }
 }

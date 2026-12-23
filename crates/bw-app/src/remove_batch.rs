@@ -1,7 +1,7 @@
 //! One batch of `job.remove` (ARCHITECTURE §9.2), in this order: the
-//! jobs are marked so that none starts, taken off the list in one
-//! transaction, then stopped; only then are their files moved to the
-//! Trash or their parts deleted. So nothing happens to a job that stays,
+//! jobs are marked so that none starts or places its file, taken off the
+//! list in one transaction, then stopped; only then are their files moved
+//! to the Trash or their parts deleted. So nothing happens to a job that stays,
 //! and each phase that waits ends at a stop's bound.
 
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ use bw_core::job::State;
 use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobBelongings, JobRecord, StateWrite, StorageErrorKind};
 
-use crate::bulk::{Bulk, Skip, Skipped};
+use crate::bulk::{Bulk, Refused, Skip, Skipped};
 use crate::remove::{Data, Removal};
 use crate::remove_data::Work;
 use crate::undo::Removed;
@@ -64,7 +64,8 @@ impl Engine {
 
     async fn remove_marked(&self, ids: &[JobId], removing: Removing) -> Result<BatchRemoved, AppError> {
         let mut skips = HashMap::new();
-        let candidates = self.removable(ids, removing.removal, &mut skips).await?;
+        let settled = self.settled(ids, &mut skips).await;
+        let candidates = self.removable(&settled, removing.removal, &mut skips).await?;
         let taken = self.commit_removals(&candidates, removing, &mut skips).await?;
         // Only a job off the list is stopped, so one that stays runs on as it was.
         for (id, _) in &taken {
@@ -77,6 +78,22 @@ impl Engine {
             .filter_map(|id| skips.get(id).map(|reason| (*id, *reason)));
         removed.jobs.skipped = in_order.map(|(job, reason)| Skipped { job, reason }).collect();
         Ok(removed)
+    }
+
+    /// The jobs of `ids` placing no file. One that began placing before the
+    /// mark is waited for, so that it is judged complete, until a stop's
+    /// bound: one still placing then is skipped, for the stop to wait for.
+    async fn settled(&self, ids: &[JobId], skips: &mut HashMap<JobId, Skip>) -> Vec<JobId> {
+        let jobs = &self.core.shared.jobs;
+        let placing = match self.until_stop(jobs.until_placed(ids)).await {
+            Some(()) => Vec::new(),
+            None => jobs.placing_of(ids),
+        };
+        for id in &placing {
+            skips.insert(*id, Skip::Failed(Refused::Engine));
+        }
+        jobs.unmark_removing(&placing);
+        ids.iter().filter(|id| !placing.contains(id)).copied().collect()
     }
 
     /// The jobs of `ids` still there and in the group the client confirmed;

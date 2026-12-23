@@ -20,12 +20,14 @@ use crate::progress::Progress;
 mod arrange;
 mod held;
 mod many;
+mod placing;
 mod removing;
 mod running;
 mod staged;
 
 pub(crate) use arrange::Edit;
 pub use arrange::Placement;
+pub(crate) use placing::Placed;
 use running::{Running, Waiting};
 
 /// A state change with the edits and writes that go with it.
@@ -47,6 +49,7 @@ pub(crate) struct Jobs {
     lock: Mutex<()>,
     running: Running,
     removing: removing::Removing,
+    placing: placing::Placing,
 }
 
 impl Jobs {
@@ -59,6 +62,7 @@ impl Jobs {
             lock: Mutex::new(()),
             running: Running::default(),
             removing: removing::Removing::default(),
+            placing: placing::Placing::default(),
         }
     }
 

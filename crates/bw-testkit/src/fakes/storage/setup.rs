@@ -126,6 +126,21 @@ impl MemoryStorage {
         self.restore_gate.open();
     }
 
+    /// Holds the next `finalize`, which moves a part into place, until
+    /// [`Self::release_finalize`].
+    pub fn hold_next_finalize(&self) {
+        self.finalize_gate.set();
+    }
+
+    /// Once a `finalize` call waits at the hold.
+    pub async fn finalize_held(&self) {
+        self.finalize_gate.reached().await;
+    }
+
+    pub fn release_finalize(&self) {
+        self.finalize_gate.open();
+    }
+
     /// Makes the Trash one that gives nothing back, as on macOS.
     #[must_use]
     pub fn with_final_trash(self) -> Self {
