@@ -5,7 +5,7 @@ use super::bencode::Dict;
 use super::error::{MetainfoError, MetainfoErrorKind};
 use super::files::{ListedFile, v1_files, v2_files};
 use super::info_hash::TorrentVersion;
-use super::layout::{Layout, clean_component};
+use super::layout::{Folders, Layout, clean_component};
 use super::limits::{MAX_PIECE_LENGTH, MAX_PIECES, MIN_PIECE_LENGTH};
 use super::metainfo::TorrentFile;
 
@@ -20,6 +20,14 @@ pub(crate) struct Info<'a> {
     pub piece_length: u64,
     pub piece_count: u64,
     pub files: Vec<TorrentFile>,
+    pub folders: Folders,
+}
+
+/// Where a torrent's files go below the job's folder: one file under the
+/// torrent's name, or a folder of that name holding them.
+enum Root<'a> {
+    File(&'a str),
+    Folder(&'a str),
 }
 
 fn error(kind: MetainfoErrorKind) -> MetainfoError {
@@ -39,7 +47,12 @@ pub(crate) fn parse_info<'a>(info: &Dict<'a>) -> Result<Info<'a>, MetainfoError>
         TorrentVersion::V2 => None,
         _ => Some(v1_pieces(info, piece_count)?),
     };
-    let files = lay_out(files, &listed, &name, is_single)?;
+    let root = if is_single {
+        Root::File(&name)
+    } else {
+        Root::Folder(&name)
+    };
+    let (files, folders) = lay_out(files, &listed, root)?;
     Ok(Info {
         name,
         is_private: info.integer("private") == Some(1),
@@ -48,6 +61,7 @@ pub(crate) fn parse_info<'a>(info: &Dict<'a>) -> Result<Info<'a>, MetainfoError>
         piece_length,
         piece_count,
         files,
+        folders,
     })
 }
 
@@ -175,7 +189,7 @@ fn place(
         .iter()
         .zip(starts)
         .map(|(file, offset)| TorrentFile {
-            path: Vec::new(),
+            place: None,
             size: file.size,
             offset,
             attributes: file.attributes,
@@ -194,38 +208,23 @@ fn v1_pieces<'a>(info: &Dict<'a>, piece_count: u64) -> Result<&'a [u8], Metainfo
     Ok(pieces)
 }
 
-/// Gives every file that is written a place below the job's folder: the
-/// torrent's name for a single file, else a folder of that name.
+/// Gives every file that is written a place below the job's folder.
 fn lay_out(
     mut files: Vec<TorrentFile>,
     listed: &[ListedFile<'_>],
-    name: &str,
-    is_single: bool,
-) -> Result<Vec<TorrentFile>, MetainfoError> {
+    root: Root<'_>,
+) -> Result<(Vec<TorrentFile>, Folders), MetainfoError> {
     let mut layout = Layout::default();
     for (index, (file, given)) in files.iter_mut().zip(listed).enumerate() {
         if !file.is_written() {
             continue;
         }
-        let mut path = vec![name.to_owned()];
-        if !is_single {
-            let cleaned: Vec<String> = given
-                .components
-                .iter()
-                .filter_map(|raw| clean_component(raw))
-                .collect();
-            if cleaned.is_empty() {
-                return Err(MetainfoError::at(MetainfoErrorKind::EmptyPath, index));
-            }
-            path.extend(cleaned);
-        }
-        let placed = layout.place(&path);
-        file.path = layout
-            .folders()
-            .path(&placed)
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
+        let placed = match root {
+            Root::File(name) => Some(layout.place(&[name.to_owned()])),
+            Root::Folder(name) => layout.place_listed(name, &given.components),
+        };
+        let placed = placed.ok_or_else(|| MetainfoError::at(MetainfoErrorKind::EmptyPath, index))?;
+        file.place = Some(placed);
     }
-    Ok(files)
+    Ok((files, layout.into_folders()))
 }
