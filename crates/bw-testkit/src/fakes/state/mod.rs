@@ -13,6 +13,7 @@ use bw_core::ports::{
     StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 use tokio::sync::watch;
 
 use super::{Changes, history, job_match};
@@ -117,6 +118,10 @@ impl StatePort for MemoryState {
 
     async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
         self.read(|data| data.jobs.iter().filter_map(|job| job.completion).max())
+    }
+
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError> {
+        self.read(|data| history::latest_ageing_start(&data.jobs))
     }
 
     async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError> {

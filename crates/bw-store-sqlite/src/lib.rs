@@ -33,6 +33,7 @@ use bw_core::ports::{
     StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 use rusqlite::Connection;
 
 pub use migrate::{current_schema, latest_schema};
@@ -143,6 +144,11 @@ impl StatePort for SqliteStore {
 
     async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
         self.run(|connection| history::highest_completion(connection))
+            .await
+    }
+
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError> {
+        self.run(|connection| history::latest_ageing_start(connection))
             .await
     }
 

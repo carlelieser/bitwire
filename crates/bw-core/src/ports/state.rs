@@ -9,6 +9,7 @@ use crate::ids::{JobId, QueueId, ResourceId};
 use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::response::ProbeResponse;
+use crate::time::Timestamp;
 
 /// Engine state: queues, jobs, resources, segment maps, settings
 /// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
@@ -44,6 +45,9 @@ pub trait StatePort: Send + Sync {
     /// The highest place in the completion order any job holds; `None`
     /// when none holds one.
     async fn highest_completion(&self) -> Result<Option<u64>, StateError>;
+
+    /// The latest time a `Complete` job ages from; `None` when none ages.
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError>;
 
     /// Starts at most `limit` of the jobs [`HistoryCut::Unaged`] picks
     /// that `ageing` takes ageing, in one transaction; says how many it

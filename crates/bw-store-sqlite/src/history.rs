@@ -95,6 +95,15 @@ pub(crate) fn highest_completion(connection: &Connection) -> rusqlite::Result<Op
     Ok(highest.map(from_sql_int))
 }
 
+pub(crate) fn latest_ageing_start(connection: &Connection) -> rusqlite::Result<Option<Timestamp>> {
+    let latest: Option<i64> = connection.query_row(
+        "SELECT MAX(ages_from) FROM jobs INDEXED BY jobs_complete_age WHERE state = 'complete'",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(latest.map(Timestamp))
+}
+
 pub(crate) fn start_ageing(connection: &Connection, ageing: Ageing, limit: u32) -> rusqlite::Result<u64> {
     let mut statement = connection.prepare_cached(START_AGEING)?;
     let through = i64::try_from(ageing.through).unwrap_or(i64::MAX);

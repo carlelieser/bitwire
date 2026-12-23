@@ -16,6 +16,7 @@ use bw_core::ports::{
     StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;
 
@@ -201,6 +202,10 @@ impl StatePort for FaultyState {
 
     async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
         self.inner.highest_completion().await
+    }
+
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError> {
+        self.inner.latest_ageing_start().await
     }
 
     async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError> {

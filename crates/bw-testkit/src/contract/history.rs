@@ -13,12 +13,15 @@ const AGED: QueueId = QueueId::from_parts(7, 1);
 
 /// Runs the suite on a store holding no `Complete` job; it leaves none.
 pub async fn run(state: &dyn StatePort) {
+    let none = state.latest_ageing_start().await.expect("latest");
+    assert_eq!(none, None, "no complete job ages");
     let jobs = seeded();
     let mut writes = vec![StateWrite::PutQueue(queue(AGED, "Aged"))];
     writes.extend(jobs.iter().cloned().map(StateWrite::put_job));
     commit(state, writes).await;
     let read = state.job(jobs[0].id).await.expect("read");
     assert_eq!(read.as_ref(), Some(&jobs[0]), "the order and the age read back");
+    latest_ageing_start_is_of_complete_jobs(state).await;
     cut_by_age_is_strict_and_oldest_first(state, &jobs).await;
     cut_by_count_keeps_the_newest(state).await;
     counts_are_of_the_jobs_listed(state).await;
@@ -108,6 +111,22 @@ async fn cut_by_age_is_strict_and_oldest_first(state: &dyn StatePort, jobs: &[Jo
             .await
             .is_empty()
     );
+}
+
+/// The latest a complete job ages from; a failed job that ages later
+/// than any is not one.
+async fn latest_ageing_start_is_of_complete_jobs(state: &dyn StatePort) {
+    let mut failed = completed(730, 50, Some(400));
+    failed.state = State::Failed(Failure {
+        kind: JobErrorKind::Network,
+        failed_step: None,
+    });
+    commit(state, vec![StateWrite::put_job(failed.clone())]).await;
+
+    let latest = state.latest_ageing_start().await.expect("latest");
+
+    assert_eq!(latest, Some(Timestamp(300)), "of 701, the latest complete job");
+    commit(state, vec![StateWrite::DeleteJob(failed.id)]).await;
 }
 
 async fn cut_by_count_keeps_the_newest(state: &dyn StatePort) {
