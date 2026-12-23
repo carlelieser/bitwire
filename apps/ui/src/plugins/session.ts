@@ -30,6 +30,8 @@ export interface FormSessionDeps {
   gateway: Pick<PluginGateway, "options" | "invoke">;
   scheduler: Scheduler;
   pluginId: string;
+  /** Where the form is, which its option sources are told. */
+  surface: "settings" | "form";
   form: FormState;
   /** The jobs a button's action is about. */
   jobIds: readonly string[];

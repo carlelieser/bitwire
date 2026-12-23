@@ -7,7 +7,12 @@ fn plugin_ids_are_reverse_dns() {
     for id in ["dev.example.github-releases", "io.x", "a1.b-2.c3"] {
         assert_eq!(id.parse::<PluginId>().expect(id).as_str(), id);
     }
-    let too_long = format!("dev.{}", "a".repeat(125));
+    let longest_label = format!("dev.{}", "a".repeat(63));
+    assert!(longest_label.parse::<PluginId>().is_ok());
+    let longest = format!("{}.{}.{}", "a".repeat(63), "b".repeat(60), "c".repeat(3));
+    assert!(longest.parse::<PluginId>().is_ok(), "128 characters");
+    let too_long = format!("{longest}d");
+    let label_too_long = format!("dev.{}", "a".repeat(64));
     for id in [
         "example",
         "Dev.example",
@@ -17,7 +22,14 @@ fn plugin_ids_are_reverse_dns() {
         "dev.x_y",
         "",
         ".dev.x",
+        "__proto__",
+        "constructor",
+        "dev.x/y",
+        "dev:x.y",
+        "dev.\"x\"",
+        "dev.[x]",
         too_long.as_str(),
+        label_too_long.as_str(),
     ] {
         assert!(id.parse::<PluginId>().is_err(), "{id:?} parsed");
     }
