@@ -83,6 +83,11 @@ impl ManualClock {
         self.sleepers.borrow().clone()
     }
 
+    /// Sees every change to the pending sleeps after this call.
+    pub fn watch_sleepers(&self) -> watch::Receiver<Vec<Sleeper>> {
+        self.sleepers.subscribe()
+    }
+
     /// Waits until a sleep matching `predicate` is pending, and returns it.
     pub async fn sleeping(&self, predicate: impl Fn(&Sleeper) -> bool) -> Sleeper {
         let mut sleepers = self.sleepers.subscribe();
