@@ -7,19 +7,21 @@
 //! more there, so it gets the next place that comes free.
 
 mod cap;
+mod permit;
 mod shares;
 
 use std::collections::HashMap;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
 use bw_core::ids::JobId;
-use bw_core::ports::{ClockPort, ProtocolError};
+use bw_core::ports::ClockPort;
 use bw_core::request::SourceRef;
 
 use self::cap::{Cap, Place};
+use self::permit::Quieting;
+pub(crate) use self::permit::{Acquiring, Permit};
 pub(crate) use self::shares::{Claims, Pressure};
 use crate::quiet::{HostQuiet, QuietHosts};
 use crate::retry::Backoff;
@@ -38,46 +40,6 @@ pub(crate) struct ConnectionCaps {
     /// One resize at a time, each from the settings then in effect.
     syncing: Mutex<()>,
 }
-
-/// One connection's place under both caps, granted for requests to one
-/// source: a request takes its source from the permit, so it counts
-/// against the host of the link it is sent for, whatever a redirect does.
-/// Dropping it frees both places.
-pub(crate) struct Permit {
-    _host: Option<Place>,
-    _global: Place,
-    source: Arc<SourceRef>,
-    quieting: Option<Quieting>,
-}
-
-/// What quiets a host after a `Retry-After`.
-#[derive(Clone)]
-struct Quieting {
-    quiet: HostQuiet,
-    backoff: Backoff,
-    clock: Arc<dyn ClockPort>,
-}
-
-impl Permit {
-    /// The source every request under this permit is sent for.
-    pub fn source(&self) -> &SourceRef {
-        &self.source
-    }
-
-    /// Quiets the permit's host for every request when `error` carries a
-    /// `Retry-After`. The permit still holds its place, so no request
-    /// waiting for it sends before the period is in force.
-    pub fn hold_back(&self, error: &ProtocolError) {
-        let (Some(quieting), ProtocolError::Failed(failure)) = (&self.quieting, error) else {
-            return;
-        };
-        let now = quieting.clock.now();
-        quieting.quiet.hold_back(failure, now, &quieting.backoff);
-    }
-}
-
-/// A permit being waited for, in line behind earlier requests.
-pub(crate) type Acquiring = Pin<Box<dyn Future<Output = Permit> + Send>>;
 
 /// The caps the requests to one source count against.
 #[derive(Clone)]
