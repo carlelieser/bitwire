@@ -216,6 +216,11 @@
 
 .bw-inline-alert-message {
   flex: 1;
+  /* A word longer than the line, such as a link, breaks anywhere rather than widening the surface; past eight lines the text scrolls, all of it still there to read and select (DESIGN §4.3). */
+  min-width: 0;
+  max-height: calc(8 * 20px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .bw-link-button:disabled,
