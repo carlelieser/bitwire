@@ -17,13 +17,15 @@ fn a_release_names_its_version_and_a_zero() {
 
 #[test]
 fn a_pre_release_ends_in_z() {
+    assert_eq!(prefix("0.1.0-dev").as_deref(), Some("-BV010Z-"));
     assert_eq!(prefix("0.3.0-dev").as_deref(), Some("-BV030Z-"));
+    assert_eq!(prefix("0.3.0-rc.1").as_deref(), Some("-BV030Z-"));
     assert_eq!(prefix("2.0.1-rc.1+build").as_deref(), Some("-BV201Z-"));
 }
 
 #[test]
 fn a_part_no_character_holds_is_refused() {
-    for version in ["36.0.0", "0.100.0", "1.2", "1.2.3.4", "1..3", "1.2.x", ""] {
+    for version in ["36.0.0", "0.100.0", "1.2", "1.2.3.4", "1..3", "1.2.x", "1.2.3-", "1.2.3-+b", ""] {
         assert_eq!(prefix(version), None, "{version:?}");
     }
 }

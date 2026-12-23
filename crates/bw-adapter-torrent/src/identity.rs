@@ -21,46 +21,55 @@ const PREFIX: [u8; 8] = match peer_id_prefix(env!("CARGO_PKG_VERSION")) {
 
 /// The prefix for `version` (`major.minor.patch`, then an optional
 /// `-pre-release` and `+build`): `-BV`, one character per part (`0`–`9`,
-/// then `A`–`Z`), `0` for a release or `Z` for a pre-release, and `-`.
-/// `None` when a part is not a number from 0 to 35.
+/// then `A`–`Z`), `Z` for any non-empty pre-release or `0` otherwise, and
+/// `-` (P-26). `None` when a part is not a number from 0 to 35.
 pub const fn peer_id_prefix(version: &str) -> Option<[u8; 8]> {
     let bytes = version.as_bytes();
-    let mut prefix = *b"-BV0000-";
-    let mut part = 0;
+    let Some((major, end)) = part(bytes, 0, Some(b'.')) else {
+        return None;
+    };
+    let Some((minor, end)) = part(bytes, end + 1, Some(b'.')) else {
+        return None;
+    };
+    let Some((patch, end)) = part(bytes, end + 1, None) else {
+        return None;
+    };
+    let Some(release) = release(bytes, end) else {
+        return None;
+    };
+    Some([b'-', b'B', b'V', major, minor, patch, release, b'-'])
+}
+
+/// The character of the number at `start`, and where it ends: at
+/// `separator`, or for the last part at the end, `-` or `+`.
+const fn part(bytes: &[u8], start: usize, separator: Option<u8>) -> Option<(u8, usize)> {
+    let mut end = start;
     let mut value: u32 = 0;
-    let mut digits = 0;
-    let mut index = 0;
-    while index <= bytes.len() {
-        let byte = if index < bytes.len() { bytes[index] } else { b'.' };
-        let is_end_of_part = byte == b'.' || byte == b'-' || byte == b'+';
-        if byte.is_ascii_digit() {
-            value = value * 10 + (byte - b'0') as u32;
-            digits += 1;
-            if value > 35 {
-                return None;
-            }
-        } else if is_end_of_part {
-            match digit(value) {
-                Some(character) if digits > 0 && part < 3 => prefix[3 + part] = character,
-                _ => return None,
-            }
-            part += 1;
-            if part == 3 {
-                prefix[6] = if byte == b'-' { b'Z' } else { b'0' };
-                return if byte == b'.' && index < bytes.len() {
-                    None
-                } else {
-                    Some(prefix)
-                };
-            }
-            value = 0;
-            digits = 0;
-        } else {
-            return None;
-        }
-        index += 1;
+    while end < bytes.len() && bytes[end].is_ascii_digit() && value <= 35 {
+        value = value * 10 + (bytes[end] - b'0') as u32;
+        end += 1;
     }
-    None
+    let is_ended = match separator {
+        Some(separator) => end < bytes.len() && bytes[end] == separator,
+        None => end == bytes.len() || bytes[end] == b'-' || bytes[end] == b'+',
+    };
+    match digit(value) {
+        Some(character) if is_ended && end > start => Some((character, end)),
+        _ => None,
+    }
+}
+
+/// `Z` when a non-empty pre-release follows the patch part at `end`, `0`
+/// when nothing or only build metadata does.
+const fn release(bytes: &[u8], end: usize) -> Option<u8> {
+    if end == bytes.len() || bytes[end] == b'+' {
+        return Some(b'0');
+    }
+    let is_pre_release = end + 1 < bytes.len() && bytes[end + 1] != b'+';
+    match is_pre_release {
+        true => Some(b'Z'),
+        false => None,
+    }
 }
 
 /// One version part as libtorrent's `decode_digit` reads it.
