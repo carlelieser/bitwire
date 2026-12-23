@@ -54,6 +54,19 @@ export class ListReader {
   }
 
   /**
+   * How long a new read from the top of the same list may keep the order
+   * shown: `through` when it is this list's, as long as the read it cuts
+   * short would have kept an older list's, and `null` when nothing of this
+   * list shows yet and nothing is kept, so nothing is to wait behind.
+   */
+  keepFor(through: number): number | null {
+    if (this.keepThrough !== null) {
+      return Math.min(this.keepThrough, through);
+    }
+    return this.pages.isStarted ? through : null;
+  }
+
+  /**
    * A read from the top of `params`. `keepThrough`: the order and rows shown
    * stay until this read holds more ids than that, or all of them, then it
    * takes their place at once; `null`: nothing shows until it comes.

@@ -156,14 +156,16 @@ export class ListWindow {
    * lost events, when the engine no longer takes a cursor, or when too many
    * jobs changed to check: nothing read before is trusted. The order and
    * rows shown stay until the new read reaches past the view, then it takes
-   * their place at once, and the view goes back to the row it was on. Under
+   * their place at once, and the view goes back to the row it was on; an
+   * older list's, shown while a new one's first page has not come, still
+   * go when that page comes. Under
    * a live sort the new read comes in the order the list is read in.
    */
   rebuild(): void {
     this.held.distrust();
     const id = this.held.ids()[this.range.first];
     const until = this.range.last + this.sizes.lookahead;
-    this.restart(id === undefined ? null : { id, until }, until);
+    this.restart(id === undefined ? null : { id, until }, this.reader.keepFor(until));
   }
 
   stop(): void {
