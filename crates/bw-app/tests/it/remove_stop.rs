@@ -194,3 +194,28 @@ async fn a_crash_between_a_commit_and_its_file_work_leaves_the_file_with_no_job(
     assert!(second.storage.file(&folder().join(&name)).is_some(), "the file stayed in its folder");
     assert_eq!(second.storage.trashed(&folder().join(&name)), None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn each_batch_reads_its_jobs_a_fixed_number_of_times() {
+    let (fixture, port) = gated().await;
+    let queue = fixture.engine.default_queue();
+    let paused = State::Paused {
+        reason: PauseReason::User,
+        resume_step: None,
+    };
+    let ids = seeded(&fixture, queue, 5 * BATCH as u64, paused).await;
+    let keep = Removal {
+        data: Data::Keep,
+        expect: None,
+    };
+    idle().await;
+    let before = port.job_reads();
+
+    fixture.engine.remove_jobs(&ids, keep).await.expect("remove");
+    idle().await;
+
+    // Per batch: its jobs, again under the lock, their belongings, and the
+    // scheduler's look at the list as the batch ends; never one per job.
+    let reads = port.job_reads() - before;
+    assert!(reads <= 5 * 4 + 10, "{reads} reads for 5 batches of 1,000");
+}

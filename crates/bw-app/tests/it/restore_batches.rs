@@ -106,13 +106,17 @@ async fn the_jobs_a_failed_restore_left_out_keep_their_names() {
     let undo = removed.undo.expect("undo");
     let named = ids[0];
     port.refuse_batches_with(move |write| matches!(write, StateWrite::PutJob(job) if job.id == named));
+    tokio::time::advance(Duration::from_secs(50)).await;
 
     let partly = fixture.engine.restore(undo).await.expect("one batch came back");
     port.accept_batches();
+    // Past the window the removal began with, inside the one its restore
+    // started again.
+    tokio::time::advance(Duration::from_secs(50)).await;
     let added = fixture.engine.add(add()).await.expect("add");
 
-    assert_eq!(partly.remaining, BATCH);
-    assert_eq!(added.name, "file (1).bin");
+    assert_eq!((partly.jobs.len(), partly.remaining), (BATCH, BATCH));
+    assert_eq!(added.name, "file (1).bin", "the name was free while its job was held");
 }
 
 #[tokio::test(start_paused = true)]

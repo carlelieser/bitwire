@@ -34,6 +34,8 @@ pub struct GatedState {
     refused: Mutex<Option<Refusal>>,
     /// Reads of the queues still to fail.
     failing_queues_reads: AtomicUsize,
+    /// Reads of jobs and what belongs to them, each counted once.
+    job_reads: AtomicUsize,
 }
 
 impl GatedState {
@@ -47,6 +49,7 @@ impl GatedState {
             is_released: watch::Sender::new(false),
             refused: Mutex::new(None),
             failing_queues_reads: AtomicUsize::new(0),
+            job_reads: AtomicUsize::new(0),
         }
     }
 
@@ -69,6 +72,16 @@ impl GatedState {
     pub fn hold_next_queues_read(&self) {
         self.is_released.send_replace(false);
         self.is_holding_queues.store(true, Ordering::SeqCst);
+    }
+
+    /// How many reads of jobs, their resources, and their belongings
+    /// were made so far.
+    pub fn job_reads(&self) -> usize {
+        self.job_reads.load(Ordering::SeqCst)
+    }
+
+    fn count_read(&self) {
+        self.job_reads.fetch_add(1, Ordering::SeqCst);
     }
 
     /// Once a read waits at the hold, within paused time's patience.
@@ -149,6 +162,7 @@ impl StatePort for GatedState {
     }
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
+        self.count_read();
         let read = self.inner.job(id).await;
         let is_held = self
             .holding_job
@@ -164,10 +178,12 @@ impl StatePort for GatedState {
     }
 
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
+        self.count_read();
         self.inner.jobs(queue).await
     }
 
     async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError> {
+        self.count_read();
         let read = self.inner.jobs_by_ids(ids).await;
         let is_held = self
             .holding_job
@@ -183,14 +199,17 @@ impl StatePort for GatedState {
     }
 
     async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError> {
+        self.count_read();
         self.inner.belongings(ids).await
     }
 
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {
+        self.count_read();
         self.inner.resources(job).await
     }
 
     async fn segment_map(&self, resource: ResourceId) -> Result<Option<Vec<u8>>, StateError> {
+        self.count_read();
         self.inner.segment_map(resource).await
     }
 
