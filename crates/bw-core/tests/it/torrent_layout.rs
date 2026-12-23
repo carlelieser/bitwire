@@ -3,14 +3,14 @@
 
 use std::collections::HashSet;
 
-use bw_core::torrent::{Layout, clean_component};
+use bw_core::torrent::{Layout, Placed, clean_component};
 use proptest::prelude::*;
 
 /// Each path cleaned and placed below the folder `t`, in order; a path
 /// that cleans to nothing is left out, as a torrent holding one is refused.
 fn layout(paths: &[&[&str]]) -> Vec<Vec<String>> {
     let mut layout = Layout::default();
-    paths
+    let placed: Vec<Placed> = paths
         .iter()
         .filter_map(|path| {
             let cleaned: Vec<String> = path
@@ -20,6 +20,11 @@ fn layout(paths: &[&[&str]]) -> Vec<Vec<String>> {
             let full: Vec<String> = std::iter::once("t".to_owned()).chain(cleaned).collect();
             (full.len() > 1).then(|| layout.place(&full))
         })
+        .collect();
+    let folders = layout.folders();
+    placed
+        .iter()
+        .map(|placed| folders.path(placed).into_iter().map(str::to_owned).collect())
         .collect()
 }
 
@@ -89,6 +94,42 @@ fn a_hundred_thousand_files_of_one_name_lay_out_uniquely() {
     let unique: HashSet<String> = joined(&same).into_iter().collect();
     assert_eq!(unique.len(), 100_001);
     assert!(unique.contains("t/same (100000).txt"));
+}
+
+/// The folders a layout holds, and the bytes of their names.
+fn held(layout: &Layout) -> (usize, usize) {
+    let folders = layout.folders().as_slice();
+    (
+        folders.len(),
+        folders.iter().map(|folder| folder.name.len()).sum(),
+    )
+}
+
+#[test]
+fn deep_paths_cost_one_folder_for_each_distinct_component() {
+    let mut layout = Layout::default();
+    for file in 0..2_000 {
+        let mut path: Vec<String> = (0..60).map(|depth| format!("f{file}-{depth}")).collect();
+        path.push("data".to_owned());
+        layout.place(&path);
+    }
+    let names: usize = (0..2_000)
+        .flat_map(|file| (0..60).map(move |depth| format!("f{file}-{depth}").len()))
+        .sum();
+    assert_eq!(held(&layout), (1 + 2_000 * 60, names));
+}
+
+#[test]
+fn files_in_one_deep_folder_share_its_folders() {
+    let mut layout = Layout::default();
+    let folders: Vec<String> = (0..64).map(|depth| format!("d{depth}")).collect();
+    for file in 0..10_000 {
+        let mut path = folders.clone();
+        path.push(format!("{file}.bin"));
+        layout.place(&path);
+    }
+    let names = folders.iter().map(String::len).sum();
+    assert_eq!(held(&layout), (1 + 64, names));
 }
 
 fn component() -> impl Strategy<Value = String> {

@@ -8,4 +8,4 @@ mod layout;
 pub mod limits;
 
 pub use info_hash::{InfoHashes, TorrentVersion, parse_v1, parse_v2};
-pub use layout::{Layout, clean_component};
+pub use layout::{Folder, Folders, Layout, Placed, clean_component};
