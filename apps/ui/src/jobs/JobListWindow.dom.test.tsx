@@ -144,7 +144,7 @@ describe("a list longer than the rows it holds", () => {
     await person().keyboard("{Delete}");
     await settleReads();
 
-    expect(screen.getByRole("alertdialog").textContent).toContain(`Remove ${MANY_JOBS.toLocaleString("en-US").replace(",", "")} downloads?`);
+    expect(screen.getByRole("alertdialog").textContent).toContain(`Remove ${MANY_JOBS.toLocaleString()} downloads?`);
     await person().click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
     await settleReads();
     expect(removed.flat()).toHaveLength(MANY_JOBS);
