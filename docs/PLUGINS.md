@@ -1470,8 +1470,12 @@ reach no plugin.
   category, the call's queue, and the connection's source:
   `{ pluginId, extension, scope }` ([§5.3](#53-post-processing-scopes)),
   at most 16, in pipeline order. The dialog asks again once 300 ms pass
-  without a change to any of them, with the name preview, and drops an
-  answer to an earlier question. Only these steps show: those a resolver
+  without a change to any of them, with the name preview, and only about
+  the rows whose question changed since their plan was answered (a change
+  of queue changes every row's): at most 500 inputs to a call, one call
+  after another, and an answer to an earlier question is dropped, with the
+  calls still to come for it. After a refusal that says the plan is out of
+  date it asks about every row. Only these steps show: those a resolver
   suggests exist only after `resolve` ([§5.2](#52-resolution-and-sources)
   "Suggested steps").
 - **Sections.** The resolver's `addDialog` entry and each step's
