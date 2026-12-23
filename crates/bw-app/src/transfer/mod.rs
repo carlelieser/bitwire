@@ -73,9 +73,11 @@ impl Attempt<'_> {
             return self.verify_downloaded(plan, &job.checksums).await;
         }
         let remote = self.remote(job, source).await?;
-        let probe = self.probe(&remote).await?;
-        // Held past the transfer, which asks the limiter whether it waited.
+        // The job counts in the limiter's shares from here, so the jobs
+        // under its limit make room for it before it probes; held past the
+        // transfer, which asks the limiter whether it waited.
         let paced = self.paced(remote.protocol.clone()).await?;
+        let probe = self.probe(&remote).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
             let plan = self.plan(job, previous, &probe).await?;
@@ -96,8 +98,7 @@ impl Attempt<'_> {
     }
 
     /// The job's protocol with its streams paced under the queue the job
-    /// is in now and its own limit now: either may have changed while it
-    /// probed.
+    /// is in and its own limit, followed as either changes.
     async fn paced(&self, protocol: Gateway) -> Result<Arc<Paced>, Halt> {
         let paced = self.shared.jobs.paced(self.id, protocol).await;
         Ok(Arc::new(paced.map_err(|_| Halt::Gone)?))
