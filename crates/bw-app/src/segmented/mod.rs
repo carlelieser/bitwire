@@ -42,7 +42,7 @@ use self::retrying::Retrying;
 use crate::Tuning;
 use crate::actor::Halt;
 use crate::bandwidth::{Pace, Paced};
-use crate::caps::{Acquiring, HostCaps, Permit};
+use crate::caps::{Acquiring, HostCaps, Permit, Pressure};
 use crate::jobs::Jobs;
 use crate::progress::Progress;
 use crate::retry::Backoff;
@@ -103,6 +103,8 @@ pub(crate) enum Turn {
     Permitted(Permit),
     /// A failed connection's backoff is over.
     Due,
+    /// Who holds or wants the caps' places changed.
+    Pressed,
 }
 
 /// The running connections of one attempt.
@@ -127,6 +129,7 @@ pub(crate) struct Connections {
     caps: HostCaps,
     /// At most one wait at a time, so jobs take turns under a full cap.
     acquiring: Option<Acquiring>,
+    pressure: Pressure,
     pace: Pace,
     /// The limiter's waits for the job as of the last sample, and whether
     /// it waited in the sample before.
@@ -155,6 +158,7 @@ impl Connections {
             sampled_at: now,
             caps: limits.caps.clone(),
             acquiring: None,
+            pressure: limits.caps.pressure(),
             pace: limits.pace.clone(),
             waits: limits.pace.waits(),
             is_paced: false,
@@ -187,15 +191,18 @@ impl Connections {
             .map_or(self.adapt.target, |cap| cap.min(self.adapt.target))
     }
 
-    /// The next connection to end, permit to arrive, or backoff or quiet
-    /// period to end; `None` once no connection runs and none is waited for.
+    /// The next connection to end, permit to arrive, backoff or quiet
+    /// period to end, or change in who holds the caps' places while that
+    /// matters; `None` once no connection runs and none is waited for.
     pub async fn next(&mut self) -> Option<Turn> {
         let (has_tasks, is_acquiring) = (!self.tasks.is_empty(), self.acquiring.is_some());
+        let is_pressed = self.is_pressed();
         let due = self.next_due(self.clock.now());
         let backoff = due.map(|due| due.saturating_duration_since(self.clock.now()));
         let clock = Arc::clone(&self.clock);
-        let acquiring = &mut self.acquiring;
+        let (acquiring, pressure) = (&mut self.acquiring, &mut self.pressure);
         tokio::select! {
+            () = pressure.changed(), if is_pressed => Some(Turn::Pressed),
             () = clock.sleep(backoff.unwrap_or_default()), if due.is_some() => Some(Turn::Due),
             permit = async { acquiring.as_mut().expect("checked").await }, if is_acquiring => {
                 Some(Turn::Permitted(permit))

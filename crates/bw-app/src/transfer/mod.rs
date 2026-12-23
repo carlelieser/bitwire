@@ -19,6 +19,7 @@ use tokio::sync::watch;
 
 use crate::actor::{Halt, Stop};
 use crate::bandwidth::Paced;
+use crate::caps::Claims;
 use crate::engine::Shared;
 use crate::gateway::Gateway;
 use crate::halt::{app_failure, storage_halt};
@@ -48,6 +49,21 @@ pub(crate) struct Attempt<'a> {
     pub stop: &'a mut watch::Receiver<Option<Stop>>,
     /// The user retried the job: this attempt ignores the host's quiet period.
     pub is_quiet_waived: bool,
+    /// The job's claim on a connection from its probe to its first
+    /// connection, so no other job takes the probe's place meanwhile.
+    pub wanting: Option<Claims>,
+}
+
+impl<'a> Attempt<'a> {
+    pub fn new(shared: &'a Shared, id: JobId, stop: &'a mut watch::Receiver<Option<Stop>>) -> Self {
+        Self {
+            shared,
+            id,
+            stop,
+            is_quiet_waived: shared.caps.take_quiet_waiver(id),
+            wanting: None,
+        }
+    }
 }
 
 impl Attempt<'_> {
@@ -62,6 +78,7 @@ impl Attempt<'_> {
         let (previous, source) = self.source(&job).await?;
         let source_id = source.id;
         let outcome = self.fetch(&job, previous, source).await;
+        self.wanting = None;
         if let Some(protocol) = self.shared.protocol_for(&job) {
             protocol.release(source_id);
         }
@@ -151,6 +168,8 @@ impl Attempt<'_> {
         let mut connections = Connections::new(fetch, &limits, now);
         let count = connections.allowed();
         connections.start(initial(&missing, count, limits.min_segment), now);
+        // It holds a connection now, or waits in line with a claim of its own.
+        self.wanting = None;
         let watched = prepared.watched.as_ref();
         let (outcome, settled) = self.run_connections(connections, watched).await;
         // A count learned under a limit says nothing about the host.

@@ -1,13 +1,18 @@
-//! One cap: a semaphore whose size can change while its permits are out.
+//! One cap: a semaphore whose size can change while its permits are out,
+//! with the jobs that hold and want its places.
 
 use std::sync::{Arc, Mutex};
 
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use bw_core::ids::JobId;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+
+use super::shares::{Claim, Shares};
 
 /// A semaphore whose size can change while permits are out.
 pub(super) struct Cap {
     permits: Arc<Semaphore>,
     sizing: Mutex<Sizing>,
+    shares: Arc<Shares>,
 }
 
 struct Sizing {
@@ -21,6 +26,8 @@ struct Sizing {
 pub(super) struct Place {
     cap: Arc<Cap>,
     permit: Option<OwnedSemaphorePermit>,
+    /// The job whose connection holds it; a probe's place is no job's.
+    owner: Option<JobId>,
 }
 
 impl Cap {
@@ -28,6 +35,7 @@ impl Cap {
         Arc::new(Self {
             permits: Arc::new(Semaphore::new(limit)),
             sizing: Mutex::new(Sizing { limit, owed: 0 }),
+            shares: Arc::default(),
         })
     }
 
@@ -45,23 +53,43 @@ impl Cap {
         sizing.limit = limit;
     }
 
-    pub fn try_acquire(self: &Arc<Self>) -> Option<Place> {
+    pub fn try_acquire(self: &Arc<Self>, owner: Option<JobId>) -> Option<Place> {
         let permit = Arc::clone(&self.permits).try_acquire_owned().ok()?;
-        Some(self.place(permit))
+        Some(self.place(permit, owner))
     }
 
-    pub async fn acquire(self: Arc<Self>) -> Place {
+    /// Waits in line for a place.
+    pub async fn acquire(self: Arc<Self>, owner: Option<JobId>) -> Place {
         let permit = Arc::clone(&self.permits)
             .acquire_owned()
             .await
             .expect("a cap is never closed");
-        self.place(permit)
+        self.place(permit, owner)
     }
 
-    fn place(self: &Arc<Self>, permit: OwnedSemaphorePermit) -> Place {
+    pub fn claim(&self, job: JobId) -> Claim {
+        self.shares.claim(job)
+    }
+
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.shares.changes()
+    }
+
+    /// Whether `job` takes no more places, nor keeps more than `keeping`
+    /// (see [`Shares::is_held_back`]).
+    pub fn is_held_back(&self, job: JobId, keeping: usize) -> bool {
+        let free = self.permits.available_permits();
+        self.shares.is_held_back(job, free, keeping)
+    }
+
+    fn place(self: &Arc<Self>, permit: OwnedSemaphorePermit, owner: Option<JobId>) -> Place {
+        if let Some(job) = owner {
+            self.shares.took(job);
+        }
         Place {
             cap: Arc::clone(self),
             permit: Some(permit),
+            owner,
         }
     }
 }
@@ -75,6 +103,10 @@ impl Drop for Place {
         if sizing.owed > 0 {
             sizing.owed -= 1;
             permit.forget();
+        }
+        drop(sizing);
+        if let Some(job) = self.owner {
+            self.cap.shares.returned(job);
         }
     }
 }

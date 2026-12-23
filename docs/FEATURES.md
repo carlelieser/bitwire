@@ -349,6 +349,10 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
   The per-host and global limits count every request the engine sends:
   probes, range requests and their retries, and sidecar checksum lookups,
   for jobs and for `job.probe` alike ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)).
+  A job that wants a connection on a host and holds none there, with or
+  without a speed limit, gets the next one to come free: until it does, no
+  other job takes more there, so it waits at most until a range of another
+  job on the host ends.
 - Dynamic re-segmentation and slow-connection replacement ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)).
 - Adaptive connection count with per-host learning.
 - **Accept:** NFR-P1 on the benchmark harness; a server limiting 1 MB/s per

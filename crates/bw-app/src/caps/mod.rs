@@ -2,9 +2,12 @@
 //! (FEATURES F-2.1, ARCHITECTURE §12.4). A connection opens only once it
 //! holds a permit of both, and frees them as it ends. A changed limit
 //! applies to connections that open afterwards; open ones keep running.
-//! A host's caps also carry its quiet period after a `Retry-After`.
+//! A host's caps also carry its quiet period after a `Retry-After`. While
+//! a job that wants a connection holds none under a cap, no other job takes
+//! more there, so it gets the next place that comes free.
 
 mod cap;
+mod shares;
 
 use std::collections::HashMap;
 use std::pin::Pin;
@@ -17,6 +20,7 @@ use bw_core::ports::{ClockPort, ProtocolError};
 use bw_core::request::SourceRef;
 
 use self::cap::{Cap, Place};
+pub(crate) use self::shares::{Claims, Pressure};
 use crate::quiet::{HostQuiet, QuietHosts};
 use crate::retry::Backoff;
 use crate::settings::LiveSettings;
@@ -85,6 +89,9 @@ pub(crate) struct HostCaps {
     source: Arc<SourceRef>,
     backoff: Backoff,
     clock: Arc<dyn ClockPort>,
+    /// The job whose connections these are; a job's places count in the
+    /// caps' shares, others' do not.
+    owner: Option<JobId>,
 }
 
 impl ConnectionCaps {
@@ -126,6 +133,16 @@ impl ConnectionCaps {
             source: Arc::new(source.clone()),
             backoff: *self.backoff.lock().expect("caps backoff lock"),
             clock: Arc::clone(&self.clock),
+            owner: None,
+        }
+    }
+
+    /// The caps for `job`'s requests to `source`, its places counted in
+    /// their shares.
+    pub fn for_job(&self, source: &SourceRef, job: JobId) -> HostCaps {
+        HostCaps {
+            owner: Some(job),
+            ..self.for_source(source)
         }
     }
 
@@ -176,6 +193,44 @@ impl HostCaps {
         }
     }
 
+    /// Claims a place for the owner under each cap until dropped: while it
+    /// holds none there, no other job takes more. `None` for no job.
+    pub fn claim(&self) -> Option<Claims> {
+        let job = self.owner?;
+        let claims = self.caps().map(|cap| cap.claim(job)).collect();
+        Some(Claims { _claims: claims })
+    }
+
+    /// Whether the owner takes no more places: it holds one while a job
+    /// that wants one holds none.
+    pub fn is_held_back(&self) -> bool {
+        self.holds_back(0)
+    }
+
+    /// Whether the owner lets go of the place it was just granted, as it
+    /// holds another while a job that wants one holds none.
+    pub fn gives_way(&self) -> bool {
+        self.holds_back(1)
+    }
+
+    pub fn pressure(&self) -> Pressure {
+        Pressure {
+            host: self.host.as_ref().map(|cap| cap.changes()),
+            global: self.global.changes(),
+        }
+    }
+
+    fn holds_back(&self, keeping: usize) -> bool {
+        let Some(job) = self.owner else {
+            return false;
+        };
+        self.caps().any(|cap| cap.is_held_back(job, keeping))
+    }
+
+    fn caps(&self) -> impl Iterator<Item = &Arc<Cap>> {
+        self.host.iter().chain(std::iter::once(&self.global))
+    }
+
     fn quieting(&self) -> Option<Quieting> {
         let quiet = self.quiet.clone()?;
         Some(Quieting {
@@ -188,10 +243,10 @@ impl HostCaps {
     /// A permit, if both caps have one free that no earlier request waits for.
     pub fn try_acquire(&self) -> Option<Permit> {
         let host = match &self.host {
-            Some(cap) => Some(cap.try_acquire()?),
+            Some(cap) => Some(cap.try_acquire(self.owner)?),
             None => None,
         };
-        let global = self.global.try_acquire()?;
+        let global = self.global.try_acquire(self.owner)?;
         Some(Permit {
             _host: host,
             _global: global,
@@ -202,16 +257,18 @@ impl HostCaps {
 
     /// Waits first come, first served for the host's cap, then the global
     /// one. Every request takes them in that order, so none waits on a
-    /// request that waits on it.
+    /// request that waits on it. The owner wants a place from the call on.
     pub fn acquire(&self) -> Acquiring {
         let caps = self.clone();
         let quieting = self.quieting();
+        let claims = self.claim();
         Box::pin(async move {
             let host = match caps.host {
-                Some(cap) => Some(cap.acquire().await),
+                Some(cap) => Some(cap.acquire(caps.owner).await),
                 None => None,
             };
-            let global = caps.global.acquire().await;
+            let global = caps.global.acquire(caps.owner).await;
+            drop(claims);
             Permit {
                 _host: host,
                 _global: global,
