@@ -1,0 +1,14 @@
+[plugin]
+id = "dev.example.releases"
+name = "Releases"
+version = "1.2.0"
+api = "1.0.0-rc.1"
+min-engine = "0.0.0"
+
+[[extension]]
+kind = "resolver"
+name = "releases"
+match = ["https://github.com/*/*/releases/*"]
+extensions = [".nzb"]
+magnet = true
+mime = ["application/x-nzb"]
