@@ -15,8 +15,6 @@ export const PATTERN_BOUNDS = {
   textLength: 4_096,
   /** The most steps all the matches of one `list` or `map` field take together: no more than one text's. */
   fieldSteps: 1_048_576,
-  /** The most characters a `list` field's entries, or a `map` field's keys and values, hold together. */
-  fieldChars: 16_384,
 } as const;
 
 const CHAR = 0;

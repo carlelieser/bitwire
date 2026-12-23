@@ -223,8 +223,16 @@ Rules:
   replaces that host; the Permissions tab lists it. The place is the URL's
   host in Punycode, lower case, without a user name or password and without
   one trailing dot (`example.com.` is `example.com`), read the same way for
-  every scheme: the host of a `tcp`, `udp`, `irc`, or `ssh` address,
-  percent-decoded, is read as the host of an `http` one would be. `network`
+  every scheme: the host of a `tcp`, `udp`, `irc`, or `ssh` address, as
+  typed with its percent-escapes, is read as the host of an `http` address
+  would be, never decoded first. So an escape of a character no host may
+  hold makes it no host (`tcp://evil.com%2F.good.com:1`,
+  `tcp://good.com%40evil.com:1`, `tcp://evil.com%3A80:1`, `tcp://a%00b:1`):
+  the field refuses it (`notAUrl`) and it adds no place. A numeric host is
+  shown and granted in its canonical dotted form (`tcp://2130706433:22` and
+  `tcp://0x7f.1:22` are `127.0.0.1`), an IPv6 one in brackets, lower case,
+  shortest form. Port 0 reaches nothing, so the field refuses it
+  (`portZero`) and it adds no place. `network`
   grants the host on any port, `sockets` the host on the URL's port, or the
   scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`); every other
   scheme has none, so a `sockets` field's address of one must name its port
@@ -1142,6 +1150,7 @@ changes nothing else.
 | `addDialog`, `stepOptions` | 16 each |
 | Fixed choices of a field | 500 |
 | `maxItems` of a `list` or `map` | 1,000; 100 when not given |
+| Pattern steps of one check of a `list` or `map` field, all its matches together (`tooMuchWork`) | 1,048,576 |
 | `maxLength` and `minLength` | 4,096 characters, also the length of any text field without one |
 | Ids (`id`, `group`, `metaKey`, `action`, `optionsFrom`, `extension`, `credentialKey`) | `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` |
 
@@ -1249,12 +1258,15 @@ of the text, so it takes at most size × (length + 1) steps. A pattern is
 compiled for the longest text its field takes (`maxLength`, else 4,096
 characters, which is also the most for a `list` entry or a `map` key), and
 one whose size × (that length + 1) passes 1,048,576 is refused with its
-document; a longer text never matches it. A `list` field's entries, and a
-`map` field's keys and values, hold at most 16,384 characters together, and
-every match one check of such a field makes is charged against one budget
-of 1,048,576 steps, so checking a whole field costs no more than matching
-one text; a check that would pass the budget stops there and refuses the
-value (`tooMuchWork`).
+document; a longer text never matches it. Every match one check of a `list`
+or `map` field makes is charged against one budget of 1,048,576 steps, so
+checking a whole field costs no more than matching one text; a check that
+would pass the budget stops there and refuses the value (`tooMuchWork`,
+with the budget), whose message names the pattern's cost, not the field's
+size. Nothing else bounds a field's text in all: a field without a pattern,
+and a map's values, cost no steps. The engine charges the same budget when
+it checks a value, so a value it saved passes the client's check and can be
+saved again unchanged.
 
 **Field checks.** An empty value (`""`, no value, an empty list or map)
 passes unless `required`; a `bool` is never empty. Then: `string` against
@@ -1262,13 +1274,31 @@ passes unless `required`; a `bool` is never empty. Then: `string` against
 (§7.2 gives it no other bound, so a `minLength` or `pattern` on it is
 ignored); `number` against `min`,
 `max`, then `step`, counted from `min` (or 0); `select` and `multiselect`
-against the choices, once loaded; `list` against `maxItems`, then its
-characters in all (`tooMuchText`), then `pattern` for each entry; `map`
-against `maxItems`, then its characters in all, then each key (not empty,
+against the choices, once loaded; `list` against `maxItems`, then `pattern` for each entry; `map`
+against `maxItems`, then each key (not empty,
 `keyPattern`), then repeated keys; `url` must be absolute and of one of
-`schemes`. The first problem found is the field's.
+`schemes`, then a host that reads as one (§4; `notAUrl`) when it has a host
+or a `grant`, then no user name or password (`userInfo`, below), then a
+port other than 0 (`portZero`), then, for `sockets`, a port
+(`portRequired`). The first problem found is the field's. The engine checks
+a value `plugin.setSettings` sends the same way and refuses it with the
+same problem (`validations` in `api/plugin-ui-cases.json`).
 
-**Secrets.** A `secret` field's value is sent only to `plugin.setSettings`,
+**Secrets.** Only a `secret` field holds a secret. Every other field's
+value is plain settings: the plugin reads it as a value, the form shows it,
+and `plugin.getSettings` returns it with `read` scope. Of the other types
+only `url` has a place for a secret in its own syntax, a user name and
+password before the host (`tcp://user:pw@nas:7000`,
+`https://u:token@ntfy.example/`), so a `url` value with either, a user
+name alone included, is refused (`userInfo`) by the client and the engine,
+and a `default` with one refuses its document; the field's message sends
+the person to the plugin's password or token field. `string`, `text`,
+`list`, `map`, `number`, `select`, `multiselect`, `bool`, and `path` have
+no such place: their text means what the plugin says it means, so a plugin
+that asks for a secret in one is refused at review (§9.3, credential
+exfiltration), as the client cannot tell a secret from other text.
+
+A `secret` field's value is sent only to `plugin.setSettings`,
 which stores it in the keychain under `credentialKey`; the plugin reads it
 there through `credentials`, never as a value. It is never in
 `plugin.invoke` values (a `button` of a settings form sends the other
@@ -1372,7 +1402,7 @@ them, and reads no plugin in a `job.probe` answer.
 | `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
 | `plugin.options` | `{ id, fieldId, settings }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret |
 | `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
-| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved. `read` scope, as it holds no secret's text, so a read-only client's `settings.<id>` predicates read what an admin's do |
+| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved. `read` scope, so a read-only client's `settings.<id>` predicates read what an admin's do: it holds no secret's text, since a secret's value is never in it and a `url` value never carries a user name or password ("Secrets" above) |
 | `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it |
 | `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
 | `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |
