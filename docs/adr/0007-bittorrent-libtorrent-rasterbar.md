@@ -154,6 +154,10 @@ file in the trees changes. The check costs about 2 to 5 seconds per run
 (17,082 files, 195 MB, hashed on a 10-core M-series Mac); a run of the
 build script with sccache serving every C++ object took 4.2 seconds in
 all.
+The check has one window it does not close: a process running as the same
+user could rewrite a source file between the build script's hash pass and
+the compiler reading it. The check protects against a poisoned cache or
+archive, not against a hostile process of the same user.
 
 It compiles every `.cpp` file of the folders libtorrent's CMake build
 compiles (`src`, `src/kademlia`, `src/ed25519`, and the two files of
@@ -169,10 +173,13 @@ libtorrent's `sequential_download` flag, which picks pieces in order
 through the piece picker and needs no deadline, so a preview works
 without them; a feature that streams with deadlines turns the switch
 back on. The adapter replaces libtorrent's storage with its own over
-`StoragePort`, so the memory-mapped storage is never used; with mmap off,
-libtorrent's unused default falls back to its POSIX storage, which has no
-switch and stays compiled, as does Windows' `MapViewOfFile` storage,
-whose switch libtorrent does not document. The definitions and file list
+`StoragePort`; the disk backend that does so arrives in the next change of
+the stack (#177), and this one installs no storage. Either way the
+memory-mapped storage is never used; it is not compiled either: mmap is off (`TORRENT_HAVE_MMAP=0`) and, on Windows, so
+is `MapViewOfFile` storage (`TORRENT_HAVE_MAP_VIEW_OF_FILE=0`, guarded by
+`#ifndef` in `config.hpp` like the mmap switch), in every file the build
+compiles. libtorrent's POSIX storage has no switch and stays compiled.
+The definitions and file list
 are in `build/compile.rs`. The flags set there do not follow the profile,
 so debug and release builds compile the same objects: C++17, `-O2`, no
 debug info, hidden symbols, `-ffile-prefix-map` over the vendored folder,

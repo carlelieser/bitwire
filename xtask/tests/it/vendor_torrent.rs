@@ -134,3 +134,35 @@ fn an_entry_outside_the_archive_folder_is_refused() {
 
     assert_eq!(entry, "other/include/demo.hpp");
 }
+
+fn private_after_failed_copy(source: &vendor::Source, archive: &std::path::Path) -> bool {
+    let folders = folders(b"");
+    fs::create_dir_all(&folders.vendor).expect("create the vendor folder");
+    let private = folders.vendor.join(".demo.archive");
+
+    let refused = vendor::verify(source, archive, &private);
+
+    assert!(refused.is_err(), "the copy was accepted");
+    private.exists()
+}
+
+#[test]
+fn a_copy_that_checks_out_wrong_leaves_no_private_file() {
+    let bytes = plain();
+    let folders = folders(&bytes);
+    let mut source = source(&bytes);
+    source.sha256 = sha256(b"another archive");
+
+    assert!(!private_after_failed_copy(&source, &folders.archive()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_copy_that_fails_partway_leaves_no_private_file() {
+    let folder = tempfile::tempdir().expect("a temp folder");
+    let size = fs::metadata(folder.path()).expect("the folder's size").len();
+    let mut source = source(b"");
+    source.bytes = size;
+
+    assert!(!private_after_failed_copy(&source, folder.path()));
+}

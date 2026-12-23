@@ -58,13 +58,16 @@ const CONTROL_FLOW: &[(&str, &str)] = &[
     ("x86_64", "-fcf-protection=full"),
     ("aarch64", "-mbranch-protection=standard"),
 ];
-/// CMake's definitions for Windows, Windows 10 and later.
+/// CMake's definitions for Windows, Windows 10 and later, and libtorrent's
+/// memory-mapped storage (`MapViewOfFile`) left out, as `TORRENT_HAVE_MMAP`
+/// is above.
 const WINDOWS: &[Define] = &[
     ("_WIN32_WINNT", Some("0x0A00")),
     ("WIN32_LEAN_AND_MEAN", None),
     ("BOOST_ALL_NO_LIB", None),
     ("_SCL_SECURE_NO_DEPRECATE", None),
     ("_CRT_SECURE_NO_DEPRECATE", None),
+    ("TORRENT_HAVE_MAP_VIEW_OF_FILE", Some("0")),
 ];
 /// CMake's private definitions, for libtorrent's own files only.
 const LIBRARY: &[Define] = &[
@@ -145,9 +148,6 @@ fn compile_libtorrent(target: &Target, vendor: &Path) {
     for (name, value) in LIBRARY {
         build.define(name, *value);
     }
-    if target.os != "windows" {
-        build.define("_FILE_OFFSET_BITS", Some("64"));
-    }
     let folders = FOLDERS.iter().flat_map(|folder| cpp_files(&root.join(folder)));
     build
         .files(folders)
@@ -170,6 +170,8 @@ fn configure(build: &mut cc::Build, target: &Target, vendor: &Path) {
         for (name, value) in WINDOWS {
             build.define(name, *value);
         }
+    } else {
+        build.define("_FILE_OFFSET_BITS", Some("64"));
     }
     if target.is_msvc {
         MSVC_FLAGS.iter().for_each(|flag| {
