@@ -54,7 +54,9 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
     if updated > 0 {
         return Ok(updated);
     }
-    put_with(transaction, PUT_JOB, job)
+    let written = put_with(transaction, PUT_JOB, job)?;
+    crate::torrent_hashes::put(transaction, job)?;
+    Ok(written)
 }
 
 /// Runs `sql` with `job`'s columns as `PUT_JOB` numbers them.

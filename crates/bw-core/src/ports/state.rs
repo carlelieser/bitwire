@@ -11,7 +11,7 @@ use crate::ids::{JobId, QueueId, ResourceId};
 use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::response::ProbeResponse;
-use crate::torrent::{TorrentProgress, TorrentRecord};
+use crate::torrent::{InfoHashes, TorrentProgress, TorrentRecord};
 
 /// Engine state: queues, jobs, resources, segment maps, settings
 /// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
@@ -70,6 +70,11 @@ pub trait StatePort: Send + Sync {
     /// The jobs whose input is one of `inputs`, by position, then id, with
     /// their checksums.
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError>;
+
+    /// The jobs whose input is a magnet link that shares a hash with one
+    /// of `hashes`, by position, then id, with their checksums; found by
+    /// an index of the hashes, never by reading every job.
+    async fn jobs_sharing_hashes(&self, hashes: &[InfoHashes]) -> Result<Vec<JobRecord>, StateError>;
 
     /// The log of a job that exists, oldest first; with `after`, only
     /// entries after that `seq`.
