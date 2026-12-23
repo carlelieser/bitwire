@@ -5,6 +5,7 @@
 import type { ErrorData, JobView } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
 import type { PluginGateway } from "../plugins/gateway";
+import { type GrantedAddress, newPlaces, type Place } from "../plugins/grants";
 import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInvokeParams, PluginOptionsParams, PluginView } from "../plugins/wire";
 import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, HOSTILE, hostileDoc, MEDIA, MIRROR_QUESTION, MIRRORS, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
 import { ACTION_EFFECTS, pluginViews, sampleLogs } from "./pluginList";
@@ -24,6 +25,13 @@ export const PLUGIN_JOB_FIELDS: Readonly<Record<string, JobPluginFields>> = {
   "paused-needs-input.bin": { plugin: { id: MIRRORS, name: "Mirror Finder" }, inputForm: MIRROR_QUESTION },
   "paused-downloader-off.bin": { plugin: { id: MEDIA, name: "Media Info" }, adapter: "mediainfo" },
 };
+
+/** The preview's `url` fields with a grant: ntfy's `server` (network) and Mirror Finder's `relay` (sockets). */
+function urlFields(values: Record<string, unknown>): GrantedAddress[] {
+  const server = typeof values["server"] === "string" ? [{ grant: "network" as const, url: values["server"] }] : [];
+  const relay = typeof values["relay"] === "string" ? [{ grant: "sockets" as const, url: values["relay"] }] : [];
+  return [...server, ...relay];
+}
 
 const wait = <T>(value: () => T): Promise<T> => new Promise((resolve, reject) => setTimeout(() => {
   try {
@@ -113,8 +121,8 @@ export class FakePlugins implements PluginGateway {
       }
       const kept = Object.entries(values).map(([key, value]) => [key, SECRETS.has(key) && typeof value === "string" ? true : value] as const);
       this.settings[id] = { ...this.settings[id], ...Object.fromEntries(kept) };
-      if (typeof values["server"] === "string" && URL.canParse(values["server"])) {
-        this.replaceFieldHost(id, "server", new URL(values["server"]).hostname);
+      for (const place of newPlaces(urlFields(values), [])) {
+        this.replaceFieldHost(id, place.grant === "sockets" ? "relay" : "server", place);
       }
       this.emit(id, "settings");
     });
@@ -198,11 +206,12 @@ export class FakePlugins implements PluginGateway {
     return this.plugins.find((plugin) => plugin.id === id)?.capabilities.find((capability) => capability.name === name)?.state;
   }
 
-  /** A `url` field with `grant` holds one host in the network grant; saving another replaces it (PLUGINS §4). */
-  private replaceFieldHost(id: string, fieldId: string, host: string): void {
+  /** A `url` field with `grant` holds one place in its grant; saving another replaces it (PLUGINS §4). */
+  private replaceFieldHost(id: string, fieldId: string, place: Place): void {
+    const entry = { fieldId, host: place.host, ...(place.port === undefined ? {} : { port: place.port }) };
     const withHost = (capability: PluginView["capabilities"][number]) => {
-      const others = (capability.scope.fieldHosts ?? []).filter((entry) => entry.fieldId !== fieldId);
-      return capability.name === "network" ? { ...capability, scope: { ...capability.scope, fieldHosts: [...others, { fieldId, host }] } } : capability;
+      const others = (capability.scope.fieldHosts ?? []).filter((each) => each.fieldId !== fieldId);
+      return capability.name === place.grant ? { ...capability, scope: { ...capability.scope, fieldHosts: [...others, entry] } } : capability;
     };
     this.plugins = this.plugins.map((plugin) => (plugin.id === id ? { ...plugin, capabilities: plugin.capabilities.map(withHost) } : plugin));
   }
