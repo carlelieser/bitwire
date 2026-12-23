@@ -57,6 +57,9 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
         StateWrite::PutTorrent { job, torrent } => torrents::put(transaction, job, &torrent),
         StateWrite::PutTorrentProgress { job, progress } => torrents::put_progress(transaction, job, &progress),
+        StateWrite::PutTorrentPriorities { job, priorities } => {
+            torrents::put_priorities(transaction, job, &priorities)
+        }
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
         StateWrite::PutSegmentMap { resource, map } => transaction.execute(
             "INSERT INTO segment_maps (resource_id, map) VALUES (?1, ?2)
