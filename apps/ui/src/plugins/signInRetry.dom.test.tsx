@@ -42,7 +42,7 @@ async function showPane(jobs: () => readonly JobView[], retryRefusal?: unknown) 
   render(() =>
     window.wrap(() => (
       <Show when={isShown()}>
-        <DetailPane api={engine.api} rows={rows()} queueNames={() => new Map()} layout={layout} sizeBase={1000} onAction={(action, ids) => void (action === "retry" ? engine.jobs.retry(ids) : undefined)} isDimmed={false} hasMenu={false} onMenu={() => undefined} onLeave={() => undefined} attach={() => undefined} />
+        <DetailPane api={engine.api} rows={rows()} count={rows().length} withSelected={(run) => run(rows())} queueNames={() => new Map()} layout={layout} sizeBase={1000} onAction={(action, ids) => void (action === "retry" ? engine.jobs.retry(ids) : undefined)} isDimmed={false} hasMenu={false} onMenu={() => undefined} onLeave={() => undefined} attach={() => undefined} />
       </Show>
     )),
   );
