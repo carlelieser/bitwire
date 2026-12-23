@@ -9,10 +9,21 @@ use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::ports::{JobMatch, JobRecord};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::matches;
+use serde_json::Value;
 
 use super::active_job;
 
+const CASES: &str = include_str!("../../../../../api/sort-cases.json");
 const QUEUE: QueueId = QueueId::from_parts(5, 5);
+
+/// The names `api/sort-cases.json` sorts, cases and accents mixed.
+pub fn names() -> Vec<String> {
+    let cases: Value = serde_json::from_str(CASES).expect("the file lists cases");
+    let jobs = cases["jobs"].as_array().expect("jobs");
+    jobs.iter()
+        .map(|job| job["name"].as_str().expect("a name").to_owned())
+        .collect()
+}
 
 /// A state of each kind the list tells apart, by `pick`.
 pub fn state(pick: usize) -> State {
@@ -57,6 +68,10 @@ pub struct Jobs {
 }
 
 impl Jobs {
+    pub fn records(&self) -> &[JobRecord] {
+        &self.records
+    }
+
     pub fn put(&mut self, job: JobRecord, reading: Reading) {
         self.readings.insert(job.id, reading);
         match self.at.get(&job.id) {

@@ -106,4 +106,5 @@ mod verify_shapes;
 mod verify_stop;
 mod view_cases;
 mod view_live;
+mod view_model;
 mod view_order;
