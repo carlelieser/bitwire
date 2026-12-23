@@ -140,39 +140,25 @@ async fn removing_a_plugin_removes_its_store(state: &dyn PluginStatePort) {
     put(state, record("dev.contract.stays"), Some(b"p")).await;
     let other = state.kv_set(write("dev.contract.stays", "k", b"w")).await;
     assert_eq!(other.expect("set"), KvSet::Stored);
-    let stored = state
-        .kv_set(write("dev.contract.gone", "k", b"v"))
-        .await
-        .expect("set");
-    assert_eq!(stored, KvSet::Stored);
+    let stored = state.kv_set(write("dev.contract.gone", "k", b"v")).await;
+    assert_eq!(stored.expect("set"), KvSet::Stored);
     put(state, record("dev.contract.gone"), Some(b"update")).await;
-    let kept = state
-        .kv_get(&key("dev.contract.gone", "k"), NOW)
-        .await
-        .expect("get");
+    let kept = value_of(state, "dev.contract.gone").await;
     assert_eq!(kept.as_deref(), Some(&b"v"[..]), "an update keeps the store");
-    state
-        .delete_plugin(&id("dev.contract.gone"))
-        .await
-        .expect("delete");
+    remove(state, "dev.contract.gone").await;
     put(state, record("dev.contract.gone"), Some(b"p")).await;
-    let gone = state
-        .kv_get(&key("dev.contract.gone", "k"), NOW)
-        .await
-        .expect("get");
+    let gone = value_of(state, "dev.contract.gone").await;
     assert_eq!(gone, None, "a reinstalled plugin starts with an empty store");
-    let kept = state.kv_get(&key("dev.contract.stays", "k"), NOW).await;
-    assert_eq!(
-        kept.expect("get").as_deref(),
-        Some(&b"w"[..]),
-        "another plugin's store stays"
-    );
-    state
-        .delete_plugin(&id("dev.contract.stays"))
-        .await
-        .expect("delete");
-    state
-        .delete_plugin(&id("dev.contract.gone"))
-        .await
-        .expect("delete");
+    let kept = value_of(state, "dev.contract.stays").await;
+    assert_eq!(kept.as_deref(), Some(&b"w"[..]), "another plugin's store stays");
+    remove(state, "dev.contract.stays").await;
+    remove(state, "dev.contract.gone").await;
+}
+
+async fn value_of(state: &dyn PluginStatePort, plugin: &str) -> Option<Vec<u8>> {
+    state.kv_get(&key(plugin, "k"), NOW).await.expect("get")
+}
+
+async fn remove(state: &dyn PluginStatePort, plugin: &str) {
+    state.delete_plugin(&id(plugin)).await.expect("delete");
 }
