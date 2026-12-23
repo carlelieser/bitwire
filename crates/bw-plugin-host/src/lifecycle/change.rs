@@ -158,7 +158,7 @@ fn granted_at_install(manifest: &Manifest) -> Result<Vec<Capability>, PluginRefu
     for request in required {
         let capability = request.capability;
         if !PROVIDED.contains(&capability) {
-            let reason = format!("this engine does not provide {capability}, which the plugin requires");
+            let reason = format!("it needs a newer version of Bitwire to {}", capability.action());
             return Err(
                 PluginRefusal::new(PluginRefusalKind::UnsupportedCapability, reason)
                     .of(&manifest.plugin.id)

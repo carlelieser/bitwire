@@ -26,6 +26,7 @@ async fn a_required_capability_this_engine_does_not_provide_refuses_the_install(
 
     assert_eq!(refusal.kind, PluginRefusalKind::UnsupportedCapability);
     assert_eq!(refusal.capability, Some(Capability::Notify));
+    assert_eq!(refusal.message, "it needs a newer version of Bitwire to show notifications");
     assert_eq!(
         plugins.state.plugin(&id()).await.expect("store"),
         None,

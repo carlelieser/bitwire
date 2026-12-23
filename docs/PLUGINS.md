@@ -1896,7 +1896,10 @@ How the engine runs the rows above for a package installed from a file:
   this engine does not run yet. It compiles and links the component before
   storing anything, so one importing outside WASI and `bitwire:plugin` is
   never stored. A required capability this engine does not provide refuses
-  the install (`plugin`, 1401, with `data.capability`). It grants each
+  the install (`plugin`, 1401, with `data.capability`); its message says
+  the plugin needs a newer version of Bitwire and names what the
+  capability lets it do in the words the desktop app titles it with
+  ("it needs a newer version of Bitwire to show notifications"). It grants each
   required capability that is not high risk ([§4](#4-capabilities)); a
   high-risk one, and every optional one, starts revoked until
   `plugin.grant`. `packageHash` is the consent the engine checks: it is
