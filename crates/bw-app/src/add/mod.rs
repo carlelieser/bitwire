@@ -1,5 +1,6 @@
 //! `job.add`: new downloads, and what happens to inputs that already have a job.
 
+mod checked;
 mod existing;
 mod preview;
 mod record;
@@ -12,16 +13,13 @@ use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::{PauseReason, State};
-use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::request::RequestContext;
-use bw_core::request_rules::{self, RequestRefusal};
 
-use crate::request::check_connections;
-use crate::{AppError, Engine, category, fresh, history, jobs, link_logins, log};
+use crate::{AppError, Engine, category, fresh, history, jobs, log};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,16 +89,6 @@ fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras)
         .collect();
     positions.sort_unstable();
     positions
-}
-
-/// `new` with the user name and password its link holds moved into its
-/// credentials, unless it has its own, and gone from the link it stores
-/// and reports.
-fn login_moved(mut new: NewJob) -> Result<NewJob, RequestRefusal> {
-    let (input, login) = request_rules::take_login(new.job.input)?;
-    new.job.input = input;
-    link_logins::adopt(&mut new.context, login);
-    Ok(new)
 }
 
 /// What one add does as a whole: with an input an existing job has, and
@@ -174,11 +162,7 @@ impl Engine {
         let mut extras = Extras::default();
         let mut contexts = HashMap::new();
         for (index, add) in adds.into_iter().enumerate() {
-            let new = login_moved(add.into()).map_err(AppError::RequestOption)?;
-            request_rules::check(&new.context).map_err(AppError::RequestOption)?;
-            request_rules::check_sent_to(&new.context, &new.job.input).map_err(AppError::RequestOption)?;
-            check_connections(new.max_connections).map_err(AppError::RequestOption)?;
-            check_limit(new.download_limit, LimitField::DownloadLimit)?;
+            let new = checked::checked(add.into())?;
             let context = new.context.clone();
             let (record, chosen_name) = self.record(new).await.map_err(|error| error.at_row(index))?;
             extras.named.extend(chosen_name);
