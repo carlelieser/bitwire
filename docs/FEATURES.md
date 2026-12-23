@@ -543,7 +543,13 @@ Details the table leaves open.
   info dictionary, so two links that share one name one torrent. The
   trackers and peers it was given with are kept with the job. The job is
   named after the torrent, else the link's `dn`, else its hash in hex,
-  and numbered like any job's name; its files go below that name.
+  and numbered like any job's name; its files go below that name. A
+  duplicate is settled as F-1.1 settles any, and the existing job stays
+  as it is: nothing of the new input is merged into it, neither a hash it
+  adds (a hybrid `.torrent` added after a v1 link of it), nor trackers,
+  peers, or web seeds. A link that takes one hash from each of two
+  torrents other jobs have is refused whatever the add does with
+  duplicates, so no add skips for, or replaces, both.
 - **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
   or **High**; at least one file must download. A magnet link's `so`
   selects its files at Normal and skips the rest.
@@ -559,8 +565,12 @@ Details the table leaves open.
 - **Trackers and web seeds.** The engine announces to trackers itself,
   through the same proxy, TLS, and private-network rules as HTTP jobs
   (F-2.5, F-2.6), and hands the peers they return to the swarm; the swarm
-  library makes no request of its own (ADR-0007). Web seeds are kept with
-  the job but not used yet. A tracker or web seed URL that holds a user
+  library makes no request of its own (ADR-0007): libtorrent is built
+  with its own hashing and peer encryption and without OpenSSL, so it
+  could not make an HTTPS request if it tried. Web seeds are kept with
+  the job but not used yet: they are to be fetched by the engine's HTTP
+  adapter under the same rules, and no part of the engine fetches them
+  until that is built. A tracker or web seed URL that holds a user
   name or password is left out, since no sign-in goes with it. A private
   torrent (BEP 27), whether read from a file or fetched from peers, gets
   peers from its trackers only, never from DHT, PEX, or LSD.
