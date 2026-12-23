@@ -1006,7 +1006,7 @@ and `bitwire plugin action <id> <action> [job…]`.
 | ------------------ | -------------------------------------------------------------------------------------------- |
 | `groups[]`         | `id`, `label`, optional `description`; settings render in group order, ungrouped first       |
 | `settings[]`       | A field ([§7.2](#72-fields)) stored as plugin settings                                       |
-| `columns[]`        | `id`, `label`, `metaKey` (a key of the plugin's job metadata), optional `align`, `format`    |
+| `columns[]`        | `id`, `label`, `metaKey` (a key of the plugin's job metadata), optional `align` (`start`, the default, or `end`), `format` |
 | `jobPanels[]`      | `id`, `label`, optional `when`, `fields[]` of `label`, `metaKey`, optional `format`; a section in the job detail pane's Overview |
 | `contextActions[]` | `id`, `label`, optional `when`; per selected jobs, invoked through `ui.on-action`            |
 | `globalActions[]`  | `id`, `label`, `placement` (`palette`, the command palette, or `tray`, the tray menu); no job selection               |
@@ -1092,7 +1092,10 @@ document.
 
 **Sign-in.** For `begin-sign-in` the engine opens a single-use loopback
 listener at `http://127.0.0.1:<random>/callback`, replaces `{redirect_uri}` in
-`authorize-url`, and opens it in the browser. The first request to the
+`authorize-url`, and hands the address to the client as `beginSignIn
+{ signInId, url }`; the client opens it in the browser (the desktop
+through the shell's `open_web_link`), since the engine may run on another
+machine than the person's browser. The first request to the
 callback path (within 10 minutes) is passed to `ui.on-sign-in`, which
 exchanges the code over `http` and stores tokens with `credentials`; the
 browser tab is shown "You can close this tab." The plugin checks the OAuth
@@ -1105,6 +1108,9 @@ What every client does with a document, and the `plugin.*` methods it
 reads them through ([ARCHITECTURE §9.2](ARCHITECTURE.md#92-protocol)).
 `api/plugin-ui-cases.json` holds cases for predicates, field checks,
 patterns, documents, and effects that the client and the engine both run.
+A case's context names what it holds as predicates read it: `job` with
+`state`, `paused_reason`, … and `tag` (`{ <name>: true }`) and `meta`,
+`selection` with `count`, and `settings`.
 
 **Checking a document.** The client checks a description or form document
 again, whatever the engine did, and refuses it whole when any of these
@@ -1126,7 +1132,14 @@ changes nothing else.
 Two fields of one list, or two groups, columns, panels, or actions, with
 one id are refused. A key of the wrong type is refused; a key the client
 does not know is ignored, and a field of a `type` it does not know is
-left out (§10). `options` entries are strings (value and label alike) or
+left out (§10). A field whose bounds cannot all hold (`min` above `max`,
+`minLength` above `maxLength`, a `step` of 0 or less), or whose `default`
+fails its own field check below (against fixed choices only), is refused
+with its document. A value a later minor version may add is treated the same
+way: an `align`, `format`, or toast `tone` the client does not know reads
+as the default (`start`, `text`, `info`), and a global action whose
+`placement`, or a `url` field whose `grant`, it does not know is left
+out. `options` entries are strings (value and label alike) or
 `{ value, label }` objects.
 
 **Text.** Labels and every other plugin string are text, never markup.
@@ -1135,9 +1148,19 @@ characters, lone surrogates, and, outside multi-line text, line and
 paragraph separators; then it cuts the text, counted in code points, and
 ends a cut one with "…": labels, titles, choices, submit labels, and
 column headings at 80; descriptions, a form's `message`, and toasts at
-500; `info` text and the README at 4,000; a metadata value in a column or
+500; an `info` field's text (its `description`) and the README at 4,000; a metadata value in a column or
 panel at 200. The engine resolves `@` labels from the plugin's Fluent files
 before it sends a document, so an `@` the client sees is shown as typed.
+
+The same cleaning applies, once, where the client reads a plugin's words
+from outside a document: from `plugin.list`, the name, version, publisher
+name, an update's version, and each word of a capability's scope (hosts,
+keys, programs; at most 64 of each) at 80, a chosen folder at 200, the
+description, `blockReason`, and a credential's `purpose` at 500, and the
+README at 4,000; from `plugin.logs`, each message at 500 (the newest 200
+entries) and each task name at 80; a job's `plugin.name` at 80; and the
+message of a refusal the plugin may have written (1401, 1402, a field's
+1104) at 500.
 
 **Predicates.** A predicate longer than 256 characters, or one that does
 not follow the grammar of §7.3, never holds; the document keeps it. Literals
@@ -1155,25 +1178,76 @@ failure's kind. `settings.<id>` reads the form's current value; a `secret`
 reads `''` when none is saved or typed and `'saved'` otherwise, and a list
 or map is unknown.
 
-**Patterns.** `pattern` and `keyPattern` use a subset that both sides run in
-time linear in the text: literals, `.` (not a line feed), classes with
-ranges and `\d \w \s`, the negations `\D \W \S` outside classes, `^`, `$`,
-groups (`(…)` and `(?:…)`, which do not capture), `|`, and the quantifiers
-`* + ? {n} {n,} {n,m}` with counts up to 1,000 (a lazy `?` after one is
-accepted and changes nothing). A pattern of more than 256 characters, or
-with anything else (back-references, look-around, `\b`, named groups), or
-that unrolls past 4,000 states is refused with its document. As with a
-regular expression's test, a pattern matches anywhere unless `^` and `$` pin
-it.
+**Patterns.** `pattern` and `keyPattern` are a small language of their
+own, which both sides run in time linear in the text. It reads like a
+regular expression but is not one: what follows is the whole of it, and
+anything else is refused with its document, as is a pattern of more than
+256 characters or whose size passes 4,000. It works on code points, has no
+flags, and is case-sensitive.
+
+```text
+pattern    = branch { "|" branch }
+branch     = { piece }
+piece      = atom [ quantifier [ "?" ] ] | "^" | "$"
+quantifier = "*" | "+" | "?" | "{" count "}" | "{" count ",}" | "{" count "," count "}"
+atom       = literal | "." | escape | class | "(" pattern ")" | "(?:" pattern ")"
+escape     = "\d" | "\D" | "\w" | "\W" | "\s" | "\S" | "\n" | "\r" | "\t" | "\" punct
+class      = "[" [ "^" ] item { item } "]"
+item       = char [ "-" char ] | "\d" | "\w" | "\s"
+char       = any code point but "\" and "]" | "\n" | "\r" | "\t" | "\" punct
+punct      = one of  \ ^ $ . | ? * + ( ) [ ] { } / -
+literal    = any code point but  \ ^ $ . | ? * + ( ) [ ] { }
+count      = digits, at most 1,000; in "{n,m}", n ≤ m
+```
+
+- `.` is any code point but U+000A; `\d` is `0`–`9`; `\w` is `A`–`Z`,
+  `a`–`z`, `0`–`9`, and `_`; `\s` is U+0009–U+000D and U+0020; `\D \W \S`
+  are everything else, and are refused inside a class.
+- A class matches one code point in any of its items, or with `^` first,
+  one in none of them. A `]` in a class is written `\]`, so `[]`, `[^]`,
+  and `[]a]` are refused. An unescaped `-` is itself only as the first or
+  last item; elsewhere it makes a range, whose ends are single characters
+  in order (`[z-a]`, `[a-b-c]`, `[0-\d]` are refused).
+- `^` and `$` hold only at the start and end of the whole text and take no
+  quantifier. Groups do not capture. A lazy `?` after a quantifier is
+  accepted and changes nothing.
+- A pattern matches anywhere in the text unless `^` and `$` pin it.
+
+A pattern's size is the work of building it, read from its tree before
+anything is built: 1 for a literal, `.`, class, `^`, or `$`; 1 plus the
+sizes of its items for a sequence (an empty one, as in `()`, is 1); the
+sizes of the branches plus one less than their number for `|`; and for an
+item of size s repeated, 1 + n·s + (m − n)·(s + 1) for `{n,m}` and
+1 + n·s + s + 1 for `{n,}` (`*` is `{0,}`, `+` `{1,}`, `?` `{0,1}`). A
+repeat of an item that adds no states still costs its count, so
+`((){1000}){1000}` is refused.
+
+A match steps through each state of the pattern at most once per position
+of the text, so it takes at most size × (length + 1) steps. A pattern is
+compiled for the longest text its field takes (`maxLength`, else 4,096
+characters, which is also the most for a `list` entry or a `map` key), and
+one whose size × (that length + 1) passes 1,048,576 is refused with its
+document; a longer text never matches it.
 
 **Field checks.** An empty value (`""`, no value, an empty list or map)
-passes unless `required`; a `bool` is never empty. Then: `string` and `text`
-against `maxLength`, `minLength`, then `pattern`; `number` against `min`,
+passes unless `required`; a `bool` is never empty. Then: `string` against
+`maxLength`, `minLength`, then `pattern`; `text` against `maxLength` only
+(§7.2 gives it no other bound, so a `minLength` or `pattern` on it is
+ignored); `number` against `min`,
 `max`, then `step`, counted from `min` (or 0); `select` and `multiselect`
 against the choices, once loaded; `list` against `maxItems`, then `pattern`
 for each entry; `map` against `maxItems`, then each key (not empty,
 `keyPattern`), then repeated keys; `url` must be absolute and of one of
 `schemes`. The first problem found is the field's.
+
+**Secrets.** A `secret` field's value is sent only to `plugin.setSettings`,
+which stores it in the keychain under `credentialKey`; the plugin reads it
+there through `credentials`, never as a value. It is never in
+`plugin.invoke` values (a `button` of a settings form sends the other
+values), `plugin.options` settings, a predicate (a secret reads `'saved'`
+or `''`), a log entry, a toast, or an error's words. A form document
+(`show-form`, `needs-input`) sends its values to the plugin, so one with a
+`secret` field is refused, even one hidden by `visibleWhen`.
 
 **Effects.** At most 16 effects of one answer are performed, in order. One
 of a kind the client does not know, or malformed, is left out. `openUrl`

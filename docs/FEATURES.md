@@ -2284,7 +2284,12 @@ open the link: {reason}". An effect the client refuses says so in a toast:
 Bitwire copies." The plugin list is read again on each `plugin.changed`
 that adds, removes, turns on or off, updates, or faults a plugin, and after
 a `refresh` effect; a list that fails to load before it ever loaded tries
-again after 1 s, doubling to 30 s, as the detail pane's tabs do.
+again after 1 s, doubling to 30 s, as the detail pane's tabs do, and one
+that fails to load again keeps what it showed until the next change. Each
+plugin's description is read on its own and its contributions show as it
+arrives; one lost to a dropped engine link is asked again on the same
+backoff, and one the engine or the plugin refuses turns that plugin's
+contributions off.
 
 **Install review** (sheet): title "Install {name}?"; publisher line with
 the Verified badge, or for sideloads an inline alert, warning,

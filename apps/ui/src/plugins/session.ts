@@ -4,7 +4,7 @@
 
 import type { Scheduler } from "../engine/scheduler";
 import { type Effect, effectsOf } from "./effects";
-import { carryOver, edit, optionsSettings, problemsOf, refused, sentValues, shownFields, type FormState, submitted } from "./form";
+import { carryOver, edit, pluginValues, problemsOf, refused, sentValues, shownFields, type FormState, submitted } from "./form";
 import type { PluginGateway } from "./gateway";
 import { OptionsLoader, type OptionsState } from "./options";
 import { type InvokeFailure, invokeFailure } from "./refusal";
@@ -13,12 +13,13 @@ import type { Field, FieldValue } from "./schema";
 /** What is under way: nothing, a send, or a button's action. */
 export type Pending = { kind: "none" } | { kind: "send" } | { kind: "button"; fieldId: string };
 
-/** `disabled`: turned off while open; `removed`: uninstalled. Neither can send. */
-export type Availability = "open" | "disabled" | "removed";
+/** `disabled`: turned off while open; `removed`: uninstalled; `refused`: updated to a description that fails its check. Only `open` can send. */
+export type Availability = "open" | "disabled" | "removed" | "refused";
 
 export interface FormView {
   form: FormState;
-  options: Readonly<Record<string, OptionsState>>;
+  /** Option sources' states by field id. */
+  options: ReadonlyMap<string, OptionsState>;
   pending: Pending;
   /** The last send's or button's failure, other than refused values, until the next one. */
   failure?: InvokeFailure;
@@ -50,8 +51,8 @@ export class FormSession {
   private call = 0;
 
   constructor(private readonly deps: FormSessionDeps) {
-    this.state = { form: deps.form, options: {}, pending: { kind: "none" }, availability: "open" };
-    this.options = new OptionsLoader({ ...deps, onChange: (fieldId, state) => this.set({ options: { ...this.state.options, [fieldId]: state } }) });
+    this.state = { form: deps.form, options: new Map(), pending: { kind: "none" }, availability: "open" };
+    this.options = new OptionsLoader({ ...deps, onChange: (fieldId, state) => this.set({ options: new Map([...this.state.options, [fieldId, state]]) }) });
     this.askOptions();
   }
 
@@ -71,7 +72,7 @@ export class FormSession {
 
   private askOptions(): void {
     const shown = shownFields(this.state.form).map((field) => field.id);
-    this.options.show(sourceIds(this.state.form.fields).filter((id) => shown.includes(id)), optionsSettings(this.state.form));
+    this.options.show(sourceIds(this.state.form.fields).filter((id) => shown.includes(id)), pluginValues(this.state.form));
   }
 
   private get canCall(): boolean {
@@ -88,8 +89,7 @@ export class FormSession {
   }
 
   private loadedChoices() {
-    const entries = Object.entries(this.state.options).flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices] as const] : []));
-    return Object.fromEntries(entries);
+    return new Map([...this.state.options].flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices] as const] : [])));
   }
 
   /** Sends the form once the client's own checks pass; one send at a time. */
@@ -98,7 +98,7 @@ export class FormSession {
       return;
     }
     const form = submitted(this.state.form);
-    const hasProblems = Object.keys(problemsOf(form, this.loadedChoices())).length > 0;
+    const hasProblems = problemsOf(form, this.loadedChoices()).size > 0;
     this.set({ form, failure: undefined, ...(hasProblems ? {} : { pending: { kind: "send" } }) });
     if (!hasProblems) {
       this.settle(this.deps.send(sentValues(form)), true);
@@ -112,7 +112,7 @@ export class FormSession {
       return;
     }
     this.set({ pending: { kind: "button", fieldId }, failure: undefined });
-    const call = this.deps.gateway.invoke({ id: this.deps.pluginId, actionId: field.action, jobIds: [...this.deps.jobIds], values: sentValues(this.state.form) });
+    const call = this.deps.gateway.invoke({ id: this.deps.pluginId, actionId: field.action, jobIds: [...this.deps.jobIds], values: pluginValues(this.state.form) });
     this.settle(
       call.then((answer) => answer.effects),
       false,
@@ -142,20 +142,36 @@ export class FormSession {
     this.set({ pending: { kind: "none" }, form, failure: failure.kind === "fields" ? undefined : failure });
   }
 
-  /** The plugin was turned off or on, removed, or updated with these fields. */
+  /**
+   * The plugin was turned off or on, removed, or updated: with the new
+   * description's fields, or without any when that description was refused.
+   * A removed or refused form never opens again; an update leaves a form
+   * that is turned off as it is.
+   */
   pluginChanged(change: "enabled" | "disabled" | "uninstalled" | "updated", fields?: readonly Field[]): void {
-    if (change === "uninstalled") {
+    const isFinal = this.state.availability === "removed" || this.state.availability === "refused";
+    if (isFinal) {
+      return;
+    }
+    if (change === "uninstalled" || change === "disabled") {
       this.drop();
-      this.set({ availability: "removed" });
-    } else if (change === "disabled") {
-      this.drop();
-      this.set({ availability: "disabled" });
-    } else if (change === "updated" && fields !== undefined) {
-      this.set({ form: carryOver(this.state.form, fields), availability: "open" });
-      this.askOptions();
+      this.set({ availability: change === "uninstalled" ? "removed" : "disabled" });
+    } else if (change === "updated") {
+      this.updated(fields);
     } else if (this.state.availability === "disabled") {
       this.set({ availability: "open" });
     }
+  }
+
+  private updated(fields: readonly Field[] | undefined): void {
+    if (fields === undefined) {
+      this.drop();
+      this.options.stop();
+      this.set({ availability: "refused" });
+      return;
+    }
+    this.set({ form: carryOver(this.state.form, fields) });
+    this.askOptions();
   }
 
   /** What is under way is no longer waited for. */

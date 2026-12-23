@@ -8,7 +8,7 @@ import { EngineError } from "../engine/errors";
 import { GatedPlugins } from "../testing/gatedPlugins";
 import { ManualScheduler } from "../testing/manualScheduler";
 import { person, settle, settleReads } from "../testing/user";
-import { checkForm } from "./decode";
+import { checkDescription, checkForm } from "./decode";
 import { startForm } from "./form";
 import { PluginFormSheet } from "./PluginFormSheet";
 import type { FormDocument } from "./schema";
@@ -45,15 +45,16 @@ function described(element: HTMLElement): string {
 
 const sheet = () => document.querySelector<HTMLElement>(".bw-sheet") ?? document.body;
 
-function formOf(raw: unknown): FormDocument {
-  const checked = checkForm(raw);
+/** The sheet draws settings too, which may hold a secret, so the fields are read as a description's settings. */
+function formOf(raw: { title: string; message?: string; submit: string; fields: unknown[] }): FormDocument {
+  const checked = checkDescription({ version: 1, settings: raw.fields });
   if (!checked.isValid) {
     throw new Error(`test form is not valid: ${checked.problem}`);
   }
-  return checked.value;
+  return { title: raw.title, submit: raw.submit, fields: checked.value.settings, ...(raw.message === undefined ? {} : { message: raw.message }) };
 }
 
-function open(raw: unknown = EVERY_TYPE) {
+function open(raw: Parameters<typeof formOf>[0] = EVERY_TYPE) {
   const form = formOf(raw);
   const plugins = new GatedPlugins();
   const scheduler = new ManualScheduler();
