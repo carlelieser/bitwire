@@ -1,70 +1,61 @@
-// A model test of the list window's order and its page checkpoints: seeded
-// sequences of scrolls, sorts stored and live, filters, searches, reads
-// again around the view, selections, and `End`, with the gated fake engine
-// answering in an order the seed picks. Whenever nothing moves and the order
-// is read to its end, it must be the engine's for the query (under a live
-// sort, the same jobs), every job once, as many as the count. The engine's
-// jobs do not change here; the model with events is listEventsModel.test.ts.
+// A model test of the list window: seeded sequences of scrolls deep into the
+// list, sorts stored and live, filters, searches, views, selections of a
+// row, a range, or every row, `End`, refusals, a refused cursor, and a busy
+// engine, with the gated fake engine answering in an order the seed picks.
+// The window hears no events here, so each change to the engine's jobs is
+// made unheard and followed by the read again that lost events bring. After
+// every step, once nothing is left to read, the window is held to the
+// engine for the model's own record of the query (testing/listOracle.ts).
 
-import { describe, it } from "vitest";
+import { afterAll, describe, it } from "vitest";
 
-import { drained, GatedList } from "../testing/gatedList";
-import { expectEngineOrder, FILTERS, FIRST_INPUT, LIVE, modelJobs, type ModelState, readToEnd, scroll, SEARCHES, setInput, STORED } from "../testing/listModel";
+import { addCoverage, expectCoverage, noCoverage } from "../testing/listCoverage";
+import { CHANGES } from "../testing/listChanges";
+import { COMMON, type ModelState, type Operation, runStep, setInput, settle } from "../testing/listModel";
+import { MODEL_JOBS, MODEL_SIZES, modelJobs, VIEW_ROWS } from "../testing/listModelJobs";
+import { expectIdle } from "../testing/listOracle";
+import { FIRST_RECORD } from "../testing/listRecord";
+import { GatedList } from "../testing/gatedList";
 import { ManualScheduler } from "../testing/manualScheduler";
 import { seeded } from "../testing/seeded";
 import { ListWindow } from "./listWindow";
 
-const SEEDS = Array.from({ length: 200 }, (_, index) => 1_000 + index * 7);
-const STEPS = 60;
-const JOBS = 3_200;
-/** The bound on one sequence, so broken code fails rather than hangs. */
-const SEQUENCE_MS = 30_000;
+const SEEDS = Array.from({ length: 150 }, (_, index) => 1_000 + index * 7);
+const STEPS = 40;
+const NOW = 1_800_000_000;
 
-/** Opens the gate, reads the order to its end, and holds it against the engine's. */
-async function verify(model: ModelState): Promise<void> {
-  model.list.isShut = false;
-  model.list.answer();
-  await model.drain();
-  await readToEnd(model);
-  await expectEngineOrder(model);
-}
+/** Changes the window does not hear of, then the read again that lost events bring. */
+const lostChanges: Operation = async (model) => {
+  for (let count = 1 + model.random.below(3); count > 0; count -= 1) {
+    await model.random.pick(CHANGES)(model);
+  }
+  model.window.reload();
+  model.coverage.resyncs += 1;
+};
 
-/** One operation each, chosen by the seed; `verify` among them, so a loss shows before a later read from the top makes it good. */
-const OPERATIONS: ReadonlyArray<(model: ModelState) => void | Promise<void>> = [
-  scroll,
-  scroll,
-  (model) => setInput(model, { sort: model.random.pick(STORED) }),
-  (model) => setInput(model, { sort: model.random.pick(LIVE) }),
-  (model) => setInput(model, { filters: model.random.pick(FILTERS) }),
-  (model) => setInput(model, { query: model.random.pick(SEARCHES) }),
-  (model) => model.window.reload(),
-  (model) => model.window.reload(),
-  (model) => model.window.reach(Number.MAX_SAFE_INTEGER),
-  (model) => model.window.pin(new Set(model.window.ids())),
-  (model) => model.window.pin(new Set(model.window.ids().filter(() => model.random.next() < 0.01))),
-  (model) => model.window.pin(new Set()),
-  (model) => void (model.list.isShut = true),
-  (model) => model.list.answer(1 + model.random.below(3)),
-  verify,
-];
+const OPERATIONS: readonly Operation[] = [...COMMON, lostChanges, lostChanges, lostChanges];
 
-describe("the list window's order, modelled", () => {
-  it.each(SEEDS)(
-    "is the engine's, every job once, through seeded sequence %i",
-    async (seed) => {
-      const list = new GatedList(modelJobs(JOBS));
-      const scheduler = new ManualScheduler();
-      const window = new ListWindow({ api: list.api, scheduler, onChange: () => undefined, onAnchor: () => undefined });
-      const model: ModelState = { window, list, drain: () => drained(list, scheduler), random: seeded(seed), input: FIRST_INPUT, query: null };
-      setInput(model, {});
-      window.show(0, 20);
-      for (let step = 0; step < STEPS; step += 1) {
-        await model.random.pick(OPERATIONS)(model);
-        await model.drain();
-      }
+const total = noCoverage();
 
-      await verify(model);
-    },
-    SEQUENCE_MS,
-  );
+describe("the list window, modelled", () => {
+  it.each(SEEDS)("shows the engine's list after every step of seeded sequence %i", async (seed) => {
+    const list = new GatedList(modelJobs(MODEL_JOBS));
+    const scheduler = new ManualScheduler();
+    /** The list scrolls to the row a read from the top went back to, as the grid does once it hears. */
+    const onAnchor = (index: number) => queueMicrotask(() => model.window.show(index, index + VIEW_ROWS - 1));
+    const window = new ListWindow({ api: list.api, scheduler, onChange: () => undefined, onAnchor, sizes: MODEL_SIZES });
+    const model: ModelState = { window, list, scheduler, random: seeded(seed), record: FIRST_RECORD, query: null, selected: new Set(), live: null, isSearchPending: false, isEveryOutsideShown: false, refusals: { isArmed: false, isStuck: false }, coverage: noCoverage(), added: 0, now: NOW };
+    setInput(model, {});
+    window.show(0, VIEW_ROWS - 1);
+    await settle(model);
+    await expectIdle(model);
+    for (let step = 0; step < STEPS; step += 1) {
+      await runStep(model, OPERATIONS);
+    }
+    addCoverage(total, model.coverage);
+  });
+
+  afterAll(() => {
+    expectCoverage(total, { deepViews: 1_000, resyncs: 1_300, movesAcrossView: 100, outOfOrder: 450, refusals: 150, cursorRefusals: 450, busy: 400, liveSorts: 550, ticks: 650, ranges: 400, reorders: 330 });
+  });
 });
