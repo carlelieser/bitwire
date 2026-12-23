@@ -19,7 +19,7 @@ use tokio::sync::broadcast;
 mod example;
 
 #[allow(unused_imports, reason = "each test file uses a different part")]
-pub use example::{ANSWER, BAD, Example, HANGING, MOVED, MOVED_TO, SLOW};
+pub use example::{ANSWER, BAD, Example, HANGING, MOVED, MOVED_TO, SLOW, UNSIZED};
 
 pub const TOKEN: &str = "0123456789abcdef";
 pub const URL: &str = "https://example.com/file.bin";
