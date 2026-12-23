@@ -5,6 +5,7 @@ import { onCleanup } from "solid-js";
 
 import { createDesktopAlerts } from "../alerts/desktopAlerts";
 import { DropHint } from "../add/DropHint";
+import { usePlugins } from "../plugins/context";
 import { createAddFlow } from "../add/flow";
 import { CategoriesProvider } from "../categories/context";
 import { toasts } from "../components";
@@ -88,6 +89,7 @@ export function JobsView(props: JobsViewProps) {
   };
   const onAdd = (queue?: string) => adder.open("", queue);
   onCleanup(props.shell.onShowJob(reveal.showId));
+  onCleanup(usePlugins()?.runner.onReveal(reveal.showId) ?? (() => undefined));
   onCleanup(props.shell.onShowJobs(reveal.showIds));
   createDesktopAlerts({ shell: props.shell, add: (text) => void route(text) });
   const { listed, withRows, dialogs, onAction, reorder } = createJobActions(props, data, search);

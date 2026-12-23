@@ -1,0 +1,101 @@
+// The preview's plugins: every document checks as the engine's would, and
+// between them they use all of PLUGINS §7. Time is fake.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { checkDescription, checkForm } from "../plugins/decode";
+import { effectsOf } from "../plugins/effects";
+import type { PluginChangedEvent } from "../plugins/wire";
+import { FakePlugins } from "./fakePlugins";
+import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, hostileDoc, MIRROR_QUESTION, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES } from "./pluginDocs";
+import { ACTION_EFFECTS } from "./pluginList";
+import { PACKAGE_PATHS, PACKAGES } from "./pluginPackages";
+import { SCENARIOS } from "./scenario";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+const DOCUMENTS = [GITHUB_DOC, NTFY_DOC, MIRRORS_DOC, hostileDoc()];
+const FIELD_TYPES = ["string", "text", "number", "bool", "select", "multiselect", "list", "map", "secret", "url", "path", "button", "info"];
+const OPERATORS = ["==", "!=", "<", ">", "<=", ">=", "=~", "&&", "||", "!", "("];
+
+/** The call's answer once the fake's delay has passed; a refusal is held until then, not left unhandled. */
+async function answered<T>(call: Promise<T>): Promise<T> {
+  const settled = call.then(
+    (value) => ({ isAnswered: true as const, value }),
+    (error: unknown) => ({ isAnswered: false as const, error }),
+  );
+  await vi.runAllTimersAsync();
+  const outcome = await settled;
+  if (!outcome.isAnswered) {
+    throw outcome.error;
+  }
+  return outcome.value;
+}
+
+describe("the preview's plugin documents", () => {
+  it("all check, but the one meant to be refused", () => {
+    expect(DOCUMENTS.map((document) => checkDescription(document).isValid)).toEqual([true, true, true, true]);
+    expect(checkDescription(BROKEN_DOC).isValid).toBe(false);
+    expect([checkForm(MIRROR_QUESTION).isValid, checkForm(RELEASE_NOTES).isValid]).toEqual([true, true]);
+  });
+
+  it("use every field type, every predicate operator, and every element", () => {
+    const fields = DOCUMENTS.flatMap((document) => (checkDescription(document).isValid ? (checkDescription(document) as { value: { settings: { type: string }[] } }).value.settings : []));
+    expect(new Set(fields.map((field) => field.type))).toEqual(new Set(FIELD_TYPES));
+    const text = JSON.stringify(DOCUMENTS);
+    expect(OPERATORS.filter((operator) => !text.includes(operator))).toEqual([]);
+    expect(Object.keys(GITHUB_DOC)).toEqual(expect.arrayContaining(["groups", "settings", "columns", "jobPanels", "contextActions", "globalActions", "signInAction"]));
+  });
+
+  it("answer with every effect between them, and one the client refuses", async () => {
+    const plugins = new FakePlugins();
+    const special = await Promise.all([answered(plugins.invoke({ id: GITHUB, actionId: "release-notes", jobIds: [], values: {} })), answered(plugins.invoke({ id: GITHUB, actionId: "sign-in", jobIds: [], values: {} })), answered(plugins.invoke({ id: GITHUB, actionId: "show-latest", jobIds: ["gh1"], values: {} }))]);
+    const effects = effectsOf([...Object.values(ACTION_EFFECTS).flat(), ...special.flatMap((answer) => answer.effects)]);
+    expect(new Set(effects.map((effect) => effect.kind))).toEqual(new Set(["showToast", "copyText", "openUrl", "revealJob", "showForm", "beginSignIn", "refresh", "refused"]));
+  });
+});
+
+describe("FakePlugins", () => {
+  it("lists a plugin in each status, and the broken one's description", async () => {
+    const plugins = new FakePlugins();
+    const list = await answered(plugins.list());
+    expect(new Set(list.plugins.map((plugin) => plugin.status))).toEqual(new Set(["enabled", "disabled", "faulted", "blocklisted"]));
+    expect((await answered(plugins.ui(BROKEN))).document).toEqual(BROKEN_DOC);
+  });
+
+  it("fails its first option question and its first test, so Retry can be seen", async () => {
+    const plugins = new FakePlugins();
+    await expect(answered(plugins.options({ id: GITHUB, fieldId: "repo", settings: { owner: "ada" } }))).rejects.toThrow("rate limiting");
+    expect((await answered(plugins.options({ id: GITHUB, fieldId: "repo", settings: { owner: "ada" } }))).choices[0]).toEqual({ value: "ada/bitwire", label: "ada/bitwire" });
+    await expect(answered(plugins.invoke({ id: NTFY, actionId: "test", jobIds: [], values: {} }))).rejects.toThrow("401");
+    expect((await answered(plugins.invoke({ id: NTFY, actionId: "test", jobIds: [], values: {} }))).effects).toHaveLength(1);
+  });
+
+  it("keeps a saved secret as saved, refuses a taken topic under its field, and says what changed", async () => {
+    const plugins = new FakePlugins();
+    const heard: PluginChangedEvent[] = [];
+    plugins.listen((event) => heard.push(event));
+    await answered(plugins.setSettings(NTFY, { topic: "mine", token: "abc" }));
+    expect((await answered(plugins.getSettings(NTFY))).values).toMatchObject({ topic: "mine", token: true });
+    await expect(answered(plugins.setSettings(NTFY, { topic: "taken" }))).rejects.toMatchObject({ code: 1104, data: { path: "values.topic" } });
+    await answered(plugins.disable(GITHUB));
+    expect(heard.map((event) => event.change)).toEqual(["settings", "disabled"]);
+  });
+
+  it("is in the plugins scenario only", () => {
+    expect(Object.entries(SCENARIOS).filter(([, scenario]) => "hasPlugins" in scenario && scenario.hasPlugins === true).map(([name]) => name)).toEqual(["plugins"]);
+  });
+
+  it("reads each preview package for review, and installs one only by the hash it was reviewed with", async () => {
+    const plugins = new FakePlugins();
+    const [path] = PACKAGE_PATHS;
+    const review = await answered(plugins.inspect(path ?? ""));
+    await expect(answered(plugins.install(path ?? "", "0".repeat(64)))).rejects.toThrow("The package changed after it was reviewed");
+    await answered(plugins.install(path ?? "", review.packageHash));
+    expect((await answered(plugins.list())).plugins.map((plugin) => plugin.id)).toContain(review.plugin.id);
+    await expect(answered(plugins.inspect("/tmp/notes.txt"))).rejects.toThrow("is not a Bitwire plugin package");
+    expect(new Set([...PACKAGES.values()].map((each) => each.verification))).toEqual(new Set(["verified", "unsigned", "signed"]));
+  });
+});
+
