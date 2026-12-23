@@ -35,13 +35,14 @@ const DEFAULT_PORTS: ReadonlyMap<string, number> = new Map([
  * only an `http`-like scheme's host so; a `tcp`, `udp`, `irc`, or `ssh` host
  * it keeps as typed, escapes and all, so that text is read here as an
  * `http` address's host, never decoded first: an escape of a character no
- * host may hold (`%2F`, `%40`, `%3A`, `%00`) makes it no host.
+ * host may hold (`%2F`, `%40`, `%3A`, `%00`) makes it no host, and so does
+ * an empty label (`..`, `good.com..`).
  */
 export function grantedHost(url: URL): string | undefined {
   const asWeb = `http://${url.hostname}/`;
   const host = url.hostname !== "" && URL.canParse(asWeb) ? new URL(asWeb).hostname : "";
   const bare = host.endsWith(".") ? host.slice(0, -1) : host;
-  return bare === "" ? undefined : bare;
+  return bare.split(".").includes("") ? undefined : bare;
 }
 
 /** Port 0 is no port a connection reaches, so an address naming it adds no place. */

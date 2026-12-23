@@ -8,7 +8,7 @@ import type { Choice, Field, FieldValue, MapRows, MultiselectField, NumberField,
 
 export type { FieldProblem } from "./fieldProblem";
 
-/** `""`, an empty list or map, or none; `null` is a value of the wrong type, not an empty one. */
+/** `""`, no value, or an empty list or map; a `bool` is never empty, and `null` is a value of the wrong type, not an empty one. */
 export const isEmpty = (value: unknown): boolean => {
   if (value === undefined || value === "") {
     return true;
