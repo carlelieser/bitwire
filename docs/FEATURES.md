@@ -541,7 +541,9 @@ Details the table leaves open.
   `ws` `http` and `https` URLs, each at most 2,048 bytes, without repeats,
   256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
   given as an IP address and port, since a host name would be looked up
-  before the job runs; `so` (BEP 53) selects files by index and range.
+  before the job runs, and the swarm is given only those on a public
+  address at port 1024 or above, as for a tracker's peers; `so` (BEP 53)
+  selects files by index and range.
 - **One input per torrent.** A torrent job's input is its magnet link with
   only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
   added from a file or from a link, so one torrent added twice is a

@@ -11,7 +11,7 @@ use std::fmt;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-pub use address::is_peer_address;
+pub use address::{MIN_PEER_PORT, is_peer_address};
 
 /// The most peers kept from one reply; the rest are dropped.
 pub const MAX_PEERS_PER_REPLY: usize = 200;
@@ -159,8 +159,10 @@ pub(crate) fn message(raw: &[u8]) -> String {
     crate::text::shown_within(&String::from_utf8_lossy(raw), MAX_MESSAGE_CHARS)
 }
 
-/// Keeps the first [`MAX_PEERS_PER_REPLY`] usable peers, without repeats.
-pub(crate) fn keep_peers(found: impl IntoIterator<Item = SocketAddr>) -> Vec<SocketAddr> {
+/// Keeps the first [`MAX_PEERS_PER_REPLY`] peers that may be dialed
+/// ([`is_peer_address`]), without repeats: a tracker's, and a magnet
+/// link's `x.pe` before the swarm gets them.
+pub fn keep_peers(found: impl IntoIterator<Item = SocketAddr>) -> Vec<SocketAddr> {
     let mut peers: Vec<SocketAddr> = Vec::new();
     for peer in found.into_iter().filter(is_peer_address) {
         if peers.len() == MAX_PEERS_PER_REPLY {

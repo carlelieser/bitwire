@@ -1,26 +1,17 @@
-//! Which peers a tracker or a magnet link may make the engine dial.
+//! Which peers a tracker or a magnet link may make the engine dial: only
+//! hosts on the public internet, since every tracker a torrent may reach
+//! is public (FEATURES F-2.10) and a link is anyone's, and either could
+//! otherwise aim the engine at this computer or its network.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 
-/// Whether a peer a tracker or a magnet link named may be dialed: a port,
-/// and an address of one host that is not this computer.
+use crate::net::is_public_address;
+
+/// The lowest port a named peer may have: the ports below are services'.
+pub const MIN_PEER_PORT: u16 = 1024;
+
+/// Whether a peer a tracker or a magnet link named may be dialed: a public
+/// address, at [`MIN_PEER_PORT`] or above.
 pub fn is_peer_address(peer: &SocketAddr) -> bool {
-    let address = canonical(peer.ip());
-    let is_one_host = match address {
-        IpAddr::V4(v4) => !any([v4.is_broadcast(), v4.is_multicast(), v4.octets()[0] == 0]),
-        IpAddr::V6(v6) => !v6.is_multicast(),
-    };
-    let is_elsewhere = !any([address.is_loopback(), address.is_unspecified()]);
-    peer.port() != 0 && is_one_host && is_elsewhere
-}
-
-fn any<const N: usize>(checks: [bool; N]) -> bool {
-    checks.contains(&true)
-}
-
-fn canonical(address: IpAddr) -> IpAddr {
-    match address {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(address, IpAddr::V4),
-        IpAddr::V4(_) => address,
-    }
+    peer.port() >= MIN_PEER_PORT && is_public_address(peer.ip())
 }
