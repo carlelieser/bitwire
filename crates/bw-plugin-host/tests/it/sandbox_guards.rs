@@ -9,20 +9,11 @@
 
 use crate::support::guest::{DATA, Guest, RESULT};
 use crate::support::host::{Harness, request};
-use crate::support::timing::{TIMEOUT, timed_out};
+use crate::support::timing::{TIMEOUT, backstop, timed_out};
 use crate::support::with_items;
-use bw_plugin_host::host::{FaultKind, HostConfig, MAX_RESOURCES};
+use bw_plugin_host::host::{FaultKind, MAX_RESOURCES};
 
 const RESOLVE: &str = "resolver@1.0.0-rc.1|resolve";
-
-/// Fuel that ends a guest long before its timeout could, were nothing to
-/// make it yield: with no fuel yields between, only epochs do.
-fn backstop(fuel: u64) -> HostConfig {
-    HostConfig {
-        fuel_per_call: fuel,
-        yield_interval: fuel,
-    }
-}
 
 /// `guest`'s `resolve`, under the resolver manifest plus `tail`, driven
 /// to its timeout one tick at a time.

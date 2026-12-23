@@ -7,15 +7,24 @@ use std::task::Poll;
 use std::time::Duration;
 
 use bw_plugin_host::host::bindings::exports::bitwire::plugin::resolver::ResolveRequest;
-use bw_plugin_host::host::{FaultKind, ResolverInstance};
+use bw_plugin_host::host::{FaultKind, HostConfig, ResolverInstance};
 
-use super::host::Harness;
+use super::host::{Harness, expire};
 
 /// A resolver's default timeout.
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Ticks delivered, each answered by a yield, before the clock moves.
 const TICKS: usize = 3;
+
+/// Fuel that ends a guest long before its timeout could, were nothing to
+/// make it yield: with no fuel yields between, only epochs do.
+pub fn backstop(fuel: u64) -> HostConfig {
+    HostConfig {
+        fuel_per_call: fuel,
+        yield_interval: fuel,
+    }
+}
 
 /// Polls `call` once.
 pub async fn poll_once<F: Future + Unpin>(call: &mut F) -> Poll<F::Output> {
@@ -27,8 +36,8 @@ pub async fn poll_once<F: Future + Unpin>(call: &mut F) -> Poll<F::Output> {
 /// clock moves past the timeout with no tick pending, and the call must
 /// end before its guest runs again (PLUGINS §5: within one tick of its
 /// timeout). A guest that does not yield at a tick, or that runs on after
-/// its timeout, runs on to its fuel backstop, so a missing guard fails the
-/// test and never hangs it.
+/// its timeout, runs on to its fuel backstop, and a timeout never armed
+/// fails at once, so a missing guard fails the test and never hangs it.
 pub async fn timed_out(
     harness: &Harness,
     instance: &mut ResolverInstance,
@@ -44,7 +53,7 @@ pub async fn timed_out(
             harness.ticks.tick();
         }
     }
-    harness.expire(TIMEOUT).await;
+    expire(&harness.clock, TIMEOUT);
     match poll_once(&mut resolve).await {
         Poll::Ready(answer) => answer.expect_err("the call cannot return").kind,
         Poll::Pending => panic!("the call runs on past its timeout"),
