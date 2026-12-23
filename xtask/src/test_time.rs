@@ -19,7 +19,7 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "an origin for arithmetic on instants",
     ),
     (
-        "apps/desktop/tests/update.rs",
+        "apps/desktop/tests/it/update.rs",
         "an origin for arithmetic on instants",
     ),
     (

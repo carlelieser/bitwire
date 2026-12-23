@@ -8,7 +8,8 @@ type Value = string | number | boolean | undefined;
 
 /** A job as predicates see it: names as `job.<field>` reads them. */
 export interface JobFacts {
-  state: string;
+  /** None for an add dialog's row, which is no job yet. */
+  state?: string;
   pausedReason?: string;
   host?: string;
   scheme?: string;

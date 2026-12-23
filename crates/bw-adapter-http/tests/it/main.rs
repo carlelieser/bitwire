@@ -1,0 +1,18 @@
+//! The integration tests: one test binary for the crate, one module per
+//! file (CONTRIBUTING.md, "Tests").
+
+mod digests;
+mod http;
+mod insecure_hosts;
+mod insecure_redirects;
+mod invalid_headers;
+mod probe_response;
+mod redirect_origins;
+mod redirects;
+mod referrer_policy;
+mod sign_in;
+mod sign_in_digest;
+mod sign_in_origins;
+mod silence;
+mod support;
+mod transport;
