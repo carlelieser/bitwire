@@ -1,6 +1,6 @@
 // The job list's order at 1,000,000 jobs: reading it to the end and
 // scrolling there costs one call a page and work in step with the ids read,
-// and holds each id once and at most MAX_ROWS rows (FEATURES §5 "Reading
+// and holds each id once and at most the most rows held (FEATURES §5 "Reading
 // the list").
 
 import { describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ import { ManualScheduler } from "../testing/manualScheduler";
 import { SyntheticList } from "../testing/syntheticList";
 import { listQuery } from "./listQuery";
 import { PAGE } from "./listRead";
-import { MAX_ROWS } from "./listRows";
+import { LIST_SIZES } from "./listSizes";
 import { ListWindow } from "./listWindow";
 
 const JOBS = 1_000_000;
@@ -40,7 +40,7 @@ describe("the job list's order at 1,000,000 jobs", () => {
     expect(new Set(window.ids()).size).toBe(JOBS);
     expect(window.ids()[JOBS - 1]).toBe(list.idAt(JOBS - 1));
     expect(window.row(list.idAt(JOBS - 1))).toBeDefined();
-    expect(window.rows.size).toBeLessThanOrEqual(MAX_ROWS);
+    expect(window.rows.size).toBeLessThanOrEqual(LIST_SIZES.maxRows);
     expect(steps).toBeLessThanOrEqual(2 * JOBS);
   });
 });

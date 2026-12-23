@@ -1,106 +1,235 @@
-// What the model tests of the job list's window share: the jobs, the
-// queries they choose among, where they scroll, the engine's own order to
-// hold the window against, and the check made once nothing moves.
+// The model tests of the job list's window: seeded sequences of steps, each
+// one to three operations with the fake engine's answers let through in an
+// order the seed picks, any waiting one next, then everything answered and
+// every pause and retry run, and the window held to the engine
+// (listOracle.ts) after every step.
 
-import { expect } from "vitest";
-
-import type { JobListParams, JobView } from "../engine/rpc.gen";
-import type { FilterParams } from "../jobs/filters";
-import { listQuery, type ListQuery, type QueryInput } from "../jobs/listQuery";
-import { FIRST_ROWS, PAGE } from "../jobs/listRead";
+import { EngineError } from "../engine/errors";
+import type { ErrorField } from "../engine/rpc.gen";
+import { listQuery, type ListQuery } from "../jobs/listQuery";
 import type { ListWindow } from "../jobs/listWindow";
 import type { Sort } from "../jobs/tableOrder";
-import { job } from "../sidebar/fixtures";
-import { ALL } from "../sidebar/views";
-import type { GatedList } from "./gatedList";
+import { type Coverage } from "./listCoverage";
+import { drained, type GatedList, idle } from "./gatedList";
+import { liveSorted } from "./listLiveModel";
+import { MODEL_SIZES, VIEW_ROWS } from "./listModelJobs";
+import { expectIdle, expectInFlight } from "./listOracle";
+import { FILTERS, isLive, LIVE, nextRecord, paramsOf, type QueryRecord, SEARCHES, STORED, VIEWS } from "./listRecord";
+import { truthOf } from "./listTruth";
+import type { ManualScheduler } from "./manualScheduler";
 import type { Seeded } from "./seeded";
 
-export const WORDS = ["alpha", "beta", "gamma"];
-const STATES = ["active", "queued", "paused", "complete"] as const;
-
-/** A name of `word` that sorts by `rank`. */
-export const nameOf = (word: string, rank: number) => `${word}-${String(rank).padStart(5, "0")}.iso`;
-
-/** Names, sizes, states, and progress spread through the list, so every sort and filter orders it differently. */
-export function modelJobs(count: number): JobView[] {
-  return Array.from({ length: count }, (_, index) => {
-    const spread = (index * 7_919) % count;
-    const fields = { name: nameOf(WORDS[index % 3] as string, spread), createdAt: index + 1, state: STATES[index % 4], totalBytes: 1_000 + (spread % 50) * 1_000, completedBytes: (index * 31) % 1_000 };
-    return job(`j${index + 1}`, fields);
-  });
-}
-
-export const STORED: readonly (Sort | null)[] = [null, { key: "name", direction: "ascending" }, { key: "name", direction: "descending" }, { key: "size", direction: "descending" }, { key: "added", direction: "ascending" }, { key: "state", direction: "ascending" }];
-export const LIVE: readonly Sort[] = [{ key: "progress", direction: "descending" }, { key: "progress", direction: "ascending" }];
-export const FILTERS: readonly FilterParams[] = [{}, { minSize: 20_000 }, { maxSize: 30_000 }];
-export const SEARCHES = ["", "alpha", "beta"];
-
-/** What a model test holds: the window, the gated engine, the seed's choices, and the query in force. */
 export interface ModelState {
   window: ListWindow;
   list: GatedList;
-  drain: () => Promise<void>;
+  scheduler: ManualScheduler;
   random: Seeded;
-  input: QueryInput;
+  /** The model's own record of what the person set. */
+  record: QueryRecord;
+  /** What the list hands the window for it, as the app works it out. */
   query: ListQuery | null;
+  selected: Set<string>;
+  /** Under a live sort, the order it must show, and the window's count of reads from the top when it was taken: a read from the top since lists in the order read, and no row moves from it. */
+  live: { sort: Sort; order: string[]; epoch: number } | null;
+  /** Jobs changed since the live order was taken in a way that can move them in the order read, so their place there says nothing of how far it is read. */
+  shifted: Set<string>;
+  /** A new search text whose first page has not come. */
+  isSearchPending: boolean;
+  /** Whether every selected job the list no longer matches must show, marked, as FEATURES has it once the list places them. */
+  isEveryOutsideShown: boolean;
+  /** `isArmed`: the engine was made to refuse a read this step; `isStuck`: a refusal stopped the list, and only a change of its params reads again. */
+  refusals: { isArmed: boolean; isStuck: boolean };
+  coverage: Coverage;
+  /** Counts the names made, so each is new. */
+  added: number;
+  /** The engine's clock, in Unix seconds, for its ticks. */
+  now: number;
 }
 
-export const FIRST_INPUT: QueryInput = { view: ALL, filters: {}, query: "", sort: null };
+export type Operation = (model: ModelState) => void | Promise<void>;
 
-export function setInput(model: ModelState, change: Partial<QueryInput>): void {
-  model.input = { ...model.input, ...change };
-  model.query = listQuery(model.query, model.input);
+/** What the person sets, handed to the window as the list hands it. */
+export function setInput(model: ModelState, change: Partial<Omit<QueryRecord, "reading">>): void {
+  const record = nextRecord(model.record, change);
+  const isSameParams = JSON.stringify(paramsOf(record)) === JSON.stringify(paramsOf(model.record));
+  const isSameSort = JSON.stringify(record.sort) === JSON.stringify(model.record.sort);
+  model.isSearchPending ||= record.search !== model.record.search;
+  model.record = record;
+  const isLiveRead = !isSameParams && isLive(record.sort);
+  model.live = isSameParams && isSameSort ? model.live : isLiveRead ? { sort: record.sort as Sort, order: [], epoch: -1 } : null;
+  model.shifted = isSameParams && isSameSort ? model.shifted : new Set();
+  model.query = listQuery(model.query, { view: record.view, filters: record.filters, query: record.search, sort: record.sort });
   model.window.setQuery(model.query);
+}
+
+/** A live sort clicked once nothing is under way: the rows held are ordered by the values they show. */
+export async function clickLive(model: ModelState): Promise<void> {
+  const sort = model.random.pick(LIVE.filter((each) => JSON.stringify(each) !== JSON.stringify(model.record.sort)));
+  const before = JSON.stringify(paramsOf(model.record));
+  const next = nextRecord(model.record, { sort });
+  if (paramsOf(model.record) === null || JSON.stringify(paramsOf(next)) !== before) {
+    return setInput(model, { sort });
+  }
+  const { window } = model;
+  const truth = await truthOf(model.list.engine, paramsOf(next));
+  const listed = window.ids().filter((id) => !window.rows.isOutside(id));
+  const held = listed.filter((id) => window.row(id) !== undefined);
+  const live = (id: string) => ({ speed: window.row(id)?.speed ?? 0, connections: window.row(id)?.connections ?? 0 });
+  const sorted = liveSorted(held, sort, { job: (id) => truth.jobs.get(id) as never, live });
+  const rest = listed.filter((id) => window.row(id) === undefined);
+  setInput(model, { sort });
+  model.live = { sort, order: [...sorted, ...rest], epoch: window.epoch };
+  model.shifted = new Set();
+  model.coverage.liveSorts += 1;
+}
+
+/**
+ * What the window shows changed. Once a read from the top under a live sort
+ * is in, as after lost events, its order is the one no row moves from: the
+ * model takes it then, before events place anything in it.
+ */
+export function noteShown(model: ModelState): void {
+  const { window, live } = model;
+  if (live !== null && live.epoch !== window.epoch && !window.isAwaitingPage) {
+    model.live = { sort: live.sort, order: window.ids().filter((id) => !window.rows.isOutside(id)), epoch: window.epoch };
+    model.shifted = new Set();
+  }
+}
+
+/** How many rows the list has, read or not. */
+export function extentOf(model: ModelState): number {
+  const { window } = model;
+  return Math.max(window.ids().length, (window.total ?? 0) + window.ids().filter((id) => window.rows.isOutside(id)).length, 1);
 }
 
 /** Half the scrolls land where a page of ids began, so the rows held span its first id. */
 export function scroll(model: ModelState): void {
-  const extent = Math.max(model.window.total ?? 0, model.window.ids().length, 1);
-  const pages = Math.max(1, Math.ceil((extent - FIRST_ROWS) / PAGE));
-  const edge = FIRST_ROWS + model.random.below(pages) * PAGE - 40 + model.random.below(80);
-  const first = Math.max(0, model.random.next() < 0.5 ? edge : model.random.below(extent));
-  model.window.show(first, first + 20);
+  const extent = extentOf(model);
+  const { page, firstRows } = MODEL_SIZES;
+  const pages = Math.max(1, Math.ceil((extent - firstRows) / page));
+  const edge = firstRows + model.random.below(pages) * page - VIEW_ROWS + model.random.below(2 * VIEW_ROWS);
+  const first = Math.min(extent - 1, Math.max(0, model.random.next() < 0.5 ? edge : model.random.below(extent)));
+  model.window.show(first, first + VIEW_ROWS - 1);
 }
 
-/** Every id the engine lists for `params`, page by page. */
-export async function engineIds(list: GatedList, params: JobListParams): Promise<string[]> {
-  const ids: string[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await list.engine.jobList({ ...params, fields: "ids", limit: PAGE, ...(cursor === undefined ? {} : { cursor }) });
-    ids.push(...(page.ids ?? []));
-    cursor = page.nextCursor;
-  } while (cursor !== undefined);
-  return ids;
+export function select(model: ModelState, ids: Iterable<string>): void {
+  model.selected = new Set(ids);
+  model.window.pin(model.selected);
 }
 
-/** More reaches than any sequence needs; past them the order is not being read. */
-const MOST_REACHES = 10;
+/** Toggles a few rows in view. */
+function toggle(model: ModelState): void {
+  const { first, last } = model.window.view;
+  const next = new Set(model.selected);
+  model.window
+    .ids()
+    .slice(first, last + 1)
+    .filter(() => model.random.next() < 0.4)
+    .forEach((id) => (next.has(id) ? next.delete(id) : next.add(id)));
+  select(model, next);
+}
 
-/** Reads the order to its end: a read from the top ends a reach under way, as it ends a key's wait, so it reaches again. */
-export async function readToEnd(model: ModelState): Promise<void> {
-  for (let round = 0; !model.window.isComplete; round += 1) {
-    if (round === MOST_REACHES) {
-      throw new Error(`the order was still not read to its end after ${MOST_REACHES} reaches (phase ${model.window.phase})`);
-    }
-    model.window.reach(Number.MAX_SAFE_INTEGER);
-    await model.drain();
+/** Shift+click far down: the order is read through the far end, then the range is selected. */
+async function range(model: ModelState): Promise<void> {
+  const from = model.window.view.first;
+  const to = Math.min(extentOf(model) - 1, from + model.random.below(6 * MODEL_SIZES.page));
+  model.window.reach(to);
+  await settle(model);
+  select(model, model.window.ids().slice(from, to + 1));
+  model.coverage.ranges += 1;
+}
+
+/** ⌘A: the order is read to its end, then every row is selected. */
+async function selectAll(model: ModelState): Promise<void> {
+  model.window.reach(Number.MAX_SAFE_INTEGER);
+  await settle(model);
+  select(model, model.window.ids());
+}
+
+const refusal = (field?: ErrorField) => new EngineError({ code: -32602, message: "refused", data: { kind: "invalid_params", ...(field === undefined ? {} : { field }) } });
+const busy = () => new EngineError({ code: -32010, message: "busy", data: { kind: "busy" } });
+
+/** The next read the engine answers is refused for what it asks; the list stops until its query changes. */
+function refuse(model: ModelState): void {
+  model.list.failures.push(refusal());
+  model.refusals.isArmed = true;
+}
+
+export const QUERY_CHANGES: readonly Operation[] = [
+  (model) => setInput(model, { sort: model.random.pick(STORED) }),
+  (model) => setInput(model, { filters: model.random.pick(FILTERS) }),
+  (model) => setInput(model, { search: model.random.pick(SEARCHES) }),
+  (model) => setInput(model, { view: model.random.pick(VIEWS) }),
+];
+
+/** What the person and the engine do besides changing jobs. */
+export const COMMON: readonly Operation[] = [
+  scroll,
+  scroll,
+  scroll,
+  ...QUERY_CHANGES,
+  (model) => (model.live === null ? undefined : setInput(model, { sort: model.random.pick(STORED) })),
+  (model) => model.window.reach(Number.MAX_SAFE_INTEGER),
+  toggle,
+  range,
+  selectAll,
+  (model) => select(model, []),
+  refuse,
+  (model) => (model.list.failures.push(refusal("cursor")), (model.coverage.cursorRefusals += 1)),
+  (model) => (model.list.failures.push(busy()), (model.coverage.busy += 1)),
+];
+
+/** Lets one waiting call through, any of them; returns whether one was. */
+async function answerOne(model: ModelState): Promise<boolean> {
+  const { list } = model;
+  if (list.held === 0) {
+    return false;
   }
+  const at = model.random.below(list.held);
+  model.coverage.outOfOrder += at > 0 ? 1 : 0;
+  list.answerAt(at);
+  await drained(list, model.scheduler);
+  return true;
 }
 
-/**
- * The order read to its end against the engine's for the query: the same
- * ids in the same order (under a live sort, the same ids), every one once,
- * and as many as the count, besides the rows marked as no longer matching.
- */
-export async function expectEngineOrder(model: ModelState): Promise<void> {
-  const { window, list } = model;
-  const expected = await engineIds(list, window.params ?? {});
-  const ids = window.ids();
-  const listed = ids.filter((id) => !window.rows.isOutside(id));
-  const isLive = window.sort !== null;
-  expect(isLive ? [...listed].sort() : listed).toEqual(isLive ? [...expected].sort() : expected);
-  expect(new Set(ids).size).toBe(ids.length);
-  expect(window.total).toBe(expected.length);
-  expect(window.isComplete).toBe(true);
+/** Every call answered, in an order the seed picks, then every pause and retry run, until nothing is left. */
+export async function settle(model: ModelState): Promise<void> {
+  model.list.isShut = false;
+  while (await answerOne(model)) {
+    // each answer may start more reads, which now go straight through
+  }
+  model.list.failures.length = 0;
+  await idle(model.list, model.scheduler);
+}
+
+/** After a refusal, a change of the params, which reads the list again. */
+async function unstick(model: ModelState): Promise<void> {
+  const before = JSON.stringify(paramsOf(model.record));
+  for (let tries = 0; tries < 20 && JSON.stringify(paramsOf(model.record)) === before; tries += 1) {
+    await model.random.pick(QUERY_CHANGES)(model);
+  }
+  model.refusals.isStuck = JSON.stringify(paramsOf(model.record)) === before;
+}
+
+/** One step: one to three operations with some answers let through between, then settled and held to the engine. */
+export async function runStep(model: ModelState, operations: readonly Operation[]): Promise<void> {
+  model.refusals.isArmed = false;
+  model.list.isShut = model.random.next() < 0.6;
+  if (model.refusals.isStuck) {
+    await unstick(model);
+  } else if (model.random.next() < 0.15) {
+    await clickLive(model);
+  }
+  for (let count = 1 + model.random.below(3); count > 0; count -= 1) {
+    await model.random.pick(operations)(model);
+    for (let answers = model.random.below(3); answers > 0 && (await answerOne(model)); answers -= 1) {
+      expectInFlight(model);
+    }
+    expectInFlight(model);
+  }
+  await settle(model);
+  model.isSearchPending = false;
+  model.coverage.refusals += model.window.phase === "refused" ? 1 : 0;
+  model.coverage.deepViews += model.window.view.first >= MODEL_SIZES.firstRows + 3 * MODEL_SIZES.page ? 1 : 0;
+  await expectIdle(model);
 }

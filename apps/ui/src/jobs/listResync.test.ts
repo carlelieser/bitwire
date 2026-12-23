@@ -62,22 +62,6 @@ describe("the list window read again after lost events", () => {
     await expectEngineOrder(list, window, drain);
   });
 
-  it("reads again from the page before when the job its page began after is gone", async () => {
-    const list = new GatedList(jobs(3_000));
-    const { window, settle, drain } = await watched(list, MIDDLE);
-    await list.engine.jobRemove({ ids: ["j1100"] });
-    await settle();
-    const before = list.calls.length;
-
-    list.engine.bus.emit("events.resync", {});
-    await drain();
-
-    const pages = list.calls.slice(before).filter((call) => call.ids === undefined);
-    expect(pages[0]?.cursor).toBe(list.calls[1]?.cursor);
-    await expectEngineOrder(list, window, drain);
-    expect(window.total).toBe(2_999);
-  });
-
   it("reads from the top when the job its page began after goes while the page is read again", async () => {
     const list = new GatedList(jobs(3_000));
     const { window, settle, drain } = await watched(list, MIDDLE);

@@ -30,6 +30,8 @@ export interface EventDeps {
   onRows: () => void;
   /** Scroll so the row at this index is at the top, as rows above it came or went. */
   onAnchor: (index: number) => void;
+  /** More touched jobs than this at once read the list again from the top; MOST_CHECKED unless a test makes it fewer. */
+  mostChecked?: number;
 }
 
 /** Whether a newly known size can change who matches or where. */
@@ -84,10 +86,10 @@ export class ListEvents {
     }
   }
 
-  /** Lost events read the list again around the view; the jobs touched before are checked once it is read. */
+  /** Lost events read the list again from the top through the view; the jobs touched before are checked once it is read. */
   resync(): void {
     this.cancel();
-    this.deps.window.reload();
+    this.deps.window.rebuild();
     this.touch(null);
   }
 
@@ -180,7 +182,7 @@ export class ListEvents {
     if (params === null) {
       return;
     }
-    if (touched.length > MOST_CHECKED) {
+    if (touched.length > (this.deps.mostChecked ?? MOST_CHECKED)) {
       return window.rebuild();
     }
     const running: Running = { epoch: window.epoch, removed: new Set(), pages: window.rows.pageCount };

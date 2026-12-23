@@ -12,7 +12,7 @@ import { ManualScheduler } from "../testing/manualScheduler";
 import { EVENT_PAUSE_MS, ListEvents } from "./listEvents";
 import { listQuery } from "./listQuery";
 import { PAGE } from "./listRead";
-import { MAX_ROWS } from "./listRows";
+import { LIST_SIZES } from "./listSizes";
 import { ListWindow } from "./listWindow";
 import type { Sort } from "./tableOrder";
 
@@ -73,9 +73,9 @@ describe("the job list over 100,000 jobs", SLOW, () => {
     });
     expect(toEnd).toBeLessThanOrEqual(ID_PAGES + (2 * JOBS) / PAGE + 2);
     /** Each id pushed once, and each step of the scroll looks over the rows held and those it keeps. */
-    expect(toEndWork).toBeLessThanOrEqual(JOBS + ((2 * JOBS) / PAGE) * 2 * MAX_ROWS);
+    expect(toEndWork).toBeLessThanOrEqual(JOBS + ((2 * JOBS) / PAGE) * 2 * LIST_SIZES.maxRows);
     expect(window.row(window.ids()[JOBS - 1] ?? "")?.job.id).toBe("j1");
-    expect(window.rows.size).toBeLessThanOrEqual(MAX_ROWS);
+    expect(window.rows.size).toBeLessThanOrEqual(LIST_SIZES.maxRows);
 
     const sorted = await cost(() => (window.setQuery(queryFor({ key: "size", direction: "descending" })), window.show(0, SCREEN)));
     expect(sorted).toBeLessThanOrEqual(2);
@@ -88,7 +88,7 @@ describe("the job list over 100,000 jobs", SLOW, () => {
     });
     expect(selectAll).toBeLessThanOrEqual(ID_PAGES);
     expect(window.ids()).toHaveLength(JOBS);
-    expect(window.rows.size).toBeLessThanOrEqual(MAX_ROWS);
+    expect(window.rows.size).toBeLessThanOrEqual(LIST_SIZES.maxRows);
 
     const event = await cost(async () => {
       await list.engine.jobUpdate({ id: "j50000", name: "renamed.iso" });
