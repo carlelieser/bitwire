@@ -22,9 +22,10 @@ fn the_engines_rule_lists_a_thousand_entries_within_four_mebibytes() {
     assert_eq!((rule.max_entries, rule.max_bytes), (MAX_LISTED, MAX_LISTED_BYTES));
     assert_eq!((MAX_LISTED, MAX_LISTED_BYTES), (1_000, 4 * 1024 * 1024));
     assert_eq!(rule.max_ids, MAX_LISTED_IDS);
-    // An add's ids are every one of its jobs.
-    assert!(MAX_ADD_ROWS <= MAX_LISTED_IDS);
 }
+
+// An add's ids are every one of its jobs.
+const _: () = assert!(MAX_ADD_ROWS <= MAX_LISTED_IDS);
 
 #[test]
 fn ids_stop_at_their_count_in_order() {
