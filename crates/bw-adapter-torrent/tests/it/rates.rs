@@ -94,6 +94,32 @@ impl Pair {
 const ALL: [u32; 4] = [0, 1, 2, 3];
 
 #[tokio::test]
+async fn a_stopped_upload_sends_no_piece_until_lifted() {
+    let pair = Pair::start(&Settings::loopback(), &[]).await;
+    pair.seeder.set_rates(pair.seeded, None, Some(0));
+    pair.connect();
+
+    pair.watch(&ALL, || {}).await;
+    pair.seeder.set_rates(pair.seeded, None, None);
+
+    pair.finish(&ALL).await;
+    pair.end().await;
+}
+
+#[tokio::test]
+async fn a_stopped_download_fetches_no_piece_until_lifted() {
+    let pair = Pair::start(&Settings::loopback(), &[]).await;
+    pair.leecher.set_rates(pair.id, Some(0), None);
+    pair.connect();
+
+    pair.watch(&ALL, || {}).await;
+    pair.leecher.set_rates(pair.id, None, None);
+
+    pair.finish(&ALL).await;
+    pair.end().await;
+}
+
+#[tokio::test]
 async fn a_stopped_upload_holds_no_more_reads_than_its_limit() {
     let settings = Settings {
         max_held_reads: 1,
