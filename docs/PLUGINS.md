@@ -1948,7 +1948,10 @@ How the engine runs the rows above for a package installed from a file:
   engine runs without it: `plugin.list` is empty and every other
   `plugin.*` call is `plugin` (1401) saying why. On exit every running
   plugin's `shutdown` runs at once, all of them within one 5 s bound on
-  the engine's clock.
+  the engine's clock. A compilation still running at exit is waited for
+  at most 5 s more (Tokio leaves blocking work behind only when the
+  runtime is shut down with a timeout, `shutdown_timeout`; dropped, it
+  waits for it without end), then the engine exits without it.
 - **Grant and revoke** take only capabilities the manifest asks for
   (`capability_denied`, 1402, otherwise). A running plugin is shut down and
   started again under the new grants; it is compiled again before the
