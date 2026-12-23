@@ -35,5 +35,4 @@ impl Jobs {
             skipped: staged.skipped,
         })
     }
-
 }

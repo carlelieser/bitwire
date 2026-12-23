@@ -62,7 +62,10 @@ impl Engine {
                 changes.push((*id, change));
             }
             let retried = shared.jobs.apply_many(changes).await?;
-            retried.done.iter().for_each(|job| shared.caps.waive_quiet(job.id));
+            retried
+                .done
+                .iter()
+                .for_each(|job| shared.caps.waive_quiet(job.id));
             Ok(retried)
         });
         let retried = retried.await?;

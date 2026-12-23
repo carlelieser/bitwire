@@ -68,6 +68,7 @@ use bw_core::ports::{
 use bw_core::request::RequestOptions;
 
 pub use add::{AddJob, Added, NewJob, PreviewRow};
+pub use bulk::{BATCH, Bulk, Skip, Skipped};
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use engine::Engine;
@@ -77,7 +78,6 @@ pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use published::SIDECAR_DEADLINE;
 pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
-pub use bulk::{BATCH, Bulk, Skip, Skipped};
 pub use remove::{Data, Group, Removal};
 pub use remove_many::RemovedJobs;
 pub use request::{RequestChange, check_connections};

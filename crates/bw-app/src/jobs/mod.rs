@@ -13,9 +13,9 @@ use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use tokio::sync::Mutex;
 
+use crate::AppError;
 use crate::bandwidth::{Bandwidth, Paced};
 use crate::progress::Progress;
-use crate::AppError;
 
 mod arrange;
 mod held;

@@ -81,9 +81,15 @@ async fn each_command_skips_the_jobs_it_cannot_change() {
     assert!(paused.done.is_empty());
     assert_eq!(resumed.done.iter().map(|job| job.id).collect::<Vec<_>>(), [held]);
     assert_eq!(resumed.skipped, [not_allowed]);
-    assert_eq!(retried.done.iter().map(|job| job.id).collect::<Vec<_>>(), [failed]);
+    assert_eq!(
+        retried.done.iter().map(|job| job.id).collect::<Vec<_>>(),
+        [failed]
+    );
     assert_eq!(retried.skipped, [not_allowed]);
-    assert_eq!((forgotten.done, forgotten.skipped), (vec![complete], vec![skipped(gone, Skip::Gone)]));
+    assert_eq!(
+        (forgotten.done, forgotten.skipped),
+        (vec![complete], vec![skipped(gone, Skip::Gone)])
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -95,11 +101,22 @@ async fn a_job_that_finished_since_the_client_saw_it_keeps_its_file() {
         expect: Some(expect),
     };
 
-    let kept = fixture.engine.remove_jobs(&[id], removal(Group::Unfinished)).await.expect("remove");
+    let kept = fixture
+        .engine
+        .remove_jobs(&[id], removal(Group::Unfinished))
+        .await
+        .expect("remove");
 
-    assert_eq!((kept.jobs.skipped, kept.trashed), (vec![skipped(id, Skip::StateChanged)], 0));
+    assert_eq!(
+        (kept.jobs.skipped, kept.trashed),
+        (vec![skipped(id, Skip::StateChanged)], 0)
+    );
     assert_eq!(fixture.storage.file(&file()).as_deref(), Some(&body()[..]));
-    let removed = fixture.engine.remove_jobs(&[id], removal(Group::Finished)).await.expect("remove");
+    let removed = fixture
+        .engine
+        .remove_jobs(&[id], removal(Group::Finished))
+        .await
+        .expect("remove");
     assert_eq!((removed.jobs.done, removed.trashed), (vec![id], 1));
     assert_eq!(fixture.storage.trashed(&file()).as_deref(), Some(&body()[..]));
 }
@@ -125,7 +142,11 @@ async fn a_job_another_call_removes_midway_is_skipped_and_the_rest_can_be_undone
     port.hold_next_read_of(first);
     let removing = tokio::spawn(async move { engine.remove_jobs(&[second, first], removal).await });
     port.read_held().await;
-    fixture.engine.remove(second, Data::KeepFinished).await.expect("other");
+    fixture
+        .engine
+        .remove(second, Data::KeepFinished)
+        .await
+        .expect("other");
     port.release();
     let removed = removing.await.expect("task").expect("remove");
 
@@ -133,7 +154,10 @@ async fn a_job_another_call_removes_midway_is_skipped_and_the_rest_can_be_undone
     assert_eq!(removed.jobs.skipped, [skipped(second, Skip::Gone)]);
     let undo = removed.undo.expect("the removed job can come back");
     let restored = fixture.engine.restore(undo).await.expect("restore");
-    assert_eq!(restored.jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [first]);
+    assert_eq!(
+        restored.jobs.iter().map(|job| job.id).collect::<Vec<_>>(),
+        [first]
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -146,11 +170,18 @@ async fn a_file_that_will_not_go_to_the_trash_keeps_only_its_own_job() {
         expect: None,
     };
 
-    let removed = fixture.engine.remove_jobs(&[first, second], removal).await.expect("remove");
+    let removed = fixture
+        .engine
+        .remove_jobs(&[first, second], removal)
+        .await
+        .expect("remove");
 
     assert_eq!(removed.jobs.done, [second]);
     assert_eq!(removed.jobs.skipped, [skipped(first, Skip::Failed)]);
-    assert_eq!(fixture.engine.job(first).await.map(|job| job.state), Ok(State::Complete));
+    assert_eq!(
+        fixture.engine.job(first).await.map(|job| job.state),
+        Ok(State::Complete)
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -175,7 +206,10 @@ async fn a_refused_batch_fails_the_call_only_when_nothing_changed() {
     let refused = fixture.engine.remove_jobs(&ids[BATCH..], removal).await;
     let removed = fixture.engine.remove_jobs(&ids, removal).await.expect("remove");
 
-    assert!(refused.is_err(), "nothing changed, so the call fails: {refused:?}");
+    assert!(
+        refused.is_err(),
+        "nothing changed, so the call fails: {refused:?}"
+    );
     assert_eq!(removed.jobs.done, ids[..BATCH]);
     assert_eq!(removed.jobs.skipped, [skipped(last, Skip::Failed)]);
     assert!(removed.undo.is_some(), "what was removed can come back");
@@ -200,6 +234,11 @@ async fn a_hundred_thousand_jobs_pause_in_one_call_and_each_change_is_published(
     assert_eq!(paused.done.len(), ids.len());
     assert!(paused.skipped.is_empty());
     let is_paused = |event: &DomainEvent| matches!(event, DomainEvent::JobState { current, .. } if *current == self::paused());
-    let published = fixture.events.events().iter().filter(|event| is_paused(event)).count();
+    let published = fixture
+        .events
+        .events()
+        .iter()
+        .filter(|event| is_paused(event))
+        .count();
     assert_eq!(published, ids.len());
 }

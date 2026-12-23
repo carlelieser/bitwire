@@ -46,7 +46,9 @@ impl MemoryLog {
         self.count(job, isize::try_from(entries.len()).unwrap_or(isize::MAX));
         self.entries
             .extend(entries.into_iter().map(|logged| (job, logged)));
-        self.entries.make_contiguous().sort_by_key(|(_, logged)| logged.seq);
+        self.entries
+            .make_contiguous()
+            .sort_by_key(|(_, logged)| logged.seq);
         self.trim(job);
     }
 
@@ -94,7 +96,10 @@ impl MemoryLog {
 
     pub fn of_job(&self, job: JobId, after: Option<u64>) -> JobLog {
         let has_entries = self.counts.contains_key(&job);
-        let mut entries = self.entries.iter().filter(|(owner, _)| has_entries && *owner == job);
+        let mut entries = self
+            .entries
+            .iter()
+            .filter(|(owner, _)| has_entries && *owner == job);
         let has_earlier = entries
             .clone()
             .next()

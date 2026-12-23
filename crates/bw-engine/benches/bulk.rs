@@ -65,7 +65,8 @@ mod unix {
             stream: UnixStream::connect(socket).await.expect("connect"),
             next: 0,
         };
-        let hello = json!({ "token": token.trim(), "client": { "name": "bench", "version": "0" }, "versions": [1] });
+        let hello =
+            json!({ "token": token.trim(), "client": { "name": "bench", "version": "0" }, "versions": [1] });
         client.call("api.hello", hello).await;
         client
     }
@@ -102,10 +103,17 @@ mod unix {
         runtime.block_on(async {
             let engine = Engine::start(config()).await.expect("start");
             let mut client = connect(&data_dir, &engine).await;
-            let queue = client.call("queue.create", json!({ "name": "Held", "maxActive": 1 })).await["id"].clone();
+            let queue = client
+                .call("queue.create", json!({ "name": "Held", "maxActive": 1 }))
+                .await["id"]
+                .clone();
             client.call("queue.pause", json!({ "id": queue })).await;
-            let params = json!({ "inputs": ["https://example.invalid/file.iso"], "options": { "queue": queue } });
-            let id: JobId = client.call("job.add", params).await["jobs"][0]["id"].as_str().and_then(|id| id.parse().ok()).expect("id");
+            let params =
+                json!({ "inputs": ["https://example.invalid/file.iso"], "options": { "queue": queue } });
+            let id: JobId = client.call("job.add", params).await["jobs"][0]["id"]
+                .as_str()
+                .and_then(|id| id.parse().ok())
+                .expect("id");
             engine.shutdown().await;
             let store = SqliteStore::open(&paths::database(&data_dir)).expect("store");
             let template = store.job(id).await.expect("read").expect("job");
@@ -113,7 +121,9 @@ mod unix {
             drop(store);
             let engine = Engine::start(config()).await.expect("restart");
             let mut client = connect(&data_dir, &engine).await;
-            let ids: Vec<String> = (1..=JOBS).map(|n| JobId::from_parts(n, u128::from(n)).to_string()).collect();
+            let ids: Vec<String> = (1..=JOBS)
+                .map(|n| JobId::from_parts(n, u128::from(n)).to_string())
+                .collect();
             timed(&mut client, "job.pause", json!({ "ids": ids })).await;
             timed(&mut client, "job.resume", json!({ "ids": ids })).await;
             let removal = json!({ "ids": ids, "deleteData": false, "expect": "unfinished" });

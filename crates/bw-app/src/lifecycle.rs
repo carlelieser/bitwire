@@ -29,10 +29,18 @@ impl Engine {
     /// Pauses every unfinished job that is not paused already; returns them.
     pub async fn pause_all(&self) -> Result<Vec<JobRecord>, AppError> {
         let jobs = self.core.shared.jobs.state.jobs(None).await?;
-        let is_running = |job: &JobRecord| !job.state.is_terminal() && !matches!(job.state, State::Paused { .. });
-        let ids: Vec<JobId> = jobs.iter().filter(|job| is_running(job)).map(|job| job.id).collect();
+        let is_running =
+            |job: &JobRecord| !job.state.is_terminal() && !matches!(job.state, State::Paused { .. });
+        let ids: Vec<JobId> = jobs
+            .iter()
+            .filter(|job| is_running(job))
+            .map(|job| job.id)
+            .collect();
         // A job that finished meanwhile stays as it is.
-        Ok(self.pause_many(&ids, PauseReason::All, "engine.pauseAll").await?.done)
+        Ok(self
+            .pause_many(&ids, PauseReason::All, "engine.pauseAll")
+            .await?
+            .done)
     }
 
     /// Queues again the jobs `pause_all` paused; returns them.
@@ -48,7 +56,10 @@ impl Engine {
             )
         };
         let ids: Vec<JobId> = jobs.iter().filter(|job| is_held(job)).map(|job| job.id).collect();
-        Ok(self.resume_many(&ids, ResumeScope::All, "engine.resumeAll").await?.done)
+        Ok(self
+            .resume_many(&ids, ResumeScope::All, "engine.resumeAll")
+            .await?
+            .done)
     }
 
     async fn pause_many(
@@ -59,8 +70,13 @@ impl Engine {
     ) -> Result<Bulk<JobRecord>, AppError> {
         let jobs = &self.core.shared.jobs;
         let paused = Bulk::run(ids, |batch| async move {
-            let paused = jobs.apply_many(changes(batch, Event::Pause(reason), command)).await?;
-            paused.done.iter().for_each(|job| self.core.stop(job.id, Stop::Pause));
+            let paused = jobs
+                .apply_many(changes(batch, Event::Pause(reason), command))
+                .await?;
+            paused
+                .done
+                .iter()
+                .for_each(|job| self.core.stop(job.id, Stop::Pause));
             Ok(paused)
         });
         let paused = paused.await?;

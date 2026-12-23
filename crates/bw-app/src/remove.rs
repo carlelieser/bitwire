@@ -66,7 +66,10 @@ impl Engine {
     /// its unfinished part was deleted, which makes the removal final.
     pub async fn remove(&self, id: JobId, data: Data) -> Result<Option<Removed>, AppError> {
         let removal = Removal { data, expect: None };
-        let prepared = self.prepare(id, removal).await?.map_err(|_| AppError::UnknownJob(id))?;
+        let prepared = self
+            .prepare(id, removal)
+            .await?
+            .map_err(|_| AppError::UnknownJob(id))?;
         let state = prepared.job.state;
         let one = Bulk {
             done: vec![prepared],
@@ -75,7 +78,9 @@ impl Engine {
         let mut committed = self.commit_removals(one).await?;
         match committed.done.pop() {
             Some((_, removed)) => Ok(removed),
-            None if committed.skipped.iter().any(|skip| skip.reason == Skip::Gone) => Err(AppError::UnknownJob(id)),
+            None if committed.skipped.iter().any(|skip| skip.reason == Skip::Gone) => {
+                Err(AppError::UnknownJob(id))
+            }
             None => Err(AppError::NotAllowed {
                 job: id,
                 state,
@@ -88,7 +93,11 @@ impl Engine {
     /// the jobs lock; the job is skipped when it is gone or no longer in
     /// the group the client confirmed. A file that cannot go to the
     /// Trash fails it with the storage error.
-    pub(crate) async fn prepare(&self, id: JobId, removal: Removal) -> Result<Result<Prepared, Skip>, AppError> {
+    pub(crate) async fn prepare(
+        &self,
+        id: JobId,
+        removal: Removal,
+    ) -> Result<Result<Prepared, Skip>, AppError> {
         let is_kept = |job: &JobRecord| removal.expect.is_none_or(|group| group == Group::of(job.state));
         let Some(job) = self.core.shared.jobs.state.job(id).await? else {
             return Ok(Err(Skip::Gone));
@@ -97,7 +106,11 @@ impl Engine {
             return Ok(Err(Skip::StateChanged));
         }
         let data = removal.data;
-        let stop = if data == Data::Keep { Stop::Pause } else { Stop::Remove };
+        let stop = if data == Data::Keep {
+            Stop::Pause
+        } else {
+            Stop::Remove
+        };
         self.core.halt(id, stop).await;
         // Read once stopped: a job that just finished has a file, not a part.
         let Some(job) = self.core.shared.jobs.state.job(id).await? else {

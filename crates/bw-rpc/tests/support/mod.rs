@@ -79,7 +79,12 @@ pub async fn server_with(
     storage: Arc<MemoryStorage>,
     credentials: Arc<MemoryCredentials>,
 ) -> Arc<ServerConfig> {
-    boot(protocol, storage, (credentials, Layers::default(), Arc::default())).await
+    boot(
+        protocol,
+        storage,
+        (credentials, Layers::default(), Arc::default()),
+    )
+    .await
 }
 
 /// `server_with` for an engine that also reads `layers` over the default

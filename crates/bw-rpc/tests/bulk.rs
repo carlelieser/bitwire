@@ -133,7 +133,10 @@ async fn a_hundred_thousand_jobs_change_in_one_call_whose_reply_stays_small() {
     let sizes = [size(&all), size(&none), size(&first), size(&rest)];
     println!("request, then replies, in bytes: {sizes:?}");
     assert!(sizes.iter().all(|size| *size < FRAME_LIMIT), "{sizes:?}");
-    assert_eq!((none["skippedCount"].clone(), none["changedCount"].clone()), (json!(MANY), json!(0)));
+    assert_eq!(
+        (none["skippedCount"].clone(), none["changedCount"].clone()),
+        (json!(MANY), json!(0))
+    );
     assert_eq!(reasons(&none).len(), 1_000, "the first 1,000 are listed");
     assert_eq!(first["jobs"].as_array().map(Vec::len), Some(1_000));
     assert_eq!(rest["changedCount"], MANY, "a paused job takes a pause again");
@@ -151,7 +154,11 @@ async fn a_hundred_thousand_removed_jobs_come_back_with_one_undo() {
     let undo = removed["undo"].clone();
     let restored = peer.ok("job.restore", json!({ "undo": undo })).await;
 
-    println!("removal and restore replies, in bytes: {}, {}", size(&removed), size(&restored));
+    println!(
+        "removal and restore replies, in bytes: {}, {}",
+        size(&removed),
+        size(&restored)
+    );
     assert_eq!(removed["removedCount"], MANY);
     assert_eq!(removed["removed"], json!([]));
     assert_eq!(restored["restoredCount"], MANY);

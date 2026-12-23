@@ -145,7 +145,12 @@ impl StatePort for GatedState {
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
         let read = self.inner.job(id).await;
-        let is_held = self.holding_job.lock().expect("held job").take_if(|held| *held == id).is_some();
+        let is_held = self
+            .holding_job
+            .lock()
+            .expect("held job")
+            .take_if(|held| *held == id)
+            .is_some();
         if is_held {
             self.is_holding.store(true, Ordering::SeqCst);
         }
