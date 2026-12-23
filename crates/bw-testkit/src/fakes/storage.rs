@@ -222,6 +222,14 @@ impl StoragePort for MemoryStorage {
             .ok_or_else(|| unknown("discard"))
     }
 
+    async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
+        let state = self.lock();
+        let path = target.as_path();
+        let open = state.parts.values().find(|part| part.target == path);
+        let data = open.map(|part| &part.data).or_else(|| state.closed.get(path));
+        Ok(data.map(|data| data.len() as u64))
+    }
+
     async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError> {
         let mut state = self.lock();
         let path = file.as_path();

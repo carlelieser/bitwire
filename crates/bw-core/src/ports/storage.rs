@@ -56,6 +56,9 @@ pub trait StoragePort: Send + Sync {
     async fn open_finished(&self, file: &TargetPath) -> Result<PartHandle, StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
+    /// How many bytes long the part of `target` is, as a resumed job finds
+    /// it; `None` when there is none.
+    async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError>;
     /// Whether the name `file` is a folder, which no policy replaces. A
     /// link is not followed, so a link to a folder is not one.
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError>;

@@ -63,3 +63,13 @@ pub(crate) fn read_range(part: &Queue, range: Range<u64>) -> Result<Bytes, Stora
         .map_err(|error| storage_error("read_at", &part.path, &error))?;
     Ok(Bytes::from(buffer))
 }
+
+/// The length of the part file at `part`; `None` when there is none.
+pub(crate) fn part_size(part: &Path) -> Result<Option<u64>, StorageError> {
+    match std::fs::symlink_metadata(part) {
+        Ok(metadata) if metadata.is_file() => Ok(Some(metadata.len())),
+        Ok(_) => Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(storage_error("part_size", part, &error)),
+    }
+}
