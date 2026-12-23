@@ -56,7 +56,7 @@ class DiskIo final : public lt::disk_interface {
     auto const id = m_ids++;
     DiskRequest job{id, static_cast<std::uint32_t>(static_cast<int>(r.piece)),
                     static_cast<std::uint32_t>(r.start), static_cast<std::uint32_t>(r.length), false, false};
-    m_state->reads.emplace(id, DiskState::Read{std::move(handler)});
+    m_state->reads.emplace(id, DiskState::Read{r.length, std::move(handler)});
     if (!m_host.read(index(storage), job)) {
       fail_read(id, unknown_storage(lt::operation_t::file_read));
     }
@@ -97,7 +97,7 @@ class DiskIo final : public lt::disk_interface {
     bool const is_v1 = static_cast<bool>(flags & lt::disk_interface::v1_hash);
     DiskRequest job{id, static_cast<std::uint32_t>(static_cast<int>(piece)), 0,
                     static_cast<std::uint32_t>(v2.size()), is_v1, false};
-    m_state->hashes.emplace(id, DiskState::Hash{piece, v2, std::move(handler)});
+    m_state->hashes.emplace(id, DiskState::Hash{piece, v2, is_v1, std::move(handler)});
     if (!m_host.hash(index(storage), job)) {
       HashDone done{id, {}, {}, DiskErrorCode::NotFound};
       DiskCore(m_state).complete_hash(done);

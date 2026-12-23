@@ -57,6 +57,9 @@ struct DiskState {
   lt::io_context* io = nullptr;
 
   struct Read {
+    // What libtorrent sends from the buffer, whatever its size: the read
+    // must fill exactly this many bytes.
+    int length;
     std::function<void(lt::disk_buffer_holder, lt::storage_error const&)> handler;
   };
   struct Write {
@@ -65,7 +68,9 @@ struct DiskState {
   };
   struct Hash {
     lt::piece_index_t piece;
+    // libtorrent's own buffer, of one hash per v2 block it asked for.
     lt::span<lt::sha256_hash> v2;
+    bool is_v1;
     std::function<void(lt::piece_index_t, lt::sha1_hash const&, lt::storage_error const&)> handler;
   };
   struct BlockHash {
