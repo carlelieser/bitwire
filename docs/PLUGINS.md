@@ -1092,7 +1092,10 @@ document.
 
 **Sign-in.** For `begin-sign-in` the engine opens a single-use loopback
 listener at `http://127.0.0.1:<random>/callback`, replaces `{redirect_uri}` in
-`authorize-url`, and opens it in the browser. The first request to the
+`authorize-url`, and hands the address to the client as `beginSignIn
+{ signInId, url }`; the client opens it in the browser (the desktop
+through the shell's `open_web_link`), since the engine may run on another
+machine than the person's browser. The first request to the
 callback path (within 10 minutes) is passed to `ui.on-sign-in`, which
 exchanges the code over `http` and stores tokens with `credentials`; the
 browser tab is shown "You can close this tab." The plugin checks the OAuth
