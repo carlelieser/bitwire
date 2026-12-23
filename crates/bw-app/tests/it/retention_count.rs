@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use bw_app::AppError;
 use bw_core::api::history::{CountExpiredResult, PendingExpiry};
+use bw_core::ids::JobId;
 use bw_core::job::State;
+use bw_core::ports::StatePort;
 use bw_core::retention::{Retention, RetentionRule};
 use support::history::{Begin, DAY, EVERY, History, PAUSE, START};
 
@@ -135,16 +137,46 @@ async fn items_count_what_the_pass_removes_while_a_clock_is_watched() {
     assert_eq!(history.listed().await, 2);
 }
 
+/// The count writes the ageing start the hold [`owing`] reaches owes
+/// first, as the pass does, so the history from before the upgrade counts
+/// among what goes once the clock is believed.
+#[tokio::test(start_paused = true)]
+async fn the_count_writes_what_a_hold_owes_before_counting() {
+    let (history, old) = owing().await;
+
+    let counted = history.fixture.engine.count_expired("1d").await.expect("count");
+
+    let pending = counted.pending.expect("a reading is watched");
+    assert_eq!((counted.count, pending.count), (0, 1), "{counted:?}");
+    assert!(history.is_listed(old).await, "the count removes none");
+}
+
+/// What the hold owes is written by the first count: a second finds
+/// nothing owed, writes nothing, and counts the same.
+#[tokio::test(start_paused = true)]
+async fn a_second_count_writes_nothing_and_counts_the_same() {
+    let (history, old) = owing().await;
+    let engine = &history.fixture.engine;
+    let ages_from = async || history.fixture.state.job(old).await.expect("read").expect("listed").ages_from;
+    let first = engine.count_expired("1d").await.expect("count");
+    let written = *history.fixture.state.commits().borrow();
+    let aged = ages_from().await;
+
+    let second = engine.count_expired("1d").await.expect("count");
+
+    assert!(aged.is_some(), "the first count wrote the ageing start");
+    assert_eq!(second, first);
+    assert_eq!(ages_from().await, aged);
+    assert_eq!(*history.fixture.state.commits().borrow(), written, "the second count wrote");
+}
+
 /// A watch resumed after a day and an hour off has ten minutes left, and
 /// its pass is due then. Five minutes in, the machine sleeps for ten: the
 /// mark a minute after it wakes reaches the hour, held believing a time
 /// behind the clock, which is then watched anew, and a mark that leaves a
 /// reading watched runs no pass, so the ageing start the hold owes the
-/// history from before the upgrade is not yet written. The count writes it
-/// first, as the pass does, so that history counts among what goes once
-/// the clock is believed.
-#[tokio::test(start_paused = true)]
-async fn the_count_writes_what_a_hold_owes_before_counting() {
+/// history from before the upgrade is not yet written. Says that history.
+async fn owing() -> (History, JobId) {
     let minute = Duration::from_secs(60);
     let history = History::begin(Begin {
         mark: minute,
@@ -158,10 +190,33 @@ async fn the_count_writes_what_a_hold_owes_before_counting() {
     history.pass_after(5 * minute).await;
     history.clock.suspend(10 * minute);
     history.pass_after(minute).await;
+    (history, old)
+}
 
-    let counted = history.fixture.engine.count_expired("1d").await.expect("count");
+/// A count that reaches a hold the engine has not, the machine asleep
+/// past the hour of a first start's watch, writes the ageing start that
+/// hold owes; a second count reaches it again and changes nothing.
+#[tokio::test(start_paused = true)]
+async fn a_count_that_reaches_a_hold_itself_changes_nothing_when_repeated() {
+    let minute = Duration::from_secs(60);
+    let history = History::begin(Begin {
+        mark: minute,
+        seen: None,
+        unaged: vec![START - 10 * DAY],
+        ..Begin::new(Retention::Forever)
+    })
+    .await;
+    let old = history.unaged[0];
+    history.pass_after(50 * minute).await;
+    history.clock.suspend(15 * minute);
+    let engine = &history.fixture.engine;
+    let ages_from = async || history.fixture.state.job(old).await.expect("read").expect("listed").ages_from;
+    let first = engine.count_expired("1d").await.expect("count");
+    let aged = ages_from().await;
 
-    let pending = counted.pending.expect("a reading is watched");
-    assert_eq!((counted.count, pending.count), (0, 1), "{counted:?}");
-    assert!(history.is_listed(old).await, "the count removes none");
+    let second = engine.count_expired("1d").await.expect("count");
+
+    assert!(aged.is_some(), "the first count wrote the ageing start");
+    assert_eq!(second, first);
+    assert_eq!(ages_from().await, aged);
 }
