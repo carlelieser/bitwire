@@ -110,7 +110,7 @@ async fn watch(events: &RecordingSink, id: JobId, thresholds: [u64; 2]) -> [Mark
 
 #[tokio::test(start_paused = true)]
 async fn n_capped_connections_reach_nine_tenths_of_n_times_the_cap() {
-    let server = FaultServer::start().await;
+    let server = FaultServer::start_on(Arc::new(TokioClock)).await;
     let data: Vec<u8> = (0..SIZE).map(|offset| (offset % 251) as u8).collect();
     server.serve("/data.bin", Resource::new(data.clone()));
     server.limit_rate(Some(RATE));
