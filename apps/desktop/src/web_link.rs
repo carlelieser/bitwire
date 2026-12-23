@@ -15,17 +15,28 @@ pub fn open_web_link(app: AppHandle, url: String) -> Result<(), String> {
     let link = web_link(&url)?;
     app.opener()
         .open_url(link.as_str(), None::<&str>)
-        .map_err(|error| format!("Bitwire can't open {}: {error}.", link.host_str().unwrap_or_default()))
+        .map_err(|error| {
+            format!(
+                "Bitwire can't open {}: {error}.",
+                link.host_str().unwrap_or_default()
+            )
+        })
 }
 
 fn web_link(text: &str) -> Result<Url, String> {
     if text.len() > MAX_LINK_BYTES {
-        return Err(format!("The link is longer than {MAX_LINK_BYTES} bytes, so Bitwire doesn't open it."));
+        return Err(format!(
+            "The link is longer than {MAX_LINK_BYTES} bytes, so Bitwire doesn't open it."
+        ));
     }
     let link = Url::parse(text).map_err(|_| "That isn't a web address Bitwire can open.".to_owned())?;
-    let is_web = matches!(link.scheme(), "http" | "https") && link.host_str().is_some_and(|host| !host.is_empty());
+    let is_web =
+        matches!(link.scheme(), "http" | "https") && link.host_str().is_some_and(|host| !host.is_empty());
     if !is_web {
-        return Err(format!("Bitwire opens only web links (http or https), not {}: links.", link.scheme()));
+        return Err(format!(
+            "Bitwire opens only web links (http or https), not {}: links.",
+            link.scheme()
+        ));
     }
     Ok(link)
 }
@@ -36,13 +47,20 @@ mod tests {
 
     #[test]
     fn a_web_address_opens() {
-        assert_eq!(web_link("https://github.com/bitwire").map(String::from), Ok("https://github.com/bitwire".to_owned()));
+        assert_eq!(
+            web_link("https://github.com/bitwire").map(String::from),
+            Ok("https://github.com/bitwire".to_owned())
+        );
         assert!(web_link("http://ntfy.sh/topic").is_ok());
     }
 
     #[test]
     fn other_schemes_are_refused_by_name() {
-        for (link, scheme) in [("javascript:alert(1)", "javascript"), ("file:///etc/passwd", "file"), ("bitwire://add", "bitwire")] {
+        for (link, scheme) in [
+            ("javascript:alert(1)", "javascript"),
+            ("file:///etc/passwd", "file"),
+            ("bitwire://add", "bitwire"),
+        ] {
             let refusal = web_link(link).unwrap_err();
             assert!(refusal.contains(&format!("not {scheme}:")), "{refusal}");
         }
@@ -51,6 +69,10 @@ mod tests {
     #[test]
     fn text_that_is_no_address_and_a_flood_are_refused() {
         assert!(web_link("not a link").is_err());
-        assert!(web_link(&format!("https://example.com/{}", "a".repeat(MAX_LINK_BYTES))).unwrap_err().contains("longer than"));
+        assert!(
+            web_link(&format!("https://example.com/{}", "a".repeat(MAX_LINK_BYTES)))
+                .unwrap_err()
+                .contains("longer than")
+        );
     }
 }
