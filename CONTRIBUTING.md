@@ -41,6 +41,26 @@ before the engine can start.
 
 ## Tests
 
+Run the Rust tests from the repository root with
+[cargo-nextest](https://nexte.st), which runs each test in its own process:
+
+```sh
+cargo nextest run --workspace --locked --no-fail-fast
+```
+
+`.config/nextest.toml` names any test still running after a minute and
+never retries one. Because each test has its own process, a test owns all
+of its state: no statics, environment variables, temp paths or ports shared
+with another test, and no order between tests.
+
+No crate has doc examples to run, so every library sets `doctest = false`.
+A crate that gains one removes that line, and
+`cargo test --workspace --doc --locked` then runs as well.
+
+Builds are faster with [sccache](https://github.com/mozilla/sccache), which
+is optional: install it and set `[build] rustc-wrapper = "sccache"` in your
+own `~/.cargo/config.toml`, not the repository's.
+
 A test must pass or fail the same way on any machine, however slow. So an
 assertion follows an event, never a duration:
 
