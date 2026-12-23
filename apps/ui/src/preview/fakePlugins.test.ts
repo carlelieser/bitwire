@@ -8,12 +8,15 @@ import { fieldOf } from "../plugins/decodeFields";
 import { checkDescription, checkForm } from "../plugins/decode";
 import { effectsOf } from "../plugins/effects";
 import type { PluginChangedEvent } from "../plugins/wire";
+import { FakeEngine } from "./engine";
 import { FakePlugins } from "./fakePlugins";
 import { BROKEN, BROKEN_DOC, GITHUB, GITHUB_DOC, hostileDoc, MIRROR_QUESTION, MIRRORS_DOC, NTFY, NTFY_DOC, RELEASE_NOTES, TORRENT } from "./pluginDocs";
 import { ACTION_EFFECTS } from "./pluginList";
 import { PACKAGE_PATHS, PACKAGES } from "./pluginPackages";
 import { SCENARIOS } from "./scenario";
 import { readSettings } from "./settingsRead";
+
+const NOW = 1_800_000_000;
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -125,5 +128,24 @@ describe("FakePlugins", () => {
     await answered(plugins.update(TORRENT, "0.5.0"));
     const updated = (await answered(plugins.list())).plugins.find((plugin) => plugin.id === TORRENT);
     expect([updated?.version, updated?.update]).toEqual(["0.5.0", undefined]);
+  });
+
+  it("finishes each GitHub sign-in, by its own id, only once the browser reached it, and the engine then runs the download it failed", async () => {
+    const plugins = new FakePlugins();
+    const heard: PluginChangedEvent[] = [];
+    plugins.listen((event) => heard.push(event));
+    const [begin] = (await answered(plugins.invoke({ id: GITHUB, actionId: "sign-in", jobIds: [], values: {} }))).effects as { url: string }[];
+    await vi.runAllTimersAsync();
+    expect(heard.filter((event) => event.change === "signIn")).toEqual([]);
+    plugins.browserOpened(begin?.url ?? "");
+    await vi.runAllTimersAsync();
+    expect(heard.filter((event) => event.change === "signIn").map((event) => event.signIn?.signInId)).toEqual([(begin as { signInId?: string } | undefined)?.signInId]);
+    const [again] = (await answered(plugins.invoke({ id: GITHUB, actionId: "sign-in", jobIds: [], values: {} }))).effects as { signInId: string }[];
+    expect(again?.signInId).not.toBe((begin as { signInId?: string } | undefined)?.signInId);
+    const engine = new FakeEngine(SCENARIOS.plugins, NOW);
+    const failed = (await engine.jobList()).jobs.find((entry) => entry.error?.kind === "auth_required" && entry.id.startsWith("gh"));
+    await engine.jobRetry({ ids: [failed?.id ?? ""] });
+    engine.tick(NOW + 1);
+    expect((await engine.jobGet({ id: failed?.id ?? "" })).state).not.toBe("failed");
   });
 });
