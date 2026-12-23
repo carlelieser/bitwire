@@ -13,6 +13,20 @@ export const BLOCKED = "dev.example.blocked";
 
 const ASSETS = ["dmg", "pkg", "zip", "tar.gz", "AppImage", "deb", "rpm", "exe", "msi"].map((kind) => ({ value: kind, label: `.${kind}` }));
 
+const PLATFORMS = [
+  { value: "macos", label: "macOS" },
+  { value: "windows", label: "Windows" },
+  { value: "linux", label: "Linux" },
+];
+
+/** What the add dialog asks of a release page: the platform, then an asset of it from the release's own list. */
+const RELEASE_FIELDS: { id: string; [key: string]: unknown }[] = [
+  { id: "platform", type: "select", label: "Platform", options: PLATFORMS, default: "macos" },
+  { id: "asset", type: "select", label: "Asset", optionsFrom: "assets", description: "The release's files for that platform." },
+  { id: "prerelease", type: "bool", label: "Take a newer pre-release instead" },
+  { id: "keep", type: "number", label: "Older releases to keep", min: 0, max: 10, default: 2, visibleWhen: "settings.prerelease == true" },
+];
+
 export const GITHUB_DOC = {
   version: 1,
   signInAction: "sign-in",
@@ -59,7 +73,12 @@ export const GITHUB_DOC = {
     { id: "show-latest", label: "Show the latest release", placement: "palette" },
     { id: "open-releases", label: "Open the releases page", placement: "tray" },
   ],
+  addDialog: [{ extension: "releases", fields: RELEASE_FIELDS }],
+  stepOptions: [{ extension: "verify-assets", fields: [{ id: "requireSignature", type: "bool", label: "Require a signature", default: false, description: "Fail the download when the release has no signature for it." }] }],
 };
+
+/** GitHub Releases as an engine whose plugin was updated since the dialog read it: Linux is no longer a platform. */
+export const GITHUB_UPDATED_DOC = { ...GITHUB_DOC, addDialog: [{ extension: "releases", fields: RELEASE_FIELDS.map((field) => (field.id === "platform" ? { ...field, options: PLATFORMS.slice(0, 2) } : field)) }] };
 
 export const NTFY_DOC = {
   version: 1,
@@ -82,6 +101,7 @@ export const NTFY_DOC = {
     { id: "send-now", label: "Send to ntfy now", when: "job.state == 'complete' && settings.topic != ''" },
   ],
   globalActions: [{ id: "send-test", label: "Send a test notification", placement: "palette" }],
+  stepOptions: [{ extension: "summary", fields: [{ id: "title", type: "string", label: "Summary title", default: "Downloads finished", maxLength: 60 }, { id: "each", type: "bool", label: "Name every file in it", default: true }] }],
 };
 
 export const MIRRORS_DOC = {
@@ -124,6 +144,16 @@ export function hostileDoc(): unknown {
       { id: "rtl", type: "info", label: "\u202Egnp.exe\u202C hidden direction marks are removed" },
     ],
     contextActions: [{ id: "markup-action", label: `${MARKUP}${"!".repeat(200)}`, when: "job.state == 'complete'" }],
+    addDialog: [
+      {
+        extension: "main",
+        fields: [
+          { id: "markup", type: "string", label: MARKUP, placeholder: "<script>alert(1)</script>", description: `\u202Eexe.txt\u202C ${"flood ".repeat(120)}` },
+          { id: "never", type: "string", label: "Hidden by a predicate that is too long", visibleWhen: `job.host == '${"x".repeat(300)}' || true` },
+          { id: "pick", type: "select", label: "W".repeat(300), options: [{ value: "a", label: `${MARKUP} a` }, { value: "b", label: "\u0007bell\u200b" }], default: "a" },
+        ],
+      },
+    ],
     globalActions: [{ id: "unsafe-link", label: "Open a javascript: link", placement: "palette" }],
   };
 }

@@ -4,7 +4,7 @@
 // are the plugin's to choose, so everything keyed by one is a `Map`, and a
 // saved value is read only when the engine sent it as its own key.
 
-import { holds, type PredicateSettings } from "./evaluate";
+import { holds, type JobFacts, type PredicateSettings } from "./evaluate";
 import type { Choice, Field, FieldValue, FormValues, MapRows } from "./schema";
 import { urlOrigin } from "./urlOrigin";
 import { checkValue, type FieldProblem, isEmpty } from "./validate";
@@ -19,6 +19,8 @@ export interface FormState {
   isSubmitted: boolean;
   /** The engine's words for a refused value, by field id, until the field changes. */
   refusals: ReadonlyMap<string, string>;
+  /** What `job.*` reads in `visibleWhen`, for a form about one row of the add dialog (PLUGINS §7.5). */
+  job?: JobFacts;
   /** Fields that start with the value the engine saved; one the client's check refuses stops no send until it is edited (PLUGINS §7.5). */
   fromSaved: ReadonlySet<string>;
   /** `url` fields whose saved user name and password the engine took out before sending the value. */
@@ -87,8 +89,8 @@ export function predicateSettings(state: FormState): PredicateSettings {
 
 /** Fields whose `visibleWhen` holds now, in order. */
 export function shownFields(state: FormState): Field[] {
-  const settings = predicateSettings(state);
-  return state.fields.filter((field) => field.visibleWhen === undefined || holds(field.visibleWhen, { settings }));
+  const scope = { settings: predicateSettings(state), ...(state.job === undefined ? {} : { job: state.job }) };
+  return state.fields.filter((field) => field.visibleWhen === undefined || holds(field.visibleWhen, scope));
 }
 
 /** Choices of select fields, by field id, once loaded. */
