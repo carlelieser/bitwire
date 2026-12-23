@@ -1092,7 +1092,10 @@ document.
 
 **Sign-in.** For `begin-sign-in` the engine opens a single-use loopback
 listener at `http://127.0.0.1:<random>/callback`, replaces `{redirect_uri}` in
-`authorize-url`, and opens it in the browser. The first request to the
+`authorize-url`, and hands the address to the client as `beginSignIn
+{ signInId, url }`; the client opens it in the browser (the desktop
+through the shell's `open_web_link`), since the engine may run on another
+machine than the person's browser. The first request to the
 callback path (within 10 minutes) is passed to `ui.on-sign-in`, which
 exchanges the code over `http` and stores tokens with `credentials`; the
 browser tab is shown "You can close this tab." The plugin checks the OAuth
@@ -1148,6 +1151,16 @@ column headings at 80; descriptions, a form's `message`, and toasts at
 500; an `info` field's text (its `description`) and the README at 4,000; a metadata value in a column or
 panel at 200. The engine resolves `@` labels from the plugin's Fluent files
 before it sends a document, so an `@` the client sees is shown as typed.
+
+The same cleaning applies, once, where the client reads a plugin's words
+from outside a document: from `plugin.list`, the name, version, publisher
+name, an update's version, and each word of a capability's scope (hosts,
+keys, programs; at most 64 of each) at 80, a chosen folder at 200, the
+description, `blockReason`, and a credential's `purpose` at 500, and the
+README at 4,000; from `plugin.logs`, each message at 500 (the newest 200
+entries) and each task name at 80; a job's `plugin.name` at 80; and the
+message of a refusal the plugin may have written (1401, 1402, a field's
+1104) at 500.
 
 **Predicates.** A predicate longer than 256 characters, or one that does
 not follow the grammar of §7.3, never holds; the document keeps it. Literals
@@ -1226,6 +1239,15 @@ against the choices, once loaded; `list` against `maxItems`, then `pattern`
 for each entry; `map` against `maxItems`, then each key (not empty,
 `keyPattern`), then repeated keys; `url` must be absolute and of one of
 `schemes`. The first problem found is the field's.
+
+**Secrets.** A `secret` field's value is sent only to `plugin.setSettings`,
+which stores it in the keychain under `credentialKey`; the plugin reads it
+there through `credentials`, never as a value. It is never in
+`plugin.invoke` values (a `button` of a settings form sends the other
+values), `plugin.options` settings, a predicate (a secret reads `'saved'`
+or `''`), a log entry, a toast, or an error's words. A form document
+(`show-form`, `needs-input`) sends its values to the plugin, so one with a
+`secret` field is refused, even one hidden by `visibleWhen`.
 
 **Effects.** At most 16 effects of one answer are performed, in order. One
 of a kind the client does not know, or malformed, is left out. `openUrl`

@@ -255,6 +255,11 @@
     {"about": "a map default with an empty key", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "map", "default": {"": "v"}}]}, "isValid": false},
     {"about": "an empty default passes", "document": {"version": 1, "settings": [{"id": "a", "label": "A", "type": "string", "minLength": 3, "default": ""}]}, "isValid": true, "settings": ["a"]}
   ],
+  "forms": [
+    {"about": "a form of plain fields", "form": {"title": "Answer", "fields": [{"id": "a", "type": "string", "label": "A"}], "submit": "Send"}, "isValid": true},
+    {"about": "a form with a secret field, whose value would reach the plugin", "form": {"title": "Bitwire needs your password", "fields": [{"id": "p", "type": "secret", "label": "Password"}], "submit": "Send"}, "isValid": false},
+    {"about": "a secret hidden behind visibleWhen is still refused", "form": {"title": "T", "fields": [{"id": "a", "type": "bool", "label": "A"}, {"id": "p", "type": "secret", "label": "P", "visibleWhen": "settings.a"}], "submit": "Send"}, "isValid": false}
+  ],
   "effects": [
     {"about": "a toast keeps its tone", "effects": [{"kind": "showToast", "tone": "warning", "message": "Rate limited"}], "applied": [{"kind": "showToast", "tone": "warning", "message": "Rate limited"}]},
     {"about": "a toast without a tone is info", "effects": [{"kind": "showToast", "message": "Done"}], "applied": [{"kind": "showToast", "tone": "info", "message": "Done"}]},
