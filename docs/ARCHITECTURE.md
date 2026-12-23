@@ -1400,7 +1400,7 @@ the connection's scope, or fails with `version_unsupported`.
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
 | `api`      | `api.hello`                                                                                  | —         | v0.1  |
 | `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
-| `view`     | `view.open`, `view.window`, `view.update`, `view.select`, `view.close` (the job list a client shows) | `read`    | v0.1  |
+| `view`     | `view.open`, `view.window`, `view.update`, `view.select`, `view.close` (the job list a client shows; `selection: { view }` on mutating job methods is scope `control`) | `read`    | v0.1  |
 | `job`      | `job.counts` (every sidebar count in one read), `job.checkDuplicates` (which inputs an add treats as duplicates) | `read`    | v0.1  |
 | `job`      | `job.previewNames` (what an add would name each row; tells which files exist, as `fs.*` does) | `admin`   | v0.1  |
 | `job`      | `job.planSteps` (which plugin steps the rules would give each row of an add)                  | `read`    | v0.2  |
@@ -1785,7 +1785,8 @@ Conventions:
   that shows a list with a query reads `job.list` again, debounced, when
   `job.*` events arrive. Filters it may apply itself, to the jobs it holds
   and to the events, with a query or without one, and then asks the engine
-  for the query alone.
+  for the query alone. A client that shows a list it cannot hold uses a view
+  (below) instead.
 - `view.open`, `view.window`, `view.update`, `view.select`, and
   `view.close` (ADR-0013) serve a list a client shows.
   - `view.open { query, window, anchor? }` takes `job.list`'s query, its
@@ -2024,7 +2025,8 @@ deltas rather than full snapshots:
     is lost without a reset.
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
-  `events.resync` and must re-fetch with `job.list`.
+  `events.resync` and must re-fetch with `job.list`; a view is kept current by its own
+  `view.reset` instead and needs no re-fetch.
 - The Rust client (`bw-rpc-client`) reads replies and notifications on one
   task and queues at most 1,024 notifications. Once the queue is full it
   stops reading the connection until the consumer takes one, so a stalled
