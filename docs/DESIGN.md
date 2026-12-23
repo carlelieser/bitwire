@@ -26,6 +26,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 - Say what happened, then what to do, in one or two sentences: "The link no longer works." + **Update link…**. Never blame the person, never apologize, never use exclamation marks or emoji.
 - Name things by what people see, not engine terms: "Downloading", not `Active`; "Turned off after repeated errors", not "fault threshold".
 - Buttons are verbs that say the outcome: **Download**, **Keep**, **Remove**, **Restart engine**. A destructive confirmation never uses OK/Cancel.
+- In a confirmation of a change that removes or replaces something, the safe button says what stays (**Keep**, **Keep current setting**), never **Cancel**, and the title names what would be removed, never starting with the safe button's verb. **Cancel** is for a dialog, sheet, or form whose closing changes nothing.
 - Numbers: sizes and speeds with one decimal ("4.4 GB", "24.3 MB/s"), ETAs coarse ("3 min", "1 h 12 min", "<1 min"). Use "—" for unknown, never "0" or "N/A".
 - Every message's component, placement, and wording is specified per screen in FEATURES §5 (F-5.1 *Feedback components*). Use those strings verbatim.
 

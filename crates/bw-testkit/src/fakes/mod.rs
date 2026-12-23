@@ -9,6 +9,7 @@ mod log;
 mod manual_clock;
 mod net_env;
 mod paused_clock;
+mod plugin_state;
 mod protocol;
 mod resolver;
 mod state;
