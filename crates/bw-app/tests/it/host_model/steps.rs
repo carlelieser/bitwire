@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use bw_app::{AppError, Data};
+use bw_app::{AppError, Data, PROBE_WAIT};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::request::RequestContext;
@@ -68,8 +68,10 @@ impl Model {
             }
             Kind::Limit => self.toggle_limit().await,
             Kind::Wait => {
-                let tenths = u64::try_from(5 * (1 + self.picks.below(8))).expect("small");
-                tokio::time::sleep(Duration::from_millis(100 * tenths)).await;
+                // From a sixth of a probe's wait to twice it, so some waits
+                // outlast a probe and some do not.
+                let sixths = u32::try_from(1 + self.picks.below(12)).expect("small");
+                tokio::time::sleep(PROBE_WAIT * sixths / 6).await;
                 self.coverage.waited += 1;
             }
         }

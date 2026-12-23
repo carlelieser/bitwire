@@ -85,6 +85,7 @@ async fn no_order_of_steps_breaks_a_limit_a_quiet_period_or_a_turn() {
             .await
             .unwrap_or_else(|_| panic!("seed {seed} ran past {LONGEST:?}"));
     }
+    eprintln!("{coverage:?}");
     if is_every_run {
         let counts = coverage.counts();
         assert!(counts.iter().all(|count| *count >= AT_LEAST), "{coverage:?}");
