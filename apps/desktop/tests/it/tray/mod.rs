@@ -12,7 +12,7 @@ use bitwire_desktop::tray::jobs::Jobs;
 use bitwire_desktop::tray::limits::Limits;
 use bitwire_desktop::tray::text;
 use serde_json::json;
-use support::{NOW, engine, has, job, jobs, lines, send, shown, state, views};
+use support::{IDLE_MENU, NOW, engine, has, job, jobs, lines, send, shown, state, views};
 
 #[test]
 fn rests_when_nothing_downloads() {
@@ -20,22 +20,7 @@ fn rests_when_nothing_downloads() {
 
     assert_eq!(face.glyph, Glyph::Idle);
     assert_eq!(face.progress, None);
-    assert_eq!(
-        lines(&face),
-        [
-            "x No active downloads",
-            "-",
-            "Add download…",
-            "x Pause all",
-            "Speed limit >",
-            "Recent downloads >",
-            "-",
-            "Open Bitwire",
-            "Settings…",
-            "-",
-            "Quit Bitwire",
-        ]
-    );
+    assert_eq!(lines(&face), IDLE_MENU);
 }
 
 #[test]

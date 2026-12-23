@@ -63,6 +63,21 @@ pub fn shown(jobs: &Jobs) -> Face {
 }
 
 /// Top-level lines, "-" for separators, "x" before what can't be chosen.
+/// The whole menu of a connected engine with nothing downloading and no plugin action, line by line.
+pub const IDLE_MENU: [&str; 11] = [
+    "x No active downloads",
+    "-",
+    "Add download…",
+    "x Pause all",
+    "Speed limit >",
+    "Recent downloads >",
+    "-",
+    "Open Bitwire",
+    "Settings…",
+    "-",
+    "Quit Bitwire",
+];
+
 pub fn lines(face: &Face) -> Vec<String> {
     face.menu
         .iter()

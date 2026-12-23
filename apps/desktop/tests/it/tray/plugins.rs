@@ -5,7 +5,7 @@ use bitwire_desktop::tray::jobs::Jobs;
 use bitwire_desktop::tray::limits::Limits;
 use bitwire_desktop::tray::plugins::{Group, Item, Listed, MAX_ITEMS, submenu};
 
-use super::support::{NOW, lines, shown, with_plugins};
+use super::support::{IDLE_MENU, NOW, lines, with_plugins};
 
 pub fn group(name: &str, items: &[(&str, &str)]) -> Group {
     Group {
@@ -46,13 +46,22 @@ pub fn one(label: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_menu_without_plugins_is_the_menu_without_the_submenu() {
-    let listed = Listed::clean(vec![group("Plug", &[("1.0", "\u{202E}\n")])]);
+fn a_menu_without_plugins_is_the_whole_idle_menu() {
+    let nothing_to_show = Listed::clean(vec![group("Plug", &[("1.0", "\u{202E}\n")])]);
 
-    let face = face_of(&listed, Link::Connected);
+    assert_eq!(lines(&face_of(&Listed::none(), Link::Connected)), IDLE_MENU);
+    assert_eq!(lines(&face_of(&nothing_to_show, Link::Connected)), IDLE_MENU);
+}
 
-    assert_eq!(lines(&face), lines(&shown(&Jobs::default())));
-    assert!(!lines(&face).iter().any(|line| line.starts_with("Plugins")));
+#[test]
+fn the_submenu_is_the_only_line_plugins_add() {
+    let face = face_of(&Listed::clean(two_plugins()), Link::Connected);
+
+    let others: Vec<String> = lines(&face)
+        .into_iter()
+        .filter(|line| line != "Plugins >")
+        .collect();
+    assert_eq!(others, IDLE_MENU);
 }
 
 fn two_plugins() -> Vec<Group> {

@@ -219,6 +219,12 @@ impl Tray {
     }
 }
 
+/// The command alone, for an app that serves no other: a command's own macro
+/// cannot be named from outside the crate.
+pub fn handler<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![set_tray_plugins]
+}
+
 /// A page of a web view loads: when it is the main window's, what the page
 /// before it listed leaves the menu, whether it was reloaded, crashed, or
 /// replaced; the new page lists its own.

@@ -26,6 +26,7 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
+pub use window::Dock;
 
 use std::path::PathBuf;
 

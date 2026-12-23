@@ -5,41 +5,65 @@ use std::sync::Arc;
 use std::sync::mpsc;
 
 use bitwire_desktop::tray::choose;
-use tauri::Listener;
+use tauri::test::MockRuntime;
+use tauri::{App, Listener, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::support::{FakeDesk, app};
 
-#[tokio::test]
-async fn choosing_an_item_hands_its_token_to_the_main_window() {
+/// A mock app with a main window and another, each told what is emitted to its own label.
+struct Windows {
+    app: App<MockRuntime>,
+    heard_by_main: mpsc::Receiver<String>,
+    heard_by_other: mpsc::Receiver<String>,
+    _windows: [WebviewWindow<MockRuntime>; 2],
+    _dir: tempfile::TempDir,
+}
+
+fn listening() -> Windows {
     let desk = Arc::new(FakeDesk::default());
     let dir = tempfile::tempdir().expect("temp dir");
     let app = app(&desk, dir.path());
-    let (sender, told) = mpsc::channel();
-    app.listen_any("plugin-action", move |event| {
-        drop(sender.send(event.payload().to_owned()));
-    });
-
-    choose(app.handle(), "plugin:4.2")
-        .await
-        .expect("chosen");
-
-    assert_eq!(told.try_recv().as_deref(), Ok("\"4.2\""));
+    let open = |label: &str| {
+        let window = WebviewWindowBuilder::new(&app, label, WebviewUrl::default())
+            .build()
+            .expect("window");
+        let (sender, heard) = mpsc::channel();
+        window.listen("plugin-action", move |event| {
+            drop(sender.send(event.payload().to_owned()));
+        });
+        (window, heard)
+    };
+    let ((main, heard_by_main), (other, heard_by_other)) = (open("main"), open("settings"));
+    Windows {
+        app,
+        heard_by_main,
+        heard_by_other,
+        _windows: [main, other],
+        _dir: dir,
+    }
 }
 
 #[tokio::test]
-async fn an_id_that_is_no_token_tells_nothing() {
-    let desk = Arc::new(FakeDesk::default());
-    let dir = tempfile::tempdir().expect("temp dir");
-    let app = app(&desk, dir.path());
-    let (sender, told) = mpsc::channel();
-    app.listen_any("plugin-action", move |event| {
-        drop(sender.send(event.payload().to_owned()));
-    });
+async fn choosing_an_item_hands_its_token_to_the_main_window_alone() {
+    let windows = listening();
 
-    choose(app.handle(), "plugin:two words").await.expect("ignored");
-    choose(app.handle(), "plugin:").await.expect("ignored");
+    choose(windows.app.handle(), "plugin:4.2")
+        .await
+        .expect("chosen");
 
-    assert!(told.try_recv().is_err());
+    assert_eq!(windows.heard_by_main.try_recv().as_deref(), Ok("\"4.2\""));
+    assert!(windows.heard_by_other.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn an_id_that_is_no_token_tells_no_window() {
+    let windows = listening();
+
+    choose(windows.app.handle(), "plugin:two words").await.expect("ignored");
+    choose(windows.app.handle(), "plugin:").await.expect("ignored");
+
+    assert!(windows.heard_by_main.try_recv().is_err());
+    assert!(windows.heard_by_other.try_recv().is_err());
 }
 
 mod listing {
@@ -48,7 +72,7 @@ mod listing {
 
     use bitwire_desktop::tray::Tray;
     use bitwire_desktop::tray::face::{Entry, Link};
-    use bitwire_desktop::tray::plugins::{MAX_BODY, on_page_load, set_tray_plugins};
+    use bitwire_desktop::tray::plugins::{MAX_BODY, handler, on_page_load};
     use serde_json::{Value, json};
     use tauri::ipc::{CallbackFn, InvokeBody};
     use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets};
@@ -63,7 +87,7 @@ mod listing {
 
     fn windows() -> Windows {
         let app = mock_builder()
-            .invoke_handler(tauri::generate_handler![set_tray_plugins])
+            .invoke_handler(handler())
             .build(mock_context(noop_assets()))
             .expect("app");
         app.manage(Tray::default());
