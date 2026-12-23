@@ -4,6 +4,7 @@
 
 import type { JobFacts } from "./evaluate";
 import { type FormState, pluginValues, shownFields, startForm } from "./form";
+import { isObject } from "./json";
 import type { Field, FieldValue } from "./schema";
 import { checkValue, type FieldProblem, isEmpty } from "./validate";
 
@@ -21,7 +22,7 @@ const STRING_TYPES: ReadonlySet<string> = new Set(["string", "text", "url", "sel
 const LIST_TYPES: ReadonlySet<string> = new Set(["list", "multiselect"]);
 
 const isStringList = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === "string");
-const isStringObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every((item) => typeof item === "string");
+const isStringObject = (value: unknown) => isObject(value) && Object.values(value).every((item) => typeof item === "string");
 
 /** Whether a wire value is of its field's JSON type; `null` is of none. */
 export function isOfType(field: Field, value: unknown): boolean {
