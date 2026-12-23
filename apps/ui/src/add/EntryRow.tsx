@@ -22,15 +22,28 @@ const CHOICES = [
   { value: "replace", label: "Replace" },
 ] as const;
 
-export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; names: (() => NameState) | undefined; isSelected: boolean }) {
+/** Where a row sits in the list, which draws only some of its rows. */
+export interface RowPlace {
+  /** 1 for the first row. */
+  position: number;
+  size: number;
+  isSelected: boolean;
+  /** The row Tab reaches in the list; the others' controls are reached with the arrow keys. */
+  isTabStop: boolean;
+  /** Called with the row's element once it is drawn. */
+  attach: (row: HTMLElement) => void;
+}
+
+export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; names: (() => NameState) | undefined; place: RowPlace }) {
   const name = () => displayName(props.entry);
   const probe = () => (props.entry.status.kind === "ready" ? props.entry.status.probe : undefined);
   const preview = () => (props.names === undefined ? undefined : previewOf(props.names(), props.entry.input));
   const clash = () => clashLine(preview());
   const extension = () => name().match(/(\.[^.]+)$/)?.[1] ?? "";
+  const tabIndex = () => (props.place.isTabStop ? 0 : -1);
   return (
-    <div class="add-entry" role="listitem" aria-current={props.form.count() > 1 && props.isSelected} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
-      <input type="checkbox" checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
+    <div ref={(element) => props.place.attach(element)} class="add-entry" role="listitem" aria-posinset={props.place.position} aria-setsize={props.place.size} aria-current={props.form.count() > 1 && props.place.isSelected} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
+      <input type="checkbox" tabIndex={tabIndex()} checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
       <FileIcon extension={extension()} />
       <span class="add-entry-name" title={linkWithoutLogin(props.entry.input)}>
         {name()}
@@ -39,7 +52,7 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
         <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
-      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} onRetry={() => props.form.retry(props.entry.input)} />
+      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} tabIndex={tabIndex()} onRetry={() => props.form.retry(props.entry.input)} />
       <Show when={props.form.count() > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
@@ -69,7 +82,7 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
   );
 }
 
-function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; onRetry: () => void }) {
+function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; tabIndex: number; onRetry: () => void }) {
   return (
     <span class="add-entry-status" classList={{ "is-failed": props.entry.status.kind === "failed" }} role="status">
       <Switch>
@@ -116,12 +129,12 @@ function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; o
               <Show
                 when={failed().needsSignIn === true}
                 fallback={
-                  <button type="button" class="bw-icon-button" aria-label="Retry" onClick={() => props.onRetry()}>
+                  <button type="button" class="bw-icon-button" aria-label="Retry" tabIndex={props.tabIndex} onClick={() => props.onRetry()}>
                     <RotateCw size={14} stroke-width={1.75} aria-hidden={true} />
                   </button>
                 }
               >
-                <button type="button" class="bw-button" onClick={() => props.onRetry()}>
+                <button type="button" class="bw-button" tabIndex={props.tabIndex} onClick={() => props.onRetry()}>
                   Sign in
                 </button>
               </Show>

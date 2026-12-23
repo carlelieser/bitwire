@@ -1,24 +1,45 @@
-import { createSelector, For, Show } from "solid-js";
+// The add dialog's list of rows (FEATURES §5 "Add dialog"): only the rows in
+// view are drawn, so a paste of 10,000 links draws a screenful.
+
+import { For, Show } from "solid-js";
 
 import type { SizeBase } from "../jobs/format";
 import { EntryRow } from "./EntryRow";
+import { createEntryWindow, type EntryWindow } from "./entryWindow";
 import type { AddForm } from "./form";
 import { displayName } from "./model";
 import { type NameState, previewOf } from "./namePreview";
 import { clashLine } from "./nameClash";
 
-/** One row per entry: checkbox, name, size, type, status (FEATURES §5 "Add dialog"). */
-export function EntryList(props: { form: AddForm; sizeBase: SizeBase; names?: (() => NameState) | undefined }) {
-  const isSelected = createSelector(() => props.form.selected()?.input);
+interface ListProps {
+  form: AddForm;
+  sizeBase: SizeBase;
+  names?: (() => NameState) | undefined;
+}
+
+/** One row per entry: checkbox, name, size, type, status; the arrow keys, Home, End, and the page keys move between rows. */
+export function EntryList(props: ListProps) {
+  const list = createEntryWindow({ rows: props.form, selected: () => props.form.selected()?.input, select: props.form.select });
+  const { layout, view } = list;
   return (
     <>
-      <div class="add-entries" role="list" aria-label="Downloads to add">
-        <For each={props.form.order()}>
-          {(input) => <Show when={props.form.row(input)}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} isSelected={isSelected(input)} />}</Show>}
-        </For>
+      <div ref={view.attach} class="add-entries" role="list" aria-label="Downloads to add" onScroll={view.onScroll} onKeyDown={list.onKeyDown} onFocusIn={list.onFocusIn} onFocusOut={list.onFocusOut}>
+        <div class="add-entries-space" style={{ height: `${layout.top(layout.count())}px` }}>
+          <For each={[...list.drawn().keys()]}>{(input) => <Slot {...props} list={list} input={input} index={list.drawn().get(input) ?? 0} />}</For>
+        </div>
       </div>
       <ClashAnnouncement form={props.form} names={props.names} />
     </>
+  );
+}
+
+/** One drawn row, at `index` in the whole list. */
+function Slot(props: ListProps & { list: EntryWindow; input: string; index: number }) {
+  const place = () => ({ position: props.index + 1, size: props.form.count(), isSelected: props.list.isSelected(props.input), isTabStop: props.list.isTabStop(props.input), attach: (element: HTMLElement) => props.list.attach(element, props.input) });
+  return (
+    <div class="add-entry-slot" style={{ transform: `translateY(${props.list.layout.top(props.index)}px)` }}>
+      <Show when={props.form.row(props.input)}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} place={place()} />}</Show>
+    </div>
   );
 }
 
