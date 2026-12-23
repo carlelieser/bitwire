@@ -9,19 +9,21 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import { entryPluginFields, rowFacts, type Section, valuesByExtension } from "../plugins/addFields";
 import { addValues } from "../plugins/addValues";
 import type { Plugins } from "../plugins/context";
+import type { JobFacts } from "../plugins/evaluate";
 import { carryOver, edit as editForm, type FormState, problemsOf, shownProblems, startForm } from "../plugins/form";
 import type { OptionsState } from "../plugins/options";
 import type { FieldValue } from "../plugins/schema";
 import type { FormView } from "../plugins/session";
 import type { AddEntryPluginFields, ExtensionValues } from "../plugins/wire";
 import { type Entry, toAdd, typedName } from "./model";
-import { createPlan } from "./plan";
+import { createPlan, plannedFacts } from "./plan";
 import { type Asked, createSectionOptions } from "./pluginOptions";
 import { type Batch, createRowPlugins, probeOf } from "./pluginRows";
 import { sharedSections } from "./pluginShared";
 import { createRefusals } from "./pluginRefusal";
 import { createWaiting } from "./pluginWait";
 import { optionRow, rowLabel, sharedLabel } from "./pluginWords";
+import { createTargetCache } from "./targetCache";
 
 /** A section as the dialog draws it. */
 export interface SectionView {
@@ -82,16 +84,30 @@ function formOf(stored: FormState | undefined, section: Section): FormState {
 
 const loadedOf = (options: ReadonlyMap<string, OptionsState>) => new Map([...options].flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices] as const] : [])));
 
+/** A view's checks, made once for each view: a view is made again only when its own form, options, or row change. */
+const checked = new WeakMap<SectionView, { isShownInvalid: boolean; isInvalid: boolean }>();
+
+function checksOf(view: SectionView) {
+  const found = checked.get(view);
+  if (found !== undefined) {
+    return found;
+  }
+  const loaded = loadedOf(view.view.options);
+  const checks = { isShownInvalid: shownProblems(view.view.form, loaded).size > 0, isInvalid: problemsOf(view.view.form, loaded).size > 0 };
+  checked.set(view, checks);
+  return checks;
+}
+
 function blockerOf(views: readonly SectionView[]): PluginBlocker | undefined {
   const refused = views.find((each) => each.refusal !== undefined || each.view.form.refusals.size > 0);
   if (refused !== undefined) {
     return { text: "Options refused", plugin: refused.section.pluginName };
   }
-  const invalid = views.find((each) => shownProblems(each.view.form, loadedOf(each.view.options)).size > 0);
+  const invalid = views.find((each) => checksOf(each).isShownInvalid);
   return invalid === undefined ? undefined : { text: "Options not valid", plugin: invalid.section.pluginName };
 }
 
-const hasProblems = (views: readonly SectionView[]) => views.some((each) => problemsOf(each.view.form, loadedOf(each.view.options)).size > 0);
+const hasProblems = (views: readonly SectionView[]) => views.some((each) => checksOf(each).isInvalid);
 
 /** The forms behind the sections, kept by target until their row leaves the list. */
 function createForms(entries: () => readonly Entry[], forget: (kept: (input: string) => boolean) => void) {
@@ -109,35 +125,55 @@ function createForms(entries: () => readonly Entry[], forget: (kept: (input: str
   return { forms, put, isAttempted, attempt: () => setAttempted(true) };
 }
 
+/** A row's facts for its predicates, made again only when the row or the queue change. */
+function createFacts(queue: () => string | undefined) {
+  const made = new WeakMap<Entry, { queue: string | undefined; facts: JobFacts }>();
+  return (entry: Entry): JobFacts => {
+    const now = queue();
+    const found = made.get(entry);
+    if (found !== undefined && found.queue === now) {
+      return found.facts;
+    }
+    const probe = probeOf(entry);
+    const facts = rowFacts({ input: entry.input, name: typedName(entry), suggestedName: probe?.suggestedName, mime: probe?.mime, size: probe?.size, queue: now });
+    made.set(entry, { queue: now, facts });
+    return facts;
+  };
+}
+
 /** The views of the sections: each row's own, and each call's shared ones. */
 function createViews(deps: AddPluginsDeps) {
   const plan = createPlan({ gateway: deps.plugins.gateway, scheduler: deps.plugins.scheduler, entries: deps.entries, queue: deps.queue, isWanted: () => rows.hasPlugins() });
   const rows = createRowPlugins({ plugins: deps.plugins, stepsOf: plan.stepsOf });
-  const store = createForms(deps.entries, rows.forget);
+  const cache = createTargetCache<SectionView>();
+  const store = createForms(deps.entries, (isKept) => {
+    rows.forget(isKept);
+    cache.forget((target) => !target.startsWith("row\n") || isKept(target.split("\n")[1] ?? ""));
+  });
   const refusals = createRefusals({ plan, reprobe: deps.reprobe });
   const ids = new Map<string, number>();
   const idOf = (target: string) => ids.get(target) ?? (ids.set(target, ids.size).get(target) as number);
-  const viewOf = (target: string, section: Section, job: FormState["job"]) => {
+  const viewOf = (target: string, section: Section, job: JobFacts | undefined) => {
     const form = { ...formOf(store.forms().get(target), section), ...(store.isAttempted() ? { isSubmitted: true } : {}), ...(job === undefined ? {} : { job }) };
     const view: FormView = { form, options: options.of(target), pending: { kind: "none" }, availability: "open" };
     return { section, target, idPrefix: `add-plugin-${idOf(target)}`, view };
   };
-  const factsOf = (entry: Entry) => {
-    const probe = probeOf(entry);
-    return rowFacts({ input: entry.input, name: typedName(entry), suggestedName: probe?.suggestedName, mime: probe?.mime, size: probe?.size, queue: deps.queue() });
-  };
+  /** The view made from these, kept while they and the target's form, options, and Download's press stay the same. */
+  const cached = <T extends SectionView>(target: string, from: readonly unknown[], make: () => T): T =>
+    cache.get(target, [store.forms().get(target), options.of(target), store.isAttempted(), ...from], make) as T;
+  const factsOf = createFacts(deps.queue);
   const ownViews = (entry: Entry): SectionView[] =>
     rows.of(entry).sections.filter((section) => !section.isShared).map((section) => {
       const target = rowTarget(entry.input, section.key);
-      const refusal = refusals.wholeFor(target, probeOf(entry));
-      return { ...viewOf(target, section, factsOf(entry)), label: rowLabel(section, entry), ...(refusal === undefined ? {} : { refusal }) };
+      const [job, label, refusal] = [factsOf(entry), rowLabel(section, entry), refusals.wholeFor(target, probeOf(entry))];
+      return cached(target, [section, job, label, refusal], () => ({ ...viewOf(target, section, job), label, ...(refusal === undefined ? {} : { refusal }) }));
     });
   const shared = createMemo(() => sharedSections(toAdd(deps.entries()), (entry) => rows.of(entry).sections.filter((section) => section.isShared)));
   const sharedViews = createMemo((): SharedView[] =>
     shared().map((each) => {
       const target = sharedTarget(each.batch, each.section.key);
-      const refusal = refusals.wholeFor(target, undefined);
-      return { ...viewOf(target, each.section, undefined), ...each, label: sharedLabel(each), ...(refusal === undefined ? {} : { refusal }) };
+      const [label, refusal] = [sharedLabel(each), refusals.wholeFor(target, undefined)];
+      return cached(target, [each.section, each.rows, each.isLater, label, refusal], () => ({ ...viewOf(target, each.section, undefined), ...each, label, ...(refusal === undefined ? {} : { refusal }) }));
     }),
   );
   const options = createSectionOptions(deps.plugins, () => drawn(deps.shown(), ownViews, sharedViews()));
@@ -149,11 +185,6 @@ function drawn(entry: Entry | undefined, ownViews: (entry: Entry) => SectionView
   const own = entry === undefined ? [] : ownViews(entry).map((each) => ({ target: each.target, section: each.section, form: each.view.form, row: optionRow(each.section, entry) }));
   return [...own, ...shared.map((each) => ({ target: each.target, section: each.section, form: each.view.form }))];
 }
-
-const probedFacts = (entry: Entry) => {
-  const probe = probeOf(entry);
-  return { ...(probe?.mime === undefined ? {} : { mime: probe.mime }), ...(probe?.suggestedName === undefined ? {} : { suggestedName: probe.suggestedName }), ...(probe?.size === undefined ? {} : { size: probe.size }) };
-};
 
 const sentOf = (views: readonly SectionView[]) => views.map((each) => ({ section: each.section, values: addValues(each.view.form) }));
 
@@ -172,7 +203,7 @@ export function createAddPlugins(deps: AddPluginsDeps): AddPlugins {
       }
     },
     retryOptions: (target, fieldId) => views.options.retry(target, fieldId),
-    fieldsOf: (entry) => entryPluginFields(sentOf(views.ownViews(entry)), probedFacts(entry)),
+    fieldsOf: (entry) => entryPluginFields(sentOf(views.ownViews(entry)), views.rows.hasPlugins() ? plannedFacts(entry) : {}),
     callFields: (batch) => {
       const stepOptions: ExtensionValues = valuesByExtension(sentOf(views.sharedViews().filter((each) => each.batch === batch)));
       return Object.keys(stepOptions).length === 0 ? {} : { stepOptions };

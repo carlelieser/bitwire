@@ -16,6 +16,10 @@
     null
   ],
   [
+    "settings.get",
+    null
+  ],
+  [
     "job.add",
     {
       "inputs": [

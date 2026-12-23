@@ -9,7 +9,8 @@ import type { ErrorData } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
 import type { Intercept } from "../request/fakeApi";
 import { person, settleReads } from "../testing/user";
-import { choose, describeAll, download, MEDIA_DOC, OTHER, open, plan, RELEASE, RELEASES_DOC, section, sectionCount, sent, TAG, view } from "./pluginHarness";
+import { choose, describeAll, download, MEDIA_DOC, OTHER, open, plan, plannedWith, RELEASE, RELEASES_DOC, section, sectionCount, sent, TAG, view } from "./pluginHarness";
+import { PLAN_DELAY_MS } from "./plan";
 import { DESCRIPTION_WAIT_MS } from "./pluginWait";
 
 const GH = [view("dev.gh", "GitHub Releases")];
@@ -122,11 +123,20 @@ describe("a row's plugin fields", () => {
 describe("plugins a row names but can't show", () => {
   it("says a plugin that is turned off isn't used, and sends nothing for it", async () => {
     const opened = await open(RELEASE, [view("dev.gh", "GitHub Releases", "disabled")], DOCS);
-    await plan(opened);
+    const asked = await plan(opened);
     expect(sectionCount()).toBe(0);
     expect(screen.getByText("GitHub Releases is turned off, so its options aren't used.")).toBeTruthy();
     await person().click(download());
     await settleReads();
+    expect(sent(opened.calls)[0]?.inputs).toEqual([{ input: RELEASE, ...plannedWith(asked, RELEASE) }]);
+  });
+
+  it("sends no probed facts when the engine has no plugins, as nothing is planned", async () => {
+    const opened = await open(RELEASE, [], {});
+    opened.scheduler.advance(PLAN_DELAY_MS);
+    await person().click(download());
+    await settleReads();
+    expect(opened.gated.waiting("planSteps")).toEqual([]);
     expect(sent(opened.calls)[0]?.inputs).toEqual([RELEASE]);
   });
 
@@ -142,7 +152,7 @@ describe("plugins a row names but can't show", () => {
   it("holds Download for a description still coming, at most 5 s, then says so, and adds on the next press", async () => {
     const opened = await open(RELEASE, GH, DOCS, { held: ["dev.gh"] });
     const user = person();
-    await plan(opened);
+    const asked = await plan(opened);
     await user.click(download());
     await settleReads();
     opened.scheduler.advance(DESCRIPTION_WAIT_MS - 1);
@@ -155,7 +165,18 @@ describe("plugins a row names but can't show", () => {
 
     await user.click(download());
     await settleReads();
-    expect(sent(opened.calls)[0]?.inputs).toEqual([RELEASE]);
+    expect(sent(opened.calls)[0]?.inputs).toEqual([{ input: RELEASE, ...plannedWith(asked, RELEASE) }]);
+  });
+
+  it("stops waiting for a description when the dialog closes", async () => {
+    const opened = await open(RELEASE, GH, DOCS, { held: ["dev.gh"] });
+    await plan(opened);
+    const before = opened.scheduler.pending;
+    await person().click(download());
+    await settleReads();
+    expect(opened.scheduler.pending).toBe(before + 1);
+    cleanup();
+    expect(opened.scheduler.pending).toBe(0);
   });
 
   it("adds with the sections a description brings when it comes within the wait", async () => {

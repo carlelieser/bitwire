@@ -23,6 +23,8 @@ const surfaceOf = (section: Section): OptionSurface => (section.kind === "answer
 
 const sourceIds = (form: FormState) => shownFields(form).flatMap((field) => ("options" in field && field.options.kind === "source" ? [field.id] : []));
 
+const NO_STATES: ReadonlyMap<string, OptionsState> = new Map();
+
 export function createSectionOptions(plugins: Plugins, drawn: () => readonly Asked[]) {
   const [states, setStates] = createSignal<ReadonlyMap<string, ReadonlyMap<string, OptionsState>>>(new Map());
   /** Each drawn section's loader, made again when its row's facts change. */
@@ -56,7 +58,7 @@ export function createSectionOptions(plugins: Plugins, drawn: () => readonly Ask
   });
   onCleanup(() => loaders.forEach(({ loader }) => loader.stop()));
   return {
-    of: (target: string) => states().get(target) ?? new Map<string, OptionsState>(),
+    of: (target: string): ReadonlyMap<string, OptionsState> => states().get(target) ?? NO_STATES,
     retry: (target: string, fieldId: string) => loaders.get(target)?.loader.retry(fieldId),
   };
 }

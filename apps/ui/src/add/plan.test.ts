@@ -29,6 +29,11 @@ describe("a row as the plan is asked about it", () => {
     const entry: Entry = { ...probed(checking(LINK), { kind: "ready", probe: { suggestedName: "a.iso", mime: "application/x-iso9660-image", size: 7 } as ProbeResult }), name: " disc.iso ", category: "software" };
     expect(planInput(entry)).toEqual({ input: LINK, name: "disc.iso", suggestedName: "a.iso", mime: "application/x-iso9660-image", size: 7, category: "software" });
   });
+
+  it("keeps what its probe found while the engine refuses one of its options, as its sections do", () => {
+    const entry: Entry = { ...checking(LINK), status: { kind: "refused", probe: { suggestedName: "a.iso", mime: "application/x-iso9660-image", size: 7 } as ProbeResult } };
+    expect(planInput(entry)).toEqual({ input: LINK, suggestedName: "a.iso", mime: "application/x-iso9660-image", size: 7 });
+  });
 });
 
 describe("the plan's questions", () => {
@@ -44,6 +49,24 @@ describe("the plan's questions", () => {
       [500, "q1"],
       [200, "q1"],
     ]);
+  });
+
+  it("ask only about the rows whose question changed: one name edit among 10,000 rows is one call for that row", async () => {
+    const scheduler = new ManualScheduler();
+    const asked: PlanStepsParams[] = [];
+    const gateway = { planSteps: async (params: PlanStepsParams) => (asked.push(params), { rows: params.inputs.map(() => ({ steps: [] })) }) };
+    const [entries, setEntries] = createSignal<readonly Entry[]>(Array.from({ length: 10_000 }, (_, index) => checking(`https://files.example/${index}`)));
+    createRoot(() => createPlan({ gateway, scheduler, entries, queue: () => "q1", isWanted: () => true }));
+    scheduler.advance(PLAN_DELAY_MS);
+    for (let page = 0; page < 20; page++) {
+      await flush();
+    }
+    expect(asked).toHaveLength(20);
+
+    setEntries((all) => all.map((entry, index) => (index === 4_321 ? { ...entry, name: "renamed.iso" } : entry)));
+    scheduler.advance(PLAN_DELAY_MS);
+    await flush();
+    expect(asked.slice(20)).toEqual([{ inputs: [{ input: "https://files.example/4321", name: "renamed.iso" }], options: { queue: "q1" } }]);
   });
 
   it("are never asked without plugins", async () => {

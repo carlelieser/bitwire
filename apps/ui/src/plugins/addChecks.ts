@@ -78,9 +78,11 @@ function checkSet(check: MapCheck, key: string, values: unknown): AddRefusal | u
   if (!("fields" in taken)) {
     return refusal(check, taken, { key });
   }
-  const isSet = isObject(values) && Object.keys(values).length <= ADD_BOUNDS.values;
-  if (!isSet) {
+  if (!isObject(values)) {
     return refusal(check, { kind: "notAnObject" }, { key });
+  }
+  if (Object.keys(values).length > ADD_BOUNDS.values) {
+    return refusal(check, { kind: "tooManyKeys" }, { key });
   }
   const found = refusedValues(taken.fields, values, check.job);
   return found === undefined ? undefined : refusal(check, found.problem, { key, fieldId: found.fieldId });
