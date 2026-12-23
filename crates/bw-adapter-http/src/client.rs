@@ -17,6 +17,7 @@ use rustls::pki_types::CertificateDer;
 use rustls_platform_verifier::Verifier;
 use url::Url;
 
+use bw_core::text_bounds;
 use bw_core::ports::AdapterFailure;
 use bw_core::response::ProbeResponse;
 
@@ -120,6 +121,7 @@ pub(crate) async fn fetch(
     };
     let mut url = plan.url.clone();
     for _ in 0..=MAX_REDIRECTS {
+        text_bounds::check_host(&url).map_err(|_| failure::host_too_long())?;
         let response = exchange.send_signed(&url).await?;
         match redirect_target(&url, &response) {
             Some(next) => url = next,

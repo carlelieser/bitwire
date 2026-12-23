@@ -206,3 +206,20 @@ async fn a_changed_file_behind_a_redirect_is_still_a_remote_change() {
 
     assert_eq!(failure.kind, JobErrorKind::RemoteChanged);
 }
+
+#[tokio::test]
+async fn a_redirect_to_a_host_no_name_can_be_fails_without_a_lookup() {
+    let server = serving().await;
+    // Five labels of 63 bytes: within each label's bound, past a name's 253.
+    let host = vec!["a".repeat(63); 5].join(".");
+    server.redirect("/away", Redirect::new(302, format!("http://{host}/file.bin")));
+
+    let failure = read(ranged(server.url("/away"), 0..36, None))
+        .await
+        .expect_err("the redirect is refused");
+
+    assert_eq!(failure.kind, JobErrorKind::Network);
+    assert_eq!(failure.detail, Some(bw_core::ports::FailureDetail::UnresolvedHost));
+    assert_eq!(failure.retry, Retry::Fatal);
+    assert!(!failure.message.contains(&host[..63]), "{}", failure.message);
+}

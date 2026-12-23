@@ -9,6 +9,7 @@ use url::Url;
 
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, FailureDetail, Retry};
+use bw_core::text_bounds::MAX_HOST_BYTES;
 use bw_core::units::format_duration;
 use rustls::CertificateError;
 
@@ -85,6 +86,17 @@ pub(crate) fn silent(url: &Url, timeout: Duration) -> AdapterFailure {
         Retry::Transient,
         format!("{} sent nothing for {}", host(url), format_duration(timeout)),
     )
+}
+
+/// A hop to a host longer than any name can be: refused before a lookup,
+/// which could never resolve it, and without quoting it.
+pub(crate) fn host_too_long() -> AdapterFailure {
+    AdapterFailure::new(
+        JobErrorKind::Network,
+        Retry::Fatal,
+        format!("the server's name is longer than {MAX_HOST_BYTES} bytes, so no lookup can find it"),
+    )
+    .with_detail(FailureDetail::UnresolvedHost)
 }
 
 pub(crate) fn too_many_redirects(url: &Url) -> AdapterFailure {

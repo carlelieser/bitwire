@@ -77,6 +77,9 @@ pub enum ErrorField {
     /// A job's or a queue's folder.
     #[serde(rename = "directory")]
     Directory,
+    /// The host of a job's link: past 253 bytes no name lookup resolves it.
+    #[serde(rename = "host")]
+    Host,
 }
 
 impl ErrorField {
@@ -85,7 +88,8 @@ impl ErrorField {
         match text {
             JobText::Input => Some(Self::Input),
             JobText::Directory => Some(Self::Directory),
-            JobText::ErrorMessage | JobText::Mime | JobText::DiskFullVolume => None,
+            JobText::Host => Some(Self::Host),
+            JobText::ErrorMessage | JobText::Mime | JobText::DiskFullVolume | JobText::ChallengeOrigin => None,
         }
     }
 }
