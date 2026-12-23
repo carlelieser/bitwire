@@ -1,25 +1,11 @@
 // The client's own checks of a field's value (PLUGINS §7.2), before anything
 // is sent. The engine and the plugin may still refuse what passes them.
 
-import { matches } from "./patternMatch";
-import type { Choice, Field, FieldValue, ListField, MapField, MapRows, NumberField, Pattern, UrlField } from "./schema";
+import { checkList, checkMap, Meter } from "./fieldEntries";
+import type { FieldProblem } from "./fieldProblem";
+import type { Choice, Field, FieldValue, MapRows, NumberField, Pattern, UrlField } from "./schema";
 
-export type FieldProblem =
-  | { kind: "required" }
-  | { kind: "pattern" }
-  | { kind: "tooShort"; min: number }
-  | { kind: "tooLong"; max: number }
-  | { kind: "notANumber" }
-  | { kind: "belowMin"; min: number }
-  | { kind: "aboveMax"; max: number }
-  | { kind: "notAStep"; step: number }
-  | { kind: "notAChoice" }
-  | { kind: "tooMany"; max: number }
-  | { kind: "itemPattern"; index: number }
-  | { kind: "keyPattern"; index: number }
-  | { kind: "duplicateKey"; index: number }
-  | { kind: "notAUrl" }
-  | { kind: "scheme"; schemes: string[] };
+export type { FieldProblem } from "./fieldProblem";
 
 const isEmpty = (value: FieldValue): boolean => {
   if (value === undefined || value === "") {
@@ -29,10 +15,9 @@ const isEmpty = (value: FieldValue): boolean => {
 };
 
 const isStrings = (value: FieldValue): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
-const fits = (pattern: Pattern | undefined, text: string) => pattern === undefined || matches(pattern.matcher, text);
 const lengthOf = (text: string) => [...text].length;
 
-function checkText(field: { pattern?: Pattern; minLength?: number; maxLength: number }, text: string): FieldProblem | undefined {
+function checkText(field: { pattern?: Pattern; minLength?: number; maxLength: number }, text: string, meter: Meter): FieldProblem | undefined {
   const length = lengthOf(text);
   if (length > field.maxLength) {
     return { kind: "tooLong", max: field.maxLength };
@@ -40,7 +25,7 @@ function checkText(field: { pattern?: Pattern; minLength?: number; maxLength: nu
   if (field.minLength !== undefined && length < field.minLength) {
     return { kind: "tooShort", min: field.minLength };
   }
-  return fits(field.pattern, text) ? undefined : { kind: "pattern" };
+  return meter.fits(field.pattern, text) === true ? undefined : { kind: "pattern" };
 }
 
 /** A step counts from `min` when there is one, else from 0. */
@@ -53,27 +38,6 @@ function checkNumber(field: NumberField, value: number): FieldProblem | undefine
   }
   const steps = field.step === undefined || field.step <= 0 ? 0 : (value - (field.min ?? 0)) / field.step;
   return Math.abs(steps - Math.round(steps)) < 1e-9 ? undefined : { kind: "notAStep", step: field.step ?? 0 };
-}
-
-function checkList(field: ListField, items: string[]): FieldProblem | undefined {
-  if (items.length > field.maxItems) {
-    return { kind: "tooMany", max: field.maxItems };
-  }
-  const index = items.findIndex((item) => !fits(field.pattern, item));
-  return index < 0 ? undefined : { kind: "itemPattern", index };
-}
-
-function checkMap(field: MapField, entries: [string, string][]): FieldProblem | undefined {
-  if (entries.length > field.maxItems) {
-    return { kind: "tooMany", max: field.maxItems };
-  }
-  const keys = entries.map(([key]) => key);
-  const badKey = keys.findIndex((key) => key === "" || !fits(field.keyPattern, key));
-  if (badKey >= 0) {
-    return { kind: "keyPattern", index: badKey };
-  }
-  const duplicate = keys.findIndex((key, index) => keys.indexOf(key) !== index);
-  return duplicate < 0 ? undefined : { kind: "duplicateKey", index: duplicate };
 }
 
 function checkUrl(field: UrlField, text: string): FieldProblem | undefined {
@@ -90,11 +54,11 @@ function checkChoices(choices: readonly Choice[] | undefined, picked: readonly s
 }
 
 /** A value that is set, checked against its field's rules; `choices` are a select's, when known. */
-function checkSet(field: Field, value: FieldValue, choices?: readonly Choice[]): FieldProblem | undefined {
+function checkSet(field: Field, value: FieldValue, meter: Meter, choices?: readonly Choice[]): FieldProblem | undefined {
   switch (field.type) {
     case "string":
     case "text":
-      return typeof value === "string" ? checkText(field, value) : { kind: "pattern" };
+      return typeof value === "string" ? checkText(field, value, meter) : { kind: "pattern" };
     case "number":
       return typeof value === "number" && Number.isFinite(value) ? checkNumber(field, value) : { kind: "notANumber" };
     case "url":
@@ -104,17 +68,30 @@ function checkSet(field: Field, value: FieldValue, choices?: readonly Choice[]):
     case "multiselect":
       return isStrings(value) ? checkChoices(choices, value) : { kind: "notAChoice" };
     case "list":
-      return isStrings(value) ? checkList(field, value) : { kind: "pattern" };
+      return isStrings(value) ? checkList(field, value, meter) : { kind: "pattern" };
     case "map":
-      return typeof value === "object" ? checkMap(field, Array.isArray(value) ? (value as MapRows) : Object.entries(value)) : { kind: "keyPattern", index: 0 };
+      return typeof value === "object" ? checkMap(field, Array.isArray(value) ? (value as MapRows) : Object.entries(value), meter) : { kind: "keyPattern", index: 0 };
   }
   return undefined;
 }
 
+/** A field's check and the pattern steps it took. */
+export interface CheckedValue {
+  problem?: FieldProblem;
+  steps: number;
+}
+
+/** The value's first problem, if any, and the work it took; every match of one field shares one budget of steps. */
+export function checkValueCounted(field: Field, value: FieldValue, choices?: readonly Choice[]): CheckedValue {
+  if (isEmpty(value)) {
+    return field.isRequired ? { problem: { kind: "required" }, steps: 0 } : { steps: 0 };
+  }
+  const meter = new Meter();
+  const problem = checkSet(field, value, meter, choices);
+  return problem === undefined ? { steps: meter.steps } : { problem, steps: meter.steps };
+}
+
 /** The first problem with the value, or `undefined` when it passes. A field that is empty and not required passes. */
 export function checkValue(field: Field, value: FieldValue, choices?: readonly Choice[]): FieldProblem | undefined {
-  if (isEmpty(value)) {
-    return field.isRequired ? { kind: "required" } : undefined;
-  }
-  return checkSet(field, value, choices);
+  return checkValueCounted(field, value, choices).problem;
 }

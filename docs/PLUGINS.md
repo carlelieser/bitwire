@@ -1242,7 +1242,12 @@ of the text, so it takes at most size × (length + 1) steps. A pattern is
 compiled for the longest text its field takes (`maxLength`, else 4,096
 characters, which is also the most for a `list` entry or a `map` key), and
 one whose size × (that length + 1) passes 1,048,576 is refused with its
-document; a longer text never matches it.
+document; a longer text never matches it. A `list` field's entries, and a
+`map` field's keys and values, hold at most 16,384 characters together, and
+every match one check of such a field makes is charged against one budget
+of 1,048,576 steps, so checking a whole field costs no more than matching
+one text; a check that would pass the budget stops there and refuses the
+value (`tooMuchWork`).
 
 **Field checks.** An empty value (`""`, no value, an empty list or map)
 passes unless `required`; a `bool` is never empty. Then: `string` against
@@ -1250,8 +1255,9 @@ passes unless `required`; a `bool` is never empty. Then: `string` against
 (§7.2 gives it no other bound, so a `minLength` or `pattern` on it is
 ignored); `number` against `min`,
 `max`, then `step`, counted from `min` (or 0); `select` and `multiselect`
-against the choices, once loaded; `list` against `maxItems`, then `pattern`
-for each entry; `map` against `maxItems`, then each key (not empty,
+against the choices, once loaded; `list` against `maxItems`, then its
+characters in all (`tooMuchText`), then `pattern` for each entry; `map`
+against `maxItems`, then its characters in all, then each key (not empty,
 `keyPattern`), then repeated keys; `url` must be absolute and of one of
 `schemes`. The first problem found is the field's.
 

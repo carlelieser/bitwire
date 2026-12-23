@@ -1,0 +1,70 @@
+// A list or map field is checked on every edit, so the work of checking it
+// is bounded for the whole field, not per entry (PLUGINS §7.5): its entries
+// share one budget of pattern steps and one cap on characters. Counted in
+// steps, never in time.
+
+import { describe, expect, it } from "vitest";
+
+import { fieldOf } from "./decodeFields";
+import { compilePattern, PATTERN_BOUNDS } from "./patternMatch";
+import type { Field, MapRows } from "./schema";
+import { checkValueCounted } from "./validate";
+
+const SLOW = "(a|aa){41}x$";
+
+function field(raw: Record<string, unknown>): Field {
+  const read = fieldOf({ id: "f", label: "F", ...raw }, "field");
+  if (read === undefined) {
+    throw new Error(`the field ${JSON.stringify(raw)} was refused`);
+  }
+  return read;
+}
+
+/** One position of a match visits each state at most twice, so a run stops within that of its budget. */
+const overshoot = (pattern: string) => 2 * (compilePattern(pattern)?.size ?? Number.POSITIVE_INFINITY);
+
+describe("the work of checking one list or map field", () => {
+  it("refuses 1,000 entries of 4,096 characters by their length alone, matching none of them", () => {
+    const checked = checkValueCounted(field({ type: "list", pattern: SLOW, maxItems: 1_000 }), Array.from({ length: 1_000 }, () => "a".repeat(4_096)));
+    expect(checked).toEqual({ problem: { kind: "tooMuchText", max: PATTERN_BOUNDS.fieldChars }, steps: 0 });
+  });
+
+  it("charges every entry against one budget and stops when it is spent", () => {
+    const entries = Array.from({ length: 16 }, () => `${"a".repeat(1_000)}x`);
+    const checked = checkValueCounted(field({ type: "list", pattern: SLOW, maxItems: 16 }), entries);
+    expect(checked.problem).toEqual({ kind: "tooMuchWork" });
+    expect(checked.steps).toBeGreaterThan(PATTERN_BOUNDS.fieldSteps);
+    expect(checked.steps).toBeLessThanOrEqual(PATTERN_BOUNDS.fieldSteps + overshoot(SLOW));
+  });
+
+  it("charges a map's keys against the same kind of budget", () => {
+    const rows: MapRows = Array.from({ length: 16 }, (_, index) => [`${index}${"a".repeat(1_000)}x`, ""]);
+    const checked = checkValueCounted(field({ type: "map", keyPattern: SLOW, maxItems: 16 }), rows);
+    expect(checked.problem).toEqual({ kind: "tooMuchWork" });
+    expect(checked.steps).toBeLessThanOrEqual(PATTERN_BOUNDS.fieldSteps + overshoot(SLOW));
+  });
+
+  it("checks 1,000 short entries in full within the budget", () => {
+    const entries = Array.from({ length: 1_000 }, (_, index) => `item-${index}`);
+    const checked = checkValueCounted(field({ type: "list", pattern: "^[a-z]+-\\d+$", maxItems: 1_000 }), entries);
+    expect(checked.problem).toBeUndefined();
+    expect(checked.steps).toBeGreaterThan(0);
+    expect(checked.steps).toBeLessThanOrEqual(PATTERN_BOUNDS.fieldSteps);
+  });
+
+  it("counts a map's values toward its characters, and code points rather than code units", () => {
+    const astral = "\u{1F600}".repeat(PATTERN_BOUNDS.fieldChars / 2);
+    expect(checkValueCounted(field({ type: "list" }), [astral, astral]).problem).toBeUndefined();
+    expect(checkValueCounted(field({ type: "map" }), { key: "v".repeat(PATTERN_BOUNDS.fieldChars) }).problem).toEqual({ kind: "tooMuchText", max: PATTERN_BOUNDS.fieldChars });
+  });
+
+  it("refuses a 100 KB entry of invisible formatting and markup by its length, before any match", () => {
+    const hostile = `\u202E<b>${"\u202E".repeat(100_000)}</b>`;
+    expect(checkValueCounted(field({ type: "list", pattern: SLOW }), [hostile])).toEqual({ problem: { kind: "tooMuchText", max: PATTERN_BOUNDS.fieldChars }, steps: 0 });
+  });
+
+  it("names the first refused key, empty or not in the form, in order", () => {
+    const rows: MapRows = [["ok", "1"], ["Bad", "2"], ["", "3"]];
+    expect(checkValueCounted(field({ type: "map", keyPattern: "^[a-z]+$" }), rows).problem).toEqual({ kind: "keyPattern", index: 1 });
+  });
+});

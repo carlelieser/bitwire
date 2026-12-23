@@ -47,6 +47,10 @@ export function problemText(problem: FieldProblem, field: Field): string {
       return `Key ${problem.index + 1} is empty or isn't in the form the plugin expects.`;
     case "duplicateKey":
       return `Key ${problem.index + 1} is used twice.`;
+    case "tooMuchText":
+      return `Use at most ${number(problem.max)} characters in all.`;
+    case "tooMuchWork":
+      return "Bitwire can't check this many entries. Use fewer or shorter ones.";
     case "notAUrl":
       return "Enter a full address, such as https://example.com.";
     case "scheme":

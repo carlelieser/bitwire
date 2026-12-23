@@ -2313,8 +2313,9 @@ option." for a select, "Choose a folder." for a path), "This isn't in the
 form the plugin expects.", "Use at least {n} characters.", "Use at most {n}
 characters.", "Enter a number.", "Enter {min} or more.", "Enter {max} or
 less.", "Enter a value in steps of {step}.", "Choose one of the options.",
-"Use at most {n} entries.", "Entry {n} isn't in the form the plugin
-expects.", "Key {n} is empty or isn't in the form the plugin expects.",
+"Use at most {n} entries.", "Use at most {n} characters in all.",
+"Bitwire can't check this many entries. Use fewer or shorter ones.",
+"Entry {n} isn't in the form the plugin expects.", "Key {n} is empty or isn't in the form the plugin expects.",
 "Key {n} is used twice.", "Enter a full address, such as
 https://example.com.", "Use an address that starts with {schemes}." A value
 the engine refuses shows its words under the field until the field changes.
