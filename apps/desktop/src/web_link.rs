@@ -87,9 +87,11 @@ mod tests {
             let refusal = web_link(link).unwrap_err();
             assert!(refusal.contains("user name or password"), "{refusal}");
         }
-        assert!(web_link("https://github.com@evil.com/")
-            .unwrap_err()
-            .contains("to evil.com"));
+        assert!(
+            web_link("https://github.com@evil.com/")
+                .unwrap_err()
+                .contains("to evil.com")
+        );
     }
 
     #[test]
