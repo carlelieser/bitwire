@@ -143,23 +143,29 @@ async fn counts_are_of_the_jobs_listed(state: &dyn StatePort) {
     }
 }
 
-/// Starts the complete jobs not yet ageing and placed up to the place
-/// given, two a write, each at the time given or its completion time where
-/// that is later; the jobs of other states, already ageing, placed later,
-/// or out of the order are left as they were.
-async fn ageing_starts_a_batch_at_a_time(state: &dyn StatePort) {
-    let mut extra = vec![
-        completed(720, 30, None),
-        completed(721, 31, None),
-        completed(722, 32, None),
-        completed(724, 40, None),
-    ];
+/// Jobs not yet ageing: complete ones placed 30 to 32 and 40, and a
+/// failed one placed 33.
+fn unaged() -> Vec<JobRecord> {
     let mut failed = completed(723, 33, None);
     failed.state = State::Failed(Failure {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
-    extra.push(failed);
+    vec![
+        completed(720, 30, None),
+        completed(721, 31, None),
+        completed(722, 32, None),
+        completed(724, 40, None),
+        failed,
+    ]
+}
+
+/// Starts the complete jobs not yet ageing and placed up to the place
+/// given, two a write, each at the time given or its completion time where
+/// that is later; the jobs of other states, already ageing, placed later,
+/// or out of the order are left as they were.
+async fn ageing_starts_a_batch_at_a_time(state: &dyn StatePort) {
+    let extra = unaged();
     commit(state, extra.iter().cloned().map(StateWrite::put_job).collect()).await;
     // Between the completion times of 704 (4,999,993) and 720 (4,999,970).
     let at = Timestamp(4_999_980);
