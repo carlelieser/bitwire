@@ -119,6 +119,10 @@ impl StoragePort for WatchedStorage {
         self.inner.restore(trashed, file).await
     }
 
+    async fn open_finished(&self, file: &TargetPath) -> Result<PartHandle, StorageError> {
+        self.inner.open_finished(file).await
+    }
+
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.inner.exists(file).await
     }
