@@ -57,8 +57,9 @@ function expectAwaitedInPlace(model: ModelState, listed: readonly string[], awai
 export function expectListed(model: ModelState, ids: readonly string[], truth: Truth): void {
   const { window } = model;
   const isFromTop = model.reads.takeFromTop();
+  model.shifted = isFromTop ? new Set(model.sinceTop) : model.shifted;
   if (isFromTop && model.live !== null) {
-    model.live = { sort: model.live.sort, order: null };
+    model.live = { sort: model.live.sort, order: null, loose: new Set() };
   }
   const listed = ids.filter((id) => !window.rows.isOutside(id));
   let awaited: ReadonlySet<string> = new Set();
@@ -66,9 +67,11 @@ export function expectListed(model: ModelState, ids: readonly string[], truth: T
     awaited = expectStoredOrder(model, listed, truth);
     expectAwaitedInPlace(model, isFromTop ? [] : listed, awaited);
   } else {
-    expectLiveOrder(listed, truth, { before: model.live.order ?? [], unplaced: new Set([...model.shifted, ...model.selected]), changed: model.since });
+    const unplaced = new Set([...model.shifted, ...model.selected, ...model.live.loose]);
+    expectLiveOrder(listed, truth, { before: model.live.order ?? [], unplaced, changed: model.since });
     /** A marked row keeps its place, and keeps it when its job matches again; every row of the order left was held to it above. */
     model.live.order = [...ids];
+    ids.filter((id) => window.rows.isOutside(id) || unplaced.has(id)).forEach((id) => model.live?.loose.add(id));
   }
   model.last = { order: listed, awaited, matching: new Set(truth.ids) };
   model.coverage.awaitedSteps += awaited.size > 0 ? 1 : 0;

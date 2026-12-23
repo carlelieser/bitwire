@@ -31,10 +31,12 @@ export interface ModelState {
   /** What the list hands the window for it, as the app works it out. */
   query: ListQuery | null;
   selected: Set<string>;
-  /** Under a live sort, the order it must show; `null` once a read from the top was made, as it lists in the order read, and no row moves from it. */
-  live: { sort: Sort; order: string[] | null } | null;
+  /** Under a live sort, the order it must show, `null` once a read from the top was made, as it lists in the order read, and no row moves from it; and the rows in it whose place said nothing of how far the list is read when it was taken: marked, changed or selected; as no row moves, it still says nothing. */
+  live: { sort: Sort; order: string[] | null; loose: Set<string> } | null;
   /** Jobs changed since the read the live order came from was made, in a way that can move them in the order read, so their place there says nothing of how far it is read. */
   shifted: Set<string>;
+  /** Jobs changed since the last read from the top was sent: the ones still unplaced once its answer is taken. */
+  sinceTop: Set<string>;
   /** What the engine answered, as the gate saw it: which list's rows may show, and whether one was read from the top. */
   reads: ReadLog;
   /** The live values of each job's last progress the window heard; none in a model without events. */
@@ -62,9 +64,9 @@ export type Operation = (model: ModelState) => void | Promise<void>;
 
 /** A model of `window` on `list` as the person first finds it, hearing what the gate lets through. */
 export function newModel(parts: Pick<ModelState, "window" | "list" | "scheduler" | "random" | "now">): ModelState {
-  const model: ModelState = { ...parts, record: FIRST_RECORD, query: null, selected: new Set(), live: null, shifted: new Set(), since: new Set(), last: null, reads: new ReadLog(), heard: new Map(), isSearchPending: false, isEveryOutsideShown: false, refusals: { isArmed: false, isStuck: false }, coverage: noCoverage(), added: 0 };
-  /** Jobs changed before a read from the top is made are where that read puts them. */
-  parts.list.onCall = (event) => (model.reads.hear(event) ? (model.shifted = new Set()) : undefined);
+  const model: ModelState = { ...parts, record: FIRST_RECORD, query: null, selected: new Set(), live: null, shifted: new Set(), sinceTop: new Set(), since: new Set(), last: null, reads: new ReadLog(), heard: new Map(), isSearchPending: false, isEveryOutsideShown: false, refusals: { isArmed: false, isStuck: false }, coverage: noCoverage(), added: 0 };
+  /** Jobs changed before a read from the top is sent are where that read puts them, once its answer is taken; a refused or superseded one places none. */
+  parts.list.onCall = (event) => (model.reads.hear(event) ? (model.sinceTop = new Set()) : undefined);
   return model;
 }
 
@@ -76,7 +78,7 @@ export function setInput(model: ModelState, change: Partial<Omit<QueryRecord, "r
   model.isSearchPending ||= record.search !== model.record.search;
   model.record = record;
   const isLiveRead = !isSameParams && isLive(record.sort);
-  model.live = isSameParams && isSameSort ? model.live : isLiveRead ? { sort: record.sort as Sort, order: null } : null;
+  model.live = isSameParams && isSameSort ? model.live : isLiveRead ? { sort: record.sort as Sort, order: null, loose: new Set() } : null;
   model.shifted = isSameParams && isSameSort ? model.shifted : new Set();
   model.last = isSameParams ? model.last : null;
   model.reads.ask(paramsOf(record));
@@ -104,7 +106,7 @@ export async function clickLive(model: ModelState): Promise<void> {
   /** Rows events moved stay where they were, so the rows held need not be the start of the engine's order: those rows stay unplaced. */
   const shifted = model.shifted;
   setInput(model, { sort });
-  model.live = { sort, order: [...sorted, ...rest] };
+  model.live = { sort, order: [...sorted, ...rest], loose: new Set(listed.filter((id) => window.rows.isOutside(id) || shifted.has(id) || model.selected.has(id))) };
   model.shifted = shifted;
   model.coverage.liveSorts += 1;
 }
@@ -147,6 +149,7 @@ export function select(model: ModelState, ids: Iterable<string>): void {
 /** The engine changed the job: it may sort anywhere now. */
 export function noteChanged(model: ModelState, id: string): void {
   model.shifted.add(id);
+  model.sinceTop.add(id);
   model.since.add(id);
 }
 
@@ -195,6 +198,13 @@ export const QUERY_CHANGES: readonly Operation[] = [
   (model) => setInput(model, { view: model.random.pick(VIEWS) }),
 ];
 
+/** The engine refusing reads: a refusal, a cursor it no longer knows, and a busy answer. */
+export const REFUSALS: readonly Operation[] = [
+  refuse,
+  (model) => (model.list.failures.push(refusal("cursor")), (model.coverage.cursorRefusals += 1)),
+  (model) => (model.list.failures.push(busy()), (model.coverage.busy += 1)),
+];
+
 /** What the person and the engine do besides changing jobs. */
 export const COMMON: readonly Operation[] = [
   scroll,
@@ -207,9 +217,7 @@ export const COMMON: readonly Operation[] = [
   range,
   selectAll,
   (model) => select(model, []),
-  refuse,
-  (model) => (model.list.failures.push(refusal("cursor")), (model.coverage.cursorRefusals += 1)),
-  (model) => (model.list.failures.push(busy()), (model.coverage.busy += 1)),
+  ...REFUSALS,
 ];
 
 /** Lets one waiting call through, any of them; returns whether one was. */
