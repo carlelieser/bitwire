@@ -16,7 +16,7 @@ mod embedded {
 }
 
 /// The schema just before the completion order.
-const BEFORE_ORDER: i32 = 19;
+const BEFORE_ORDER: i32 = 20;
 
 /// Ids, states, and completion times as the schema before it stored them,
 /// in the order it stored them: one completed under a clock that read 1970.
