@@ -516,8 +516,11 @@ dependencies = [
  "bw-engine",
  "bw-rpc-client",
  "bw-testkit",
+ "rusqlite",
+ "serde_json",
  "tempfile",
  "tokio",
+ "zip",
 ]
 
 [[package]]
