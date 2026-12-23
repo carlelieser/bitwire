@@ -6,6 +6,7 @@
 mod bencode;
 pub mod fuzz;
 mod tree;
+pub mod upstream;
 
 use std::collections::BTreeMap;
 
@@ -121,9 +122,14 @@ impl TorrentBuilder {
         Bencode::Dict(root)
     }
 
+    /// The info dictionary as encoded.
+    pub fn info_bytes(&self) -> Vec<u8> {
+        self.info().encode()
+    }
+
     /// The SHA-1 and SHA-256 of the info dictionary as encoded.
     pub fn info_hashes(&self) -> ([u8; 20], [u8; 32]) {
-        let info = self.info().encode();
+        let info = self.info_bytes();
         (Sha1::digest(&info).into(), Sha256::digest(&info).into())
     }
 
