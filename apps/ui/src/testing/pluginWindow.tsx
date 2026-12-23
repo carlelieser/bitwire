@@ -4,6 +4,7 @@
 import type { JSX } from "solid-js";
 
 import { PluginsProvider } from "../plugins/context";
+import type { SignInJobs } from "../plugins/signInRetry";
 import type { PluginView } from "../plugins/wire";
 import { GatedPlugins } from "./gatedPlugins";
 import { ManualScheduler } from "./manualScheduler";
@@ -41,8 +42,8 @@ export interface PluginWindow {
   wrap: (children: () => JSX.Element) => JSX.Element;
 }
 
-/** `opened` lists the links the window's shell was asked to open. */
-export function pluginWindow(): PluginWindow {
+/** `opened` lists the links the window's shell was asked to open; `jobs` are what a sign-in from a failed download retries. */
+export function pluginWindow(jobs?: SignInJobs): PluginWindow {
   const plugins = new GatedPlugins();
   const scheduler = new ManualScheduler();
   const opened: string[] = [];
@@ -52,7 +53,7 @@ export function pluginWindow(): PluginWindow {
     scheduler,
     opened,
     wrap: (children) => (
-      <PluginsProvider gateway={plugins.gateway} scheduler={scheduler} ports={ports}>
+      <PluginsProvider gateway={plugins.gateway} scheduler={scheduler} ports={ports} {...(jobs === undefined ? {} : { jobs })}>
         {children()}
       </PluginsProvider>
     ),
