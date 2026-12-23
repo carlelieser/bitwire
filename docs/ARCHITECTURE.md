@@ -542,7 +542,16 @@ decomposed Unicode forms as one. `bw-adapter-fs` learns case from the
 volume, looking up the deepest existing folder on the path with its
 letters' case swapped and comparing device and inode; normalization
 follows the platform (ignored on Apple file systems, compared bytewise
-elsewhere).
+elsewhere). Two names are one where their `NameFolding::key`s are equal:
+on a volume that ignores case the key upper-cases each character alone,
+as NTFS does through its `$UpCase` table, then applies full Unicode case
+folding, as APFS does, so it is at least as coarse as either (`ς` and
+`σ`, `ß` and `ss`, `ı` and `i` are one name); on one that ignores
+normalization it compares the composed form. Windows may also give a
+long name an 8.3 short name (`REPORT~1.PDF`) that opens the same file,
+and no other volume does; rather than learn those names, the sanitizer
+never lets a name take that shape (§12.3), so a new name never opens an
+existing file through its short name.
 
 `finalize` never replaces a file, under any policy: a taken name fails
 with `AlreadyExists` except under `Rename`, which numbers around it. A
@@ -2138,7 +2147,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 | Threat                                  | Mitigation                                                                 |
 | --------------------------------------- | -------------------------------------------------------------------------- |
-| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and bidi-override characters, Windows device names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension), trailing dots/spaces; NFC-normalize; cap at 255 bytes |
+| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and invisible formatting characters (category Cf), trailing dots/spaces; prefix Windows device names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) with `_`; turn the `~` of a name shaped like a Windows 8.3 short name (`REPORT~1.PDF`) into `_`, so it never opens the long-named file that short name stands for; NFC-normalize; cap at 255 bytes |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
 | Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |

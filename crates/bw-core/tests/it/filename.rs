@@ -82,3 +82,31 @@ fn sanitizing_twice_changes_nothing() {
         assert_eq!(sanitize(&once), once, "{suggested:?}");
     }
 }
+
+#[test]
+fn characters_that_draw_nothing_are_left_out() {
+    assert_eq!(sanitize("re\u{200b}port\u{feff}.p\u{ad}df\u{2060}"), "report.pdf");
+    assert_eq!(sanitize("a\u{200e}\u{200f}\u{2064}b"), "ab");
+    assert_eq!(sanitize("\u{200d}\u{200c}"), "download");
+}
+
+#[test]
+fn a_name_shaped_like_a_windows_short_name_loses_its_tilde() {
+    for (suggested, cleaned) in [
+        ("REPORT~1.PDF", "REPORT_1.PDF"),
+        ("progr~12", "progr_12"),
+        ("A~1~2.txt", "A~1_2.txt"),
+    ] {
+        assert_eq!(sanitize(suggested), cleaned, "{suggested:?}");
+    }
+    for suggested in [
+        "a~b.txt",
+        "longername~1.txt",
+        "x~1.html",
+        "~1.txt",
+        "r\u{e9}sum~1.txt",
+        "a~.txt",
+    ] {
+        assert_eq!(sanitize(suggested), suggested, "{suggested:?}");
+    }
+}

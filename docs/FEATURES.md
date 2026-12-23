@@ -2950,11 +2950,13 @@ when the dialog opens and kept current from `settings.changed` and
   row under (the one typed, else the probe's, else the link's last path
   segment, which is empty when the path ends in a slash) the engine's rules
   (F-3.3), after the engine's own cleaning of a name: its last path component,
-  with control and bidi-override characters, leading whitespace, and trailing
-  dots and whitespace removed, cut at 255 bytes, and `download` when nothing is
-  left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
-  `/files.zip/` Other. (The `_` the engine puts before a Windows device name
-  changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
+  with control and invisible formatting characters (Unicode category Cf:
+  bidirectional controls, zero-width characters, the word joiner, the byte
+  order mark), leading whitespace, and trailing dots and whitespace removed,
+  cut at 255 bytes, and `download` when nothing is left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
+  `/files.zip/` Other. (The `_` the engine puts before a Windows device name,
+  and for the `~` of a name shaped like a Windows short name such as
+  `REPORT~1.PDF`, changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
   can edit for a built-in category too), the person's categories before the
   built-in ones, then, once the probe has answered, the media type it reports, else Other.
   `job.probe` reports a media type and no category, so the window applies the

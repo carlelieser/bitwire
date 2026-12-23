@@ -130,6 +130,24 @@ const DEVICE_NAMES: [&str; 32] = [
     "LPT\u{b3}",
 ];
 
+const INVISIBLE: [char; 13] = [
+    '\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{200f}', '\u{2060}', '\u{2061}', '\u{2062}',
+    '\u{2063}', '\u{2064}', '\u{feff}', '\u{180e}',
+];
+
+/// Whether `name` is `NAME~N.EXT` as Windows writes a long name's short one.
+fn is_short_name(name: &str) -> bool {
+    let (stem, extension) = name.split_once('.').unwrap_or((name, ""));
+    let Some((before, number)) = stem.rsplit_once('~') else {
+        return false;
+    };
+    let is_numbered = !number.is_empty() && number.chars().all(|digit| digit.is_ascii_digit());
+    let is_short = stem.len() <= 8 && extension.len() <= 3;
+    let is_alias = is_numbered && is_short;
+    let is_plain = !before.is_empty() && !extension.contains('.');
+    is_alias && is_plain && name.is_ascii()
+}
+
 /// A sanitized name is a single plain component that is safe on every
 /// platform, and sanitizing it again changes nothing.
 pub fn filename(data: &[u8]) {
@@ -159,6 +177,8 @@ pub fn filename(data: &[u8]) {
         "trailing dot or space in {cleaned:?}"
     );
     assert!(!DEVICE_NAMES.contains(&stem.as_str()), "device name {cleaned:?}");
+    assert!(!cleaned.contains(INVISIBLE), "invisible character in {cleaned:?}");
+    assert!(!is_short_name(&cleaned), "short name {cleaned:?}");
     assert_eq!(sanitize(&cleaned), cleaned, "not a fixed point");
 }
 

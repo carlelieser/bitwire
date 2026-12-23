@@ -1,5 +1,6 @@
 //! Names a download may be written under (NFR-S5).
 
+use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_normalization::UnicodeNormalization;
 
 const FALLBACK: &str = "download";
@@ -19,9 +20,9 @@ const DEVICE_DIGITS: [char; 13] = [
 ];
 
 /// A safe file name for `suggested`: its last path component, NFC-normalized,
-/// without control or bidi-override characters or trailing dots and spaces,
-/// no Windows device name, at most 255 bytes; never empty, `.`, or `..`.
-/// Applying it to its own output changes nothing.
+/// without control or invisible formatting characters or trailing dots and
+/// spaces, no Windows device name or 8.3 short name, at most 255 bytes;
+/// never empty, `.`, or `..`. Applying it to its own output changes nothing.
 pub fn sanitize(suggested: &str) -> String {
     let last = suggested.rsplit(['/', '\\']).next().unwrap_or_default();
     let visible: String = last
@@ -29,12 +30,7 @@ pub fn sanitize(suggested: &str) -> String {
         .filter(|&character| is_visible(character))
         .nfc()
         .collect();
-    let trimmed = trim_name(&visible);
-    let named = if is_device_name(trimmed) {
-        format!("_{trimmed}")
-    } else {
-        trimmed.to_owned()
-    };
+    let named = ordinary(trim_name(&visible));
     let cut = trim_name(truncate(&named));
     if cut.is_empty() {
         FALLBACK.to_owned()
@@ -43,12 +39,34 @@ pub fn sanitize(suggested: &str) -> String {
     }
 }
 
+/// Bidirectional controls, zero-width characters, the word joiner, and the
+/// byte order mark (category Cf) draw nothing, so a name could hide them.
 fn is_visible(character: char) -> bool {
-    !character.is_control() && !is_bidi_override(character)
+    !character.is_control() && get_general_category(character) != GeneralCategory::Format
 }
 
-fn is_bidi_override(character: char) -> bool {
-    matches!(character, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+/// `name`, made a plain file name where Windows would read it as a device
+/// (`_` before it) or as the 8.3 short name of another file (`_` for its
+/// `~`), so it can never open a port or another file.
+fn ordinary(name: &str) -> String {
+    if is_device_name(name) {
+        return format!("_{name}");
+    }
+    match short_name_tilde(name) {
+        Some(tilde) => format!("{}_{}", &name[..tilde], &name[tilde + 1..]),
+        None => name.to_owned(),
+    }
+}
+
+/// Where the `~` is in `name` when it has the form of a short name Windows
+/// makes for a long one (`REPORT~1.PDF`): at most eight characters, then at
+/// most three after a dot, with a `~` and digits ending the first part.
+fn short_name_tilde(name: &str) -> Option<usize> {
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+    let fits = name.is_ascii() && stem.len() <= 8 && extension.len() <= 3;
+    let tilde = stem.rfind('~').filter(|&tilde| fits && tilde > 0)?;
+    let digits = &stem[tilde + 1..];
+    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(tilde)
 }
 
 fn trim_name(name: &str) -> &str {
