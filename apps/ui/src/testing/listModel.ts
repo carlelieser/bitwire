@@ -72,14 +72,17 @@ export async function clickLive(model: ModelState): Promise<void> {
   }
   const { window } = model;
   const truth = await truthOf(model.list.engine, paramsOf(next));
-  const listed = window.ids().filter((id) => !window.rows.isOutside(id));
+  /** Marked rows are sorted with the rest, and keep that place when their jobs match again. */
+  const listed = window.ids();
   const held = listed.filter((id) => window.row(id) !== undefined);
   const live = (id: string) => ({ speed: window.row(id)?.speed ?? 0, connections: window.row(id)?.connections ?? 0 });
   const sorted = liveSorted(held, sort, { job: (id) => truth.jobs.get(id) as never, live });
   const rest = listed.filter((id) => window.row(id) === undefined);
+  /** Rows events moved stay where they were, so the rows held need not be the start of the engine's order: those rows stay unplaced. */
+  const shifted = model.shifted;
   setInput(model, { sort });
   model.live = { sort, order: [...sorted, ...rest], epoch: window.epoch };
-  model.shifted = new Set();
+  model.shifted = shifted;
   model.coverage.liveSorts += 1;
 }
 

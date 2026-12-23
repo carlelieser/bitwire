@@ -129,6 +129,11 @@ export class WindowRows extends HeldRows {
     this.awaiting.add(id);
   }
 
+  /** A job a check places anew waits for no page it waited for before. */
+  unawait(id: string): void {
+    this.awaiting.delete(id);
+  }
+
   take(jobs: readonly JobView[]): void {
     jobs.forEach((job) => this.rows.set(job.id, readRow(job, this.rows.get(job.id))));
     jobs.forEach((job) => (this.stale.delete(job.id), this.fresh?.read.add(job.id)));
