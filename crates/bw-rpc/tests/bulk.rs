@@ -113,11 +113,19 @@ async fn more_ids_than_one_call_takes_change_nothing() {
 
 /// `MANY` queued jobs in a paused queue, put in the store at once.
 async fn seeded(peer: &mut Peer) -> Vec<String> {
+    seeded_in(peer, true).await.0
+}
+
+/// `MANY` queued jobs put in the store at once, in a queue of one slot,
+/// paused or not, behind a job added first: its id comes second.
+async fn seeded_in(peer: &mut Peer, is_paused: bool) -> (Vec<String>, String) {
     let queue = peer
         .ok("queue.create", json!({ "name": "Held", "maxActive": 1 }))
         .await["id"]
         .clone();
-    peer.ok("queue.pause", json!({ "id": queue })).await;
+    if is_paused {
+        peer.ok("queue.pause", json!({ "id": queue })).await;
+    }
     let params = json!({ "inputs": [HANGING], "options": { "queue": queue } });
     let id: JobId = peer.ok("job.add", params).await["jobs"][0]["id"]
         .as_str()
@@ -134,7 +142,7 @@ async fn seeded(peer: &mut Peer) -> Vec<String> {
     let ids = records.clone().map(|job| job.id.to_string()).collect();
     let writes = records.map(StateWrite::put_job).collect();
     peer.state.commit(writes).await.expect("seed");
-    ids
+    (ids, id.to_string())
 }
 
 #[tokio::test(start_paused = true)]
@@ -168,7 +176,10 @@ async fn a_hundred_thousand_jobs_change_in_one_call_whose_reply_stays_small() {
 #[tokio::test(start_paused = true)]
 async fn a_hundred_thousand_removed_jobs_come_back_with_one_undo() {
     let mut peer = Peer::ready().await;
-    let ids = seeded(&mut peer).await;
+    // The queue runs: the first batch frees its slot, so the scheduler
+    // starts jobs of later batches while the call removes them.
+    let (mut ids, running) = seeded_in(&mut peer, false).await;
+    ids.insert(0, running);
 
     let params = json!({ "ids": ids, "deleteData": false, "expect": "unfinished" });
     let removed = peer.ok("job.remove", params).await;
@@ -180,9 +191,10 @@ async fn a_hundred_thousand_removed_jobs_come_back_with_one_undo() {
         size(&removed),
         size(&restored)
     );
-    assert_eq!(removed["removedCount"], MANY);
+    assert_eq!(removed["removedCount"], MANY + 1);
+    assert_eq!(removed["skippedCount"], 0);
     assert_eq!(removed["removed"], json!([]));
-    assert_eq!(restored["restoredCount"], MANY);
+    assert_eq!(restored["restoredCount"], MANY + 1);
     assert!(size(&removed) < 1_024 && size(&restored) < 1_024);
     let listed = peer.ok("job.list", json!({ "limit": 1 })).await;
     assert_eq!(listed["total"], MANY + 1);
