@@ -95,7 +95,7 @@ async fn a_move_as_the_transfer_joins_holds_for_the_attempt() {
         release_when_idle(&state)
     );
 
-    assert_eq!(moved.expect("move")[0].queue, default);
+    assert_eq!(moved.expect("move").done[0].queue, default);
     assert_eq!(
         fixture.completed(id, A).await,
         released,

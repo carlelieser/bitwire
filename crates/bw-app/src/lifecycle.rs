@@ -121,8 +121,11 @@ impl Engine {
     }
 }
 
+/// A change of state that edits nothing else.
+type StateOnly = Change<fn(&mut JobRecord)>;
+
 /// The same event for each job of `batch`, with nothing else changed.
-fn changes(batch: &[JobId], event: Event, command: &'static str) -> Vec<(JobId, Change<fn(&mut JobRecord)>)> {
+fn changes(batch: &[JobId], event: Event, command: &'static str) -> Vec<(JobId, StateOnly)> {
     let change = |id: &JobId| {
         let change = Change {
             event,
