@@ -5,7 +5,7 @@
 import type { JobView, JobsResult, RemoveResult, SkipReason, SkippedJob, StateGroup } from "../engine/rpc.gen";
 import type { Selection } from "./fakeJobTypes";
 
-const LISTED = 1_000;
+export const LISTED = 1_000;
 
 /** Why the command skipped the job `id`, or `undefined` when it changed it. */
 export type SkipOf = (id: string) => SkipReason | undefined;
@@ -28,7 +28,7 @@ export function jobsResult(selection: Selection, changed: JobView[], exists: (id
 
 /** `job.remove` and `job.forget`. */
 export function removeResult(selection: Selection, removed: string[], skipOf: SkipOf): RemoveResult {
-  return { removed: removed.length <= LISTED ? removed : [], removedCount: removed.length, trashedCount: 0, ...skipsOf(selection, skipOf) };
+  return { removed: removed.length <= LISTED ? removed : [], removedCount: removed.length, trashedCount: 0, dataKeptCount: 0, ...skipsOf(selection, skipOf) };
 }
 
 /** Whether a job in `state` is in the group a removal's `expect` names. */

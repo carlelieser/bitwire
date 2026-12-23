@@ -13,6 +13,7 @@ import { probeOf } from "./probes";
 import { type Planned, checkProbe, checkUpdate, planAdd, updatedView, withoutLogin } from "./fakeRequest";
 import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
 import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkAddCategories, checkCategory, withCategory } from "./categories";
+import { MAX_COMMAND_IDS } from "../jobs/chunked";
 import { refused } from "./refusals";
 
 /** Where `job.add` puts a job: its queue, the checksums it came with, and the folder asked for. */
@@ -107,7 +108,11 @@ export class FakeJobs {
 
   select(selection: Selection): JobView[] {
     const { ids, filter } = selection;
-    const isChosen = (entry: JobView) => ids === undefined || ids.includes(entry.id);
+    if (ids !== undefined && ids.length > MAX_COMMAND_IDS) {
+      throw refused({ kind: "invalid_params", field: "ids" }, `ids must name at most ${MAX_COMMAND_IDS} jobs`);
+    }
+    const chosen = ids === undefined ? undefined : new Set(ids);
+    const isChosen = (entry: JobView) => chosen === undefined || chosen.has(entry.id);
     const isInQueue = (entry: JobView) => filter?.queue === undefined || entry.queue === filter.queue;
     const isInState = (entry: JobView) => filter?.state === undefined || entry.state === filter.state;
     const isInCategory = (entry: JobView) => filter?.category === undefined || entry.category === filter.category;
@@ -180,10 +185,11 @@ export class FakeJobs {
 
   /** Takes the jobs off the list, each with the place it had, for `putBack`. */
   take(ids: readonly string[]): Taken[] {
-    const order = [...this.jobs.keys()];
+    const places = new Map([...this.jobs.keys()].map((id, place) => [id, place]));
     const taken = ids.flatMap((id) => {
       const entry = this.jobs.get(id);
-      return entry === undefined ? [] : [{ entry, place: order.indexOf(id) }];
+      const place = places.get(id);
+      return entry === undefined || place === undefined ? [] : [{ entry, place }];
     });
     for (const { entry } of taken) {
       this.jobs.delete(entry.id);
@@ -194,12 +200,22 @@ export class FakeJobs {
 
   /** Puts taken jobs back in the places they had. */
   putBack(taken: readonly Taken[]): JobView[] {
-    const order = [...this.jobs.entries()];
-    for (const { entry, place } of [...taken].sort((left, right) => left.place - right.place)) {
-      order.splice(place, 0, [entry.id, entry]);
+    const staying = [...this.jobs.values()];
+    const returning = [...taken].sort((left, right) => left.place - right.place);
+    const order: JobView[] = [];
+    let next = 0;
+    // Each returning job goes back at its place among the jobs placed so far, as one insert after another would put it.
+    for (const entry of staying) {
+      while (next < returning.length && (returning[next] as Taken).place <= order.length) {
+        order.push((returning[next++] as Taken).entry);
+      }
+      order.push(entry);
+    }
+    for (const { entry } of returning.slice(next)) {
+      order.push(entry);
     }
     this.jobs.clear();
-    order.forEach(([id, entry]) => this.jobs.set(id, entry));
+    order.forEach((entry) => this.jobs.set(entry.id, entry));
     for (const { entry } of taken) {
       this.bus.emit("job.added", { job: entry });
     }

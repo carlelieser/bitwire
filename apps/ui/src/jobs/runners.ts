@@ -6,6 +6,7 @@ import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { reasonOf } from "../engine/errors";
 import { type RemovalPlan, removalRequests, removalToast } from "./removal";
+import { chunks, removeChunked, sendRuns } from "./chunked";
 import { showSkipped } from "./skipped";
 import { removedToast } from "./undo";
 
@@ -31,12 +32,12 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
   return async (plan: RemovalPlan, checked: ReadonlySet<string>) => {
     for (const { isFinished, params } of removalRequests(plan, checked)) {
       try {
-        const result = await api.jobRemove(params);
-        const message = isFinished ? removalToast(result.removedCount, result.trashedCount) : undefined;
+        const result = await removeChunked(api, params);
+        const message = isFinished ? removalToast(result.removedCount ?? result.removed.length, result.trashedCount ?? 0) : undefined;
         if (message !== undefined) {
           queue.show(removedToast(api, message, result.undo, queue));
         }
-        showSkipped(queue, isFinished ? "remove" : "cancel", result.skippedCount, params.ids?.length ?? 0);
+        showSkipped(queue, isFinished ? "remove" : "cancel", result, params.ids?.length ?? 0);
       } catch (error) {
         const count = params.ids?.length ?? 0;
         const what = count === 1 ? "the download" : `${count} downloads`;
@@ -60,11 +61,14 @@ export function moveParams(action: MoveAction, ids: string[], queue?: string): J
   }
 }
 
-/** Sends `job.move`; a refusal shows as a toast. */
+/** Sends `job.move`, in several calls when one takes too few ids: to the top, the last run goes first, so the runs keep their order; a refusal shows as a toast. */
 export async function sendMove(api: EngineApi, params: JobMoveParams, queue: ToastQueue = toasts): Promise<void> {
   try {
-    const moved = await api.jobMove(params);
-    showSkipped(queue, "move", moved.skippedCount, params.ids?.length ?? 0);
+    const ids = params.ids ?? [];
+    const runs = params.ids === undefined ? [] : chunks(ids);
+    const ordered = params.to === "top" ? runs.reverse() : runs;
+    const moved = runs.length === 0 ? await api.jobMove(params) : await sendRuns(ordered, (run) => api.jobMove({ ...params, ids: run }));
+    showSkipped(queue, "move", moved, ids.length);
   } catch (error) {
     const count = params.ids?.length ?? 0;
     const what = count === 1 ? "the download" : `${count} downloads`;

@@ -11,7 +11,7 @@ export function commandRunner(api: EngineApi, queue: ToastQueue = toasts) {
   return (command: Command, ids: string[]) => {
     const what = ids.length === 1 ? "the download" : `${ids.length} downloads`;
     send(api, { command, ids })
-      .then((result) => showSkipped(queue, command, result.skippedCount, ids.length))
+      .then((result) => showSkipped(queue, command, result, ids.length))
       .catch((error: unknown) => queue.show({ message: `Bitwire couldn't ${command} ${what}: ${reasonOf(error)}` }));
   };
 }

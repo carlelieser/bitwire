@@ -807,7 +807,7 @@ export interface JobsResult {
   /**
    * How many jobs changed.
    */
-  changedCount: number;
+  changedCount?: number;
   /**
    * The changed jobs, when no more than 1,000 changed; empty past
    * that, as the events carry each change.
@@ -820,7 +820,18 @@ export interface JobsResult {
   /**
    * How many it skipped.
    */
-  skippedCount: number;
+  skippedCount?: number;
+}
+
+/**
+ * A removed job whose data the disk would not let go.
+ */
+export interface KeptData {
+  id: string;
+  /**
+   * Why the disk refused.
+   */
+  storage: StorageErrorKind;
 }
 
 /**
@@ -1238,6 +1249,11 @@ export interface QueueView {
 }
 
 /**
+ * What refused the batch of a `failed` job.
+ */
+export type RefusedBy = "store" | "disk" | "engine";
+
+/**
  * What to do when the stored bytes cannot be confirmed against the source
  * (`resume.on_remote_change`, ARCHITECTURE §7.3).
  */
@@ -1249,6 +1265,16 @@ export type RemoteChange = "restart" | "fail" | "trust";
  */
 export interface RemoveResult {
   /**
+   * Removed jobs whose file would not go to the Trash, or whose part
+   * would not be deleted: the data stays where it was, and `undo`
+   * brings the job back. The first 1,000.
+   */
+  dataKept?: KeptData[];
+  /**
+   * How many removed jobs kept their data so.
+   */
+  dataKeptCount?: number;
+  /**
    * The removed jobs' ids, when no more than 1,000 were removed; empty
    * past that.
    */
@@ -1256,7 +1282,7 @@ export interface RemoveResult {
   /**
    * How many jobs were removed.
    */
-  removedCount: number;
+  removedCount?: number;
   /**
    * The first 1,000 it skipped.
    */
@@ -1264,11 +1290,11 @@ export interface RemoveResult {
   /**
    * How many it skipped.
    */
-  skippedCount: number;
+  skippedCount?: number;
   /**
    * How many of their files went to the Trash.
    */
-  trashedCount: number;
+  trashedCount?: number;
   /**
    * For `job.restore`, which can bring the removed jobs back for 60 s
    * and until the engine stops. Absent when none can come back: jobs
@@ -1388,6 +1414,11 @@ export interface ResponseHeader {
 
 export interface RestoreResult {
   /**
+   * Why the batch that did not come back failed, as a refused call
+   * says it; absent when every job came back.
+   */
+  error?: RpcError;
+  /**
    * Ids of restored jobs whose files did not come back: a file has the
    * name now, so the file stays in the Trash, or the Trash no longer holds
    * it. The first 1,000.
@@ -1396,16 +1427,22 @@ export interface RestoreResult {
   /**
    * How many files did not come back.
    */
-  filesNotRestoredCount: number;
+  filesNotRestoredCount?: number;
   /**
    * The restored jobs, when no more than 1,000 came back; empty past
    * that, as each is announced with `job.added`.
    */
   jobs: JobView[];
   /**
+   * How many jobs did not come back because a batch failed (`error`
+   * says why); the same `undo` brings them back while its window is
+   * open, and they keep their names until then.
+   */
+  remainingCount?: number;
+  /**
    * How many jobs came back.
    */
-  restoredCount: number;
+  restoredCount?: number;
 }
 
 /**
@@ -1578,6 +1615,10 @@ export type SkipReason = "gone" | "not_allowed" | "state_changed" | "failed";
 export interface SkippedJob {
   id: string;
   reason: SkipReason;
+  /**
+   * With `failed` only.
+   */
+  refused?: RefusedBy;
 }
 
 export type SortDirection = "ascending" | "descending";
@@ -1819,6 +1860,14 @@ export interface JobRemoveParams {
    * the result's `skipped`; the others change.
    */
   ids?: string[];
+  /**
+   * `undo` from an earlier `job.remove` whose window is still open: the
+   * jobs this call removes join it, so one Undo brings back what a
+   * client removed in several calls, and its 60 s start again when this
+   * call ends. One whose window closed is `not_found`, and nothing
+   * changes.
+   */
+  undo?: string;
 }
 
 /**
