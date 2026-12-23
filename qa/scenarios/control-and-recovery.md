@@ -71,8 +71,7 @@ for the file minus its size.
   - D2 `FEATURES.md` §F-3.2: "| Retry             | Re-queues a `Failed` job, keeping verified progress"
   - D3 `FEATURES.md` §F-2.3: "Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source."
 - Fixtures: FX-500 (switch on after 30 % of the file is sent, answering `500` to every request until switched off).
-- Preconditions add: in Settings, **Retries per source** set to 2 (`retry.max_attempts`, FEATURES §F-5.1 Settings), so the failure comes in bounded time; the value is read back with `settings.get` into the evidence.
-- Preconditions add: the guest's settings set `BITWIRE_RETRY_MAX_ATTEMPTS` (or the setting it maps to) to 3, so the run ends in bounded time; recorded in the evidence.
+- Preconditions add: in Settings, **Retries per source** set to 2 (setting key `retry.max_attempts`, FEATURES §F-5.1 Settings), so the failure comes in bounded time; the value is read back with `settings.get` into the evidence.
 - Steps:
   1. Add FX-500 — wait: state Failed, bound 120 s.
      - Check 1.1 [D3]: the server log shows exactly 3 requests for the failing source before the failure (the first try and 2 retries; P-22), the gaps growing as the backoff says (base 1 s, full jitter: each gap ≤ its cap).
