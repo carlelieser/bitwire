@@ -1,7 +1,7 @@
 // The words under a plugin field whose value fails its check (FEATURES §5
 // "Plugins"). The engine's refusal of a value is shown in its own words.
 
-import { type FormState, shownFields, shownProblems } from "./form";
+import { type FormState, isAsSaved, shownFields, shownProblems } from "./form";
 import type { OptionsState } from "./options";
 import type { Field } from "./schema";
 import type { FieldProblem } from "./validate";
@@ -66,6 +66,13 @@ export function problemText(problem: FieldProblem, field: Field): string {
     case "portZero":
       return "Use a port from 1 to 65,535.";
   }
+}
+
+const USER_INFO_REMOVED = "Bitwire took the user name and password out of this address. Enter them in the plugin's password or token field.";
+
+/** A note under a field that is no problem: a saved address the engine cleaned, until the field is edited. */
+export function fieldNotes(form: FormState): Map<string, string> {
+  return new Map(shownFields(form).flatMap((field) => (form.userInfoRemoved.has(field.id) && isAsSaved(form, field.id) ? [[field.id, USER_INFO_REMOVED] as const] : [])));
 }
 
 /** What shows under each shown field, by field id: the engine's refusal first, else the client's own problem. */

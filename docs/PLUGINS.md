@@ -1289,7 +1289,8 @@ size. Nothing else bounds a field's text in all: a field without a pattern,
 and a map's values, cost no steps, and are bounded only by each entry's,
 key's, and value's own 4,096 characters. The engine charges the same budget when
 it checks a value, so a value it saved passes the client's check and can be
-saved again unchanged.
+saved again unchanged, while the rules it was saved by hold ("Saved values
+under later rules" below).
 
 **Field checks.** An empty value (`""`, no value, an empty list or map)
 passes unless `required`; a `bool` is never empty. Then: `string` against
@@ -1308,6 +1309,22 @@ port other than 0 (`portZero`), then, for `sockets`, a port
 (`portRequired`). The first problem found is the field's. The engine checks
 a value `plugin.setSettings` sends the same way and refuses it with the
 same problem (`validations` in `api/plugin-ui-cases.json`).
+
+**Saved values under later rules.** A value the engine saved can break a
+rule added after it was saved, by an update of the plugin (a new `pattern`,
+a choice dropped) or of Bitwire (a `url` with a user name or password).
+`plugin.getSettings` never returns a user name or password, at any scope:
+the engine takes them out of a saved `url` value as it reads it and names
+the field in `userInfoRemoved`; the form shows the cleaned address with a
+note that they were taken out (FEATURES §5 "Plugins"), and **Save** stores
+it cleaned. Any other saved value loads as the engine saved it, whatever
+the client's check says: its field shows its problem from the start, and
+while the person leaves it as it is it stops no save, so **Save** sends the
+other fields and leaves that one out, and the engine keeps it as saved.
+Once the person changes it, it is checked as any edited value. An empty
+saved value is no value to keep, so a `required` field left empty still
+stops **Save**. `plugin.setSettings` checks only the values it is sent and
+keeps every field it is not sent as saved.
 
 **Secrets.** Only a `secret` field holds a secret. Every other field's
 value is plain settings: the plugin reads it as a value, the form shows it,
@@ -1367,8 +1384,8 @@ them.
 | `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
 | `plugin.options` | `{ id, fieldId, settings }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret |
 | `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
-| `plugin.getSettings` | `{ id }` | `{ values }` by field id; a `secret` is `true` when one is saved, and to a client without `admin` scope a `url` is its origin alone (scheme, host, port), its path, query, and fragment left out. `read` scope: it holds no secret's text, since a secret's value is never in it, a `url` value never carries a user name or password, and below `admin` none carries a path, query, or fragment ("Secrets" above); every client's `settings.<id>` predicates read a `url`'s origin (§7.3), so a read-only client's predicates read what an admin's do |
-| `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it |
+| `plugin.getSettings` | `{ id }` | `{ values, userInfoRemoved? }`, `values` by field id; `userInfoRemoved` names the `url` fields whose saved user name and password the engine took out before answering; a `secret` is `true` when one is saved, and to a client without `admin` scope a `url` is its origin alone (scheme, host, port), its path, query, and fragment left out. `read` scope: it holds no secret's text, since a secret's value is never in it, a `url` value never carries a user name or password, and below `admin` none carries a path, query, or fragment ("Secrets" above); every client's `settings.<id>` predicates read a `url`'s origin (§7.3), so a read-only client's predicates read what an admin's do |
+| `plugin.setSettings` | `{ id, values }` | `{}`; a `secret` sent as a string replaces the saved one, `null` removes it; a field not in `values` keeps its saved value ("Saved values under later rules" above) |
 | `plugin.logs` | `{ id }` | `{ entries[] { at, level, message }, calls, faults, peakMemoryBytes, droppedEvents, tasks[] { name, lastRunAt?, nextRunAt? } }` |
 | `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |
 

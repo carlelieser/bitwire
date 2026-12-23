@@ -86,10 +86,14 @@ describe("FakePlugins", () => {
     expect(heard.map((event) => event.change)).toEqual(["settings", "disabled"]);
   });
 
-  it.each(sharedCases.settingsReads)("returns a url setting's origin alone below admin scope, as the shared cases say: $about", (entry) => {
+  it.each(sharedCases.settingsReads)("returns a url setting's origin alone below admin scope, and its user info at none, as the shared cases say: $about", (entry) => {
     const field = fieldOf(entry.field, "field");
     const fields = field === undefined ? [] : [field];
-    expect([readSettings(fields, { f: entry.saved }, "read").values, readSettings(fields, { f: entry.saved }, "admin").values]).toEqual([{ f: entry.read }, { f: entry.admin }]);
+    const removed = "isUserInfoRemoved" in entry && entry.isUserInfoRemoved ? ["f"] : undefined;
+    expect([readSettings(fields, { f: entry.saved }, "read"), readSettings(fields, { f: entry.saved }, "admin")]).toEqual([
+      { values: { f: entry.read }, ...(removed === undefined ? {} : { userInfoRemoved: removed }) },
+      { values: { f: entry.admin }, ...(removed === undefined ? {} : { userInfoRemoved: removed }) },
+    ]);
   });
 
   it("answers a read-scope client with a url's origin and an admin client with the whole address", async () => {

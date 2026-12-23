@@ -7,7 +7,7 @@
 import { holds, type PredicateSettings } from "./evaluate";
 import type { Choice, Field, FieldValue, FormValues, MapRows } from "./schema";
 import { urlOrigin } from "./urlOrigin";
-import { checkValue, type FieldProblem } from "./validate";
+import { checkValue, type FieldProblem, isEmpty } from "./validate";
 
 export interface FormState {
   fields: readonly Field[];
@@ -19,6 +19,10 @@ export interface FormState {
   isSubmitted: boolean;
   /** The engine's words for a refused value, by field id, until the field changes. */
   refusals: ReadonlyMap<string, string>;
+  /** Fields that start with the value the engine saved; one the client's check refuses stops no send until it is edited (PLUGINS §7.5). */
+  fromSaved: ReadonlySet<string>;
+  /** `url` fields whose saved user name and password the engine took out before sending the value. */
+  userInfoRemoved: ReadonlySet<string>;
 }
 
 /** Fields that hold no value. */
@@ -37,12 +41,23 @@ function startValue(field: Field, saved: Readonly<Record<string, unknown>>): Fie
   return isMapObject ? Object.entries(value) : value;
 }
 
+/** A saved value to keep: an empty one keeps nothing, so a required field left empty still stops a send. */
+function isFromSaved(field: Field, saved: Readonly<Record<string, unknown>>): boolean {
+  const value = savedValue(saved, field.id) as FieldValue;
+  return holdsValue(field) && field.type !== "secret" && !isEmpty(value);
+}
+
 /** Values from what is saved, else each field's default; secrets start empty, and a saved one is marked. */
-export function startForm(fields: readonly Field[], saved: Readonly<Record<string, unknown>> = {}): FormState {
+export function startForm(fields: readonly Field[], saved: Readonly<Record<string, unknown>> = {}, userInfoRemoved: readonly string[] = []): FormState {
   const values = new Map(fields.filter(holdsValue).map((field) => [field.id, startValue(field, saved)]));
   const savedSecrets = new Set(fields.filter((field) => field.type === "secret" && savedValue(saved, field.id) === true).map((field) => field.id));
-  return { fields, values, savedSecrets, touched: new Set(), isSubmitted: false, refusals: new Map() };
+  const fromSaved = new Set(fields.filter((field) => isFromSaved(field, saved)).map((field) => field.id));
+  const removed = new Set(userInfoRemoved.filter((id) => fromSaved.has(id)));
+  return { fields, values, savedSecrets, touched: new Set(), isSubmitted: false, refusals: new Map(), fromSaved, userInfoRemoved: removed };
 }
+
+/** The field still holds the value the engine saved: it was not edited since the form opened. */
+export const isAsSaved = (state: FormState, id: string) => state.fromSaved.has(id) && !state.touched.has(id);
 
 /** A new value: the field counts as edited, and the engine's refusal of it goes. */
 export function edit(state: FormState, id: string, value: FieldValue): FormState {
@@ -96,10 +111,15 @@ export function problemsOf(state: FormState, loaded: LoadedChoices = new Map()):
   return new Map(entries);
 }
 
-/** The problems a person should see now: on fields edited, or on all once the form was sent. */
+/** The problems that stop a send: a saved value the person has not changed is left as saved instead (PLUGINS §7.5). */
+export function blockingProblems(state: FormState, loaded: LoadedChoices = new Map()): Map<string, FieldProblem> {
+  return new Map([...problemsOf(state, loaded)].filter(([id]) => !isAsSaved(state, id)));
+}
+
+/** The problems a person should see now: on fields edited or holding a saved value, or on all once the form was sent. */
 export function shownProblems(state: FormState, loaded: LoadedChoices = new Map()): Map<string, FieldProblem> {
   const all = problemsOf(state, loaded);
-  return new Map([...all].filter(([id]) => state.isSubmitted || state.touched.has(id)));
+  return new Map([...all].filter(([id]) => state.isSubmitted || state.touched.has(id) || isAsSaved(state, id)));
 }
 
 /** A value as it is sent: a map's rows become an object. */
@@ -107,12 +127,8 @@ function wireValue(field: Field, value: FieldValue): unknown {
   return field.type === "map" && Array.isArray(value) ? Object.fromEntries(value as MapRows) : value;
 }
 
-/**
- * What a settings form saves through `plugin.setSettings`, the one call a
- * secret goes to (PLUGINS §7.5): the shown fields' values, without fields
- * that hold nothing. A secret left empty is left out, keeping a saved one.
- */
-export function sentValues(state: FormState): Record<string, unknown> {
+/** The shown fields' values, without fields that hold nothing; a secret left empty is left out, keeping a saved one. */
+function shownValues(state: FormState): Record<string, unknown> {
   const entries = shownFields(state).flatMap((field) => {
     const value = state.values.get(field.id);
     const isKeptSecret = field.type === "secret" && (value === "" || value === undefined);
@@ -121,10 +137,21 @@ export function sentValues(state: FormState): Record<string, unknown> {
   return Object.fromEntries(entries);
 }
 
+/**
+ * What a settings form saves through `plugin.setSettings`, the one call a
+ * secret goes to (PLUGINS §7.5): the shown fields' values, but a saved
+ * value the client's check refuses and the person left as it was, which the
+ * engine keeps as saved.
+ */
+export function sentValues(state: FormState, loaded: LoadedChoices = new Map()): Record<string, unknown> {
+  const problems = problemsOf(state, loaded);
+  return Object.fromEntries(Object.entries(shownValues(state)).filter(([id]) => !(problems.has(id) && isAsSaved(state, id))));
+}
+
 /** What the plugin itself may see, in `plugin.invoke` and `plugin.options`: the values, never a secret (PLUGINS §7.5). */
 export function pluginValues(state: FormState): Record<string, unknown> {
   const isSecret = new Set(state.fields.filter((field) => field.type === "secret").map((field) => field.id));
-  return Object.fromEntries(Object.entries(sentValues(state)).filter(([id]) => !isSecret.has(id)));
+  return Object.fromEntries(Object.entries(shownValues(state)).filter(([id]) => !isSecret.has(id)));
 }
 
 /** The form for new fields after an update: values of fields that kept their id and type stay. */
@@ -134,7 +161,10 @@ export function carryOver(state: FormState, fields: readonly Field[]): FormState
   const isKept = (field: Field) => before.get(field.id) === field.type && state.values.has(field.id);
   const values = new Map([...next.values, ...fields.filter(isKept).map((field) => [field.id, state.values.get(field.id)] as const)]);
   const touched = new Set([...state.touched].filter((id) => values.has(id)));
-  return { ...next, values, savedSecrets: state.savedSecrets, touched };
+  const kept = new Set(fields.filter(isKept).map((field) => field.id));
+  const fromSaved = new Set([...state.fromSaved].filter((id) => kept.has(id)));
+  const userInfoRemoved = new Set([...state.userInfoRemoved].filter((id) => kept.has(id)));
+  return { ...next, values, savedSecrets: state.savedSecrets, touched, fromSaved, userInfoRemoved };
 }
 
 /** The form after a send was refused for these fields; the problems show on every field from now on. */

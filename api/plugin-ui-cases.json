@@ -397,6 +397,8 @@
     {"about": "the host is read as a grant names it, without the scheme's own port", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["https"]}, "saved": "https://B\u00dcCHER.Example.:443/a", "read": "https://xn--bcher-kva.example", "admin": "https://B\u00dcCHER.Example.:443/a"},
     {"about": "a tcp address keeps its scheme, host and port", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"]}, "saved": "tcp://2130706433:22/x?k=1", "read": "tcp://127.0.0.1:22", "admin": "tcp://2130706433:22/x?k=1"},
     {"about": "an address that is its origin reads the same at both scopes", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["https"]}, "saved": "https://ntfy.sh", "read": "https://ntfy.sh", "admin": "https://ntfy.sh"},
-    {"about": "an address without a host reads as empty below admin", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["file"]}, "saved": "file:///Users/a/token.txt", "read": "", "admin": "file:///Users/a/token.txt"}
+    {"about": "an address without a host reads as empty below admin", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["file"]}, "saved": "file:///Users/a/token.txt", "read": "", "admin": "file:///Users/a/token.txt"},
+    {"about": "a user name and password saved before they were refused are returned at no scope, and the field is named", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["tcp"]}, "saved": "tcp://mirror:hunter2@relay.lan:7000/x", "read": "tcp://relay.lan:7000", "admin": "tcp://relay.lan:7000/x", "isUserInfoRemoved": true},
+    {"about": "a user name alone is taken out too", "field": {"id": "f", "type": "url", "label": "F", "schemes": ["https"]}, "saved": "https://u@ntfy.example/t", "read": "https://ntfy.example", "admin": "https://ntfy.example/t", "isUserInfoRemoved": true}
   ]
 }

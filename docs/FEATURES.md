@@ -2331,6 +2331,13 @@ the port to the address, such as example.com:7000." (a `sockets` field's
 address whose scheme has no default port, PLUGINS §4), "Use a port from 1
 to 65,535." (port 0). A value
 the engine refuses shows its words under the field until the field changes.
+A saved value that breaks a rule added after it was saved shows its message
+from the start, and while it is left as it is **Save** sends the other
+fields and the engine keeps it; a saved address that held a user name or
+password shows without them, with the note "Bitwire took the user name and
+password out of this address. Enter them in the plugin's password or token
+field." until the field is edited (PLUGINS §7.5 "Saved values under later
+rules").
 An option source that is loading reads "Loading choices…"; one that failed
 reads "Couldn't load the choices: {reason}" with **Retry**. A select with
 nothing chosen reads its placeholder, else "Choose…". A form whose plugin is

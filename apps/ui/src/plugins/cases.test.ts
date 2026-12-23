@@ -105,6 +105,8 @@ interface SettingsReadCase {
   saved: string;
   read: string;
   admin: string;
+  /** The engine took a user name or password out, at both scopes, and names the field. */
+  isUserInfoRemoved?: boolean;
 }
 
 const cases = sharedCases as unknown as {
