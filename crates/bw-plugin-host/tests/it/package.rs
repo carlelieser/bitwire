@@ -1,15 +1,15 @@
 //! The package format of PLUGINS §3: the layout, the digest, the component
 //! exports, and the typed refusal for each defect.
 
-mod support;
+use crate::support;
 
 use std::io::Cursor;
 
+use crate::support::{RESOLVER_MANIFEST, bwx, component, resolver_package};
 use bw_plugin_host::manifest::ManifestErrorKind;
 use bw_plugin_host::package::{Package, PackageErrorKind};
 use semver::Version;
 use sha2::{Digest, Sha256};
-use support::{RESOLVER_MANIFEST, bwx, component, resolver_package};
 use zip::write::SimpleFileOptions;
 
 fn refusal(archive: &[u8]) -> PackageErrorKind {

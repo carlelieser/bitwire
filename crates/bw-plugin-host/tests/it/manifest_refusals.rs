@@ -1,6 +1,6 @@
 //! The typed refusal for each manifest defect (PLUGINS §3.1).
 
-mod support;
+use crate::support;
 
 use bw_plugin_host::manifest::{Manifest, ManifestErrorKind};
 
