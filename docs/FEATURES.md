@@ -319,7 +319,9 @@ Page URLs are passed to resolver adapters (built-in or plugins) that return one
 or more resources, e.g. a release page → its assets, a file host page → direct link.
 
 - User chooses which resolved resources to keep in a selection dialog, which
-  also lists post-processing steps the resolver suggests.
+  also lists the post-processing steps the resolver suggests and asks each
+  one's `stepOptions` fields, as the add dialog cannot show them (PLUGINS
+  §5.2 "Suggested steps").
 - Resolvers also receive local files (e.g. `.nzb`) and magnet links, and URLs
   whose probed content type they declare; resources keep their relative
   folder layout; expiring links are refreshed by re-resolving
@@ -715,11 +717,13 @@ connections = 4
 post        = ["scan", "notify"]
 ```
 
-- Match on host (glob), scheme, path regex, extension, MIME, size range, source (browser/CLI/feed), category, queue, and tags (v1). Category and queue are the job's as it is added (chosen, else the name's category and the default queue), read before the rule's own `apply`, which does not match again.
-- A step in `post` may carry options (`{ step = "plugin:<id>/<name>", options = { … } }`); options an add sends for the step replace them key by key (PLUGINS §7.5 "The add dialog").
+- Match on host (glob), scheme, path regex, extension, MIME, size range, source (`browser`, `cli`, `app`, `feed`), category, queue, and tags (v1). Category and queue are the job's as it is added (chosen, else the name's category and the default queue), read before the rule's own `apply`, which does not match again. The source is the connection's, never a parameter: `browser` for a connection with the `capture` scope, `cli` for a client that names itself `bitwire-cli` in `api.hello`, `app` for any other client, and `feed` for a job a plugin adds (`add-job`). Tags are no match key before they ship (v1): no add carries any, so a rule on tags matches no add; once they ship they join the facts below in `job.add`, `job.planSteps`, and `rule.test` alike.
+- **Facts at the add.** Rules are judged at add on the link, the name (typed, else suggested), the chosen category and queue, the source, and the entry's probed facts (`mime`, `size`, `suggestedName`), which the client sends as it saw them. These facts are advice: a client may already choose queue, directory, category, and steps directly, so letting it state the facts its rules are matched on grants nothing new. `job.planSteps` takes exactly the same facts, and so does `rule.test` (ARCHITECTURE §9.2): for the same inputs and the same rules, the add plans the same steps the plan answered, and applies the rule `rule.test` names.
+- **Facts from the job.** When the job's own first response gives a type, size, or name that differs from the advice (or that the advice left out), the engine judges the rules again with the true facts (the typed name still wins over the response's), once, before any post-processing starts; the pipeline is final from then. Only the step pipeline is planned again: the directory, filename template, queue, limits, headers, and proxy a rule applied at add stay as added, since the job already sits in its queue and folder, its name is settled through that template, and its first request went out with those limits, headers, and proxy.
+- A step in `post` may carry options (`{ step = "plugin:<id>/<name>", options = { … } }`); options an add sends for the step replace them key by key (PLUGINS §7.5 "The add dialog"). The add's `stepOptions` are stored with the job keyed by step and laid over whichever steps are in the final pipeline; values for a step not in it are dropped at that point, not at add, and the job's detail shows nothing for dropped values.
 - Apply: directory, filename template, queue, limits, headers, proxy, post-processing steps.
-- First match wins; rules are ordered; a dry-run panel shows which rule matches a URL.
-- **Accept:** `rule.test` names the same rule that is applied to the job, for every fixture.
+- First match wins; rules are ordered; a dry-run panel shows which rule an add with the given facts matches (`rule.test`).
+- **Accept:** `rule.test` names the same rule that is applied to the job, for every fixture; `job.planSteps` answers the steps the add plans for the same inputs, and a job whose first response differs from its advice runs the pipeline the true facts give, with the options sent for the steps that remain (`planFacts` in `api/plugin-ui-cases.json`).
 
 ### F-3.7 Filename templates — `v0.2` · FR-O5
 

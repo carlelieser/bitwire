@@ -379,9 +379,11 @@ verifier understands is shown as "Unsupported algorithm" and not enforced.
 - **Answers.** The add dialog's answers for a job are keyed by one
   resolver, `plugin:<id>/<name>` ([§7.5](#75-client-contract) "The add
   dialog"), and are passed in `request-context.answers` to that resolver
-  alone. When it answers `not-applicable` and another resolver takes over,
-  or the job's own probe reports a type that sends it to another, the
-  answers reach no plugin; they are dropped, and the job is not refused.
+  alone. At run time they are dropped unless the job's own probe selects
+  that resolver: when the registry, given what that probe found, comes to
+  another resolver first, or the resolver answers `not-applicable` and
+  another takes over, the answers reach no plugin; they are dropped, and
+  the job is not refused.
 - **Suggested steps.** `resolution.post` is appended to the job's pipeline
   unless a rule sets `post`; the selection dialog lists the suggested steps
   (F-1.6). They exist only after `resolve`, once the job does, so the add
@@ -409,6 +411,18 @@ verifier understands is shown as "Unsupported algorithm" and not enforced.
   pipeline holds it, with one set of options: the call's
   `options.stepOptions` for it, never an entry's ([§7.5](#75-client-contract)
   "The add dialog").
+- **Which steps a job runs.** The rules plan a job's pipeline as it is
+  added, from the facts its entry carries (FEATURES F-3.6 "Facts at the
+  add"), the same facts `job.planSteps` takes, so the add plans the steps
+  the plan answered. When the job's own first response gives a type, size,
+  or name that differs from them, the rules are judged again with the true
+  facts, once, before any step runs ("Facts from the job"), and the
+  pipeline is final from then; nothing else a rule applied at add changes.
+  The add's `stepOptions`, an entry's and the call's, are stored with the
+  job keyed by step and laid over whichever steps are in the final
+  pipeline; values for a step not in it are dropped at that point, not at
+  add, and the job's detail shows nothing for them. A `batch` step runs for
+  the jobs of the batch whose final pipeline holds it.
 - A `batch` step holds each job in `PostProcessing` until the last job of the
   batch arrives; jobs outside a batch run it with `job` scope. If the step
   fails, every job in the batch fails with its error.
@@ -1433,10 +1447,13 @@ from the engine's answers about that row, never from the client's reading
 of a manifest's globs. A row shows a resolver's fields when `job.probe`
 names that resolver as the first one its link would be given to, and a
 step's fields when `job.planSteps` says the rules give the row's job that
-step, judged on the row as it is now. Neither is a promise: a resolver may
-answer `not-applicable` ([§5.2](#52-resolution-and-sources) "Answers"), and
-the add judges the rules again; values for a resolver or step that does not
-act on the job reach no plugin.
+step, judged on the row as it is now. The plan holds for the facts it was
+given: `job.add` judges the rules on the same facts, which the entry
+carries, and plans the same steps, and only the job's own first response,
+should it give other facts, plans them again (FEATURES F-3.6). A resolver
+may still answer `not-applicable` ([§5.2](#52-resolution-and-sources)
+"Answers"); values for a resolver or step that does not act on the job
+reach no plugin.
 
 - **The resolver.** `job.probe` answers, beside what it found, `plugin`
   `{ id, extension }`: the resolver the adapter registry selects first for
@@ -1448,8 +1465,10 @@ act on the job reach no plugin.
 - **The steps.** `job.planSteps` ([ARCHITECTURE §9.2](ARCHITECTURE.md#92-protocol))
   answers, for each row, the plugin post-processors of the pipeline the
   rules (FEATURES F-3.6) and the default profile give a job added with the
-  row's current link, name, probed type and size, and category, and the
-  call's queue: `{ pluginId, extension, scope }` ([§5.3](#53-post-processing-scopes)),
+  facts `job.add` judges them on ("Facts at the add"): the row's current
+  link, typed name, probed `suggestedName`, `mime`, and `size`, and
+  category, the call's queue, and the connection's source:
+  `{ pluginId, extension, scope }` ([§5.3](#53-post-processing-scopes)),
   at most 16, in pipeline order. The dialog asks again once 300 ms pass
   without a change to any of them, with the name preview, and drops an
   answer to an earlier question. Only these steps show: those a resolver
@@ -1516,9 +1535,14 @@ act on the job reach no plugin.
   `{ "plugin:<id>/<name>": values }` for its resolver and `stepOptions`
   `{ "plugin:<id>/<name>": values }` for its `resource` and `job` steps. A
   `batch` step's values go once in the call, in `options.stepOptions`,
-  never in an entry. An entry that carries either also carries what its
-  probe found, `mime`, `suggestedName`, and `size`, as `job.previewNames`
-  takes them, which the engine reads for these checks alone. `values` holds
+  never in an entry. Every entry of a row the dialog planned carries the
+  facts it was planned with, `mime`, `suggestedName`, and `size` as its
+  probe found them, whether or not it carries values: the engine judges the
+  rules on them (FEATURES F-3.6 "Facts at the add") and reads them for the
+  checks below. They are advice, and grant nothing a client could not
+  already choose. A dialog that plans nothing, as without plugins, sends
+  none, and the add judges by the link and name until the job's first
+  response. `values` holds
   each shown field's value as JSON, a map as an object; an empty one (`""`,
   `[]`, `{}`, none) is left out, never sent, and a section with no value
   left is not sent. In the WIT's string pairs a string is itself, and a
@@ -1529,9 +1553,12 @@ act on the job reach no plugin.
   items).
 - **Precedence.** A step runs with the values the add sent for it laid key
   by key over the options its rule's step carries: a field sent wins, and
-  one left out keeps the rule's. Values for a step the job's pipeline does
-  not hold once the add judges the rules are dropped, not refused, and so
-  are a batch step's for the jobs of the call that do not run it.
+  one left out keeps the rule's. The values are stored with the job keyed
+  by step and laid over whichever steps are in its final pipeline
+  ([§5.3](#53-post-processing-scopes) "Which steps a job runs"): values for
+  a step not in it are dropped at that point, not at add, and so are a
+  batch step's for the jobs of the call whose final pipeline does not run
+  it; the job's detail shows nothing for dropped values.
 - **What the engine checks**, against each plugin's description when the
   add is made, so a plugin gets no value its description does not allow
   but a source's choices, which only it can check. The first refusal found
@@ -1550,8 +1577,8 @@ act on the job reach no plugin.
      registry selects first for the entry's `input` and `mime`, as
      `job.probe` names it; an entry's `stepOptions` for a `batch` step, or
      the call's for a `resource` or `job` step; a plugin whose description
-     the engine refused; values that are not an object, or hold more than
-     64 keys.
+     the engine refused; values that are not an object (`notAnObject`), or
+     an object of more than 64 keys (`tooManyKeys`, `data.path` at the set).
   2. Each key, in sorted order: an id that names no field of the
      extension's that holds a value (`unknownField`), then a value of the
      wrong JSON type for its field (`wrongType`): `string`, `text`, `url`,
@@ -1560,8 +1587,11 @@ act on the job reach no plugin.
      object of strings, so `null`, and an empty value of another type
      (`""` for a number, `[]` for a string), are the wrong type.
   3. Empty values (`""`, `[]`, `{}`) are dropped, and so are values of
-     fields whose `visibleWhen` does not hold, read as the dialog reads it,
-     from the values left and the entry: `job.host` and `job.scheme` of its
+     fields whose `visibleWhen` does not hold, judged in one pass with no
+     cascade: every predicate reads the values left once empties are
+     dropped, a hidden field's own value among them, so a field hidden
+     here hides no other in turn. They read as the dialog reads them, from
+     those values and the entry: `job.host` and `job.scheme` of its
      `input`, `job.ext` of its `name`, else of its `suggestedName`, else of
      the last segment of its `input`'s path as written, `job.mime`,
      `job.size`, and `job.queue` (the call's queue, else the
@@ -1605,7 +1635,7 @@ them, reads no plugin in a `job.probe` answer, and plans no steps.
 | `job.answer` | `{ id, values }` | `{}`; resumes a job paused with `input_required` |
 | `job.probe` | as ARCHITECTURE §9.2 | adds `plugin?` `{ id, extension }` (above, "The add dialog") |
 | `job.planSteps` | as ARCHITECTURE §9.2 | `{ rows[] { steps[] { pluginId, extension, scope } } }` |
-| `job.add` | an entry adds `answers?` and `stepOptions?` `{ ["plugin:<id>/<name>"]: values }`, with `mime?`, `suggestedName?`, `size?`; `options` adds `stepOptions?` for `batch` steps | as ARCHITECTURE §9.2 |
+| `job.add` | an entry adds `answers?` and `stepOptions?` `{ ["plugin:<id>/<name>"]: values }`, and `mime?`, `suggestedName?`, `size?`, the facts its row was planned with; `options` adds `stepOptions?` for `batch` steps | as ARCHITECTURE §9.2 |
 
 `plugin.enable` and `plugin.disable` take `{ id }`; `plugin.update` takes
 `{ id, version }`, the version the person reviewed (`update.version` as
