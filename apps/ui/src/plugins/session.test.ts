@@ -42,7 +42,7 @@ function setup(fields: Field[] = FIELDS) {
 describe("FormSession", () => {
   it("loads option sources when it opens", () => {
     const { plugins, session } = setup();
-    expect(session.view.options.repo).toEqual({ kind: "loading" });
+    expect(session.view.options.get("repo")).toEqual({ kind: "loading" });
     expect(plugins.waiting("options")).toHaveLength(1);
   });
 
@@ -74,7 +74,7 @@ describe("FormSession", () => {
     session.submit();
     sends[0]?.refuse(new EngineError({ code: 1104, message: "That topic is someone else's.", data: { kind: "invalid_input", path: "values.topic" } }));
     await flush();
-    expect(session.view.form.refusals).toEqual({ topic: "That topic is someone else's." });
+    expect(Object.fromEntries(session.view.form.refusals)).toEqual({ topic: "That topic is someone else's." });
     expect(session.view.failure).toBeUndefined();
     expect(closed()).toBe(0);
   });
@@ -138,7 +138,7 @@ describe("FormSession", () => {
     plugins.take("options");
     session.edit("topic", "news");
     session.pluginChanged("updated", fieldsOf([{ id: "topic", type: "string", label: "Topic" }, { id: "branch", type: "select", label: "Branch", optionsFrom: "branches" }]));
-    expect(session.view.form.values).toEqual({ topic: "news", branch: undefined });
+    expect(Object.fromEntries(session.view.form.values)).toEqual({ topic: "news", branch: undefined });
     expect(plugins.take("options").params).toEqual([{ id: "dev.ntfy", fieldId: "branch", settings: { topic: "news" } }]);
   });
 

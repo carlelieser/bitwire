@@ -6,7 +6,7 @@ import { engineData, reasonOf } from "../engine/errors";
 
 export type InvokeFailure =
   /** Values the fields refused, by field id, each with the engine's words. */
-  | { kind: "fields"; refusals: Record<string, string> }
+  | { kind: "fields"; refusals: ReadonlyMap<string, string> }
   /** The plugin's own refusal or fault. */
   | { kind: "plugin"; reason: string }
   /** The plugin lacks a capability it needed. */
@@ -23,7 +23,7 @@ export function invokeFailure(error: unknown, fieldIds: readonly string[]): Invo
   const path = data?.path ?? "";
   const fieldId = path.startsWith(VALUES_PATH) ? path.slice(VALUES_PATH.length) : undefined;
   if (data?.kind === "invalid_input" && fieldId !== undefined && fieldIds.includes(fieldId)) {
-    return { kind: "fields", refusals: { [fieldId]: reason } };
+    return { kind: "fields", refusals: new Map([[fieldId, reason]]) };
   }
   if (data?.kind === "plugin") {
     return { kind: "plugin", reason };

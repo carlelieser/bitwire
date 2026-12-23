@@ -20,7 +20,7 @@ const FIELDS = fieldsOf([
 describe("plugin form", () => {
   it("starts from what is saved, else defaults; a saved secret is marked, never filled", () => {
     const form = startForm(FIELDS, { topic: "news", token: true });
-    expect(form.values).toEqual({ server: "https://ntfy.sh", token: undefined, topic: "news", repo: undefined, loud: false });
+    expect(Object.fromEntries(form.values)).toEqual({ server: "https://ntfy.sh", token: undefined, topic: "news", repo: undefined, loud: false });
     expect([...form.savedSecrets]).toEqual(["token"]);
   });
 
@@ -36,16 +36,16 @@ describe("plugin form", () => {
 
   it("shows a problem once the field is edited, or on every field once the form is sent", () => {
     const form = startForm(FIELDS);
-    expect(shownProblems(form)).toEqual({});
-    expect(problemsOf(form)).toEqual({ topic: { kind: "required" } });
-    expect(shownProblems(edit(form, "topic", "too-long-topic"))).toEqual({ topic: { kind: "tooLong", max: 8 } });
-    expect(shownProblems(refused(form, {}))).toEqual({ topic: { kind: "required" } });
+    expect(shownProblems(form).size).toBe(0);
+    expect(Object.fromEntries(problemsOf(form))).toEqual({ topic: { kind: "required" } });
+    expect(Object.fromEntries(shownProblems(edit(form, "topic", "too-long-topic")))).toEqual({ topic: { kind: "tooLong", max: 8 } });
+    expect(Object.fromEntries(shownProblems(refused(form, new Map())))).toEqual({ topic: { kind: "required" } });
   });
 
   it("checks a source's value against its loaded choices only", () => {
     const form = edit(edit(startForm(FIELDS), "token", "abc"), "repo", "gone");
-    expect(problemsOf(form).repo).toBeUndefined();
-    expect(problemsOf(form, { repo: [{ value: "kept", label: "Kept" }] }).repo).toEqual({ kind: "notAChoice" });
+    expect(problemsOf(form).get("repo")).toBeUndefined();
+    expect(problemsOf(form, new Map([["repo", [{ value: "kept", label: "Kept" }]]])).get("repo")).toEqual({ kind: "notAChoice" });
   });
 
   it("sends shown values that are set, keeping a saved secret left empty", () => {
@@ -59,15 +59,15 @@ describe("plugin form", () => {
   });
 
   it("drops the engine's refusal of a field once it changes", () => {
-    const form = refused(startForm(FIELDS), { topic: "The topic is taken." });
-    expect(form.refusals).toEqual({ topic: "The topic is taken." });
-    expect(edit(form, "topic", "other").refusals).toEqual({});
+    const form = refused(startForm(FIELDS), new Map([["topic", "The topic is taken."]]));
+    expect(Object.fromEntries(form.refusals)).toEqual({ topic: "The topic is taken." });
+    expect(edit(form, "topic", "other").refusals.size).toBe(0);
   });
 
   it("keeps values of fields an update kept by id and type", () => {
     const form = edit(edit(startForm(FIELDS), "topic", "news"), "loud", true);
     const next = carryOver(form, fieldsOf([{ id: "topic", type: "string", label: "Topic" }, { id: "loud", type: "string", label: "Loud now text" }]));
-    expect(next.values).toEqual({ topic: "news", loud: undefined });
+    expect(Object.fromEntries(next.values)).toEqual({ topic: "news", loud: undefined });
     expect([...next.touched]).toEqual(["topic", "loud"]);
   });
 });

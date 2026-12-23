@@ -18,7 +18,8 @@ export type Availability = "open" | "disabled" | "removed";
 
 export interface FormView {
   form: FormState;
-  options: Readonly<Record<string, OptionsState>>;
+  /** Option sources' states by field id. */
+  options: ReadonlyMap<string, OptionsState>;
   pending: Pending;
   /** The last send's or button's failure, other than refused values, until the next one. */
   failure?: InvokeFailure;
@@ -50,8 +51,8 @@ export class FormSession {
   private call = 0;
 
   constructor(private readonly deps: FormSessionDeps) {
-    this.state = { form: deps.form, options: {}, pending: { kind: "none" }, availability: "open" };
-    this.options = new OptionsLoader({ ...deps, onChange: (fieldId, state) => this.set({ options: { ...this.state.options, [fieldId]: state } }) });
+    this.state = { form: deps.form, options: new Map(), pending: { kind: "none" }, availability: "open" };
+    this.options = new OptionsLoader({ ...deps, onChange: (fieldId, state) => this.set({ options: new Map([...this.state.options, [fieldId, state]]) }) });
     this.askOptions();
   }
 
@@ -88,8 +89,7 @@ export class FormSession {
   }
 
   private loadedChoices() {
-    const entries = Object.entries(this.state.options).flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices] as const] : []));
-    return Object.fromEntries(entries);
+    return new Map([...this.state.options].flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices] as const] : [])));
   }
 
   /** Sends the form once the client's own checks pass; one send at a time. */
@@ -98,7 +98,7 @@ export class FormSession {
       return;
     }
     const form = submitted(this.state.form);
-    const hasProblems = Object.keys(problemsOf(form, this.loadedChoices())).length > 0;
+    const hasProblems = problemsOf(form, this.loadedChoices()).size > 0;
     this.set({ form, failure: undefined, ...(hasProblems ? {} : { pending: { kind: "send" } }) });
     if (!hasProblems) {
       this.settle(this.deps.send(sentValues(form)), true);
