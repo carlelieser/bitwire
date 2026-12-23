@@ -1,0 +1,28 @@
+[
+  [
+    "job.probe",
+    {
+      "input": "https://github.com/acme/tool/releases/tag/v2.iso"
+    }
+  ],
+  [
+    "queue.list",
+    null
+  ],
+  [
+    "settings.get",
+    null
+  ],
+  [
+    "job.add",
+    {
+      "inputs": [
+        "https://github.com/acme/tool/releases/tag/v2.iso"
+      ],
+      "options": {
+        "queue": "q-default"
+      },
+      "onDuplicate": "skip"
+    }
+  ]
+]

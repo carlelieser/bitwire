@@ -304,6 +304,13 @@ dialog for links) goes through the native host's `open` message, never a
 
 - Patterns: `img[001-250].jpg`, `{a,b,c}.zip`, step syntax `[0-100:5]`.
 - Import: `.csv` (url, filename, dir, checksum), Metalink 4 (RFC 5854), aria2 input files.
+- **Batch.** The jobs one `job.add` call adds are one batch: a pasted list,
+  an import, and a pattern's expansion are each one call. A `batch`-scope
+  post-processing step (PLUGINS §5.3) runs once for the jobs of a batch
+  whose pipeline holds it, with the options the call carries for it once
+  (`options.stepOptions`), never per job. The add dialog makes one call per
+  way of treating a duplicate, so a Download whose rows skip, replace, and
+  add again existing downloads makes up to three batches.
 - **Accept:** a 1,000-entry CSV imports with per-row filename and checksum applied; `f[01-03].bin` expands to exactly three jobs.
 
 ### F-1.6 Link resolvers — `v0.2` · FR-A5
@@ -312,7 +319,9 @@ Page URLs are passed to resolver adapters (built-in or plugins) that return one
 or more resources, e.g. a release page → its assets, a file host page → direct link.
 
 - User chooses which resolved resources to keep in a selection dialog, which
-  also lists post-processing steps the resolver suggests.
+  also lists the post-processing steps the resolver suggests and asks each
+  one's `stepOptions` fields, as the add dialog cannot show them (PLUGINS
+  §5.2 "Suggested steps").
 - Resolvers also receive local files (e.g. `.nzb`) and magnet links, and URLs
   whose probed content type they declare; resources keep their relative
   folder layout; expiring links are refreshed by re-resolving
@@ -708,10 +717,13 @@ connections = 4
 post        = ["scan", "notify"]
 ```
 
-- Match on host (glob), scheme, path regex, extension, MIME, size range, source (browser/CLI/feed), and tags (v1).
+- Match on host (glob), scheme, path regex, extension, MIME, size range, source (`browser`, `cli`, `app`, `feed`), category, queue, and tags (v1). Category and queue are the job's as it is added (chosen, else the name's category and the default queue), read before the rule's own `apply`, which does not match again. The source is the connection's, never a parameter: `browser` for a connection with the `capture` scope, `cli` for a client that names itself `bitwire-cli` in `api.hello`, `app` for any other client, and `feed` for a job a plugin adds (`add-job`). Tags are no match key before they ship (v1): no add carries any, so a rule on tags matches no add; once they ship they join the facts below in `job.add`, `job.planSteps`, and `rule.test` alike.
+- **Facts at the add.** Rules are judged at add on the link, the name (typed, else suggested), the chosen category and queue, the source, and the entry's probed facts (`mime`, `size`, `suggestedName`), which the client sends as it saw them. These facts are advice: a client may already choose queue, directory, category, and steps directly, so letting it state the facts its rules are matched on grants nothing new. `job.planSteps` takes exactly the same facts, and so does `rule.test` (ARCHITECTURE §9.2): for the same inputs and the same rules, the add plans the same steps the plan answered, and applies the rule `rule.test` names.
+- **Facts from the job.** When the job's own first response gives a type, size, or name that differs from the advice (or that the advice left out), the engine judges the rules again with the true facts (the typed name still wins over the response's), once, before any post-processing starts; the pipeline is final from then. Only the step pipeline is planned again: the directory, filename template, queue, limits, headers, and proxy a rule applied at add stay as added, since the job already sits in its queue and folder, its name is settled through that template, and its first request went out with those limits, headers, and proxy.
+- A step in `post` may carry options (`{ step = "plugin:<id>/<name>", options = { … } }`); options an add sends for the step replace them key by key (PLUGINS §7.5 "The add dialog"). The add's `stepOptions` are stored with the job keyed by step and laid over whichever steps are in the final pipeline; values for a step not in it are dropped at that point, not at add, and the job's detail shows nothing for dropped values.
 - Apply: directory, filename template, queue, limits, headers, proxy, post-processing steps.
-- First match wins; rules are ordered; a dry-run panel shows which rule matches a URL.
-- **Accept:** `rule.test` names the same rule that is applied to the job, for every fixture.
+- First match wins; rules are ordered; a dry-run panel shows which rule an add with the given facts matches (`rule.test`).
+- **Accept:** `rule.test` names the same rule that is applied to the job, for every fixture; `job.planSteps` answers the steps the add plans for the same inputs, and a job whose first response differs from its advice runs the pipeline the true facts give, with the options sent for the steps that remain (`planFacts` in `api/plugin-ui-cases.json`).
 
 ### F-3.7 Filename templates — `v0.2` · FR-O5
 
@@ -3111,7 +3123,7 @@ All checked rows go in one `job.add`, each row's Advanced values as its
 entry's own options (ARCHITECTURE §9.2), so the rows are added together or
 not at all. Rows set to **Add again** or **Replace** cannot share that call,
 since the duplicate treatment belongs to the call: they go in a call of their
-own for each treatment. A value a row sets replaces the shared one for that row alone,
+own for each treatment, and each call is a batch (F-1.5). A value a row sets replaces the shared one for that row alone,
 field by field; a value left unset keeps the shared one. Cookies and headers
 apply only to the site (scheme, host, and port) of the row
 that carries them: shared ones are refused when rows of more than one site
@@ -3119,10 +3131,27 @@ would take them. A refusal names the row and field (`data.path`, such as
 `inputs[1].options.headers[0].value`), and the dialog shows it under that
 row's field.
 
-**Plugin fields** (v0.2): when the URL matches a resolver plugin that
-declares `addDialog` fields, they appear below the Checksum field under the
-plugin's name, rendered like plugin settings; values are passed to the
-resolver as answers.
+**Plugin fields** (v0.2): when `job.probe` says a running plugin's resolver
+comes first for the row's link and that plugin declares `addDialog` fields
+for it, they appear below the Checksum field (with several URLs, in the
+row's detail panel, whose group is then labelled "Name, category,
+checksum, and plugin options of {name}") under "From {plugin}", rendered
+like plugin settings; values are passed to that resolver as answers. The
+`stepOptions` fields of each plugin post-processor `job.planSteps` says the
+rules give the row's job, asked again as the row's name, category, or the
+queue changes, appear beside them, and those of a `batch` step once per
+call below Queue with "Applies to {n} rows". A row's section is named
+"{plugin} options for {name}", a shared one "{plugin} options for {n}
+rows", and the count is its description. A value the field's checks
+refuse, or the engine refuses, shows under the field, and the row reads
+"Options not valid" or "Options refused" with "See {plugin}", **Download**
+disabled until that field is edited; a required field says so once edited
+or after **Download**. A refusal of a whole section probes and plans the
+row again. A plugin named but turned off reads "{plugin} is turned off, so
+its options aren't used."; one whose description can't be shown reads
+"{plugin}'s options can't be shown, so its defaults are used." Nothing is
+remembered across opens. With no plugins the dialog is as above. The rules
+are in [PLUGINS §7.5](PLUGINS.md#75-client-contract) "The add dialog".
 
 **Checksum:** one field; the algorithm is detected from length or an
 `algo:` prefix (MD5, SHA-1, SHA-256, SHA-512, BLAKE3; bare BLAKE3 digests are
