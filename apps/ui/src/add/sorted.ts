@@ -6,7 +6,7 @@ import type { LiveCategories } from "../categories/list";
 import { automaticCategory, type Entry, toAdd } from "./model";
 import type { Contribution, Sums } from "./tally";
 
-/** The folders of the checked rows' categories, and the categories' names, each once, in the rows' order. */
+/** The folders of the checked rows' categories, and the categories' names, each once, in the order a row first counted toward each since the dialog opened (not the rows' order). */
 export interface SortedFolders {
   folders: string[];
   names: string[];
