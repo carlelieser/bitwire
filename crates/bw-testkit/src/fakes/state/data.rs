@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, ResourceId};
@@ -13,7 +14,9 @@ use super::super::log::MemoryLog;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Data {
     pub(super) queues: Vec<QueueRecord>,
-    pub(super) jobs: Vec<JobRecord>,
+    /// Shared with the copy each commit makes, so a commit costs as its
+    /// writes do, not as every job does.
+    pub(super) jobs: HashMap<JobId, Arc<JobRecord>>,
     pub(super) resources: Vec<ResourceRecord>,
     pub(super) maps: HashMap<ResourceId, Vec<u8>>,
     pub(super) settings: HashMap<String, String>,
@@ -39,7 +42,7 @@ impl Data {
         match write {
             StateWrite::PutQueue(queue) => put(&mut self.queues, queue.clone(), |q| q.id == queue.id),
             StateWrite::DeleteQueue(id) => {
-                if self.jobs.iter().any(|job| job.queue == id) {
+                if self.jobs.values().any(|job| job.queue == id) {
                     return Err(missing("queue that no job is in"));
                 }
                 self.queues.retain(|queue| queue.id != id);
@@ -95,10 +98,9 @@ impl Data {
             .find(|q| q.id == job.queue)
             .ok_or_else(|| missing("queue"))?;
         // Checksums are stored by their own write, as on disk.
-        let stored = self.jobs.iter().find(|j| j.id == job.id);
+        let stored = self.jobs.get(&job.id);
         let checksums = stored.map(|j| j.checksums.clone()).unwrap_or_default();
-        let id = job.id;
-        put(&mut self.jobs, JobRecord { checksums, ..job }, |j| j.id == id);
+        self.jobs.insert(job.id, Arc::new(JobRecord { checksums, ..job }));
         Ok(())
     }
 
@@ -110,18 +112,18 @@ impl Data {
                 .find(|r| r.id == resource)
                 .ok_or_else(|| missing("resource"))?;
         }
-        let job = self.jobs.iter_mut().find(|j| j.id == id);
-        job.ok_or_else(|| missing("job"))?.checksums = checksums;
+        let job = self.jobs.get_mut(&id).ok_or_else(|| missing("job"))?;
+        Arc::make_mut(job).checksums = checksums;
         Ok(())
     }
 
     fn has_job(&self, id: JobId) -> Result<(), StateError> {
-        let job = self.jobs.iter().find(|j| j.id == id);
+        let job = self.jobs.get(&id);
         job.map(|_| ()).ok_or_else(|| missing("job"))
     }
 
     fn delete_job(&mut self, id: JobId) {
-        self.jobs.retain(|job| job.id != id);
+        self.jobs.remove(&id);
         self.contexts.remove(&id);
         self.responses.remove(&id);
         self.log.remove(id);

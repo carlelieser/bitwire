@@ -73,7 +73,7 @@ impl StatePort for MemoryState {
     }
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
-        self.read(|data| data.jobs.iter().find(|job| job.id == id).cloned())
+        self.read(|data| data.jobs.get(&id).map(|job| JobRecord::clone(job)))
     }
 
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
@@ -81,9 +81,9 @@ impl StatePort for MemoryState {
         self.read(|data| {
             let mut jobs: Vec<JobRecord> = data
                 .jobs
-                .iter()
+                .values()
                 .filter(|job| queue.is_none_or(|q| job.queue == q))
-                .cloned()
+                .map(|job| JobRecord::clone(job))
                 .collect();
             jobs.sort_by_key(|job| (job.position, job.id));
             jobs
@@ -124,7 +124,7 @@ impl StatePort for MemoryState {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
         self.read(|data| {
-            let record = data.jobs.iter().find(|record| record.id == job).cloned();
+            let record = data.jobs.get(&job).map(|record| JobRecord::clone(record));
             record.map(|record| (record, data.log.of_job(job, after)))
         })
     }
@@ -137,7 +137,7 @@ impl StatePort for MemoryState {
         of_its_order(query)?;
         self.job_list_reads.fetch_add(1, Ordering::SeqCst);
         self.read(|data| {
-            let jobs = job_match::page(&data.jobs, query);
+            let jobs = job_match::page(data.jobs.values().map(AsRef::as_ref), query);
             let next = jobs.last().map(|job| JobCursor::after(job, query.order));
             FoundJobs { jobs, next }
         })
@@ -146,7 +146,7 @@ impl StatePort for MemoryState {
     async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError> {
         of_its_order(query)?;
         self.job_list_reads.fetch_add(1, Ordering::SeqCst);
-        self.read(|data| job_match::listed(&data.jobs, query))
+        self.read(|data| job_match::listed(data.jobs.values().map(AsRef::as_ref), query))
     }
 
     async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
@@ -155,20 +155,20 @@ impl StatePort for MemoryState {
     }
 
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
-        self.read(|data| job_match::count(&data.jobs, filter))
+        self.read(|data| job_match::count(data.jobs.values().map(AsRef::as_ref), filter))
     }
 
     async fn job_counts(&self) -> Result<JobCounts, StateError> {
-        self.read(|data| JobCounts::of(&data.jobs))
+        self.read(|data| JobCounts::of(data.jobs.values().map(AsRef::as_ref)))
     }
 
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {
         self.read(|data| {
             let mut jobs: Vec<JobRecord> = data
                 .jobs
-                .iter()
+                .values()
                 .filter(|job| inputs.contains(&job.input))
-                .cloned()
+                .map(|job| JobRecord::clone(job))
                 .collect();
             jobs.sort_by_key(|job| (job.position, job.id));
             jobs
