@@ -1,15 +1,32 @@
-//! Finished files opened to read, as a seeding torrent opens them.
+//! Finished files opened to read, as a seeding torrent opens them. The
+//! fake holds no links or special files, and reports every file as last
+//! changed at the Unix epoch.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use bw_core::path::PartHandle;
-use bw_core::ports::{StorageError, StorageErrorKind};
+use bw_core::ports::{FinishedFile, StorageError, StorageErrorKind, placed_names};
 
 use super::{Part, State, error};
 
 impl State {
-    pub(super) fn open_finished(&mut self, file: &Path) -> Result<PartHandle, StorageError> {
-        if self.folder(file).is_some() {
+    pub(super) fn open_finished(&mut self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
+        let names = placed_names(placed);
+        let names = names.ok_or_else(|| error(StorageErrorKind::NotFound, "open_finished", None))?;
+        let file: PathBuf = names.iter().fold(folder.to_owned(), |path, name| path.join(name));
+        let handle = self.open_file(&file)?;
+        let size = self.parts[&handle.id()].data.len() as u64;
+        Ok(FinishedFile {
+            handle,
+            size,
+            modified: SystemTime::UNIX_EPOCH,
+        })
+    }
+
+    fn open_file(&mut self, file: &Path) -> Result<PartHandle, StorageError> {
+        let holds_files = self.files.keys().any(|held| held != file && held.starts_with(file));
+        if holds_files || self.folder(file).is_some() {
             return Err(error(StorageErrorKind::IsFolder, "open_finished", Some(file)));
         }
         let held = self.file_key(file);

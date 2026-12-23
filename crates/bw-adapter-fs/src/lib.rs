@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
+use bw_core::ports::{FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
 use bytes::Bytes;
 
 use crate::io::storage_error;
@@ -214,10 +214,15 @@ impl StoragePort for FsStorage {
         blocking("restore", move || trash.give_back(&trashed, &file, mover)).await
     }
 
-    async fn open_finished(&self, file: &TargetPath) -> Result<PartHandle, StorageError> {
-        let file = file.as_path().to_owned();
-        let opened = blocking("open_finished", move || finished::open_finished(&file)).await?;
-        Ok(self.parts.insert(opened))
+    async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
+        let (folder, placed) = (folder.to_owned(), placed.to_owned());
+        let opened = blocking("open_finished", move || finished::open_finished(&folder, &placed));
+        let (part, size, modified) = opened.await?;
+        Ok(FinishedFile {
+            handle: self.parts.insert(part),
+            size,
+            modified,
+        })
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

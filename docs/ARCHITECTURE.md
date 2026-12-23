@@ -395,7 +395,7 @@ allocation is negligible at chunk granularity (≥ 16 KiB).
 | ----------------- | --------------------------------------------------------------- | -------------------------------------- |
 | `ProtocolPort`    | Probe a source, open byte-range streams                         | `http`, `ftp`, `sftp`, `bittorrent`    |
 | `ResolverPort`    | Turn a locator (page URL, Metalink, playlist) into resources    | `direct`, `metalink`, `hls`, `dash`    |
-| `StoragePort`     | Allocate, write and read at offset, flush, finalize, delete; open a finished file to read for seeding, never through a link | `fs`                                   |
+| `StoragePort`     | Allocate, write and read at offset, flush, finalize, delete; open a finished regular file below a job's folder to read for seeding, through no link in any component (openat(2) with `O_NOFOLLOW` per component on Unix; each folder held open, never a reparse point's target, on Windows), with its size and modification time so the engine rechecks a file replaced after it finished | `fs`                                   |
 | `StatePort`       | Persist jobs, segment maps, history; transactional              | `sqlite`                               |
 | `CredentialPort`  | Store and fetch secrets by reference                            | `keychain`, `credman`, `secret-service`, `vault` |
 | `RequestSignerPort` | Sign outgoing HTTP requests for matching sources; refresh expired URLs | none (plugins only)          |
