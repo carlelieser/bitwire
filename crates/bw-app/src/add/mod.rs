@@ -8,9 +8,10 @@ pub use preview::PreviewRow;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use bw_core::api::add::OnDuplicate;
+use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::job::{PauseReason, State};
 use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
@@ -102,6 +103,25 @@ fn login_moved(mut new: NewJob) -> Result<NewJob, RequestRefusal> {
     Ok(new)
 }
 
+/// What one add does as a whole: with an input an existing job has, and
+/// how its jobs begin.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Batch {
+    pub on_duplicate: OnDuplicate,
+    pub start: AddStart,
+}
+
+/// The state a job of an add begins in.
+fn begun(start: AddStart) -> State {
+    match start {
+        AddStart::Queued => State::Queued,
+        AddStart::Paused => State::Paused {
+            reason: PauseReason::User,
+            resume_step: None,
+        },
+    }
+}
+
 /// What `Engine::add_all` did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Added {
@@ -138,6 +158,17 @@ impl Engine {
         adds: Vec<impl Into<NewJob>>,
         on_duplicate: OnDuplicate,
     ) -> Result<Added, AppError> {
+        let batch = Batch {
+            on_duplicate,
+            start: AddStart::Queued,
+        };
+        self.add_batch(adds, batch).await
+    }
+
+    /// As [`add_all`](Self::add_all), each job begun as `batch.start` says
+    /// in the write that stores it.
+    pub async fn add_batch(&self, adds: Vec<impl Into<NewJob>>, batch: Batch) -> Result<Added, AppError> {
+        let on_duplicate = batch.on_duplicate;
         let _adding = self.core.adding.lock().await;
         let mut records = Vec::with_capacity(adds.len());
         let mut extras = Extras::default();
@@ -155,7 +186,10 @@ impl Engine {
             if !context.is_empty() {
                 contexts.insert(record.id, (index, context));
             }
-            records.push(record);
+            records.push(JobRecord {
+                state: begun(batch.start),
+                ..record
+            });
         }
         let skipped = if on_duplicate == OnDuplicate::Add {
             Vec::new()
@@ -230,7 +264,15 @@ fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn ClockPort) -> 
         .iter()
         .flat_map(|record| {
             let added = log::note(record.id, record.created_at, LogEvent::Added);
-            jobs::stored(record, &[]).into_iter().chain([added])
+            let paused = match record.state {
+                State::Paused { reason, .. } => Some(log::note(
+                    record.id,
+                    record.created_at,
+                    LogEvent::Paused { reason },
+                )),
+                _ => None,
+            };
+            jobs::stored(record, &[]).into_iter().chain([added]).chain(paused)
         })
         .collect();
     let chosen = records.iter().filter(|record| extras.named.contains(&record.id));

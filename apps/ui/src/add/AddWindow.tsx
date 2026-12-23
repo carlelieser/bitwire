@@ -54,7 +54,7 @@ function StandaloneDialog(props: AddWindowProps) {
   const api = new EngineApi(props.transport);
   const categories = createLiveCategories(api, props.transport);
   const table = new JobTable();
-  const sync = new JobSync(api, table, () => undefined);
+  const sync = new JobSync(api, table, { changed: () => undefined });
   onCleanup(() => sync.stop());
   void sync.start(props.transport);
   const added = createAddSession();

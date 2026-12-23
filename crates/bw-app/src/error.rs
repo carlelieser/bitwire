@@ -10,6 +10,7 @@ use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
 use bw_core::setting_rules::SettingRefusal;
+use bw_core::text_bounds::TooLong;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -30,6 +31,8 @@ pub enum AppError {
     InvalidInput(String),
     /// A request option the job could not send.
     RequestOption(RequestRefusal),
+    /// A link or folder longer than a job's may be.
+    TooLong(TooLong),
     /// A category that is not one, or a list of them a setting refuses.
     Category(CategoryRefusal),
     /// The managed policy holds a value its key refuses; the engine does
@@ -98,6 +101,7 @@ impl fmt::Display for AppError {
             ),
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
+            Self::TooLong(refusal) => write!(formatter, "{refusal}"),
             Self::Category(refusal) => write!(formatter, "{refusal}"),
             Self::Locked { key, origin, .. } => {
                 write!(formatter, "{key} is set by {origin}, which takes precedence")

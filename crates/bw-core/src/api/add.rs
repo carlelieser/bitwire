@@ -13,12 +13,6 @@ use crate::request::Secret;
 
 /// The most inputs one `job.add` takes (ARCHITECTURE §9.2).
 pub const MAX_ADD_ROWS: usize = 10_000;
-/// The most jobs of each kind, added and skipped, that `job.add`'s result
-/// lists as views, as a bulk command lists at most 1,000.
-pub const MAX_ADD_LISTED: usize = 1_000;
-/// The most bytes of views of each kind that `job.add`'s result lists, so
-/// the result fits one message however long the links are.
-pub const MAX_ADD_LISTED_BYTES: usize = 4 * 1024 * 1024;
 
 /// `job.add`. The whole call is one message, at most 16 MiB.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -116,6 +110,26 @@ pub struct AddEntry {
     pub published_checksum: Option<String>,
 }
 
+/// How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are
+/// stored in this state in the add's own write, so a job added paused never
+/// starts, however soon its queue has a slot. From v0.2, **Start at…**
+/// adds a value here, `{ "at": seconds }`, by the same seam.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum AddStart {
+    /// Queued: its queue starts it when it has a slot.
+    #[default]
+    Queued,
+    /// Paused by the person, until resumed.
+    Paused,
+}
+
+impl AddStart {
+    pub fn is_queued(&self) -> bool {
+        *self == Self::Queued
+    }
+}
+
 /// What `job.add` does with an input an existing job already has. An input
 /// given twice in one call counts once, except with `add`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -136,8 +150,9 @@ pub enum OnDuplicate {
 /// views it lists: about 30 bytes an added job, for `ids`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AddResult {
-    /// The first added jobs, in the order of `inputs`: at most 1,000, and
-    /// fewer when their views would pass 4 MiB.
+    /// The first added jobs, in the order of `inputs`, as every result
+    /// lists ([`listing`](super::listing)): at most 1,000, and fewer when
+    /// their views would pass 4 MiB.
     pub jobs: Vec<JobView>,
     /// How many jobs were added.
     #[serde(rename = "addedCount", default)]
@@ -188,6 +203,9 @@ pub enum NotAddedReason {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOptions {
+    /// How every job of the call begins; `queued` when absent.
+    #[serde(default, skip_serializing_if = "AddStart::is_queued")]
+    pub start: AddStart,
     /// Absolute folder for the files; defaults to the queue's, then the
     /// category's while `storage.sort_by_category` is on, then
     /// `storage.default_dir`.

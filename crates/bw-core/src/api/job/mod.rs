@@ -21,6 +21,7 @@ use crate::job::{Failure, State};
 pub use crate::job::{JobState, PauseReason as PausedReason};
 use crate::path::ConflictPolicy;
 use crate::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord};
+use crate::text_bounds::{JobText, cut};
 
 /// A job as clients see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -117,6 +118,11 @@ pub struct JobView {
     /// Only from `job.get` with `include: ["log"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub log: Option<JobLogView>,
+    /// The texts shown cut to their bound (ARCHITECTURE §9.2): of a job
+    /// stored before the bounds, or what a server or the engine wrote.
+    /// Absent when none was cut.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub truncated: Vec<JobText>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -146,15 +152,61 @@ pub struct DiskFullView {
     pub needed_bytes: Option<u64>,
 }
 
+/// The texts of one view, each within its bound, and which were cut.
+#[derive(Default)]
+struct Shown {
+    truncated: Vec<JobText>,
+}
+
+impl Shown {
+    fn text(&mut self, text: JobText, value: &str) -> String {
+        let (kept, is_cut) = cut(text, value);
+        if is_cut {
+            self.truncated.push(text);
+        }
+        kept.to_owned()
+    }
+}
+
+/// The parts of a view that hold text a job stored or was told.
+struct Texts {
+    input: String,
+    directory: Option<String>,
+    mime: Option<String>,
+    disk_full: Option<DiskFullView>,
+    paused_reason: Option<PausedReason>,
+    error: Option<JobErrorView>,
+}
+
+impl Texts {
+    fn of(job: &JobRecord, shown: &mut Shown) -> Self {
+        let (paused_reason, error) = reason(job, shown);
+        Self {
+            input: shown.text(JobText::Input, &job.input.to_string()),
+            directory: job
+                .directory
+                .as_ref()
+                .map(|folder| shown.text(JobText::Directory, &folder.display().to_string())),
+            mime: job.mime.as_deref().map(|mime| shown.text(JobText::Mime, mime)),
+            disk_full: job.disk_full.as_ref().map(|full| DiskFullView::new(full, shown)),
+            paused_reason,
+            error,
+        }
+    }
+}
+
 /// Why a paused job waits, or what a failed one failed with.
-fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
+fn reason(job: &JobRecord, shown: &mut Shown) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
         State::Paused { reason, .. } => (Some(reason), None),
         State::Failed(Failure { kind, .. }) => (
             None,
             Some(JobErrorView {
                 kind: kind.name().to_owned(),
-                message: job.error_message.clone(),
+                message: job
+                    .error_message
+                    .as_deref()
+                    .map(|message| shown.text(JobText::ErrorMessage, message)),
                 detail: job.error_detail,
                 challenge: job.error_challenge.clone(),
             }),
@@ -164,9 +216,9 @@ fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
 }
 
 impl DiskFullView {
-    fn new(full: &DiskFull) -> Self {
+    fn new(full: &DiskFull, shown: &mut Shown) -> Self {
         Self {
-            volume: full.volume.clone(),
+            volume: shown.text(JobText::DiskFullVolume, &full.volume),
             needed_bytes: full.needed_bytes,
         }
     }
@@ -185,22 +237,23 @@ impl JobView {
     /// The view of `job`; a checksum whose algorithm `is_supported` refuses
     /// shows as unsupported.
     pub fn new(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Self {
-        let (paused_reason, error) = reason(job);
+        let mut shown = Shown::default();
+        let texts = Texts::of(job, &mut shown);
         Self {
             id: job.id.to_string(),
             queue: job.queue.to_string(),
             name: job.name.clone(),
-            input: job.input.to_string(),
+            input: texts.input,
             state: job.state.into(),
-            paused_reason,
-            disk_full: job.disk_full.as_ref().map(DiskFullView::new),
-            error,
-            directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
+            paused_reason: texts.paused_reason,
+            disk_full: texts.disk_full,
+            error: texts.error,
+            directory: texts.directory,
             category: job.category.clone(),
             is_category_chosen: job.is_category_chosen,
             total_bytes: job.total_bytes,
             completed_bytes: job.completed_bytes,
-            mime: job.mime.clone(),
+            mime: texts.mime,
             has_ranges: job.has_ranges,
             created_at: job.created_at.0,
             completed_at: job.completed_at.map(|at| at.0),
@@ -222,6 +275,7 @@ impl JobView {
             target_connections: None,
             host_connection_limit: None,
             log: None,
+            truncated: shown.truncated,
         }
     }
 }

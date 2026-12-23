@@ -3,6 +3,7 @@
 
 mod add_bounds;
 mod add_refusals;
+mod add_start;
 mod categories;
 mod checksums;
 mod commands;
@@ -20,6 +21,7 @@ mod jobs;
 mod last_response;
 mod limits;
 mod list;
+mod list_bounds;
 mod list_ids;
 mod list_sort;
 mod log;
@@ -36,4 +38,5 @@ mod shared_origins;
 mod sort_cases;
 mod stop;
 mod support;
+mod text_bounds;
 mod undo;

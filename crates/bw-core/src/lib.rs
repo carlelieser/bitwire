@@ -25,6 +25,7 @@ pub mod search;
 pub mod segment;
 pub mod setting_rules;
 pub mod sidecar;
+pub mod text_bounds;
 pub mod time;
 pub mod units;
 pub mod validator;

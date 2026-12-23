@@ -8,6 +8,7 @@ use bw_core::category::CategoryRefusal;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule, MAX_PRESETS, checked_rate};
 use bw_core::setting_rules::{AllowedValues, choices};
+use bw_core::text_bounds::{self, JobText};
 use bw_core::units::{format_duration, format_size, parse_duration, parse_size};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -179,7 +180,10 @@ pub(super) fn hosts(value: &Value) -> Result<InsecureHosts, Reason> {
 }
 
 pub(super) fn folder(value: &Value) -> Result<PathBuf, Reason> {
-    let folder = PathBuf::from(value.as_str().ok_or("must be text")?);
+    let text = value.as_str().ok_or("must be text")?;
+    text_bounds::check(JobText::Directory, text)
+        .map_err(|refusal| format!("may hold at most {} KiB", refusal.max_bytes() / 1024))?;
+    let folder = PathBuf::from(text);
     if folder.is_absolute() {
         return Ok(folder);
     }

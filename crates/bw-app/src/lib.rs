@@ -65,7 +65,7 @@ use bw_core::ports::{
 };
 use bw_core::request::RequestOptions;
 
-pub use add::{AddJob, Added, NewJob, PreviewRow};
+pub use add::{AddJob, Added, Batch, NewJob, PreviewRow};
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use engine::Engine;

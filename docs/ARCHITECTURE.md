@@ -1474,6 +1474,17 @@ Conventions:
   `job.remove` takes
   `deleteData`: `true` trashes finished files and deletes partial data, `false`
   keeps both, and by default only partial data is deleted.
+- `job.add`'s shared `options.start` says how every job of the call
+  begins: `queued` (the default) or `paused`. A paused add stores its jobs
+  `paused` (reason `user`) in the same write that adds them, logging
+  `added` then `paused`, so its view, its `job.added`, and the job are
+  paused from the first, and no job of it starts however soon its queue
+  has a slot; it is resumed as any paused job. The add dialog's **Add
+  paused** sends it, never a `job.pause` after the add (FEATURES "Add
+  dialog").
+  **Start at…** (v0.2) is a third value of the same option,
+  `{ "at": <Unix seconds> }`, set through the same place in the add, so a
+  job of it never runs before its time either.
 - `job.add`'s shared `options` also take the request options (F-2.6):
   `headers` (`[{ name, value }]`, in order, a name may repeat), `cookies`
   (the `Cookie` header's value), `userAgent` (replaces Bitwire's),
@@ -1565,24 +1576,87 @@ Conventions:
   import, ten times over.
 - `job.add`'s result does not grow with the jobs past what it lists:
   `addedCount`, `ids` (every added job's id, in the order of `inputs`,
-  about 30 bytes each), and `jobs`, the views of the first added jobs, at
-  most 1,000 (as a bulk command lists) and at most 4 MiB of views, so a
-  few very long links list fewer; `skipped` and `skippedCount` say the
-  same of the jobs `onDuplicate: "skip"` left in place, and
-  `requestOptionsNotApplied` and `notAdded` hold indices. So the largest
-  result is under 9 MiB, and a client that needs the views past the
-  listed ones reads them by id (`job.list` with `ids`) or from
-  `job.added`. The fields are new in API version 1 and each has a
-  default: an older client ignores them and, reading `jobs` alone, sees at
-  most the first 1,000 jobs of a larger add; an older engine sends none of
-  them, and a client then reads `jobs` as every added job.
+  about 30 bytes each), and `jobs`, the views of the first added jobs;
+  `skipped` and `skippedCount` say the same of the jobs `onDuplicate:
+  "skip"` left in place, and `requestOptionsNotApplied` and `notAdded`
+  hold indices. So the largest result is under 9 MiB, and a client that
+  needs the views past the listed ones reads them by id (`job.list` with
+  `ids`) or from `job.added`. The fields are new in API version 1 and
+  each has a default: an older client ignores them and, reading `jobs`
+  alone, sees at most the first 1,000 jobs of a larger add; an older
+  engine sends none of them, and a client then reads `jobs` as every
+  added job.
+- **Listing.** Every result that lists what a call added, changed, or
+  left out follows one rule (`api::listing`): the first entries, at most
+  1,000 (`MAX_LISTED`) and at most 4 MiB of them as JSON
+  (`MAX_LISTED_BYTES`), each encoded once, with a count of them all
+  beside the list. A list stops before the entry that would pass either
+  bound, so a few very long links list fewer than 1,000. The names say
+  what an entry is: `jobs` and `skipped` list job views (`skipped`: the
+  existing jobs an add left in place), and a command's jobs that it left
+  as they were are listed as `unchanged`, each `{ id, reason }`, with
+  `unchangedCount`; no method uses one name for both.
+- **A job's texts are bounded** (`text_bounds`, `checksum`), so one job's
+  view is a small part of a listing and of a frame:
+
+  | Text | Bound |
+  | --- | --- |
+  | link (`input`), as given and as shown | 64 KiB (`MAX_INPUT_BYTES`) |
+  | folder (`directory`) of a job, a queue, a category, or `storage.default_dir` | 32 KiB (`MAX_DIRECTORY_BYTES`) |
+  | the reason a job failed (`error.message`), which may quote the link | 72 KiB (`MAX_MESSAGE_BYTES`) |
+  | `mime`, the full volume's name (`diskFull.volume`) | 1 KiB (`MAX_LABEL_BYTES`) |
+  | file name | 255 bytes (§6, already) |
+  | header values and request options | 8 KiB each, 64 KiB in all (§9.2 request options, already) |
+  | a checksum's digest; its algorithm's name | 64 bytes; 32 bytes |
+  | checksums a job keeps | 16 (`MAX_CHECKSUMS`): those it had first, later ones dropped |
+
+  One check in bw-core holds them, before anything is stored. bw-rpc
+  applies it where each text is in the params — `job.add`,
+  `job.update`, `job.refreshSource`, `job.probe`,
+  `job.checkDuplicates`, `job.previewNames`, `queue.create`,
+  `queue.update`, and the folder settings — and bw-app again in every
+  add, folder change, and `refreshSource`, so a route that adds without
+  a call (an import) meets it too. The native host's `open` hands links
+  to the add dialog, and so to `job.add`. A server's digest fields past
+  a bound are skipped. Longer is `invalid_input`,
+  with `data.field` (`input` or `directory`), `data.path` where it is
+  (`inputs[3]`, `inputs[3].input`, `options.directory`), and
+  `data.size` `{ bytes, maxBytes }`; the message never quotes it. A
+  checksum or name past its bound is `invalid_input` too, quoted only
+  when short. The arithmetic: escaped as JSON, a byte takes at most six
+  (a control character), so the link takes at most 384 KiB, the folder
+  192 KiB, the reason 432 KiB, the labels 12 KiB, the name 1.5 KiB, the
+  sign-in realm 3 KiB, and 16 checksums about 7 KiB; with the rest under
+  2 KiB, a view is under 1,040 KiB, and `MAX_VIEW_BYTES` (1,280 KiB) is
+  asserted over the largest one. So a 4 MiB listing holds at least three
+  views and a 16 MiB frame twelve; a link of a few KiB, as nearly all
+  are, lists 1,000.
+- **A job stored before the bounds** is still listed and read: its view
+  shows each text past its bound cut to it, at a character boundary,
+  and names the cut ones in `truncated` (`input`, `directory`,
+  `errorMessage`, `mime`, `diskFullVolume`); a view with nothing cut
+  has no `truncated`. The stored job is unchanged, so the engine still
+  downloads the whole link; `truncated` lets a client say a text is cut
+  rather than show it as whole.
+- A `job.list` page of jobs follows the listing rule too: it ends before
+  the view that would pass 4 MiB, or `limit`, whichever comes first, and
+  gives `nextCursor`, so a page of many long links holds fewer jobs and the
+  next page follows on. The engine reads such a page again for as many jobs
+  as fitted, so its cursor is the one the store gives and no job is skipped
+  or read twice; a page cut short costs one more read, and a page whose jobs
+  changed in between is measured again, each read asking for fewer. A page
+  holds at least one job, which a view's bound lets a message hold. A page
+  of ids alone (`fields: "ids"`) is never cut for its bytes: 1,000 ids are
+  under 30 KB. So a client reads every job by following `nextCursor` until
+  it is absent, never by counting a page's jobs against `limit`.
 - No message the engine writes passes the frame limit. A reply that would
-  (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
-  is answered with `internal` and the reason in its place, and the
-  connection stays; a notification that would is replaced by
-  `events.resync` (§9.4). The engine closes a connection that sends a
-  larger message, as it cannot tell the call's id, so a client refuses such
-  a call before sending it: `bw-rpc-client` answers it with
+  is answered with `internal`, `data.reason` `reply_too_large`, and
+  `data.size` `{ bytes, maxBytes }` in its place, and the connection stays;
+  as a page ends by its bytes, no read the engine answers is that large,
+  and the client that sees it asks for less. A notification that would is
+  replaced by `events.resync` (§9.4). The engine closes a connection that
+  sends a larger message, as it cannot tell the call's id, so a client
+  refuses such a call before sending it: `bw-rpc-client` answers it with
   `ClientError::TooLarge`, the shell passes that to the window as the
   `tooLarge` call failure with the call's size and the limit, and the
   connection stays.
@@ -1863,7 +1937,12 @@ Conventions:
   8 ms over 1,000,000 (the run above).
 - `job.list` with `ids` also serves the totals of a selection: its jobs
   carry state, `totalBytes`, and `completedBytes` (FEATURES §5 "Two or more
-  jobs selected"), and 1,000 ids is a call's bound.
+  jobs selected"), and 1,000 ids is a call's bound. A read by ids pages as
+  any list does: its page ends by the listing rule, a set `nextCursor`
+  means more of the named jobs follow, and the client asks again with the
+  same `ids` and that cursor. An id that is in no page of the read names no
+  job (one removed, say); the read does not list the ids it left out, as
+  the cursor already says whether any are still to come.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { method?, lastResponse?, userAgent?,
   referrerOrigin?, headerNames, cookies? { count, names }, credentials?
@@ -1920,7 +1999,10 @@ refusals apart by `code` and `data`, never by the message;
 `api/bitwire-rpc.json` describes the error under `x-error`. An
 `invalid_params` message says where the params went wrong
 (`` `options.headers[0].value` is not valid``) and names a missing field,
-but never quotes a value, as params may hold cookies and tokens.
+but never quotes a value, as params may hold cookies and tokens. An
+`internal` error (`-32603`) carries `data.reason` when a client can do
+better than say so: `reply_too_large`, with `data.size`, for a reply past
+the frame limit (§9.2).
 
 | Code | Kind                  | Meaning                                              |
 | ---- | --------------------- | ---------------------------------------------------- |
@@ -1930,7 +2012,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be (`data.field`: `input` or `directory`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |

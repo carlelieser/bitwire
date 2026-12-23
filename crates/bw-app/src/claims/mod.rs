@@ -1,6 +1,9 @@
 //! File names that jobs hold in their folders, finished or not, compared
 //! as each folder's volume compares names (ARCHITECTURE §7.5).
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 

@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::add::{OVERWRITE_NEEDS_NAME, check_categories, directory, supported};
 use crate::errors::{app_error, invalid_params};
-use crate::jobs::{OPTIONS, locator};
+use crate::jobs::{OPTIONS, locator_at};
 use crate::queues::queue_id;
 use crate::request::refused;
 use crate::{Outcome, parse, reply};
@@ -30,8 +30,9 @@ pub async fn preview(engine: &Engine, params: Value) -> Outcome {
     for (index, input) in params.inputs.iter().enumerate() {
         let conflict = input.conflict.or(params.options.conflict);
         check_overwrite(input, conflict, index)?;
-        let link = locator(&input.input)?;
-        supported(engine, &link, &format!("inputs[{index}].input"))?;
+        let path = format!("inputs[{index}].input");
+        let link = locator_at(&input.input, &path)?;
+        supported(engine, &link, &path)?;
         rows.push(PreviewRow {
             job: NewJob {
                 name: input.name.clone(),

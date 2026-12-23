@@ -9,6 +9,7 @@ use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
 use crate::request_rules::RequestField;
 use crate::search::QueryLimit;
 use crate::setting_rules::AllowedValues;
+use crate::text_bounds::{JobText, TooLong};
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
 /// Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
@@ -138,6 +139,44 @@ pub struct ErrorData {
     /// or `job.checkDuplicates` takes, when `inputs` held more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
+    /// `invalid_input` of a link or folder longer than a job's may be
+    /// (ARCHITECTURE §9.2), and `internal` of a reply too large for a
+    /// message: how long it was, and the most it may be.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<SizeExceeded>,
+    /// `internal`: what went wrong, when a client can act on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<InternalReason>,
+}
+
+/// Why a call failed as `internal`, when a client can do better than say so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InternalReason {
+    /// The reply would pass the frame limit (`data.size`); a smaller page,
+    /// or fewer ids, fits (ARCHITECTURE §9.2).
+    ReplyTooLarge,
+}
+
+/// How many bytes a refused value held, and the most it may hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SizeExceeded {
+    pub bytes: u64,
+    pub max_bytes: u64,
+}
+
+impl From<TooLong> for SizeExceeded {
+    fn from(refusal: TooLong) -> Self {
+        Self {
+            bytes: wire_bytes(refusal.bytes),
+            max_bytes: wire_bytes(refusal.max_bytes()),
+        }
+    }
+}
+
+fn wire_bytes(bytes: usize) -> u64 {
+    u64::try_from(bytes).unwrap_or(u64::MAX)
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
@@ -201,6 +240,25 @@ pub enum ErrorField {
     /// `job.list`'s `ids`: empty, past its bound, or not job ids.
     #[serde(rename = "ids")]
     Ids,
+    /// A job's link: an input of `job.add`, `job.previewNames`, or
+    /// `job.checkDuplicates`, or the `input` of `job.probe` or
+    /// `job.refreshSource`.
+    #[serde(rename = "input")]
+    Input,
+    /// A job's or a queue's folder.
+    #[serde(rename = "directory")]
+    Directory,
+}
+
+impl ErrorField {
+    /// The field a refused text of a job is, if a call can give it.
+    pub fn of_text(text: JobText) -> Option<Self> {
+        match text {
+            JobText::Input => Some(Self::Input),
+            JobText::Directory => Some(Self::Directory),
+            JobText::ErrorMessage | JobText::Mime | JobText::DiskFullVolume => None,
+        }
+    }
 }
 
 impl From<CategoryField> for ErrorField {
@@ -254,6 +312,8 @@ impl ErrorData {
             locked: None,
             allowed: None,
             max_rows: None,
+            size: None,
+            reason: None,
         }
     }
 }

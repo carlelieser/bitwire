@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use bw_core::filename::sanitize;
+use bw_core::filename::{MAX_NAME_BYTES, sanitize};
 use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{JobRecord, StorageErrorKind, StoragePort};
@@ -81,6 +81,10 @@ async fn writable(storage: &dyn StoragePort, folder: &Path) -> Result<(), AppErr
 /// A name that is a file name as given, apart from surrounding spaces.
 pub(crate) fn valid_name(text: &str) -> Result<String, AppError> {
     let trimmed = text.trim();
+    if trimmed.len() > MAX_NAME_BYTES {
+        let reason = format!("a file name may hold at most {MAX_NAME_BYTES} bytes");
+        return Err(AppError::InvalidInput(reason));
+    }
     let cleaned = sanitize(trimmed);
     if trimmed.is_empty() || cleaned != trimmed {
         return Err(AppError::InvalidInput(format!("{text:?} is not a file name")));

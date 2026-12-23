@@ -2,7 +2,8 @@
 
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
-use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
+use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::text_bounds::TooLong;
 
 pub fn invalid_params(message: impl Into<String>) -> RpcError {
     RpcError::new(ErrorKind::InvalidParams, message)
@@ -16,6 +17,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::Duplicate(_) => ErrorKind::Duplicate,
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_)
+        | AppError::TooLong(_)
         | AppError::InvalidPolicy(_)
         | AppError::RequestOption(_)
         | AppError::Category(_)
@@ -66,7 +68,22 @@ pub fn app_error(error: AppError) -> RpcError {
             data.path = Some(refusal.key.clone());
             data.allowed = Some(refusal.allowed.clone());
         }
+        AppError::TooLong(refusal) => data = too_long_data(*refusal),
         _ => {}
     }
     RpcError::with_data(data, error.to_string())
+}
+
+/// A link or folder past its bound, at `path` in the params.
+pub fn too_long(refusal: TooLong, path: &str) -> RpcError {
+    let mut data = too_long_data(refusal);
+    data.path = Some(path.to_owned());
+    RpcError::with_data(data, refusal.to_string())
+}
+
+fn too_long_data(refusal: TooLong) -> ErrorData {
+    let mut data = ErrorData::of(ErrorKind::InvalidInput);
+    data.field = ErrorField::of_text(refusal.text);
+    data.size = Some(refusal.into());
+    data
 }

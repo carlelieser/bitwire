@@ -158,6 +158,10 @@
             ],
             "description": "An `http` or `https` URL sent as `Referer`, without its fragment.\nIt can name a private page, so it is a secret like the cookies."
           },
+          "start": {
+            "$ref": "#/components/schemas/AddStart",
+            "description": "How every job of the call begins; `queued` when absent."
+          },
           "userAgent": {
             "description": "Replaces Bitwire's own `User-Agent`.",
             "type": [
@@ -187,7 +191,7 @@
             "type": "array"
           },
           "jobs": {
-            "description": "The first added jobs, in the order of `inputs`: at most 1,000, and\nfewer when their views would pass 4 MiB.",
+            "description": "The first added jobs, in the order of `inputs`, as every result\nlists ([`listing`](super::listing)): at most 1,000, and fewer when\ntheir views would pass 4 MiB.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
@@ -228,6 +232,21 @@
           "jobs"
         ],
         "type": "object"
+      },
+      "AddStart": {
+        "description": "How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are\nstored in this state in the add's own write, so a job added paused never\nstarts, however soon its queue has a slot. From v0.2, **Start at…**\nadds a value here, `{ \"at\": seconds }`, by the same seam.",
+        "oneOf": [
+          {
+            "const": "queued",
+            "description": "Queued: its queue starts it when it has a slot.",
+            "type": "string"
+          },
+          {
+            "const": "paused",
+            "description": "Paused by the person, until resumed.",
+            "type": "string"
+          }
+        ]
       },
       "AllowedValues": {
         "description": "The values a setting takes: its choices, or its kind with its range.",
@@ -1053,6 +1072,17 @@
             ],
             "description": "`invalid_params`: the limit a refused `job.list` query went past."
           },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InternalReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`internal`: what went wrong, when a client can act on it."
+          },
           "rule": {
             "anyOf": [
               {
@@ -1063,6 +1093,17 @@
               }
             ],
             "description": "`invalid_input`: the rule the refused speed limit broke."
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SizeExceeded"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input` of a link or folder longer than a job's may be\n(ARCHITECTURE §9.2), and `internal` of a reply too large for a\nmessage: how long it was, and the most it may be."
           },
           "storage": {
             "anyOf": [
@@ -1179,6 +1220,16 @@
           {
             "const": "ids",
             "description": "`job.list`'s `ids`: empty, past its bound, or not job ids.",
+            "type": "string"
+          },
+          {
+            "const": "input",
+            "description": "A job's link: an input of `job.add`, `job.previewNames`, or\n`job.checkDuplicates`, or the `input` of `job.probe` or\n`job.refreshSource`.",
+            "type": "string"
+          },
+          {
+            "const": "directory",
+            "description": "A job's or a queue's folder.",
             "type": "string"
           }
         ]
@@ -1358,6 +1409,16 @@
           {
             "const": "log",
             "description": "The job's stored events, oldest first.",
+            "type": "string"
+          }
+        ]
+      },
+      "InternalReason": {
+        "description": "Why a call failed as `internal`, when a client can do better than say so.",
+        "oneOf": [
+          {
+            "const": "reply_too_large",
+            "description": "The reply would pass the frame limit (`data.size`); a smaller page,\nor fewer ids, fits (ARCHITECTURE §9.2).",
             "type": "string"
           }
         ]
@@ -1610,6 +1671,36 @@
           "job"
         ],
         "type": "object"
+      },
+      "JobText": {
+        "description": "A text of a job that has a bound, as a view and a refusal name it.",
+        "oneOf": [
+          {
+            "const": "input",
+            "description": "The link, magnet link, or file the job was added with.",
+            "type": "string"
+          },
+          {
+            "const": "directory",
+            "description": "The folder its files go to.",
+            "type": "string"
+          },
+          {
+            "const": "errorMessage",
+            "description": "What the engine said about a failure.",
+            "type": "string"
+          },
+          {
+            "const": "mime",
+            "description": "The media type the source reported.",
+            "type": "string"
+          },
+          {
+            "const": "diskFullVolume",
+            "description": "The name of the volume a `disk_full` pause found full.",
+            "type": "string"
+          }
+        ]
       },
       "JobUpdatedEvent": {
         "description": "`job.updated`.",
@@ -1865,6 +1956,13 @@
               "integer",
               "null"
             ]
+          },
+          "truncated": {
+            "description": "The texts shown cut to their bound (ARCHITECTURE §9.2): of a job\nstored before the bounds, or what a server or the engine wrote.\nAbsent when none was cut.",
+            "items": {
+              "$ref": "#/components/schemas/JobText"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -2011,7 +2109,7 @@
             "type": "array"
           },
           "nextCursor": {
-            "description": "Absent on the last page.",
+            "description": "Absent on the last page; present whenever more follow, however\nmany jobs this page holds.",
             "type": [
               "string",
               "null"
@@ -3711,6 +3809,26 @@
         ],
         "type": "object"
       },
+      "SizeExceeded": {
+        "description": "How many bytes a refused value held, and the most it may hold.",
+        "properties": {
+          "bytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bytes",
+          "maxBytes"
+        ],
+        "type": "object"
+      },
       "SortDirection": {
         "enum": [
           "ascending",
@@ -4057,7 +4175,7 @@
           "name": "limit",
           "required": false,
           "schema": {
-            "description": "1 to 1,000; defaults to 100.",
+            "description": "1 to 1,000; defaults to 100. A page of jobs may hold fewer, when\ntheir views would pass the listing's bytes, and still give\n`nextCursor` (ARCHITECTURE §9.2).",
             "format": "uint32",
             "minimum": 0,
             "type": [
