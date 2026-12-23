@@ -125,3 +125,37 @@ fn piece_layers_match_trees_worked_out_apart_up_to_256_kib_pieces() {
         assert_eq!(hex(&Sha256::digest(layer)), layer_hash, "{row}");
     }
 }
+
+/// The file paths of a torrent's v1 list, and of its v2 file tree, in the
+/// order each gives them.
+fn listed_orders(torrent: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    let Ok(Value::Dict(root)) = decode(torrent, bw_core::torrent::limits::DECODE) else {
+        panic!("not a torrent");
+    };
+    let info = root.dict("info").expect("info");
+    let v1 = info.list("files").expect("files").iter().filter_map(|entry| {
+        let Value::Dict(entry) = entry else { return None };
+        let path = entry.list("path")?;
+        let is_padding = entry.bytes("attr").is_some_and(|attr| attr.contains(&b'p'));
+        let joined = path.iter().filter_map(|part| match part {
+            Value::Bytes(part) => Some(part.to_vec()),
+            _ => None,
+        });
+        (!is_padding).then(|| joined.collect::<Vec<_>>().join(&b'/'))
+    });
+    let tree = info.dict("file tree").expect("file tree");
+    let v2 = tree.entries().iter().map(|(name, _)| name.to_vec());
+    (v1.collect(), v2.collect())
+}
+
+#[test]
+fn a_hybrid_lists_its_v1_and_v2_files_in_one_order() {
+    let torrent = TorrentBuilder::new("t", Version::Hybrid)
+        .file(&["c"], vec![3; 100])
+        .file(&["a"], vec![1; 100])
+        .file(&["b"], vec![2; 100])
+        .build();
+    let (v1, v2) = listed_orders(&torrent);
+    assert_eq!(v1, v2);
+    assert_eq!(v2, [b"a".to_vec(), b"b".to_vec(), b"c".to_vec()]);
+}
