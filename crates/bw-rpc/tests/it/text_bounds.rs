@@ -227,15 +227,13 @@ async fn a_checksum_or_name_past_its_bound_is_refused_without_quoting_it() {
 
 #[tokio::test(start_paused = true)]
 async fn an_add_whose_sorted_folder_would_pass_the_bound_is_refused_at_its_row() {
-    let mut peer = Peer::ready().await;
     let default = long_folder(MAX_DIRECTORY_BYTES - 4);
-    peer.ok("settings.patch", json!({ "storage.default_dir": default }))
-        .await;
+    let mut peer = Peer::ready_on(MemoryStorage::default().with_folder(&default)).await;
+    let sorted = json!({ "storage.default_dir": default, "storage.sort_by_category": true });
+    peer.ok("settings.patch", sorted).await;
     let archive = "https://example.com/files/a.zip";
 
-    let sorted = peer
-        .call("job.add", json!({ "inputs": [archive] }))
-        .await;
+    let sorted = peer.call("job.add", json!({ "inputs": [archive] })).await;
     let chosen = peer
         .call(
             "job.add",

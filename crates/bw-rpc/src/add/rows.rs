@@ -50,15 +50,15 @@ pub(crate) fn supported(engine: &Engine, input: &Locator, path: &str) -> Result<
 /// it names the row of an input no protocol takes. The engine checks that
 /// row by row as it records them, so the path changes no refusal's order.
 pub(super) fn add_refused(error: AppError, inputs: &[AddInput]) -> RpcError {
-    match &error {
-        AppError::Unsupported { row: Some(row), .. } => match inputs.get(*row) {
-            Some(input) => at_path(error, &input_path(*row, input)),
+    match error {
+        AppError::Unsupported { row: Some(row), .. } => match inputs.get(row) {
+            Some(input) => at_path(error, &input_path(row, input)),
             None => app_error(error),
         },
         AppError::SortedFolderTooLong {
             refusal,
             row: Some(row),
-        } => too_long(*refusal, &format!("inputs[{row}]")),
+        } => too_long(refusal, &format!("inputs[{row}]")),
         _ => app_error(error),
     }
 }

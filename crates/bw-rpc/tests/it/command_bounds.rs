@@ -155,7 +155,10 @@ const ENVELOPE_BYTES: usize = 4 * 1024;
 fn the_largest_command_result_fits_a_message() {
     assert_eq!(JobId::from_parts(0, 0).to_string().len() + 3, LISTED_ID_BYTES);
     let listing = Listing::default();
-    assert_eq!((listing.max_entries, listing.max_ids), (MAX_LISTED, MAX_LISTED_IDS));
+    assert_eq!(
+        (listing.max_entries, listing.max_ids),
+        (MAX_LISTED, MAX_LISTED_IDS)
+    );
     let largest = MAX_LISTED_BYTES + MAX_LISTED_IDS * LISTED_ID_BYTES + ENVELOPE_BYTES;
     assert!(largest < MAX_FRAME_LEN, "{largest} bytes");
 }
