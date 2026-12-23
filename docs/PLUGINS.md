@@ -1157,7 +1157,6 @@ changes nothing else.
 | `addDialog`, `stepOptions` | 16 each |
 | Fixed choices of a field | 500 |
 | `maxItems` of a `list` or `map` | 1,000; 100 when not given |
-| Pattern steps of one check of a `list` or `map` field, all its matches together (`tooMuchWork`) | 1,048,576 |
 | `maxLength` and `minLength` | 4,096 characters, also the length of any text field without one |
 | Ids (`id`, `group`, `metaKey`, `action`, `optionsFrom`, `extension`, `credentialKey`) | `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` |
 
@@ -1173,6 +1172,14 @@ as the default (`start`, `text`, `info`), and a global action whose
 `placement`, or a `url` field whose `grant`, it does not know is left
 out. `options` entries are strings (value and label alike) or
 `{ value, label }` objects.
+
+**Bounds on a value.** These bound a value a field holds, not the
+document: a value beyond one is refused under its field ("Field checks"
+below), and the document and the field's other values stay as they are.
+
+| Bound on a value | Limit |
+| ----- | ----- |
+| Pattern steps of one check of a `list` or `map` field, all its matches together (`tooMuchWork`) | 1,048,576 |
 
 **Text.** Labels and every other plugin string are text, never markup.
 The client leaves out invisible formatting (Unicode category Cf), control
