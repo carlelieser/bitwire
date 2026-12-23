@@ -111,6 +111,27 @@ describe("a plugin's page", () => {
     expect(screen.getByRole("button", { name: "Allow Show notifications" }).getAttribute("aria-busy")).not.toBe("true");
   });
 
+  it("warns before allowing a revoked high-risk permission again, and allows it only once understood", async () => {
+    const exec: CapabilityView = { name: "exec", scope: { programs: ["ffprobe"] }, risk: "high", isOptional: false, state: "revoked" };
+    const { plugins } = await showSection([{ ...NTFY, view: { ...NTFY.view, capabilities: [exec] } }]);
+    await openPage("ntfy");
+    const user = person();
+    await user.click(screen.getByRole("tab", { name: "Permissions" }));
+    await user.click(screen.getByRole("button", { name: "Allow Run programs" }));
+    const question = screen.getByRole("alertdialog", { name: "From ntfy Allow ntfy to run programs on this computer: ffprobe?" });
+    expect(within(question).getByText("High risk: ntfy can then run programs on this computer: ffprobe.")).toBeTruthy();
+    const allow = within(question).getByRole("button", { name: "Allow" });
+    expect(allow.getAttribute("data-variant")).toBe("primary");
+    expect((allow as HTMLButtonElement).disabled).toBe(true);
+    await user.click(allow);
+    expect(plugins.waiting("grant")).toEqual([]);
+    within(question).getByRole("checkbox", { name: "I understand this plugin can run programs on this computer: ffprobe" }).focus();
+    await user.keyboard(" ");
+    expect((allow as HTMLButtonElement).disabled).toBe(false);
+    await user.click(allow);
+    expect(plugins.take("grant").params).toEqual(["ntfy", "exec"]);
+  });
+
   it("shows activity as text and runs a task now", async () => {
     const { plugins } = await showSection([NTFY]);
     await openPage("ntfy");

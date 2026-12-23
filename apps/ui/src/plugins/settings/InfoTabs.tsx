@@ -3,16 +3,71 @@
 
 import { createResource, createSignal, For, Show } from "solid-js";
 
-import { Button, InlineAlert } from "../../components";
+import { Button, ConfirmDialog, InlineAlert } from "../../components";
 import { endSentence, reasonOf } from "../../engine/errors";
 import { formatSize } from "../../jobs/format";
 import type { Plugins } from "../context";
 import { shownText } from "../text";
 import { cleanLogs, pluginReason, type ShownLogs, type ShownTask } from "../pluginText";
-import type { CapabilityName, PluginView } from "../wire";
+import type { CapabilityName, CapabilityView, PluginView } from "../wire";
 import { capabilityRow } from "./rows";
+import { capabilitySentence, lowerFirst, understanding } from "./sentences";
 
 const at = (seconds: number) => new Date(seconds * 1000).toLocaleString();
+
+interface CapabilityItemProps {
+  plugin: PluginView;
+  capability: CapabilityView;
+  isBusy: boolean;
+  onChange: (isGrant: boolean) => void;
+}
+
+/** Allowing a revoked high-risk capability again warns first, and **Allow** needs "I understand…" (PLUGINS §4). */
+function RegrantQuestion(props: { plugin: PluginView; capability: CapabilityView; onAllow: () => void; onClose: () => void }) {
+  const sentence = () => lowerFirst(capabilitySentence(props.capability));
+  return (
+    <ConfirmDialog
+      title={`Allow ${props.plugin.name} to ${sentence()}?`}
+      fromPlugin={props.plugin.name}
+      body="You turned this permission off before."
+      warning={`High risk: ${props.plugin.name} can then ${sentence()}.`}
+      checks={[{ id: "understand", label: understanding([props.capability]) ?? "", isOn: false }]}
+      requires="understand"
+      keep="Cancel"
+      confirm="Allow"
+      confirmVariant="primary"
+      onClose={props.onClose}
+      onConfirm={props.onAllow}
+    />
+  );
+}
+
+function CapabilityItem(props: CapabilityItemProps) {
+  const row = () => capabilityRow(props.capability);
+  const [isAsking, setAsking] = createSignal(false);
+  const allow = () => (props.capability.risk === "high" ? setAsking(true) : props.onChange(true));
+  return (
+    <li class="plugin-capability">
+      <div class="plugin-capability-text">
+        <span class="plugin-capability-title">{row().title}</span>
+        <span class="plugin-list-meta">{[row().scope, row().risk].filter((part) => part !== "").join(" · ")}</span>
+      </div>
+      <Show when={row().state === "granted"}>
+        <Button isBusy={props.isBusy} label={`Revoke ${row().title}`} onClick={() => props.onChange(false)}>
+          Revoke
+        </Button>
+      </Show>
+      <Show when={row().state === "revoked"}>
+        <Button isBusy={props.isBusy} label={`Allow ${row().title}`} onClick={allow}>
+          Allow
+        </Button>
+      </Show>
+      <Show when={isAsking()}>
+        <RegrantQuestion plugin={props.plugin} capability={props.capability} onAllow={() => props.onChange(true)} onClose={() => setAsking(false)} />
+      </Show>
+    </li>
+  );
+}
 
 export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; toast: (message: string) => void }) {
   const [pending, setPending] = createSignal<ReadonlySet<CapabilityName>>(new Set());
@@ -29,27 +84,7 @@ export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; to
   return (
     <ul class="plugin-capabilities" aria-label="Permissions">
       <For each={props.plugin.capabilities} fallback={<li class="settings-empty">{props.plugin.name} asks for no permissions.</li>}>
-        {(capability) => {
-          const row = () => capabilityRow(capability);
-          return (
-            <li class="plugin-capability">
-              <div class="plugin-capability-text">
-                <span class="plugin-capability-title">{row().title}</span>
-                <span class="plugin-list-meta">{[row().scope, row().risk].filter((part) => part !== "").join(" · ")}</span>
-              </div>
-              <Show when={row().state === "granted"}>
-                <Button isBusy={pending().has(capability.name)} label={`Revoke ${row().title}`} onClick={() => void change(capability.name, false)}>
-                  Revoke
-                </Button>
-              </Show>
-              <Show when={row().state === "revoked"}>
-                <Button isBusy={pending().has(capability.name)} label={`Allow ${row().title}`} onClick={() => void change(capability.name, true)}>
-                  Allow
-                </Button>
-              </Show>
-            </li>
-          );
-        }}
+        {(capability) => <CapabilityItem plugin={props.plugin} capability={capability} isBusy={pending().has(capability.name)} onChange={(isGrant) => void change(capability.name, isGrant)} />}
       </For>
     </ul>
   );

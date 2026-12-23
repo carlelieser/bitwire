@@ -2237,8 +2237,13 @@ internet", "Use saved credentials", "Keep its own data", "Read downloaded
 files", "Change downloaded files", "Use folders you choose", "Run
 programs", "See and manage downloads", "Show notifications", "Open network
 connections"), its scope in words, and its risk; a granted one offers
-**Revoke**, a revoked one **Allow**. Activity shows the newest 200 log
-entries. The `url` confirmation's body is "{plugin} can then reach {host}.
+**Revoke**, a revoked one **Allow**. **Allow** on a revoked high-risk
+capability asks first (PLUGINS §4: high-risk capabilities show an explicit
+warning): "Allow {plugin} to {sentence}?" with the install review's sentence
+for it, "You turned this permission off before.", an inline alert, warning,
+"High risk: {plugin} can then {sentence}.", and the checkbox "I understand
+this plugin can {sentence}", off, which **Allow** (primary) needs; **Cancel**
+keeps it revoked. Activity shows the newest 200 log entries. The `url` confirmation's body is "{plugin} can then reach {host}.
 You can revoke this in Permissions."; **Allow** saves, and the engine adds
 the host. **Uninstall…** asks "Uninstall {plugin}?" and returns to the list.
 
