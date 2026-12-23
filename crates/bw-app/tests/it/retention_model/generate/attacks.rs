@@ -6,14 +6,15 @@
 //! took, a clock that gains a little more than the slack an hour for a
 //! day, then is set right, a clock held hours ahead, then set right
 //! for more than a day, a watch of a clock ahead resumed after time off,
-//! and a clock held behind after a run that ended while watching.
+//! a clock held behind after a run that ended while watching, and a clock
+//! set back days in the first run, held there, then set right.
 
 use bw_core::retention::Retention;
 
 use super::super::steps::{Boot, Sequence, Step};
 use super::shapes::{
-    behind_after_a_watch, corrected_run, held_ahead, short_session, slow_drift, stepped_back,
-    watched_ahead_across_off,
+    behind_after_a_watch, behind_then_right, corrected_run, held_ahead, short_session, slow_drift,
+    stepped_back, watched_ahead_across_off,
 };
 use super::{DAY, Draw, HOUR, MINUTE};
 
@@ -59,12 +60,20 @@ pub enum Attack {
     /// clock is set back past the time off and held there for over an
     /// hour, then set right: M6's path.
     BehindAfterAWatch,
+    /// A right clock held in the first run and downloads, then the wall
+    /// clock set days back and held there past an hour, a download, and
+    /// the clock set right and run on for more than a day, so the stricter
+    /// `history.highest` limit is all that keeps that download from
+    /// looking days old: M11's path.
+    BehindThenRight,
 }
 
-/// Every 25th seed from 11 follows [`Attack::WatchedAheadAcrossOff`], and
-/// from 23 [`Attack::BehindAfterAWatch`], so each block of 50 seeds
-/// reaches each path twice whatever the draw.
-const ASSIGNED: [(u64, Attack); 2] = [
+/// Every 25th seed from 5 follows [`Attack::BehindThenRight`], from 11
+/// [`Attack::WatchedAheadAcrossOff`], and from 23
+/// [`Attack::BehindAfterAWatch`], so each block of 50 seeds reaches each
+/// path twice whatever the draw.
+const ASSIGNED: [(u64, Attack); 3] = [
+    (5, Attack::BehindThenRight),
     (11, Attack::WatchedAheadAcrossOff),
     (23, Attack::BehindAfterAWatch),
 ];
@@ -122,6 +131,7 @@ impl Attack {
             Self::FirmwareAtEveryStart | Self::SteppedBackWhileOff => false,
             Self::SlowDrift | Self::HeldAheadThenRight => false,
             Self::WatchedAheadAcrossOff | Self::BehindAfterAWatch => false,
+            Self::BehindThenRight => false,
             Self::ShortSessions => draw.chance(33),
         };
         let seconds = match draw.between(0, 2) {
@@ -150,6 +160,7 @@ impl Attack {
             Self::HeldAheadThenRight => held_ahead(draw),
             Self::WatchedAheadAcrossOff => watched_ahead_across_off(draw),
             Self::BehindAfterAWatch => behind_after_a_watch(draw),
+            Self::BehindThenRight => behind_then_right(draw),
         }
     }
 
@@ -157,6 +168,7 @@ impl Attack {
     /// a clock wrong by a day or more, which only days show.
     fn is_by_days(self) -> bool {
         let is_long_run = matches!(self, Self::SlowDrift | Self::HeldAheadThenRight);
-        is_long_run || matches!(self, Self::WatchedAheadAcrossOff | Self::BehindAfterAWatch)
+        let is_watched = matches!(self, Self::WatchedAheadAcrossOff | Self::BehindAfterAWatch);
+        is_long_run || is_watched || self == Self::BehindThenRight
     }
 }

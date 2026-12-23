@@ -197,6 +197,27 @@ pub fn behind_after_a_watch(draw: &mut Draw) -> Vec<Step> {
     ]
 }
 
+/// A right clock held for an hour or two of the first run, with no restart
+/// before it, and a download or two, the clock set back two to ten days
+/// and held there for over an hour, a download, the clock set right, and
+/// more than a day on, so a policy of a day comes due.
+pub fn behind_then_right(draw: &mut Draw) -> Vec<Step> {
+    let mut steps = vec![Step::Run(minutes(draw, 60, 150))];
+    for _ in 0..draw.between(1, 2) {
+        steps.extend([Step::Download, Step::Run(minutes(draw, 5, 20))]);
+    }
+    let back = i64::try_from(draw.between(2 * DAYS, 10 * DAYS)).expect("small");
+    steps.extend([
+        Step::Clock(Set::Step(-back)),
+        Step::Run(minutes(draw, 65, 150)),
+        Step::Download,
+        Step::Run(minutes(draw, 5, 30)),
+        Step::Clock(Set::Correct),
+        Step::Run(minutes(draw, 26 * 60, 30 * 60)),
+    ]);
+    steps
+}
+
 /// Steps `each` draws, a download now and then between, until they last
 /// `total` seconds.
 fn span(draw: &mut Draw, total: u64, each: impl Fn(&mut Draw) -> (Step, Duration)) -> Vec<Step> {
