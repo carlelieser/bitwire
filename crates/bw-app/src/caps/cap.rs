@@ -26,7 +26,10 @@ struct Sizing {
 pub(super) struct Place {
     cap: Arc<Cap>,
     permit: Option<OwnedSemaphorePermit>,
-    /// The job whose connection holds it; a probe's place is no job's.
+    /// The job whose connection holds it, once its permit is whole: a
+    /// place taken under one cap while the request waits for the other
+    /// counts for no job, so the wait itself holds no job back. A probe's
+    /// place is no job's.
     owner: Option<JobId>,
 }
 
@@ -53,18 +56,18 @@ impl Cap {
         sizing.limit = limit;
     }
 
-    pub fn try_acquire(self: &Arc<Self>, owner: Option<JobId>) -> Option<Place> {
+    pub fn try_acquire(self: &Arc<Self>) -> Option<Place> {
         let permit = Arc::clone(&self.permits).try_acquire_owned().ok()?;
-        Some(self.place(permit, owner))
+        Some(self.place(permit))
     }
 
     /// Waits in line for a place.
-    pub async fn acquire(self: Arc<Self>, owner: Option<JobId>) -> Place {
+    pub async fn acquire(self: Arc<Self>) -> Place {
         let permit = Arc::clone(&self.permits)
             .acquire_owned()
             .await
             .expect("a cap is never closed");
-        self.place(permit, owner)
+        self.place(permit)
     }
 
     pub fn claim(&self, job: JobId) -> Claim {
@@ -82,15 +85,20 @@ impl Cap {
         self.shares.is_held_back(job, free, keeping)
     }
 
-    fn place(self: &Arc<Self>, permit: OwnedSemaphorePermit, owner: Option<JobId>) -> Place {
-        if let Some(job) = owner {
-            self.shares.took(job);
-        }
+    fn place(self: &Arc<Self>, permit: OwnedSemaphorePermit) -> Place {
         Place {
             cap: Arc::clone(self),
             permit: Some(permit),
-            owner,
+            owner: None,
         }
+    }
+}
+
+impl Place {
+    /// Counts the place as `job`'s from now until it is dropped.
+    pub fn own(&mut self, job: JobId) {
+        self.cap.shares.took(job);
+        self.owner = Some(job);
     }
 }
 

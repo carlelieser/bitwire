@@ -13,14 +13,36 @@ use bw_testkit::fakes::{
 };
 
 use super::held_host::{Held, HeldHost};
-use super::{BLOCK, PausedClock, Watch, folder, idle, settings};
+use super::{BLOCK, PausedClock, Watch, folder, idle, settings, settled};
 
 pub struct Hosted {
     pub engine: Engine,
     pub server: Arc<HeldHost>,
+    fakes: Fakes,
+}
+
+/// What the engine runs on, kept across a restart.
+struct Fakes {
     state: Arc<MemoryState>,
+    storage: Arc<MemoryStorage>,
+    server: Arc<HeldHost>,
     events: Arc<RecordingSink>,
     clock: Arc<PausedClock>,
+}
+
+impl Fakes {
+    fn ports(&self) -> Ports {
+        Ports {
+            state: self.state.clone(),
+            storage: self.storage.clone(),
+            protocols: vec![self.server.clone()],
+            clock: self.clock.clone(),
+            events: self.events.clone(),
+            net_env: Arc::new(FakeNetEnv::default()),
+            verifiers: vec![Arc::new(FnvVerifier::default())],
+            credentials: Arc::new(MemoryCredentials::default()),
+        }
+    }
 }
 
 /// Two connections per job over single-block ranges, under the given caps.
@@ -39,30 +61,26 @@ pub fn capped(per_host: usize, global: usize) -> Settings {
 
 impl Hosted {
     pub async fn start(settings: Settings) -> Self {
-        let state = Arc::new(MemoryState::default());
-        let server = Arc::new(HeldHost::default());
-        let events = Arc::new(RecordingSink::default());
-        let clock = Arc::new(PausedClock::default());
-        let ports = Ports {
-            state: state.clone(),
+        let fakes = Fakes {
+            state: Arc::new(MemoryState::default()),
             storage: Arc::new(MemoryStorage::default().with_folder(folder())),
-            protocols: vec![server.clone()],
-            clock: clock.clone(),
-            events: events.clone(),
-            net_env: Arc::new(FakeNetEnv::default()),
-            verifiers: vec![Arc::new(FnvVerifier::default())],
-            credentials: Arc::new(MemoryCredentials::default()),
+            server: Arc::new(HeldHost::default()),
+            events: Arc::new(RecordingSink::default()),
+            clock: Arc::new(PausedClock::default()),
         };
-        let engine = Engine::start(ports, settings, Layers::default())
+        let engine = Engine::start(fakes.ports(), settings, Layers::default())
             .await
             .expect("engine starts");
         Self {
             engine,
-            server,
-            state,
-            events,
-            clock,
+            server: fakes.server.clone(),
+            fakes,
         }
+    }
+
+    /// Lets the engine do all it would do now, failing if it never waits.
+    pub async fn settled(&self) {
+        settled(&self.fakes.clock).await;
     }
 
     /// Adds `url` into a folder of its own.
@@ -97,10 +115,10 @@ impl Hosted {
 
     fn watch(&self) -> Watch {
         Watch::new(vec![
-            self.state.commits(),
-            self.events.published(),
+            self.fakes.state.commits(),
+            self.fakes.events.published(),
             self.server.changes(),
-            self.clock.woke(),
+            self.fakes.clock.woke(),
         ])
     }
 
