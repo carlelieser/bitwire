@@ -8,6 +8,7 @@
 mod allocate;
 mod claim;
 mod finalize;
+mod finished;
 mod folder;
 mod folding;
 mod io;
@@ -64,6 +65,8 @@ impl Default for FsOptions {
 struct OpenPart {
     pub(crate) target: PathBuf,
     pub(crate) queue: Arc<Queue>,
+    /// A finished file opened to read: never written, moved, or deleted.
+    pub(crate) is_finished: bool,
 }
 
 impl Default for FsStorage {
@@ -119,6 +122,15 @@ impl FsStorage {
             .ok_or_else(|| unknown_part(operation))
     }
 
+    /// `take`, but a finished file's handle is refused and kept.
+    fn take_part(&self, part: PartHandle, operation: &'static str) -> Result<Arc<OpenPart>, StorageError> {
+        let open = self.get(&part, operation)?;
+        if open.is_finished {
+            return Err(finished::read_only(operation, &open.target));
+        }
+        self.take(part, operation)
+    }
+
     fn is_open(&self, target: &Path) -> bool {
         self.lock().values().any(|part| part.target == target)
     }
@@ -165,6 +177,9 @@ impl StoragePort for FsStorage {
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
         let part = self.get(part, "write_at")?;
+        if part.is_finished {
+            return Err(finished::read_only("write_at", &part.target));
+        }
         self.writers.write(&part.queue, offset, data).await
     }
 
@@ -175,7 +190,12 @@ impl StoragePort for FsStorage {
     }
 
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
-        let queue = Arc::clone(&self.get(part, "flush")?.queue);
+        let part = self.get(part, "flush")?;
+        // Nothing was written, and Windows syncs only a handle that writes.
+        if part.is_finished {
+            return Ok(());
+        }
+        let queue = Arc::clone(&part.queue);
         queue.drain().await?;
         blocking("flush", move || {
             queue
@@ -194,7 +214,7 @@ impl StoragePort for FsStorage {
     /// Releases the handle either way; a part that could not be placed stays
     /// on disk, and `prepare` reopens it.
     async fn finalize(&self, handle: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
-        let part = self.take(handle, "finalize")?;
+        let part = self.take_part(handle, "finalize")?;
         part.queue.drain().await?;
         let mover = self.mover;
         let placed = blocking("finalize", move || {
@@ -207,7 +227,7 @@ impl StoragePort for FsStorage {
     }
 
     async fn discard(&self, handle: PartHandle) -> Result<(), StorageError> {
-        let queue = Arc::clone(&self.take(handle, "discard")?.queue);
+        let queue = Arc::clone(&self.take_part(handle, "discard")?.queue);
         queue.forget();
         // A write already underway may fail as the file goes; that is moot.
         let _ = queue.drain().await;
@@ -234,6 +254,14 @@ impl StoragePort for FsStorage {
         let (trash, trashed, mover) = (self.trash.clone(), trashed.to_owned(), self.mover);
         let file = file.as_path().to_owned();
         blocking("restore", move || trash.give_back(&trashed, &file, mover)).await
+    }
+
+    async fn open_finished(&self, file: &TargetPath) -> Result<PartHandle, StorageError> {
+        let file = file.as_path().to_owned();
+        let opened = blocking("open_finished", move || finished::open_finished(&file)).await?;
+        let id = self.next_part.fetch_add(1, Ordering::Relaxed) + 1;
+        self.lock().insert(id, Arc::new(opened));
+        Ok(PartHandle::new(id))
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

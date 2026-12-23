@@ -125,7 +125,8 @@ impl NameFolding {
     }
 }
 
-/// An open part file, issued by `StoragePort::prepare`.
+/// An open part file, issued by `StoragePort::prepare`, or a finished file
+/// opened to read by `StoragePort::open_finished`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PartHandle(u64);
 

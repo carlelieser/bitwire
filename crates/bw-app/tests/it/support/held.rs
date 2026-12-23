@@ -124,6 +124,10 @@ impl StoragePort for HeldStorage {
     async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError> {
         self.inner.free_space(folder).await
     }
+
+    async fn open_finished(&self, file: &TargetPath) -> Result<PartHandle, StorageError> {
+        self.inner.open_finished(file).await
+    }
 }
 
 /// Sleeps of more than half of [`TickClock::LONG`] wait for

@@ -48,6 +48,12 @@ pub trait StoragePort: Send + Sync {
     /// the file in the Trash, and with `NotFound` when the Trash no longer
     /// holds it.
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
+    /// Opens the finished file `file` to read, as a seeding torrent does;
+    /// a link at the name is never followed and fails with `NotFound`,
+    /// like a missing file, and a folder fails with `IsFolder`. The handle
+    /// reads and closes; `write_at`, `finalize`, and `discard` refuse it
+    /// with `PermissionDenied` and leave the file as it is.
+    async fn open_finished(&self, file: &TargetPath) -> Result<PartHandle, StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
     /// Whether the name `file` is a folder, which no policy replaces. A

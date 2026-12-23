@@ -8,6 +8,7 @@ use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPa
 use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
 use bytes::Bytes;
 
+mod finished;
 mod meeting;
 mod rules;
 mod setup;
@@ -47,6 +48,7 @@ struct State {
 struct Part {
     target: PathBuf,
     data: Vec<u8>,
+    is_finished: bool,
 }
 
 impl MemoryStorage {
@@ -118,6 +120,7 @@ impl StoragePort for MemoryStorage {
         let part = Part {
             target: target.as_path().to_owned(),
             data,
+            is_finished: false,
         };
         state.parts.insert(id, part);
         Ok(PartHandle::new(id))
@@ -125,6 +128,7 @@ impl StoragePort for MemoryStorage {
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
         let mut state = self.lock();
+        state.refuse_finished(part, "write_at")?;
         if state.is_full {
             return Err(error(StorageErrorKind::NoSpace, "write_at", None));
         }
@@ -153,12 +157,15 @@ impl StoragePort for MemoryStorage {
     async fn close(&self, part: PartHandle) -> Result<(), StorageError> {
         let mut state = self.lock();
         let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("close"))?;
-        state.closed.insert(part.target, part.data);
+        if !part.is_finished {
+            state.closed.insert(part.target, part.data);
+        }
         Ok(())
     }
 
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
         let mut state = self.lock();
+        state.refuse_finished(&part, "finalize")?;
         let target = state.part(&part, "finalize")?.target.clone();
         let part = state.parts.remove(&part.id()).expect("part checked above");
         let destination = state
@@ -194,7 +201,9 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError> {
-        self.lock()
+        let mut state = self.lock();
+        state.refuse_finished(&part, "discard")?;
+        state
             .parts
             .remove(&part.id())
             .map(|_| ())
@@ -221,6 +230,10 @@ impl StoragePort for MemoryStorage {
         let data = held.ok_or_else(|| error(StorageErrorKind::NotFound, "restore", Some(path)))?;
         state.files.insert(path.to_owned(), data);
         Ok(())
+    }
+
+    async fn open_finished(&self, file: &TargetPath) -> Result<PartHandle, StorageError> {
+        self.lock().open_finished(file.as_path())
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

@@ -47,6 +47,7 @@ pub(crate) fn open_part(
     Ok(OpenPart {
         target: target.to_owned(),
         queue: Arc::new(Queue::new(path, file)),
+        is_finished: false,
     })
 }
 
