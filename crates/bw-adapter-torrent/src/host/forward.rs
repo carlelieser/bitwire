@@ -4,7 +4,7 @@ use bw_core::ports::{StorageError, StorageErrorKind};
 use cxx::SharedPtr;
 
 use super::TorrentDisk;
-use crate::disk::{Completions, DiskDone};
+use crate::disk::{Completions, DiskDone, is_stopped};
 use crate::ffi::{DiskCore, DiskErrorCode, HashDone, ReadDone, WriteDone};
 
 /// Hands a worker's results back to libtorrent, and keeps the first
@@ -19,7 +19,9 @@ impl Forward {
         let Err(error) = result else {
             return DiskErrorCode::None;
         };
-        if let Some(disk) = self.disk.upgrade() {
+        // A job never run because its worker stopped is no storage failure.
+        let disk = self.disk.upgrade().filter(|_| !is_stopped(error));
+        if let Some(disk) = disk {
             disk.failed(error);
         }
         match error.kind {
@@ -56,7 +58,12 @@ impl Completions for Forward {
                 let v1 = Vec::new();
                 self.core.complete_block_hash(&HashDone { id, v1, v2, error });
             }
-            DiskDone::Fence { id, .. } => self.core.complete_fence(id),
+            DiskDone::Fence { id, result } => {
+                // libtorrent's fences take no error: a flush that failed is
+                // the torrent's storage failure.
+                self.code(&result);
+                self.core.complete_fence(id);
+            }
         }
     }
 }

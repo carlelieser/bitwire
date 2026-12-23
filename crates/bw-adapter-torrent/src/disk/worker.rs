@@ -84,11 +84,20 @@ impl Drop for Pending {
     }
 }
 
+/// The operation of the failure a job that was never run completes with.
+const STOPPED: &str = "stop";
+
+/// Whether `error` is that of a job never run because its worker stopped:
+/// no fault of the storage.
+pub fn is_stopped(error: &StorageError) -> bool {
+    error.operation == STOPPED
+}
+
 /// What a job that was never run completes with.
 pub fn stopped(job: DiskJob) -> DiskDone {
     let error = || {
         let message = "the torrent's disk worker stopped".to_owned();
-        failure(StorageErrorKind::Other, "disk", message)
+        failure(StorageErrorKind::Other, STOPPED, message)
     };
     match job {
         DiskJob::Read { id, .. } => DiskDone::Read {
