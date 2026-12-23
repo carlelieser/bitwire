@@ -9,6 +9,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsAcceptor;
 
+use super::wire::track;
 use super::{ConnectionId, State, respond};
 
 pub(super) async fn accept_loop(listener: TcpListener, tls: Option<TlsAcceptor>, state: State) {
@@ -35,8 +36,10 @@ async fn serve_connection<S>(stream: S, state: State, id: ConnectionId)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    let (stream, flushes) = track(stream);
     let service = service_fn(move |mut request: hyper::Request<hyper::body::Incoming>| {
         request.extensions_mut().insert(id);
+        request.extensions_mut().insert(flushes.clone());
         respond::respond(Arc::clone(&state), request)
     });
     // A dropped connection is a fault this server injects on purpose.

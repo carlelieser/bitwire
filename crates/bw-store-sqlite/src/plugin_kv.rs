@@ -1,8 +1,9 @@
 //! Rows of `plugin_kv`: each plugin's private key-value store. A write
 //! drops the plugin's expired keys and checks the quota in the same
-//! transaction, so two instances writing at once cannot overrun it.
+//! transaction, so two instances writing at once cannot overrun it; the
+//! expired keys stay dropped when the write is refused.
 
-use bw_core::ports::{KvKey, KvSet, KvWrite};
+use bw_core::ports::{KV_ROW_OVERHEAD_BYTES, KvKey, KvSet, KvWrite};
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -23,20 +24,21 @@ pub fn get(connection: &mut Connection, key: &KvKey, now: Timestamp) -> rusqlite
 
 pub fn set(connection: &mut Connection, write: &KvWrite) -> rusqlite::Result<KvSet> {
     let transaction = connection.transaction()?;
-    let plugin = write.key.plugin.as_str();
+    let entry = write.entry();
+    let plugin = entry.key.plugin.as_str();
     transaction.execute(
         "DELETE FROM plugin_kv WHERE plugin_id = ?1 AND expires_at <= ?2",
-        params![plugin, write.now.0],
+        params![plugin, write.now().0],
     )?;
     let others: i64 = transaction.query_row(
-        "SELECT COALESCE(SUM(length(CAST(key AS BLOB)) + length(value)), 0) FROM plugin_kv
+        "SELECT COALESCE(SUM(length(CAST(key AS BLOB)) + length(value) + ?3), 0) FROM plugin_kv
          WHERE plugin_id = ?1 AND key != ?2",
-        params![plugin, write.key.key],
+        params![plugin, entry.key.key, to_sql_int(KV_ROW_OVERHEAD_BYTES)],
         |row| row.get(0),
     )?;
-    let size = write.key.key.len() + write.value.len();
-    let total = others.saturating_add(to_sql_int(u64::try_from(size).unwrap_or(u64::MAX)));
-    if total > to_sql_int(write.quota) {
+    let total = others.saturating_add(to_sql_int(write.row_bytes()));
+    if total > to_sql_int(write.quota()) {
+        transaction.commit()?;
         return Ok(KvSet::QuotaExceeded);
     }
     transaction.execute(
@@ -44,9 +46,9 @@ pub fn set(connection: &mut Connection, write: &KvWrite) -> rusqlite::Result<KvS
          ON CONFLICT (plugin_id, key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at",
         params![
             plugin,
-            write.key.key,
-            write.value,
-            write.expires_at.map(|at| at.0)
+            entry.key.key,
+            entry.value,
+            entry.expires_at.map(|at| at.0)
         ],
     )?;
     transaction.commit()?;

@@ -57,7 +57,20 @@ fn kinds_and_capabilities_round_trip_their_names() {
     for kind in ExtensionKind::ALL {
         assert_eq!(ExtensionKind::from_name(kind.name()), Some(kind));
     }
-    assert_eq!(ExtensionKind::from_name("protocol"), None);
+    let names: Vec<&str> = ExtensionKind::ALL.iter().map(|kind| kind.name()).collect();
+    let section_2 = [
+        "resolver",
+        "protocol",
+        "request-signer",
+        "verifier",
+        "post-processor",
+        "notifier",
+        "event-handler",
+        "scheduled",
+        "ui",
+    ];
+    assert_eq!(names, section_2);
+    assert_eq!(ExtensionKind::from_name("rule"), None);
     for capability in Capability::ALL {
         assert_eq!(Capability::from_name(capability.name()), Some(capability));
     }

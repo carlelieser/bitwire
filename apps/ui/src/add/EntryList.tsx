@@ -1,33 +1,65 @@
-import { RotateCw } from "lucide-solid";
-import { Index, Match, Show, Switch } from "solid-js";
+// The add dialog's list of rows (FEATURES §5 "Add dialog"): only the rows in
+// view are drawn, so a paste of 10,000 links draws a screenful.
 
-import { SegmentedControl } from "../components";
-import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/format";
-import { FileIcon } from "../jobs/icons";
+import { For, Show } from "solid-js";
+
+import { InlineAlert } from "../components";
+import type { SizeBase } from "../jobs/format";
+import { EntryRow } from "./EntryRow";
+import { createEntryWindow, type EntryWindow } from "./entryWindow";
 import type { AddForm } from "./form";
-import { entryOptions } from "../request/model";
-import { linkWithoutLogin } from "../request/signIn";
+import { displayName } from "./model";
 import { type NameState, previewOf } from "./namePreview";
-import { clashLine, isReplaceRuledOut } from "./nameClash";
-import type { PluginBlocker } from "./pluginForms";
-import { PluginNotes } from "./PluginSections";
-import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
+import { clashLine } from "./nameClash";
 
-const CHOICES = [
-  { value: "skip", label: "Skip" },
-  { value: "add", label: "Add again" },
-  { value: "replace", label: "Replace" },
-] as const;
+interface ListProps {
+  form: AddForm;
+  sizeBase: SizeBase;
+  names?: (() => NameState) | undefined;
+}
 
-/** One row per entry: checkbox, name, size, type, status (FEATURES §5 "Add dialog"). */
-export function EntryList(props: { form: AddForm; sizeBase: SizeBase; names?: (() => NameState) | undefined }) {
+/** One row per entry: checkbox, name, size, type, status; the arrow keys, Home, End, and the page keys move between rows. */
+export function EntryList(props: ListProps) {
+  const list = createEntryWindow({ rows: props.form, selected: () => props.form.selected()?.input, select: props.form.select, onShown: props.form.showing });
+  const { layout, view } = list;
   return (
     <>
-      <div class="add-entries" role="list" aria-label="Downloads to add">
-        <Index each={props.form.entries()}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} />}</Index>
+      <div ref={view.attach} class="add-entries" role="list" aria-label="Downloads to add" onScroll={view.onScroll} onKeyDown={list.onKeyDown} onFocusIn={list.onFocusIn} onFocusOut={list.onFocusOut}>
+        <div class="add-entries-space" style={{ height: `${layout.top(layout.count())}px` }}>
+          <For each={[...list.drawn().keys()]}>{(input) => <Slot {...props} list={list} input={input} index={list.drawn().get(input) ?? 0} />}</For>
+        </div>
       </div>
+      <ProblemRows form={props.form} list={list} />
       <ClashAnnouncement form={props.form} names={props.names} />
     </>
+  );
+}
+
+/** One drawn row, at `index` in the whole list. */
+function Slot(props: ListProps & { list: EntryWindow; input: string; index: number }) {
+  const place = () => ({ position: props.index + 1, size: props.form.count(), isSelected: props.list.isSelected(props.input), isTabStop: props.list.isTabStop(props.input), attach: (element: HTMLElement) => props.list.attach(element, props.input) });
+  return (
+    <div class="add-entry-slot" style={{ transform: `translateY(${props.list.layout.top(props.index)}px)` }}>
+      <Show when={props.form.row(props.input)}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} place={place()} />}</Show>
+    </div>
+  );
+}
+
+/** How many rows keep Download disabled, and a way to the next of them wherever it is in the list. */
+function ProblemRows(props: { form: AddForm; list: EntryWindow }) {
+  const count = () => props.form.tally.amount("blocked");
+  const showNext = () => {
+    const next = props.form.nextBlocked(props.form.selected()?.input);
+    if (next !== undefined) {
+      props.list.moveTo(next);
+    }
+  };
+  return (
+    <Show when={count() > 0}>
+      <InlineAlert severity="danger" action={{ label: "Show next", onClick: showNext }}>
+        {count() === 1 ? "1 row needs a change before Download." : `${count()} rows need a change before Download.`}
+      </InlineAlert>
+    </Show>
   );
 }
 
@@ -45,116 +77,5 @@ function ClashAnnouncement(props: { form: AddForm; names: (() => NameState) | un
     <div class="add-clash-announcement" role="status" aria-live="polite">
       {text()}
     </div>
-  );
-}
-
-function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; names: (() => NameState) | undefined }) {
-  const name = () => displayName(props.entry);
-  const probe = () => (props.entry.status.kind === "ready" ? props.entry.status.probe : undefined);
-  const preview = () => (props.names === undefined ? undefined : previewOf(props.names(), props.entry.input));
-  const clash = () => clashLine(preview());
-  const extension = () => name().match(/(\.[^.]+)$/)?.[1] ?? "";
-  return (
-    <div class="add-entry" role="listitem" aria-current={props.form.entries().length > 1 && props.form.selected()?.input === props.entry.input} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
-      <input type="checkbox" checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
-      <FileIcon extension={extension()} />
-      <span class="add-entry-name" title={linkWithoutLogin(props.entry.input)}>
-        {name()}
-      </span>
-      <Show when={props.entry.status.kind !== "failed"}>
-        <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
-        <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
-      </Show>
-      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} onRetry={() => props.form.retry(props.entry.input)} />
-      <Show when={props.form.entries().length > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
-        <div class="add-entry-checksum">Checksum not recognized</div>
-      </Show>
-      <Show when={clash()}>
-        {(line) => (
-          <div class="add-entry-clash" classList={{ "is-warning": line().severity === "warning" }}>
-            {line().text}
-          </div>
-        )}
-      </Show>
-      <Show when={props.entry.duplicate}>
-        {(duplicate) => (
-          <div class="add-entry-duplicate">
-            <span>Already in downloads ({VIEW_LABELS[viewState(duplicate().of.state)].toLowerCase()})</span>
-            <SegmentedControl label={`What to do with ${name()}`} value={duplicate().choice} options={CHOICES} onChange={(choice) => props.form.choose(props.entry.input, choice)} />
-          </div>
-        )}
-      </Show>
-      <Show when={props.form.entries().length > 1 && isOverwritten(props.entry) && !isReplaceRuledOut(preview())}>
-        <div class="add-entry-note">{`Overwrite is on: an existing ${name()} is replaced.`}</div>
-      </Show>
-      <PluginNotes notes={props.form.plugins.notes(props.entry)} />
-      <Show when={props.entry.duplicate?.choice === "skip" && entryOptions(props.entry.request) !== undefined}>
-        <div class="add-entry-note">Its options won't be applied while it is skipped.</div>
-      </Show>
-    </div>
-  );
-}
-
-function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; onRetry: () => void }) {
-  return (
-    <span class="add-entry-status" classList={{ "is-failed": props.entry.status.kind === "failed" }} role="status">
-      <Switch>
-        <Match when={props.entry.categoryRefusal !== undefined}>
-          <span class="failed">
-            Category refused
-            <span class="failed-reason">See Category</span>
-          </span>
-        </Match>
-        <Match when={props.entry.status.kind === "checking"}>
-          <span class="add-spinner" aria-hidden={true} />
-          Checking…
-        </Match>
-        <Match when={props.entry.status.kind === "refused"}>
-          <span class="failed">
-            Options refused
-            <span class="failed-reason">See Advanced</span>
-          </span>
-        </Match>
-        <Match when={hasOptionProblem(props.entry)}>
-          <span class="failed">
-            Options not valid
-            <span class="failed-reason">See Advanced</span>
-          </span>
-        </Match>
-        <Match when={props.plugin}>
-          {(blocker) => (
-            <span class="failed">
-              {blocker().text}
-              <span class="failed-reason">{`See ${blocker().plugin}`}</span>
-            </span>
-          )}
-        </Match>
-        <Match when={props.entry.status.kind === "ready" && props.entry.status.probe.size === undefined}>
-          <span class="secondary">Size unknown</span>
-        </Match>
-        <Match when={props.entry.status.kind === "failed" ? props.entry.status : undefined}>
-          {(failed) => (
-            <>
-              <span class="failed">
-                {failed().needsSignIn === true ? "Sign-in required" : "Failed"}
-                <span class="failed-reason">{failed().reason}</span>
-              </span>
-              <Show
-                when={failed().needsSignIn === true}
-                fallback={
-                  <button type="button" class="bw-icon-button" aria-label="Retry" onClick={() => props.onRetry()}>
-                    <RotateCw size={14} stroke-width={1.75} aria-hidden={true} />
-                  </button>
-                }
-              >
-                <button type="button" class="bw-button" onClick={() => props.onRetry()}>
-                  Sign in
-                </button>
-              </Show>
-            </>
-          )}
-        </Match>
-      </Switch>
-    </span>
   );
 }

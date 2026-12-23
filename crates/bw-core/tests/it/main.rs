@@ -15,6 +15,7 @@ mod job_category_wire;
 mod job_wire;
 mod locators_and_ids;
 mod plugin;
+mod plugin_kv;
 mod ports;
 mod probe_response;
 mod request_rules;

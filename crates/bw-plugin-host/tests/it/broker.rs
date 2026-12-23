@@ -206,7 +206,7 @@ async fn a_component_importing_outside_the_wit_is_refused_when_compiled() {
         ("bitwire-plugin.toml", support::RESOLVER_MANIFEST.as_bytes()),
         ("plugin.wasm", &component),
     ]);
-    let package = bw_plugin_host::package::Package::read(&archive).expect("reads");
+    let package = support::read(&archive).expect("reads");
 
     let refused = harness.host.compile(&package).err().expect("refused");
 

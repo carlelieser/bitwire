@@ -91,6 +91,8 @@ assertion follows an event, never a duration:
 - No widened tolerances, retries, or lower-bound-only timing checks.
 
 `cargo xtask check-test-time` fails CI on a real sleep, a read of std's
-clocks, or a Tokio timer in a file whose tests run on real time. A place
-that reads the clock only as an origin and never waits on it can go on the
+clocks, or a Tokio timer in a file whose tests run on real time. It also
+scans the library code of the test-support crates (`bw-testkit`): that code
+names no Tokio timer, sleep, or clock read, and waits on the clock a test
+injects, a gate, or an event instead. A place that reads the clock only as an origin and never waits on it can go on the
 allow-list in `xtask/src/test_time.rs`, with its reason.

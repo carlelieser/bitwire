@@ -245,3 +245,12 @@ fn deep_nesting_within_the_size_limit_is_refused_not_overflowed() {
     assert!(tables.len() <= 64 * 1024);
     assert_eq!(refusal(&tables).0, ManifestErrorKind::Syntax);
 }
+
+#[test]
+fn deep_dotted_keys_within_the_size_limit_are_refused_not_overflowed() {
+    let path = vec!["a"; 32_000].join(".");
+    for text in [format!("{path} = 1"), format!("[{path}]")] {
+        assert!(text.len() <= 64 * 1024);
+        assert!(Manifest::parse(&text).is_err());
+    }
+}

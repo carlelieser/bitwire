@@ -61,7 +61,7 @@ impl Harness {
             ("bitwire-plugin.toml", manifest.as_bytes()),
             ("plugin.wasm", component),
         ]);
-        let package = Package::read(&archive).expect("fixture package reads");
+        let package = super::read(&archive).expect("fixture package reads");
         self.store(&package, &archive).await;
         let compiled = self.host.compile(&package).expect("fixture compiles");
         let setup = PluginSetup {

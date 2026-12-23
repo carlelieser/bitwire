@@ -3,7 +3,7 @@
 //! anything reaches the store.
 
 use bw_core::plugin::Capability;
-use bw_core::ports::{KvKey, KvSet, KvWrite};
+use bw_core::ports::{KvEntry, KvKey, KvLimit, KvSet, KvWrite};
 use bw_core::time::Timestamp;
 
 use super::super::bindings::bitwire::plugin::kv::Host;
@@ -11,10 +11,7 @@ use super::super::bindings::bitwire::plugin::types::HostError;
 use super::super::state::HostState;
 use super::denied;
 
-/// The longest key, in bytes.
-pub const MAX_KEY_BYTES: usize = 256;
-/// The largest value, in bytes.
-pub const MAX_VALUE_BYTES: usize = 64 * 1024;
+pub use bw_core::ports::{MAX_KV_KEY_BYTES as MAX_KEY_BYTES, MAX_KV_VALUE_BYTES as MAX_VALUE_BYTES};
 
 type Answer<T> = wasmtime::Result<Result<T, HostError>>;
 
@@ -22,9 +19,7 @@ impl HostState {
     fn kv_key(&self, key: String) -> Result<KvKey, HostError> {
         self.broker.check(Capability::Storage).map_err(denied)?;
         if key.len() > MAX_KEY_BYTES {
-            return Err(HostError::Invalid(format!(
-                "a key is at most {MAX_KEY_BYTES} bytes"
-            )));
+            return Err(HostError::Invalid(KvLimit::KeyTooLong.to_string()));
         }
         Ok(KvKey {
             plugin: self.plugin.clone(),
@@ -57,17 +52,14 @@ impl Host for HostState {
             Ok(key) => key,
             Err(error) => return Ok(Err(error)),
         };
-        if value.len() > MAX_VALUE_BYTES {
-            return Ok(Err(HostError::Invalid(format!(
-                "a value is at most {MAX_VALUE_BYTES} bytes"
-            ))));
-        }
-        let write = KvWrite {
+        let entry = KvEntry {
             key,
             value,
             expires_at: self.expiry(ttl_seconds),
-            quota: self.broker.kv_quota(),
-            now: self.ports.clock.wall(),
+        };
+        let write = match KvWrite::new(entry, self.broker.kv_quota(), self.ports.clock.wall()) {
+            Ok(write) => write,
+            Err(limit) => return Ok(Err(HostError::Invalid(limit.to_string()))),
         };
         let stored = self.ports.state.kv_set(write).await;
         Ok(match stored {

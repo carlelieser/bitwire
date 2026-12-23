@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bw_core::locator::{Handles, Locator};
 use bw_core::plugin::{Capability, ExtensionKind};
-use bw_plugin_host::manifest::{EngineAccess, ExtensionSettings, Hosts, Manifest, PostScope, Scope};
+use bw_plugin_host::manifest::{EngineAccess, ExtensionSettings, Host, Hosts, Manifest, PostScope, Scope};
 
 const FULL: &str = r#"
 [plugin]
@@ -106,8 +106,9 @@ fn capabilities_carry_their_scopes() {
     else {
         panic!("network scope");
     };
-    assert!(hosts[1].covers("objects.githubusercontent.com"));
-    assert!(!hosts[1].covers("githubusercontent.com"));
+    let host = |text| Host::parse(text).expect("host");
+    assert!(hosts[1].covers(&host("objects.githubusercontent.com")));
+    assert!(!hosts[1].covers(&host("githubusercontent.com")));
     assert!(manifest.request(Capability::Notify).is_none());
 }
 

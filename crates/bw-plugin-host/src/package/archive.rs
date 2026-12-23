@@ -9,21 +9,27 @@ use zip::ZipArchive;
 use zip::read::ZipFile;
 use zip::result::ZipError;
 
-use super::MAX_UNPACKED_BYTES;
 use super::central;
 use super::error::{PackageError, PackageErrorKind};
+use super::{MAX_ICON_BYTES, MAX_UNPACKED_BYTES};
+use crate::manifest::MAX_MANIFEST_BYTES;
 
 /// Files a package may hold besides `locales/<lang>.ftl`.
 const FIXED_FILES: [&str; 6] = [
     super::MANIFEST,
     super::COMPONENT,
-    "icon.svg",
+    super::ICON,
     "README.md",
     "LICENSE",
     super::SIGNATURE,
 ];
 /// The longest locale tag, as BCP 47 bounds a language tag.
 const MAX_LOCALE_BYTES: usize = 35;
+/// Files with a limit of their own, inflated no further than it.
+const FILE_LIMITS: [(&str, usize); 2] = [
+    (super::MANIFEST, MAX_MANIFEST_BYTES),
+    (super::ICON, MAX_ICON_BYTES),
+];
 
 type Zip<'a> = ZipArchive<Cursor<&'a [u8]>>;
 
@@ -35,7 +41,7 @@ pub(crate) struct Entry {
 
 pub(crate) fn unpack(archive: &[u8]) -> Result<Vec<Entry>, PackageError> {
     let mut zip = ZipArchive::new(Cursor::new(archive)).map_err(not_zip)?;
-    central::check_unique(archive)?;
+    central::check(archive, &zip)?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut budget = MAX_UNPACKED_BYTES;
     for index in 0..zip.len() {
@@ -108,16 +114,24 @@ fn is_locale(path: &str) -> bool {
     is_charset && (1..=MAX_LOCALE_BYTES).contains(&tag.len())
 }
 
-/// Reads at most `budget` bytes, one more to tell an overrun.
+/// Reads at most the file's own limit, or `budget` when that is less, and
+/// one byte more to tell an overrun.
 fn inflate(file: ZipFile<'_, Cursor<&[u8]>>, path: &str, budget: usize) -> Result<Vec<u8>, PackageError> {
-    let limit = u64::try_from(budget).unwrap_or(u64::MAX).saturating_add(1);
+    let own = FILE_LIMITS
+        .iter()
+        .find(|(name, _)| *name == path)
+        .map(|(_, limit)| *limit);
+    let limit = own.map_or(budget, |own| own.min(budget));
     let mut bytes = Vec::new();
-    file.take(limit)
+    file.take(u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1))
         .read_to_end(&mut bytes)
         .map_err(|error| PackageError::new(PackageErrorKind::NotZip, format!("{path}: {error}")))?;
-    if bytes.len() > budget {
-        let reason = format!("its files unpack to more than {MAX_UNPACKED_BYTES} bytes");
-        return Err(PackageError::new(PackageErrorKind::FileTooLarge, reason));
+    if bytes.len() <= limit {
+        return Ok(bytes);
     }
-    Ok(bytes)
+    let reason = match own {
+        Some(own) if own <= budget => format!("{path} unpacks to more than {own} bytes"),
+        _ => format!("its files unpack to more than {MAX_UNPACKED_BYTES} bytes"),
+    };
+    Err(PackageError::new(PackageErrorKind::FileTooLarge, reason))
 }

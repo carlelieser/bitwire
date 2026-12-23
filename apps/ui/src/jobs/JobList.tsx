@@ -1,10 +1,11 @@
 // The virtualized job list (FEATURES §5 "Job list", DESIGN §4.2): only rows
 // in view exist in the DOM, so 10,000 jobs scroll like 10.
 
-import { type Accessor, createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show } from "solid-js";
+import { type Accessor, createEffect, createMemo, Index, on, Show } from "solid-js";
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
+import { createListWindow, fixedRows } from "../components/listWindow";
 import { editableIds, isAvailable, type JobAction, openableIds } from "./actions";
 import { pointAnchor, rowAnchor } from "./anchors";
 import { spaceActions } from "./commands";
@@ -17,9 +18,6 @@ import { reorderKey, stepMove } from "./rowOrder";
 import { createRowSignals } from "./rowSignals";
 import { click, contextTarget, move, prune, type Selection, selectAll } from "./selection";
 import type { JobTable, Row, Sort } from "./table";
-
-/** Rows drawn beyond each edge so fast scrolling shows no gaps. */
-const OVERSCAN = 8;
 
 export interface JobListProps {
   table: JobTable;
@@ -54,45 +52,14 @@ export interface JobListProps {
   reorder: RowMoves;
 }
 
-/** Scroll position, viewport height, and the rows they put in view. */
+/** The rows in view, each with its place in the list. */
 function createWindow(ids: Accessor<readonly string[]>, rowHeight: Accessor<number>, onWidth: (width: number) => void) {
-  const [scrollTop, setScrollTop] = createSignal(0);
-  const [height, setHeight] = createSignal(0);
-  let viewport: HTMLDivElement | undefined;
-  onMount(() => {
-    const observer = new ResizeObserver(() => {
-      setHeight(viewport?.clientHeight ?? 0);
-      onWidth(viewport?.clientWidth ?? 0);
-    });
-    if (viewport !== undefined) {
-      observer.observe(viewport);
-    }
-    onCleanup(() => observer.disconnect());
-  });
+  const view = createListWindow(fixedRows(() => ids().length, rowHeight), { onWidth });
   const visible = createMemo(() => {
-    const all = ids();
-    const first = Math.max(0, Math.floor(scrollTop() / rowHeight()) - OVERSCAN);
-    const last = Math.min(all.length, Math.ceil((scrollTop() + height()) / rowHeight()) + OVERSCAN);
-    return all.slice(first, last).map((id, offset) => ({ id, index: first + offset }));
+    const { first, last } = view.range();
+    return ids().slice(first, last).map((id, offset) => ({ id, index: first + offset }));
   });
-  /** Scrolls the least distance that brings row `index` into view. */
-  const reveal = (index: number) => {
-    if (viewport === undefined || index < 0) {
-      return;
-    }
-    const top = index * rowHeight();
-    const bottom = top + rowHeight() - viewport.clientHeight;
-    viewport.scrollTop = Math.min(Math.max(viewport.scrollTop, bottom), top);
-  };
-  const toTop = () => {
-    if (viewport !== undefined) {
-      viewport.scrollTop = 0;
-    }
-    setScrollTop(0);
-  };
-  const attach = (element: HTMLDivElement) => (viewport = element);
-  const onScroll = () => setScrollTop(viewport?.scrollTop ?? 0);
-  return { visible, reveal, toTop, attach, onScroll };
+  return { ...view, visible };
 }
 
 interface Keys {
