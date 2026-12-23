@@ -135,12 +135,13 @@ async fn items_count_what_the_pass_removes_while_a_clock_is_watched() {
     assert_eq!(history.listed().await, 2);
 }
 
-/// A watch resumed after a day and an hour off is held by a mark ten and a
-/// half minutes into the next run, believing a time an hour after the first
-/// run began, behind the clock, which is then watched anew: no pass follows
-/// a mark that leaves a reading watched, so the ageing start the hold owes
-/// the history from before the upgrade is not yet written. The count writes
-/// it first, as the pass does, so that history counts among what goes once
+/// A watch resumed after a day and an hour off has ten minutes left, and
+/// its pass is due then. Five minutes in, the machine sleeps for ten: the
+/// mark a minute after it wakes reaches the hour, held believing a time
+/// behind the clock, which is then watched anew, and a mark that leaves a
+/// reading watched runs no pass, so the ageing start the hold owes the
+/// history from before the upgrade is not yet written. The count writes it
+/// first, as the pass does, so that history counts among what goes once
 /// the clock is believed.
 #[tokio::test(start_paused = true)]
 async fn the_count_writes_what_a_hold_owes_before_counting() {
@@ -154,7 +155,9 @@ async fn the_count_writes_what_a_hold_owes_before_counting() {
     let old = history.unaged[0];
     history.pass_after(50 * minute).await;
     let history = history.restart(Duration::from_secs(DAY as u64) + HOUR, 0).await;
-    history.pass_after(10 * minute + Duration::from_secs(30)).await;
+    history.pass_after(5 * minute).await;
+    history.clock.suspend(10 * minute);
+    history.pass_after(minute).await;
 
     let counted = history.fixture.engine.count_expired("1d").await.expect("count");
 
