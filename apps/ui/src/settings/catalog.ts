@@ -1,9 +1,9 @@
 // The sections of the settings window and the settings in each, which the
 // search field filters.
 
-export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "categories" | "connections" | "limits" | "advanced";
+export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "categories" | "connections" | "limits" | "plugins" | "advanced";
 
-const SECTION_IDS: readonly SectionId[] = ["general", "appearance", "notifications", "downloads", "categories", "connections", "limits", "advanced"];
+const SECTION_IDS: readonly SectionId[] = ["general", "appearance", "notifications", "downloads", "categories", "connections", "limits", "plugins", "advanced"];
 
 /** The section a name stands for, or `undefined` when it names none. */
 export function parseSection(name: string | null): SectionId | undefined {
@@ -62,6 +62,7 @@ export const SECTIONS: readonly Section[] = [
     },
   },
   { id: "limits", label: "Limits", settings: { download: "Limit download speed", presets: "Presets" } },
+  { id: "plugins", label: "Plugins", settings: { installed: "Installed plugins" } },
   {
     id: "advanced",
     label: "Advanced",
@@ -80,12 +81,13 @@ export const SECTIONS: readonly Section[] = [
 /** Settings for macOS's menu bar and Dock, which other systems lack. */
 const MAC_ONLY: ReadonlySet<string> = new Set(["showSpeed", "alwaysInDock"]);
 
-/** The sections and settings this system has. */
-export function sectionsFor(platform: string): readonly Section[] {
+/** The sections and settings this system has; Plugins only with an engine that has plugins. */
+export function sectionsFor(platform: string, hasPlugins = false): readonly Section[] {
+  const sections = hasPlugins ? SECTIONS : SECTIONS.filter((section) => section.id !== "plugins");
   if (/mac/i.test(platform)) {
-    return SECTIONS;
+    return sections;
   }
-  return SECTIONS.map((section) => ({ ...section, settings: Object.fromEntries(Object.entries(section.settings).filter(([id]) => !MAC_ONLY.has(id))) }));
+  return sections.map((section) => ({ ...section, settings: Object.fromEntries(Object.entries(section.settings).filter(([id]) => !MAC_ONLY.has(id))) }));
 }
 
 /** The sections with a match, each with only its matching settings; a section's own name matches all of it. */

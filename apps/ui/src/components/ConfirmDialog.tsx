@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { InlineAlert } from "./InlineAlert";
+import { AttributedTitle } from "./PluginSource";
 
 /** An option the person sets before confirming. */
 export interface ConfirmCheck {
@@ -15,11 +16,19 @@ export interface ConfirmCheck {
 
 export interface ConfirmDialogProps {
   title: string;
+  /** The plugin whose question this is: its "From {plugin}" line starts the title (PLUGINS §7.5). */
+  fromPlugin?: string | undefined;
   body: string;
   /** The button that changes nothing. */
   keep: string;
   confirm: string;
+  /** `destructive` unless given; `primary` for a confirm that grants or opens rather than removes (DESIGN §4.1). */
+  confirmVariant?: "primary" | "destructive";
   checks?: ConfirmCheck[];
+  /** The id of a check the confirm button needs on, as "I understand…" before a high-risk grant. */
+  requires?: string;
+  /** A warning shown above the checks. */
+  warning?: string | undefined;
   /** The confirm button is off, as when what it would do cannot be done yet. */
   isConfirmOff?: boolean;
   /** Confirming leaves the dialog open, for the caller to close once its work is done; the confirm button is off while `isBusy`. */
@@ -65,6 +74,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     content?.querySelector<HTMLButtonElement>(".bw-confirm-buttons button")?.focus();
   };
   const options = createChecked(props.checks ?? []);
+  const isMissing = () => props.requires !== undefined && !options.checked().has(props.requires);
   const confirm = () => {
     if (props.isHeld !== true) {
       props.onClose();
@@ -77,13 +87,16 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         <AlertDialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position bw-confirm-position">
           <AlertDialog.Content ref={content} class="bw-sheet bw-confirm" onOpenAutoFocus={focusSafeButton}>
-            <AlertDialog.Title class="bw-confirm-title">{props.title}</AlertDialog.Title>
+            <AlertDialog.Title class="bw-confirm-title">
+              <AttributedTitle fromPlugin={props.fromPlugin}>{props.title}</AttributedTitle>
+            </AlertDialog.Title>
             <AlertDialog.Description class="bw-confirm-body">{props.body}</AlertDialog.Description>
+            <Show when={props.warning}>{(text) => <InlineAlert severity="warning">{text()}</InlineAlert>}</Show>
             <Show when={props.checks}>{(checks) => <Options checks={checks()} options={options} />}</Show>
             <Show when={props.problem}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
             <div class="bw-confirm-buttons">
               <Button onClick={() => props.onClose()}>{props.keep}</Button>
-              <Button variant="destructive" disabled={props.isConfirmOff === true || props.isBusy === true} onClick={confirm}>
+              <Button variant={props.confirmVariant ?? "destructive"} disabled={props.isConfirmOff === true || props.isBusy === true || isMissing()} onClick={confirm}>
                 {props.confirm}
               </Button>
             </div>
