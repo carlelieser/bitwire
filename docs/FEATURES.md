@@ -2318,7 +2318,11 @@ alert is that action for each download that waits on it; one begun from the plug
 does one that failed or expired (it says so as below) or was cancelled at
 the question or the sheet. What the window shows or selects by then
 changes nothing: a download removed meanwhile, or no longer failed, is not
-retried and nothing is said. A refused retry shows "Signed in to {plugin},
+retried and nothing is said. When one is removed or retried elsewhere
+between the read and the retry, an engine that refuses the whole
+`job.retry` for it (`not_found`), or stops there (`invalid_state`), has the
+window read the failed downloads again and retry the rest, once; an engine
+that skips such a download needs nothing more. A refused retry shows "Signed in to {plugin},
 but Bitwire couldn't retry its downloads: {reason}". A plugin turned off or
 uninstalled while its sign-in is asked about or open ends it: the question
 or the sheet closes, "Signing in to {plugin} stopped: it was turned off."

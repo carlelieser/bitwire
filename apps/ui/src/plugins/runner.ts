@@ -10,7 +10,7 @@ import type { PluginGateway } from "./gateway";
 import { type ActionCall, type EffectPorts, performAll, runAction } from "./perform";
 import { pluginReason } from "./pluginText";
 import type { FormDocument } from "./schema";
-import { type SignInJobs, waitingOnSignIn } from "./signInRetry";
+import { retryWaiting, type SignInJobs } from "./signInRetry";
 import { type AskedLink, type OpenSignIn, placeOf, PluginLinks } from "./signIns";
 import type { PluginChangedEvent } from "./wire";
 
@@ -181,10 +181,7 @@ export class PluginRunner {
       return;
     }
     try {
-      const ids = await waitingOnSignIn(jobs, this.deps.gateway, signIn.pluginId);
-      if (ids.length > 0) {
-        await jobs.retry(ids);
-      }
+      await retryWaiting(jobs, this.deps.gateway, signIn.pluginId);
     } catch (error: unknown) {
       this.deps.toast(`Signed in to ${signIn.pluginName}, but Bitwire couldn't retry its downloads: ${endSentence(reasonOf(error))}`);
     }
