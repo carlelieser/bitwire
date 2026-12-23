@@ -1,6 +1,6 @@
 // The add dialog's entries: parsed from the typed text, each probed once.
 
-import { createSignal, onCleanup } from "solid-js";
+import { batch, createSignal, onCleanup, untrack } from "solid-js";
 
 import { AUTOMATIC } from "../category/match";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
@@ -8,6 +8,7 @@ import { blankDraft, hasWholeSignIn, type RequestDraft } from "../request/model"
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
 import { checking, type DuplicateChoice, type Entry, isAwaitingSignIn, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
+import { createRowStore, type RowReader, type RowStore } from "./rows";
 
 /** The job that already has an input, if any. */
 export type FindJob = (input: string) => JobView | undefined;
@@ -44,26 +45,30 @@ function entryEdits(update: Update) {
 }
 
 /** What the dialog does to the list as a whole. */
-function rowActions(setEntries: (change: (all: Entry[]) => Entry[]) => void, cancel: (input: string) => boolean) {
+function rowActions(rows: RowStore, cancel: (input: string) => boolean) {
   /** A new folder or queue changes where every row goes, and Overwrite names the file of one folder. */
-  const forgetOverwrites = () => setEntries((all) => all.map((entry) => ({ ...entry, isOverwriting: false })));
+  const forgetOverwrites = () => rows.updateAll((entry) => (entry.isOverwriting === true ? { ...entry, isOverwriting: false } : entry));
   /** Forgets every secret typed: the options of every row, once they have been sent. */
-  const scrub = () => setEntries((all) => all.map((entry) => ({ ...entry, request: blankDraft() })));
+  const scrub = () => rows.updateAll((entry) => ({ ...entry, request: blankDraft() }));
   /** Puts the engine's refusal of an option on the row it concerned; an edit still waiting for its probe leaves the row's older answer behind, which is not kept. */
   const refuse = (input: string, refusals: RequestRefusals) => {
     const isStale = cancel(input);
     const statusOf = (entry: Entry): Status => (isStale ? { kind: "refused" } : refusedStatus(entry));
-    setEntries((all) => all.map((entry): Entry => (entry.input === input ? { ...entry, status: statusOf(entry), refusals } : entry)));
+    rows.update(input, (entry) => ({ ...entry, status: statusOf(entry), refusals }));
   };
   return { scrub, refuse, forgetOverwrites };
 }
 
 /** The row whose name and checksum show: the one picked, or the only one. */
-export function createSelection(entries: () => readonly Entry[]) {
+export function createSelection(rows: RowReader) {
   const [picked, select] = createSignal<string | undefined>(undefined);
+  const only = () => {
+    const order = rows.order();
+    return order.length === 1 ? rows.row(order[0] as string) : undefined;
+  };
   const selected = () => {
-    const all = entries();
-    return all.find((entry) => entry.input === picked()) ?? (all.length === 1 ? all[0] : undefined);
+    const input = picked();
+    return (input === undefined ? undefined : rows.row(input)) ?? only();
   };
   return { selected, select };
 }
@@ -71,18 +76,22 @@ export function createSelection(entries: () => readonly Entry[]) {
 /** Entries parsed from the text, each probed once; editing re-parses after a pause. */
 export function createEntries(api: EngineApi, initial: string, findJob: FindJob) {
   const [text, setText] = createSignal(initial);
-  const [entries, setEntries] = createSignal<Entry[]>([]);
+  const rows = createRowStore();
   const [rejected, setRejected] = createSignal<string[]>([]);
-  const update: Update = (input, change) => setEntries((all) => all.map((entry) => (entry.input === input ? change(entry) : entry)));
-  const { probe, reprobe, cancel } = createProber(api, entries, update);
-  const parse = () => {
-    const parsed = parseInputs(text());
-    const known = new Map(entries().map((entry) => [entry.input, entry]));
-    [...known.keys()].filter((input) => !parsed.inputs.includes(input)).forEach(cancel);
-    setEntries(parsed.inputs.map((input) => known.get(input) ?? checking(input, findJob(input))));
-    setRejected(parsed.rejected);
-    parsed.inputs.filter((input) => !known.has(input)).forEach((input) => probe(input));
-  };
+  const update: Update = rows.update;
+  const peek = (input: string) => untrack(() => rows.row(input));
+  const { probe, probeNew, reprobe, cancel, show } = createProber(api, peek, update);
+  /** Each line once, in a set, so a paste of thousands of links costs work in proportion to them. */
+  const parse = () =>
+    batch(() => {
+      const parsed = parseInputs(text());
+      const kept = new Set(parsed.inputs);
+      const known = new Set(untrack(rows.order));
+      [...known].filter((input) => !kept.has(input)).forEach(cancel);
+      rows.replace(parsed.inputs, (input) => checking(input, findJob(input)));
+      setRejected(parsed.rejected);
+      parsed.inputs.filter((input) => !known.has(input)).forEach(probeNew);
+    });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const edit = (next: string) => {
     setText(next);
@@ -100,7 +109,7 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
   const edits = entryEdits(update);
   /** The edit that clears a row's last refusal lets it go ahead: as the probe found it, unless the edit changes what a probe sends. */
   const edited = (input: string, field: OptionField) => {
-    const entry = entries().find((row) => row.input === input);
+    const entry = peek(input);
     edits.edited(input, field);
     if (entry?.status.kind !== "refused" || Object.keys(withoutRefusal(entry.refusals, field)).length > 0) {
       return;
@@ -121,12 +130,14 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
   };
   /** Focus left a row's sign-in fields: a row waiting for a sign-in that is now whole probes with it. */
   const signInDone = (input: string) => {
-    const entry = entries().find((row) => row.input === input);
+    const entry = peek(input);
     if (entry !== undefined && isAwaitingSignIn(entry) && hasWholeSignIn(entry.request)) {
       probe(input, true);
     }
   };
   /** The row's **Retry** or **Sign in**: probes again, with its sign-in when one is typed. */
   const retry = (input: string) => probe(input, true);
-  return { text, edit, append, entries, rejected, probe, retry, signInDone, ...rowActions(setEntries, cancel), ...edits, edited, changeRequest };
+  /** The rows drawn in the list and the one selected, whose probes go before the other rows still waiting. */
+  const showing = show;
+  return { text, edit, append, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, probe, retry, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
 }

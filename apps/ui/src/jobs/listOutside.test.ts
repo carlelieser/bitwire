@@ -8,7 +8,7 @@ import type { JobView } from "../engine/rpc.gen";
 import { QUEUE_DEFAULT } from "../preview/queues";
 import { job } from "../sidebar/fixtures";
 import { GatedList } from "../testing/gatedList";
-import { watched } from "../testing/watchedList";
+import { expectEngineOrder, watched } from "../testing/watchedList";
 
 function jobs(count: number): JobView[] {
   return Array.from({ length: count }, (_, index) => job(`j${index + 1}`, { name: `n${String(index + 1).padStart(5, "0")}.iso`, createdAt: index + 1, state: "active", queue: QUEUE_DEFAULT }));
@@ -76,5 +76,27 @@ describe("the row of a selected job the list no longer matches", () => {
     await drain();
 
     expect([window.rows.isOutside("j100"), window.ids().indexOf("j100")]).toEqual([true, 0]);
+  });
+
+  it("joins the list again, for the page that brings it, when lost events hid that its job came to match again", async () => {
+    const list = new GatedList(jobs(3_000).map((one) => ({ ...one, state: "paused" as const })));
+    const { window, settle, drain, hearing } = await watched(list, { view: { kind: "state", state: "paused" }, first: 150, last: 170 });
+    window.reach(Number.MAX_SAFE_INTEGER);
+    await drain();
+    window.pin(new Set(["j2000"]));
+    await list.engine.jobResume({ ids: ["j2000"] });
+    await settle();
+    expect(window.rows.isOutside("j2000")).toBe(true);
+    hearing.isDeaf = true;
+    await list.engine.jobPause({ ids: ["j2000"] });
+    hearing.isDeaf = false;
+
+    list.engine.bus.emit("events.resync", {});
+    await drain();
+    await settle();
+    expect(window.rows.isOutside("j2000"), "the read from the top did not reach it, so it was marked until checked").toBe(false);
+    window.reach(Number.MAX_SAFE_INTEGER);
+
+    await expectEngineOrder(list, window, drain);
   });
 });

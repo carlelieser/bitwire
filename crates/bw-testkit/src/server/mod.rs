@@ -16,11 +16,13 @@ mod redirect;
 mod respond;
 mod sign_in;
 mod tls;
+mod wire;
 
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
+use bw_core::ports::ClockPort;
 use bytes::Bytes;
 use rustls::pki_types::CertificateDer;
 use tokio::net::TcpListener;
@@ -34,6 +36,7 @@ pub use redirect::Redirect;
 pub use sign_in::{Scheme, SignIn};
 
 use self::connection::{Open, accept_loop};
+use self::wire::Timing;
 
 /// A body the server serves at a path.
 #[derive(Clone, Debug)]
@@ -105,6 +108,7 @@ struct Shared {
     /// Bytes per second for each response body.
     rate: Option<u64>,
     connections: Connections,
+    timing: Timing,
 }
 
 type State = Arc<Mutex<Shared>>;
@@ -123,6 +127,17 @@ impl FaultServer {
     /// ephemeral port; must be called inside a Tokio runtime.
     pub async fn start() -> Self {
         Self::listen(None).await
+    }
+
+    /// Like [`FaultServer::start`], with timed faults (`StallAfter`) and
+    /// the rate cap waiting on `clock`. A server started with [`start`]
+    /// waits on a manual clock nothing advances.
+    ///
+    /// [`start`]: FaultServer::start
+    pub async fn start_on(clock: Arc<dyn ClockPort>) -> Self {
+        let server = Self::listen(None).await;
+        server.lock().timing = Timing(clock);
+        server
     }
 
     /// Serves HTTPS, offering HTTP/2 and HTTP/1.1; clients must trust
