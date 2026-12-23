@@ -218,7 +218,7 @@ export interface ProbePluginFields {
   plugin?: { id: string; extension: string };
 }
 
-/** One row of `job.planSteps`, as `job.add` would be sent it (ARCHITECTURE §9.2). */
+/** One row of `job.planSteps`: exactly the facts `job.add` judges the rules on, as it will be sent them (ARCHITECTURE §9.2); the source is the connection's. */
 export interface PlanInput {
   input: string;
   name?: string;
@@ -245,7 +245,7 @@ export type PluginValues = Record<string, unknown>;
 /** Values by extension, `plugin:<id>/<name>`. */
 export type ExtensionValues = Record<string, PluginValues>;
 
-/** What a `job.add` entry carries for plugins: its resolver's answers, its own steps' options, and what its probe found, which the engine reads for them alone. */
+/** What a `job.add` entry carries for plugins: its resolver's answers, its own steps' options, and the probed facts its row was planned with, the advice its rules are judged on (FEATURES F-3.6). */
 export interface AddEntryPluginFields {
   answers?: ExtensionValues;
   stepOptions?: ExtensionValues;

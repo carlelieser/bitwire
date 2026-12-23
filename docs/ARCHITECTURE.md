@@ -1413,7 +1413,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `capture`  | `capture.listRecent` (jobs added with the `capture` scope; name, progress, state only), `capture.getSettings` (`capture.min_size`, `capture.site_rules`, add-dialog mode), `capture.setSiteRule` | `capture` | v0.1 |
 | `settings` | `settings.get` (`read`), `settings.patch`, `settings.reset` (`admin`)                        | —         | v0.1  |
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
-| `rule`     | `rule.test` (dry run: which rule matches a URL)                                              | `read`    | v0.2  |
+| `rule`     | `rule.test` (dry run: which rule an add with the given facts would apply)                   | `read`    | v0.2  |
 | `job`      | `job.answer` (answers for a job paused with `input_required`)                               | `control` | v0.2  |
 | `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`, `plugin.options` (option source of a field), `plugin.getSettings` (no secret's text: only whether a secret is saved, no `url` value carries a user name or password, and below `admin` scope a `url` value is its origin alone); params and results in [PLUGINS §7.5](PLUGINS.md#75-client-contract) | `read`    | v0.2  |
 | `plugin`   | `plugin.invoke` (context or global action, button, form submit; returns effects)            | `control` | v0.2  |
@@ -1457,7 +1457,9 @@ Conventions:
   `{ "plugin:<id>/<name>": values }` for the resolver `job.probe` named for
   its input and `stepOptions` (same shape) for its plugin post-processors
   of `resource` and `job` scope, with `mime`, `suggestedName`, and `size`
-  as its probe found them; the shared `options.stepOptions` holds the
+  as the client's probe found them: the advice its rules are judged on
+  (FEATURES F-3.6 "Facts at the add"), with its link, name, category, the
+  call's queue, and the connection's source; the shared `options.stepOptions` holds the
   values of `batch` steps, once for the call, which is one batch (FEATURES
   F-1.5). They are checked, dropped, and refused as [PLUGINS §7.5](PLUGINS.md#75-client-contract)
   "The add dialog" says. The shared `options.conflict` (`rename`, `overwrite`, `skip`,
@@ -1570,18 +1572,29 @@ Conventions:
   It is a sibling of `job.previewNames`, not an extension of it: the plan
   reads no disk and holds no name, so it needs only `read`, as `rule.test`
   does. It takes `inputs[]`, each `{ input, name?, suggestedName?, mime?,
-  size?, category? }`, and shared `options` `{ queue?, category? }`, read
-  as `job.add` reads them: the rules match the input, the name (`name`,
-  else `suggestedName`, else the link's last path segment), the probed type
-  and size, the category (the row's, else the shared one, else the one the
-  name gives), and the queue (the shared one, else the default). At most
+  size?, category? }`, and shared `options` `{ queue?, category? }`:
+  exactly the facts `job.add` judges the rules on (FEATURES F-3.6 "Facts
+  at the add"), read as `job.add` reads them: the rules match the input,
+  the name (`name`, else `suggestedName`, else the link's last path
+  segment), the probed type and size, the category (the row's, else the
+  shared one, else the one the name gives), the queue (the shared one,
+  else the default), and the source, read from the connection as
+  `job.add` reads it, never from the params. For the same inputs and the
+  same rules, the add plans the same steps the plan answered; only the
+  job's own first response, should it give other facts, plans them again
+  (F-3.6 "Facts from the job"). At most
   500 rows; more is `invalid_params` with `data.maxRows` `500`. An unknown
   category is `invalid_input` with `data.path` `inputs[N].category` or
   `options.category`, and a queue that is gone `not_found`, as `job.add`
   refuses them. The result is `rows[]`, one for each input in order, each
   `{ steps[] }`: the pipeline's plugin steps in order, `{ pluginId,
-  extension, scope }`, at most 16, only of running plugins. It is advice,
-  as the probe is: the add judges the rules again.
+  extension, scope }`, at most 16, only of running plugins.
+- `rule.test` (`read`, v0.2) takes what `job.planSteps` takes, `inputs[]`
+  and `options`, with the same bound and refusals, and the source from the
+  connection as `job.add` reads it; a link alone cannot name the rule once
+  rules match name, category, queue, type, and size. The result is
+  `rows[]`, one for each input in order, each `{ rule? }`: the name of the
+  first rule an add with those facts would apply, none when none matches.
 - `job.previewNames` answers, before an add, what `job.add` would do to
   each row's name under the policy and choices it would be given. It is a
   sibling of `job.probe` and not an extension of it: a probe asks a
@@ -1698,11 +1711,13 @@ Conventions:
   the refresh. The answers that are secrets are a plugin's `needs-input`
   answers (`job.answer`), which no call clears, so a job holding them keeps
   its link's origin. The answers `job.add` gave from the add dialog are not
-  secrets and move with the link: their fields refuse `secret`, `path`,
-  and granted `url` types, and a `url` value with a user name or password,
-  so by construction they hold none ([PLUGINS §7.5](PLUGINS.md#75-client-contract)
-  "Secrets"), and they reach only the resolver they name, which a new link
-  may not be given to. Its refusals come in one order, each checked only
+  secrets and move with the link: their forms refuse `secret` fields, and
+  `path` and granted `url` ones, and a `url` value with a user name or
+  password; a plugin that asks for a token in a text field is refused at
+  review ([PLUGINS §9.3](PLUGINS.md#93-review-policy-summary), and §7.5
+  "Secrets"); and they reach only the resolver they are keyed to. At run
+  time they are dropped unless the job's own probe selects that resolver,
+  so a new link that is given to another reaches it with none. Its refusals come in one order, each checked only
   once those before it pass: a new link that holds a user name or
   password (`invalid_input`), a link no adapter takes
   (`unsupported_locator`), an unknown job (`not_found`), a job that is
