@@ -2431,7 +2431,7 @@ through libtorrent; builds without it stay pure Rust.
 
 | Level            | Scope                                                         | Tooling                                   |
 | ---------------- | ------------------------------------------------------------- | ----------------------------------------- |
-| Unit             | State machine, segmentation planner, sanitizer, limiter       | `cargo test`, `proptest`                  |
+| Unit             | State machine, segmentation planner, sanitizer, limiter       | `cargo nextest`, `proptest`               |
 | Port contract    | Every adapter of a port passes the same suite                 | `bw-testkit::contract::<Port>`            |
 | Integration      | Engine + real adapters against a fault-injecting server       | `bw-testkit` server: drops, stalls, wrong ranges, changing ETag, 429, corrupt bytes |
 | Fuzz             | Header parsers, filename sanitizer, Metalink, playlists, torrent FFI boundary | `cargo-fuzz`              |
