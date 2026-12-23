@@ -7,7 +7,8 @@ import { Button, ConfirmDialog, Sheet } from "../components";
 import { startForm } from "./form";
 import type { Plugins } from "./context";
 import { PluginFormSheet } from "./PluginFormSheet";
-import type { AskedLink, OpenForm, OpenSignIn, PluginRunner } from "./runner";
+import type { OpenForm, PluginRunner } from "./runner";
+import type { AskedLink, OpenSignIn } from "./signIns";
 import { FormSession } from "./session";
 
 const FORM_CHANGES: ReadonlySet<string> = new Set(["enabled", "disabled", "uninstalled"]);
@@ -66,8 +67,8 @@ export function PluginHost(props: { plugins: Plugins; runner: PluginRunner }) {
       <Show when={form()} keyed>
         {(open) => <FormHost plugins={props.plugins} runner={props.runner} open={open} />}
       </Show>
-      <Show when={signIn()} keyed>
-        {(open) => <SignInSheet signIn={open} onCancel={() => props.runner.closeSignIn()} />}
+      <Show when={link() === undefined ? signIn() : undefined} keyed>
+        {(open) => <SignInSheet signIn={open} onCancel={() => props.runner.closeSignIn(open.signInId)} />}
       </Show>
       <Show when={link()} keyed>
         {(asked) => <LinkQuestion link={asked} onOpen={() => props.runner.confirmLink()} onCancel={() => props.runner.cancelLink()} />}
