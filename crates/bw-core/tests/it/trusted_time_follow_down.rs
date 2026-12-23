@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use bw_core::time::Timestamp;
-use bw_core::trusted_time::{Reading, Stored, TrustedTime};
+use bw_core::trusted_time::{LastRead, Reading, Stored, TrustedTime};
 
 const SEEN: i64 = 1_700_000_000;
 const HOUR: i64 = 3_600;
@@ -28,7 +28,7 @@ fn a_watch_between_ends_the_following_down() {
         highest: None,
         pending: None,
         ageing: None,
-        read: None,
+        read: LastRead::Absent,
     };
     let mut belief = TrustedTime::starting_from(stored, Duration::ZERO);
     for minute in 0..=60 {

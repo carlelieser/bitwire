@@ -1237,7 +1237,7 @@ implementations where available.
 | `plugins`       | Installed plugins, granted capabilities, settings     |
 | `plugin_kv`     | Per-plugin key-value store                            |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
-| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`) |
+| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`); a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
 **Job log.** Every entry in `events` today belongs to a job and makes up

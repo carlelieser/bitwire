@@ -854,7 +854,11 @@ User-editable.
   order and are never held. A first start with no `history.seen` watches
   its first reading the same way and stores it, as does one whose
   `history.seen` or `history.pending` cannot be read, which the engine log
-  reports; neither is read as the wall clock. `history.seen` keeps the
+  reports; neither is read as the wall clock. A start whose `history.read`
+  cannot be read, which the log reports too, is taken as one behind the
+  last reading, since reading none would lower its floor: it resumes no
+  stored watch, its run never believes the clock it starts with, and the
+  next start watches its own first reading for an hour. `history.seen` keeps the
   trusted time after each pass. Every stop, idle exit's included, takes in
   the wall clock as passes do, after the pass under way, so a run's running
   time counts to its end; and while a reading is watched the engine stores

@@ -20,7 +20,30 @@ pub struct Stored {
     pub ageing: Option<Ageing>,
     /// The last wall clock reading the engine took and acted on: the next
     /// start is behind it when it reads earlier beyond the slack.
-    pub read: Option<Timestamp>,
+    pub read: LastRead,
+}
+
+/// The last wall clock reading the engine took and acted on, as a start
+/// finds it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LastRead {
+    /// None is stored, as before a first start.
+    #[default]
+    Absent,
+    At(Timestamp),
+    /// One is stored that cannot be read: the start is taken as behind it,
+    /// as reading none would lower the floor the start is checked against.
+    Unreadable,
+}
+
+impl LastRead {
+    /// The reading, when one is stored and readable.
+    pub fn time(self) -> Option<Timestamp> {
+        match self {
+            Self::At(time) => Some(time),
+            Self::Absent | Self::Unreadable => None,
+        }
+    }
 }
 
 /// A watched reading, as a run leaves it.

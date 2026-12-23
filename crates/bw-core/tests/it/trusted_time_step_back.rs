@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use bw_core::time::Timestamp;
-use bw_core::trusted_time::{Reading, Stored, TrustedTime};
+use bw_core::trusted_time::{LastRead, Reading, Stored, TrustedTime};
 
 const SEEN: i64 = 1_700_000_000;
 /// How far ahead of the time last believed the start reads.
@@ -24,7 +24,7 @@ fn after_step(step: i64) -> (Option<Timestamp>, Option<Timestamp>) {
         highest: None,
         pending: None,
         ageing: None,
-        read: None,
+        read: LastRead::Absent,
     };
     let mut belief = TrustedTime::starting_from(stored, Duration::ZERO);
     for minute in 0..MINUTES {
@@ -68,7 +68,7 @@ fn a_step_back_does_not_count_the_time_watched_before_it() {
         highest: None,
         pending: None,
         ageing: None,
-        read: None,
+        read: LastRead::Absent,
     };
     let mut belief = TrustedTime::starting_from(stored, Duration::ZERO);
     for minute in 0..=70_u64 {

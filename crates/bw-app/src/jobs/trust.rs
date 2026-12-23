@@ -7,7 +7,9 @@ use std::str::FromStr;
 use bw_core::ports::Ageing;
 use bw_core::ports::StateWrite;
 use bw_core::time::Timestamp;
-use bw_core::trusted_time::{Reading, Stored, StoredAgeing, StoredPending, TrustedTime, Verdict};
+use bw_core::trusted_time::{
+    LastRead, Reading, Stored, StoredAgeing, StoredPending, TrustedTime, Verdict,
+};
 
 use super::Jobs;
 use crate::AppError;
@@ -75,8 +77,10 @@ impl Jobs {
     }
 
     /// What the last run stored. A mark that cannot be read is reported in
-    /// the engine's log and read as none, which removes less: with no
-    /// trusted time the history waits for a reading watched for an hour.
+    /// the engine's log. `history.read` is then taken as a reading the
+    /// start is behind, as none would lower the floor the start is checked
+    /// against; any other is read as none, so the history waits for a
+    /// reading watched for an hour.
     async fn load_belief(&self) -> Result<Stored, AppError> {
         let seen = self.mark::<i64>(SEEN_SETTING, "a time").await?;
         let highest = self.mark::<i64>(HIGHEST_SETTING, "a time").await?;
@@ -86,27 +90,47 @@ impl Jobs {
         let ageing = self
             .mark::<StoredAgeing>(AGEING_SETTING, "an ageing start")
             .await?;
-        let read = self.mark::<i64>(READ_SETTING, "a time").await?;
+        let read = match self.mark::<i64>(READ_SETTING, "a time").await? {
+            Mark::Absent => LastRead::Absent,
+            Mark::Held(read) => LastRead::At(Timestamp(read)),
+            Mark::Unreadable => LastRead::Unreadable,
+        };
         Ok(Stored {
-            seen: seen.map(Timestamp),
-            highest: highest.map(Timestamp),
-            pending,
-            ageing: ageing.map(|StoredAgeing(ageing)| ageing),
-            read: read.map(Timestamp),
+            seen: seen.held().map(Timestamp),
+            highest: highest.held().map(Timestamp),
+            pending: pending.held(),
+            ageing: ageing.held().map(|StoredAgeing(ageing)| ageing),
+            read,
         })
     }
 
-    async fn mark<T: FromStr>(&self, key: &str, what: &str) -> Result<Option<T>, AppError> {
+    async fn mark<T: FromStr>(&self, key: &str, what: &str) -> Result<Mark<T>, AppError> {
         let Some(stored) = self.state.setting(key).await? else {
-            return Ok(None);
+            return Ok(Mark::Absent);
         };
         if let Ok(value) = stored.parse() {
-            return Ok(Some(value));
+            return Ok(Mark::Held(value));
         }
         let _ = self.warnings.send(format!(
             "{key} holds {stored:?}, which is not {what}; history ages again after an hour of watching the clock"
         ));
-        Ok(None)
+        Ok(Mark::Unreadable)
+    }
+}
+
+/// What the store holds under one mark.
+enum Mark<T> {
+    Absent,
+    Held(T),
+    Unreadable,
+}
+
+impl<T> Mark<T> {
+    fn held(self) -> Option<T> {
+        match self {
+            Self::Held(value) => Some(value),
+            Self::Absent | Self::Unreadable => None,
+        }
     }
 }
 
@@ -128,7 +152,7 @@ fn writes(stored: Stored) -> Vec<StateWrite> {
             AGEING_SETTING,
             stored.ageing.map(|ageing| StoredAgeing(ageing).to_string()),
         ),
-        (READ_SETTING, stored.read.map(|read| read.0.to_string())),
+        (READ_SETTING, stored.read.time().map(|read| read.0.to_string())),
     ];
     marks
         .into_iter()

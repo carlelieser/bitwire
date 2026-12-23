@@ -13,7 +13,7 @@
 //! |---------------------------------|-------------------------------------|----------------------------------------|
 //! | nothing trusted, no watch       | any                                 | watch it from nothing; nothing ages    |
 //! | no watch, no reading yet in this run | any                            | watch it from nothing; age by the lower bound |
-//! | no reading yet in this run, the reading behind the last run's floor beyond the slack: the latest of a stored watch's next expected time, the trusted time as it ended, and the last reading it took at a pass, a mark, a stop, a completion, an Undo, or a count | any | watch it from nothing, never adding running time while readings of this run are in step with it; age by the lower bound |
+//! | no reading yet in this run, the reading behind the last run's floor beyond the slack: the latest of a stored watch's next expected time, the trusted time as it ended, and the last reading it took at a pass, a mark, a stop, a completion, an Undo, or a count; or that last reading stored and unreadable | any | watch it from nothing, never adding running time while readings of this run are in step with it; age by the lower bound |
 //! | watch begun at a start behind the last run's last reading | in step with it | add nothing; age by the lower bound; a stop stores no watch, so the next start not behind the last reading watches its own from nothing |
 //! | watch begun at a start behind the last run's last reading | off it | as a watch begun in this run |
 //! | trusted, no watch, read in this run | in step                         | age by it, or by the trusted time where that is earlier; stop following down; follow it in step from it, unless already followed from an earlier reading it is in step with |
@@ -63,7 +63,7 @@ mod verdict;
 use judge::Followed;
 use pending::Pending;
 pub use reading::Reading;
-pub use stored::{NotAMark, Stored, StoredAgeing, StoredPending};
+pub use stored::{LastRead, NotAMark, Stored, StoredAgeing, StoredPending};
 pub use verdict::{Verdict, Watch};
 
 /// How far the wall clock may stray from the time that passed and still
@@ -101,6 +101,9 @@ pub struct TrustedTime {
     /// began: the latest of the watched reading's next expected time, the
     /// trusted time as it ended, and the last reading it took and acted on.
     start_floor: Option<Timestamp>,
+    /// The last run's last reading is stored but cannot be read: this
+    /// run's first reading is taken as behind it.
+    is_read_lost: bool,
     /// The last reading taken in this run, stored as the next start's floor.
     last_read: Option<Timestamp>,
     /// A reading was taken in this run: the first is always watched, as
@@ -118,7 +121,8 @@ impl TrustedTime {
             pending: stored.pending.map(Pending::stored),
             highest: stored.highest.max(stored.seen),
             owed: stored.ageing,
-            start_floor: [expected, stored.seen, stored.read].into_iter().flatten().max(),
+            start_floor: [expected, stored.seen, stored.read.time()].into_iter().flatten().max(),
+            is_read_lost: stored.read == LastRead::Unreadable,
             ..Self::default()
         }
     }
@@ -133,7 +137,7 @@ impl TrustedTime {
             highest: self.highest.max(self.lower_bound(at)),
             pending: self.pending.and_then(|pending| pending.to_store(at)),
             ageing: self.owed,
-            read: self.last_read,
+            read: self.last_read.map_or(LastRead::Absent, LastRead::At),
         }
     }
 
@@ -204,14 +208,15 @@ impl TrustedTime {
     }
 
     /// Whether `now` is this run's first reading and behind the time the
-    /// last run's last reading expected beyond the slack.
+    /// last run's last reading expected beyond the slack, or that reading
+    /// cannot be read.
     fn is_behind_start(&self, now: Reading) -> bool {
         let slack = reading::slack_seconds();
         let is_first = !self.has_read;
-        is_first
-            && self
-                .start_floor
-                .is_some_and(|floor| now.wall.0 < floor.0.saturating_sub(slack))
+        let is_behind_floor = self
+            .start_floor
+            .is_some_and(|floor| now.wall.0 < floor.0.saturating_sub(slack));
+        is_first && (self.is_read_lost || is_behind_floor)
     }
 
     /// Whether `time` is behind the highest time ever believed beyond the slack.

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::job::State;
+use bw_core::ports::{StatePort, StateWrite};
 use bw_core::retention::Retention;
 use support::Setup;
 use support::history::{Begin, DAY, EVERY, History, START};
@@ -193,6 +194,45 @@ async fn an_unreadable_seen_time_is_reported_and_held() {
     );
     history.passes_until(HOUR).await;
     assert!(!history.is_listed(old).await);
+}
+
+/// A watch 50 minutes in is stored, with a last reading that cannot be
+/// read. Read as none, the floor would be the watch's expected time, and
+/// the start, not behind it, would hold the watch ten minutes in. The start
+/// is taken as behind the last reading instead: the watch is dropped, and
+/// the clock is never believed in this run.
+#[tokio::test(start_paused = true)]
+async fn an_unreadable_last_reading_is_taken_as_a_start_behind_it() {
+    let setup = Setup::default();
+    let marks = [
+        ("history.pending", format!("{} {} 3000 0", START - DAY, START - 600)),
+        ("history.read", "soon".to_owned()),
+    ];
+    let writes = marks.map(|(key, value)| StateWrite::PutSetting {
+        key: key.to_owned(),
+        value,
+    });
+    setup.state.commit(writes.to_vec()).await.expect("marks");
+    let history = History::begin(Begin {
+        setup,
+        seen: Some((START - DAY).to_string()),
+        ..Begin::new(Retention::Days(30))
+    })
+    .await;
+
+    history.passes_until(2 * HOUR).await;
+
+    let ran = i64::try_from((2 * HOUR).as_secs()).expect("seconds");
+    let seen = (START - DAY + ran).to_string();
+    assert_eq!(history.seen().await, Some(seen), "never believed");
+    assert_eq!(history.mark("history.pending").await, None, "no watch stored");
+    let warnings = history.warnings();
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.contains("\"soon\", which is not a time")),
+        "{warnings:?}"
+    );
 }
 
 /// A pass a change of policy runs mid-hold sets its next timer for the
