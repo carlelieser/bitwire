@@ -110,6 +110,48 @@ fn oracle_keeps(text: &[char], at: usize) -> bool {
     }
 }
 
+/// Letters that join and that do not, viramas, marks, joiners, emoji,
+/// flags, invisible characters, separators, and dots.
+const PIECES: [&str; 37] = [
+    "a",
+    "b",
+    ".",
+    " ",
+    "/",
+    "\\",
+    "\u{915}",
+    "\u{937}",
+    "\u{94d}",
+    "\u{628}",
+    "\u{627}",
+    "\u{6cc}",
+    "\u{64b}",
+    "\u{a872}",
+    "\u{200c}",
+    "\u{200d}",
+    "\u{1f469}",
+    "\u{1f4bb}",
+    "\u{2764}",
+    "\u{1f525}",
+    "\u{fe0f}",
+    "\u{1f3fd}",
+    "\u{1f3f4}",
+    "\u{e007f}",
+    "\u{202e}",
+    "\u{feff}",
+    "\u{200b}",
+    "\u{2028}",
+    "\u{2029}",
+    "\u{1}",
+    "\t",
+    "\u{85}",
+    "\u{ad}",
+    "\u{e0001}",
+    "e\u{301}",
+    "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+    "\u{1f3f4}\u{e0031}\u{e0032}\u{e0033}\u{e0061}\u{e007f}",
+];
+
 fn piece() -> impl Strategy<Value = String> {
     let tags = "[a-zA-Z0-9 .]{0,9}".prop_map(|ascii| {
         ascii
@@ -117,46 +159,7 @@ fn piece() -> impl Strategy<Value = String> {
             .map(|point| char::from_u32(u32::from(point) + 0xe0000).expect("a tag"))
             .collect::<String>()
     });
-    let pieces = prop::sample::select(vec![
-        "a",
-        "b",
-        ".",
-        " ",
-        "/",
-        "\\",
-        "\u{915}",
-        "\u{937}",
-        "\u{94d}",
-        "\u{628}",
-        "\u{627}",
-        "\u{6cc}",
-        "\u{64b}",
-        "\u{a872}",
-        "\u{200c}",
-        "\u{200d}",
-        "\u{1f469}",
-        "\u{1f4bb}",
-        "\u{2764}",
-        "\u{1f525}",
-        "\u{fe0f}",
-        "\u{1f3fd}",
-        "\u{1f3f4}",
-        "\u{e007f}",
-        "\u{202e}",
-        "\u{feff}",
-        "\u{200b}",
-        "\u{2028}",
-        "\u{2029}",
-        "\u{1}",
-        "\t",
-        "\u{85}",
-        "\u{ad}",
-        "\u{e0001}",
-        "e\u{301}",
-        "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
-        "\u{1f3f4}\u{e0031}\u{e0032}\u{e0033}\u{e0061}\u{e007f}",
-    ])
-    .prop_map(str::to_owned);
+    let pieces = prop::sample::select(PIECES.to_vec()).prop_map(str::to_owned);
     prop_oneof![4 => pieces, 1 => tags, 1 => "\\PC{0,3}"]
 }
 
@@ -167,7 +170,7 @@ fn tricky() -> impl Strategy<Value = String> {
 proptest! {
     #![proptest_config(ProptestConfig {
         cases: 768,
-        rng_seed: RngSeed::Fixed(0x5eed_a2),
+        rng_seed: RngSeed::Fixed(0x005e_eda2),
         failure_persistence: None,
         ..ProptestConfig::default()
     })]
