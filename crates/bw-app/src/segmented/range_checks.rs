@@ -182,21 +182,3 @@ pub(crate) fn piece(mismatch: &Mismatch) -> Checksum {
         verified_at: None,
     }
 }
-
-/// `checksums` with `pieces`, each replacing one of the same range and
-/// algorithm.
-pub(crate) fn with_pieces(checksums: &[Checksum], pieces: Vec<Checksum>) -> Vec<Checksum> {
-    let is_replaced = |checksum: &Checksum| {
-        let is_piece = matches!(checksum.scope, ChecksumScope::Range(_));
-        is_piece
-            && pieces
-                .iter()
-                .any(|piece| piece.scope == checksum.scope && piece.algorithm == checksum.algorithm)
-    };
-    let kept: Vec<Checksum> = checksums
-        .iter()
-        .filter(|checksum| !is_replaced(checksum))
-        .cloned()
-        .collect();
-    kept.into_iter().chain(pieces).collect()
-}

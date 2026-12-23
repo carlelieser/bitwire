@@ -6,6 +6,7 @@ mod add_refusals;
 mod add_start;
 mod categories;
 mod checksums;
+mod command_bounds;
 mod commands;
 mod conflicts;
 mod counts;

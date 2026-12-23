@@ -3,11 +3,12 @@
 
 use std::sync::Arc;
 
+use bw_core::checksum::with_pieces;
 use bw_core::ports::JobRecord;
 
 use super::{Attempt, Prepared};
 use crate::actor::Halt;
-use crate::segmented::{RangeChecks, with_pieces};
+use crate::segmented::RangeChecks;
 
 impl Attempt<'_> {
     /// The range checks for the job as it is now.

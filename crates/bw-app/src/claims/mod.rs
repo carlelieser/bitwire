@@ -256,7 +256,7 @@ impl Shared {
         let resources = self.jobs.state.resources(job.id).await?;
         let name = resources.first().map_or(&job.name, |resource| &resource.name);
         let mut placed = job.clone();
-        category::place(&mut placed, &self.settings.get());
+        category::place_or_keep(&mut placed, &self.settings.get());
         self.target(&placed, name)
     }
 }

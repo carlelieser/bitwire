@@ -7,6 +7,7 @@ use std::sync::Arc;
 use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, State, transition};
+use bw_core::job_texts::GivenTexts;
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, ProtocolPort, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
@@ -99,8 +100,7 @@ impl Jobs {
         if previous != current {
             forget_the_last_state(&mut job);
         }
-        let before = job.checksums.clone();
-        (change.edit)(&mut job);
+        let before = edited(&mut job, change.edit);
         job.state = current;
         let at = self.clock.wall();
         stamp(&mut job, previous, at);
@@ -136,8 +136,7 @@ impl Jobs {
     ) -> Result<JobRecord, AppError> {
         let _guard = self.lock.lock().await;
         let mut job = self.get(id).await?;
-        let before = job.checksums.clone();
-        change(&mut job);
+        let before = edited(&mut job, change);
         let mut writes = extra;
         writes.extend(stored(&job, &before));
         self.state.commit(writes).await?;
@@ -158,8 +157,7 @@ impl Jobs {
         let mut writes = Vec::new();
         for id in ids {
             let mut job = self.get(*id).await?;
-            let before = job.checksums.clone();
-            change(&mut job);
+            let before = edited(&mut job, &change);
             writes.extend(stored(&job, &before));
             changed.push(job);
         }
@@ -267,4 +265,14 @@ pub(crate) fn allowed(job: &JobRecord, event: Event, command: &'static str) -> R
             state: job.state,
             command,
         })
+}
+
+/// Applies `edit` to `job`, bounding the texts it gave as they are stored;
+/// the checksums the job had before.
+fn edited(job: &mut JobRecord, edit: impl FnOnce(&mut JobRecord)) -> Vec<Checksum> {
+    let before = job.checksums.clone();
+    let given = GivenTexts::of(job);
+    edit(job);
+    given.bound(job);
+    before
 }

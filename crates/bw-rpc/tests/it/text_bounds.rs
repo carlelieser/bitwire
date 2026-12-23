@@ -10,7 +10,7 @@ use bw_core::checksum::MAX_DIGEST_BYTES;
 use bw_core::filename::MAX_NAME_BYTES;
 use bw_core::ids::JobId;
 use bw_core::ports::{StatePort, StateWrite};
-use bw_core::text_bounds::{MAX_DIRECTORY_BYTES, MAX_INPUT_BYTES};
+use bw_core::text_bounds::{MAX_DIRECTORY_BYTES, MAX_HOST_BYTES, MAX_INPUT_BYTES};
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
 use serde_json::{Value, json};
 
@@ -223,4 +223,55 @@ async fn a_checksum_or_name_past_its_bound_is_refused_without_quoting_it() {
         assert!(error.message.len() < 400, "{} bytes", error.message.len());
     }
     assert_eq!(job_count(&mut peer).await, json!(1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_add_whose_sorted_folder_would_pass_the_bound_is_refused_at_its_row() {
+    let default = long_folder(MAX_DIRECTORY_BYTES - 4);
+    let mut peer = Peer::ready_on(MemoryStorage::default().with_folder(&default)).await;
+    let sorted = json!({ "storage.default_dir": default, "storage.sort_by_category": true });
+    peer.ok("settings.patch", sorted).await;
+    let archive = "https://example.com/files/a.zip";
+
+    let sorted = peer.call("job.add", json!({ "inputs": [archive] })).await;
+    let chosen = peer
+        .call(
+            "job.add",
+            json!({ "inputs": [archive], "options": { "directory": default } }),
+        )
+        .await;
+
+    // Category sorting puts an archive in the default folder's `Archives`.
+    let refusal = Refusal {
+        path: "inputs[0]",
+        bytes: default.len() + 1 + "Archives".len(),
+        ..FOLDER
+    };
+    refusal.assert_refused(sorted);
+    assert!(chosen.error.is_none(), "{chosen:?}");
+    assert_eq!(job_count(&mut peer).await, json!(1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_whose_host_no_name_can_be_is_refused_where_it_is_given() {
+    let mut peer = Peer::ready().await;
+    let host = vec!["a".repeat(63); 5].join(".");
+    let link = format!("https://{host}/file.bin");
+
+    let added = peer.call("job.add", json!({ "inputs": [URL, link] })).await;
+    let probed = peer.call("job.probe", json!({ "input": link })).await;
+
+    let refusal = Refusal {
+        field: "host",
+        path: "inputs[1]",
+        bytes: host.len(),
+        max_bytes: MAX_HOST_BYTES,
+    };
+    refusal.assert_refused(added);
+    Refusal {
+        path: "input",
+        ..refusal
+    }
+    .assert_refused(probed);
+    assert_eq!(job_count(&mut peer).await, json!(0));
 }

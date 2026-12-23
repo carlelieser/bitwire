@@ -60,6 +60,7 @@ fn queued() -> JobRecord {
         is_category_chosen: false,
         is_folder_by_category: false,
         is_file_replaced: false,
+        truncated: Vec::new(),
         conflict: Default::default(),
     }
 }
@@ -71,6 +72,7 @@ fn redirected() -> StateWrite {
             at: Timestamp(5),
             event: LogEvent::Redirected {
                 to: format!("https://{SECRET}/file.bin"),
+                is_truncated: false,
             },
         },
     }

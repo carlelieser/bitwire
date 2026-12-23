@@ -3,7 +3,8 @@
 
 use std::cell::Cell;
 
-use bw_core::api::listing::{Listing, MAX_LISTED, MAX_LISTED_BYTES, encoded_len};
+use bw_core::api::add::MAX_ADD_ROWS;
+use bw_core::api::listing::{Listing, MAX_LISTED, MAX_LISTED_BYTES, MAX_LISTED_IDS, encoded_len};
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 
@@ -20,6 +21,22 @@ fn the_engines_rule_lists_a_thousand_entries_within_four_mebibytes() {
 
     assert_eq!((rule.max_entries, rule.max_bytes), (MAX_LISTED, MAX_LISTED_BYTES));
     assert_eq!((MAX_LISTED, MAX_LISTED_BYTES), (1_000, 4 * 1024 * 1024));
+    assert_eq!(rule.max_ids, MAX_LISTED_IDS);
+}
+
+// An add's ids are every one of its jobs.
+const _: () = assert!(MAX_ADD_ROWS <= MAX_LISTED_IDS);
+
+#[test]
+fn ids_stop_at_their_count_in_order() {
+    let rule = Listing {
+        max_ids: 2,
+        ..Listing::default()
+    };
+
+    let ids = ["c", "a", "b"].map(String::from);
+
+    assert_eq!(rule.first_ids(ids), ["c", "a"]);
 }
 
 #[test]
@@ -27,6 +44,7 @@ fn a_list_stops_at_its_count() {
     let rule = Listing {
         max_entries: 3,
         max_bytes: MAX_LISTED_BYTES,
+        ..Listing::default()
     };
 
     assert_eq!(rule.first(entries(5)).expect("listed").len(), 3);
@@ -39,6 +57,7 @@ fn a_list_takes_entries_up_to_its_bytes_exactly_and_no_further() {
     let rule = Listing {
         max_entries: MAX_LISTED,
         max_bytes: fitting,
+        ..Listing::default()
     };
 
     let listed = rule.first(entries(5)).expect("listed");
@@ -58,6 +77,7 @@ fn an_entry_larger_than_the_bytes_lists_nothing() {
     let rule = Listing {
         max_entries: MAX_LISTED,
         max_bytes: 5,
+        ..Listing::default()
     };
 
     assert!(rule.first(entries(1)).expect("listed").is_empty());
@@ -79,6 +99,7 @@ fn each_listed_entry_is_encoded_once_into_the_message_that_carries_it() {
     let rule = Listing {
         max_entries: 4,
         max_bytes: MAX_LISTED_BYTES,
+        ..Listing::default()
     };
 
     let listed = rule.first((0..4).map(|_| Counted(&encodings))).expect("listed");

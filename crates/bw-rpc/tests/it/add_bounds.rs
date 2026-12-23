@@ -35,6 +35,7 @@ fn listing(max_entries: usize, max_bytes: usize) -> Bounds {
         listing: Listing {
             max_entries,
             max_bytes,
+            ..Listing::default()
         },
         ..Bounds::default()
     }
@@ -132,12 +133,12 @@ async fn a_reply_too_large_for_a_message_is_an_error_and_the_connection_stays() 
         ..listing(1, MAX_LISTED_BYTES)
     })
     .await;
-    let added = add_held(&mut peer, 12).await;
+    add_held(&mut peer, 12).await;
 
-    // `job.pause` answers with the view of every job it paused.
-    let paused = peer.call("job.pause", json!({ "ids": added["ids"] })).await;
+    // A page of twelve views is more than the message holds.
+    let listed = peer.call("job.list", json!({ "limit": 12 })).await;
 
-    let error = paused.error.expect("too large to send");
+    let error = listed.error.expect("too large to send");
     assert_eq!(error.code, ErrorKind::Internal.code());
     assert_eq!(error.data["reason"], "reply_too_large");
     assert_eq!(error.data["size"]["maxBytes"], json!(max_message_bytes));
@@ -163,8 +164,10 @@ fn the_engines_bounds_keep_the_largest_add_result_within_a_message() {
             listing: Listing {
                 max_entries: MAX_LISTED,
                 max_bytes: MAX_LISTED_BYTES,
+                ..Listing::default()
             },
             max_message_bytes: MAX_FRAME_LEN,
+            outbound_messages: bw_rpc::OUTBOUND_BUFFER,
         }
     );
     let views = 2 * MAX_LISTED_BYTES;
