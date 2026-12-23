@@ -1,9 +1,7 @@
 use std::io;
 use std::mem;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bw_core::ports::ClockPort;
 use bytes::Bytes;
 use futures_util::stream;
 use http::Response;
@@ -47,7 +45,7 @@ pub(super) fn stream(body: Bytes, sending: Sending) -> Body {
         is_cut: false,
         is_open: false,
         owed: 0,
-        pace: Pace::new(sending.rate, Arc::clone(&sending.wire.clock)),
+        pace: Pace::new(sending.rate, sending.wire.clone()),
         fault: sending.fault,
         wire: sending.wire,
     };
@@ -123,6 +121,7 @@ impl Frames {
         let end = (self.at + FRAME_LEN).min(limit);
         let frame = self.body.slice(self.at..end);
         self.owed = frame.len();
+        self.wire.sent(frame.len());
         self.at = end;
         Frame::data(frame)
     }
@@ -132,17 +131,17 @@ impl Frames {
 /// far are no ahead of `rate` per second since the first.
 struct Pace {
     rate: Option<u64>,
-    clock: Arc<dyn ClockPort>,
+    wire: Wire,
     started: Instant,
     sent: u64,
 }
 
 impl Pace {
-    fn new(rate: Option<u64>, clock: Arc<dyn ClockPort>) -> Self {
+    fn new(rate: Option<u64>, wire: Wire) -> Self {
         Self {
             rate,
-            started: clock.now(),
-            clock,
+            started: wire.clock.now(),
+            wire,
             sent: 0,
         }
     }
@@ -153,9 +152,10 @@ impl Pace {
             return;
         };
         let due = Duration::from_secs_f64(self.sent as f64 / rate as f64);
-        let behind = self.clock.now().saturating_duration_since(self.started);
+        let behind = self.wire.clock.now().saturating_duration_since(self.started);
         if let Some(wait) = due.checked_sub(behind) {
-            self.clock.sleep(wait).await;
+            let _pacing = self.wire.pacing();
+            self.wire.clock.sleep(wait).await;
         }
     }
 }
