@@ -2210,6 +2210,22 @@ column picker under the plugin's name. Plugin forms (`show-form`,
 sheet "Finish signing in to {plugin} in your browser." with **Cancel**; it
 closes on success or after 10 minutes.
 
+**Plugin actions and effects.** A context action, a global action, and a
+`button` field run at once; their effects follow in order (PLUGINS §7.4,
+§7.5). A failed action shows the toast "{plugin} couldn't run {action}:
+{reason}". A toast effect shows the plugin's message in the app's toast,
+which has no tone, so `tone` changes nothing shown. `copy-text` copies
+without a toast of its own (the plugin adds one if it wants); a failed copy
+shows "Couldn't copy the text: {reason}", a failed open "Bitwire couldn't
+open the link: {reason}". An effect the client refuses says so in a toast:
+"Bitwire didn't open a link from {plugin}: only web links open.",
+"Bitwire didn't open the sign-in from {plugin}: only web links open.",
+"{plugin} sent a form Bitwire can't show.", "{plugin} sent more text than
+Bitwire copies." The plugin list is read again on each `plugin.changed`
+that adds, removes, turns on or off, updates, or faults a plugin, and after
+a `refresh` effect; a list that fails to load before it ever loaded tries
+again after 1 s, doubling to 30 s, as the detail pane's tabs do.
+
 **Install review** (sheet): title "Install {name}?"; publisher line with
 the Verified badge, or for sideloads an inline alert, warning,
 "Unverified plugin. Bitwire can't confirm who made it."; one row per
