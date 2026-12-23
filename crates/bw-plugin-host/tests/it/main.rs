@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod broker;
+mod fixture_plugin;
 mod fuzz_smoke;
 mod host_globs;
 mod logs;

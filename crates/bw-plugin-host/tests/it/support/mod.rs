@@ -3,6 +3,7 @@
 //! needed.
 
 pub mod gate;
+pub mod fixture;
 pub mod guest;
 pub mod host;
 pub mod ticks;

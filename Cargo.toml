@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "bins/*", "apps/desktop", "xtask"]
-exclude = ["fuzz", "xtask/tests/fixtures"]
+exclude = ["fuzz", "xtask/tests/fixtures", "crates/bw-plugin-host/fixtures/resolver"]
 
 [workspace.package]
 version = "0.0.0"
