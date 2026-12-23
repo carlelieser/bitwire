@@ -16,6 +16,8 @@ import { type Contribution, createTally, sumOf, type Tally } from "./tally";
 
 const SEQUENCES = 200;
 const STEPS = 100;
+/** Sequences to a test, so that each test is a small share of the whole and none runs long. */
+const CHUNK = 5;
 const SEED = 0x5eed_7a11;
 
 const NAMES = ["a.pdf", "b.mkv", "c.zip", "d.txt", "e", "f.iso", "g.mkv", "h.pdf"];
@@ -126,28 +128,35 @@ function recount(dialog: Dialog) {
 /** Every sum's amount and change count, by tally and key, to see which moved. */
 const snapshot = (dialog: Dialog) => dialog.tallies.map(([tally]) => new Map([...KEYS, ...PREFIXES.flatMap((prefix) => tally.keys(prefix))].map((key) => [key, [tally.amount(key), tally.changes(key)] as const])));
 
-describe("the add dialog's running sums", () => {
-  it("equal a recount from scratch after every step of random sequences", () => {
-    const chance = random(SEED);
-    for (let sequence = 0; sequence < SEQUENCES; sequence += 1) {
-      const opened = dialog();
-      for (let step = 0; step < STEPS; step += 1) {
-        const before = snapshot(opened);
-        chance.pick(OPERATIONS)(opened, chance);
-        const counted = recount(opened);
-        for (const { amounts, keys, prefixed } of counted) {
-          [...amounts, ...prefixed].forEach(([key, kept, recounted]) => expect(kept, `sequence ${sequence}, step ${step}, ${String(key)}`).toBe(recounted));
-          keys.forEach(([prefix, kept, recounted]) => expect(kept, `sequence ${sequence}, step ${step}, ${String(prefix)}`).toEqual(recounted));
+/** One sequence of steps from its own seed, every sum compared with a recount after every step. */
+function checkSequence(sequence: number) {
+  const chance = random(SEED + sequence);
+  const opened = dialog();
+  for (let step = 0; step < STEPS; step += 1) {
+    const before = snapshot(opened);
+    chance.pick(OPERATIONS)(opened, chance);
+    const counted = recount(opened);
+    for (const { amounts, keys, prefixed } of counted) {
+      [...amounts, ...prefixed].forEach(([key, kept, recounted]) => expect(kept, `sequence ${sequence}, step ${step}, ${String(key)}`).toBe(recounted));
+      keys.forEach(([prefix, kept, recounted]) => expect(kept, `sequence ${sequence}, step ${step}, ${String(prefix)}`).toEqual(recounted));
+    }
+    opened.tallies.forEach(([tally], index) =>
+      before[index]?.forEach(([amount, changes], key) => {
+        if (tally.amount(key) !== amount) {
+          expect(tally.changes(key), `sequence ${sequence}, step ${step}, changes of ${key}`).toBeGreaterThan(changes);
         }
-        opened.tallies.forEach(([tally], index) =>
-          before[index]?.forEach(([amount, changes], key) => {
-            if (tally.amount(key) !== amount) {
-              expect(tally.changes(key), `sequence ${sequence}, step ${step}, changes of ${key}`).toBeGreaterThan(changes);
-            }
-          }),
-        );
-      }
-      opened.dispose();
+      }),
+    );
+  }
+  opened.dispose();
+}
+
+const CHUNKS = Array.from({ length: SEQUENCES / CHUNK }, (_, chunk) => chunk * CHUNK);
+
+describe("the add dialog's running sums", () => {
+  it.each(CHUNKS)("equal a recount from scratch after every step of random sequences %i and the next four", (first) => {
+    for (let sequence = first; sequence < first + CHUNK; sequence += 1) {
+      checkSequence(sequence);
     }
   });
 });
