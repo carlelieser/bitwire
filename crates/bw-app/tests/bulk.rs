@@ -10,7 +10,7 @@ use bw_app::{AddJob, BATCH, Data, Group, NewQueue, Removal, Skip, Skipped};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{DomainEvent, JobRecord, StatePort, StateWrite};
+use bw_core::ports::{DomainEvent, JobRecord, StatePort, StateWrite, StorageErrorKind};
 use bw_testkit::fakes::MemoryState;
 use support::gated_state::GatedState;
 use support::{Fixture, GatedProtocol, Setup, URL, active_job, body, folder};
@@ -161,7 +161,7 @@ async fn a_job_another_call_removes_midway_is_skipped_and_the_rest_can_be_undone
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_file_that_will_not_go_to_the_trash_keeps_only_its_own_job() {
+async fn a_file_that_will_not_go_to_the_trash_stays_and_its_job_can_come_back() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let (first, second) = (finished(&fixture).await, finished(&fixture).await);
     fixture.storage.fail_next("trash");
@@ -176,12 +176,14 @@ async fn a_file_that_will_not_go_to_the_trash_keeps_only_its_own_job() {
         .await
         .expect("remove");
 
-    assert_eq!(removed.jobs.done, [second]);
-    assert_eq!(removed.jobs.skipped, [skipped(first, Skip::Failed)]);
-    assert_eq!(
-        fixture.engine.job(first).await.map(|job| job.state),
-        Ok(State::Complete)
-    );
+    assert_eq!(removed.jobs.done, [first, second]);
+    assert_eq!(removed.data_kept, [(first, StorageErrorKind::Other)]);
+    assert_eq!((removed.trashed, removed.jobs.skipped.len()), (1, 0));
+    assert_eq!(fixture.storage.file(&file()).as_deref(), Some(&body()[..]));
+    let undo = removed.undo.expect("both can come back");
+    let restored = fixture.engine.restore(undo).await.expect("restore");
+    assert_eq!(restored.jobs.len(), 2);
+    assert!(restored.files_not_restored.is_empty(), "{restored:?}");
 }
 
 #[tokio::test(start_paused = true)]

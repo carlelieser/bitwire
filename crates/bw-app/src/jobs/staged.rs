@@ -5,6 +5,7 @@ use bw_core::job::State;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
 use bw_core::time::Timestamp;
 
+use super::removing;
 use super::running::Waiting;
 use super::{Change, Jobs, allowed, forget_the_last_state, stamp, stored};
 use crate::{AppError, log};
@@ -35,6 +36,13 @@ impl Jobs {
         at: Timestamp,
     ) -> Result<Staged, AppError> {
         let (id, previous) = (job.id, job.state);
+        if removing::starts(change.event) && self.is_being_removed(id) {
+            return Err(AppError::NotAllowed {
+                job: id,
+                state: previous,
+                command: change.command,
+            });
+        }
         let current = allowed(&job, change.event, change.command)?;
         if previous != current {
             forget_the_last_state(&mut job);

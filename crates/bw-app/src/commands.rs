@@ -9,9 +9,9 @@ use bw_core::ports::{JobRecord, StateWrite};
 use bw_core::request_rules;
 use bw_core::segment::SegmentMap;
 
-use crate::bulk::Bulk;
+use crate::bulk::{self, Bulk};
 use crate::jobs::{self, Change};
-use crate::{AppError, Data, Engine};
+use crate::{AppError, Engine};
 
 /// The command `refresh_source` serves, as its refusals name it.
 const COMMAND: &str = "job.refreshSource";
@@ -44,7 +44,7 @@ impl Engine {
     /// skips the rest (§9.2).
     pub async fn retry_jobs(&self, ids: &[JobId], is_restart: bool) -> Result<Bulk<JobRecord>, AppError> {
         let shared = &self.core.shared;
-        let retried = Bulk::run(ids, |batch| async move {
+        let retried = bulk::run(ids, |batch| async move {
             let mut changes = Vec::with_capacity(batch.len());
             for id in batch {
                 let extra = if is_restart {
@@ -121,7 +121,7 @@ impl Engine {
     /// Removes the job for good, then overwrites what the store kept of it,
     /// so its link and name cannot be recovered (F-7.3).
     pub async fn forget(&self, id: JobId) -> Result<(), AppError> {
-        drop(self.remove(id, Data::KeepFinished).await?);
+        self.remove_for_good(id).await?;
         self.core.shared.jobs.state.purge().await?;
         Ok(())
     }

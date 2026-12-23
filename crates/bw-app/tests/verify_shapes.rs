@@ -135,7 +135,7 @@ async fn an_undone_removal_brings_the_checksums_back() {
 
     let engine = &fixture.engine;
     let removed = engine.remove(id, Data::Keep).await.expect("remove");
-    let removal = engine.keep_for_undo(removed.into_iter().collect()).expect("kept");
+    let removal = removed.expect("kept");
     engine.restore(removal).await.expect("restore");
 
     let back = engine.job(id).await.expect("restored");

@@ -23,7 +23,6 @@ const NETWORK_POLL: Duration = Duration::from_secs(2);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stop {
     Pause,
-    Remove,
 }
 
 /// Why an attempt ended before the job completed.

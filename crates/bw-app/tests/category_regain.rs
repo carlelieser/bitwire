@@ -142,9 +142,7 @@ async fn a_job_undo_puts_back_after_its_category_went_takes_one_from_the_rules()
     engine.patch_settings(&user(vec![isos()])).await.expect("patch");
     let id = engine.add(ubuntu()).await.expect("add").id;
     let removed = engine.remove(id, Data::Keep).await.expect("remove");
-    let removal = engine
-        .keep_for_undo(vec![removed.expect("the removal can be undone")])
-        .expect("kept");
+    let removal = removed.expect("the removal can be undone");
     engine.patch_settings(&user(Vec::new())).await.expect("patch");
 
     let restored = engine.restore(removal).await.expect("restore");

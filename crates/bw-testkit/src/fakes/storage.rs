@@ -8,11 +8,13 @@ use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPa
 use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
 use bytes::Bytes;
 
+mod gate;
 mod meeting;
 mod rules;
 mod setup;
 mod trash_bin;
 
+use gate::Gate;
 use meeting::Meeting;
 use trash_bin::TrashBin;
 
@@ -21,6 +23,7 @@ use trash_bin::TrashBin;
 pub struct MemoryStorage {
     state: Mutex<State>,
     meeting: Meeting,
+    trash_gate: Gate,
 }
 
 #[derive(Debug, Default)]
@@ -210,6 +213,7 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError> {
+        self.trash_gate.pass().await;
         let mut state = self.lock();
         let path = file.as_path();
         state.refuse_trash(path)?;

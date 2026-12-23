@@ -39,6 +39,7 @@ mod queue_order;
 mod queues;
 mod quiet;
 mod remove;
+mod remove_batch;
 mod remove_many;
 mod request;
 mod restore;
@@ -53,6 +54,7 @@ mod unbound;
 mod undo;
 mod untouched;
 mod verify;
+mod whole;
 mod written;
 
 use std::path::PathBuf;
@@ -84,7 +86,7 @@ pub use remove::{Data, Group, Removal};
 pub use remove_many::RemovedJobs;
 pub use request::{RequestChange, check_connections};
 pub use settings::{ConfigFile, Layers, refusal_of};
-pub use undo::{Removed, Restored};
+pub use undo::Restored;
 
 /// The adapters the engine runs on, chosen by the composition root.
 #[derive(Clone)]

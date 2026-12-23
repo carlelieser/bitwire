@@ -85,6 +85,9 @@ pub(crate) struct Core {
     kick: mpsc::UnboundedSender<()>,
     /// Set by `Engine::stop`; no job starts after it.
     pub(crate) is_stopping: AtomicBool,
+    /// Read by each batch `Engine::whole` runs; `Engine::stop` takes it
+    /// to wait for them.
+    pub(crate) batches: tokio::sync::RwLock<()>,
     /// One add at a time, so two cannot both miss the other's duplicate.
     pub(crate) adding: tokio::sync::Mutex<()>,
     /// Sent as each job's run starts and once it has ended.
@@ -145,6 +148,7 @@ impl Engine {
             running: Mutex::new(HashMap::new()),
             kick,
             is_stopping: AtomicBool::new(false),
+            batches: tokio::sync::RwLock::default(),
             adding: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
             warnings: broadcast::Sender::new(WARNINGS_KEPT),

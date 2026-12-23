@@ -61,6 +61,8 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
+    /// The engine is stopping, so the work did not begin.
+    Stopping,
     /// The request context could not be sealed: the credential store is
     /// unavailable, or the key is missing; the failure's detail says which.
     Credentials(AdapterFailure),
@@ -116,6 +118,7 @@ impl fmt::Display for AppError {
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
+            Self::Stopping => formatter.write_str("the engine is stopping"),
         }
     }
 }

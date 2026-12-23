@@ -11,7 +11,7 @@ use bw_core::ports::JobRecord;
 use bw_core::scheduler::holds_slot;
 
 use crate::actor::Stop;
-use crate::bulk::Bulk;
+use crate::bulk::{self, Bulk};
 use crate::jobs::{Change, Jobs};
 use crate::{AppError, Engine, log};
 
@@ -69,7 +69,7 @@ impl Engine {
         command: &'static str,
     ) -> Result<Bulk<JobRecord>, AppError> {
         let jobs = &self.core.shared.jobs;
-        let paused = Bulk::run(ids, |batch| async move {
+        let paused = bulk::run(ids, |batch| async move {
             let paused = jobs
                 .apply_many(changes(batch, Event::Pause(reason), command))
                 .await?;
@@ -92,16 +92,17 @@ impl Engine {
     ) -> Result<Bulk<JobRecord>, AppError> {
         let jobs = &self.core.shared.jobs;
         let resume = |batch| jobs.apply_many(changes(batch, Event::Resume(scope), command));
-        let resumed = Bulk::run(ids, resume).await?;
+        let resumed = bulk::run(ids, resume).await?;
         self.core.kick();
         Ok(resumed)
     }
 
-    /// Starts no more jobs, and waits while every running job checkpoints
-    /// and closes its file. Their state is left as it is, so the next start
+    /// Starts no more jobs or batches, waits for the batches that run, and
+    /// waits while every running job checkpoints and closes its file. Their state is left as it is, so the next start
     /// queues them again; each logs that the engine quit.
     pub async fn stop(&self) {
         self.core.is_stopping.store(true, Ordering::SeqCst);
+        self.until_batches_end().await;
         let running: Vec<_> = self
             .core
             .lock_running()

@@ -60,8 +60,7 @@ impl Undo {
     async fn remove(&self, id: JobId, data: Data) -> bw_core::ids::RemovalId {
         let engine = &self.fixture.engine;
         let removed = engine.remove(id, data).await.expect("remove");
-        let removed = removed.expect("the removal can be undone");
-        engine.keep_for_undo(vec![removed]).expect("kept")
+        removed.expect("the removal can be undone")
     }
 }
 

@@ -5,7 +5,7 @@ use std::path::Path;
 use bw_app::{AppError, Bulk, Data, Engine, Group, Removal};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{JobView, ProbeParams, ProbeResult, PublishedChecksum};
-use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult, StateGroup};
+use bw_core::api::remove::{KeptData, RemoveParams, RemoveResult, RestoreParams, RestoreResult, StateGroup};
 use bw_core::api::select::MAX_LISTED;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
@@ -91,9 +91,17 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
         .remove_jobs(&selected.ids, Removal { data, expect })
         .await
         .map_err(app_error)?;
+    let kept = removed.data_kept.iter().take(MAX_LISTED);
     reply(&RemoveResult {
         undo: removed.undo.map(|removal| removal.to_string()),
         trashed_count: count(removed.trashed),
+        data_kept: kept
+            .map(|(job, storage)| KeptData {
+                id: job.to_string(),
+                storage: *storage,
+            })
+            .collect(),
+        data_kept_count: count(removed.data_kept.len()),
         ..removed_result(&selected, &removed.jobs)
     })
 }
@@ -111,6 +119,8 @@ pub fn removed_result(selected: &Selected, removed: &Bulk<JobId>) -> RemoveResul
         removed_count: count(removed.done.len()),
         trashed_count: 0,
         skips: selected.skips(&removed.skipped),
+        data_kept: Vec::new(),
+        data_kept_count: 0,
         undo: None,
     }
 }

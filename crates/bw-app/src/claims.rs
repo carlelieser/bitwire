@@ -4,7 +4,7 @@
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::path::{ConflictPolicy, NameFolding, TargetPath, numbered};
-use bw_core::ports::JobRecord;
+use bw_core::ports::{JobRecord, ResourceRecord};
 
 use crate::engine::Shared;
 use crate::{AppError, Engine, category};
@@ -189,6 +189,15 @@ impl Shared {
     /// name, in the folder its category has now while it follows it.
     pub(crate) async fn claimed_target(&self, job: &JobRecord) -> Result<TargetPath, AppError> {
         let resources = self.jobs.state.resources(job.id).await?;
+        self.target_of(job, &resources)
+    }
+
+    /// [`Shared::claimed_target`] of a job whose resources are `resources`.
+    pub(crate) fn target_of(
+        &self,
+        job: &JobRecord,
+        resources: &[ResourceRecord],
+    ) -> Result<TargetPath, AppError> {
         let name = resources.first().map_or(&job.name, |resource| &resource.name);
         let mut placed = job.clone();
         category::place(&mut placed, &self.settings.get());

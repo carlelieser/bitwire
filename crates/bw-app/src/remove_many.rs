@@ -2,82 +2,99 @@
 //! `crate::bulk`.
 
 use bw_core::ids::{JobId, RemovalId};
+use bw_core::ports::StorageErrorKind;
 
-use crate::bulk::{Bulk, Skip};
-use crate::remove::{Prepared, Removal};
-use crate::undo::Removed;
+use crate::bulk::{self, Batches, Bulk};
+use crate::remove::Removal;
+use crate::remove_batch::{BatchRemoved, Removing};
 use crate::{AppError, Data, Engine};
 
 /// What [`Engine::remove_jobs`] did.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct RemovedJobs {
     pub jobs: Bulk<JobId>,
     /// Brings back every removed job that can come back; `None` when none can.
     pub undo: Option<RemovalId>,
     /// How many of their files went to the Trash.
     pub trashed: usize,
+    /// Removed jobs whose file would not go to the Trash, or whose part
+    /// would not go, with why: it stays where it was, and Undo can bring
+    /// the job back.
+    pub data_kept: Vec<(JobId, StorageErrorKind)>,
+}
+
+impl Batches for RemovedJobs {
+    fn extend(&mut self, other: Self) {
+        self.jobs.extend(other.jobs);
+        self.trashed += other.trashed;
+        self.data_kept.extend(other.data_kept);
+    }
+
+    fn skip_failed(&mut self, ids: &[JobId]) {
+        self.jobs.skip_failed(ids);
+    }
+}
+
+impl From<BatchRemoved> for RemovedJobs {
+    fn from(batch: BatchRemoved) -> Self {
+        Self {
+            jobs: batch.jobs,
+            undo: None,
+            trashed: batch.trashed,
+            data_kept: batch.data_kept,
+        }
+    }
 }
 
 impl Engine {
     /// Removes the jobs of `ids` as `removal` asks, a batch at a time: each
-    /// is stopped and its data dealt with outside the jobs lock, then the
-    /// batch leaves the list in one transaction. A job whose file cannot go
-    /// to the Trash stays and is skipped as `Failed`.
+    /// batch is marked so that none of its jobs starts, stopped, and taken
+    /// off the list in one transaction, and only then are its files moved
+    /// to the Trash or its parts deleted. Undo holds each batch from its
+    /// commit, so a call cut short keeps what it removed.
     pub async fn remove_jobs(&self, ids: &[JobId], removal: Removal) -> Result<RemovedJobs, AppError> {
-        let removed = Bulk::run(ids, |batch| self.remove_batch(batch, removal)).await?;
-        let (mut done, mut held) = (Vec::with_capacity(removed.done.len()), Vec::new());
-        for (id, one) in removed.done {
-            done.push(id);
-            held.extend(one);
-        }
-        let trashed = held.iter().filter(|one| one.trashed.is_some()).count();
-        Ok(RemovedJobs {
-            jobs: Bulk {
-                done,
-                skipped: removed.skipped,
-            },
-            undo: self.keep_for_undo(held),
-            trashed,
+        let undo = self.open_undo(false);
+        let removing = Removing {
+            removal,
+            undo: undo.id,
+        };
+        let mut removed: RemovedJobs = bulk::run(ids, |batch| {
+            self.remove_whole(batch, removing)
         })
+        .await?;
+        removed.undo = undo.finish();
+        Ok(removed)
     }
 
     /// Removes the jobs of `ids` for good, then overwrites what the store
     /// kept of them once (F-7.3).
     pub async fn forget_jobs(&self, ids: &[JobId]) -> Result<Bulk<JobId>, AppError> {
-        let removal = Removal {
-            data: Data::KeepFinished,
-            expect: None,
+        let undo = self.open_undo(true);
+        let removing = Removing {
+            removal: Removal {
+                data: Data::KeepFinished,
+                expect: None,
+            },
+            undo: undo.id,
         };
-        let removed = Bulk::run(ids, |batch| self.remove_batch(batch, removal)).await?;
-        if !removed.done.is_empty() {
+        let removed: RemovedJobs = bulk::run(ids, |batch| {
+            self.remove_whole(batch, removing)
+        })
+        .await?;
+        // Ending a final removal forgets it.
+        drop(undo);
+        if !removed.jobs.done.is_empty() {
             self.core.shared.jobs.state.purge().await?;
         }
-        Ok(Bulk {
-            done: removed.done.into_iter().map(|(id, _)| id).collect(),
-            skipped: removed.skipped,
-        })
+        Ok(removed.jobs)
     }
 
-    async fn remove_batch(
-        &self,
-        batch: &[JobId],
-        removal: Removal,
-    ) -> Result<Bulk<(JobId, Option<Removed>)>, AppError> {
-        let mut prepared: Bulk<Prepared> = Bulk::default();
-        for (index, id) in batch.iter().enumerate() {
-            match self.prepare(*id, removal).await {
-                Ok(Ok(one)) => prepared.done.push(one),
-                Ok(Err(skip)) => prepared.skip(*id, skip),
-                Err(AppError::Storage(_)) => prepared.skip(*id, Skip::Failed),
-                // What was prepared, files trashed among it, still leaves
-                // the list; the store failing again fails the batch.
-                Err(_) => {
-                    let rest = &batch[index..];
-                    rest.iter().for_each(|id| prepared.skip(*id, Skip::Failed));
-                    break;
-                }
-            }
-        }
-        self.commit_removals(prepared).await
+    /// One batch, run to its end even when the call is dropped meanwhile.
+    async fn remove_whole(&self, batch: &[JobId], removing: Removing) -> Result<RemovedJobs, AppError> {
+        let batch = batch.to_vec();
+        let removed = self
+            .whole(move |engine| async move { engine.remove_batch(batch, removing).await })
+            .await?;
+        Ok(removed.into())
     }
 }

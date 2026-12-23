@@ -63,6 +63,13 @@ impl Skip {
     }
 }
 
+/// What a command's batches add up to.
+pub(crate) trait Batches: Default {
+    fn extend(&mut self, other: Self);
+    /// Skips `ids`, which a failed batch left as they were, as `Failed`.
+    fn skip_failed(&mut self, ids: &[JobId]);
+}
+
 impl<T> Bulk<T> {
     pub(crate) fn skip(&mut self, job: JobId, reason: Skip) {
         self.skipped.push(Skipped { job, reason });
@@ -77,32 +84,38 @@ impl<T> Bulk<T> {
         }
         Ok(())
     }
+}
 
-    /// Runs `batch` over `ids` a batch at a time. When a batch fails, it
-    /// and every later id are skipped as `Failed`; when it is the first,
-    /// nothing changed, and its error is returned.
-    pub(crate) async fn run<'a, F, Fut>(ids: &'a [JobId], mut batch: F) -> Result<Self, AppError>
-    where
-        F: FnMut(&'a [JobId]) -> Fut,
-        Fut: Future<Output = Result<Self, AppError>>,
-    {
-        let mut all = Self::default();
-        for (index, chunk) in ids.chunks(BATCH).enumerate() {
-            match batch(chunk).await {
-                Ok(one) => all.extend(one),
-                Err(error) if index == 0 => return Err(error),
-                Err(_) => {
-                    let rest = &ids[index * BATCH..];
-                    rest.iter().for_each(|job| all.skip(*job, Skip::Failed));
-                    break;
-                }
-            }
-        }
-        Ok(all)
-    }
-
+impl<T> Batches for Bulk<T> {
     fn extend(&mut self, other: Self) {
         self.done.extend(other.done);
         self.skipped.extend(other.skipped);
     }
+
+    fn skip_failed(&mut self, ids: &[JobId]) {
+        ids.iter().for_each(|job| self.skip(*job, Skip::Failed));
+    }
+}
+
+/// Runs `batch` over `ids` a batch at a time. When a batch fails, it
+/// and every later id are skipped as `Failed`; when it is the first,
+/// nothing changed, and its error is returned.
+pub(crate) async fn run<'a, A, F, Fut>(ids: &'a [JobId], mut batch: F) -> Result<A, AppError>
+where
+    A: Batches,
+    F: FnMut(&'a [JobId]) -> Fut,
+    Fut: Future<Output = Result<A, AppError>>,
+{
+    let mut all = A::default();
+    for (index, chunk) in ids.chunks(BATCH).enumerate() {
+        match batch(chunk).await {
+            Ok(one) => all.extend(one),
+            Err(error) if index == 0 => return Err(error),
+            Err(_) => {
+                all.skip_failed(&ids[index * BATCH..]);
+                break;
+            }
+        }
+    }
+    Ok(all)
 }

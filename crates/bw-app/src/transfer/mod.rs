@@ -53,6 +53,9 @@ impl Attempt<'_> {
     /// Runs the attempt, then lets the adapter forget what it kept for the
     /// attempt's source.
     pub async fn run(&mut self) -> Result<(), Halt> {
+        if self.shared.jobs.is_being_removed(self.id) {
+            return Err(Halt::Gone);
+        }
         let mut job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         if job.input.has_login() {
             let moving = link_logins::move_one(self.shared, self.id);
@@ -162,18 +165,12 @@ impl Attempt<'_> {
         }
     }
 
-    /// Checkpoints what was written, then lets go of the part. Removal
-    /// deletes it.
+    /// Checkpoints what was written, then lets go of the part, which a
+    /// removal deletes only once it has taken the job off the list.
     async fn release(&self, prepared: &Prepared, halt: Halt) -> Halt {
         let progress = &prepared.progress;
         let (storage, checkpointer) = (&self.shared.storage, &self.shared.checkpointer);
         checkpointer.untrack(&self.shared.jobs, self.id).await;
-        if matches!(halt, Halt::Stopped(Stop::Remove)) {
-            return storage
-                .discard(progress.part)
-                .await
-                .map_or_else(storage_halt, |()| halt);
-        }
         let saved = checkpointer
             .checkpoint_one(self.shared, progress)
             .await

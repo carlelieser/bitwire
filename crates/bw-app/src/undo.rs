@@ -10,7 +10,7 @@ use std::time::Instant;
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::log::LoggedEntry;
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, ResourceRecord, StateWrite, Trashed};
+use bw_core::ports::{JobBelongings, JobRecord, ResourceRecord, StateWrite, Trashed};
 
 use crate::{Engine, fresh};
 
@@ -30,6 +30,32 @@ pub struct Removed {
     pub(crate) trashed: Option<Trashed>,
 }
 
+impl Removed {
+    /// The job and what the store kept beside it, to be put back as it
+    /// was, its file at `target`.
+    pub(crate) fn of(job: JobRecord, belongings: JobBelongings, target: TargetPath) -> Self {
+        let id = job.id;
+        let maps = belongings.segment_maps.into_iter();
+        let mut stored: Vec<StateWrite> = maps
+            .map(|(resource, map)| StateWrite::PutSegmentMap { resource, map })
+            .collect();
+        if let Some(sealed) = belongings.request_context {
+            stored.push(StateWrite::PutRequestContext { job: id, sealed });
+        }
+        if let Some(response) = belongings.last_response {
+            stored.push(StateWrite::PutLastResponse { job: id, response });
+        }
+        Self {
+            job,
+            resources: belongings.resources,
+            stored,
+            log: belongings.log,
+            target,
+            trashed: None,
+        }
+    }
+}
+
 /// What [`Engine::restore`] brought back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Restored {
@@ -39,7 +65,8 @@ pub struct Restored {
     pub files_not_restored: Vec<JobId>,
 }
 
-/// Removals whose undo window is open.
+/// Removals Undo can bring back: each from its first commit, while its
+/// call runs and then for its window.
 #[derive(Debug, Default)]
 pub(crate) struct Removals {
     open: Mutex<HashMap<RemovalId, Held>>,
@@ -47,13 +74,60 @@ pub(crate) struct Removals {
 
 #[derive(Debug)]
 pub(crate) struct Held {
-    until: Instant,
+    /// When the window closes; `None` while the call that removes runs.
+    until: Option<Instant>,
     pub jobs: Vec<Removed>,
 }
 
 impl Removals {
-    pub fn hold(&self, id: RemovalId, held: Held) {
+    /// Opens removal `id`, empty and with no window yet.
+    pub fn open(&self, id: RemovalId) {
+        let held = Held {
+            until: None,
+            jobs: Vec::new(),
+        };
         self.lock().insert(id, held);
+    }
+
+    /// Adds the records of a batch about to be stored, so their names are
+    /// held before the jobs leave the list.
+    pub fn add(&self, id: RemovalId, removed: Vec<Removed>) {
+        if let Some(held) = self.lock().get_mut(&id) {
+            held.jobs.extend(removed);
+        }
+    }
+
+    /// Keeps, of the last `count` records of `id`, those `keep` says can
+    /// come back, as it settles each.
+    pub fn settle_last(&self, id: RemovalId, count: usize, mut keep: impl FnMut(&mut Removed) -> bool) {
+        if let Some(held) = self.lock().get_mut(&id) {
+            let first = held.jobs.len().saturating_sub(count);
+            let mut index = 0;
+            held.jobs.retain_mut(|removed| {
+                index += 1;
+                index <= first || keep(removed)
+            });
+        }
+    }
+
+    /// Starts the window of `id`, to close at `until`; forgets it instead
+    /// when it holds nothing. Whether it holds any.
+    fn start_window(&self, id: RemovalId, until: Instant) -> bool {
+        let mut open = self.lock();
+        let Some(held) = open.get_mut(&id) else {
+            return false;
+        };
+        if held.jobs.is_empty() {
+            open.remove(&id);
+            return false;
+        }
+        held.until = Some(until);
+        true
+    }
+
+    /// Forgets removal `id`, as a final removal does once its files are dealt with.
+    fn forget(&self, id: RemovalId) {
+        self.lock().remove(&id);
     }
 
     /// Removal `id`, while its window is open at `now`.
@@ -61,6 +135,10 @@ impl Removals {
         let mut open = self.lock();
         close_by(&mut open, now);
         open.remove(&id)
+    }
+
+    pub fn hold(&self, id: RemovalId, held: Held) {
+        self.lock().insert(id, held);
     }
 
     /// Forgets every removal whose window closed by `now`.
@@ -82,29 +160,78 @@ impl Removals {
 }
 
 fn close_by(open: &mut HashMap<RemovalId, Held>, now: Instant) {
-    open.retain(|_, held| now < held.until);
+    open.retain(|_, held| held.until.is_none_or(|until| now < until));
+}
+
+/// A removal being made: its records are held from each batch's commit,
+/// and its window starts once the call ends, however it ends.
+pub(crate) struct OpenUndo {
+    engine: Engine,
+    pub id: RemovalId,
+    is_final: bool,
+    is_ended: bool,
+}
+
+impl Drop for OpenUndo {
+    fn drop(&mut self) {
+        if !self.is_ended {
+            self.end();
+        }
+    }
+}
+
+impl OpenUndo {
+    /// Starts the window, or forgets a final removal; the id when Undo can
+    /// bring any job back.
+    pub fn finish(mut self) -> Option<RemovalId> {
+        self.end()
+    }
+
+    fn end(&mut self) -> Option<RemovalId> {
+        self.is_ended = true;
+        let removals = &self.engine.core.shared.removals;
+        if self.is_final {
+            removals.forget(self.id);
+            return None;
+        }
+        self.engine.start_window(self.id).then_some(self.id)
+    }
 }
 
 impl Engine {
-    /// Keeps `removed` for [`Engine::restore`] until the undo window closes;
-    /// `None` when there is nothing to keep.
-    pub fn keep_for_undo(&self, removed: Vec<Removed>) -> Option<RemovalId> {
-        if removed.is_empty() {
-            return None;
+    /// A new removal for Undo to bring back; with `is_final`, as for
+    /// forgotten jobs, it only holds their names until their files are
+    /// dealt with.
+    pub(crate) fn open_undo(&self, is_final: bool) -> OpenUndo {
+        let id = fresh::id(&*self.core.shared.jobs.clock, RemovalId::from_parts);
+        self.core.shared.removals.open(id);
+        OpenUndo {
+            engine: self.clone(),
+            id,
+            is_final,
+            is_ended: false,
         }
+    }
+
+    /// Starts the undo window of `id` on the engine's clock; false when it
+    /// holds nothing to bring back.
+    fn start_window(&self, id: RemovalId) -> bool {
         let shared = &self.core.shared;
         let clock = Arc::clone(&shared.jobs.clock);
         let window = shared.settings.get().undo_window;
-        let id = fresh::id(&*clock, RemovalId::from_parts);
-        let until = clock.now() + window;
-        shared.removals.hold(id, Held { until, jobs: removed });
+        if !shared.removals.start_window(id, clock.now() + window) {
+            return false;
+        }
         let core = Arc::downgrade(&self.core);
-        tokio::spawn(async move {
-            clock.sleep(window).await;
-            if let Some(core) = core.upgrade() {
-                core.shared.removals.close(clock.now());
-            }
-        });
-        Some(id)
+        // A call dropped as the runtime shuts down leaves no timer to run.
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                clock.sleep(window).await;
+                if let Some(core) = core.upgrade() {
+                    core.shared.removals.close(clock.now());
+                }
+            });
+        }
+        true
     }
 }

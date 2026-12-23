@@ -82,6 +82,20 @@ impl MemoryStorage {
         self.lock().failing = Some(operation);
     }
 
+    /// Holds the next `trash` call until [`Self::release_trash`].
+    pub fn hold_next_trash(&self) {
+        self.trash_gate.set();
+    }
+
+    /// Once a `trash` call waits at the hold.
+    pub async fn trash_held(&self) {
+        self.trash_gate.reached().await;
+    }
+
+    pub fn release_trash(&self) {
+        self.trash_gate.open();
+    }
+
     /// Makes the Trash one that gives nothing back, as on macOS.
     #[must_use]
     pub fn with_final_trash(self) -> Self {

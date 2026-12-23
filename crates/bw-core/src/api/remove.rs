@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::job::JobView;
+use crate::ports::StorageErrorKind;
 use super::select::{Selection, Skips};
 
 /// `job.remove`.
@@ -47,11 +48,27 @@ pub struct RemoveResult {
     pub trashed_count: u64,
     #[serde(flatten)]
     pub skips: Skips,
+    /// Removed jobs whose file would not go to the Trash, or whose part
+    /// would not be deleted: the data stays where it was, and `undo`
+    /// brings the job back. The first 1,000.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data_kept: Vec<KeptData>,
+    /// How many removed jobs kept their data so.
+    #[serde(default)]
+    pub data_kept_count: u64,
     /// For `job.restore`, which can bring the removed jobs back for 60 s
     /// and until the engine stops. Absent when none can come back: jobs
     /// whose unfinished data was deleted, and every forgotten job.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo: Option<String>,
+}
+
+/// A removed job whose data the disk would not let go.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct KeptData {
+    pub id: String,
+    /// Why the disk refused.
+    pub storage: StorageErrorKind,
 }
 
 /// `job.restore`: brings back the jobs one `job.remove` took off the list,

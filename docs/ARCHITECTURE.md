@@ -1444,31 +1444,60 @@ Conventions:
   share one rule (`bw_app::Bulk`): `ids` holds at most 250,000 ids (more,
   or a malformed one, is `invalid_params` with `data.field` `ids`, and
   nothing changes; 250,000 ids are about 7 MB, under the frame limit), and
-  each id is decided once. A job that is gone (`gone`: no such job, or
-  removed before its turn), whose state the command does not take
-  (`not_allowed`), that left the state group `expect` names
-  (`state_changed`), or that the store or the disk refused (`failed`: its
-  file could not go to the Trash, say) is skipped and left as it was; the
-  others change. FEATURES §5 "Action failed for some of the selection"
-  tells the person "N of M". The result says so as `skippedCount` and
-  `skipped[]`, the first 1,000 as `{ id, reason }`; a `filter` passes over
-  such jobs and lists none. A command never returns an error once it has
-  changed a job, and `job.remove` always returns `undo` for the jobs it
-  removed that can come back. The ids are taken in batches of 1,000, each
-  decided and stored in one transaction under the jobs lock, which other
-  changes and the transfers take between batches; so a job another call
-  changes before its batch is judged as it is then, and an engine that
-  stops during a call keeps the batches already stored (their Undo goes,
-  as every Undo does when the engine stops). A batch the store refuses is
-  `failed` with every id after it, or the call's error when it is the
-  first. `job.move` is the exception: it renumbers every job, so it is one
-  transaction whatever its size, and skips only `gone`. `job.remove`
-  stops each job and moves its file to the Trash or deletes its part
-  outside the lock, then deletes the batch's rows in one transaction, each
-  still in the state it was stopped in (another state is `state_changed`),
-  so 100,000 jobs take 100 commits. `job.forget` overwrites what the store
-  kept once per call. `engine.pauseAll` and `engine.resumeAll` use the same
-  batches.
+  each id is decided once: a repeated id counts where it first appears.
+  A job that is gone (`gone`: no such job, or removed before its turn),
+  whose state the command does not take (`not_allowed`), that left the
+  state group `expect` names (`state_changed`), or whose batch the store
+  or the engine refused (`failed`, with `refused`: `store`, `disk`, or
+  `engine`) is skipped and left as it was; the others change. So a call
+  with `ids` never returns `not_found` for a missing job, as one before
+  these rules did: a script reads `skipped[]`, where such a job is
+  `gone`, and `skippedCount`. FEATURES §5 "Action failed for some of the
+  selection" tells the person "N of M". The result says so as
+  `skippedCount` and `skipped[]`, the first 1,000 as `{ id, reason }`; a
+  `filter` passes over such jobs and lists none. A command never returns
+  an error once it has changed a job, and `job.remove` always returns
+  `undo` for the jobs it removed that can come back. The ids are taken in
+  batches of 1,000, each decided and stored in one transaction under the
+  jobs lock, which other changes and the transfers take between batches;
+  so a job another call changes before its batch is judged as it is then.
+  Each batch reads its jobs in one store read (`StatePort::jobs_by_ids`),
+  and a call that changes jobs wakes the scheduler once, at its end. A
+  batch the store refuses is `failed` with every id after it, logged once
+  for the call with their count and what refused (never a path), or the
+  call's error when it is the first. `job.move` is the exception: it
+  renumbers every job, so it is one transaction whatever its size, and
+  skips only `gone`.
+- `job.remove` takes each batch in this order, so nothing irreversible
+  happens to a job that stays on the list:
+  1. Under the jobs lock, the batch's jobs are marked as being removed.
+     From then until the batch is stored or given back, none of them
+     starts, resumes, waits out a retry, or is queued again: the
+     scheduler, the retry and host timers, `job.resume`, `job.retry`, and
+     the transfer's own start all refuse a marked job.
+  2. Each job still there and in the group `expect` names is stopped.
+  3. Under the jobs lock, each is read again and its rows are deleted in
+     one transaction, with its records added to the call's Undo first,
+     which keeps their names reserved from that commit on. A job checked
+     here is judged by its group, not its exact state: one that paused or
+     failed meanwhile is still unfinished. A job gone, or in the other
+     group, is skipped and queued again if it was stopped.
+  4. Only then, and only for the jobs that commit took off the list, are
+     files moved to the Trash and parts deleted. A job whose file or part
+     the disk will not let go is still removed: its data stays where it
+     was, the result lists it in `dataKept` (`{ id, storage }`, the first
+     1,000, with `dataKeptCount`), and Undo brings it back.
+  A batch whose commit the store refuses moves no file and deletes no
+  part; when it is the first, the call fails with the store's error. A
+  batch, once begun, runs to its end even when the call is dropped, and
+  `engine.stop` waits for it and begins no other, so a stop finds each
+  batch done, commit and files together, or not begun (§2). The Undo is
+  made before the first batch and holds each batch's jobs as it commits,
+  so a call cut short keeps an Undo for what it removed; its 60 s start
+  when the call ends. A batch wakes the scheduler only when it removed a
+  job that held a slot. So 100,000 jobs take 100 commits. `job.forget`
+  overwrites what the store kept once per call. `engine.pauseAll` and
+  `engine.resumeAll` use the same batches.
 - `job.remove` takes `expect`, `finished` (complete) or `unfinished` (any
   other state): the group the person confirmed every job in. A job in the
   other group by its turn, such as one that finished while the dialog was

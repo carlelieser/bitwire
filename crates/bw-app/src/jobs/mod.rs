@@ -20,6 +20,7 @@ use crate::progress::Progress;
 mod arrange;
 mod held;
 mod many;
+mod removing;
 mod running;
 mod staged;
 
@@ -45,6 +46,7 @@ pub(crate) struct Jobs {
     pub bandwidth: Arc<Bandwidth>,
     lock: Mutex<()>,
     running: Running,
+    removing: removing::Removing,
 }
 
 impl Jobs {
@@ -56,6 +58,7 @@ impl Jobs {
             clock,
             lock: Mutex::new(()),
             running: Running::default(),
+            removing: removing::Removing::default(),
         }
     }
 
