@@ -5,14 +5,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::plugin::PluginId;
-use bw_core::ports::ClockPort;
 use wasmtime::Store;
 
 use super::bindings::ResolverPlugin;
 use super::bindings::bitwire::plugin::types::PluginError;
 use super::bindings::exports::bitwire::plugin::resolver::{Resolution, ResolveRequest};
-use super::call::{self, Outcome, Slot};
-use super::epoch::Ticker;
+use super::call::{self, Guard, Outcome, Slot};
 use super::fault::{Fault, FaultKind};
 use super::state::{HostState, Sandbox};
 use super::{Compiled, PluginHost, timeout};
@@ -36,8 +34,7 @@ pub struct PluginSetup {
 pub struct ResolverInstance {
     slot: Slot,
     bindings: ResolverPlugin,
-    clock: Arc<dyn ClockPort>,
-    ticker: Ticker,
+    guard: Guard,
     fuel: u64,
     timeouts: [Duration; 2],
 }
@@ -48,17 +45,15 @@ impl ResolverInstance {
     pub async fn start(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Result<Self, Fault> {
         let manifest = compiled.manifest();
         let lifecycle = timeout(manifest, LIFECYCLE_TIMEOUT.0, LIFECYCLE_TIMEOUT.1);
-        let clock = Arc::clone(&host.ports().clock);
+        let guard = Guard::new(Arc::clone(&host.ports().clock), host.ticker().clone());
         let mut slot = Some(Self::store(host, compiled, setup)?);
         let store = call::prepare(&mut slot, "lifecycle", host.config().fuel_per_call)?;
-        let guards = (clock.as_ref(), host.ticker());
-        let outcome = call::race(guards, lifecycle, compiled.pre.instantiate_async(store)).await;
+        let outcome = guard.race(lifecycle, compiled.pre.instantiate_async(store)).await;
         let bindings = call::settle(&mut slot, outcome).map_err(Self::not_started)?;
         let mut instance = Self {
             slot,
             bindings,
-            clock,
-            ticker: host.ticker().clone(),
+            guard,
             fuel: host.config().fuel_per_call,
             timeouts: [lifecycle, timeout(manifest, RESOLVE_TIMEOUT.0, RESOLVE_TIMEOUT.1)],
         };
@@ -99,7 +94,7 @@ impl ResolverInstance {
             .bindings
             .bitwire_plugin_lifecycle()
             .call_init(store, settings);
-        let outcome = call::race((self.clock.as_ref(), &self.ticker), self.timeouts[0], call).await;
+        let outcome = self.guard.race(self.timeouts[0], call).await;
         let refused = call::settle(&mut self.slot, outcome)?;
         refused.map_err(|message| {
             self.slot = None;
@@ -118,8 +113,7 @@ impl ResolverInstance {
             .bindings
             .bitwire_plugin_resolver()
             .call_resolve(store, request);
-        let guards = (self.clock.as_ref(), &self.ticker);
-        let outcome: Outcome<_> = call::race(guards, self.timeouts[1], call).await;
+        let outcome: Outcome<_> = self.guard.race(self.timeouts[1], call).await;
         call::settle(&mut self.slot, outcome)
     }
 

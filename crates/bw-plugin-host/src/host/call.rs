@@ -2,6 +2,7 @@
 //! engine's clock, and a fault that discards the store.
 
 use std::future::Future;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::ports::ClockPort;
@@ -53,19 +54,29 @@ pub enum Outcome<T> {
     TimedOut(Duration),
 }
 
-/// Runs `call` until it returns or `timeout` passes on `clock`. The guest
-/// yields at every epoch tick, which `ticker` moves while the call is in
-/// flight, and each yield lets the timeout be seen.
-pub async fn race<T>(
-    (clock, ticker): (&dyn ClockPort, &Ticker),
-    timeout: Duration,
-    call: impl Future<Output = wasmtime::Result<T>>,
-) -> Outcome<T> {
-    let _in_flight = ticker.enter();
-    tokio::select! {
-        biased;
-        returned = call => Outcome::Returned(returned),
-        () = clock.sleep(timeout) => Outcome::TimedOut(timeout),
+/// What ends a call that runs too long: the timeout on the engine's
+/// clock, and the epoch ticker that makes the guest yield so it is seen.
+#[derive(Clone)]
+pub struct Guard {
+    clock: Arc<dyn ClockPort>,
+    ticker: Ticker,
+}
+
+impl Guard {
+    pub fn new(clock: Arc<dyn ClockPort>, ticker: Ticker) -> Self {
+        Self { clock, ticker }
+    }
+
+    /// Runs `call` until it returns or `timeout` passes on the clock. The
+    /// guest yields at every epoch tick, which the ticker moves while the
+    /// call is in flight, and each yield lets the timeout be seen.
+    pub async fn race<T>(&self, timeout: Duration, call: impl Future<Output = wasmtime::Result<T>>) -> Outcome<T> {
+        let _in_flight = self.ticker.enter();
+        tokio::select! {
+            biased;
+            returned = call => Outcome::Returned(returned),
+            () = self.clock.sleep(timeout) => Outcome::TimedOut(timeout),
+        }
     }
 }
 

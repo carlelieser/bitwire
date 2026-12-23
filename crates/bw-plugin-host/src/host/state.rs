@@ -64,7 +64,7 @@ impl HostState {
         let mut table = ResourceTable::new();
         table.set_max_capacity(MAX_RESOURCES);
         Self {
-            log: CallLog::new(sandbox.plugin.clone(), "lifecycle"),
+            log: CallLog::new(Arc::clone(&ports.logs), sandbox.plugin.clone(), "lifecycle"),
             wasi: wasi::context(&ports.clock, &output),
             plugin: sandbox.plugin,
             broker: sandbox.broker,
@@ -80,7 +80,7 @@ impl HostState {
 
     /// Starts a call to `source`: its log lines and host work count afresh.
     pub(super) fn begin_call(&mut self, source: &str) {
-        self.log = CallLog::new(self.plugin.clone(), source);
+        self.log = CallLog::new(Arc::clone(&self.ports.logs), self.plugin.clone(), source);
         self.charged = 0;
         self.yielded_at = self.epoch.ticks();
     }
@@ -106,7 +106,7 @@ impl HostState {
     /// Writes one line to the plugin log through the call's bounds.
     pub(super) fn write_log(&mut self, level: Level, message: &str) {
         let at = self.ports.clock.wall();
-        self.log.write(&self.ports.logs, (at, level), message);
+        self.log.write(at, level, message);
     }
 
     /// Moves what the guest printed into the log, one line per line.

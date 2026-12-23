@@ -2,10 +2,10 @@
 //! size, bounded per call, and kept in a ring per plugin.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use bw_core::plugin::PluginId;
-use bw_core::plugin::text::shown;
+use bw_core::text::shown;
 use bw_core::time::Timestamp;
 use url::Url;
 
@@ -77,17 +77,20 @@ impl PluginLogs {
     }
 }
 
-/// One call's writer: it counts the lines the call wrote.
+/// One call's writer into the plugin's ring: it counts the lines the
+/// call wrote.
 #[derive(Debug)]
 pub struct CallLog {
+    logs: Arc<PluginLogs>,
     plugin: PluginId,
     source: String,
     written: usize,
 }
 
 impl CallLog {
-    pub fn new(plugin: PluginId, source: impl Into<String>) -> Self {
+    pub fn new(logs: Arc<PluginLogs>, plugin: PluginId, source: impl Into<String>) -> Self {
         Self {
+            logs,
             plugin,
             source: source.into(),
             written: 0,
@@ -96,9 +99,8 @@ impl CallLog {
 
     /// Keeps `message` redacted and cut to size, unless the call wrote its
     /// share; the first line past it says so.
-    pub fn write(&mut self, logs: &PluginLogs, entry: (Timestamp, Level), message: &str) {
+    pub fn write(&mut self, at: Timestamp, level: Level, message: &str) {
         self.written = self.written.saturating_add(1);
-        let (at, level) = entry;
         let message = match self.written {
             count if count <= LINES_PER_CALL => redacted(message),
             count if count == LINES_PER_CALL + 1 => {
@@ -112,7 +114,7 @@ impl CallLog {
             source: self.source.clone(),
             message,
         };
-        logs.push(&self.plugin, line);
+        self.logs.push(&self.plugin, line);
     }
 }
 
