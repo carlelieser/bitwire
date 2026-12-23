@@ -7,7 +7,8 @@
 //! - [`executable`]: programs a test writes and then runs.
 //! - [`fuzz`]: fuzz target bodies for cargo-fuzz and the smoke test.
 //! - [`server`]: an HTTP server that drops, stalls, corrupts, and lies on cue.
-//! - [`torrent`]: torrents for tests and their parsers' fuzz targets.
+//! - [`torrent`]: `.torrent` files built from file contents, and fuzz
+//!   targets for the core's torrent parsers.
 
 // The one library that may print: it runs only in tests and benchmarks,
 // whose output a person reads.
