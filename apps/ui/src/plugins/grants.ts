@@ -21,6 +21,7 @@ export interface GrantedAddress {
   url: string;
 }
 
+/** Ports of the schemes that have one; an address of any other scheme names its port, or adds no socket place. */
 const DEFAULT_PORTS: ReadonlyMap<string, number> = new Map([
   ["http:", 80],
   ["https:", 443],
@@ -28,19 +29,54 @@ const DEFAULT_PORTS: ReadonlyMap<string, number> = new Map([
   ["wss:", 443],
 ]);
 
+/** Schemes whose host the URL parser already puts in Punycode and lower case. */
+const SPECIAL_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "ws:", "wss:", "ftp:"]);
+
+function decoded(host: string): string | undefined {
+  try {
+    return decodeURIComponent(host);
+  } catch (error: unknown) {
+    if (error instanceof URIError) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/**
+ * The host as a grant names it, whatever the scheme: Punycode, lower case,
+ * without one trailing dot. Only `http`-like schemes have their host read
+ * that way by the URL parser; for `tcp`, `udp`, `irc`, or `ssh` it is read
+ * here as a web address's host would be.
+ */
+export function grantedHost(url: URL): string | undefined {
+  const raw = SPECIAL_SCHEMES.has(url.protocol) ? url.hostname : decoded(url.hostname);
+  const asWeb = raw === undefined || raw === "" ? undefined : `http://${raw}/`;
+  const host = asWeb !== undefined && URL.canParse(asWeb) ? new URL(asWeb).hostname : "";
+  const bare = host.endsWith(".") ? host.slice(0, -1) : host;
+  return bare === "" ? undefined : bare;
+}
+
+/** The port a socket grant takes: the address's own, else its scheme's; `undefined` when it has neither. */
+export function grantedPort(url: URL): number | undefined {
+  return url.port === "" ? DEFAULT_PORTS.get(url.protocol) : Number(url.port);
+}
+
+/** The place an address adds; none when it has no host, or for a socket grant no port. */
 export function placeOf(address: GrantedAddress): Place | undefined {
   if (!URL.canParse(address.url)) {
     return undefined;
   }
   const url = new URL(address.url);
-  if (url.hostname === "") {
+  const host = grantedHost(url);
+  if (host === undefined) {
     return undefined;
   }
   if (address.grant === "network") {
-    return { grant: "network", host: url.hostname };
+    return { grant: "network", host };
   }
-  const port = url.port === "" ? DEFAULT_PORTS.get(url.protocol) : Number(url.port);
-  return port === undefined ? { grant: "sockets", host: url.hostname } : { grant: "sockets", host: url.hostname, port };
+  const port = grantedPort(url);
+  return port === undefined ? undefined : { grant: "sockets", host, port };
 }
 
 /** `*` is any host; `*.example.com` any host under it, not `example.com` itself. */
@@ -66,7 +102,7 @@ export function isGranted(place: Place, capability: CapabilityView | undefined):
     return true;
   }
   const byHosts = (scope.hosts ?? []).some((pattern) => hostMatches(pattern, place.host)) && (place.grant === "network" || isPortGranted(scope.ports, place.port));
-  const byFields = (scope.fieldHosts ?? []).some((entry) => entry.host === place.host && (place.grant === "network" || entry.port === place.port));
+  const byFields = (scope.fieldHosts ?? []).some((entry) => entry.host.toLowerCase() === place.host && (place.grant === "network" || entry.port === place.port));
   return byHosts || byFields;
 }
 

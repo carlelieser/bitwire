@@ -221,9 +221,14 @@ Rules:
   `grant = "sockets"` adds its host (and port) to the grant when the user
   saves it, after a confirmation that names the host. Changing the field
   replaces that host; the Permissions tab lists it. The place is the URL's
-  host in Punycode, lower case, without a user name or password; `network`
+  host in Punycode, lower case, without a user name or password and without
+  one trailing dot (`example.com.` is `example.com`), read the same way for
+  every scheme: the host of a `tcp`, `udp`, `irc`, or `ssh` address,
+  percent-decoded, is read as the host of an `http` one would be. `network`
   grants the host on any port, `sockets` the host on the URL's port, or the
-  scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`). A place is
+  scheme's default (80 for `http`/`ws`, 443 for `https`/`wss`); every other
+  scheme has none, so a `sockets` field's address of one must name its port
+  (`portRequired` until it does) and adds no place without one. A place is
   already reached when a `hosts` entry names it (`*` any host, `*.example.com`
   any host under `example.com` but not `example.com` itself) with, for
   `sockets`, its port in `ports` (no `ports`: any port), when `network = "*"`

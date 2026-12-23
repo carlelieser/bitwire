@@ -18,4 +18,5 @@ export type FieldProblem =
   | { kind: "tooMuchText"; max: number }
   | { kind: "tooMuchWork" }
   | { kind: "notAUrl" }
-  | { kind: "scheme"; schemes: string[] };
+  | { kind: "scheme"; schemes: string[] }
+  | { kind: "portRequired" };
