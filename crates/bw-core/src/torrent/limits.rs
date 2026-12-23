@@ -8,11 +8,12 @@ use super::bencode::DecodeLimits;
 /// announce for a magnet link (`metadata_size`, BEP 9).
 pub const MAX_METAINFO_BYTES: usize = 32 * 1024 * 1024;
 
-/// Nesting and value counts of one decode: a torrent of [`MAX_FILES`]
-/// files with long paths fits.
+/// Nesting and value counts of one decode. 3,000,000 values is the bound
+/// libtorrent itself sets by default (`max_decode_tokens`); a decode then
+/// holds at most 108 MB (36 bytes a value, `bencode`).
 pub const DECODE: DecodeLimits = DecodeLimits {
     max_depth: 64,
-    max_values: 8_000_000,
+    max_values: 3_000_000,
 };
 
 /// Files in one torrent, padding files included.
