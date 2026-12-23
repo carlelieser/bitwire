@@ -92,6 +92,18 @@ describe("FormSession", () => {
     expect(session.view.failure).toEqual({ kind: "other", reason: "Bitwire isn't connected to the engine." });
   });
 
+  it("cleans and cuts the words of a plugin's refusal before the sheet shows them", async () => {
+    const { sends, session } = setup();
+    session.edit("topic", "news");
+    session.submit();
+    sends[0]?.refuse(new EngineError({ code: 1401, message: `\u202Eno\u2029${"z".repeat(100_000)}`, data: { kind: "plugin" } }));
+    await flush();
+    const failure = session.view.failure;
+    const reason = failure !== undefined && "reason" in failure ? failure.reason : "";
+    expect(reason.startsWith("no\nz")).toBe(true);
+    expect([...reason]).toHaveLength(500);
+  });
+
   it("runs a button with the form's values now and performs its effects without closing", async () => {
     const { plugins, effects, session, closed } = setup();
     session.edit("topic", "news");

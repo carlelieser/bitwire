@@ -6,6 +6,7 @@ import { reasonOf } from "../engine/errors";
 import type { Scheduler } from "../engine/scheduler";
 import { createBackoff } from "../detail/retry";
 import { checkDescription } from "./decode";
+import { cleanPluginView, pluginReason } from "./pluginText";
 import type { PluginGateway } from "./gateway";
 import type { Description } from "./schema";
 import type { PluginChangedEvent, PluginView } from "./wire";
@@ -84,7 +85,7 @@ export class PluginContributions {
 
   private async readAll(): Promise<Extract<ContributionsState, { kind: "loaded" }>> {
     const list = await this.gateway.list();
-    const entries = await Promise.all(list.plugins.map((plugin) => this.entryOf(plugin)));
+    const entries = await Promise.all(list.plugins.map((plugin) => this.entryOf(cleanPluginView(plugin))));
     return { kind: "loaded", entries, canSideload: list.canSideload };
   }
 
@@ -97,7 +98,7 @@ export class PluginContributions {
       const checked = checkDescription((await this.gateway.ui(plugin.id)).document);
       return checked.isValid ? { plugin, description: checked.value } : { plugin, problem: checked.problem };
     } catch (error: unknown) {
-      return { plugin, problem: reasonOf(error) };
+      return { plugin, problem: pluginReason(error) };
     }
   }
 

@@ -1149,6 +1149,16 @@ column headings at 80; descriptions, a form's `message`, and toasts at
 panel at 200. The engine resolves `@` labels from the plugin's Fluent files
 before it sends a document, so an `@` the client sees is shown as typed.
 
+The same cleaning applies, once, where the client reads a plugin's words
+from outside a document: from `plugin.list`, the name, version, publisher
+name, an update's version, and each word of a capability's scope (hosts,
+keys, programs; at most 64 of each) at 80, a chosen folder at 200, the
+description, `blockReason`, and a credential's `purpose` at 500, and the
+README at 4,000; from `plugin.logs`, each message at 500 (the newest 200
+entries) and each task name at 80; a job's `plugin.name` at 80; and the
+message of a refusal the plugin may have written (1401, 1402, a field's
+1104) at 500.
+
 **Predicates.** A predicate longer than 256 characters, or one that does
 not follow the grammar of §7.3, never holds; the document keeps it. Literals
 are single-quoted strings (`\` escapes the next character), numbers

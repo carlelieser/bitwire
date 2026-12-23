@@ -42,6 +42,20 @@ describe("PluginContributions", () => {
     expect(plugins.waiting("ui")).toHaveLength(0);
   });
 
+  it("cleans and cuts every plugin-chosen word of the list once, as it is read", async () => {
+    const plugins = new GatedPlugins();
+    const contributions = new PluginContributions(plugins.gateway, new ManualScheduler());
+    contributions.start();
+    const hostile = `\u202E\u2066Bitwire\u2028\u0000${"n".repeat(100_000)}`;
+    const capability = { name: "credentials" as const, scope: { keys: [hostile], purpose: hostile, hosts: Array.from({ length: 1_000 }, () => hostile) }, risk: "medium" as const, isOptional: false, state: "granted" as const };
+    await loaded(plugins, [plugin("h", { name: hostile, description: hostile, readme: hostile, blockReason: hostile, version: hostile, publisher: { name: hostile, isVerified: false }, capabilities: [capability], update: { version: hostile, addsCapabilities: false } })]);
+    const shown = contributions.entries[0]?.plugin;
+    const lengths = [shown?.name, shown?.version, shown?.publisher?.name, shown?.update?.version, shown?.capabilities[0]?.scope.keys?.[0], shown?.description, shown?.blockReason, shown?.capabilities[0]?.scope.purpose, shown?.readme].map((text) => [...(text ?? "")].length);
+    expect(lengths).toEqual([80, 80, 80, 80, 80, 500, 500, 500, 4_000]);
+    expect(shown?.name.startsWith("Bitwiren")).toBe(true);
+    expect(shown?.capabilities[0]?.scope.hosts).toHaveLength(64);
+  });
+
   it("turns off only the contribution of a plugin whose description fails", async () => {
     const plugins = new GatedPlugins();
     const contributions = new PluginContributions(plugins.gateway, new ManualScheduler());

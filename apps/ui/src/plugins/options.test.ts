@@ -79,6 +79,16 @@ describe("OptionsLoader", () => {
     expect(plugins.waiting("options")).toHaveLength(1);
   });
 
+  it("cleans and cuts a plugin's words for why its source failed", async () => {
+    const { plugins, states, loader } = setup();
+    loader.show(["repo"], {});
+    plugins.take("options").refuse(new EngineError({ code: 1401, message: `\u202Eevil\u0007${"x".repeat(100_000)}`, data: { kind: "plugin" } }));
+    await flush();
+    const reason = states.repo?.kind === "failed" ? states.repo.reason : "";
+    expect(reason.startsWith("evilx")).toBe(true);
+    expect([...reason]).toHaveLength(500);
+  });
+
   it("asks nothing and drops answers once stopped", async () => {
     const { plugins, scheduler, states, loader } = setup();
     loader.show(["repo"], { owner: "ada" });

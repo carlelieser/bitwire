@@ -2,7 +2,8 @@
 // refusal's typed data (PLUGINS §7.5). The message is the reason alone and is
 // never read for its kind.
 
-import { engineData, reasonOf } from "../engine/errors";
+import { engineData } from "../engine/errors";
+import { pluginReason } from "./pluginText";
 
 export type InvokeFailure =
   /** Values the fields refused, by field id, each with the engine's words. */
@@ -19,7 +20,7 @@ const VALUES_PATH = "values.";
 /** The failure `error` stands for; a field refusal names one of `fieldIds`, else it is an alert's. */
 export function invokeFailure(error: unknown, fieldIds: readonly string[]): InvokeFailure {
   const data = engineData(error);
-  const reason = reasonOf(error);
+  const reason = pluginReason(error);
   const path = data?.path ?? "";
   const fieldId = path.startsWith(VALUES_PATH) ? path.slice(VALUES_PATH.length) : undefined;
   if (data?.kind === "invalid_input" && fieldId !== undefined && fieldIds.includes(fieldId)) {

@@ -3,10 +3,10 @@
 // a moment after the settings it was asked with change; an answer to an
 // older question is dropped. A failure waits for **Retry**.
 
-import { reasonOf } from "../engine/errors";
 import type { Scheduler } from "../engine/scheduler";
 import { FIELD_BOUNDS } from "./decodeFields";
 import type { PluginGateway } from "./gateway";
+import { pluginReason } from "./pluginText";
 import type { Choice } from "./schema";
 import { shownText } from "./text";
 
@@ -95,7 +95,7 @@ export class OptionsLoader {
     const isCurrent = () => !this.isStopped && this.asked.get(id)?.ticket === ticket;
     this.deps.gateway.options({ id: this.deps.pluginId, fieldId: id, settings }).then(
       (answer) => isCurrent() && this.deps.onChange(id, { kind: "loaded", choices: choicesFrom(answer.choices) }),
-      (error: unknown) => isCurrent() && this.deps.onChange(id, { kind: "failed", reason: reasonOf(error) }),
+      (error: unknown) => isCurrent() && this.deps.onChange(id, { kind: "failed", reason: pluginReason(error) }),
     );
   }
 }
