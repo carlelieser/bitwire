@@ -38,7 +38,9 @@ function pluginItems(plugins: Plugins | undefined): () => Item[] {
 /** Read when the palette opens and as it changes, so it always reflects the list now. */
 export function createPaletteContext(deps: ContextDeps): () => PaletteContext {
   const actions = paletteActions(deps);
-  const plugins = pluginItems(usePlugins());
+  const found = usePlugins();
+  const plugins = pluginItems(found);
+  const hasPlugins = found?.gateway.isAvailable === true;
   return () => ({
     isDimmed: deps.isDimmed(),
     isMac: deps.isMac,
@@ -51,5 +53,6 @@ export function createPaletteContext(deps: ContextDeps): () => PaletteContext {
     speedLimit: { current: deps.limit.current(), presets: deps.limit.presets() },
     actions,
     pluginActions: plugins(),
+    hasPlugins,
   });
 }

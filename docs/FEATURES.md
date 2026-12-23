@@ -2185,6 +2185,26 @@ memory, last and next scheduled run with **Run now**, dropped events),
 footer **Update** when available and **Uninstall…** (confirmation with
 "Keep saved credentials", off).
 
+Settings lists the **Plugins** section only while the engine has plugins
+(PLUGINS §7.5), and the palette's "Go to Settings: Plugins" with it. A
+plugin's name opens its page. A refused switch, grant, revoke, update, or
+**Run now** says so in a toast ("Couldn't turn on {plugin}: {reason}"); a
+refused install shows "Couldn't install {file}: {reason}" under
+**Install from file…**, which offers only `.bwx` files. The Settings tab
+saves with **Save** and then reads "Saved."; it starts again when a secret
+is saved elsewhere, as by **Sign in**, which runs the plugin's
+`signInAction`. A plugin that is off reads "Turn on {plugin} to change its
+settings."; one whose description fails its check reads "{plugin} sent
+settings Bitwire can't show." Each capability has a title ("Connect to the
+internet", "Use saved credentials", "Keep its own data", "Read downloaded
+files", "Change downloaded files", "Use folders you choose", "Run
+programs", "See and manage downloads", "Show notifications", "Open network
+connections"), its scope in words, and its risk; a granted one offers
+**Revoke**, a revoked one **Allow**. Activity shows the newest 200 log
+entries. The `url` confirmation's body is "{plugin} can then reach {host}.
+You can revoke this in Permissions."; **Allow** saves, and the engine adds
+the host. **Uninstall…** asks "Uninstall {plugin}?" and returns to the list.
+
 | ui-schema type | Control |
 | --- | --- |
 | `string` | Text field, validated against `pattern` |

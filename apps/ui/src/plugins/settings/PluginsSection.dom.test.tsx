@@ -1,0 +1,182 @@
+// Settings → Plugins by pointer and keyboard. Each test's order is the gated
+// gateway's answers, in the order the section asks.
+
+import { render, screen, within } from "@solidjs/testing-library";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { toasts } from "../../components";
+import { EngineError } from "../../engine/errors";
+import { answerReads, type FakePlugin, pluginWindow } from "../../testing/pluginWindow";
+import { person, settle, settleReads } from "../../testing/user";
+import type { CapabilityView } from "../wire";
+import { PluginsSection } from "./PluginsSection";
+
+const PACKAGE = "/Users/someone/Downloads/feeds.bwx";
+
+const NTFY: FakePlugin = {
+  id: "ntfy",
+  name: "ntfy",
+  document: { version: 1, settings: [{ id: "server", type: "url", label: "Server", grant: "network", schemes: ["https"] }, { id: "topic", type: "string", label: "Topic" }] },
+  settings: { server: "https://ntfy.sh", topic: "downloads" },
+  view: {
+    publisher: { name: "ntfy community", isVerified: false },
+    homepage: "https://ntfy.sh",
+    capabilities: [
+      { name: "network", scope: { fieldHosts: [{ fieldId: "server", host: "ntfy.sh" }] }, risk: "medium", isOptional: false, state: "granted" },
+      { name: "notify", scope: {}, risk: "low", isOptional: true, state: "revoked" },
+    ],
+  },
+};
+
+const FAULTED: FakePlugin = { id: "torrent", name: "Torrent Bridge", status: "faulted", document: { version: 1 } };
+
+const LOGS = { entries: [{ at: 1_800_000_000, level: "warn", message: "<b>rate limited</b>" }], calls: 12, faults: 1, peakMemoryBytes: 2_000_000, droppedEvents: 0, tasks: [{ name: "check" }] };
+
+afterEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
+
+async function showSection(list: FakePlugin[], canSideload = true) {
+  const window = pluginWindow();
+  const chosen: string[] = [];
+  const choosePackage = async () => (chosen.push("asked"), PACKAGE);
+  render(() => window.wrap(() => <PluginsSection choosePackage={choosePackage} />));
+  await answerReads(window.plugins, list, canSideload);
+  return { ...window, chosen };
+}
+
+async function openPage(name: string) {
+  await person().click(screen.getByRole("button", { name }));
+  settle();
+}
+
+describe("the plugin list", () => {
+  it("shows each status and turns a plugin off and on by keyboard", async () => {
+    const { plugins } = await showSection([NTFY, FAULTED]);
+    expect(screen.getByText("Turned off after repeated errors")).toBeTruthy();
+    const user = person();
+    screen.getByRole("switch", { name: "Turn on ntfy" }).focus();
+    await user.keyboard(" ");
+    expect(plugins.take("disable").params).toEqual(["ntfy"]);
+    screen.getByRole("switch", { name: "Turn on Torrent Bridge" }).focus();
+    await user.keyboard(" ");
+    plugins.take("enable").refuse(new EngineError({ code: 1401, message: "it faulted again", data: { kind: "plugin" } }));
+    await settleReads();
+    expect(toasts.items.map((toast) => toast.message)).toEqual(["Couldn't turn on Torrent Bridge: it faulted again."]);
+  });
+
+  it("installs a chosen package, and says why one was refused", async () => {
+    const { plugins } = await showSection([]);
+    expect(screen.getByText("No plugins installed.")).toBeTruthy();
+    await person().click(screen.getByRole("button", { name: "Install from file…" }));
+    const install = plugins.take("install");
+    expect(install.params).toEqual([PACKAGE]);
+    install.refuse(new EngineError({ code: 1401, message: "The package's signature doesn't match", data: { kind: "plugin" } }));
+    await settleReads();
+    expect(screen.getByText("Couldn't install feeds.bwx: The package's signature doesn't match.")).toBeTruthy();
+  });
+
+  it("offers no install where sideloading is off", async () => {
+    await showSection([NTFY], false);
+    expect(screen.queryByRole("button", { name: "Install from file…" })).toBeNull();
+  });
+});
+
+describe("a plugin's page", () => {
+  it("moves between tabs by keyboard and revokes and allows permissions", async () => {
+    const { plugins } = await showSection([NTFY]);
+    await openPage("ntfy");
+    const user = person();
+    screen.getByRole("tab", { name: "Settings" }).focus();
+    await user.keyboard("{ArrowRight}");
+    settle();
+    expect(screen.getByRole("tab", { name: "Permissions" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("ntfy.sh · Medium risk")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Revoke Connect to the internet" }));
+    expect(plugins.take("revoke").params).toEqual(["ntfy", "network"]);
+    await user.click(screen.getByRole("button", { name: "Allow Show notifications" }));
+    expect(plugins.take("grant").params).toEqual(["ntfy", "notify"]);
+  });
+
+  it("shows activity as text and runs a task now", async () => {
+    const { plugins } = await showSection([NTFY]);
+    await openPage("ntfy");
+    await person().click(screen.getByRole("tab", { name: "Activity" }));
+    plugins.take("logs").answer(LOGS);
+    await settleReads();
+    const log = screen.getByRole("list", { name: "Log" });
+    expect(log.querySelector("b")).toBeNull();
+    expect(within(log).getByText(/<b>rate limited<\/b>/)).toBeTruthy();
+    await person().click(screen.getByRole("button", { name: "Run check now" }));
+    expect(plugins.take("run").params).toEqual(["ntfy", "check"]);
+  });
+
+  it("asks before letting a url field reach a new host, and saves only once allowed", async () => {
+    const { plugins } = await showSection([NTFY]);
+    await openPage("ntfy");
+    const user = person();
+    const server = screen.getByRole("textbox", { name: "Server" });
+    await user.clear(server);
+    await user.type(server, "https://push.example.org");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Allow ntfy to connect to push.example.org?")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(plugins.waiting("setSettings")).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Allow" }));
+    const save = plugins.take("setSettings");
+    expect(save.params).toEqual(["ntfy", { server: "https://push.example.org", topic: "downloads" }]);
+    save.answer();
+    await settleReads();
+    expect(screen.getByRole("status").textContent).toBe("Saved.");
+  });
+
+  it("shows a value the plugin refused under its field, without asking about a known host", async () => {
+    const { plugins } = await showSection([NTFY]);
+    await openPage("ntfy");
+    await person().click(screen.getByRole("button", { name: "Save" }));
+    plugins.take("setSettings").refuse(new EngineError({ code: 1104, message: "That topic is taken.", data: { kind: "invalid_input", path: "values.topic" } }));
+    await settleReads();
+    const topic = screen.getByRole("textbox", { name: "Topic" });
+    expect(topic.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(topic.getAttribute("aria-describedby")?.split(" ")[0] ?? "")?.textContent).toContain("That topic is taken.");
+  });
+
+  it("uninstalls keeping saved credentials when asked, then goes back to the list", async () => {
+    const { plugins } = await showSection([NTFY]);
+    await openPage("ntfy");
+    const user = person();
+    await user.click(screen.getByRole("button", { name: "Uninstall…" }));
+    await user.click(screen.getByRole("checkbox", { name: "Keep saved credentials" }));
+    await user.click(screen.getByRole("button", { name: "Uninstall" }));
+    const uninstall = plugins.take("uninstall");
+    expect(uninstall.params).toEqual(["ntfy", true]);
+    uninstall.answer();
+    await settleReads();
+    expect(screen.getByRole("list", { name: "Installed plugins" })).toBeTruthy();
+  });
+});
+
+describe("a hostile plugin", () => {
+  const many = Array.from({ length: 10_000 }, (_, index) => ({ id: `f${index}`, type: "string", label: "F" }));
+  const wide: CapabilityView = { name: "exec", scope: { programs: ["x".repeat(1_000_000)] }, risk: "high", isOptional: false, state: "granted" };
+  const HOSTILE: FakePlugin = {
+    id: "bad",
+    name: "<img src=x onerror=alert(1)>",
+    document: { version: 1, settings: many },
+    view: { homepage: "javascript:alert(1)", readme: "y".repeat(1_000_000), capabilities: [wide] },
+  };
+  const BLOCKED: FakePlugin = { id: "blocked", name: "Blocked", document: { version: 1 }, view: { status: "blocklisted", blockReason: "<script>alert(1)</script>" } };
+
+  it("draws its words as text, bounds them, opens no script link, and shows no oversized form", async () => {
+    await showSection([HOSTILE, BLOCKED]);
+    expect(document.querySelector("img, script")).toBeNull();
+    expect(screen.getByText("Removed by Bitwire: <script>alert(1)</script>")).toBeTruthy();
+    expect((screen.getByRole("switch", { name: "Turn on Blocked" }) as HTMLButtonElement).disabled).toBe(true);
+    await openPage("<img src=x onerror=alert(1)>");
+    expect(screen.queryByRole("button", { name: "Homepage" })).toBeNull();
+    expect(screen.getByText("<img src=x onerror=alert(1)> sent settings Bitwire can't show.")).toBeTruthy();
+    await person().click(screen.getByRole("tab", { name: "Permissions" }));
+    expect((screen.getByText(/High risk/).textContent ?? "").length).toBeLessThan(400);
+    await person().click(screen.getByRole("tab", { name: "About" }));
+    expect((document.querySelector(".plugin-readme")?.textContent ?? "").length).toBeLessThanOrEqual(4_000);
+  });
+});
