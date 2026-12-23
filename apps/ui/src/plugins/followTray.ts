@@ -15,6 +15,6 @@ export function followTray(plugins: Plugins | undefined, shell: Pick<Shell, "set
     return;
   }
   const tray = new TrayPlugins({ publish: shell.setTrayPlugins, run: (call) => void plugins.runner.run(call), toast: (message) => void toasts.show({ message }) });
-  createEffect(() => tray.update(trayMenu(contributors(plugins.entries()))));
+  createEffect(() => void tray.update(trayMenu(contributors(plugins.entries()))));
   onCleanup(shell.onTrayPluginAction((token) => tray.choose(token)));
 }

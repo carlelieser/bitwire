@@ -47,8 +47,10 @@ function setup() {
   const sent: unknown[] = [];
   const ran: string[] = [];
   const toasted: string[] = [];
-  const plugins = new TrayPlugins({ publish: (groups) => void sent.push(groups), run: (call) => void ran.push(`${call.pluginId}/${call.actionId}`), toast: (message) => void toasted.push(message) });
-  return { plugins, sent, ran, toasted };
+  const shell = { isRefusing: false };
+  const publish = (groups: unknown) => (sent.push(groups), shell.isRefusing ? Promise.reject(new Error("refused")) : Promise.resolve());
+  const plugins = new TrayPlugins({ publish, run: (call) => void ran.push(`${call.pluginId}/${call.actionId}`), toast: (message) => void toasted.push(message) });
+  return { plugins, sent, ran, toasted, shell };
 }
 
 const GITHUB = plugin("gh", "GitHub", [tray("check", "Check now")]);
@@ -60,6 +62,16 @@ describe("TrayPlugins", () => {
     plugins.update(trayMenu([GITHUB]));
     plugins.update(trayMenu([]));
     expect(sent).toEqual([[{ name: "GitHub", items: [{ token: "gh/check", label: "Check now" }] }], []]);
+  });
+
+  it("says so when the shell refuses the list, and sends it again at the next update", async () => {
+    const { plugins, sent, toasted, shell } = setup();
+    shell.isRefusing = true;
+    await plugins.update(trayMenu([GITHUB]));
+    shell.isRefusing = false;
+    await plugins.update(trayMenu([GITHUB]));
+    expect(toasted).toEqual(["The tray's Plugins menu couldn't be updated."]);
+    expect(sent).toHaveLength(2);
   });
 
   it("runs the action a chosen token stands for", () => {

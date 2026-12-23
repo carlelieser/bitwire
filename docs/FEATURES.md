@@ -1897,7 +1897,8 @@ than 80 characters is cut with "…". A global action has no `when`
 (PLUGINS §7.1), so every action of a running plugin is listed. The submenu is
 not in the menu while the engine is away, while no plugin places an action,
 and in a window whose engine has no plugins; without plugins the menu is
-exactly the one above. The main window sends the list each time it changes.
+exactly the one above. Only the main window sends the list, each time it changes,
+and the shell refuses a list over 64 KiB before it reads any of it (PLUGINS §7.1).
 The shell does not trust it: it removes control and invisible formatting
 characters (the bidirectional marks and isolates among them) and line
 breaks, makes runs of white space one space, cuts each text at 80

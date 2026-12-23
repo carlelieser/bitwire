@@ -116,7 +116,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     startWithDefaultSettings: async () => (record("startWithDefaultSettings"), SET_ASIDE),
     revealSetAsideSettings: async (name) => record(`revealSetAsideSettings ${name}`),
     viewShown: (key) => record(`viewShown ${key}`),
-    setTrayPlugins: (groups) => {
+    setTrayPlugins: async (groups) => {
       trayGroups = groups;
       record(`setTrayPlugins ${JSON.stringify(groups)}`);
     },

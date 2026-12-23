@@ -2,11 +2,13 @@
 //! plugins place in the tray. The main window sends them; a native menu never
 //! trusts what a web view says, so every text is cleaned and cut here again.
 
-use serde::Deserialize;
-use tauri::{AppHandle, Manager};
+use serde::{Deserialize, Serialize};
+use tauri::ipc::{InvokeBody, Request};
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 use super::Tray;
 use super::face::{Action, Entry};
+use crate::window;
 
 /// Items listed in all, whatever the plugins send.
 pub const MAX_ITEMS: usize = 32;
@@ -17,6 +19,12 @@ const MAX_TOKEN: usize = 160;
 /// A text is cut before it is read past this, so a huge one costs no more than a long one.
 const SCAN: usize = MAX_TEXT * 4;
 const ELLIPSIS: char = '…';
+/// Bytes of the list the window sends, read before any of it is parsed. The
+/// window sends at most 32 actions, each a token (at most 160 bytes), a label
+/// of at most 80 characters (320 bytes), and the JSON around them (about 40),
+/// and a plugin's name of the same size above its actions: about 25,000 bytes,
+/// so this leaves more than twice that.
+pub const MAX_BODY: usize = 64 * 1024;
 
 /// What the window sends for one plugin.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -163,15 +171,49 @@ fn is_unshown(letter: char) -> bool {
             .any(|(first, last)| (*first..=*last).contains(&code))
 }
 
+/// Why a list of actions was not taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Refused {
+    /// Only the main window lists the actions.
+    NotMainWindow,
+    /// The list did not come as bytes.
+    NotBytes,
+    /// The body is over `limit` bytes; none of it was read.
+    TooLarge { limit: usize },
+    /// The body is not a list of plugins with actions.
+    Malformed,
+}
+
+/// The groups in `body`, which is measured before it is parsed.
+pub fn read(body: &[u8]) -> Result<Vec<Group>, Refused> {
+    if body.len() > MAX_BODY {
+        return Err(Refused::TooLarge { limit: MAX_BODY });
+    }
+    serde_json::from_slice(body).map_err(|_| Refused::Malformed)
+}
+
 impl Tray {
-    /// The window sent the actions plugins place in the tray.
-    pub fn set_plugins(&self, sent: Vec<Group>) {
-        self.change(|known| known.plugins = Listed::clean(sent));
+    /// The window sent the actions plugins place in the tray, as JSON.
+    pub fn set_plugins(&self, body: &[u8]) -> Result<(), Refused> {
+        let listed = Listed::clean(read(body)?);
+        self.change(|known| known.plugins = listed);
+        Ok(())
     }
 }
 
 /// The main window lists the actions plugins place in the tray; none empties the submenu.
 #[tauri::command]
-pub fn set_tray_plugins(app: AppHandle, groups: Vec<Group>) {
-    app.state::<Tray>().set_plugins(groups);
+pub fn set_tray_plugins<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    request: Request<'_>,
+) -> Result<(), Refused> {
+    if window.label() != window::MAIN {
+        return Err(Refused::NotMainWindow);
+    }
+    let InvokeBody::Raw(body) = request.body() else {
+        return Err(Refused::NotBytes);
+    };
+    app.state::<Tray>().set_plugins(body)
 }

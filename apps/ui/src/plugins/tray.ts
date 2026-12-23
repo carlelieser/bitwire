@@ -54,8 +54,8 @@ export function trayMenu(plugins: readonly Contributor[]): TrayMenu {
 }
 
 export interface TrayPorts {
-  /** Gives the shell the list the submenu is drawn from. */
-  publish: (groups: TrayGroup[]) => void;
+  /** Gives the shell the list the submenu is drawn from; refused when the shell cannot take it. */
+  publish: (groups: TrayGroup[]) => Promise<void>;
   /** Runs an action as the palette's are run. */
   run: (call: ActionCall) => void;
   toast: (message: string) => void;
@@ -67,17 +67,23 @@ export class TrayPlugins {
 
   constructor(private readonly ports: TrayPorts) {}
 
-  /** Tells the shell of the menu when it is not the one it has. */
-  update(menu: TrayMenu): void {
+  /** Tells the shell of the menu when it is not the one it has; settles once the shell has answered. */
+  async update(menu: TrayMenu): Promise<void> {
     menu.calls.forEach((call, token) => {
       this.known.delete(token);
       this.known.set(token, call);
     });
     [...this.known.keys()].slice(0, Math.max(0, this.known.size - REMEMBERED)).forEach((token) => this.known.delete(token));
     const text = JSON.stringify(menu.groups);
-    if (text !== this.sent) {
-      this.sent = text;
-      this.ports.publish(menu.groups);
+    if (text === this.sent) {
+      return;
+    }
+    this.sent = text;
+    try {
+      await this.ports.publish(menu.groups);
+    } catch {
+      this.sent = undefined;
+      this.ports.toast("The tray's Plugins menu couldn't be updated.");
     }
   }
 

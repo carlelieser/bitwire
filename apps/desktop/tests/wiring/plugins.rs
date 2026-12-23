@@ -41,3 +41,118 @@ async fn an_id_that_is_no_token_tells_nothing() {
 
     assert!(told.try_recv().is_err());
 }
+
+mod listing {
+    //! The command the main window lists the tray's actions through, called as
+    //! a web view calls it, from the windows of a mock app.
+
+    use bitwire_desktop::tray::Tray;
+    use bitwire_desktop::tray::face::{Entry, Link};
+    use bitwire_desktop::tray::plugins::{MAX_BODY, set_tray_plugins};
+    use serde_json::{Value, json};
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets};
+    use tauri::webview::InvokeRequest;
+    use tauri::{App, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+    struct Windows {
+        app: App<MockRuntime>,
+        main: WebviewWindow<MockRuntime>,
+        other: WebviewWindow<MockRuntime>,
+    }
+
+    fn windows() -> Windows {
+        let app = mock_builder()
+            .invoke_handler(tauri::generate_handler![set_tray_plugins])
+            .build(mock_context(noop_assets()))
+            .expect("app");
+        app.manage(Tray::default());
+        app.state::<Tray>().set_link(Link::Connected);
+        let open = |label: &str| {
+            WebviewWindowBuilder::new(&app, label, WebviewUrl::default())
+                .build()
+                .expect("window")
+        };
+        let (main, other) = (open("main"), open("settings"));
+        Windows { app, main, other }
+    }
+
+    fn call(window: &WebviewWindow<MockRuntime>, body: InvokeBody) -> Result<(), Value> {
+        let request = InvokeRequest {
+            cmd: "set_tray_plugins".into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().expect("url"),
+            body,
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_string(),
+        };
+        get_ipc_response(window, request).map(|_| ())
+    }
+
+    fn listed(app: &App<MockRuntime>) -> bool {
+        let (face, _) = app.state::<Tray>().face_at(false, 0);
+        face.menu
+            .iter()
+            .any(|entry| matches!(entry, Entry::Submenu { text, .. } if text == "Plugins"))
+    }
+
+    fn one_action() -> InvokeBody {
+        let groups = json!([{ "name": "GitHub", "items": [{ "token": "gh/check", "label": "Check" }] }]);
+        InvokeBody::Raw(groups.to_string().into_bytes())
+    }
+
+    #[test]
+    fn the_main_window_lists_the_actions() {
+        let windows = windows();
+
+        assert_eq!(call(&windows.main, one_action()), Ok(()));
+
+        assert!(listed(&windows.app));
+    }
+
+    #[test]
+    fn another_window_is_refused_and_lists_nothing() {
+        let windows = windows();
+
+        let refused = call(&windows.other, one_action());
+
+        assert_eq!(refused, Err(json!({ "kind": "notMainWindow" })));
+        assert!(!listed(&windows.app));
+    }
+
+    #[test]
+    fn a_body_over_the_cap_is_refused_before_it_is_parsed() {
+        let windows = windows();
+        let not_json = vec![b'{'; MAX_BODY + 1];
+
+        let refused = call(&windows.main, InvokeBody::Raw(not_json));
+
+        let limit = json!({ "kind": "tooLarge", "limit": MAX_BODY });
+        assert_eq!(refused, Err(limit));
+        assert!(!listed(&windows.app));
+    }
+
+    #[test]
+    fn a_list_of_exactly_the_cap_is_read() {
+        let windows = windows();
+        let mut body = one_action();
+        let InvokeBody::Raw(bytes) = &mut body else { unreachable!() };
+        bytes.resize(MAX_BODY, b' ');
+
+        assert_eq!(call(&windows.main, body), Ok(()));
+
+        assert!(listed(&windows.app));
+    }
+
+    #[test]
+    fn what_is_not_bytes_or_not_a_list_is_refused() {
+        let windows = windows();
+
+        let json = call(&windows.main, InvokeBody::Json(json!([])));
+        let malformed = call(&windows.main, InvokeBody::Raw(b"{\"name\":1}".to_vec()));
+
+        assert_eq!(json, Err(json!({ "kind": "notBytes" })));
+        assert_eq!(malformed, Err(json!({ "kind": "malformed" })));
+    }
+}

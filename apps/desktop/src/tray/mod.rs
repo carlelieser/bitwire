@@ -116,6 +116,23 @@ impl Tray {
         self.known().jobs.has_input(input)
     }
 
+    /// What the tray shows at `now`, in Unix seconds, and whether the speed
+    /// goes beside the icon; the main window being in focus lets failures count as seen.
+    pub fn face_at(&self, is_focused: bool, now: i64) -> (Face, bool) {
+        let mut known = self.known();
+        if unseen::is_seen_now(is_focused, known.shown_view.as_deref()) {
+            known.jobs.mark_seen();
+        }
+        known.remember_unseen();
+        let limits = self.limits.borrow().clone();
+        let engine = Engine {
+            link: known.link,
+            limits: &limits,
+            plugins: &known.plugins,
+        };
+        (face(&known.jobs, &engine, now), known.shows_speed)
+    }
+
     fn finished(&self, id: &str) -> Option<JobView> {
         self.known()
             .jobs
@@ -168,20 +185,8 @@ fn restore_unseen(tray: &Tray) {
 }
 
 fn look(app: &AppHandle) -> (Face, bool) {
-    let is_focused = window::is_main_focused(app);
-    let tray = app.state::<Tray>();
-    let mut known = tray.known();
-    if unseen::is_seen_now(is_focused, known.shown_view.as_deref()) {
-        known.jobs.mark_seen();
-    }
-    known.remember_unseen();
-    let limits = tray.limits.borrow().clone();
-    let engine = Engine {
-        link: known.link,
-        limits: &limits,
-        plugins: &known.plugins,
-    };
-    (face(&known.jobs, &engine, unix_now()), known.shows_speed)
+    app.state::<Tray>()
+        .face_at(window::is_main_focused(app), unix_now())
 }
 
 fn unix_now() -> i64 {
