@@ -3,7 +3,7 @@
 
 import { isAbsoluteFolder } from "../../add/model";
 import { sanitizeName } from "../../category/filename";
-import { isDeviceName } from "../../category/windowsNames";
+import { isDeviceName, isShortName } from "../../category/windowsNames";
 import type { CategoryItem } from "../../categories/list";
 
 export const MAX_USER_CATEGORIES = 64;
@@ -58,8 +58,9 @@ export function nameProblem(name: string, others: readonly Pick<CategoryItem, "n
   if (length < 1 || length > MAX_NAME_CHARS) {
     return `Use 1 to ${MAX_NAME_CHARS} characters.`;
   }
-  if (sanitizeName(trimmed) !== trimmed || isDeviceName(trimmed)) {
-    return "This can't be a folder's name. Leave out / and \\, control characters, trailing dots or spaces, and names such as CON.";
+  const isPlain = sanitizeName(trimmed) === trimmed && !isDeviceName(trimmed);
+  if (!isPlain || isShortName(trimmed)) {
+    return "This can't be a folder's name. Leave out / and \\, control characters, trailing dots or spaces, and names such as CON or REPORT~1.";
   }
   const key = folderKey(trimmed);
   return others.some((other) => folderKey(other.name) === key) ? "Another category has this name." : undefined;

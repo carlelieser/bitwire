@@ -31,7 +31,7 @@ describe("the fake engine's category lists", () => {
     expect(view["categories.user"]).toEqual([{ id: "comics", name: "Comics", extensions: ["cbz", "cbr"] }]);
   });
 
-  it.each(["CON", "COM\u00b9", "CONOUT$.log"])("refuses %j, which is not a folder's name, at its place in the list", async (name) => {
+  it.each(["CON", "COM\u00b9", "CONOUT$.log", "MUSIC~1"])("refuses %j, which is not a folder's name, at its place in the list", async (name) => {
     const refused = await refusal({ "categories.user": [comics, { id: "device", name }] });
 
     expect(refused?.data).toMatchObject({ kind: "invalid_input", field: "categories.user", path: "categories.user[1].name" });

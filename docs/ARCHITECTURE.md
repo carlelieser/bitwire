@@ -547,7 +547,11 @@ on a volume that ignores case the key upper-cases each character alone,
 as NTFS does through its `$UpCase` table, then applies full Unicode case
 folding, as APFS does, so it is at least as coarse as either (`ς` and
 `σ`, `ß` and `ss`, `ı` and `i` are one name); on one that ignores
-normalization it compares the composed form.
+normalization it compares the composed form. Windows may also give a
+long name an 8.3 short name (`REPORT~1.PDF`) that opens the same file,
+and no other volume does; rather than learn those names, the sanitizer
+never lets a name take that shape (§12.3), so a new name never opens an
+existing file through its short name.
 
 `finalize` never replaces a file, under any policy: a taken name fails
 with `AlreadyExists` except under `Rename`, which numbers around it. A
@@ -2195,7 +2199,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 | Threat                                  | Mitigation                                                                 |
 | --------------------------------------- | -------------------------------------------------------------------------- |
-| Malicious filename (`../../.bashrc`)    | Sanitizer: the invisible characters of the text rule below, then separators, are stripped; the name is NFC-normalized; reserved names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) are tested on that form and get a `_` before them; trailing dots and spaces go; it is cut to 255 bytes at a character edge; and the rule runs again on its result until nothing changes |
+| Malicious filename (`../../.bashrc`)    | Sanitizer: the invisible characters of the text rule below, then separators, are stripped; the name is NFC-normalized; reserved names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) and 8.3 short-name forms (`REPORT~1.PDF`: one to six characters of any script, `~` and digits, an extension of at most three) are tested on that form, a reserved name getting a `_` before it and a short-name form a `_` for its `~`, so it never opens the long-named file that short name stands for; trailing dots and spaces go; it is cut to 255 bytes at a character edge; and the rule runs again on its result until nothing changes |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
 | Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |

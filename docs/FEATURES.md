@@ -580,7 +580,8 @@ User-editable.
   `categories.user` holds at most 64 of the person's own, each with a
   name, extensions, and an optional folder. A name is 1 to 64 characters
   that are a folder's name as they are (no `/` or `\`, control
-  characters, trailing dots or spaces, or device names such as `CON`).
+  characters, trailing dots or spaces, device names such as `CON`, or
+  names shaped like a Windows short name such as `REPORT~1`).
   Within a list ids are each used once, and across both lists names are,
   compared in NFC and ignoring case, so no two categories share a default
   folder; a person's name that repeats a built-in one is refused at the
@@ -2966,8 +2967,9 @@ when the dialog opens and kept current from `settings.changed` and
   order mark) and line and paragraph separators, except a joiner where it joins letters or an emoji, and the tags of a flag emoji (ARCHITECTURE §12.3),
   leading whitespace, and trailing dots and whitespace removed, cut at 255
   bytes, and `download` when nothing is left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
-  `/files.zip/` Other. (The `_` the engine puts before a Windows device name
-  changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
+  `/files.zip/` Other. (The `_` the engine puts before a Windows device name,
+  and for the `~` of a name shaped like a Windows short name such as
+  `REPORT~1.PDF`, changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
   can edit for a built-in category too), the person's categories before the
   built-in ones, then, once the probe has answered, the media type it reports, else Other.
   `job.probe` reports a media type and no category, so the window applies the

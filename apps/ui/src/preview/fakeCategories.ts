@@ -3,7 +3,7 @@
 // with `data.field` the list and `data.path` the place in it, never a rule.
 
 import { sanitizeName } from "../category/filename";
-import { isDeviceName } from "../category/windowsNames";
+import { isDeviceName, isShortName } from "../category/windowsNames";
 import type { CategorySetting, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
@@ -47,7 +47,8 @@ function entryOf(list: ListKey, index: number, setting: CategorySetting): Catego
   if (Array.from(name).length < 1 || Array.from(name).length > 64) {
     refuse(list, `[${index}].name`, "must be 1 to 64 characters");
   }
-  if (sanitizeName(name) !== name || isDeviceName(name)) {
+  const isPlain = sanitizeName(name) === name && !isDeviceName(name);
+  if (!isPlain || isShortName(name)) {
     refuse(list, `[${index}].name`, "cannot be a folder's name as it is");
   }
   const extensions = extensionsOf(list, index, setting.extensions);

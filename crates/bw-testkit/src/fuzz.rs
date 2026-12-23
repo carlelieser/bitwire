@@ -138,6 +138,19 @@ const INVISIBLE: [char; 13] = [
     '\u{2063}', '\u{2064}', '\u{feff}', '\u{180e}',
 ];
 
+/// Whether `name` is `NAME~N.EXT` as Windows writes a long name's short
+/// one: one to six characters of any script, `~`, digits, and an extension
+/// of at most three characters.
+fn is_short_name(name: &str) -> bool {
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+    let Some((before, number)) = stem.rsplit_once('~') else {
+        return false;
+    };
+    let is_numbered = !number.is_empty() && number.chars().all(|digit| digit.is_ascii_digit());
+    let is_head = (1..=6).contains(&before.chars().count());
+    is_numbered && is_head && extension.chars().count() <= 3
+}
+
 /// A sanitized name is a single plain component that is safe on every
 /// platform, and sanitizing it again changes nothing.
 pub fn filename(data: &[u8]) {
@@ -173,6 +186,7 @@ pub fn filename(data: &[u8]) {
         cleaned,
         "rule not idempotent on {cleaned:?}"
     );
+    assert!(!is_short_name(&cleaned), "short name {cleaned:?}");
     assert_eq!(sanitize(&cleaned), cleaned, "not a fixed point");
 }
 

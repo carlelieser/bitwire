@@ -96,3 +96,28 @@ fn invisible_characters_are_left_out_before_the_other_rules() {
     assert_eq!(sanitize("CON\u{202e}"), "_CON");
     assert_eq!(sanitize("cafe\u{200b}\u{301}.txt"), "caf\u{e9}.txt");
 }
+
+#[test]
+fn a_name_shaped_like_a_windows_short_name_loses_its_tilde() {
+    for (suggested, cleaned) in [
+        ("REPORT~1.PDF", "REPORT_1.PDF"),
+        ("progr~12", "progr_12"),
+        ("A~1~2.txt", "A~1_2.txt"),
+        ("abcdef~1.txt", "abcdef_1.txt"),
+        ("r\u{e9}sum~1.txt", "r\u{e9}sum_1.txt"),
+        ("R\u{c9}SUM~1.TXT", "R\u{c9}SUM_1.TXT"),
+        ("REPORT~1.PDF ", "REPORT_1.PDF"),
+    ] {
+        assert_eq!(sanitize(suggested), cleaned, "{suggested:?}");
+    }
+    for suggested in [
+        "a~b.txt",
+        "longername~1.txt",
+        "x~1.html",
+        "~1.txt",
+        "abcdefg~1.txt",
+        "a~.txt",
+    ] {
+        assert_eq!(sanitize(suggested), suggested, "{suggested:?}");
+    }
+}

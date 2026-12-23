@@ -4,7 +4,8 @@
 // last path component, in NFC, without leading whitespace or trailing dots
 // and whitespace, in at most 255 bytes, the rule run again until nothing
 // changes; `download` when nothing is left. The engine also prefixes a
-// Windows device name with `_`, which changes no extension, so it is left
+// Windows device name with `_` and turns the `~` of a name shaped like a
+// Windows short name into `_`, which change no extension, so they are left
 // out.
 
 import { keep } from "../text/invisible";
