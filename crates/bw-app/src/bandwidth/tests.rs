@@ -21,7 +21,7 @@ use url::Url;
 use super::{Bandwidth, Paced};
 use crate::Settings;
 use crate::caps::ConnectionCaps;
-use crate::gateway::Gateway;
+use crate::gateway::{Ask, Gateway};
 
 const CHUNK: usize = 4 * 1024;
 const LENGTH: u64 = 640_000;
@@ -140,15 +140,17 @@ fn record(n: u64, queue: QueueId, download_limit: Option<u64>) -> JobRecord {
     }
 }
 
-fn whole(locator: &Locator) -> RangeRequest {
-    let source = SourceRef {
+fn source(locator: &Locator) -> SourceRef {
+    SourceRef {
         id: SourceId::from_parts(1, 1),
         resource: ResourceId::from_parts(1, 1),
         locator: locator.clone(),
         state: None,
-    };
-    RangeRequest {
-        source,
+    }
+}
+
+fn whole() -> Ask {
+    Ask {
         context: RequestContext::default(),
         options: RequestOptions::default(),
         range: 0..LENGTH,
@@ -179,7 +181,7 @@ impl OtherJob<'_> {
 
 /// Passes all of `stream`, changing A after every chunk passed, while
 /// what it paid for may be left; returns how long it took.
-async fn read_all(mut stream: Box<dyn ByteStream>, other: &OtherJob<'_>) -> Duration {
+async fn read_all(stream: &mut dyn ByteStream, other: &OtherJob<'_>) -> Duration {
     let start = tokio::time::Instant::now();
     while stream.next_chunk().await.expect("chunk").is_some() {
         other.change();
@@ -211,15 +213,18 @@ async fn run(a_queue: QueueId, is_changing: bool) -> (Duration, u64) {
     let _a = Paced::new(&bandwidth, &a, gateway.clone());
     let b = Paced::new(&bandwidth, &record(2, b_queue, None), gateway);
     let caps = ConnectionCaps::new(&Settings::new(std::env::temp_dir()));
-    let permit = caps.for_host(None).try_acquire().expect("a free cap");
-    let stream = b.open(&permit, whole(&a.input)).await.expect("open");
+    let mut permit = caps
+        .for_source(&source(&a.input))
+        .try_acquire()
+        .expect("a free cap");
+    let mut response = b.open(&mut permit, whole()).await.expect("open");
     let other = OtherJob {
         bandwidth: &bandwidth,
         queue: a_queue,
         is_changing,
         changes: Cell::new(0),
     };
-    let (took, ()) = tokio::join!(read_all(stream, &other), while_waiting(&clock, &other));
+    let (took, ()) = tokio::join!(read_all(&mut *response, &other), while_waiting(&clock, &other));
     (took, b.pace().waits())
 }
 

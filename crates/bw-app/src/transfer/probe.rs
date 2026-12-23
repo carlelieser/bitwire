@@ -13,7 +13,6 @@ use crate::actor::Halt;
 use crate::caps::{HostCaps, Permit};
 use crate::gateway::Probing;
 use crate::halt::protocol_failure;
-use crate::hosts;
 use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::retry::Backoff;
@@ -72,19 +71,15 @@ impl Attempt<'_> {
     /// A `Retry-After` reply quiets the host for every job.
     pub(super) async fn probe(&mut self, remote: &Remote) -> Result<Probe, Halt> {
         let clock = &*self.shared.jobs.clock;
-        let caps = self
-            .shared
-            .caps
-            .for_host(hosts::key(&remote.source.locator).as_deref());
+        let caps = self.shared.caps.for_source(&remote.source);
         let quiet = caps.quiet().cloned();
-        let permit = self.probe_permit(&caps).await?;
+        let mut permit = self.probe_permit(&caps).await?;
         let probing = Probing {
-            source: &remote.source,
             context: &remote.context,
             options: self.shared.settings.get().request_options(),
         };
         let probe = self
-            .until_stopped(remote.protocol.probe(&permit, probing))
+            .until_stopped(remote.protocol.probe(&mut permit, probing))
             .await?;
         if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&probe, &quiet) {
             let backoff = Backoff::from(&*self.shared.settings.get());

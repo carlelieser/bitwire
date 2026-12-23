@@ -61,7 +61,7 @@ impl Attempt<'_> {
             Some(host) => hosts::learned_connections(self.shared, host).await,
             None => None,
         };
-        let caps = self.shared.caps.for_host(server.as_deref());
+        let caps = self.shared.caps.for_source(&remote.source);
         Limits {
             start: learned.unwrap_or(max).min(max),
             max,

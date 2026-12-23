@@ -10,13 +10,13 @@ use std::time::Duration;
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::locator::Locator;
 use bw_core::ports::{ByteStream, ProtocolError};
-use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, SourceRef};
 use bw_core::sidecar::{Published, SIDECARS, Sidecar, file_name};
 use url::Url;
 
-use crate::gateway::Gateway;
+use crate::gateway::{Ask, Gateway};
 use crate::retry::Backoff;
-use crate::{Engine, fresh, hosts};
+use crate::{Engine, fresh};
 
 /// How long looking for a published checksum may take, on the engine's
 /// clock; past it, nothing is published.
@@ -63,20 +63,13 @@ impl Engine {
         None
     }
 
-    fn sidecar_request(&self, locator: Locator, options: RequestOptions) -> RangeRequest {
+    fn sidecar_source(&self, locator: Locator) -> SourceRef {
         let clock = &*self.core.shared.jobs.clock;
-        let source = SourceRef {
+        SourceRef {
             id: fresh::id(clock, SourceId::from_parts),
             resource: fresh::id(clock, ResourceId::from_parts),
             locator,
             state: None,
-        };
-        RangeRequest {
-            source,
-            context: RequestContext::default(),
-            options,
-            range: 0..RangeRequest::OPEN_END,
-            validator: None,
         }
     }
 }
@@ -95,29 +88,34 @@ impl Engine {
     ) -> Option<(String, Option<Url>)> {
         let shared = &self.core.shared;
         let clock = &*shared.jobs.clock;
-        let caps = shared.caps.for_host(hosts::key(&locator).as_deref());
+        let caps = shared.caps.for_source(&self.sidecar_source(locator));
         let is_quiet = || caps.quiet_until(clock.now()).is_some();
         if is_quiet() {
             return None;
         }
-        let permit = caps.acquire().await;
+        let mut permit = caps.acquire().await;
         // The host may have gone quiet while this waited for a connection.
         if is_quiet() {
             return None;
         }
-        let request = self.sidecar_request(locator, shared.settings.get().request_options());
-        let opened = protocol.open(&permit, request).await;
+        let ask = Ask {
+            context: RequestContext::default(),
+            options: shared.settings.get().request_options(),
+            range: 0..RangeRequest::OPEN_END,
+            validator: None,
+        };
+        let opened = protocol.open(&mut permit, ask).await;
         if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&opened, caps.quiet()) {
             let backoff = Backoff::from(&*shared.settings.get());
             quiet.hold_back(failure, clock.now(), &backoff);
         }
-        read(opened.ok()?, sidecar).await
+        read(&mut *opened.ok()?, sidecar).await
     }
 }
 
 /// The text of `stream`, with the URL that answered; `None` when it is
 /// longer than the sidecar allows, or not text.
-async fn read(mut stream: Box<dyn ByteStream>, sidecar: &Sidecar) -> Option<(String, Option<Url>)> {
+async fn read(stream: &mut dyn ByteStream, sidecar: &Sidecar) -> Option<(String, Option<Url>)> {
     let mut bytes = Vec::new();
     while let Some(chunk) = stream.next_chunk().await.ok()? {
         bytes.extend_from_slice(&chunk);

@@ -7,13 +7,12 @@ use std::time::Duration;
 use async_trait::async_trait;
 use bw_core::ids::JobId;
 use bw_core::ports::{ByteStream, ContentDigests, JobRecord, ProtocolError};
-use bw_core::request::RangeRequest;
 use bytes::Bytes;
 
 use super::Bandwidth;
 use super::turns::{Quantum, Reader, Turns};
 use crate::caps::Permit;
-use crate::gateway::Gateway;
+use crate::gateway::{Ask, Gateway, Response};
 use url::Url;
 
 pub(crate) struct Paced {
@@ -63,23 +62,22 @@ impl Paced {
         self.pace.clone()
     }
 
-    /// Opens `request` under `permit`, paced.
-    pub async fn open(
-        &self,
-        permit: &Permit,
-        request: RangeRequest,
-    ) -> Result<Box<dyn ByteStream>, ProtocolError> {
-        let left = request.range.end.saturating_sub(request.range.start);
-        let inner = self.inner.open(permit, request).await?;
+    /// Opens `ask` under `permit`, paced.
+    pub async fn open<'p>(&self, permit: &'p mut Permit, ask: Ask) -> Result<Response<'p>, ProtocolError> {
+        let left = ask.range.end.saturating_sub(ask.range.start);
+        let response = self.inner.open(permit, ask).await?;
         let reader = Reader {
             quantum: Quantum::default(),
             left,
         };
-        Ok(Box::new(PacedStream {
-            inner,
-            held: Bytes::new(),
-            turns: Arc::clone(&self.turns),
-            reader,
+        let turns = Arc::clone(&self.turns);
+        Ok(response.map(|inner| {
+            Box::new(PacedStream {
+                inner,
+                held: Bytes::new(),
+                turns,
+                reader,
+            })
         }))
     }
 }

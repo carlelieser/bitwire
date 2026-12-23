@@ -6,8 +6,7 @@ use std::time::{Duration, Instant};
 
 use bw_core::checksum::{Checksum, with_added};
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, JobRecord, Retry};
-use bw_core::request::RangeRequest;
+use bw_core::ports::{AdapterFailure, ContentDigests, JobRecord, Retry};
 
 use super::Fetch;
 use super::content_check::{ContentCheck, Opened};
@@ -16,6 +15,7 @@ use super::response::Connection;
 use super::segment::{Hold, Segment};
 use crate::actor::Halt;
 use crate::caps::Permit;
+use crate::gateway::{Ask, Response};
 use crate::halt::protocol_failure;
 use crate::live::ConnectionStatus;
 
@@ -89,8 +89,8 @@ impl Link {
 /// A `Retry-After` in reply to a piece quiets the job, and its host, at
 /// once, before another connection asks for its next piece; otherwise the
 /// coordinator does when it handles the failure, as without pieces.
-pub(super) async fn run(fetch: Arc<Fetch>, lane: Lane) -> Result<(), Halt> {
-    let fetched = fetch_segment(&fetch, &lane).await;
+pub(super) async fn run(fetch: Arc<Fetch>, mut lane: Lane) -> Result<(), Halt> {
+    let fetched = fetch_segment(&fetch, &mut lane).await;
     if let Err(Halt::Failure { failure, .. }) = &fetched
         && is_by_piece(&fetch)
     {
@@ -99,7 +99,7 @@ pub(super) async fn run(fetch: Arc<Fetch>, lane: Lane) -> Result<(), Halt> {
     fetched
 }
 
-async fn fetch_segment(fetch: &Fetch, lane: &Lane) -> Result<(), Halt> {
+async fn fetch_segment(fetch: &Fetch, lane: &mut Lane) -> Result<(), Halt> {
     let Lane { hold, read, permit } = lane;
     let segment = hold.segment();
     let connection = Connection { fetch, segment, read };
@@ -127,10 +127,12 @@ async fn fetch_segment(fetch: &Fetch, lane: &Lane) -> Result<(), Halt> {
             // Kept from a split until the headers show whether a check covers it.
             hold.keep(asked.end);
         }
-        let stream = open(fetch, permit, &asked).await?;
-        let opened = connection.opened(hold, stream.content_digests(), &asked).await?;
+        let mut response = open(fetch, permit, &asked).await?;
+        let opened = connection
+            .opened(hold, response.content_digests(), &asked)
+            .await?;
         let Opened::Read(check) = opened else { continue };
-        connection.copy(stream, asked.start, check).await?;
+        connection.copy(&mut *response, asked.start, check).await?;
         if segment.is_done() {
             return Ok(());
         }
@@ -211,18 +213,13 @@ fn is_beyond_a_piece(fetch: &Fetch, check: &ContentCheck) -> bool {
     check.covered() > fetch.piece
 }
 
-async fn open(fetch: &Fetch, permit: &Permit, asked: &Range<u64>) -> Result<Box<dyn ByteStream>, Halt> {
-    let request = request(fetch, asked);
-    fetch
-        .protocol
-        .open(permit, request)
-        .await
-        .map_err(protocol_failure)
+async fn open<'p>(fetch: &Fetch, permit: &'p mut Permit, asked: &Range<u64>) -> Result<Response<'p>, Halt> {
+    let ask = ask(fetch, asked);
+    fetch.protocol.open(permit, ask).await.map_err(protocol_failure)
 }
 
-fn request(fetch: &Fetch, asked: &Range<u64>) -> RangeRequest {
-    RangeRequest {
-        source: fetch.source.clone(),
+fn ask(fetch: &Fetch, asked: &Range<u64>) -> Ask {
+    Ask {
         context: fetch.context.clone(),
         options: fetch.options.clone(),
         range: asked.clone(),
