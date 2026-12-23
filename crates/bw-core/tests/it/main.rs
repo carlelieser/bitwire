@@ -30,6 +30,7 @@ mod torrent_info_hash;
 mod torrent_layout;
 mod torrent_magnet;
 mod torrent_metainfo;
+mod torrent_piece_set;
 mod torrent_selection;
 mod transition_properties;
 mod transition_table;

@@ -500,12 +500,31 @@ pub trait SwarmPort: Send + Sync {
 
 #[async_trait]
 pub trait SwarmSession: Send {
-    async fn next_event(&mut self) -> SwarmEvent;   // Metadata, PieceVerified, Stats, Finished, Failed
+    async fn next_event(&mut self) -> SwarmEvent;   // Metadata, PieceVerified, PieceFailed,
+                                                    // Stats, Finished, Failed, StorageFailed
     fn set_rates(&self, down: Option<u64>, up: Option<u64>);
     fn set_file_priorities(&self, priorities: &[FilePriority]);
     async fn leave(self: Box<Self>);
 }
 ```
+
+- **Joining.** `SwarmJob` carries the info hashes, the torrent when its
+  metadata is known, trackers and magnet peers, one part per file (`None`
+  for padding and skipped files), the priorities, the pieces already
+  verified (a BEP 3 bitfield, `PieceSet`), and the starting rates. The
+  core prepares the parts, so it alone decides where bytes go. A job
+  without metadata joins with no parts: the session's first event is
+  `Metadata`, checked against the hashes, and the core leaves, lays the
+  files out, and joins again. A skipped file selected later has no part,
+  so the core joins again to give it one; other priority changes go
+  through `set_file_priorities`.
+- **Failures.** `Failed` carries a `ProtocolError` with its retry advice,
+  as `ProtocolPort` does; `StorageFailed` carries the `StorageError` the
+  session hit writing or reading a part, so `NoSpace` pauses the job with
+  `disk_full` like any other job.
+- **Tests.** `bw_testkit::contract::swarm` is the suite every `SwarmPort`
+  passes; `bw_testkit::fakes::FakeSwarm` passes it with scripted swarms
+  (corrupt pieces, failures, uploads) that move one step per event.
 
 - **Storage.** The torrent adapter implements libtorrent's `disk_interface`
   on top of `StoragePort`, so every byte is written and read through the core.

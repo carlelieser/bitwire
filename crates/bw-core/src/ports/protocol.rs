@@ -6,7 +6,7 @@ use bytes::Bytes;
 use mime::Mime;
 use url::Url;
 
-use super::{AdapterFailure, InputForm};
+use super::{AdapterFailure, InputForm, SwarmPort};
 use crate::checksum::{Algorithm, Checksum, Digest};
 use crate::ids::{AdapterId, SourceId};
 use crate::locator::{Handles, Locator};
@@ -22,6 +22,12 @@ pub trait ProtocolPort: Send + Sync {
     fn id(&self) -> AdapterId;
 
     fn handles(&self, locator: &Locator) -> Handles;
+
+    /// The swarm this adapter joins, for a protocol of peers rather than
+    /// byte ranges (ARCHITECTURE §6.3); `None` by default.
+    fn swarm(&self) -> Option<&dyn SwarmPort> {
+        None
+    }
 
     async fn probe(
         &self,
