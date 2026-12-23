@@ -1,15 +1,23 @@
 //! How much code `plugin.wasm` holds, read before it is validated or
 //! compiled: compiling costs time and memory in proportion to the code,
 //! so a component past any of these limits is refused at once (PLUGINS
-//! §3, §8.1). The limits sit at a clear multiple of what a real
-//! toolchain's resolver needs (`fixtures/resolver`, PLUGINS §8.1).
+//! §3). The limits sit at a clear multiple of what a real toolchain's
+//! resolver needs (`fixtures/resolver`).
 
-use wasmparser::{BinaryReaderError, FunctionBody, Parser, Payload};
+use wasmparser::{
+    BinaryReaderError, CanonicalFunction, ComponentCanonicalSectionReader, FunctionBody, ImportSectionReader,
+    Parser, Payload,
+};
 
 use super::error::{PackageError, PackageErrorKind};
 
-/// Functions defined across every core module of the component.
-pub const MAX_FUNCTIONS: u32 = 20_000;
+/// Functions Wasmtime compiles for the component: every core function
+/// body and core import, and each canonical function, a `canon lower`
+/// counted [`LOWER_WEIGHT`] times.
+pub const MAX_FUNCTIONS: u32 = 15_000;
+/// What one `canon lower` counts toward [`MAX_FUNCTIONS`]: Wasmtime
+/// compiles two trampolines for it, and it can need a fused adapter.
+pub const LOWER_WEIGHT: u32 = 3;
 /// Bytes of the largest function body.
 pub const MAX_FUNCTION_BYTES: u64 = 1 << 20;
 /// Locals one function declares.
@@ -17,7 +25,7 @@ pub const MAX_LOCALS: u32 = 10_000;
 /// Bytes of code across every core module of the component.
 pub const MAX_CODE_BYTES: u64 = 16 << 20;
 
-/// What the component's code sections hold.
+/// How much code the component holds for Wasmtime to compile.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CodeSize {
     pub functions: u32,
@@ -27,7 +35,8 @@ pub struct CodeSize {
 }
 
 impl CodeSize {
-    /// Reads every code section of `wasm`, nested core modules included.
+    /// Reads every code, core import and canonical section of `wasm`,
+    /// nested components and core modules included.
     pub fn of(wasm: &[u8]) -> Result<Self, BinaryReaderError> {
         let mut size = Self::default();
         for payload in Parser::new(0).parse_all(wasm) {
@@ -35,14 +44,39 @@ impl CodeSize {
                 Payload::CodeSectionStart {
                     count, size: bytes, ..
                 } => {
-                    size.functions = size.functions.saturating_add(count);
+                    size.add_functions(count);
                     size.code_bytes = size.code_bytes.saturating_add(u64::from(bytes));
                 }
                 Payload::CodeSectionEntry(body) => size.count(&body)?,
+                Payload::ImportSection(imports) => size.count_imports(imports)?,
+                Payload::ComponentCanonicalSection(canonicals) => size.count_canonicals(canonicals)?,
                 _ => {}
             }
         }
         Ok(size)
+    }
+
+    fn add_functions(&mut self, count: u32) {
+        self.functions = self.functions.saturating_add(count);
+    }
+
+    fn count_imports(&mut self, imports: ImportSectionReader<'_>) -> Result<(), BinaryReaderError> {
+        for import in imports.into_imports() {
+            import?;
+            self.add_functions(1);
+        }
+        Ok(())
+    }
+
+    fn count_canonicals(&mut self, canonicals: ComponentCanonicalSectionReader<'_>) -> Result<(), BinaryReaderError> {
+        for canonical in canonicals {
+            let weight = match canonical? {
+                CanonicalFunction::Lower { .. } => LOWER_WEIGHT,
+                _ => 1,
+            };
+            self.add_functions(weight);
+        }
+        Ok(())
     }
 
     fn count(&mut self, body: &FunctionBody<'_>) -> Result<(), BinaryReaderError> {

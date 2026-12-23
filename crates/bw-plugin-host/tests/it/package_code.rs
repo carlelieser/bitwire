@@ -1,12 +1,13 @@
 //! The code limits a component is read against before it is validated or
 //! compiled (PLUGINS §3): each refuses with `code-too-large`, a component
 //! at every limit passes them, and the check comes before validation, so
-//! an oversized component costs no validator time.
+//! an oversized component costs no validator time. Core imports and the
+//! component's canonical functions count as functions.
 
-use bw_plugin_host::package::PackageErrorKind;
 use bw_plugin_host::package::code::{
-    CodeSize, MAX_CODE_BYTES, MAX_FUNCTION_BYTES, MAX_FUNCTIONS, MAX_LOCALS,
+    CodeSize, LOWER_WEIGHT, MAX_CODE_BYTES, MAX_FUNCTION_BYTES, MAX_FUNCTIONS, MAX_LOCALS,
 };
+use bw_plugin_host::package::{PackageError, PackageErrorKind};
 
 use crate::support::{self, RESOLVER_MANIFEST, bwx};
 
@@ -66,6 +67,16 @@ fn a_component_s_functions_and_locals_are_counted() {
     assert_eq!((size.functions, size.most_locals), (3, 5));
 }
 
+/// What reading `text` as a package refuses it with.
+fn read_refused(text: &str) -> PackageError {
+    let wasm = wat::parse_str(text).expect("component text parses");
+    let archive = bwx(&[
+        ("bitwire-plugin.toml", RESOLVER_MANIFEST.as_bytes()),
+        ("plugin.wasm", &wasm),
+    ]);
+    support::read(&archive).expect_err("refused")
+}
+
 #[test]
 fn too_much_code_is_refused_before_the_component_is_validated() {
     // Past the function limit, and invalid besides: its first function
@@ -74,13 +85,43 @@ fn too_much_code_is_refused_before_the_component_is_validated() {
         "(component (core module (func (result i32)){}))",
         " (func)".repeat(MAX_FUNCTIONS as usize)
     );
-    let wasm = wat::parse_str(&text).expect("component text parses");
-    let archive = bwx(&[
-        ("bitwire-plugin.toml", RESOLVER_MANIFEST.as_bytes()),
-        ("plugin.wasm", &wasm),
-    ]);
 
-    let error = support::read(&archive).expect_err("refused");
+    let error = read_refused(&text);
 
+    assert_eq!(error.kind, PackageErrorKind::CodeTooLarge, "{}", error.reason);
+}
+
+#[test]
+fn core_imports_and_canonical_functions_count_as_functions() {
+    // Two core imports, one `canon lower` and one `canon resource.new`.
+    let text = "(component (import \"f\" (func $f)) (type $r (resource (rep i32)))\n \
+                (core func $lowered (canon lower (func $f)))\n \
+                (core func $new (canon resource.new $r))\n \
+                (core module $m (import \"\" \"f\" (func)) (import \"\" \"g\" (func (param i32) (result i32))))\n \
+                (core instance $i (export \"f\" (func $lowered)) (export \"g\" (func $new)))\n \
+                (core instance (instantiate $m (with \"\" (instance $i)))))";
+    let wasm = wat::parse_str(text).expect("component text parses");
+
+    let size = CodeSize::of(&wasm).expect("reads");
+
+    assert_eq!(size.functions, 2 + LOWER_WEIGHT + 1);
+}
+
+/// A component of no core code that lowers one import `count` times.
+fn lowering(count: u32) -> String {
+    let lowers = "(core func (canon lower (func $f))) ".repeat(count as usize);
+    format!("(component (import \"f\" (func $f)) {lowers})")
+}
+
+#[test]
+fn a_component_past_the_function_limit_only_through_lowerings_is_refused() {
+    let within = MAX_FUNCTIONS / LOWER_WEIGHT;
+    let wasm = wat::parse_str(lowering(within)).expect("component text parses");
+
+    let size = CodeSize::of(&wasm).expect("reads");
+    let error = read_refused(&lowering(within + 1));
+
+    assert_eq!(size.functions, within * LOWER_WEIGHT);
+    assert!(size.check().is_ok(), "{size:?}");
     assert_eq!(error.kind, PackageErrorKind::CodeTooLarge, "{}", error.reason);
 }

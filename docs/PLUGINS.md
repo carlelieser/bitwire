@@ -114,20 +114,27 @@ The host reads a package strictly:
   `api` version.
 - Before it is validated or compiled, `plugin.wasm` is read for how much
   code it holds, across all its core modules, and refused as
-  `code-too-large` past any of: 20,000 functions, 1 MiB in one function
-  body, 10,000 locals in one function, 16 MiB of code in all. A resolver
+  `code-too-large` past any of: 15,000 functions, 1 MiB in one function
+  body, 10,000 locals in one function, 16 MiB of code in all. A component
+  counts toward the function limit every core function and core import,
+  and each canonical function, a `canon lower` three times for the code
+  Wasmtime generates for it. A resolver
   built by rustc and wit-bindgen (`crates/bw-plugin-host/fixtures/resolver`,
   which the plugin host's tests build for `wasm32-wasip2` on demand into
   `target/plugin-fixture`)
-  holds 586 functions, 51 KiB in its largest, 1,145 locals in one
-  function and 187 KiB of code at debug, and 255, 7 KiB, 46 and 63 KiB at
+  counts 688 functions, 51 KiB in its largest, 1,145 locals in one
+  function and 187 KiB of code at debug, and 357, 7 KiB, 46 and 63 KiB at
   release; the limits leave at least 8 times the most it needs. At each
-  limit, Wasmtime 51 compiled the component in 1.9 s with 141 MiB at peak
-  (functions), 0.10 s and 42 MiB (one function's bytes), 0.03 s and
-  23 MiB (locals), and 2.3 s and 29 MiB (code in all); the fixture took
-  0.28 s and 45 MiB at debug, 0.15 s and 18 MiB at release (Apple M1 Max,
-  one run each, an optimized build with the host's Wasmtime
-  configuration, while other builds ran: load average 4 to 7).
+  limit, Wasmtime 51 compiled the component in 0.10 s with 42 MiB at
+  peak (one function's bytes), 0.03 s and 23 MiB (locals), and 2.3 s and
+  29 MiB (code in all); the fixture took 0.28 s and 45 MiB at debug,
+  0.15 s and 18 MiB at release (load average 4 to 7). At the function
+  limit it took 0.59 s and 105 MiB for 15,000 core functions, 0.31 s and
+  71 MiB for 3,749 lowerings of distinct imports into one module, and
+  1.7 s and 116 MiB for 2,499 lowerings of functions another component
+  lifts, each needing a fused adapter, the costliest way to reach it
+  (load average 13 to 16). Apple M1 Max, one run each, an optimized build
+  with the host's Wasmtime configuration, while other builds ran.
 - The manifest's `api` and `min-engine` are checked, and an id in the
   reserved `bitwire.*` namespace is refused for any package that does not
   ship with the engine, as the package is read: no step holds a package
@@ -459,7 +466,7 @@ Rules:
 - **Host memory outside the cap**: the memory cap counts the guest's
   memories and tables; the host also holds, per plugin, its compiled
   code, bounded by the code limits of [§3](#3-package-format) (at most
-  141 MiB while compiling, measured at the limits); per store, at most
+  116 MiB while compiling, measured at the limits); per store, at most
   1,024 resources and 1,024 component-model handles (Wasmtime's default
   of 100,000 lowered to the resources' count); and, per import call, the
   arguments it lifts out of the guest: at most 65,792 bytes, a `kv.set`
