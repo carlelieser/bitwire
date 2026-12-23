@@ -33,8 +33,11 @@ export type Status =
   /** The engine refused an Advanced option; the refusal is on the entry, under its field. */
   | { kind: "refused"; /** What the probe found before the refusal, kept so clearing it needs no new probe. */ probe?: ProbeResult }
   | { kind: "failed"; reason: string; /** The server asked for a sign-in. */ needsSignIn?: boolean }
-  /** The engine sent no probe, as the host had no connection free or asked to wait; the row stays checked. */
-  | { kind: "busy"; reason: string };
+  /** The engine sent no probe, as the host had no connection free (`connections`) or asked to wait (`quiet`); the row stays checked. */
+  | { kind: "busy"; why: Busy };
+
+/** Why the engine sent no probe: every connection its limits allow to the server was in use by other downloads, or the server asked to wait. */
+export type Busy = "connections" | "quiet";
 
 /** What to do with an input that is already a job. */
 export type DuplicateChoice = Exclude<OnDuplicate, "error">;

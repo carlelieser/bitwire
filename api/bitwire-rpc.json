@@ -981,17 +981,6 @@
             ],
             "description": "`invalid_input` and `invalid_params`: the parameter that was refused."
           },
-          "hostBusy": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HostBusy"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`host_busy`: what kept the host from taking the call's request."
-          },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
             "type": [
@@ -1192,7 +1181,8 @@
           "capability_denied",
           "busy",
           "superseded",
-          "host_busy"
+          "connections_busy",
+          "host_quiet"
         ],
         "type": "string"
       },
@@ -1290,21 +1280,6 @@
           "count"
         ],
         "type": "object"
-      },
-      "HostBusy": {
-        "description": "Why `job.probe` answered `host_busy` (ARCHITECTURE §9.3).",
-        "oneOf": [
-          {
-            "const": "connections",
-            "description": "The host's or the global connection limit stayed taken for as long\nas the call waits for a connection.",
-            "type": "string"
-          },
-          {
-            "const": "quiet",
-            "description": "The host asked, with `Retry-After`, to be left alone for a while.",
-            "type": "string"
-          }
-        ]
       },
       "IgnoredReason": {
         "description": "Why a layer's entry is not in effect although the policy is.",

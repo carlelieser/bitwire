@@ -767,7 +767,7 @@ plans its ranges, so it never waits on its own connections, which then
 queue like any other request. A pause, stop, or removal while a job's
 request waits for its place ends the wait at once, as the client hanging
 up or the engine's stop ends a `job.probe`'s ([§9.2](#92-protocol)),
-which waits at most 3 seconds.
+which waits at most 5 seconds.
 
 While a job wants a place under a cap and holds none there (it waits in
 line for one, or its probe returned and its first range has not opened),
@@ -1612,11 +1612,10 @@ Conventions:
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored. Its probe takes a connection under the host's and the
   global limits as a job's does ([§7.2](#72-segmentation)), waiting in line
-  at most 3 seconds on the engine's clock (`PROBE_WAIT`), and none while
+  at most 5 seconds on the engine's clock (`PROBE_WAIT`), and none while
   the host is quiet after a `Retry-After`, before the wait or after it;
-  then it sends nothing and answers `host_busy` (1503) with
-  `data.hostBusy` `connections` or `quiet`, which a client may try again
-  later. It is answered apart from the rest of its connection, as
+  then it sends nothing and answers `connections_busy` (1503) or
+  `host_quiet` (1504), which a client may try again later. It is answered apart from the rest of its connection, as
   `job.previewNames` is: on a task of its own, so a probe waiting for a
   busy host holds up no `job.pause` or other call made after it, its
   response matched by id. A connection runs two probes at once, as many as
@@ -2002,7 +2001,8 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
 | 1502 | `superseded`          | A newer call of the same kind on the connection replaced this one before it ran (`job.previewNames`) |
-| 1503 | `host_busy`           | `job.probe` sent nothing: every connection the host's or the global limit allows stayed taken for 3 seconds on the engine's clock (`data.hostBusy`: `connections`), or the host is quiet after a `Retry-After` (`quiet`) |
+| 1503 | `connections_busy`    | `job.probe` sent nothing: every connection the host's or the global limit allows stayed in use for 5 seconds on the engine's clock |
+| 1504 | `host_quiet`          | `job.probe` sent nothing: the host is quiet after a `Retry-After` |
 
 A failed job carries `error { kind, message, detail?, challenge?, source_id? }` with one of:
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,
