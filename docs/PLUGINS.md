@@ -1503,7 +1503,8 @@ reach no plugin.
   "Add dialog"), each a batch of its own, so a batch step that rows of
   several such calls run shows a section for each call, the later ones
   saying whose rows they are ("Applies to {n} rows that replace a
-  download", "Applies to {n} rows added again").
+  download", "Applies to {n} rows added again"). A Download over the cap
+  makes several batches (FEATURES F-1.5), each taking its section's options.
 - **Plugins not shown.** A plugin the probe or the plan names that
   `plugin.list` shows not running (the engine answered from a newer list
   than the client's) shows no section and sends nothing, and the row says

@@ -12,7 +12,7 @@ import { nextWhere, type RowReader } from "./rows";
 import { sizeShare } from "./space";
 import { createTally } from "./tally";
 import { type AddPlugins, NO_PLUGINS } from "./pluginForms";
-import { type Added, submit } from "./submit";
+import { type Added, AddFailure, submit } from "./submit";
 
 /** What the dialog's plugin sections are made over: its rows, the one shown, and probing one again. */
 export interface PluginRows {
@@ -67,6 +67,9 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob,
       list.scrub();
       return added;
     } catch (error: unknown) {
+      if (error instanceof AddFailure) {
+        list.drop(error.sent.map((entry) => entry.input));
+      }
       refuse(error);
       return undefined;
     } finally {

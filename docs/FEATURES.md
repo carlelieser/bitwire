@@ -310,7 +310,10 @@ dialog for links) goes through the native host's `open` message, never a
   whose pipeline holds it, with the options the call carries for it once
   (`options.stepOptions`), never per job. The add dialog makes one call per
   way of treating a duplicate, so a Download whose rows skip, replace, and
-  add again existing downloads makes up to three batches.
+  add again existing downloads makes up to three batches. One call takes at
+  most 10,000 inputs and 16 MiB (ARCHITECTURE §9.2), so a Download over the
+  cap makes several batches: the dialog sends the rows in order, at most
+  10,000 and about 12 MiB of them a call.
 - **Accept:** a 1,000-entry CSV imports with per-row filename and checksum applied; `f[01-03].bin` expands to exactly three jobs.
 
 ### F-1.6 Link resolvers — `v0.2` · FR-A5
@@ -3152,7 +3155,14 @@ All checked rows go in one `job.add`, each row's Advanced values as its
 entry's own options (ARCHITECTURE §9.2), so the rows are added together or
 not at all. Rows set to **Add again** or **Replace** cannot share that call,
 since the duplicate treatment belongs to the call: they go in a call of their
-own for each treatment, and each call is a batch (F-1.5). A value a row sets replaces the shared one for that row alone,
+own for each treatment, and each call is a batch (F-1.5). Rows past what one
+call takes (10,000, or about 12 MiB of links and options) go in the next
+call, in order. When a later call is refused, the calls before it stay
+added: their rows leave the dialog, which stays open with the rows not added
+and the refusal under the row it names (or in the alert), so **Download**
+again sends only those rows and adds nothing twice. **Add paused** pauses each
+call's jobs before it sends the next, so the jobs a refused add leaves behind
+are paused too. A value a row sets replaces the shared one for that row alone,
 field by field; a value left unset keeps the shared one. Cookies and headers
 apply only to the site (scheme, host, and port) of the row
 that carries them: shared ones are refused when rows of more than one site
@@ -3304,7 +3314,7 @@ by the name `/Volumes` lists.
 | Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)." | — | Disabled |
 | Keychain unavailable for the add's cookies and headers (`data.error.detail: credentials_unavailable`) | Inline alert, error | Top of the dialog | "Bitwire couldn't reach the system keychain to keep the cookies and headers. Unlock it, then try again." | **Retry** | Dialog stays open; input kept |
 | The key for cookies and headers can't be read (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read." | **Retry** | Dialog stays open; input kept |
-| Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept |
+| Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept, less the rows of earlier calls of the same Download, which were added |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
 | Added, the options of a skipped duplicate or of a repeat row not applied (`requestOptionsNotApplied`) | Toast | Bottom-center of the main window | "Options not applied to {names}: already in downloads." | — | Dialog closes |
 | Duplicate set to Skip with options typed | Row status, info | Third line under the name | "Its options won't be applied while it is skipped." | — | — |

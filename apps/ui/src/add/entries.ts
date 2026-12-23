@@ -106,6 +106,13 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
     setText(`${text().trimEnd()}\n${more}`);
     parse();
   };
+  /** Takes rows out of the dialog, as an add that sent them does. */
+  const drop = (inputs: readonly string[]) => {
+    const gone = new Set(inputs);
+    clearTimeout(timer);
+    setText(text().split(/\r?\n/).filter((line) => !gone.has(line.trim())).join("\n"));
+    parse();
+  };
   const edits = entryEdits(update);
   /** The edit that clears a row's last refusal lets it go ahead: as the probe found it, unless the edit changes what a probe sends. */
   const edited = (input: string, field: OptionField) => {
@@ -139,5 +146,5 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
   const retry = (input: string) => probe(input, true);
   /** The rows drawn in the list and the one selected, whose probes go before the other rows still waiting. */
   const showing = show;
-  return { text, edit, append, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, probe, retry, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
+  return { text, edit, append, drop, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, probe, retry, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
 }
