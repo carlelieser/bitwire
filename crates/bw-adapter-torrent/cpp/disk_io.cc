@@ -152,29 +152,29 @@ class DiskIo final : public lt::disk_interface {
   }
 
   // The pieces on disk are the core's `have`, given as resume data, so
-  // nothing is checked here.
-  void async_check_files(lt::storage_index_t, lt::add_torrent_params const*,
+  // nothing is checked; done in order with the torrent's other jobs.
+  void async_check_files(lt::storage_index_t storage, lt::add_torrent_params const*,
                          lt::aux::vector<std::string, lt::file_index_t>,
                          std::function<void(lt::status_t, lt::storage_error const&)> handler) override {
-    m_state->post([h = std::move(handler)] { h(lt::status_t::no_error, lt::storage_error()); });
+    fence(storage, false, [h = std::move(handler)] { h(lt::status_t::no_error, lt::storage_error()); });
   }
 
   // Which files are fetched is the core's choice, given per torrent; the
-  // parts already exist, so there is nothing to do on disk.
+  // parts already exist, so there is nothing to do on disk but keep order.
   void async_set_file_priority(
-      lt::storage_index_t, lt::aux::vector<lt::download_priority_t, lt::file_index_t> prio,
+      lt::storage_index_t storage, lt::aux::vector<lt::download_priority_t, lt::file_index_t> prio,
       std::function<void(lt::storage_error const&, lt::aux::vector<lt::download_priority_t, lt::file_index_t>)>
           handler) override {
-    m_state->post([h = std::move(handler), p = std::move(prio)]() mutable {
-      h(lt::storage_error(), std::move(p));
-    });
+    auto shared = std::make_shared<decltype(prio)>(std::move(prio));
+    fence(storage, false, [h = std::move(handler), shared] { h(lt::storage_error(), std::move(*shared)); });
   }
 
   // Pieces are written straight to the parts, so a failed piece leaves
-  // nothing cached to clear; its blocks are overwritten when fetched again.
-  void async_clear_piece(lt::storage_index_t, lt::piece_index_t piece,
+  // nothing cached to clear; it is done only once every job before it is,
+  // so no write of the failed piece lands after libtorrent asks again.
+  void async_clear_piece(lt::storage_index_t storage, lt::piece_index_t piece,
                          std::function<void(lt::piece_index_t)> handler) override {
-    m_state->post([h = std::move(handler), piece] { h(piece); });
+    fence(storage, false, [h = std::move(handler), piece] { h(piece); });
   }
 
   void update_stats_counters(lt::counters&) const override {}
@@ -194,6 +194,8 @@ class DiskIo final : public lt::disk_interface {
     return static_cast<std::uint32_t>(storage);
   }
 
+  // `handler` runs once every job of `storage` before it is done; with
+  // `is_flushing`, once its parts are flushed too.
   void fence(lt::storage_index_t storage, bool is_flushing, std::function<void()> handler) {
     auto const id = m_ids++;
     m_state->fences.emplace(id, std::move(handler));
