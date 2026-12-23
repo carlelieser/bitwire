@@ -15,7 +15,7 @@ const plugin = (id: string, over: Partial<PluginView> = {}): PluginView => ({ id
 async function loaded(plugins: GatedPlugins, list: PluginView[], documents: Record<string, unknown> = {}) {
   plugins.take("list").answer({ plugins: list, canSideload: true });
   await flush();
-  for (const entry of list.filter((each) => each.hasUi && each.status === "enabled")) {
+  for (const entry of list.filter((each) => each.hasUi && ["enabled", "updateNeedsApproval"].includes(each.status))) {
     plugins.take("ui").answer({ id: entry.id, document: documents[entry.id] ?? { version: 1 } });
   }
   await flush();
@@ -54,6 +54,14 @@ describe("PluginContributions", () => {
     expect(lengths).toEqual([80, 80, 80, 80, 80, 500, 500, 500, 4_000]);
     expect(shown?.name.startsWith("Bitwiren")).toBe(true);
     expect(shown?.capabilities[0]?.scope.hosts).toHaveLength(64);
+  });
+
+  it("keeps the contributions of a plugin whose update awaits approval, as its old version still runs", async () => {
+    const plugins = new GatedPlugins();
+    const contributions = new PluginContributions(plugins.gateway, new ManualScheduler());
+    contributions.start();
+    await loaded(plugins, [plugin("a", { status: "updateNeedsApproval", update: { version: "2.0.0", addsCapabilities: true } })], { a: { version: 1, globalActions: [{ id: "go", label: "Go" }] } });
+    expect(contributions.entries[0]?.description?.globalActions.map((action) => action.id)).toEqual(["go"]);
   });
 
   it("turns off only the contribution of a plugin whose description fails", async () => {
