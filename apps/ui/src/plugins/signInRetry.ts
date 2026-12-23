@@ -5,6 +5,7 @@
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { send } from "../jobs/commands";
+import { loadAll } from "../jobs/sync";
 import type { PluginGateway } from "./gateway";
 
 /** The jobs the runner reads and retries. */
@@ -15,21 +16,10 @@ export interface SignInJobs {
   retry(ids: string[]): Promise<void>;
 }
 
-const PAGE = 1_000;
-
 /** The window's jobs through the engine, retried as the job list's **Retry** does. */
 export function engineJobs(api: EngineApi): SignInJobs {
   return {
-    failed: async () => {
-      const jobs: JobView[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await api.jobList({ states: ["failed"], limit: PAGE, ...(cursor === undefined ? {} : { cursor }) });
-        jobs.push(...page.jobs);
-        cursor = page.nextCursor;
-      } while (cursor !== undefined);
-      return jobs;
-    },
+    failed: () => loadAll(api, { states: ["failed"] }),
     retry: async (ids) => {
       await send(api, { command: "retry", ids });
     },
