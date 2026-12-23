@@ -70,6 +70,7 @@ mod queues;
 mod race;
 mod read_timeout;
 mod refresh_order;
+mod removal_model;
 mod remove;
 mod remove_races;
 mod remove_stop;

@@ -24,6 +24,7 @@ pub struct MemoryStorage {
     state: Mutex<State>,
     meeting: Meeting,
     trash_gate: Gate,
+    restore_gate: Gate,
 }
 
 #[derive(Debug, Default)]
@@ -197,11 +198,13 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError> {
-        self.lock()
-            .parts
-            .remove(&part.id())
-            .map(|_| ())
-            .ok_or_else(|| unknown("discard"))
+        let mut state = self.lock();
+        let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("discard"))?;
+        let refused = state.fail_if_asked("discard", &part.target);
+        if refused.is_err() {
+            state.closed.insert(part.target, part.data);
+        }
+        refused
     }
 
     async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
@@ -224,6 +227,7 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError> {
+        self.restore_gate.pass().await;
         let mut state = self.lock();
         let path = file.as_path();
         if state.files.contains_key(path) {

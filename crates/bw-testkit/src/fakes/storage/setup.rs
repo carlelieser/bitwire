@@ -75,9 +75,9 @@ impl MemoryStorage {
         self.meeting.arrivals()
     }
 
-    /// Makes the next `operation` (`trash` or `finalize`) fail with
-    /// `Other`, as when a file will not move or the engine stops midway;
-    /// a failed finalize keeps the part.
+    /// Makes the next `operation` (`trash`, `finalize`, or `discard`)
+    /// fail with `Other`, as when a file will not move or the engine stops
+    /// midway; a failed finalize or discard keeps the part.
     pub fn fail_next(&self, operation: &'static str) {
         self.lock().failing = Some(operation);
     }
@@ -94,6 +94,20 @@ impl MemoryStorage {
 
     pub fn release_trash(&self) {
         self.trash_gate.open();
+    }
+
+    /// Holds the next `restore` from the Trash until [`Self::release_restore`].
+    pub fn hold_next_restore(&self) {
+        self.restore_gate.set();
+    }
+
+    /// Once a `restore` call waits at the hold.
+    pub async fn restore_held(&self) {
+        self.restore_gate.reached().await;
+    }
+
+    pub fn release_restore(&self) {
+        self.restore_gate.open();
     }
 
     /// Makes the Trash one that gives nothing back, as on macOS.
