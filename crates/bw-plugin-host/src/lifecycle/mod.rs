@@ -26,7 +26,7 @@ use bw_core::ports::{
     PluginsPort, StateError,
 };
 use semver::Version;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore};
 
 use self::running::Running;
 use crate::host::PluginHost;
@@ -37,8 +37,11 @@ pub struct Lifecycle {
     host: Arc<PluginHost>,
     engine: Version,
     running: Mutex<BTreeMap<PluginId, Running>>,
-    /// Held by every call that changes a plugin, so two never interleave.
+    /// Held by every call that changes a plugin, so two never interleave;
+    /// never held while a package compiles.
     changing: Mutex<()>,
+    /// One package compiles at a time, whatever asked for it.
+    compiling: Semaphore,
 }
 
 impl Lifecycle {
@@ -50,6 +53,7 @@ impl Lifecycle {
             engine,
             running: Mutex::new(BTreeMap::new()),
             changing: Mutex::new(()),
+            compiling: Semaphore::new(1),
         }
     }
 
@@ -59,14 +63,13 @@ impl Lifecycle {
     /// its log and is listed as faulted; the rest still start. Only a
     /// store that cannot list plugins is refused.
     pub async fn resume(&self) -> Result<Vec<PluginId>, PluginRefusal> {
-        let _changing = self.changing.lock().await;
         let mut started = Vec::new();
         for record in self.state().plugins().await.map_err(store)? {
             if record.disabled.is_some() {
                 continue;
             }
             let id = record.id.clone();
-            match self.start(record).await {
+            match self.resume_one(record).await {
                 Ok(PluginChange::Enabled) => started.push(id),
                 Ok(_) => {}
                 Err(refusal) => self.note(&id, &format!("it did not start: {}", refusal.message)),
@@ -82,6 +85,19 @@ impl Lifecycle {
         for id in ids {
             self.stop(&id).await;
         }
+    }
+
+    /// Starts a stored plugin at resume, compiling it before the change
+    /// lock is taken; one that something else changed meanwhile is left
+    /// as it now is.
+    async fn resume_one(&self, record: PluginRecord) -> Result<PluginChange, PluginRefusal> {
+        let loaded = self.load(&record).await?;
+        let _changing = self.changing.lock().await;
+        let record = self.record(&record.id).await?;
+        if record.disabled.is_some() || self.running.lock().await.contains_key(&record.id) {
+            return Ok(PluginChange::Updated);
+        }
+        self.start_loaded(record, loaded).await
     }
 
     fn state(&self) -> &Arc<dyn PluginStatePort> {
@@ -131,6 +147,10 @@ impl PluginsPort for Lifecycle {
     }
 
     async fn enable(&self, id: &PluginId) -> Result<PluginChange, PluginRefusal> {
+        if self.running.lock().await.contains_key(id) {
+            return Ok(PluginChange::Enabled);
+        }
+        let loaded = self.load(&self.record(id).await?).await?;
         let _changing = self.changing.lock().await;
         let mut record = self.record(id).await?;
         if self.running.lock().await.contains_key(id) {
@@ -142,7 +162,7 @@ impl PluginsPort for Lifecycle {
             self.host.ports().activity.forgive(id);
         }
         record.disabled = None;
-        self.start(record).await
+        self.start_loaded(record, loaded).await
     }
 
     async fn disable(&self, id: &PluginId) -> Result<(), PluginRefusal> {
@@ -157,9 +177,22 @@ impl PluginsPort for Lifecycle {
         Ok(())
     }
 
+    /// A running plugin restarts under its new grants: it is compiled
+    /// first, outside the change lock, and compiled again should it have
+    /// started meanwhile.
     async fn set_grant(&self, id: &PluginId, grant: Grant) -> Result<PluginChange, PluginRefusal> {
-        let _changing = self.changing.lock().await;
-        self.regrant(id, grant).await
+        loop {
+            let is_running = self.running.lock().await.contains_key(id);
+            let loaded = if is_running {
+                Some(self.load(&self.record(id).await?).await?)
+            } else {
+                None
+            };
+            let _changing = self.changing.lock().await;
+            if loaded.is_some() == self.running.lock().await.contains_key(id) {
+                return self.regrant(id, grant, loaded).await;
+            }
+        }
     }
 
     async fn list(&self) -> Result<Vec<PluginView>, PluginRefusal> {

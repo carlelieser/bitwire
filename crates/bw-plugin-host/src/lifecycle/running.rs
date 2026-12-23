@@ -18,6 +18,13 @@ pub(super) struct Running {
     pub grants: Grants,
 }
 
+/// A stored package as compiled, or why it did not compile, with the
+/// digest it was read with.
+pub(super) struct Loaded {
+    digest: String,
+    compiled: Result<Compiled, String>,
+}
+
 /// What `record`'s instance starts with: its id, grants and settings.
 fn setup(record: &PluginRecord) -> PluginSetup {
     PluginSetup {
@@ -28,17 +35,32 @@ fn setup(record: &PluginRecord) -> PluginSetup {
 }
 
 impl Lifecycle {
-    /// Starts `record`'s plugin from its stored package and stores it as
+    /// Starts `record`'s plugin from its `loaded` package and stores it as
     /// on, or as off and failed when it does not start.
-    pub(super) async fn start(&self, record: PluginRecord) -> Result<PluginChange, PluginRefusal> {
-        let started = match self.load(&record).await? {
-            Ok(compiled) => self.instantiate(&record, &compiled).await,
+    pub(super) async fn start_loaded(&self, record: PluginRecord, loaded: Loaded) -> Result<PluginChange, PluginRefusal> {
+        let started = match loaded.compiled {
+            Ok(compiled) if loaded.digest == record.digest => self.instantiate(&record, &compiled).await,
+            Ok(_) => Err("its package changed while it compiled".to_owned()),
             Err(message) => Err(message),
         };
         self.settle(record, started).await
     }
 
-    async fn load(&self, record: &PluginRecord) -> Result<Result<Compiled, String>, PluginRefusal> {
+    /// Reads and compiles `record`'s stored package; call it without the
+    /// change lock. It waits for its turn to compile before reading, so
+    /// what it read is never left waiting behind another compile.
+    pub(super) async fn load(&self, record: &PluginRecord) -> Result<Loaded, PluginRefusal> {
+        let _compiling = self.compiling.acquire().await.map_err(|error| {
+            PluginRefusal::new(PluginRefusalKind::Store, error.to_string()).of(&record.id)
+        })?;
+        let compiled = self.compiled(record).await?;
+        Ok(Loaded {
+            digest: record.digest.clone(),
+            compiled,
+        })
+    }
+
+    async fn compiled(&self, record: &PluginRecord) -> Result<Result<Compiled, String>, PluginRefusal> {
         let archive = self
             .state()
             .plugin_package(&record.id)
@@ -51,13 +73,20 @@ impl Lifecycle {
             Ok(package) if package.digest.to_hex() != record.digest => {
                 Err("its stored package is not the one it was installed with".to_owned())
             }
-            Ok(package) => self.compile(package).await,
+            Ok(package) => self.build(package).await,
             Err(refusal) => Err(refusal.message),
         })
     }
 
-    /// Compiles and links on a blocking thread, as compiling is slow.
+    /// Compiles and links `package` once no other package compiles.
     pub(super) async fn compile(&self, package: Package) -> Result<Compiled, String> {
+        let _compiling = self.compiling.acquire().await.map_err(|error| error.to_string())?;
+        self.build(package).await
+    }
+
+    /// Compiles and links on a blocking thread, as compiling is slow; the
+    /// caller holds the turn to compile.
+    async fn build(&self, package: Package) -> Result<Compiled, String> {
         let host = Arc::clone(&self.host);
         tokio::task::spawn_blocking(move || host.compile(&package))
             .await

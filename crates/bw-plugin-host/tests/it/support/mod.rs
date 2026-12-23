@@ -5,6 +5,7 @@
 pub mod fixture;
 pub mod gate;
 pub mod guest;
+pub mod held_package;
 pub mod host;
 pub mod lifecycle;
 pub mod ticks;

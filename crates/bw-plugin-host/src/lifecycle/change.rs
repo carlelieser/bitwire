@@ -4,6 +4,7 @@ use bw_core::api::plugin::text;
 use bw_core::plugin::{Capability, PluginChange, PluginId, Risk};
 use bw_core::ports::{Grant, PluginInstall, PluginRecord, PluginRefusal, PluginRefusalKind};
 
+use super::running::Loaded;
 use super::{Lifecycle, read, store, stored_manifest, view};
 use crate::broker::PROVIDED;
 use crate::manifest::Manifest;
@@ -104,7 +105,12 @@ impl Lifecycle {
 
     /// Grants or revokes one requested capability; a running plugin is
     /// restarted so the change holds from its next call.
-    pub(super) async fn regrant(&self, id: &PluginId, grant: Grant) -> Result<PluginChange, PluginRefusal> {
+    pub(super) async fn regrant(
+        &self,
+        id: &PluginId,
+        grant: Grant,
+        loaded: Option<Loaded>,
+    ) -> Result<PluginChange, PluginRefusal> {
         let mut record = self.record(id).await?;
         let capability = grant.capability;
         if stored_manifest(&record)?.request(capability).is_none() {
@@ -124,7 +130,7 @@ impl Lifecycle {
             .await
             .get(id)
             .map(|running| running.grants.clone());
-        let Some(grants) = running else {
+        let (Some(grants), Some(loaded)) = (running, loaded) else {
             self.state().put_plugin(record, None).await.map_err(store)?;
             return Ok(PluginChange::Updated);
         };
@@ -132,7 +138,7 @@ impl Lifecycle {
             grants.revoke(capability);
         }
         self.stop(id).await;
-        Ok(match self.start(record).await? {
+        Ok(match self.start_loaded(record, loaded).await? {
             PluginChange::Enabled => PluginChange::Updated,
             other => other,
         })

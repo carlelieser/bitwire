@@ -410,7 +410,8 @@ Rules:
 ```
 
 - **Compilation**: components are compiled from the stored package each
-  time the engine starts them; nothing compiled is kept on disk, since
+  time the engine starts them, one at a time and off the change lock
+  ([§8.1](#81-sideloaded-plugins-in-this-engine)); nothing compiled is kept on disk, since
   Wasmtime loads compiled code safely only when it is exactly what it
   wrote, which a file in the data folder cannot promise. Cranelift where the platform allows runtime code
   generation; Wasmtime's Pulley interpreter elsewhere ([§12](#12-platform-support)).
@@ -1916,6 +1917,15 @@ How the engine runs the rows above for a package installed from a file:
   measured there. It then starts the plugin; if `init` fails the plugin
   stays installed and off, and `plugin.changed` reports `installed` and
   then `faulted`.
+- **Compiling**: every start compiles the stored package (§5
+  "Compilation"): at engine start, enable, and a grant change that
+  restarts a plugin, as well as install. One package compiles at a time,
+  on a blocking thread, and never while the change lock is held: a
+  `plugin.*` change waits for no compilation but its own. A start waiting
+  for its turn reads nothing until then, and ends there if the call that
+  asked for it is dropped. At engine start
+  this happens in the background, one plugin after another; the fixture
+  resolver compiles in 0.15 s at release and 0.28 s at debug.
 - **Status**: off by the person is `disabled`; off after a failed `init`,
   or on but not running, is `faulted`. A plugin whose stored manifest no
   longer reads is listed as `faulted`, named by its id, with the reason
@@ -1937,9 +1947,10 @@ How the engine runs the rows above for a package installed from a file:
   plugin's `shutdown` runs (5 s each).
 - **Grant and revoke** take only capabilities the manifest asks for
   (`capability_denied`, 1402, otherwise). A running plugin is shut down and
-  started again under the new grants. A capability whose imports this
-  engine does not provide yet shows `unavailable` and answers `unsupported`
-  even when granted.
+  started again under the new grants; it is compiled again before the
+  change lock is taken. A capability whose imports this engine does not
+  provide yet shows `unavailable` and answers `unsupported` even when
+  granted.
 - **Uninstall** runs `on-uninstall` only for a running plugin, then removes
   the package, the key-value store, the log, and the counters.
   `keepCredentials` changes nothing until the `credentials` import exists.
