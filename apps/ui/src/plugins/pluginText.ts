@@ -35,7 +35,7 @@ function cleanUpdate(update: NonNullable<PluginView["update"]>): NonNullable<Plu
 
 /** A `plugin.list` row as every surface shows it. */
 export function cleanPluginView(view: PluginView): PluginView {
-  const { readme, blockReason, publisher, update, ...rest } = view;
+  const { readme, blockReason, publisher, update, license, ...rest } = view;
   return {
     ...rest,
     name: label(view.name),
@@ -43,6 +43,7 @@ export function cleanPluginView(view: PluginView): PluginView {
     description: shownText(view.description, "prose"),
     capabilities: view.capabilities.map(cleanCapability),
     ...(readme === undefined ? {} : { readme: shownText(readme, "long") }),
+    ...(license === undefined ? {} : { license: shownText(license, "value") }),
     ...(blockReason === undefined ? {} : { blockReason: shownText(blockReason, "prose") }),
     ...(publisher === undefined ? {} : { publisher: { ...publisher, name: label(publisher.name) } }),
     ...(update === undefined ? {} : { update: cleanUpdate(update) }),

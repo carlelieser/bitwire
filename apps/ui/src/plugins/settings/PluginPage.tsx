@@ -6,7 +6,7 @@ import { ChevronLeft, Puzzle } from "lucide-solid";
 import { createMemo, createSignal, type JSX, Show } from "solid-js";
 
 import { Button, ConfirmDialog, Sheet, Switch, Tabs } from "../../components";
-import { endSentence, reasonOf } from "../../engine/errors";
+import { endSentence } from "../../engine/errors";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
 import { isOpenable } from "../effects";
@@ -74,7 +74,7 @@ function UninstallButton(props: { plugins: Plugins; entry: PluginEntry; onDone: 
       setAsking(false);
       props.onDone();
     } catch (error: unknown) {
-      setProblem(`Couldn't uninstall ${props.entry.plugin.name}: ${endSentence(reasonOf(error))}`);
+      setProblem(`Couldn't uninstall ${props.entry.plugin.name}: ${endSentence(pluginReason(error))}`);
     } finally {
       setBusy(false);
     }

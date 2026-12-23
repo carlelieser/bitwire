@@ -7,7 +7,7 @@ import { Puzzle } from "lucide-solid";
 import { createSignal, For, Match, Show, Switch as Branch } from "solid-js";
 
 import { Button, FieldMessage, InlineAlert, Switch } from "../../components";
-import { endSentence, reasonOf } from "../../engine/errors";
+import { endSentence } from "../../engine/errors";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
 import { pluginReason } from "../pluginText";
@@ -31,7 +31,7 @@ export function createToggle(plugins: Plugins, toast: (message: string) => void)
     try {
       await (isOn ? plugins.gateway.enable(entry.plugin.id) : plugins.gateway.disable(entry.plugin.id));
     } catch (error: unknown) {
-      toast(`Couldn't turn ${isOn ? "on" : "off"} ${entry.plugin.name}: ${endSentence(reasonOf(error))}`);
+      toast(`Couldn't turn ${isOn ? "on" : "off"} ${entry.plugin.name}: ${endSentence(pluginReason(error))}`);
     } finally {
       setPending((ids) => new Set([...ids].filter((id) => id !== entry.plugin.id)));
     }

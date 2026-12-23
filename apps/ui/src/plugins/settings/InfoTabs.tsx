@@ -4,10 +4,9 @@
 import { createResource, createSignal, For, Show } from "solid-js";
 
 import { Button, ConfirmDialog, InlineAlert } from "../../components";
-import { endSentence, reasonOf } from "../../engine/errors";
+import { endSentence } from "../../engine/errors";
 import { formatSize } from "../../jobs/format";
 import type { Plugins } from "../context";
-import { shownText } from "../text";
 import { cleanLogs, pluginReason, type ShownLogs, type ShownTask } from "../pluginText";
 import type { CapabilityName, CapabilityView, PluginView } from "../wire";
 import { capabilityRow } from "./rows";
@@ -76,7 +75,7 @@ export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; to
     try {
       await (isGrant ? props.plugins.gateway.grant(props.plugin.id, name) : props.plugins.gateway.revoke(props.plugin.id, name));
     } catch (error: unknown) {
-      props.toast(`Couldn't ${isGrant ? "allow" : "revoke"} this for ${props.plugin.name}: ${endSentence(reasonOf(error))}`);
+      props.toast(`Couldn't ${isGrant ? "allow" : "revoke"} this for ${props.plugin.name}: ${endSentence(pluginReason(error))}`);
     } finally {
       setPending((names) => new Set([...names].filter((each) => each !== name)));
     }
@@ -148,7 +147,7 @@ export function ActivityTab(props: { plugins: Plugins; plugin: PluginView; toast
     );
   return (
     <div class="plugin-activity">
-      <Show when={logs.error}>{(error) => <InlineAlert severity="danger" action={{ label: "Retry", onClick: () => void refetch() }}>{`Couldn't read the activity: ${endSentence(reasonOf(error()))}`}</InlineAlert>}</Show>
+      <Show when={logs.error}>{(error) => <InlineAlert severity="danger" action={{ label: "Retry", onClick: () => void refetch() }}>{`Couldn't read the activity: ${endSentence(pluginReason(error()))}`}</InlineAlert>}</Show>
       <Show when={logs.latest}>
         {(found) => (
           <>
@@ -165,9 +164,9 @@ export function ActivityTab(props: { plugins: Plugins; plugin: PluginView; toast
 export function AboutTab(props: { plugin: PluginView }) {
   return (
     <div class="plugin-about">
-      <p class="plugin-message">{shownText(props.plugin.description, "prose")}</p>
-      <Show when={props.plugin.license}>{(license) => <p class="plugin-list-meta">License: {shownText(license(), "value")}</p>}</Show>
-      <Show when={props.plugin.readme}>{(readme) => <pre class="plugin-readme">{shownText(readme(), "long")}</pre>}</Show>
+      <p class="plugin-message">{props.plugin.description}</p>
+      <Show when={props.plugin.license}>{(license) => <p class="plugin-list-meta">License: {license()}</p>}</Show>
+      <Show when={props.plugin.readme}>{(readme) => <pre class="plugin-readme">{readme()}</pre>}</Show>
     </div>
   );
 }
