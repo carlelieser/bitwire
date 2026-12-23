@@ -3238,6 +3238,15 @@ The list is one stop for `Tab`, on the selected row (else the first shown);
 `↑`, `↓`, `Home`, `End`, `Page Up`, and `Page Down` move focus between rows,
 selecting the row they reach and scrolling it into view.
 
+**Probing many rows.** The dialog keeps at most two `job.probe` calls out
+and sends the next as one answers: the engine answers a connection's calls
+one after another (ARCHITECTURE §9.2), so more would only wait on the
+connection ahead of the window's own calls, a Download or a Pause among
+them. A probe the person asks for (**Retry**, **Sign in**, an edited option)
+goes before rows still waiting from a paste; a row removed while waiting is
+not probed, and none is sent once the dialog closes. A waiting row reads
+"Checking…".
+
 **Many rows.** The list draws only the rows in view and eight beyond them,
 as the job list does, so a paste of 10,000 links draws a screenful; each row
 tells a screen reader its place in the whole list (`aria-posinset`,

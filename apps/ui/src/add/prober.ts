@@ -10,6 +10,7 @@ import { blankDraft, hasWholeSignIn, probeParams, typedHeaders, typedSignIn } fr
 import { placeOf, refusalAt } from "../request/refusal";
 import { type Entry, probed, refusedStatus } from "./model";
 import { isSignInNeeded, probeFailure } from "./probeFailure";
+import { createProbeQueue } from "./probeQueue";
 
 /** Typing settles this long before the dialog probes what changed. */
 export const PROBE_DELAY_MS = 300;
@@ -27,12 +28,14 @@ function failedProbe(entry: Entry, error: unknown): Entry {
 export function createProber(api: EngineApi, peek: (input: string) => Entry | undefined, update: Update) {
   /** The probe each input is waiting on. */
   const latest = new Map<string, number>();
+  const queue = createProbeQueue();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Forgets what is waiting or in flight for a row, so no answer or timer of the past reaches it; whether an edit was still waiting for its probe. */
   const cancel = (input: string): boolean => {
     const isWaiting = timers.has(input);
     clearTimeout(timers.get(input));
     timers.delete(input);
+    queue.drop(input);
     latest.set(input, (latest.get(input) ?? 0) + 1);
     return isWaiting;
   };
@@ -42,20 +45,30 @@ export function createProber(api: EngineApi, peek: (input: string) => Entry | un
     const isSent = (isAsked && hasWholeSignIn(draft)) || entry?.isSignInProbed === true;
     return isSent ? typedSignIn(draft) : undefined;
   };
-  /** Probes a row; its sign-in goes only when `isAsked`, an action of the person's, never for a pause in typing. */
-  const probe = (input: string, isAsked = false) => {
-    const run = (latest.get(input) ?? 0) + 1;
-    latest.set(input, run);
+  /** Sends the row's probe as it is when its turn comes; nothing once a later probe or a cancel has taken its place. */
+  const sender = (input: string, run: number, isAsked: boolean) => () => {
+    const isLatest = () => latest.get(input) === run;
+    if (!isLatest()) {
+      return Promise.resolve();
+    }
     const entry = peek(input);
     const credentials = signInFor(entry, isAsked);
     const options = probeParams(entry?.request ?? blankDraft(), credentials);
-    const isLatest = () => latest.get(input) === run;
-    update(input, (row) => probed(row, { kind: "checking" }));
-    api.jobProbe({ input, ...(options === undefined ? {} : { options }) }).then(
+    return api.jobProbe({ input, ...(options === undefined ? {} : { options }) }).then(
       (result) => isLatest() && update(input, (row) => ({ ...probed(row, { kind: "ready", probe: result }), refusals: {}, isSignInProbed: credentials !== undefined })),
       (error: unknown) => isLatest() && update(input, (entry) => failedProbe(entry, error)),
     );
   };
+  const start = (input: string, isAsked: boolean, isNew: boolean) => {
+    const run = (latest.get(input) ?? 0) + 1;
+    latest.set(input, run);
+    update(input, (row) => probed(row, { kind: "checking" }));
+    queue.send(input, sender(input, run, isAsked), !isNew);
+  };
+  /** Probes a row before those just pasted; its sign-in goes only when `isAsked`, an action of the person's, never for a pause in typing. */
+  const probe = (input: string, isAsked = false) => start(input, isAsked, false);
+  /** Probes a row that just arrived, after those before it. */
+  const probeNew = (input: string) => start(input, false, true);
   const reprobe = (input: string) => {
     clearTimeout(timers.get(input));
     timers.set(
@@ -66,6 +79,9 @@ export function createProber(api: EngineApi, peek: (input: string) => Entry | un
       }, PROBE_DELAY_MS),
     );
   };
-  onCleanup(() => timers.forEach((pending) => clearTimeout(pending)));
-  return { probe, reprobe, cancel };
+  onCleanup(() => {
+    timers.forEach((pending) => clearTimeout(pending));
+    queue.clear();
+  });
+  return { probe, probeNew, reprobe, cancel };
 }

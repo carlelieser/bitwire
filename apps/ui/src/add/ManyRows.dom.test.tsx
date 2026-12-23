@@ -45,13 +45,20 @@ async function open() {
   });
   await settleReads();
   /** The rows looked at by `act`. */
-  const lookedAt = async (act: () => void) => {
+  const lookedAt = async (act: () => unknown) => {
     looked.length = 0;
-    act();
+    await act();
     await settleReads();
     return [...looked];
   };
-  return { form: form as AddForm, held, calls, lookedAt };
+  /** Lets every probe answer, those sent as others answer too. */
+  const answerAll = async () => {
+    while (held.length > 0) {
+      held.splice(0).forEach((answer) => answer());
+      await settleReads();
+    }
+  };
+  return { form: form as AddForm, held, calls, lookedAt, answerAll };
 }
 
 const others = (looked: readonly string[], input: string) => looked.filter((each) => each !== input);
@@ -71,29 +78,28 @@ describe("the add dialog with many rows", () => {
     form.append(links.join("\n"));
     await settleReads();
 
-    const looked = await lookedAt(() => held[500]?.());
+    const looked = await lookedAt(() => held[1]?.());
 
-    expect(form.entries()[500]?.status.kind).toBe("ready");
+    expect(form.entries()[1]?.status.kind).toBe("ready");
     expect(looked.length).toBeGreaterThan(0);
-    expect(others(looked, links[500] as string)).toEqual([]);
+    expect(others(looked, links[1] as string)).toEqual([]);
   });
 
   it("works on each row a bounded number of times as every probe answers", async () => {
-    const { form, held, lookedAt } = await open();
+    const { form, lookedAt, answerAll } = await open();
     form.append(links.join("\n"));
     await settleReads();
 
-    const looked = await lookedAt(() => held.forEach((answer) => answer()));
+    const looked = await lookedAt(answerAll);
 
     expect(form.entries().every((entry) => entry.status.kind === "ready")).toBe(true);
     expect(looked.length).toBeLessThanOrEqual(2 * ROWS);
   });
 
   it("works on the changed row alone when one is unchecked or renamed", async () => {
-    const { form, held, lookedAt } = await open();
+    const { form, lookedAt, answerAll } = await open();
     form.append(links.join("\n"));
-    held.forEach((answer) => answer());
-    await settleReads();
+    await answerAll();
 
     expect(others(await lookedAt(() => form.toggle(links[7] as string)), links[7] as string)).toEqual([]);
     expect(others(await lookedAt(() => form.setName(links[9] as string, "renamed.zip")), links[9] as string)).toEqual([]);
