@@ -88,4 +88,17 @@ describe("runAction", () => {
     await running;
     expect(done).toEqual(["toast GitHub Releases couldn't run Copy checksums: It may not read your downloads."]);
   });
+
+  it("cleans and cuts a plugin's words for why the action failed", async () => {
+    const plugins = new GatedPlugins();
+    const { done, ports } = recordingPorts();
+    const running = runAction(plugins.gateway, call, ports);
+    plugins.take("invoke").refuse(new EngineError({ code: 1401, message: `\u202Ebad\u2028${"q".repeat(100_000)}`, data: { kind: "plugin" } }));
+    await flush();
+    await running;
+    const toast = done[0] ?? "";
+    expect(toast.startsWith("toast GitHub Releases couldn't run Copy checksums: bad\nq")).toBe(true);
+    expect(toast.includes("\u202E")).toBe(false);
+    expect(toast.length).toBeLessThan(600);
+  });
 });

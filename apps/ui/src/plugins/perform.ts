@@ -5,6 +5,7 @@
 import { endSentence, reasonOf } from "../engine/errors";
 import { type Effect, effectsOf } from "./effects";
 import type { PluginGateway } from "./gateway";
+import { pluginReason } from "./pluginText";
 import type { FormDocument } from "./schema";
 
 export interface EffectPorts {
@@ -76,7 +77,7 @@ export async function runAction(gateway: Pick<PluginGateway, "invoke">, call: Ac
   try {
     raw = (await gateway.invoke({ id: call.pluginId, actionId: call.actionId, jobIds: [...call.jobIds], values: {} })).effects;
   } catch (error: unknown) {
-    ports.toast(`${call.pluginName} couldn't run ${call.label}: ${endSentence(reasonOf(error))}`);
+    ports.toast(`${call.pluginName} couldn't run ${call.label}: ${endSentence(pluginReason(error))}`);
     return;
   }
   await performAll(effectsOf(raw), ports, { pluginName: call.pluginName, actionId: call.actionId });
