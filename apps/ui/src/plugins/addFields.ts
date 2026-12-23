@@ -136,12 +136,11 @@ export function valuesByExtension(sent: readonly SentSection[]): ExtensionValues
   return Object.fromEntries(sent.filter((each) => Object.keys(each.values).length > 0).map((each) => [each.section.extension, each.values]));
 }
 
-/** What a row's `job.add` entry carries for its own sections; nothing when none sends a value. */
-export function entryPluginFields(sent: readonly SentSection[], probed: Pick<AddEntryPluginFields, "mime" | "suggestedName" | "size">): AddEntryPluginFields {
+/** What a row's `job.add` entry carries: its own sections' values, and the facts it was planned with whether or not any section sends a value, so the add judges the rules on what the plan was asked. */
+export function entryPluginFields(sent: readonly SentSection[], planned: Pick<AddEntryPluginFields, "mime" | "suggestedName" | "size">): AddEntryPluginFields {
   const answers = valuesByExtension(sent.filter((each) => each.section.kind === "answers"));
   const stepOptions = valuesByExtension(sent.filter((each) => each.section.kind === "steps"));
-  const carried = { ...(Object.keys(answers).length === 0 ? {} : { answers }), ...(Object.keys(stepOptions).length === 0 ? {} : { stepOptions }) };
-  return Object.keys(carried).length === 0 ? {} : { ...carried, ...probed };
+  return { ...(Object.keys(answers).length === 0 ? {} : { answers }), ...(Object.keys(stepOptions).length === 0 ? {} : { stepOptions }), ...planned };
 }
 
 /** A `job.add` input with its row's plugin fields; one that carries none is as it was. */

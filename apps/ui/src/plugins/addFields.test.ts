@@ -156,11 +156,12 @@ describe("what a row's entry carries", () => {
     });
   });
 
-  it("sends nothing, not even the probe's facts, when no section holds a value", () => {
+  it("carries the facts the row was planned with when no section holds a value", () => {
     if (answers === undefined || own === undefined) {
       throw new Error("the test document has no sections");
     }
-    expect(entryPluginFields([{ section: answers, values: {} }, { section: own, values: {} }], probed)).toEqual({});
+    expect(entryPluginFields([{ section: answers, values: {} }, { section: own, values: {} }], probed)).toEqual(probed);
+    expect(entryPluginFields([], {})).toEqual({});
   });
 
   it("leaves a cleared field out instead of sending it empty", () => {
