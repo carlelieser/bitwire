@@ -8,6 +8,7 @@ import { addRefusal } from "./addRefusal";
 import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, type Entry, toAdd } from "./model";
+import { nextWhere, type RowReader } from "./rows";
 import { sizeShare } from "./space";
 import { createTally } from "./tally";
 import { type AddPlugins, NO_PLUGINS } from "./pluginForms";
@@ -15,7 +16,7 @@ import { type Added, submit } from "./submit";
 
 /** What the dialog's plugin sections are made over: its rows, the one shown, and probing one again. */
 export interface PluginRows {
-  entries: () => readonly Entry[];
+  rows: RowReader;
   shown: () => Entry | undefined;
   reprobe: (input: string) => void;
 }
@@ -45,7 +46,7 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob,
   const list = createEntries(api, initial, findJob);
   const selection = createSelection(list);
   const shown = selection.selected;
-  const plugins = pluginsFor?.({ entries: list.entries, shown, reprobe: list.retry }) ?? NO_PLUGINS;
+  const plugins = pluginsFor?.({ rows: list, shown, reprobe: list.retry }) ?? NO_PLUGINS;
   const field = createFolderField(() => list.forgetOverwrites());
   const [failure, setFailure] = createSignal<string | null>(null);
   const [isSubmitting, setSubmitting] = createSignal(false);
@@ -72,7 +73,9 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob,
       setSubmitting(false);
     }
   };
-  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, tally, count: () => list.order().length };
+  /** The next row after `after` that keeps Download disabled. */
+  const nextBlocked = (after: string | undefined) => nextWhere(list, after, isBlocked);
+  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, tally, nextBlocked, count: () => list.order().length };
 }
 
 export type AddForm = ReturnType<typeof createAddForm>;

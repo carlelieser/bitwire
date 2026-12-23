@@ -3,6 +3,7 @@
 
 import { For, Show } from "solid-js";
 
+import { InlineAlert } from "../components";
 import type { SizeBase } from "../jobs/format";
 import { EntryRow } from "./EntryRow";
 import { createEntryWindow, type EntryWindow } from "./entryWindow";
@@ -28,6 +29,7 @@ export function EntryList(props: ListProps) {
           <For each={[...list.drawn().keys()]}>{(input) => <Slot {...props} list={list} input={input} index={list.drawn().get(input) ?? 0} />}</For>
         </div>
       </div>
+      <ProblemRows form={props.form} list={list} />
       <ClashAnnouncement form={props.form} names={props.names} />
     </>
   );
@@ -40,6 +42,24 @@ function Slot(props: ListProps & { list: EntryWindow; input: string; index: numb
     <div class="add-entry-slot" style={{ transform: `translateY(${props.list.layout.top(props.index)}px)` }}>
       <Show when={props.form.row(props.input)}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} place={place()} />}</Show>
     </div>
+  );
+}
+
+/** How many rows keep Download disabled, and a way to the next of them wherever it is in the list. */
+function ProblemRows(props: { form: AddForm; list: EntryWindow }) {
+  const count = () => props.form.tally.amount("blocked");
+  const showNext = () => {
+    const next = props.form.nextBlocked(props.form.selected()?.input);
+    if (next !== undefined) {
+      props.list.moveTo(next);
+    }
+  };
+  return (
+    <Show when={count() > 0}>
+      <InlineAlert severity="danger" action={{ label: "Show next", onClick: showNext }}>
+        {count() === 1 ? "1 row needs a change before Download." : `${count()} rows need a change before Download.`}
+      </InlineAlert>
+    </Show>
   );
 }
 

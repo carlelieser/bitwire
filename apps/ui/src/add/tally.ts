@@ -3,10 +3,10 @@
 // what the whole list adds up to (rows to add, rows that block Download, bytes
 // to fetch, category folders) costs one row's work per change, not the list's.
 
-import { batch, createComputed, createRoot, createSignal, getOwner, on, onCleanup, untrack } from "solid-js";
+import { createComputed, createSignal, onCleanup, untrack } from "solid-js";
 
 import type { Entry } from "./model";
-import type { RowReader } from "./rows";
+import { forEachRow, type RowReader } from "./rows";
 
 /** What one row adds to each sum, by key. */
 export type Contribution = Readonly<Record<string, number>>;
@@ -39,8 +39,8 @@ export interface Tally extends Sums {
   changes: (key: string) => number;
 }
 
-/** Keeps the sums of what `contribution` says of each row; what it reads besides the row (settings, plugins) is tracked too. */
-export function createTally(rows: RowReader, contribution: (entry: Entry) => Contribution): Tally {
+/** Sums that move by the difference between a row's share before and after, counting each key's changes. */
+function createMovingSums() {
   const sums = new Map<string, number>();
   const changed = new Map<string, number>();
   const [version, setVersion] = createSignal(0);
@@ -55,37 +55,27 @@ export function createTally(rows: RowReader, contribution: (entry: Entry) => Con
       setVersion((count) => count + 1);
     }
   };
-  const owner = getOwner();
-  const watched = new Map<string, () => void>();
-  const watch = (input: string) =>
-    createRoot((dispose) => {
-      let share: Contribution = {};
-      createComputed(() => {
-        const entry = rows.row(input);
-        const next = entry === undefined ? {} : contribution(entry);
-        untrack(() => move(share, next));
-        share = next;
-      });
-      onCleanup(() => move(share, {}));
-      return dispose;
-    }, owner);
-  createComputed(
-    on(rows.order, (order) =>
-      batch(() => {
-        const kept = new Set(order);
-        [...watched].filter(([input]) => !kept.has(input)).forEach(([input, dispose]) => {
-          watched.delete(input);
-          dispose();
-        });
-        order.filter((input) => !watched.has(input)).forEach((input) => watched.set(input, watch(input)));
-      }),
-    ),
-  );
-  onCleanup(() => watched.forEach((dispose) => dispose()));
   const reader = readerOf(sums);
-  return {
+  const tally: Tally = {
     amount: (key) => (version(), reader.amount(key)),
     keys: (prefix) => (version(), reader.keys(prefix)),
     changes: (key) => (version(), changed.get(key) ?? 0),
   };
+  return { move, tally };
+}
+
+/** Keeps the sums of what `contribution` says of each row; what it reads besides the row (settings, plugins) is tracked too. */
+export function createTally(rows: RowReader, contribution: (entry: Entry) => Contribution): Tally {
+  const { move, tally } = createMovingSums();
+  forEachRow(rows, (input) => {
+    let share: Contribution = {};
+    createComputed(() => {
+      const entry = rows.row(input);
+      const next = entry === undefined ? {} : contribution(entry);
+      untrack(() => move(share, next));
+      share = next;
+    });
+    onCleanup(() => move(share, {}));
+  });
+  return tally;
 }

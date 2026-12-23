@@ -22,13 +22,16 @@ const CHOICES = [
   { value: "replace", label: "Replace" },
 ] as const;
 
+/** A row's controls but its checkbox are reached with Left and Right, so the list stays one stop for Tab. */
+const BESIDE_CHECKBOX = -1;
+
 /** Where a row sits in the list, which draws only some of its rows. */
 export interface RowPlace {
   /** 1 for the first row. */
   position: number;
   size: number;
   isSelected: boolean;
-  /** The row Tab reaches in the list; the others' controls are reached with the arrow keys. */
+  /** The row whose checkbox Tab reaches in the list; other rows are reached with the arrow keys, and a row's other controls with Left and Right. */
   isTabStop: boolean;
   /** Called with the row's element once it is drawn. */
   attach: (row: HTMLElement) => void;
@@ -52,7 +55,7 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
         <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
-      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} tabIndex={tabIndex()} onRetry={() => props.form.retry(props.entry.input)} />
+      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} onRetry={() => props.form.retry(props.entry.input)} />
       <Show when={props.form.count() > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
@@ -67,7 +70,7 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
         {(duplicate) => (
           <div class="add-entry-duplicate">
             <span>Already in downloads ({VIEW_LABELS[viewState(duplicate().of.state)].toLowerCase()})</span>
-            <SegmentedControl label={`What to do with ${name()}`} value={duplicate().choice} options={CHOICES} onChange={(choice) => props.form.choose(props.entry.input, choice)} />
+            <SegmentedControl label={`What to do with ${name()}`} value={duplicate().choice} options={CHOICES} tabIndex={BESIDE_CHECKBOX} onChange={(choice) => props.form.choose(props.entry.input, choice)} />
           </div>
         )}
       </Show>
@@ -82,7 +85,7 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
   );
 }
 
-function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; tabIndex: number; onRetry: () => void }) {
+function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; onRetry: () => void }) {
   return (
     <span class="add-entry-status" classList={{ "is-failed": props.entry.status.kind === "failed" }} role="status">
       <Switch>
@@ -129,12 +132,12 @@ function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; t
               <Show
                 when={failed().needsSignIn === true}
                 fallback={
-                  <button type="button" class="bw-icon-button" aria-label="Retry" tabIndex={props.tabIndex} onClick={() => props.onRetry()}>
+                  <button type="button" class="bw-icon-button" aria-label="Retry" tabIndex={BESIDE_CHECKBOX} onClick={() => props.onRetry()}>
                     <RotateCw size={14} stroke-width={1.75} aria-hidden={true} />
                   </button>
                 }
               >
-                <button type="button" class="bw-button" tabIndex={props.tabIndex} onClick={() => props.onRetry()}>
+                <button type="button" class="bw-button" tabIndex={BESIDE_CHECKBOX} onClick={() => props.onRetry()}>
                   Sign in
                 </button>
               </Show>
