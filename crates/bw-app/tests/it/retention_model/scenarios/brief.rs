@@ -187,7 +187,10 @@ fn a_hold_behind_the_highest_time_a_run_later_owes_no_job_of_a_run_that_watched(
     ));
     if let Some(undone) = removal(&removals, 2) {
         let after_undo = undone.at - undone.origin;
-        assert!(after_undo >= 2 * DAY, "the job back by Undo went {after_undo}s after the Undo");
+        assert!(
+            after_undo >= 2 * DAY,
+            "the job back by Undo went {after_undo}s after the Undo"
+        );
     }
 }
 

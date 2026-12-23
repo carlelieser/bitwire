@@ -158,9 +158,9 @@ impl Tally {
         let is_after = |job: &&Tracked| corrected_at.is_some_and(|at| job.origin >= at);
         let count = u64::try_from(removed.len()).expect("a count");
         self.coverage.removals += count;
-        self.coverage.drifting += if during.gain.abs() >= DRIFT { count } else { 0 };
-        self.coverage.settled += if during.is_settled && self.has_wrong { count } else { 0 };
-        self.coverage.set_right += if during.is_set_right { count } else { 0 };
+        self.coverage.drifting += count * u64::from(during.gain.abs() >= DRIFT);
+        self.coverage.settled += count * u64::from(during.is_settled && self.has_wrong);
+        self.coverage.set_right += count * u64::from(during.is_set_right);
         let after = removed.iter().filter(is_after).count();
         self.coverage.after_correction += u64::try_from(after).expect("a count");
     }

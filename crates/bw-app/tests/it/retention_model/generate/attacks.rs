@@ -228,8 +228,15 @@ fn slow_drift(draw: &mut Draw) -> Vec<Step> {
     let after = draw.between(28 * HOUR, 34 * HOUR);
     steps.extend(span(draw, after, |draw| {
         let length = minutes(draw, 60, 360);
-        let step = if draw.chance(30) { Step::Sleep(length) } else { Step::Run(length) };
-        (step, length)
+        let is_asleep = draw.chance(30);
+        (
+            if is_asleep {
+                Step::Sleep(length)
+            } else {
+                Step::Run(length)
+            },
+            length,
+        )
     }));
     steps
 }

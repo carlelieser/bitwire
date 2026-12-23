@@ -215,7 +215,8 @@ impl Machine {
             return Ok(());
         };
         let now = self.truth();
-        let ahead = self.bar.held().iter().map(|held| held.error).max().unwrap_or(0).max(0);
+        let errors = self.bar.held().into_iter().map(|held| held.error);
+        let ahead = errors.max().unwrap_or(0).max(0);
         let late = self.jobs.iter().find(|job| {
             self.settled
                 .deadline(job.origin, days, ahead)

@@ -69,7 +69,11 @@ impl Settled {
     fn awake_after(&self, start: i64, length: i64) -> i64 {
         let mut at = start;
         let mut left = length;
-        for &(asleep, slept) in self.sleeps.iter().filter(|(asleep, slept)| asleep + slept > start) {
+        for &(asleep, slept) in self
+            .sleeps
+            .iter()
+            .filter(|(asleep, slept)| asleep + slept > start)
+        {
             let awake = (asleep - at).max(0);
             if awake >= left {
                 break;
