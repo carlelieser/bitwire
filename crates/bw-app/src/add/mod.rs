@@ -3,6 +3,7 @@
 mod existing;
 mod preview;
 mod record;
+mod writes;
 pub use preview::PreviewRow;
 
 use std::collections::{HashMap, HashSet};
@@ -10,17 +11,18 @@ use std::path::PathBuf;
 
 use bw_core::api::add::OnDuplicate;
 use bw_core::checksum::Checksum;
-use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::ids::{JobId, QueueId};
 use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::Locator;
-use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
+use bw_core::ports::{DomainEvent, JobRecord, SealedContext};
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestRefusal};
 
 use crate::request::check_connections;
-use crate::{AppError, Engine, category, fresh, history, jobs, link_logins, log};
+use crate::torrent::{TorrentRow, magnet_row};
+use crate::{AppError, Engine, category, link_logins};
+use writes::new_writes;
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,10 +81,15 @@ struct Extras {
     positions: HashMap<JobId, usize>,
     /// Jobs `ConflictPolicy::Skip` left out for a file with their name.
     left_out: HashSet<JobId>,
+    /// What torrent jobs store beside their rows.
+    torrents: HashMap<JobId, TorrentRow>,
 }
 
+/// Each job's request context and its position in the adds.
+type Contexts = HashMap<JobId, (usize, RequestContext)>;
+
 /// The positions of the adds whose context no job took, in order.
-fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras) -> Vec<usize> {
+fn unsealed(contexts: &Contexts, extras: &Extras) -> Vec<usize> {
     let mut positions: Vec<usize> = contexts
         .iter()
         .filter(|(id, _)| !extras.sealed.contains_key(id) && !extras.left_out.contains(id))
@@ -138,25 +145,24 @@ impl Engine {
         adds: Vec<impl Into<NewJob>>,
         on_duplicate: OnDuplicate,
     ) -> Result<Added, AppError> {
-        let _adding = self.core.adding.lock().await;
-        let mut records = Vec::with_capacity(adds.len());
-        let mut extras = Extras::default();
-        let mut contexts = HashMap::new();
+        let mut rows = Vec::with_capacity(adds.len());
         for (index, add) in adds.into_iter().enumerate() {
-            let new = login_moved(add.into()).map_err(AppError::RequestOption)?;
-            request_rules::check(&new.context).map_err(AppError::RequestOption)?;
-            request_rules::check_sent_to(&new.context, &new.job.input).map_err(AppError::RequestOption)?;
-            check_connections(new.max_connections).map_err(AppError::RequestOption)?;
-            check_limit(new.download_limit, LimitField::DownloadLimit)?;
-            let context = new.context.clone();
-            let (record, chosen_name) = self.record(new).await.map_err(|error| error.at_row(index))?;
-            extras.named.extend(chosen_name);
-            extras.positions.insert(record.id, index);
-            if !context.is_empty() {
-                contexts.insert(record.id, (index, context));
-            }
-            records.push(record);
+            let mut new: NewJob = add.into();
+            let torrent = magnet_row(&mut new).map_err(|error| error.at_row(index))?;
+            rows.push((new, torrent));
         }
+        self.add_rows(rows, on_duplicate).await
+    }
+
+    /// Adds every row or, when one is refused, none; a row with a torrent
+    /// stores it with its job.
+    pub(crate) async fn add_rows(
+        &self,
+        rows: Vec<(NewJob, Option<TorrentRow>)>,
+        on_duplicate: OnDuplicate,
+    ) -> Result<Added, AppError> {
+        let _adding = self.core.adding.lock().await;
+        let (mut records, mut extras, contexts) = self.records_of(rows).await?;
         let skipped = if on_duplicate == OnDuplicate::Add {
             Vec::new()
         } else {
@@ -174,6 +180,40 @@ impl Engine {
             unapplied_contexts,
             not_added,
         })
+    }
+
+    /// The record each row makes, with what the add stores beside them.
+    async fn records_of(
+        &self,
+        rows: Vec<(NewJob, Option<TorrentRow>)>,
+    ) -> Result<(Vec<JobRecord>, Extras, Contexts), AppError> {
+        let mut records = Vec::with_capacity(rows.len());
+        let mut extras = Extras::default();
+        let mut contexts = HashMap::new();
+        for (index, (new, torrent)) in rows.into_iter().enumerate() {
+            let new = login_moved(new).map_err(AppError::RequestOption)?;
+            request_rules::check(&new.context).map_err(AppError::RequestOption)?;
+            request_rules::check_sent_to(&new.context, &new.job.input).map_err(AppError::RequestOption)?;
+            check_connections(new.max_connections).map_err(AppError::RequestOption)?;
+            check_limit(new.download_limit, LimitField::DownloadLimit)?;
+            let context = new.context.clone();
+            let suggested = torrent.as_ref().map(|torrent| torrent.name.as_str());
+            let (mut record, chosen_name) = self
+                .record(new, suggested)
+                .await
+                .map_err(|error| error.at_row(index))?;
+            if let Some(torrent) = torrent {
+                torrent.shape(&mut record);
+                extras.torrents.insert(record.id, torrent);
+            }
+            extras.named.extend(chosen_name);
+            extras.positions.insert(record.id, index);
+            if !context.is_empty() {
+                contexts.insert(record.id, (index, context));
+            }
+            records.push(record);
+        }
+        Ok((records, extras, contexts))
     }
 
     /// Seals the contexts of the jobs that are added, once duplicates are
@@ -221,35 +261,4 @@ impl Engine {
         self.core.kick();
         Ok(())
     }
-}
-
-/// The writes that store new `records`: each with its log entry, the
-/// resource of a chosen name, and its sealed context.
-fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn ClockPort) -> Vec<StateWrite> {
-    let mut writes: Vec<StateWrite> = records
-        .iter()
-        .flat_map(|record| {
-            let added = log::note(record.id, record.created_at, LogEvent::Added);
-            jobs::stored(record, &[]).into_iter().chain([added])
-        })
-        .collect();
-    let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
-    writes.extend(chosen.map(|record| {
-        StateWrite::PutResource(ResourceRecord {
-            id: fresh::id(clock, ResourceId::from_parts),
-            job: record.id,
-            name: record.name.clone(),
-            size: None,
-            validator: None,
-        })
-    }));
-    let sealed = records
-        .iter()
-        .filter_map(|record| extras.sealed.get(&record.id).map(|sealed| (record.id, sealed)));
-    writes.extend(sealed.map(|(job, sealed)| StateWrite::PutRequestContext {
-        job,
-        sealed: sealed.clone(),
-    }));
-    writes.push(history::started());
-    writes
 }

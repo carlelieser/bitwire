@@ -23,6 +23,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         | AppError::Limit(_)
         | AppError::Setting(_)
         | AppError::NameTaken(_)
+        | AppError::Torrent(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported { .. } => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,

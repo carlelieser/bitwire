@@ -11,6 +11,8 @@ use bw_core::ports::{AdapterFailure, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
 use bw_core::setting_rules::SettingRefusal;
 
+use crate::torrent::TorrentRefusal;
+
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
 /// the error's code and data (ARCHITECTURE §9.3).
@@ -51,6 +53,8 @@ pub enum AppError {
     NameTaken(String),
     /// This job already has the input.
     Duplicate(JobId),
+    /// A torrent that cannot be added, with why.
+    Torrent(TorrentRefusal),
     /// No protocol adapter handles the input; `row` is its place in an add
     /// of several.
     Unsupported {
@@ -111,6 +115,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "a file named {name} already exists in this folder")
             }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
+            Self::Torrent(refusal) => write!(formatter, "{refusal}"),
             Self::Unsupported { input, .. } => write!(formatter, "no adapter downloads {input}"),
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),

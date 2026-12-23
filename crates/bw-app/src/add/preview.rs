@@ -63,7 +63,10 @@ impl Engine {
         {
             return Ok(Named::Answered(NamePreview::InvalidName));
         }
-        let (mut record, _) = self.record(row.job).await?;
+        let mut job = row.job;
+        let torrent = crate::torrent::magnet_row(&mut job)?;
+        let suggested = torrent.as_ref().map(|torrent| torrent.name.as_str());
+        let (mut record, _) = self.record(job, suggested).await?;
         let shared = &self.core.shared;
         if shared.is_left_out(&record, is_chosen).await? {
             return Ok(Named::Answered(NamePreview::LeftOut));

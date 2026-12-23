@@ -8,7 +8,9 @@ use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
 use bw_core::request_rules;
+use bw_core::torrent::InfoHashes;
 
+use crate::torrent::{hashes_of, is_same_input};
 use crate::{AppError, Data, Engine};
 
 /// What an add that does not repeat inputs (`OnDuplicate::Skip`, `Replace`,
@@ -26,15 +28,29 @@ pub enum Duplicate {
 }
 
 /// For each of `inputs`, the position of the first row with the same
-/// input when that is an earlier row.
+/// input when that is an earlier row; torrents are the same when their
+/// magnet links share a hash.
 fn earlier_rows<'a>(inputs: impl IntoIterator<Item = &'a Locator>) -> Vec<Option<usize>> {
     let mut first: HashMap<&Locator, usize> = HashMap::new();
+    let mut torrents: Vec<(InfoHashes, usize)> = Vec::new();
     let rows = inputs.into_iter().enumerate();
-    rows.map(|(position, input)| {
-        let earlier = *first.entry(input).or_insert(position);
-        (earlier != position).then_some(earlier)
+    rows.map(|(position, input)| match hashes_of(input) {
+        Some(hashes) => earlier_torrent(&mut torrents, hashes, position),
+        None => {
+            let earlier = *first.entry(input).or_insert(position);
+            (earlier != position).then_some(earlier)
+        }
     })
     .collect()
+}
+
+fn earlier_torrent(seen: &mut Vec<(InfoHashes, usize)>, hashes: InfoHashes, position: usize) -> Option<usize> {
+    let earlier = seen.iter().find(|(held, _)| held.shares_a_hash(&hashes));
+    if let Some((_, earlier)) = earlier {
+        return Some(*earlier);
+    }
+    seen.push((hashes, position));
+    None
 }
 
 impl Engine {
@@ -60,16 +76,30 @@ impl Engine {
             .collect())
     }
 
-    /// The jobs that have each of `inputs`, in the store's order.
+    /// The jobs that have each of `inputs`, in the store's order. A
+    /// torrent's are found among every job, as a magnet link of one of its
+    /// hashes is not the input of a job added with both.
     async fn jobs_with_inputs(
         &self,
         inputs: &[Locator],
     ) -> Result<HashMap<Locator, Vec<JobRecord>>, AppError> {
-        let wanted: HashSet<&Locator> = inputs.iter().collect();
+        let state = &self.core.shared.jobs.state;
+        let (torrents, others): (Vec<&Locator>, Vec<&Locator>) =
+            inputs.iter().partition(|input| hashes_of(input).is_some());
+        let wanted: HashSet<&Locator> = others.iter().copied().collect();
+        let others: Vec<Locator> = others.into_iter().cloned().collect();
         let mut existing: HashMap<Locator, Vec<JobRecord>> = HashMap::new();
-        for job in self.core.shared.jobs.state.jobs_with_inputs(inputs).await? {
+        for job in state.jobs_with_inputs(&others).await? {
             if wanted.contains(&job.input) {
                 existing.entry(job.input.clone()).or_default().push(job);
+            }
+        }
+        if torrents.is_empty() {
+            return Ok(existing);
+        }
+        for job in state.jobs(None).await? {
+            for input in torrents.iter().filter(|input| is_same_input(input, &job.input)) {
+                existing.entry((*input).clone()).or_default().push(job.clone());
             }
         }
         Ok(existing)

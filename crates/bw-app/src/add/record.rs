@@ -12,8 +12,12 @@ use crate::{AppError, Engine, category, fresh, name};
 
 impl Engine {
     /// The job `add` asks for, without its position, and its id when the
-    /// name was chosen.
-    pub(super) async fn record(&self, new: NewJob) -> Result<(JobRecord, Option<JobId>), AppError> {
+    /// name was chosen; `suggested` names it when no name was.
+    pub(super) async fn record(
+        &self,
+        new: NewJob,
+        suggested: Option<&str>,
+    ) -> Result<(JobRecord, Option<JobId>), AppError> {
         let (add, name) = (new.job, new.name.as_deref().map(valid_name).transpose()?);
         self.check(&add)?;
         let shared = &self.core.shared;
@@ -26,7 +30,10 @@ impl Engine {
         let directory = add.directory.or(queue.directory);
         let id = fresh::id(&*shared.jobs.clock, JobId::from_parts);
         let mut record = JobRecord {
-            name: name.clone().unwrap_or_else(|| name::from_locator(&add.input)),
+            name: name.clone().unwrap_or_else(|| match suggested {
+                Some(suggested) => suggested.to_owned(),
+                None => name::from_locator(&add.input),
+            }),
             directory: Some(directory.unwrap_or_else(|| settings.default_dir.clone())),
             checksums: new.checksums,
             max_connections: new.max_connections,

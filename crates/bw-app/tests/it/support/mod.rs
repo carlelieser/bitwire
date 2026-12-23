@@ -19,6 +19,7 @@ mod served_faults;
 mod served_stream;
 pub mod splitting;
 mod streams;
+pub mod swarm;
 pub mod verifying;
 mod wait;
 

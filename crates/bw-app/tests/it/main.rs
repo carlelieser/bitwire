@@ -94,6 +94,7 @@ mod single_stream;
 mod stalled;
 mod stop;
 mod support;
+mod torrent_add;
 mod tuning;
 mod unchecked;
 mod undigested;
