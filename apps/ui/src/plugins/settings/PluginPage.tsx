@@ -87,7 +87,7 @@ function UninstallButton(props: { plugins: Plugins; entry: PluginEntry; onDone: 
         <ConfirmDialog
           title={`Uninstall ${props.entry.plugin.name}?`}
           body={`${props.entry.plugin.name} and the data it keeps are removed from this device.`}
-          keep="Cancel"
+          keep="Keep plugin"
           confirm="Uninstall"
           checks={[{ id: "keep", label: "Keep saved credentials", isOn: false }]}
           isHeld={true}

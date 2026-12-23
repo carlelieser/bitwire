@@ -32,7 +32,7 @@ export function ConflictSetting(props: { engine: EngineSettingsStore; label: str
         <ConfirmDialog
           title="Overwrite existing files?"
           body={`${OVERWRITE_NOTE} This applies to every download you add, including suggested names, quick add, and clipboard adds.`}
-          keep="Cancel"
+          keep="Keep current setting"
           confirm="Use Overwrite"
           onClose={() => setAsking(false)}
           onConfirm={() => void change("overwrite")}
