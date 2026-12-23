@@ -27,16 +27,26 @@ export function UnverifiedBadge() {
   );
 }
 
-/** The publisher's name, if any, then the app's badge: Verified as the engine checked it, else Unverified for a sideload. */
-export function PublisherLine(props: { plugin: Pick<PluginView, "publisher" | "isSideloaded"> }) {
-  const isVerified = () => props.plugin.publisher?.isVerified === true;
+/** What Bitwire can say of who made a plugin: `unstated` for one from the registry whose publisher is not verified. */
+export type Trust = "verified" | "unverified" | "unstated";
+
+/** An installed plugin's trust: Verified as the engine checked it, else Unverified for a sideload. */
+export const trustOf = (plugin: Pick<PluginView, "publisher" | "isSideloaded">): Trust => {
+  if (plugin.publisher?.isVerified === true) {
+    return "verified";
+  }
+  return plugin.isSideloaded ? "unverified" : "unstated";
+};
+
+/** The publisher's name, if any, then the app's badge for `trust`. */
+export function PublisherLine(props: { publisher: string | undefined; trust: Trust }) {
   return (
     <>
-      <Show when={props.plugin.publisher}>{(publisher) => <span class="plugin-publisher">{publisher().name}</span>}</Show>
-      <Show when={isVerified()}>
+      <Show when={props.publisher}>{(publisher) => <span class="plugin-publisher">{publisher()}</span>}</Show>
+      <Show when={props.trust === "verified"}>
         <VerifiedBadge />
       </Show>
-      <Show when={props.plugin.isSideloaded && !isVerified()}>
+      <Show when={props.trust === "unverified"}>
         <UnverifiedBadge />
       </Show>
     </>
