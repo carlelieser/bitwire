@@ -88,10 +88,17 @@ assertion follows an event, never a duration:
   `Watch::until` and `Fixture::wait_for` do this for you.
 - A test that drives a real process or a real socket from another thread
   waits on its events with no deadline; CI's timeout ends one that hangs.
+- Over real sockets, paused time is no bound either: when the runtime
+  parks while bytes are still in the kernel, it jumps to the next timer.
+  Such a test runs the server and the engine on a `ManualClock` and moves
+  it only once their events show the bytes arrived
+  (`bw-engine/tests/it/support/capped.rs`).
 - No widened tolerances, retries, or lower-bound-only timing checks.
 
 `cargo xtask check-test-time` fails CI on a real sleep, a read of std's
-clocks, or a Tokio timer in a file whose tests run on real time. It also
+clocks, a Tokio timer in a file whose tests run on real time, or a Tokio
+`timeout` or `sleep` in a file whose paused tests open a real socket or a
+test kit server (allow-list in `xtask/src/paused_sockets.rs`). It also
 scans the library code of the test-support crates (`bw-testkit`): that code
 names no Tokio timer, sleep, or clock read, and waits on the clock a test
 injects, a gate, or an event instead. A place that reads the clock only as an origin and never waits on it can go on the
