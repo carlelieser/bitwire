@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import builtinTable from "../../../../api/builtin-categories.json";
 import { type LiveCategories, itemsOf } from "../categories/list";
 import { checking, type Entry } from "./model";
-import { sortedFolders } from "./sorted";
+import { folderShare, sortedFolders as foldersOf } from "./sorted";
+import { sumOf } from "./tally";
 
 const settings = (isSorting: boolean): LiveCategories => ({
   items: itemsOf(builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions })), [{ id: "anime", name: "Anime", extensions: ["mkv"], folder: "/media/anime" }]),
@@ -11,6 +12,9 @@ const settings = (isSorting: boolean): LiveCategories => ({
   isSorting,
   downloadFolder: "/Users/me/Downloads",
 });
+
+/** The folders of `entries`, as the dialog keeps their shares. */
+const sortedFolders = (entries: readonly Entry[], categories: LiveCategories) => foldersOf(sumOf(entries.map((entry) => folderShare(entry, categories))), categories);
 
 const row = (name: string): Entry => ({ ...checking(`https://a.example/${name}`), status: { kind: "ready", probe: { hasRanges: true } } });
 

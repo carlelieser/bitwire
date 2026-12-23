@@ -13,6 +13,7 @@ import { type FormState, problemsOf, shownProblems } from "../plugins/form";
 import type { PluginGateway } from "../plugins/gateway";
 import { ManualScheduler } from "../testing/manualScheduler";
 import { checking, type Entry, probed } from "./model";
+import { createRowStore } from "./rows";
 import { createAddPlugins } from "./pluginForms";
 
 vi.mock("../plugins/form", async (importOriginal) => {
@@ -38,7 +39,11 @@ function setup() {
   const rows: Entry[] = Array.from({ length: ROWS }, (_, index) => probed(checking(`https://github.com/a/b/releases/${index}.iso`), { kind: "ready", probe: { suggestedName: `${index}.iso` } as ProbeResult }));
   const gateway = { isAvailable: true, probeFields: () => ({ plugin: { id: "dev.gh", extension: "releases" } }) } as unknown as PluginGateway;
   const plugins = { gateway, scheduler: new ManualScheduler(), view: () => ({ kind: "loaded" }) as ContributionsState, entries: () => [GH] } as unknown as Plugins;
-  const added = createRoot(() => createAddPlugins({ plugins, entries: () => rows, queue: () => undefined, shown: () => rows[0], reprobe: () => undefined }));
+  const added = createRoot(() => {
+    const store = createRowStore();
+    store.replace(rows.map((entry) => entry.input), (input) => rows.find((entry) => entry.input === input) as Entry);
+    return createAddPlugins({ plugins, rows: store, queue: () => undefined, shown: () => rows[0], reprobe: () => undefined });
+  });
   return { rows, added };
 }
 

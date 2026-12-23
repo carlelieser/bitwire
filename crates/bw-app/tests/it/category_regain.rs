@@ -3,9 +3,8 @@
 //! looks for such jobs.
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle};
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle, within};
 use bw_app::{AddJob, Data, Layers};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::ids::JobId;
@@ -158,7 +157,7 @@ async fn a_job_undo_puts_back_after_its_category_went_takes_one_from_the_rules()
 async fn a_category_removed_while_a_job_is_added_is_not_stored_on_it() {
     let storage = MemoryStorage::default()
         .with_folder(folder())
-        .with_exists_rendezvous(folder().join("ubuntu.iso"), Duration::from_millis(500));
+        .with_exists_rendezvous(folder().join("ubuntu.iso"));
     let setup = Setup {
         storage: Arc::new(storage),
         ..Setup::default()
@@ -167,11 +166,17 @@ async fn a_category_removed_while_a_job_is_added_is_not_stored_on_it() {
     let engine = &fixture.engine;
     engine.patch_settings(&user(vec![isos()])).await.expect("patch");
 
-    // `join!` polls the add first: it reads the settings, then waits at
-    // the held name check, which ends only once paused time moves, after
-    // the patch, which waits on no time, has finished.
+    // The add reads the settings, then waits at the held name check; the
+    // patch runs once it is there, and the check goes on after the patch.
     let none = user(Vec::new());
-    let (added, patched) = tokio::join!(engine.add(ubuntu()), engine.patch_settings(&none));
+    let patching = async {
+        fixture.storage.rendezvous_held().await;
+        let patched = engine.patch_settings(&none).await;
+        fixture.storage.release_rendezvous();
+        patched
+    };
+    let both = async { tokio::join!(engine.add(ubuntu()), patching) };
+    let (added, patched) = within(both).await.expect("the add and the patch end");
 
     patched.expect("patch");
     let added = added.expect("add");

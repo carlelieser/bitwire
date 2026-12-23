@@ -30,3 +30,37 @@ fn real_sleeps_clock_reads_and_unpaused_timers_are_found() {
     ];
     assert_eq!(found, expected);
 }
+
+#[test]
+fn settling_by_a_yield_and_a_clock_moved_on_threads_are_found() {
+    let findings = check(&path("tests/fixtures/settling")).expect("scan the fixture");
+
+    let found: Vec<(PathBuf, usize)> = findings
+        .into_iter()
+        .map(|finding| (finding.path, finding.line))
+        .collect();
+    let settles = PathBuf::from("crates/demo/tests/settles.rs");
+    assert_eq!(found, [(settles.clone(), 7), (settles, 8)]);
+}
+
+#[test]
+fn test_support_library_code_that_waits_on_real_time_is_found() {
+    let findings = check(&path("tests/fixtures/support-time")).expect("scan the fixture");
+
+    let found: Vec<(PathBuf, usize)> = findings
+        .into_iter()
+        .map(|finding| (finding.path, finding.line))
+        .collect();
+    let server = PathBuf::from("crates/bw-testkit/src/server.rs");
+    assert_eq!(found, [(server.clone(), 10), (server.clone(), 14), (server, 19)]);
+}
+
+#[test]
+fn every_allowed_file_exists_and_says_why() {
+    let root = path("..");
+
+    for (allowed, reason) in xtask::test_time::ALLOWED {
+        assert!(root.join(allowed).is_file(), "{allowed} is not a file");
+        assert!(!reason.trim().is_empty(), "{allowed} has no reason");
+    }
+}
