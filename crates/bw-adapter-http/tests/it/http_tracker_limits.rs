@@ -70,14 +70,18 @@ async fn a_redirect_from_https_to_http_is_refused() {
     assert!(plain.requests().is_empty(), "nothing went out in the clear");
 }
 
+/// The chain ends at a reply, so a client that followed one redirect too
+/// many would get it and fail the test rather than loop.
 #[tokio::test]
 async fn three_redirects_are_followed_at_most() {
     let server = tracker(REPLY).await;
-    server.redirect("/again", Redirect::new(302, "/again"));
+    for (from, to) in [("/r1", "/r2"), ("/r2", "/r3"), ("/r3", "/r4"), ("/r4", "/announce")] {
+        server.redirect(from, Redirect::new(302, to));
+    }
 
     let error = on(&public())
         .0
-        .announce(&named(&server, "/again"), &started())
+        .announce(&named(&server, "/r1"), &started())
         .await;
 
     let error = error.expect_err("too many");
