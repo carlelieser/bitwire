@@ -8,6 +8,7 @@
 
 mod added;
 mod limits;
+mod plugins;
 mod support;
 
 use std::sync::Arc;
