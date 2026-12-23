@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use bw_core::retention::Retention;
 
-use super::machine::Removal;
+use super::Removal;
 use super::steps::{Boot, Ending, Sequence, Set, Step};
 use crate::support::history::DAY;
 

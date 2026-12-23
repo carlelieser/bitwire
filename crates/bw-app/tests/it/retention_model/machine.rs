@@ -9,6 +9,7 @@ use bw_core::ids::JobId;
 use bw_core::ports::ClockPort;
 use bw_core::retention::Retention;
 
+use super::Removal;
 use super::allowance::Stamp;
 use super::bar::{Bar, Reading};
 use super::checks::Moment;
@@ -35,15 +36,6 @@ pub struct Tracked {
     pub origin: i64,
     /// Its ageing start, as first seen written.
     pub stamped: Option<Stamp>,
-}
-
-/// A job the engine removed: its place, the true time it was listed from,
-/// and the true time it was gone at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Removal {
-    pub place: u64,
-    pub origin: i64,
-    pub at: i64,
 }
 
 pub struct Machine {
@@ -81,16 +73,7 @@ impl Machine {
         })
         .await;
         let mut live = sequence.is_clock_correct().then(|| Live::starting(seen));
-        let mut jobs = Vec::new();
-        for ((place, origin), id) in (1..).zip(stored).zip(history.unaged.clone()) {
-            jobs.push(Tracked {
-                id,
-                place,
-                origin,
-                stamped: None,
-            });
-            live.iter_mut().for_each(|live| live.stored(place, origin));
-        }
+        let jobs = stored_jobs(stored, history.unaged.clone(), &mut live);
         let mut machine = Self {
             history: Some(history),
             wall: Wall::correct(START).stepped(START, sequence.start_error),
@@ -295,4 +278,20 @@ impl Machine {
             run: self.run,
         }
     }
+}
+
+/// The jobs stored before the start, at the true times `stored`, each
+/// told to `live` too.
+fn stored_jobs(stored: Vec<i64>, ids: Vec<JobId>, live: &mut Option<Live>) -> Vec<Tracked> {
+    let mut jobs = Vec::new();
+    for ((place, origin), id) in (1..).zip(stored).zip(ids) {
+        jobs.push(Tracked {
+            id,
+            place,
+            origin,
+            stamped: None,
+        });
+        live.iter_mut().for_each(|live| live.stored(place, origin));
+    }
+    jobs
 }

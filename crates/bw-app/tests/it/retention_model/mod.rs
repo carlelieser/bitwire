@@ -96,10 +96,19 @@ mod steps;
 mod wall;
 
 use coverage::Coverage;
-use machine::{Machine, Removal};
+use machine::Machine;
 use steps::Sequence;
 
 const LENGTH: usize = 60;
+
+/// A job the engine removed: its place, the true time it was listed from,
+/// and the true time it was gone at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Removal {
+    pub place: u64,
+    pub origin: i64,
+    pub at: i64,
+}
 
 /// What a sequence reached, and the jobs the engine removed.
 #[derive(Debug)]

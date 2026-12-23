@@ -9,10 +9,11 @@ use bw_core::job::State;
 use bw_core::ports::StatePort;
 use bw_core::retention::Retention;
 
+use super::Removal;
 use super::allowance::Stamp;
 use super::bar::{Reading, SLACK};
 use super::coverage::During;
-use super::machine::{Machine, Removal, Tracked};
+use super::machine::{Machine, Tracked};
 use crate::support::history::{DAY, EVERY};
 use crate::support::idle;
 
