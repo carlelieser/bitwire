@@ -1280,7 +1280,7 @@ job, though none is written yet.
   the reason alone and names no file-system path: a failure on disk is
   `error: storage` with `storage { kind, file? }`, the storage error kind
   and the file's name without its folder. A plugin's log line is also
-  shown by the one rule for plugin text (`bw_core::plugin::text::shown`,
+  shown by the one rule for text someone else chose (`bw_core::text::shown`,
   PLUGINS §7.5: Cc, Cf, Zl and Zp left out, ends trimmed), so it cannot
   start a forged line or reorder one. Redacting a plugin's log
   lines the same way is best effort and not a security boundary: a

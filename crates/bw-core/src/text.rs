@@ -1,7 +1,8 @@
-//! The one rule for showing text a plugin chose (PLUGINS §7.5, `texts` in
-//! api/plugin-ui-cases.json): the characters of categories Cc, Cf, Zl and
-//! Zp are left out and the ends trimmed, so a label, a log line, or a menu
-//! item cannot reorder, hide, or break the text around it.
+//! The one rule for showing text that someone else chose, a plugin's or a
+//! torrent's (PLUGINS §7.5, `texts` in api/plugin-ui-cases.json): the
+//! characters of categories Cc, Cf, Zl and Zp are left out and the ends
+//! trimmed, so a label, a log line, or a menu item cannot reorder, hide,
+//! or break the text around it.
 
 /// The code points left out besides the controls (Cc): every format
 /// character (Cf) and the line and paragraph separators (Zl, Zp).
@@ -31,7 +32,7 @@ const UNSHOWN: &[(u32, u32)] = &[
 
 const ELLIPSIS: char = '…';
 
-/// Whether a client leaves `letter` out of plugin text.
+/// Whether a client leaves `letter` out of text it did not write.
 pub fn is_unshown(letter: char) -> bool {
     let code = u32::from(letter);
     letter.is_control()
