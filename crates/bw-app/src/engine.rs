@@ -97,6 +97,8 @@ pub(crate) struct Core {
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
     pub(crate) warnings: broadcast::Sender<String>,
+    /// The receiver made with `warnings`, for the first `Engine::warnings`.
+    first_warnings: Mutex<Option<broadcast::Receiver<String>>>,
 }
 
 /// The running engine. Cloning shares it.
@@ -143,6 +145,7 @@ impl Engine {
             placing: tokio::sync::Mutex::default(),
             removals: Removals::default(),
         };
+        let first_warnings = shared.jobs.first_warnings.lock().expect("first warnings lock").take();
         let core = Arc::new(Core {
             warnings: shared.jobs.warnings.clone(),
             shared,
@@ -153,16 +156,25 @@ impl Engine {
             retention: Arc::default(),
             retention_pass: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
+            first_warnings: Mutex::new(first_warnings),
         });
         run_beside(&core, kicks, default_queue);
         core.kick();
         Ok(Self { core, default_queue })
     }
 
-    /// The warnings the engine has from now on, one line each, for the
-    /// process that runs it to write to its log.
+    /// The engine's warnings, one line each, for the process that runs it
+    /// to write to its log. The first call holds every line since the
+    /// engine was created, up to the last `WARNINGS_KEPT`; a later call
+    /// holds the lines from then on.
     pub fn warnings(&self) -> broadcast::Receiver<String> {
-        self.core.warnings.subscribe()
+        let first = self
+            .core
+            .first_warnings
+            .lock()
+            .expect("first warnings lock")
+            .take();
+        first.unwrap_or_else(|| self.core.warnings.subscribe())
     }
 
     /// Writes `warning` to the engine's log; with no writer listening, it is lost.

@@ -55,12 +55,15 @@ pub(crate) struct Jobs {
     loading: Mutex<()>,
     /// Lines for the engine's log, sent as they happen.
     pub warnings: broadcast::Sender<String>,
+    /// The first receiver of `warnings`, until the engine takes it.
+    pub(crate) first_warnings: std::sync::Mutex<Option<broadcast::Receiver<String>>>,
     lock: Mutex<()>,
     running: Running,
 }
 
 impl Jobs {
     pub fn new(state: Arc<dyn StatePort>, events: Arc<dyn EventSink>, clock: Arc<dyn ClockPort>) -> Self {
+        let (warnings, first_warnings) = broadcast::channel(WARNINGS_KEPT);
         Self {
             bandwidth: Arc::new(Bandwidth::new(Arc::clone(&clock))),
             state,
@@ -68,7 +71,8 @@ impl Jobs {
             clock,
             belief: std::sync::Mutex::default(),
             loading: Mutex::new(()),
-            warnings: broadcast::Sender::new(WARNINGS_KEPT),
+            warnings,
+            first_warnings: std::sync::Mutex::new(Some(first_warnings)),
             lock: Mutex::new(()),
             running: Running::default(),
         }

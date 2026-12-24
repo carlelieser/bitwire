@@ -430,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "bitwire"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "bw-core",
  "bw-engine",
@@ -445,7 +445,7 @@ dependencies = [
 
 [[package]]
 name = "bitwire-desktop"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -488,14 +488,14 @@ dependencies = [
 
 [[package]]
 name = "bitwire-nmhost"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "bw-rpc-client",
 ]
 
 [[package]]
 name = "bitwired"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "bw-core",
  "bw-engine",
@@ -611,7 +611,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "bw-adapter-digest"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "blake3",
@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "bw-adapter-fs"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "bw-core",
@@ -645,7 +645,7 @@ dependencies = [
 
 [[package]]
 name = "bw-adapter-http"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -674,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "bw-adapter-os"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "apple-native-keyring-store",
  "async-trait",
@@ -695,7 +695,7 @@ dependencies = [
 
 [[package]]
 name = "bw-app"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "bw-core",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "bw-core"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "bw-testkit",
@@ -739,7 +739,7 @@ dependencies = [
 
 [[package]]
 name = "bw-engine"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "bw-adapter-digest",
@@ -769,7 +769,7 @@ dependencies = [
 
 [[package]]
 name = "bw-plugin-host"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "bw-core",
  "bw-testkit",
@@ -787,7 +787,7 @@ dependencies = [
 
 [[package]]
 name = "bw-rpc"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "bw-app",
@@ -804,7 +804,7 @@ dependencies = [
 
 [[package]]
 name = "bw-rpc-client"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "bw-core",
  "dirs",
@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "bw-runtime"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "bw-core",
@@ -831,7 +831,7 @@ dependencies = [
 
 [[package]]
 name = "bw-store-sqlite"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "bw-core",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "bw-testkit"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -6704,7 +6704,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.0.0"
+version = "0.1.0-dev"
 dependencies = [
  "serde",
  "serde_json",
