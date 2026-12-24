@@ -108,11 +108,11 @@ fn fill(data: &mut ErrorData, error: &AppError) {
     }
 }
 
-/// Where a folder inside a torrent's is in `job.add`'s params: a row's own
-/// when its category chose it, else the call's.
+/// Where a folder inside a torrent's is in `job.add`'s params: the row,
+/// as for a folder too long, when its category chose it, else the call's.
 fn folder_path(row: Option<usize>, is_by_category: bool) -> String {
     match row {
-        Some(row) if is_by_category => format!("inputs[{row}].directory"),
+        Some(row) if is_by_category => format!("inputs[{row}]"),
         _ => "options.directory".to_owned(),
     }
 }

@@ -5,7 +5,7 @@
 import { engineData } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
 
-const ROW = /^inputs\[(\d+)\]\.directory$/;
+const ROW = /^inputs\[(\d+)\]$/;
 
 /** The refusal's torrent job, and the row whose own folder it is; no row for the dialog's shared folder. */
 export interface FolderClaim {

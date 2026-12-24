@@ -11,9 +11,9 @@ function refusal(path: string): EngineError {
 }
 
 describe("a folder inside a torrent's folder", () => {
-  it("is the shared Folder field's for options.directory, and a row's for its own folder", () => {
+  it("is the shared Folder field's for options.directory, and a row's for the row it names", () => {
     expect(folderClaimOf(refusal("options.directory"))).toEqual({ torrent: TORRENT });
-    expect(folderClaimOf(refusal("inputs[2].directory"))).toEqual({ torrent: TORRENT, entry: 2 });
+    expect(folderClaimOf(refusal("inputs[2]"))).toEqual({ torrent: TORRENT, entry: 2 });
   });
 
   it("is no folder claim when the refusal names no job, as a folder too long does", () => {

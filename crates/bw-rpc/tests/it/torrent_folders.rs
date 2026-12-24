@@ -58,5 +58,5 @@ async fn a_rows_category_folder_inside_a_torrents_folder_is_refused_at_that_row(
     let params = json!({ "inputs": [URL, ARCHIVE] });
     let error = peer.call("job.add", params).await.error.expect("refused");
 
-    assert_eq!(error.data, refusal("inputs[1].directory", torrent));
+    assert_eq!(error.data, refusal("inputs[1]", torrent));
 }
