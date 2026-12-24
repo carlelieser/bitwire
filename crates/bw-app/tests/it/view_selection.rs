@@ -187,7 +187,7 @@ fn toggle_turns_each_row_of_its_target_over() {
 fn positions_count_the_outside_rows_first() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    assert_eq!(view.set_window(0, 2), None);
+    assert_eq!(view.set_window(0, 2).closed, None);
     select(&mut view, &jobs, (SelectOp::Add, ids(&[3])));
     start(&mut jobs, &mut view, 3);
     jobs.put(job(5, "ab"), Default::default());

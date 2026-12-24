@@ -29,6 +29,18 @@ pub enum Seen<'a> {
     Gone(JobId),
 }
 
+/// What [`View::set_window`] found.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Moved {
+    /// The change that was pending, told against the old window.
+    pub closed: Option<Emitted>,
+    pub offset: usize,
+    /// The new window's ids, in order.
+    pub ids: Vec<JobId>,
+    /// The ids in `ids` the old window did not show, in window order.
+    pub entered: Vec<JobId>,
+}
+
 #[derive(Debug)]
 pub struct View {
     query: ViewQuery,
@@ -111,13 +123,23 @@ impl View {
     }
 
     /// Takes the change pending against the window it was made in, then
-    /// makes the `count` rows from `offset` on the window; returns that
-    /// change, as [`take`](Self::take) does.
-    pub fn set_window(&mut self, offset: usize, count: usize) -> Option<Emitted> {
+    /// makes the `count` rows from `offset` on the window. The result holds
+    /// that change, as [`take`](Self::take) gives it, and what a
+    /// `view.window` reply needs: the new window's ids, and which of them
+    /// the old window did not show.
+    pub fn set_window(&mut self, offset: usize, count: usize) -> Moved {
         let closed = self.take();
+        let shown: HashSet<JobId> = self.began.iter().copied().collect();
         self.window = offset..offset.saturating_add(count);
         self.began = self.window_rows();
-        closed
+        let ids = self.began.clone();
+        let entered = ids.iter().copied().filter(|id| !shown.contains(id)).collect();
+        Moved {
+            closed,
+            offset,
+            ids,
+            entered,
+        }
     }
 
     /// The change gathered since the last one taken, with the version it

@@ -151,3 +151,4 @@ mod view_model;
 mod view_order;
 mod view_selection;
 mod view_selection_totals;
+mod view_window;
