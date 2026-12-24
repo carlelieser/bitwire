@@ -8,6 +8,7 @@ mod add;
 mod bandwidth;
 mod bulk;
 mod caps;
+mod capture;
 mod category;
 mod checkpoint;
 mod claims;

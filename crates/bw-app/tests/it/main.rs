@@ -3,6 +3,7 @@
 
 mod bulk;
 mod caps;
+mod capture_connected;
 mod categories;
 mod category_claims;
 mod category_regain;
