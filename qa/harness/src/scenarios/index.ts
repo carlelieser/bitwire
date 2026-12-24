@@ -9,6 +9,7 @@ import { LIST_SCENARIOS } from "./list.ts";
 import { LIST_COUNT_SCENARIOS } from "./listCounts.ts";
 import { CONTROL_SCENARIOS } from "./control.ts";
 import { HISTORY_SCENARIOS } from "./history.ts";
+import { HISTORY_QUESTION_SCENARIOS } from "./historyQuestion.ts";
 import { INTEGRITY_SCENARIOS } from "./integrity.ts";
 import { FIRST_START_LINK_SCENARIOS } from "./firstStartLink.ts";
 import { NOTIFICATION_CLICK_SCENARIOS } from "./notificationClick.ts";
@@ -57,6 +58,7 @@ export const SCENARIOS: readonly Scenario[] = [
   ...FIRST_START_LINK_SCENARIOS,
   ...NOTIFICATION_CLICK_SCENARIOS,
   ...HISTORY_SCENARIOS,
+  ...HISTORY_QUESTION_SCENARIOS,
   ...CATEGORY_SCENARIOS,
   ...CATEGORY_REFUSAL_SCENARIOS,
   ...CATEGORY_EDIT_SCENARIOS,

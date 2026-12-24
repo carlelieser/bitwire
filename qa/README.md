@@ -60,6 +60,7 @@ arm64 builds are exercised.
 | QA-SET-42 | Settings while the engine is stopped | C2 |
 | QA-SET-43 | Settings comes forward after work in the main window | C2 |
 | QA-SET-44 | Keep only the last downloads in history | C2 |
+| QA-SET-45 | Keep history: when the number is saved, and the question while a change is under way | C2 |
 | QA-SET-01 | Add a category of my own and have downloads sorted into it | C2 |
 | QA-SET-02 | What the category sheet refuses | C2 |
 | QA-SET-03 | Edit a built-in category, remove my own, restore | C2 |
