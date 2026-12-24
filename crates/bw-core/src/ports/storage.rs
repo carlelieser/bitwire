@@ -177,6 +177,21 @@ pub enum StorageErrorKind {
     Other,
 }
 
+impl StorageErrorKind {
+    /// The kind as text a person reads, as the API names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::NoSpace => "no_space",
+            Self::PermissionDenied => "permission_denied",
+            Self::NotFound => "not_found",
+            Self::AlreadyExists => "already_exists",
+            Self::IsFolder => "is_folder",
+            Self::UnknownPart => "unknown_part",
+            Self::Other => "other",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StorageError {
     pub kind: StorageErrorKind,

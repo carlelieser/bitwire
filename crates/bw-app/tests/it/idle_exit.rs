@@ -138,7 +138,7 @@ async fn a_failed_read_while_deciding_is_tried_again_a_second_later() {
 
     assert_eq!(ended - left.at, Duration::from_secs(1) + GRACE);
     let warning = left.warnings.try_recv().expect("the failure is logged");
-    assert!(warning.ends_with("(internal: Io)"), "{warning}");
+    assert!(warning.ends_with("(internal: io)"), "{warning}");
 }
 
 /// Eight reads in a row fail: the engine looks again after 1, 2, 4, 8, 16
