@@ -198,13 +198,7 @@ impl Engine {
         records
             .iter_mut()
             .for_each(|record| record.state = record::begun(batch.start));
-        let skipped = if on_duplicate == OnDuplicate::Add {
-            Vec::new()
-        } else {
-            let answered = same.values().copied().collect();
-            self.settle_duplicates(&mut records, on_duplicate, &answered)
-                .await?
-        };
+        let skipped = self.skip_duplicates(&mut records, on_duplicate, &same).await?;
         let not_added = self.leave_out_existing(&mut records, &mut extras).await?;
         self.seal_kept(&records, &contexts, &mut extras).await?;
         let unapplied_contexts = unsealed(&contexts, &extras);
