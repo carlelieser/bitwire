@@ -48,3 +48,37 @@ async fn a_reason_past_its_bound_is_stored_cut_and_said_to_be() {
     };
     assert_eq!((text.len(), *is_truncated), (MAX_MESSAGE_BYTES, true));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_retried_failures_reason_past_its_bound_is_logged_cut() {
+    let protocol = GatedProtocol::open();
+    let reason = "é".repeat(MAX_MESSAGE_BYTES);
+    protocol.fail_next_open(AdapterFailure::new(
+        JobErrorKind::Network,
+        Retry::Transient,
+        reason,
+    ));
+    let fixture = Fixture::start(protocol).await;
+    let add = AddJob {
+        input: Locator::parse(URL).expect("URL"),
+        directory: None,
+        queue: None,
+    };
+    let id = fixture.engine.add(add).await.expect("add").id;
+    fixture.wait_for_state(id, State::Complete).await;
+
+    let logged = fixture.logged(id).await;
+
+    let retrying = logged
+        .iter()
+        .find(|event| matches!(event, LogEvent::Retrying { .. }));
+    let Some(LogEvent::Retrying {
+        message,
+        is_truncated,
+        ..
+    }) = retrying
+    else {
+        panic!("{logged:?}");
+    };
+    assert_eq!((message.len(), *is_truncated), (MAX_MESSAGE_BYTES, true));
+}
