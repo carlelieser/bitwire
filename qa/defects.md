@@ -10,9 +10,9 @@ leave their check unscored until ruled.
 
 | Id | Severity | Platforms seen | Run · check | Summary | Status |
 | --- | --- | --- | --- | --- | --- |
-| QA-D1 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 1.1 | No welcome flow: the first launch opens straight on the main window | PM: MVP feature to build |
+| QA-D1 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 1.1 | No welcome flow: the first launch opens straight on the main window | Asked Product whether F-5.1 carries a status clause (NOT BUILT) or it gets an issue |
 | QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | The crash reports setting (`telemetry.crash_reports`) does not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code. Usage statistics are out of scope: F-7.3 says Bitwire collects none and shows no switch | PM: MVP feature to build |
-| QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Sent to lead |
+| QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Issue #255 |
 | QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | Closed: #225 merged the F-5.2 status clause; under P-42 its checks score NOT BUILT |
 
 ### QA-D1: no welcome flow on first launch
