@@ -186,6 +186,7 @@ impl Fixture {
             net_env: net_env.clone(),
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: credentials.clone(),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
@@ -226,6 +227,7 @@ impl Fixture {
             net_env: setup.net_env.clone(),
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: setup.credentials.clone(),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await

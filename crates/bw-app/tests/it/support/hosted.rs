@@ -9,7 +9,7 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_testkit::fakes::{
-    FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, RecordingSink,
+    FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, RecordingSink, SeededRandom,
 };
 
 use super::held_host::{Held, HeldHost};
@@ -28,6 +28,7 @@ struct Fakes {
     server: Arc<HeldHost>,
     events: Arc<RecordingSink>,
     clock: Arc<PausedClock>,
+    random: Arc<SeededRandom>,
 }
 
 impl Fakes {
@@ -41,6 +42,7 @@ impl Fakes {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: Arc::new(MemoryCredentials::default()),
+            random: self.random.clone(),
         }
     }
 }
@@ -61,12 +63,18 @@ pub fn capped(per_host: usize, global: usize) -> Settings {
 
 impl Hosted {
     pub async fn start(settings: Settings) -> Self {
+        Self::seeded(settings, 0).await
+    }
+
+    /// Like [`Hosted::start`], drawing the engine's jitter from `seed`.
+    pub async fn seeded(settings: Settings, seed: u64) -> Self {
         let fakes = Fakes {
             state: Arc::new(MemoryState::default()),
             storage: Arc::new(MemoryStorage::default().with_folder(folder())),
             server: Arc::new(HeldHost::default()),
             events: Arc::new(RecordingSink::default()),
             clock: Arc::new(PausedClock::default()),
+            random: Arc::new(SeededRandom::new(seed)),
         };
         let engine = Engine::start(fakes.ports(), settings, Layers::default())
             .await

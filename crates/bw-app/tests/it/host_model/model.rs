@@ -71,7 +71,7 @@ impl Model {
         let mut picks = Picks(seed);
         let per_host = 1 + picks.below(2);
         let global = per_host + picks.below(2);
-        let hosted = Hosted::start(settings((per_host, global))).await;
+        let hosted = Hosted::seeded(settings((per_host, global)), seed).await;
         hosted.server.set_limits(per_host, global);
         Self {
             seed,

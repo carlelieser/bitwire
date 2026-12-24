@@ -11,7 +11,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, NetEnvPort, StoragePort, VerifyPort};
+use bw_core::ports::{JobRecord, NetEnvPort, RandomPort, StoragePort, VerifyPort};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -36,6 +36,7 @@ pub(crate) struct Shared {
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
     pub net_env: Arc<dyn NetEnvPort>,
+    pub random: Arc<dyn RandomPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     pub contexts: Contexts,
     /// Held from picking a job's file name to storing it, so no two jobs
@@ -135,6 +136,7 @@ impl Engine {
             checkpointer: Checkpointer::default(),
             caps,
             net_env: ports.net_env,
+            random: ports.random,
             verifiers: ports.verifiers,
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),

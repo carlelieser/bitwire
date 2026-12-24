@@ -27,7 +27,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bw_core::ids::JobId;
-use bw_core::ports::{ClockPort, NetEnvPort, StoragePort, VerifyPort};
+use bw_core::ports::{ClockPort, NetEnvPort, RandomPort, StoragePort, VerifyPort};
 use bw_core::request::{RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
@@ -91,6 +91,7 @@ pub(crate) struct Limits {
     pub backoff: Backoff,
     pub clock: Arc<dyn ClockPort>,
     pub net_env: Arc<dyn NetEnvPort>,
+    pub random: Arc<dyn RandomPort>,
     /// How the limiter holds the job back.
     pub pace: Pace,
 }
@@ -125,6 +126,7 @@ pub(crate) struct Connections {
     backoff: Backoff,
     clock: Arc<dyn ClockPort>,
     net_env: Arc<dyn NetEnvPort>,
+    random: Arc<dyn RandomPort>,
     sampled_at: Instant,
     caps: HostCaps,
     /// At most one wait at a time, so jobs take turns under a full cap.
@@ -155,6 +157,7 @@ impl Connections {
             backoff: limits.backoff,
             clock: Arc::clone(&limits.clock),
             net_env: Arc::clone(&limits.net_env),
+            random: Arc::clone(&limits.random),
             sampled_at: now,
             caps: limits.caps.clone(),
             acquiring: None,
