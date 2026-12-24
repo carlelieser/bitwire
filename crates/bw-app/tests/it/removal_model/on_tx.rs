@@ -24,7 +24,9 @@ pub fn landed(
         return Ok(());
     }
     let landed = oracle.rows.apply(writes);
-    oracle.owed.apply(writes);
+    if oracle.owed.apply(writes) {
+        oracle.coverage.count("owed cleared by a removal");
+    }
     let ids: Vec<JobId> = landed.removed.iter().map(|(job, _)| job.id).collect();
     for (record, part) in &landed.removed {
         took(oracle, (record, part.as_deref()), (&ids, now))?;

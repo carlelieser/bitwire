@@ -117,6 +117,7 @@ fn removals_keep_every_invariant_and_together_reach_every_case() {
     if replay.is_some() {
         return;
     }
+    println!("reached {}", covered.counts());
     let missing = covered.missing();
     assert!(
         missing.is_empty(),

@@ -27,7 +27,20 @@ pub struct Owed {
 }
 
 impl Owed {
-    pub fn apply(&mut self, writes: &[StateWrite]) {
+    /// Takes the rows `writes` change; whether they clear one a job owed
+    /// that they do not remove, as a removal's commit clears what the
+    /// store would not clear before.
+    pub fn apply(&mut self, writes: &[StateWrite]) -> bool {
+        let deleted: HashSet<JobId> = writes
+            .iter()
+            .filter_map(|write| match write {
+                StateWrite::DeleteJob(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let is_late = writes.iter().any(|write| {
+            matches!(write, StateWrite::DeleteRemovalWork(id) if !deleted.is_empty() && !deleted.contains(id))
+        });
         for write in writes {
             match write {
                 StateWrite::PutRemovalWork(row) => {
@@ -40,6 +53,7 @@ impl Owed {
                 _ => {}
             }
         }
+        is_late
     }
 
     pub fn ended(&mut self) {
@@ -103,13 +117,15 @@ pub fn check_started(oracle: &mut Oracle) -> Result<(), String> {
     if let Some(job) = oracle.owed.rows.keys().next() {
         return Err(format!("the start left {job}'s file work owed"));
     }
-    let skipped = oracle.owed.at_end.iter().find(|(job, work)| {
-        !oracle.owed.worked.contains(*job) && !oracle.rows.has(**job) && !is_listed_name(oracle, work_path(work))
-    });
-    match skipped {
-        Some((job, work)) => Err(format!("the start never worked {job}'s {work:?}")),
-        None => Ok(()),
+    let unworked = oracle.owed.at_end.iter().filter(|(job, _)| !oracle.owed.worked.contains(*job));
+    let unworked: Vec<(JobId, FileWork)> = unworked.map(|(job, work)| (*job, work.clone())).collect();
+    for (job, work) in unworked {
+        if !is_listed_name(oracle, work_path(&work)) && !oracle.rows.has(job) {
+            return Err(format!("the start never worked {job}'s {work:?}"));
+        }
+        oracle.coverage.count("owed on a listed name");
     }
+    Ok(())
 }
 
 fn settled(op: &StorageOp, before: &Outcome) -> Outcome {

@@ -153,7 +153,12 @@ impl Engine {
         let belongings = shared.jobs.state.belongings(&ids).await?;
         let (records, taken) = self.records(kept, belongings, removing.removal.data)?;
         shared.removals.add(undo, records);
-        let uncleared = shared.removals.take_uncleared();
+        // Work the store would not clear goes only with jobs leaving the
+        // list, so a batch that takes none never fails on it.
+        let uncleared = match ids.is_empty() {
+            true => Vec::new(),
+            false => shared.removals.take_uncleared(),
+        };
         if let Err(error) = held.commit(owing(&ids, &taken, &uncleared)).await {
             shared.removals.clear_later(uncleared);
             shared

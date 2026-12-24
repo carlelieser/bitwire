@@ -36,7 +36,8 @@ impl Scene<'_> {
             11 => self.past_stop_bound(draw),
             12 => self.remove_running(draw),
             13 => self.stop_untrashing(),
-            _ => self.stop_halting(draw),
+            14 => self.stop_halting(draw),
+            _ => self.clear_refused(draw),
         }
     }
 
@@ -87,6 +88,38 @@ impl Scene<'_> {
         let running = self.listed(|job| spec::holds_slot(job.state));
         draw.pick(&running)
             .map(|job| Step::Refuse(Refusal::RemovalOf(*job)))
+    }
+
+    /// A finished job removed to the Trash while the store refuses to
+    /// clear what it owed, its name taken again by a new job, which a
+    /// removal that keeps its file may take in turn, then a crash: the
+    /// start must leave both the listed file and the kept one.
+    fn clear_refused(&self, draw: &mut Draw) -> Option<Step> {
+        let refusal = *self.world.store.refusal.lock().expect("refusal");
+        let Some(Refusal::ClearOf(job)) = refusal else {
+            let done = self.listed(|job| job.state == State::Complete);
+            let known = done.into_iter().filter(|id| self.world.link_of(*id).is_some());
+            let job = draw.pick(&known.collect::<Vec<_>>()).copied()?;
+            return Some(Step::Refuse(Refusal::ClearOf(job)));
+        };
+        if self.oracle.rows.has(job) {
+            let removal = Removal { data: bw_app::Data::Delete, expect: None };
+            return Some(Step::Remove { ids: vec![job], removal, into: None, hold: None });
+        }
+        let name = &self.oracle.taken.iter().rev().find(|one| one.id() == job)?.record.name;
+        let again = self.listed(|other| other.name == *name);
+        match (again.first(), draw.chance(1, 2)) {
+            (None, _) if self.oracle.taken.last().is_some_and(|one| one.id() != job) => Some(Step::Crash),
+            (None, _) => Some(Step::AddAgain(job)),
+            (Some(other), _) if self.oracle.rows.get(*other)?.state != State::Complete => {
+                Some(Step::Finish { job: *other, hold: None })
+            }
+            (Some(other), true) => {
+                let removal = Removal { data: bw_app::Data::Keep, expect: None };
+                Some(Step::Remove { ids: vec![*other], removal, into: None, hold: None })
+            }
+            (Some(_), false) => Some(Step::Crash),
+        }
     }
 
     /// The listed jobs `is_wanted` picks, in a fixed order.
