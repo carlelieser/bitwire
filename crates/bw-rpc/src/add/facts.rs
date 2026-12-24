@@ -19,7 +19,8 @@ pub(super) fn of(index: usize, input: &AddInput) -> Result<Facts, RpcError> {
     if let Some(fact) = long_text(entry) {
         return Err(refused(index, fact));
     }
-    let size = entry.size.as_ref().map(serde_json::Number::as_u64);
+    // `null` reads as `None`, so it stays absent.
+    let size = entry.size.as_ref().map(serde_json::Value::as_u64);
     if size.is_some_and(|size| size.is_none()) {
         return Err(refused(index, "size"));
     }

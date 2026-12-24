@@ -43,7 +43,9 @@ async fn assert_refused_at(peer: &mut Peer, params: Value, path: &str) {
     assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(0));
 }
 
-async fn assert_taken(peer: &mut Peer, params: Value) {
+/// Asserts that `params` add their job, though an earlier one has its input.
+async fn assert_taken(peer: &mut Peer, mut params: Value) {
+    params["onDuplicate"] = json!("add");
     let added = peer.call("job.add", params).await;
 
     assert!(added.error.is_none(), "{:?}", added.error);
@@ -70,6 +72,9 @@ async fn seventeen_step_options_keys_are_refused_in_an_entry_and_in_the_call() {
     )
     .await;
     assert_refused_at(&mut peer, call, "options.stepOptions").await;
+    let sixteen = extensions(16, &json!({ "a": "b" }));
+    let call = json!({ "inputs": [URL], "options": { "stepOptions": sixteen } });
+    assert_taken(&mut peer, call).await;
     assert_taken(
         &mut peer,
         entry("stepOptions", extensions(16, &json!({ "a": "b" }))),
@@ -116,4 +121,44 @@ async fn a_malformed_extension_or_too_many_fields_is_refused_where_it_is() {
     assert_refused_at(&mut peer, entry("answers", malformed), "inputs[0].answers").await;
     let path = format!(r#"inputs[0].stepOptions["{STEP}"]"#);
     assert_refused_at(&mut peer, entry("stepOptions", crowded), &path).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_map_of_1000_items_is_taken_and_one_of_1001_refused() {
+    let mut peer = Peer::ready().await;
+    let entries = |count: usize| {
+        let map: Map<String, Value> = (0..count).map(|n| (n.to_string(), json!("v"))).collect();
+        Value::Object(map)
+    };
+    let path = at_field("inputs[0].answers", RESOLVER, "names");
+
+    assert_refused_at(&mut peer, answered("names", entries(1_001)), &path).await;
+    assert_taken(&mut peer, answered("names", entries(1_000))).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn list_items_and_map_keys_and_values_hold_4096_characters() {
+    let mut peer = Peer::ready().await;
+    let path = at_field("inputs[0].answers", RESOLVER, "names");
+    let shapes: [fn(String) -> Value; 3] = [
+        |text| json!([text]),
+        |text| json!({ text: "v" }),
+        |text| json!({ "k": text }),
+    ];
+
+    for shape in shapes {
+        let over = answered("names", shape(EMOJI.repeat(4_097)));
+        assert_refused_at(&mut peer, over, &path).await;
+    }
+    for shape in shapes {
+        assert_taken(&mut peer, answered("names", shape(EMOJI.repeat(4_096)))).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_section_of_64_fields_is_taken() {
+    let mut peer = Peer::ready().await;
+    let fields: Map<String, Value> = (0..64).map(|n| (format!("f{n}"), json!("v"))).collect();
+
+    assert_taken(&mut peer, entry("answers", json!({ RESOLVER: fields }))).await;
 }

@@ -11,6 +11,21 @@ fn named(name: &str) -> Value {
     json!({ "input": URL, "key": KEY, "suggestedName": name, "mime": "application/zip", "size": 12 })
 }
 
+/// 2^64, one past the largest size, as the wire reads it.
+fn past_u64() -> Value {
+    serde_json::from_str("18446744073709551616").expect("a number")
+}
+
+/// Asserts that a row whose `fact` is `value` is refused at its path.
+async fn assert_fact_refused(peer: &mut Peer, fact: &str, value: Value) {
+    let row = json!({ "input": URL, fact: value });
+
+    let refused = refusal(peer, json!({ "inputs": [row] })).await;
+
+    let path = format!("inputs[0].{fact}");
+    assert_eq!(refused, Some(json!({ "kind": "invalid_params", "path": path })), "{fact}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_fact_past_its_probe_bound_is_refused_at_its_path() {
     let mut peer = Peer::ready().await;
@@ -18,17 +33,38 @@ async fn a_fact_past_its_probe_bound_is_refused_at_its_path() {
         ("suggestedName", json!("n".repeat(256))),
         ("mime", json!(format!("application/{}", "x".repeat(1_013)))),
         ("size", json!(-1)),
+        ("size", json!(1.5)),
+        ("size", past_u64()),
     ];
 
     for (fact, value) in cases {
-        let row = json!({ "input": URL, fact: value });
-
-        let refused = refusal(&mut peer, json!({ "inputs": [row] })).await;
-
-        let path = format!("inputs[0].{fact}");
-        assert_eq!(refused, Some(json!({ "kind": "invalid_params", "path": path })));
+        assert_fact_refused(&mut peer, fact, value).await;
     }
     assert_eq!(job_count(&mut peer).await, Some(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_size_that_is_not_a_number_is_refused_at_its_path() {
+    let mut peer = Peer::ready().await;
+
+    for value in [json!("12"), json!(true), json!([]), json!({})] {
+        assert_fact_refused(&mut peer, "size", value).await;
+    }
+    assert_eq!(job_count(&mut peer).await, Some(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn facts_at_their_probe_bounds_and_a_null_size_are_taken() {
+    let mut peer = Peer::ready().await;
+    let mime = format!("application/{}", "x".repeat(1_012));
+    let rows = [json!(0), json!(u64::MAX), Value::Null].map(|size| {
+        json!({ "input": URL, "suggestedName": "n".repeat(255), "mime": mime, "size": size })
+    });
+
+    let added = peer.call("job.add", json!({ "inputs": rows, "onDuplicate": "add" })).await;
+
+    assert!(added.error.is_none(), "{:?}", added.error);
+    assert_eq!(job_count(&mut peer).await, Some(3));
 }
 
 #[tokio::test(start_paused = true)]

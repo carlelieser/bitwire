@@ -129,7 +129,7 @@ pub struct AddEntry {
     /// but an unsigned integer is refused with `data.path` at it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<u64>")]
-    pub size: Option<serde_json::Number>,
+    pub size: Option<serde_json::Value>,
     /// 128 random bits as 32 hex digits, new for each row. A job that holds
     /// it answers the row as the same add, when the row is the one that
     /// added it, and refuses it with `data.field: "key"` when it is not.
