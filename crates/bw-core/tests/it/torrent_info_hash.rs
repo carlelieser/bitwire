@@ -48,3 +48,33 @@ fn reads_v1_hashes_in_hex_and_base32_and_v2_as_a_multihash() {
     assert_eq!(parse_v2(&format!("1114{}", "ab".repeat(32))), None, "not SHA-256");
     assert_eq!(InfoHashes::new(None, None), None);
 }
+
+#[test]
+fn a_torrent_job_input_names_its_hashes_alone_v1_first() {
+    let hybrid = InfoHashes::of_info(INFO, TorrentVersion::Hybrid);
+    let v2 = InfoHashes::of_info(INFO, TorrentVersion::V2)
+        .v2_hex()
+        .expect("v2");
+
+    let link = hybrid.magnet();
+
+    assert_eq!(
+        link,
+        format!("magnet:?xt=urn:btih:{SHA1_HEX}&xt=urn:btmh:1220{v2}")
+    );
+    let only_v1 = InfoHashes::of_info(INFO, TorrentVersion::V1);
+    assert_eq!(only_v1.magnet(), format!("magnet:?xt=urn:btih:{SHA1_HEX}"));
+}
+
+#[test]
+fn links_that_share_a_hash_name_one_info_dictionary() {
+    let hybrid = InfoHashes::of_info(INFO, TorrentVersion::Hybrid);
+    let v1 = InfoHashes::of_info(INFO, TorrentVersion::V1);
+    let v2 = InfoHashes::of_info(INFO, TorrentVersion::V2);
+    let other = InfoHashes::of_info(b"d4:name1:ye", TorrentVersion::Hybrid);
+
+    assert!(hybrid.shares_a_hash(&v1) && v1.shares_a_hash(&hybrid));
+    assert!(hybrid.shares_a_hash(&v2) && v2.shares_a_hash(&hybrid));
+    assert!(!v1.shares_a_hash(&v2), "no hash in common");
+    assert!(!hybrid.shares_a_hash(&other));
+}

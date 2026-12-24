@@ -52,6 +52,38 @@ pub(crate) fn open_part(
     })
 }
 
+/// Creates the part file only when there is none, writes `head` at its
+/// start, and makes the file, then its name in the folder, durable.
+pub(crate) fn create_part(target: &Path, head: &[u8]) -> Result<OpenPart, StorageError> {
+    let path = part_path(target);
+    let failed = |error: std::io::Error| storage_error("create_part", &path, &error);
+    let folder = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(folder).map_err(failed)?;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(failed)?;
+    std::io::Write::write_all(&mut file, head).map_err(failed)?;
+    file.sync_data().map_err(failed)?;
+    sync_folder(folder).map_err(failed)?;
+    Ok(OpenPart {
+        target: target.to_owned(),
+        queue: Arc::new(Queue::new(path, file)),
+        is_finished: false,
+    })
+}
+
+/// Makes the names in `folder` durable. Windows keeps them with the file's
+/// own flush and cannot open a folder to flush it.
+fn sync_folder(folder: &Path) -> std::io::Result<()> {
+    if cfg!(windows) {
+        return Ok(());
+    }
+    std::fs::File::open(folder)?.sync_all()
+}
+
 pub(crate) fn read_range(part: &Queue, range: Range<u64>) -> Result<Bytes, StorageError> {
     let length = usize::try_from(range.end.saturating_sub(range.start)).map_err(|_| StorageError {
         kind: StorageErrorKind::Other,

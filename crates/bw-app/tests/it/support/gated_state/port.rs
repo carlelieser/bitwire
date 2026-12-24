@@ -15,7 +15,7 @@ use bw_core::ports::{
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
-use bw_core::torrent::{TorrentProgress, TorrentRecord};
+use bw_core::torrent::{InfoHashes, TorrentProgress, TorrentRecord};
 
 use super::GatedState;
 
@@ -183,6 +183,10 @@ impl StatePort for GatedState {
         let read = self.inner.jobs_with_inputs(inputs).await;
         self.wait_if_held(&self.is_holding_inputs).await;
         read
+    }
+
+    async fn jobs_sharing_hashes(&self, hashes: &[InfoHashes]) -> Result<Vec<JobRecord>, StateError> {
+        self.inner.jobs_sharing_hashes(hashes).await
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {

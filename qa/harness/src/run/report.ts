@@ -7,6 +7,8 @@ export type RunIdentity = {
   snapshot: string;
   harnessCommit: string;
   build: string;
+  /** The earlier build some scenarios make a data folder with (the config's `olderBuildDir`), when one is set. */
+  olderBuild?: string;
   startedAt: string;
   beside: string;
 };
@@ -22,6 +24,7 @@ export function renderReport(identity: RunIdentity, results: ScenarioResult[]): 
     `# QA run ${identity.startedAt} · ${identity.platform} · main ${identity.mainCommit}`,
     "",
     `- Build: ${buildLabel(identity.build)}`,
+    ...(identity.olderBuild ? [`- Earlier build, for scenarios that open a data folder an earlier version made: ${buildLabel(identity.olderBuild)}`] : []),
     `- OS: ${identity.osVersion}; VM snapshot \`${identity.snapshot}\``,
     `- Harness: ${identity.harnessCommit}`,
     `- Ran beside (A-99): ${identity.beside}`,

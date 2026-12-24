@@ -9,6 +9,7 @@ import { LIST_SCENARIOS } from "./list.ts";
 import { LIST_COUNT_SCENARIOS } from "./listCounts.ts";
 import { CONTROL_SCENARIOS } from "./control.ts";
 import { HISTORY_SCENARIOS } from "./history.ts";
+import { HISTORY_QUESTION_SCENARIOS } from "./historyQuestion.ts";
 import { INTEGRITY_SCENARIOS } from "./integrity.ts";
 import { FIRST_START_LINK_SCENARIOS } from "./firstStartLink.ts";
 import { NOTIFICATION_CLICK_SCENARIOS } from "./notificationClick.ts";
@@ -26,11 +27,13 @@ import { RETRY_SCENARIOS } from "./retry.ts";
 import { SETTINGS_SCENARIOS } from "./settings.ts";
 import { SETTINGS_RAISE_SCENARIOS } from "./settingsRaise.ts";
 import { WELCOME_SCENARIOS } from "./welcome.ts";
+import { WELCOME_RULE_SCENARIOS } from "./welcomeRule.ts";
 import { WINDOW_RAISE_SCENARIOS } from "./windowRaise.ts";
 
 /** The catalogue in qa/scenarios/, in run order; QA-WEL-01 first, as every other scenario assumes its first launch. */
 export const SCENARIOS: readonly Scenario[] = [
   ...WELCOME_SCENARIOS,
+  ...WELCOME_RULE_SCENARIOS,
   ...ADD_SCENARIOS,
   ...CONTROL_SCENARIOS,
   ...RETRY_SCENARIOS,
@@ -55,6 +58,7 @@ export const SCENARIOS: readonly Scenario[] = [
   ...FIRST_START_LINK_SCENARIOS,
   ...NOTIFICATION_CLICK_SCENARIOS,
   ...HISTORY_SCENARIOS,
+  ...HISTORY_QUESTION_SCENARIOS,
   ...CATEGORY_SCENARIOS,
   ...CATEGORY_REFUSAL_SCENARIOS,
   ...CATEGORY_EDIT_SCENARIOS,

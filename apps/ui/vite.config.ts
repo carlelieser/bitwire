@@ -1,10 +1,15 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import solid from "vite-plugin-solid";
 
 import { tokenCss } from "./src/design/css.ts";
+import { CATALOGUE_MODULE, catalogueModule, filesWithTestLocales } from "./src/i18n/catalogueModule.ts";
 
 const TOKENS = "virtual:bitwire-tokens.css";
+const ENGLISH = fileURLToPath(new URL("../../locales/en-US/", import.meta.url));
 
 /** Serves the design tokens as a stylesheet generated at build time. */
 function tokens(): Plugin {
@@ -15,8 +20,28 @@ function tokens(): Plugin {
   };
 }
 
+/** Serves the catalogue from `locales/`; the test locales only off a release build, which fails if one reaches it. */
+function catalogue(): Plugin {
+  let isRelease = false;
+  return {
+    name: "bitwire-catalogue",
+    configResolved: (config) => void (isRelease = config.command === "build"),
+    resolveId: (id) => (id === CATALOGUE_MODULE ? `\0${CATALOGUE_MODULE}` : undefined),
+    load(id) {
+      if (id !== `\0${CATALOGUE_MODULE}`) return undefined;
+      const files = readdirSync(ENGLISH).filter((name) => name.endsWith(".ftl")).sort().map((name) => `${ENGLISH}${name}`);
+      files.forEach((file) => this.addWatchFile(file));
+      return catalogueModule(files.map((file) => readFileSync(file, "utf8")), !isRelease);
+    },
+    generateBundle(_, bundle) {
+      const leaked = filesWithTestLocales(Object.fromEntries(Object.values(bundle).map((file) => [file.fileName, file.type === "chunk" ? file.code : String(file.source)])));
+      if (leaked.length > 0) this.error(`A test locale reached the release build in ${leaked.join(", ")}`);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [solid(), tokens()],
+  plugins: [solid(), tokens(), catalogue()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   build: { target: "es2022" },
