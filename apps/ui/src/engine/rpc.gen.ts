@@ -1010,6 +1010,12 @@ export interface JobView {
    */
   id: string;
   /**
+   * Only from `job.list` with `fields: "withPrefix"`: how many leading
+   * characters of `id` tell the job apart from every other job, in any
+   * state and in the history.
+   */
+  idPrefixLength?: number;
+  /**
    * The URL, magnet link, or file the job was added with.
    */
   input: string;
@@ -1136,7 +1142,7 @@ export interface LimitsEvent {
 /**
  * What `job.list` answers with besides its cursor and total.
  */
-export type ListFields = "ids";
+export type ListFields = "ids" | "withPrefix";
 
 export interface ListResult {
   /**
@@ -2248,7 +2254,8 @@ export interface JobListParams {
   cursor?: string;
   /**
    * `ids` to answer with the page's job ids instead of its jobs, paged
-   * by the same cursor.
+   * by the same cursor; `withPrefix` to answer with its jobs, each with
+   * `idPrefixLength`.
    */
   fields?: ListFields;
   /**
