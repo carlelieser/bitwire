@@ -136,6 +136,72 @@ async fn a_restore_lists_the_first_views_and_brings_back_every_job() {
     assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(5));
 }
 
+/// A peer over a Trash that gives nothing back, so no file of a removal
+/// comes back, with `listing` as its rule, and the ids of three finished
+/// jobs whose removal moved their files to it.
+async fn removed_without_files(listing: Listing) -> (Peer, Vec<Value>, Value) {
+    let setup = Setup {
+        bounds: Bounds { listing },
+        ..Setup::default()
+    };
+    let storage = MemoryStorage::default().with_final_trash();
+    let mut peer = Peer::ready_in(storage, setup).await;
+    let urls = links(3);
+    for url in &urls {
+        peer.serve(url, b"twelve bytes");
+    }
+    peer.ok("events.subscribe", json!({ "kinds": ["job.state"] })).await;
+    let added = peer.ok("job.add", json!({ "inputs": urls })).await;
+    let ids: Vec<Value> = added["jobs"]
+        .as_array()
+        .expect("jobs")
+        .iter()
+        .map(|job| job["id"].clone())
+        .collect();
+    let mut complete = 0;
+    while complete < ids.len() {
+        let event = peer.notification_named("job.state").await;
+        if event["job"]["state"] == "complete" {
+            complete += 1;
+        }
+    }
+    let removed = peer
+        .ok("job.remove", json!({ "ids": ids, "deleteData": true }))
+        .await;
+    (peer, ids, removed["undo"].clone())
+}
+
+#[tokio::test(start_paused = true)]
+async fn files_not_restored_list_the_first_entries_and_count_them_all() {
+    let listing = Listing {
+        max_entries: 2,
+        ..Listing::default()
+    };
+    let (mut peer, ids, undo) = removed_without_files(listing).await;
+
+    let restored = peer.ok("job.restore", json!({ "undo": undo })).await;
+
+    assert_eq!(restored["filesNotRestoredCount"], json!(3));
+    assert_eq!(restored["filesNotRestored"], json!(ids[..2]));
+    assert_eq!(restored["restoredCount"], json!(3));
+}
+
+#[tokio::test(start_paused = true)]
+async fn files_not_restored_stop_before_the_one_that_would_pass_the_listed_bytes() {
+    // `[id,id]`: two brackets and a comma, and each id with its quotes.
+    let id_bytes = JobId::from_parts(0, 0).to_string().len() + 2;
+    let listing = Listing {
+        max_bytes: 2 * id_bytes + 3,
+        ..Listing::default()
+    };
+    let (mut peer, ids, undo) = removed_without_files(listing).await;
+
+    let restored = peer.ok("job.restore", json!({ "undo": undo })).await;
+
+    assert_eq!(restored["filesNotRestoredCount"], json!(3));
+    assert_eq!(restored["filesNotRestored"], json!(ids[..2]));
+}
+
 /// How many bytes the view of a paused job of [`add_held`] takes.
 async fn paused_view_bytes() -> usize {
     let mut peer = Peer::ready().await;
