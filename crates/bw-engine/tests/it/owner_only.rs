@@ -43,7 +43,10 @@ async fn a_token_that_cannot_be_made_stops_the_start_before_it_listens() {
     let failed = failed_step(Engine::start(config(&data_dir)).await);
 
     assert_eq!(failed, Ok(("write", paths::token(&data_dir))));
-    assert!(!paths::endpoint_record(&data_dir).exists(), "an endpoint was recorded");
+    assert!(
+        !paths::endpoint_record(&data_dir).exists(),
+        "an endpoint was recorded"
+    );
 }
 
 #[tokio::test]

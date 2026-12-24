@@ -89,7 +89,13 @@ impl OwnerOnly {
         let entries: String = self
             .entries
             .iter()
-            .map(|entry| format!("(A;{inheritance};{};;;{})", rights(entry.access), trustee(&entry.trustee)))
+            .map(|entry| {
+                format!(
+                    "(A;{inheritance};{};;;{})",
+                    rights(entry.access),
+                    trustee(&entry.trustee)
+                )
+            })
             .collect();
         format!("D:{protection}{entries}")
     }

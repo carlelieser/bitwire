@@ -80,7 +80,11 @@ impl Maker for Native {
         // the descriptor they point at live in `protection`; both outlive
         // the call, which only reads them.
         let is_made = unsafe { CreateDirectoryW(path.as_ptr(), &protection.attributes) } != 0;
-        if is_made { Ok(()) } else { Err(io::Error::last_os_error()) }
+        if is_made {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
     }
 
     fn make_file(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<File> {

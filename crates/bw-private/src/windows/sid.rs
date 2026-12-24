@@ -46,7 +46,12 @@ fn token_user(token: &OwnedHandle) -> io::Result<Vec<u64>> {
     if asked.raw_os_error() != i32::try_from(ERROR_INSUFFICIENT_BUFFER).ok() {
         return Err(asked);
     }
-    let mut buffer = vec![0_u64; usize::try_from(size).expect("a token's size").div_ceil(size_of::<u64>())];
+    let mut buffer = vec![
+        0_u64;
+        usize::try_from(size)
+            .expect("a token's size")
+            .div_ceil(size_of::<u64>())
+    ];
     // SAFETY: the buffer holds at least `size` bytes and outlives the call,
     // which writes at most that many.
     let is_read = unsafe {
@@ -58,7 +63,11 @@ fn token_user(token: &OwnedHandle) -> io::Result<Vec<u64>> {
             &mut size,
         )
     } != 0;
-    if is_read { Ok(buffer) } else { Err(io::Error::last_os_error()) }
+    if is_read {
+        Ok(buffer)
+    } else {
+        Err(io::Error::last_os_error())
+    }
 }
 
 fn sid_text(sid: PSID) -> io::Result<UserSid> {
@@ -79,5 +88,6 @@ fn sid_text(sid: PSID) -> io::Result<UserSid> {
         std::slice::from_raw_parts(text, length)
     };
     let read = String::from_utf16_lossy(units);
-    UserSid::parse(&read).ok_or_else(|| io::Error::other(format!("the process's user SID is not a SID: {read}")))
+    UserSid::parse(&read)
+        .ok_or_else(|| io::Error::other(format!("the process's user SID is not a SID: {read}")))
 }

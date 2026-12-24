@@ -87,7 +87,10 @@ fn a_file_already_there_is_refused_and_left_as_it_is() {
 
     let made = create_file_private(&path);
 
-    assert_eq!(made.map(drop).map_err(|error| error.kind()), Err(ErrorKind::AlreadyExists));
+    assert_eq!(
+        made.map(drop).map_err(|error| error.kind()),
+        Err(ErrorKind::AlreadyExists)
+    );
     assert_eq!(mode(&path), 0o644);
     assert_eq!(fs::read(&path).expect("read"), b"earlier");
 }

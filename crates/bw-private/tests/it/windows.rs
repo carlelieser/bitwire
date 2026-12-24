@@ -118,7 +118,10 @@ fn a_file_made_in_the_folder_inherits_only_its_entries() {
 
     let sid = current_user_sid().expect("the user's SID");
     let read = access_list(&path.join("bitwire.db"));
-    assert_eq!(read.entries, format!("(A;ID;FA;;;{})(A;ID;FA;;;SY)", sid.as_str()));
+    assert_eq!(
+        read.entries,
+        format!("(A;ID;FA;;;{})(A;ID;FA;;;SY)", sid.as_str())
+    );
 }
 
 #[test]
@@ -139,7 +142,10 @@ fn a_file_already_there_is_refused() {
 
     let made = create_file_private(&path);
 
-    assert_eq!(made.map(drop).map_err(|error| error.kind()), Err(ErrorKind::AlreadyExists));
+    assert_eq!(
+        made.map(drop).map_err(|error| error.kind()),
+        Err(ErrorKind::AlreadyExists)
+    );
     assert_eq!(std::fs::read(&path).expect("read"), b"earlier");
 }
 
@@ -162,7 +168,12 @@ fn a_pipe_made_with_pipe_security_has_exactly_the_user_and_system() {
             security.as_mut_ptr().cast::<SECURITY_ATTRIBUTES>(),
         )
     };
-    assert_ne!(handle, INVALID_HANDLE_VALUE, "make the pipe: {}", std::io::Error::last_os_error());
+    assert_ne!(
+        handle,
+        INVALID_HANDLE_VALUE,
+        "make the pipe: {}",
+        std::io::Error::last_os_error()
+    );
     // SAFETY: CreateNamedPipeW returned an open handle nothing else owns.
     let pipe = unsafe { OwnedHandle::from_raw_handle(handle) };
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();

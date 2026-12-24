@@ -46,8 +46,19 @@ fn a_file_and_a_pipe_keep_their_entries_to_themselves() {
 
 #[test]
 fn only_a_sids_string_form_is_a_user_sid() {
-    assert_eq!(UserSid::parse("S-1-5-18").map(|sid| sid.as_str().to_owned()), Some("S-1-5-18".to_owned()));
-    for text in ["", "S-", "S-1-", "S-1--5", "s-1-5-18", "X-1-5-18", "S-1-5-18)(A;;FA;;;WD"] {
+    assert_eq!(
+        UserSid::parse("S-1-5-18").map(|sid| sid.as_str().to_owned()),
+        Some("S-1-5-18".to_owned())
+    );
+    for text in [
+        "",
+        "S-",
+        "S-1-",
+        "S-1--5",
+        "s-1-5-18",
+        "X-1-5-18",
+        "S-1-5-18)(A;;FA;;;WD",
+    ] {
         assert_eq!(UserSid::parse(text), None, "{text:?} read as a SID");
     }
 }

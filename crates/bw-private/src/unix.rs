@@ -25,6 +25,10 @@ impl Maker for Native {
     }
 
     fn make_file(&self, path: &Path, mode: &u32) -> io::Result<File> {
-        File::options().write(true).create_new(true).mode(*mode).open(path)
+        File::options()
+            .write(true)
+            .create_new(true)
+            .mode(*mode)
+            .open(path)
     }
 }
