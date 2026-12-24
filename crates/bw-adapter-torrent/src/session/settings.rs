@@ -7,7 +7,7 @@ use std::time::Duration;
 use bw_core::torrent::limits::{DECODE, MAX_METAINFO_BYTES, MAX_PIECES};
 
 use crate::ffi;
-use crate::identity::{CLIENT_NAME, PEER_ID_PREFIX, USER_AGENT};
+use crate::identity::{client_name, client_prefix, user_agent};
 
 /// How a session reaches peers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,9 +93,9 @@ impl Settings {
         ffi::SessionConfig {
             listen_interfaces: listen,
             outgoing_interfaces: self.outgoing_interface.clone().unwrap_or_default(),
-            peer_fingerprint: PEER_ID_PREFIX.to_owned(),
-            user_agent: USER_AGENT.to_owned(),
-            client_name: CLIENT_NAME.to_owned(),
+            peer_fingerprint: client_prefix().to_owned(),
+            user_agent: user_agent(),
+            client_name: client_name(),
             is_dht: self.is_dht,
             is_lsd: self.is_lsd && self.is_local_peers,
             is_local_peers: self.is_local_peers,

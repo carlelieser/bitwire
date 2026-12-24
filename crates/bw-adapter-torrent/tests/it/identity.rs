@@ -1,50 +1,47 @@
 //! What Bitwire calls itself (FEATURES F-2.10 "Peer identity"): the peer
-//! id prefix for a version, and, with libtorrent, what a peer that
-//! connects reads in the handshake.
+//! id prefix bw-core gives a version, and, with libtorrent, what a peer
+//! that connects reads in the handshake.
 
-use bw_adapter_torrent::identity::{CLIENT_NAME, PEER_ID_PREFIX, USER_AGENT, peer_id_prefix};
+use bw_adapter_torrent::identity::{client_name, client_prefix, user_agent};
+use bw_core::client::{ComponentTooLarge, client_version, prefix_for};
 
-fn prefix(version: &str) -> Option<String> {
-    peer_id_prefix(version).map(|prefix| String::from_utf8(prefix.to_vec()).expect("ASCII"))
+fn prefix(major: u64, minor: u64, patch: u64, pre: &str) -> Result<String, ComponentTooLarge> {
+    prefix_for(major, minor, patch, pre).map(|prefix| String::from_utf8(prefix.to_vec()).expect("ASCII"))
 }
 
 #[test]
 fn a_release_names_its_version_and_a_zero() {
-    assert_eq!(prefix("0.3.0").as_deref(), Some("-BV0300-"));
-    assert_eq!(prefix("1.12.0").as_deref(), Some("-BV1C00-"));
-    assert_eq!(prefix("35.0.9+build.7").as_deref(), Some("-BVZ090-"));
+    assert_eq!(prefix(0, 3, 0, ""), Ok("-BV0300-".to_owned()));
+    assert_eq!(prefix(1, 12, 0, ""), Ok("-BV1C00-".to_owned()));
+    assert_eq!(prefix(35, 0, 9, ""), Ok("-BVZ090-".to_owned()));
 }
 
 #[test]
 fn a_pre_release_ends_in_z() {
-    assert_eq!(prefix("0.1.0-dev").as_deref(), Some("-BV010Z-"));
-    assert_eq!(prefix("0.3.0-dev").as_deref(), Some("-BV030Z-"));
-    assert_eq!(prefix("0.3.0-rc.1").as_deref(), Some("-BV030Z-"));
-    assert_eq!(prefix("2.0.1-rc.1+build").as_deref(), Some("-BV201Z-"));
+    assert_eq!(prefix(0, 1, 0, "dev"), Ok("-BV010Z-".to_owned()));
+    assert_eq!(prefix(0, 3, 0, "rc.1"), Ok("-BV030Z-".to_owned()));
 }
 
 #[test]
 fn a_part_no_character_holds_is_refused() {
-    for version in [
-        "36.0.0", "0.100.0", "1.2", "1.2.3.4", "1..3", "1.2.x", "1.2.3-", "1.2.3-+b", "",
-    ] {
-        assert_eq!(prefix(version), None, "{version:?}");
-    }
+    assert_eq!(prefix(36, 0, 0, ""), Err(ComponentTooLarge { component: 36 }));
+    assert_eq!(prefix(0, 100, 0, ""), Err(ComponentTooLarge { component: 100 }));
 }
 
 #[test]
 fn this_build_names_its_own_version() {
-    let version = env!("CARGO_PKG_VERSION");
-    assert_eq!(Some(PEER_ID_PREFIX.to_owned()), prefix(version));
-    assert_eq!(CLIENT_NAME, format!("Bitwire {version}"));
-    assert_eq!(USER_AGENT, format!("Bitwire/{version}"));
+    let version = client_version();
+    assert_eq!(version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(client_name(), format!("Bitwire {version}"));
+    assert_eq!(user_agent(), format!("Bitwire/{version}"));
+    assert_eq!(client_prefix().len(), 8);
 }
 
 #[cfg(feature = "libtorrent")]
 mod wire {
     use std::net::SocketAddr;
 
-    use bw_adapter_torrent::identity::{CLIENT_NAME, PEER_ID_PREFIX};
+    use bw_adapter_torrent::identity::{client_name, client_prefix};
     use bw_adapter_torrent::session::{Session, Settings};
     use bw_core::torrent::Metainfo;
     use bw_core::torrent::bencode::{self, Dict, Value};
@@ -117,11 +114,11 @@ mod wire {
     async fn a_peer_reads_the_prefix_and_the_client_name() {
         let greeting = greet(torrent(Version::V1)).await;
 
-        assert_eq!(&greeting.peer_id[..8], PEER_ID_PREFIX.as_bytes());
+        assert_eq!(&greeting.peer_id[..8], client_prefix().as_bytes());
         let random = &greeting.peer_id[8..];
         assert!(random.iter().all(u8::is_ascii_graphic), "{random:?}");
         let extensions = handshake(&greeting.extensions);
-        assert_eq!(extensions.bytes("v"), Some(CLIENT_NAME.as_bytes()));
+        assert_eq!(extensions.bytes("v"), Some(client_name().as_bytes()));
     }
 
     #[tokio::test]
