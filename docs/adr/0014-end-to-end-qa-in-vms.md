@@ -13,7 +13,8 @@ Each platform runs in a VM reverted to a clean snapshot per run. The
 real shell and engine are driven by W3C WebDriver: tauri-driver on
 Windows and Linux, and on macOS an embedded WebDriver server compiled in
 only under the non-default `qa-webdriver` feature, which no release
-build enables. OS-level parts are driven by input the hypervisor sends
+build enables, and started by the app's `--qa-webdriver-port <port>`
+argument on loopback only. OS-level parts are driven by input the hypervisor sends
 into the guest, and every screenshot is taken by the hypervisor from the
 guest framebuffer. Guests are on a host-only network with a fixture server; a scenario marked as needing the internet gets a NAT interface for its duration only, with the host and local networks blocked and the block checked before it runs. Steps wait for stated conditions with bounds, never
 for a fixed time.

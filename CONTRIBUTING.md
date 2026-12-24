@@ -39,6 +39,34 @@ The bundle holds no `bitwired`; the debug app starts the one in
 Documents or Desktop, macOS asks once whether Bitwire may open files there
 before the engine can start.
 
+### The QA WebDriver server
+
+QA drives the macOS app through W3C WebDriver from a server built into
+the shell ([ADR-0014](docs/adr/0014-end-to-end-qa-in-vms.md)); Windows
+and Linux use `tauri-driver` instead. The server
+([`tauri-plugin-wdio-webdriver`](https://crates.io/crates/tauri-plugin-wdio-webdriver),
+pinned exactly) is compiled in only with the shell's non-default
+`qa-webdriver` feature, and only on macOS. It starts only when the app is
+given a port:
+
+```sh
+cargo build -p bitwire-desktop --features qa-webdriver
+target/debug/bitwire-desktop --qa-webdriver-port 4445
+```
+
+It listens on 127.0.0.1 alone and refuses a request with an `Origin`
+header or a `Host` that is not loopback on its port. Without the argument
+the app opens no port; with a value that is not a port from 1 to 65535 it
+says so and exits with status 2. The window looks the same either way. A
+change to the shell is also checked with the feature on:
+
+```sh
+cargo clippy -p bitwire-desktop --features qa-webdriver --all-targets --locked -- -D warnings
+cargo nextest run -p bitwire-desktop --features qa-webdriver --locked --no-fail-fast
+```
+
+A new version of the plugin is read, like the first, before its pin moves.
+
 ## Tests
 
 Run the Rust tests from the repository root with

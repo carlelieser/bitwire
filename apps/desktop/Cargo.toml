@@ -12,6 +12,11 @@ publish.workspace = true
 # No doc examples to run (CONTRIBUTING.md, Tests).
 doctest = false
 
+[features]
+# The WebDriver server QA drives the macOS window through (ADR-0014). Never
+# in a release build: `xtask check-release-features` fails if one turns it on.
+qa-webdriver = ["dep:tauri-plugin-wdio-webdriver"]
+
 [dependencies]
 async-trait = "0.1"
 bw-core.workspace = true
@@ -77,6 +82,9 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
     "block2",
     "std",
 ] }
+# The `qa-webdriver` feature's server, on macOS only: tauri-driver serves
+# Windows and Linux (ADR-0014). Pinned exactly, as its source was read.
+tauri-plugin-wdio-webdriver = { version = "=2.0.0", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # Toasts, whether they are turned on, and the COM activator that hears them
