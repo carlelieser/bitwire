@@ -28,7 +28,9 @@ serde_json = "1"
 tauri = { version = "2.13", features = ["linux-ksni", "tray-icon"] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
-tauri-plugin-single-instance = "2.5.5"
+# Exact: activation::hand_over copies its D-Bus name, path and method; a
+# test holds the lock file to the version they were checked against.
+tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tokio = { version = "1", features = ["macros", "sync", "time"] }
 url = "2"
@@ -118,6 +120,13 @@ minisign = "0.11"
 tauri = { version = "2.13", features = ["test"] }
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }
+
+# The start's token, taken in a process of one thread as `run` takes it:
+# without libtest, whose threads would break the take's contract. It lists a
+# test on Linux only (ARCHITECTURE §10.1).
+[[test]]
+name = "start_environment"
+harness = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
