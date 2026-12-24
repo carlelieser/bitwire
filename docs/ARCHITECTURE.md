@@ -1623,6 +1623,35 @@ Conventions:
   `{ index, reason }`: reason `file_exists` for an entry with its own
   `name` and policy `skip` whose name a file already has
   ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
+- **Listing.** Every result that lists what a call changed follows one
+  rule (`api::listing`): the first entries, at most 1,000 (`MAX_LISTED`)
+  and at most 4 MiB of them as JSON (`MAX_LISTED_BYTES`), each encoded
+  once, with a count of them all beside the list. A list stops before the
+  entry that would pass either bound, so a few very long links list fewer
+  than 1,000. Beside the views a result gives the ids of the first 100,000
+  (`MAX_LISTED_IDS`), about 29 bytes each, in the same order. So the
+  largest listing result is under 8 MiB.
+- The commands that change many jobs, `job.pause`, `job.resume`,
+  `job.retry`, `job.move`, `engine.pauseAll`, and `engine.resumeAll`,
+  answer by the same rule: `jobs`, the views of the first jobs they
+  changed, `changedCount`, how many they changed, and `ids`, the ids of the
+  first 100,000 of them, all in the order they changed. So pausing 25,000
+  jobs answers with the first views and their count rather than a reply
+  past the frame limit after every job was paused; a client learns each
+  change from `job.state` and `job.updated`, or reads the jobs again after
+  `events.resync`. `changedCount` and `ids` are new in API version 1 and
+  read as `0` and `[]` from an engine that sends neither, which lists
+  every changed job in `jobs`.
+- `job.restore` answers by the same rule: `jobs`, the views of the first
+  jobs it brought back, `restoredCount`, how many, and `ids`, the ids of
+  the first 100,000, in the order they were removed; `filesNotRestored`
+  holds the ids of the first 100,000 of them whose files did not come
+  back, and `filesNotRestoredCount` how many. So undoing the removal of
+  25,000 jobs answers within a message, under 10 MiB at most.
+  `restoredCount`, `ids`, and `filesNotRestoredCount` are new in API
+  version 1 and read as `0`, `[]`, and `0` from an engine that sends
+  none, which lists every restored job in `jobs` and every id in
+  `filesNotRestored`.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.

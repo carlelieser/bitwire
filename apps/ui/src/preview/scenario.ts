@@ -7,6 +7,7 @@ import { conflictJobs } from "./conflictJobs";
 import { categoryFieldJobs, RETIRED } from "./categoryFieldJobs";
 import { withCategorySettings, withLockedCategories, withLockedUserCategories, withUnmountedFolder } from "./categorySettings";
 import { integrityJobs } from "./integrityJobs";
+import type { Listing } from "./fakeListing";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
 import { manyJobs } from "./manyJobs";
@@ -67,6 +68,8 @@ export interface Scenario {
   addText?: () => string;
   /** How long the engine takes to answer a probe; at once when absent. */
   probeMs?: number;
+  /** How much a command's answer lists; the engine's own when absent. */
+  listing?: Listing;
 }
 
 /** 10,000 links of every size the fake engine knows, and some it refuses. */

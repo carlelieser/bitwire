@@ -20,7 +20,7 @@ use bw_core::exit;
 use bw_core::location::{self, Location, Surroundings};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::{PolicyPort, StateError, StateErrorKind};
-use bw_rpc::{Listener, ServerConfig};
+use bw_rpc::{Bounds, Listener, ServerConfig};
 use bw_store_sqlite::SqliteStore;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
@@ -201,6 +201,7 @@ impl Engine {
             engine: app.clone(),
             events,
             shutdown: shutdown.clone(),
+            bounds: Bounds::default(),
         });
         let server = tokio::spawn(bw_rpc::serve(listener, server_config));
         Ok(Self {

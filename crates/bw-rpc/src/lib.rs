@@ -4,6 +4,7 @@
 //! token and negotiates the API version before any other call is served.
 
 mod add;
+mod bounds;
 mod catalog;
 mod commands;
 mod counts;
@@ -15,6 +16,7 @@ mod frame;
 mod fs;
 mod jobs;
 mod list;
+mod listed;
 mod listener;
 mod names;
 mod openrpc;
@@ -37,6 +39,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinSet;
 
+pub use bounds::Bounds;
 pub use listener::{Accept, Connection, Listener};
 pub use openrpc::document as openrpc_document;
 
@@ -65,6 +68,7 @@ pub struct ServerConfig {
     /// started the server watches it and must then stop the engine, which
     /// releases `engine.lock`.
     pub shutdown: watch::Sender<bool>,
+    pub bounds: Bounds,
 }
 
 impl std::fmt::Debug for ServerConfig {
