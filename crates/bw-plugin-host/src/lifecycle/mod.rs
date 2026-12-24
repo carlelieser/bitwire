@@ -189,8 +189,10 @@ impl PluginsPort for Lifecycle {
 
     /// A running plugin restarts under its new grants: it is compiled
     /// first, outside the change lock, and compiled again should it have
-    /// started meanwhile.
+    /// started meanwhile. A grant that will be refused is refused before
+    /// anything compiles, and checked again under the lock.
     async fn set_grant(&self, id: &PluginId, grant: Grant) -> Result<PluginChange, PluginRefusal> {
+        change::check_grantable(id, &self.record(id).await?, grant)?;
         loop {
             let is_running = self.running.lock().await.contains_key(id);
             let loaded = if is_running {

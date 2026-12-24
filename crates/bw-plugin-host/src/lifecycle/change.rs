@@ -144,7 +144,7 @@ impl Lifecycle {
 
 /// Refuses a grant change the manifest does not ask for, and a grant of
 /// a capability this engine does not provide.
-fn check_grantable(id: &PluginId, record: &PluginRecord, grant: Grant) -> Result<(), PluginRefusal> {
+pub(super) fn check_grantable(id: &PluginId, record: &PluginRecord, grant: Grant) -> Result<(), PluginRefusal> {
     let capability = grant.capability;
     if stored_manifest(record)?.request(capability).is_none() {
         let reason = format!("{id} does not ask for {capability}");

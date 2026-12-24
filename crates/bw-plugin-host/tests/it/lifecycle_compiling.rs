@@ -10,11 +10,12 @@ use std::sync::Arc;
 use std::task::Poll;
 
 use crate::support::guest::Guest;
+use crate::support::host::id;
 use crate::support::watched_state::{Hold, WatchedState};
 use crate::support::lifecycle::Plugins;
 use crate::support::timing::poll_once;
-use bw_core::plugin::{PluginChange, PluginId};
-use bw_core::ports::PluginsPort;
+use bw_core::plugin::{Capability, PluginChange, PluginId};
+use bw_core::ports::{Grant, PluginRefusalKind, PluginsPort};
 use bw_testkit::fakes::MemoryState;
 
 const HELD: &str = "dev.example.held";
@@ -86,4 +87,26 @@ async fn a_second_start_waits_for_the_first_to_compile_before_it_reads() {
     assert_eq!(reads, 0, "the second package was read while the first compiled");
     assert_eq!(first.await.expect("first started"), PluginChange::Enabled);
     assert_eq!(second.await.expect("second started"), PluginChange::Enabled);
+}
+
+#[tokio::test]
+async fn a_grant_that_is_refused_compiles_nothing() {
+    let state = Arc::new(MemoryState::default());
+    let port = Arc::new(WatchedState::new(state.clone(), Hold::Nothing));
+    let plugins = Plugins::reading(port.clone(), state);
+    plugins.install(&Guest::new().build(), "").await.expect("installed");
+    let grant = Grant {
+        capability: Capability::Exec,
+        is_granted: true,
+    };
+    let reads = port.reads(&id());
+
+    let refusal = plugins
+        .lifecycle
+        .set_grant(&id(), grant)
+        .await
+        .expect_err("not requested");
+
+    assert_eq!(refusal.kind, PluginRefusalKind::NotRequested);
+    assert_eq!(port.reads(&id()), reads, "the package was read to compile it");
 }
