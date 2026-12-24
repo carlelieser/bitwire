@@ -4164,6 +4164,7 @@ binary. Credentials use the file vault; no browser integration is registered.
 - "Forget job" removes its history row, request context, and audit events.
   The engine's and the app's log files identify a job by its id and host only, never its link's path, its name, or a file's name; a job's own log, shown in its Log tab, is the job's and is removed with it.
 - Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker. This is not built yet: until it is, `--private` is not an option, and every job keeps its history.
+- Bitwire's data folder, which holds your downloads list, settings, sign-in token, logs, and crash reports, can be opened only by your own account on this computer: Bitwire makes it so when it starts, and doesn't start if it can't.
 - **Accept:** after forgetting a job, its URL and filename appear nowhere in the database or logs; NFR-S7 verification passes.
 
 ---
