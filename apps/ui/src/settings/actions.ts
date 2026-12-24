@@ -73,7 +73,7 @@ export async function countCompleted(api: EngineApi): Promise<number> {
 /** Takes finished downloads off the list, leaving their files; a toast says how many, with **Undo**. */
 export async function clearCompleted(api: EngineApi, queue: ToastQueue = toasts): Promise<number> {
   const result = await api.jobRemove({ filter: { state: "complete" } });
-  const removed = result.changedCount ?? 0;
+  const removed = result.removedCount ?? 0;
   queue.show(removedToast(api, `Cleared ${downloads(removed)}.`, result.undo, queue));
   return removed;
 }

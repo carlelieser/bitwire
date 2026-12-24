@@ -1712,7 +1712,7 @@ Conventions:
   with a count of them all beside each list, and the ids of the first
   100,000 jobs it changed (`MAX_LISTED_IDS`), in order: `jobs`, the views
   of the first changed jobs, `changedCount`, how many changed, and `ids`.
-  `job.remove` and `job.forget` answer with `changedCount` and `ids` for
+  `job.remove` and `job.forget` answer with `removedCount` and `ids` for
   the jobs they took off the list, and `job.remove` also says
   `trashedCount`, the files that went to the Trash; `job.restore` answers
   with `jobs`, `changedCount`, and `ids` for the jobs that came back, and

@@ -21,7 +21,7 @@ fn a_remove_reply_of_an_older_engine_still_decodes() {
     let reply: RemoveResult = serde_json::from_value(old).expect("old shape");
 
     assert!(reply.ids.is_empty(), "an older engine lists them as `removed`");
-    assert_eq!((reply.changed_count, reply.trashed_count), (0, 0));
+    assert_eq!((reply.removed_count, reply.trashed_count), (0, 0));
     assert_eq!(reply.undo.as_deref(), Some("u"));
 }
 

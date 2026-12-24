@@ -65,11 +65,11 @@ export async function sendRuns(runs: readonly string[][], call: (ids: string[]) 
 }
 
 function mergedRemovals(left: RemoveResult, right: RemoveResult): RemoveResult {
-  const changedCount = (left.changedCount ?? 0) + (right.changedCount ?? 0);
+  const removedCount = (left.removedCount ?? 0) + (right.removedCount ?? 0);
   const dataKept = [...(left.dataKept ?? []), ...(right.dataKept ?? [])].slice(0, LISTED);
   const undo = right.undo ?? left.undo;
   return {
-    changedCount,
+    removedCount,
     ids: mergedIds(left, right),
     trashedCount: (left.trashedCount ?? 0) + (right.trashedCount ?? 0),
     dataKeptCount: (left.dataKeptCount ?? 0) + (right.dataKeptCount ?? 0),

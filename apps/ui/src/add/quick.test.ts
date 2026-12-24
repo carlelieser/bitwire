@@ -29,7 +29,7 @@ function engine(fail?: string) {
       const answers: Record<string, unknown> = {
         "queue.list": { queues: [queue("q1", true), queue("q2")] },
         "job.add": { jobs: [job("j1", "big.iso")] },
-        "job.remove": { changedCount: 1, ids: ["j1"], trashedCount: 0, skippedCount: 0 },
+        "job.remove": { removedCount: 1, ids: ["j1"], trashedCount: 0, skippedCount: 0 },
       };
       return Promise.resolve(answers[method]);
     },

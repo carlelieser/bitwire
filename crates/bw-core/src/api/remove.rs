@@ -49,9 +49,9 @@ pub enum StateGroup {
 pub struct RemoveResult {
     /// How many jobs were removed.
     #[serde(default)]
-    pub changed_count: u64,
+    pub removed_count: u64,
     /// The ids of the first 100,000 removed jobs, in order; every one
-    /// while `changedCount` is no more.
+    /// while `removedCount` is no more.
     #[serde(default)]
     pub ids: Vec<String>,
     /// How many of their files went to the Trash.

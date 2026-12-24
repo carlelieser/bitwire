@@ -36,7 +36,7 @@ describe("commands on jobs named by id, as the engine answers them", () => {
 
     const removed = await engine.jobRemove({ ids: [complete], deleteData: true, expect: "unfinished" });
 
-    expect([removed.changedCount, removed.trashedCount]).toEqual([0, 0]);
+    expect([removed.removedCount, removed.trashedCount]).toEqual([0, 0]);
     expect(removed.skipped).toEqual([{ id: complete, reason: "state_changed" }]);
     expect((await engine.jobGet({ id: complete })).state).toBe("complete");
   });

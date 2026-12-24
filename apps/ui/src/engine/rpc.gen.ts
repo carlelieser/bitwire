@@ -1335,10 +1335,6 @@ export type RemoteChange = "restart" | "fail" | "trust";
  */
 export interface RemoveResult {
   /**
-   * How many jobs were removed.
-   */
-  changedCount?: number;
-  /**
    * Removed jobs whose file would not go to the Trash, or whose part
    * would not be deleted: the data stays where it was, and `undo`
    * brings the job back. The first 1,000.
@@ -1350,9 +1346,13 @@ export interface RemoveResult {
   dataKeptCount?: number;
   /**
    * The ids of the first 100,000 removed jobs, in order; every one
-   * while `changedCount` is no more.
+   * while `removedCount` is no more.
    */
   ids?: string[];
+  /**
+   * How many jobs were removed.
+   */
+  removedCount?: number;
   /**
    * The first 1,000 it skipped.
    */

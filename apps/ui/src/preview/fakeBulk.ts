@@ -30,7 +30,7 @@ export function jobsResult(selection: Selection, changed: JobView[], exists: (id
 
 /** `job.remove` and `job.forget`. */
 export function removeResult(selection: Selection, removed: string[], skipOf: SkipOf): RemoveResult {
-  return { changedCount: removed.length, ids: removed.slice(0, LISTED_IDS), trashedCount: 0, dataKeptCount: 0, ...skipsOf(selection, skipOf) };
+  return { removedCount: removed.length, ids: removed.slice(0, LISTED_IDS), trashedCount: 0, dataKeptCount: 0, ...skipsOf(selection, skipOf) };
 }
 
 /** Whether a job in `state` is in the group a removal's `expect` names. */

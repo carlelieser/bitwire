@@ -75,7 +75,7 @@ async fn a_job_that_finished_since_the_client_saw_it_keeps_its_file() {
     let params = json!({ "ids": [done], "deleteData": true, "expect": "unfinished" });
     let removed = peer.ok("job.remove", params).await;
 
-    assert_eq!(removed["changedCount"], 0);
+    assert_eq!(removed["removedCount"], 0);
     assert_eq!(removed["trashedCount"], 0);
     assert_eq!(reasons(&removed), [(done, json!("state_changed"))]);
     assert_eq!(peer.storage.file(&file).as_deref(), Some(&b"twelve bytes"[..]));
@@ -100,6 +100,19 @@ async fn an_id_named_twice_counts_once_and_its_removal_can_be_undone() {
     assert_eq!(restored["changedCount"], 2);
     let listed = peer.ok("job.list", json!({ "limit": 10 })).await;
     assert_eq!(listed["total"], 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_removal_answers_how_many_it_removed_with_their_ids() {
+    let mut peer = Peer::ready().await;
+    let (first, second) = (add(&mut peer, HANGING).await, add(&mut peer, URL).await);
+
+    let params = json!({ "ids": [first, UNKNOWN, second], "deleteData": false });
+    let removed = peer.ok("job.remove", params).await;
+
+    assert_eq!(removed["removedCount"], 2);
+    assert_eq!(removed["ids"], json!([first, second]));
+    assert_eq!(removed.get("changedCount"), None, "the count is named for what it counts");
 }
 
 #[tokio::test(start_paused = true)]
@@ -203,7 +216,7 @@ async fn a_hundred_thousand_removed_jobs_come_back_with_one_undo() {
         size(&removed),
         size(&restored)
     );
-    assert_eq!(removed["changedCount"], MANY + 1);
+    assert_eq!(removed["removedCount"], MANY + 1);
     assert_eq!(removed["skippedCount"], 0);
     assert_eq!(removed["ids"], json!(ids[..100_000]), "the first 100,000 ids");
     assert_eq!(restored["changedCount"], MANY + 1);
