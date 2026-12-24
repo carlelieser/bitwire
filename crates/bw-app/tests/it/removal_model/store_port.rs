@@ -6,8 +6,9 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord,
-    QueueRecord, ResourceRecord, SealedContext, StateError, StatePort, StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
+    JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StatePort,
+    StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;

@@ -112,7 +112,11 @@ async fn a_removal_answers_how_many_it_removed_with_their_ids() {
 
     assert_eq!(removed["removedCount"], 2);
     assert_eq!(removed["ids"], json!([first, second]));
-    assert_eq!(removed.get("changedCount"), None, "the count is named for what it counts");
+    assert_eq!(
+        removed.get("changedCount"),
+        None,
+        "the count is named for what it counts"
+    );
 }
 
 #[tokio::test(start_paused = true)]

@@ -7,8 +7,8 @@ use bw_core::ports::{Ageing, JobRecord, StateWrite};
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::Reading;
 
-use super::trust::{quoted, read_write};
 use super::Jobs;
+use super::trust::{quoted, read_write};
 use crate::AppError;
 
 /// The last place handed out in the completion order. It only grows, so

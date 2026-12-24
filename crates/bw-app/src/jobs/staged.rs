@@ -78,7 +78,11 @@ impl Jobs {
     /// Stores the staged changes in one batch, with the completion order's
     /// places for the jobs that have just completed, and publishes each
     /// change of state; stores none when the batch fails.
-    pub(super) async fn store(&self, mut staged: Vec<Staged>, now: Reading) -> Result<Vec<JobRecord>, AppError> {
+    pub(super) async fn store(
+        &self,
+        mut staged: Vec<Staged>,
+        now: Reading,
+    ) -> Result<Vec<JobRecord>, AppError> {
         let placed = match self.place_newly_complete(&mut staged, now).await {
             Ok(placed) => placed,
             Err(error) => {
@@ -106,7 +110,11 @@ impl Jobs {
 
     /// Gives the staged jobs that have just completed, in order, their
     /// places, and returns the writes that store the order's new end.
-    async fn place_newly_complete(&self, staged: &mut [Staged], now: Reading) -> Result<Vec<StateWrite>, AppError> {
+    async fn place_newly_complete(
+        &self,
+        staged: &mut [Staged],
+        now: Reading,
+    ) -> Result<Vec<StateWrite>, AppError> {
         let mut completed: Vec<JobRecord> = staged
             .iter()
             .filter(|one| one.is_newly_complete())

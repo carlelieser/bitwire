@@ -143,7 +143,10 @@ async fn batch_of_two_judging(is_reversed: bool) {
     port.release();
     idle().await;
 
-    assert!(removing.is_finished(), "the batch ends with nothing left to wait for");
+    assert!(
+        removing.is_finished(),
+        "the batch ends with nothing left to wait for"
+    );
     let removed = removing.await.expect("task").expect("remove");
     assert_eq!(removed.jobs.done, ids);
     let none = Vec::<std::path::PathBuf>::new();
