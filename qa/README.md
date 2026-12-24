@@ -43,6 +43,50 @@ arm64 builds are exercised.
 | QA-REM-01 | Remove a finished download and keep its file | C1 |
 | QA-REM-02 | Remove a finished download and send its file to the Trash | C1 |
 | QA-CAN-01 | Cancel an unfinished download | C1 |
+| QA-WEL-10 | Walk every step and keep the defaults | C1 |
+| QA-WEL-11 | Choose something on every step | C1 |
+| QA-WEL-12 | Skip setup part-way through | C2 |
+| QA-WEL-13 | Run setup again from Settings | C2 |
+| QA-WEL-14 | A data folder that was already in use | C1 |
+| QA-WEL-15 | The browser step | C2 |
+| QA-CRH-01 | Crash reports are off until the person turns them on | C1 |
+| QA-CRH-02 | A crash with crash reports on | C1 |
+| QA-CRH-03 | At most ten reports are kept | C3 |
+| QA-PRV-01 | A private download leaves no history | C1 |
+| QA-SET-00 | The sections the Settings window has | C2 |
+| QA-SET-40 | Every section shows the documented defaults | C2 |
+| QA-SET-41 | A change applies at once, a wrong value does not, and defaults come back | C2 |
+| QA-SET-42 | Settings while the engine is stopped | C2 |
+| QA-SET-43 | Settings comes forward after work in the main window | C2 |
+| QA-SET-44 | Keep only the last downloads in history | C2 |
+| QA-SET-01 | Add a category of my own and have downloads sorted into it | C2 |
+| QA-SET-02 | What the category sheet refuses | C2 |
+| QA-SET-03 | Edit a built-in category, remove my own, restore | C2 |
+| QA-SET-10 | Download through a manual proxy | C2 |
+| QA-SET-20 | Browser integration section | C2 |
+| QA-SET-30 | Plugins section | C2 |
+| QA-LSU-01 | The sidebar's numbers follow the engine | C2 |
+| QA-LSU-02 | More than 1,000 selected: five actions are disabled with a reason | C3 |
+| QA-APP-10 | Opening Bitwire again brings its window forward (Linux) | C2 |
+| QA-APP-11 | A second start from the launcher hands its activation token on (Linux) | C3 |
+| QA-APP-12 | A link or file handed to a second start reaches the add dialog (Linux; evidence for #286) | C2 |
+| QA-APP-13 | A first start with a link opens the add dialog (Linux; evidence for #286) | C2 |
+| QA-APP-14 | Clicking a notification brings Bitwire forward (Linux) | C3 |
+| QA-APP-15 | Repeated starts with no token each ask for attention (Linux) | C3 |
+| QA-APP-16 | Programs the shell starts do not inherit its activation token (Linux) | C3 |
+| QA-APP-17 | Launcher-started app, second launcher start: the token arrives (Linux) | C3 |
+| QA-APP-18 | Shell-started app, second launcher start: the token arrives (Linux) | C3 |
+| QA-APP-19 | Launcher-started app whose entry name has no space, second launcher start: the token arrives (Linux) | C3 |
+| QA-APP-20 | A handed-over token's shape: a control character is refused, a space and é are not (Linux) | C3 |
+| QA-PAL-01 | Open, read, move, and close the palette | C2 |
+| QA-PAL-02 | Run commands from the palette | C2 |
+| QA-PAL-03 | Find a download, add a link, and search from the palette | C2 |
+| QA-APP-01 | Themes, density, and the window that comes back as it was left | C2 |
+| QA-APP-02 | The documented shortcuts | C1 |
+| QA-FBK-01 | Messages appear where the documentation puts them | C2 |
+| QA-ADP-01 | Adapters are not shown as such | C3 |
+
+QA-APP-10, 11 and 14 to 20 check Linux window activation against text that PR #251 adds (FEATURES §F-5.1 Settings, Window, under P-67; ARCHITECTURE §10.1). They apply from the build that includes #251; on an earlier build their verdict is NOT BUILT, not FAIL. The macOS base script records the restore image's SHA-256 beside it as a record, not a check: the image is Apple's, signed, and restored by Virtualization.framework.
 
 ## Release soak
 
