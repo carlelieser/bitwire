@@ -4,7 +4,7 @@
 use bw_crash::{Channel, Process, Report};
 use serde_json::Value;
 
-use crate::support::{installed, keys, only_report, panic_with, previous_calls};
+use crate::support::{installed, keys, only_report, panic_with, previous_calls, strings};
 
 const FIELDS: [&str; 9] = [
     "arch",
@@ -44,7 +44,7 @@ fn a_panic_writes_one_report_of_the_fixed_fields() {
     let frames = json["backtrace"].as_array().expect("frames");
     assert!(!frames.is_empty());
     for frame in frames {
-        assert_eq!(keys(frame), ["offset", "symbol"], "{frame}");
+        assert_eq!(keys(frame), ["module", "offset", "symbol"], "{frame}");
     }
     let report: Report = serde_json::from_value(json).expect("a report");
     assert_eq!(report.version, env!("CARGO_PKG_VERSION"));
@@ -62,10 +62,9 @@ fn a_panic_writes_one_report_of_the_fixed_fields() {
         .iter()
         .filter_map(|frame| frame.symbol.as_deref())
         .collect();
-    assert!(
-        symbols.iter().any(|symbol| symbol.contains("panic_with")),
-        "{symbols:?}"
-    );
+    // Windows reads no symbol in a panic (`symbols::on_windows_…`).
+    let is_named = |symbol: &&str| symbol.contains("panic_with");
+    assert!(cfg!(windows) || symbols.iter().any(is_named), "{symbols:?}");
 }
 
 #[test]
@@ -76,10 +75,16 @@ fn nothing_of_the_person_is_written_neither_the_message_nor_a_folder() {
 
     panic_with("could not open /Users/someone/Downloads/secret.iso from https://example.com/secret.iso");
 
-    let text = only_report(&reports);
+    // Read as parsed, so a Windows path is matched with its `\` as one.
+    let json: Value = serde_json::from_str(&only_report(&reports)).expect("JSON");
+    let written = strings(&json);
     let folders = [
         Some(env!("CARGO_MANIFEST_DIR").to_owned()),
         Some(dir.path().display().to_string()),
+        // Where a module's path would lead: the build's own folder.
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| Some(exe.parent()?.display().to_string())),
         std::env::var("HOME").ok(),
         std::env::var("USERPROFILE").ok(),
     ];
@@ -91,8 +96,10 @@ fn nothing_of_the_person_is_written_neither_the_message_nor_a_folder() {
         "https",
     ];
     let secrets = folders.into_iter().flatten().chain(words.map(str::to_owned));
-    for secret in secrets.filter(|secret| !secret.is_empty()) {
-        assert!(!text.contains(&secret), "{secret} in {text}");
+    // A home of `/`, as some containers have, is in every report's text.
+    for secret in secrets.filter(|secret| secret.len() >= 3) {
+        let holding: Vec<&&str> = written.iter().filter(|text| text.contains(&secret)).collect();
+        assert!(holding.is_empty(), "{secret} in {holding:?}");
     }
 }
 

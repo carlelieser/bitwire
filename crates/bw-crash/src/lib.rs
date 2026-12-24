@@ -8,6 +8,7 @@
 
 mod fatal;
 mod folder;
+mod module;
 mod report;
 mod system;
 
@@ -21,7 +22,7 @@ use bw_core::time::Timestamp;
 
 pub use fatal::{Fatal, caught, fatal_here};
 pub use folder::{KEPT, Reports, Saved};
-pub use report::{Channel, Frame, Location, Process, Report};
+pub use report::{Channel, Frame, Location, Process, Report, SymbolTurn, symbol_turn};
 
 /// The wall clock a report's time is read from.
 pub type Wall = Arc<dyn Fn() -> Timestamp + Send + Sync>;
@@ -42,8 +43,9 @@ impl Switch {
 }
 
 /// Installs this process's panic hook: while the switch it returns is on,
-/// a panic writes its report to `reports`, timed by `wall`, once for each
-/// place in the source a panic comes from in this run. The hook it
+/// a panic writes its report to `reports`, timed by `wall`; a panic not
+/// known to be fatal writes once for each place in the source it comes
+/// from in this run, and a fatal one always. The hook it
 /// replaces runs after it, so the panic is still written to stderr as
 /// before.
 pub fn install(reports: Reports, process: Process, wall: Wall) -> Switch {
@@ -84,13 +86,19 @@ struct Hook {
 
 impl Hook {
     fn keep(&self, info: &PanicHookInfo<'_>) {
-        if !self.switch.is_on() || !self.is_first_from(info.location()) {
+        if !self.switch.is_on() {
+            return;
+        }
+        // A crash's report is never left out (A-125): only a panic not
+        // known to be fatal writes once per place.
+        let fatal = fatal::is_fatal();
+        if !fatal && !self.is_first_from(info.location()) {
             return;
         }
         // A report that cannot be written is lost: nobody can be told
         // while the process panics, and the panic itself is still written
         // by the hook that runs next.
-        let report = self.blank.of_panic(info, fatal::is_fatal());
+        let report = self.blank.of_panic(info, fatal);
         let _ = self.reports.keep(&report, (self.wall)());
     }
 

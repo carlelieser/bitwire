@@ -103,6 +103,33 @@ pub fn names_in(folder: &Path) -> Vec<String> {
     names
 }
 
+/// Each report saved, newest first: its second and whether it is fatal.
+pub fn fatal_by_time(reports: &Reports) -> Vec<(i64, bool)> {
+    let saved = reports.list().expect("list the reports");
+    saved
+        .iter()
+        .map(|saved| {
+            let text = reports.text(saved).expect("read the report");
+            let report: Report = serde_json::from_str(&text).expect("a report");
+            (saved.time.0, report.fatal)
+        })
+        .collect()
+}
+
+/// Every string a JSON value holds, its keys included, as they read once
+/// parsed: a `\` is one, not the two the text escapes it as.
+pub fn strings(value: &Value) -> Vec<&str> {
+    match value {
+        Value::String(text) => vec![text.as_str()],
+        Value::Array(items) => items.iter().flat_map(strings).collect(),
+        Value::Object(fields) => fields
+            .iter()
+            .flat_map(|(key, value)| std::iter::once(key.as_str()).chain(strings(value)))
+            .collect(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => Vec::new(),
+    }
+}
+
 /// An object's keys, sorted.
 pub fn keys(value: &Value) -> Vec<&str> {
     let mut keys: Vec<&str> = value

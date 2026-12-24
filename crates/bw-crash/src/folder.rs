@@ -5,6 +5,7 @@
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use bw_core::time::Timestamp;
 
@@ -12,6 +13,11 @@ use crate::{Process, Report};
 
 /// The most reports a folder keeps; the oldest goes first.
 pub const KEPT: usize = 10;
+
+/// One writer at a time in this process: of two reports of one second,
+/// the one that came first is the one checked against, and no thread
+/// removes a report another is still writing.
+static WRITING: Mutex<()> = Mutex::new(());
 
 const FOLDER: &str = "crashes";
 const EXTENSION: &str = ".json";
@@ -88,17 +94,19 @@ impl Reports {
 
     /// Writes `report` as the one of `at`, then removes the oldest beyond
     /// [`KEPT`]. Of two reports of one process in one second, the first is
-    /// kept.
+    /// kept, unless the second is fatal: a crash's report is never left
+    /// out, and takes the second's name (A-125).
     pub fn keep(&self, report: &Report, at: Timestamp) -> io::Result<()> {
+        let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         private_folder(&self.folder)?;
         let saved = Saved::new(at, report.process);
         let path = self.folder.join(&saved.name);
-        if path.try_exists()? {
+        if !report.fatal && path.try_exists()? {
             return Ok(());
         }
         let text = serde_json::to_vec_pretty(report).map_err(io::Error::other)?;
         let partial = self.folder.join(format!("{}{PARTIAL}", saved.name));
-        // Another writer of this second has the name: the first is kept.
+        // Another run of this process's kind is writing this second's.
         let Some(file) = private_file(&partial)? else {
             return Ok(());
         };
@@ -107,8 +115,8 @@ impl Reports {
             return Err(error);
         }
         fs::rename(&partial, &path)?;
-        self.remove_left_over(&saved)?;
-        self.remove_oldest()
+        self.remove_oldest()?;
+        self.remove_left_over(&saved)
     }
 
     fn remove_oldest(&self) -> io::Result<()> {
@@ -120,7 +128,8 @@ impl Reports {
 
     /// Removes what an earlier writer of the same process left half
     /// written, by a full disk or by its end; another process's is its own
-    /// to finish.
+    /// to finish. No thread of this process is writing one meanwhile: the
+    /// caller holds [`WRITING`].
     fn remove_left_over(&self, newest: &Saved) -> io::Result<()> {
         for entry in fs::read_dir(&self.folder)? {
             let name = entry?.file_name();
@@ -145,10 +154,11 @@ fn gone(removed: io::Result<()>) -> io::Result<()> {
 }
 
 /// Makes the reports' folder, the owner's alone like the data folder it is
-/// in; one that is there already is kept, and a data folder that is gone
-/// is not made again.
+/// in on unix, and on Windows with the data folder's access; one that is
+/// there already is kept, and a data folder that is gone is not made again.
 fn private_folder(folder: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
+    builder.recursive(false);
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
     match builder.create(folder) {

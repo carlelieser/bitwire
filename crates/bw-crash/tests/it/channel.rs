@@ -9,4 +9,6 @@ fn a_pre_release_is_beta_and_a_plain_version_stable() {
     assert_eq!(Channel::of("1.2.0-dev"), Channel::Beta);
     assert_eq!(Channel::of("1.2.0"), Channel::Stable);
     assert_eq!(Channel::of("1.2.0+build.5"), Channel::Stable);
+    assert_eq!(Channel::of("1.2.0+build-5"), Channel::Stable);
+    assert_eq!(Channel::of("1.2.0-beta.1+b-2"), Channel::Beta);
 }

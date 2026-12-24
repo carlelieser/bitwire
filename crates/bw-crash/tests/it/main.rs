@@ -10,3 +10,4 @@ mod hook;
 mod location;
 mod saved;
 mod support;
+mod symbols;

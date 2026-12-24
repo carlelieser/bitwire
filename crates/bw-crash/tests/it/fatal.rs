@@ -1,12 +1,11 @@
-//! A panic the process survives writes a report too, marked not fatal, and
-//! a place panics come from again writes one report in a run (A-125).
+//! A panic off the main path writes a report too, not known to be fatal; a
+//! place that panics again writes one such report in a run; and a crash's
+//! report is never left out (A-125).
 
-use bw_crash::Report;
-
-use crate::support::{installed, on_thread, panic_with, previous_calls, the_report};
+use crate::support::{fatal_by_time, installed, on_thread, panic_with, previous_calls, the_report};
 
 #[test]
-fn a_panic_the_process_survives_writes_one_report_marked_not_fatal() {
+fn a_panic_off_the_main_path_writes_one_report_not_known_to_be_fatal() {
     let dir = tempfile::tempdir().expect("temp dir");
     let (reports, switch, _) = installed(dir.path());
     switch.set(true);
@@ -31,6 +30,20 @@ fn a_panic_on_the_processs_main_path_is_marked_fatal() {
 }
 
 #[test]
+fn once_the_mark_is_dropped_a_panic_is_not_known_to_be_fatal() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (reports, switch, _) = installed(dir.path());
+    switch.set(true);
+
+    on_thread(|| {
+        drop(bw_crash::fatal_here());
+        panic!("after the mark");
+    });
+
+    assert!(!the_report(&reports).fatal);
+}
+
+#[test]
 fn a_panic_caught_on_the_main_path_is_not_fatal_and_the_next_one_is() {
     let dir = tempfile::tempdir().expect("temp dir");
     let (reports, switch, clock) = installed(dir.path());
@@ -46,15 +59,42 @@ fn a_panic_caught_on_the_main_path_is_not_fatal_and_the_next_one_is() {
         panic!("main's, after it");
     });
 
-    let saved = reports.list().expect("list");
-    let fatal: Vec<(i64, bool)> = saved
-        .iter()
-        .map(|saved| {
-            let report: Report = serde_json::from_str(&reports.text(saved).expect("read")).expect("a report");
-            (saved.time.0, report.fatal)
-        })
-        .collect();
-    assert_eq!(fatal, [(2, true), (1, false)]);
+    assert_eq!(fatal_by_time(&reports), [(2, true), (1, false)]);
+}
+
+#[test]
+fn a_crash_from_a_place_that_wrote_a_report_before_writes_one_all_the_same() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (reports, switch, clock) = installed(dir.path());
+    switch.set(true);
+    clock.set(1);
+    let later = clock.clone();
+
+    on_thread(move || {
+        let _main = bw_crash::fatal_here();
+        let fail = || panic!("from one place");
+        assert!(bw_crash::caught(fail).is_err());
+        later.set(2);
+        fail();
+    });
+
+    assert_eq!(fatal_by_time(&reports), [(2, true), (1, false)]);
+}
+
+#[test]
+fn a_crash_in_the_second_of_an_earlier_report_takes_its_place() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (reports, switch, clock) = installed(dir.path());
+    switch.set(true);
+    clock.set(1);
+
+    on_thread(|| {
+        let _main = bw_crash::fatal_here();
+        assert!(bw_crash::caught(|| panic!("caught first")).is_err());
+        panic!("main's, in the same second");
+    });
+
+    assert_eq!(fatal_by_time(&reports), [(1, true)]);
 }
 
 #[test]

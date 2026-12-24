@@ -2,7 +2,7 @@
 //! nothing half written left behind, and the owner's alone.
 
 use bw_core::time::Timestamp;
-use bw_crash::{KEPT, Process, Reports};
+use bw_crash::{KEPT, Location, Process, Report, Reports};
 
 use crate::support::{names_in, report_of};
 
@@ -51,23 +51,52 @@ fn a_report_is_named_by_its_time_and_process_and_listed_newest_first() {
     );
 }
 
+/// A report of a panic not known to be fatal, from `file`.
+fn not_fatal_from(file: &str) -> Report {
+    Report {
+        fatal: false,
+        location: Some(Location {
+            file: file.to_owned(),
+            line: 1,
+        }),
+        ..report_of(Process::Engine)
+    }
+}
+
+/// The only report saved.
+fn kept(reports: &Reports) -> Report {
+    let saved = reports.list().expect("list");
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    serde_json::from_str(&reports.text(&saved[0]).expect("read")).expect("a report")
+}
+
 #[test]
 fn of_two_reports_of_one_process_in_one_second_the_first_is_kept() {
     let dir = tempfile::tempdir().expect("temp dir");
     let reports = Reports::in_data_dir(dir.path());
-    let first = report_of(Process::Engine);
-    let second = bw_crash::Report {
-        fatal: false,
-        ..report_of(Process::Engine)
-    };
+    let first = not_fatal_from("crates/a.rs");
 
     reports.keep(&first, Timestamp(5)).expect("kept");
-    reports.keep(&second, Timestamp(5)).expect("left out");
+    reports
+        .keep(&not_fatal_from("crates/b.rs"), Timestamp(5))
+        .expect("left out");
 
-    let saved = reports.list().expect("list");
-    let kept: bw_crash::Report =
-        serde_json::from_str(&reports.text(&saved[0]).expect("read")).expect("a report");
-    assert_eq!((saved.len(), kept), (1, first));
+    assert_eq!(kept(&reports), first);
+}
+
+#[test]
+fn a_crash_takes_the_second_of_an_earlier_report() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let reports = Reports::in_data_dir(dir.path());
+    let crash = report_of(Process::Engine);
+
+    reports
+        .keep(&not_fatal_from("crates/a.rs"), Timestamp(5))
+        .expect("kept");
+    reports.keep(&crash, Timestamp(5)).expect("kept over it");
+
+    assert_eq!(kept(&reports), crash);
+    assert_eq!(names_in(&dir.path().join("crashes")), ["5-engine.json"]);
 }
 
 #[test]
