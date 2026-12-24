@@ -502,7 +502,6 @@ dependencies = [
  "bw-core",
  "bw-engine",
  "bw-rpc-client",
- "bw-store-sqlite",
  "bw-testkit",
  "clap",
  "rustix",
