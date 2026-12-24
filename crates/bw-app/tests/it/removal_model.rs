@@ -49,7 +49,7 @@ use std::sync::{Arc, Mutex};
 /// The sequences the test runs, one after another: ids are made from a
 /// clock that only moves forward across the process, so sequences run in
 /// parallel would draw them in an order that varies from run to run.
-const SEQUENCES: u64 = 300;
+const SEQUENCES: u64 = 600;
 /// Names the one seed to replay.
 pub const REPLAY: &str = "REMOVAL_MODEL_SEED";
 
