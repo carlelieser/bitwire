@@ -148,3 +148,27 @@ async fn a_ratio_limit_is_stored_and_read_within_its_bound() {
         );
     }
 }
+
+#[tokio::test]
+async fn an_unknown_key_outlives_a_save_that_changes_another_option() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let store = SqliteStore::open(&path).expect("open");
+    filled(&store, &[QUEUE], &[job(JOB, QUEUE)]).await;
+    store_later_options(&path);
+    let changed = JobRecord {
+        download_limit: Some(48_000),
+        swarm: SwarmOptions {
+            upload_limit: Some(16_000),
+            ..SwarmOptions::default()
+        },
+        ..job(JOB, QUEUE)
+    };
+
+    store.commit(vec![StateWrite::put_job(changed)]).await.expect("save");
+
+    let saved = options(&path);
+    assert_eq!(saved["later"], serde_json::json!({"a": [1, null]}), "{saved}");
+    assert_eq!(saved["downloadLimit"], 48_000, "{saved}");
+    assert_eq!(saved["uploadLimit"], 16_000, "{saved}");
+}
