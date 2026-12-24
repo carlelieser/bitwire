@@ -64,7 +64,8 @@ export interface Opened {
 
 export interface OpenOptions {
   intercept?: Intercept;
-  findJob?: (input: string) => JobView | undefined;
+  /** Links that are jobs already when the dialog opens. */
+  existing?: string[];
   /** Descriptions to leave unanswered, by plugin id. */
   held?: readonly string[];
   limits?: Limits;
@@ -76,9 +77,10 @@ export async function open(initial: string, plugins: PluginView[], docs: Record<
   const scheduler = new ManualScheduler();
   const { api, calls, transport } = await fakeApi("all", options.intercept);
   const added: JobView[][] = [];
+  await transport.call("job.add", { inputs: options.existing ?? [] });
   render(() => (
     <PluginsProvider gateway={gated.gateway} scheduler={scheduler}>
-      <AddDialog api={api} transport={transport} initial={initial} findJob={options.findJob ?? (() => undefined)} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={({ jobs }) => added.push(jobs)} chooseFolder={async () => null} limits={options.limits} />
+      <AddDialog api={api} transport={transport} initial={initial} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={({ jobs }) => added.push(jobs)} chooseFolder={async () => null} limits={options.limits} />
     </PluginsProvider>
   ));
   gated.take("list").answer({ plugins, canSideload: false });

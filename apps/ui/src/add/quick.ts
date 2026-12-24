@@ -5,7 +5,6 @@
 import { toasts, type ToastQueue } from "../components/toasts";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import type { FindJob } from "./entries";
 import { parseInputs } from "./model";
 import { pickQueue, QUEUE_KEY } from "./queues";
 import type { AddSession } from "./session";
@@ -19,15 +18,11 @@ export function singleLink(text: string): string | undefined {
 
 export interface QuickAdd {
   api: EngineApi;
-  findJob: FindJob;
   storage: Pick<Storage, "getItem">;
 }
 
 /** The new job; `undefined` when the link is already a job, which only the dialog can ask about. */
 export async function quickAdd(deps: QuickAdd, input: string): Promise<JobView | undefined> {
-  if (deps.findJob(input) !== undefined) {
-    return undefined;
-  }
   const { queues } = await deps.api.queueList();
   const queue = pickQueue(queues, deps.storage.getItem(QUEUE_KEY));
   const options = queue === undefined ? {} : { queue: queue.id };

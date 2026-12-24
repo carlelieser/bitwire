@@ -13,7 +13,7 @@ async function open(text: string) {
   const { api, calls, transport } = await fakeApi("category-field");
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>
-      <AddDialog api={api} transport={transport} isStandalone initial={text} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+      <AddDialog api={api} transport={transport} isStandalone initial={text} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
     </LiveCategoriesWindow>
   ));
   await settleReads();
@@ -154,7 +154,7 @@ describe("the Category field with the settings kept live", () => {
     const { api, transport } = await fakeApi("category-field");
     render(() => (
       <LiveCategoriesWindow api={api} transport={transport}>
-        <AddDialog api={api} transport={transport} isStandalone initial={REPORT} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+        <AddDialog api={api} transport={transport} isStandalone initial={REPORT} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
       </LiveCategoriesWindow>
     ));
     await settleReads();
