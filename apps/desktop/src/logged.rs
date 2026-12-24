@@ -30,6 +30,7 @@ impl From<&CallFailure> for Why {
             CallFailure::NotConnected => Self::Said("not connected"),
             CallFailure::Closed { .. } => Self::Said("the connection closed"),
             CallFailure::BadReply { .. } => Self::Said("a reply that made no sense"),
+            CallFailure::TooLarge { .. } => Self::Said("a call too large to send"),
         }
     }
 }
@@ -138,6 +139,21 @@ mod tests {
 
             assert!(!written.contains(SENTINEL), "{written}");
         }
+    }
+
+    #[test]
+    fn a_call_too_large_is_written_without_its_sizes() {
+        let failure = CallFailure::TooLarge {
+            bytes: 987_654_321,
+            limit: 123_456_789,
+        };
+
+        let written = line("can't apply the change", Some(Why::from(&failure)));
+
+        assert_eq!(
+            written,
+            "bitwire: can't apply the change (a call too large to send)"
+        );
     }
 
     #[test]
