@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import sharedCases from "../../../../api/name-cases.json";
-import type { ConflictPolicy, NamePreview } from "../engine/rpc.gen";
+import type { ConflictPolicy, RowPreview } from "../engine/rpc.gen";
 import { FakeEngine } from "./engine";
 import { type NamedJob, previewNames } from "./fakeNames";
 import { SCENARIOS } from "./scenario";
@@ -11,13 +11,13 @@ const LINK = "https://files.example.org/a.zip";
 const FINISHED = "complete-example.pdf";
 const UNFINISHED = "finishing-in-a-few-seconds.zip";
 
-async function preview(names: string[], conflict: ConflictPolicy): Promise<NamePreview[]> {
+async function preview(names: string[], conflict: ConflictPolicy): Promise<RowPreview[]> {
   const fake = new FakeEngine(SCENARIOS.all, NOW);
   const result = await fake.jobPreviewNames({ inputs: names.map((name) => ({ input: LINK, name })), options: { conflict } });
   return result.names;
 }
 
-const numbered = (name: string): NamePreview => ({ kind: "save_as", name, numbered: true });
+const numbered = (name: string): RowPreview => ({ kind: "save_as", name, numbered: true });
 
 describe("the fake engine's name preview", () => {
   it("numbers a taken name under rename, and says what each other policy does with it", async () => {
@@ -61,7 +61,7 @@ interface SharedCase {
   policy: ConflictPolicy;
   files: string[];
   held: string[];
-  expected: NamePreview;
+  expected: RowPreview;
 }
 
 describe("the fake engine's names beside the engine's", () => {

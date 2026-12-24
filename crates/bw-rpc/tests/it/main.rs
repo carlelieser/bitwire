@@ -19,6 +19,7 @@ mod handshake;
 mod idle_exit;
 mod job_limits;
 mod jobs;
+mod kept_folder;
 mod last_response;
 mod limits;
 mod list;

@@ -1077,29 +1077,6 @@ export type LogEntryView = {
 export type LogLevel = "info" | "warning" | "error";
 
 /**
- * What an add would do to one row's name.
- */
-export type NamePreview = {
-  kind: "save_as";
-  name: string;
-  numbered: boolean;
-} | {
-  kind: "replace";
-  name: string;
-} | {
-  kind: "left_out";
-} | {
-  kind: "will_fail";
-  policy: ConflictPolicy;
-} | {
-  kind: "folder_in_the_way";
-} | {
-  kind: "unnamed";
-} | {
-  kind: "invalid_name";
-};
-
-/**
  * An input `job.add` added no job for.
  */
 export interface NotAdded {
@@ -1256,7 +1233,7 @@ export interface PreviewNamesResult {
   /**
    * One answer for each of `inputs`, in order.
    */
-  names: NamePreview[];
+  names: RowPreview[];
 }
 
 /**
@@ -1623,6 +1600,44 @@ export type RetentionRule = {
  * What a policy counts.
  */
 export type RetentionUnit = "days" | "items";
+
+/**
+ * What an add would do to one row. The call refuses no row: a row the
+ * add would refuse carries the refusal in `error` (P-40).
+ */
+export type RowPreview = {
+  /**
+   * The refusal `job.add` would give the row, with `name` `refused`:
+   * today a file path, its folder and name together, past a job's
+   * folder bound.
+   */
+  error?: RpcError;
+  /**
+   * Category sorting would put the row's file in a folder past a job's
+   * bound, so the add keeps the folder it has without its category's.
+   */
+  folderKept?: FolderKept;
+} & ({
+  kind: "save_as";
+  name: string;
+  numbered: boolean;
+} | {
+  kind: "replace";
+  name: string;
+} | {
+  kind: "left_out";
+} | {
+  kind: "will_fail";
+  policy: ConflictPolicy;
+} | {
+  kind: "folder_in_the_way";
+} | {
+  kind: "unnamed";
+} | {
+  kind: "invalid_name";
+} | {
+  kind: "refused";
+});
 
 /**
  * A refused call. `data` is kept as sent, so a client passes on what a

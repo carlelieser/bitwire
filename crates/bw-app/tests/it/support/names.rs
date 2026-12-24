@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use bw_app::{AddJob, Added, NewJob, PreviewRow, Settings};
+use bw_app::{AddJob, Added, NewJob, PreviewRow, RowAnswer, Settings};
 use bw_core::api::names::NamePreview;
 use bw_core::job::State;
 use bw_core::locator::Locator;
@@ -12,6 +12,15 @@ use bw_core::ports::{FailureDetail, JobRecord};
 use bw_testkit::fakes::MemoryStorage;
 
 use super::{Fixture, GatedProtocol, Setup, URL, folder, settings};
+
+/// The names of a preview whose rows are all named, with no folder kept.
+pub fn names(answers: Vec<RowAnswer>) -> Vec<NamePreview> {
+    let name = |answer: RowAnswer| {
+        assert!(answer.folder_kept.is_none(), "{answer:?}");
+        answer.name.expect("named")
+    };
+    answers.into_iter().map(name).collect()
+}
 
 pub const POLICIES: [ConflictPolicy; 4] = [
     ConflictPolicy::Rename,

@@ -55,7 +55,7 @@ pub(super) fn add_refused(error: AppError, inputs: &[AddInput]) -> RpcError {
             Some(input) => at_path(error, &input_path(row, input)),
             None => app_error(error),
         },
-        AppError::SortedFolderTooLong {
+        AppError::PathTooLong {
             refusal,
             row: Some(row),
         } => too_long(refusal, &format!("inputs[{row}]")),

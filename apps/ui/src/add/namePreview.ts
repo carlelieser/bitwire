@@ -7,7 +7,7 @@
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { EngineError, reasonOf } from "../engine/errors";
-import type { EngineApi, JobPreviewNamesParams, JobStateEvent, NamePreview } from "../engine/rpc.gen";
+import type { EngineApi, JobPreviewNamesParams, JobStateEvent, RowPreview } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 
 /** Typing settles this long before the dialog asks again. */
@@ -16,16 +16,16 @@ export const NAME_DELAY_MS = 300;
 /** What the engine said of the rows' names, or why it said nothing; `waiting` while a question is open, so no row shows what an earlier one said. */
 export type NameState =
   | { kind: "waiting" }
-  | { kind: "known"; previews: ReadonlyMap<string, NamePreview> }
+  | { kind: "known"; previews: ReadonlyMap<string, RowPreview> }
   | { kind: "unavailable"; reason: string };
 
 /** The engine's answer for one row, if it has given one. */
-export function previewOf(state: NameState, input: string): NamePreview | undefined {
+export function previewOf(state: NameState, input: string): RowPreview | undefined {
   return state.kind === "known" ? state.previews.get(input) : undefined;
 }
 
-function answered(params: JobPreviewNamesParams, names: readonly NamePreview[]): NameState {
-  const previews = new Map<string, NamePreview>();
+function answered(params: JobPreviewNamesParams, names: readonly RowPreview[]): NameState {
+  const previews = new Map<string, RowPreview>();
   params.inputs.forEach((row, index) => {
     const name = names[index];
     if (name !== undefined) {
