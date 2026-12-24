@@ -20,9 +20,14 @@ from the home folder, with stdout, stderr and the exit status kept apart.
     default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit
     `0`"
   - D4 Commands, `ls`: "Non-terminal jobs by default; `--all` adds history
-    … Columns `ID` (8-character prefix), `NAME`, `SIZE`, `PROGRESS`,
+    … Columns `ID` (the shortest prefix unique among all jobs, at least 8
+    characters, as every printed id is), `NAME`, `SIZE`, `PROGRESS`,
     `SPEED`, `ETA`, `STATE` … No rows: `No downloads.` on stderr, empty
     stdout"
+  - D4a Commands, `show <id>`: "Detail pane sections as text: Overview,
+    Sources, Connections, Checksums, Request (names only: `(values
+    hidden)` for headers, `(hidden)` after a sign-in's scheme), and the
+    last 20 log lines; an empty section reads `none`"
   - D5 Commands, `pause`/`resume`: "One line per job: `Paused 01HF8Q2K
     big.iso`"; "`bitwire pause 01HF8...         # ULID or unique prefix`"
   - D6 Conventions, Confirmations: "Off a TTY without `--yes`: `error:
@@ -53,12 +58,20 @@ from the home folder, with stdout, stderr and the exit status kept apart.
        between the fields.
      - Check 2.2 [D3]: exit 0; `Skipped small.bin (already <id>)`; the
        engine lists one job for the link.
+     - While `add` is not built (F-5.2's status clause) and `ls` or `show`
+       is, FX-SMALL is added in the app instead: open the add dialog with
+       Ctrl+N, type the link, press Download, and wait for Completed,
+       bound 30 s, so steps 3 have their download.
   3. `bitwire ls`, then `bitwire ls --all`.
      - Check 3.1 [D4]: with only a completed job, `ls` prints nothing on
        stdout and `No downloads.` on stderr.
      - Check 3.2 [D4]: `ls --all` exits 0; its header is `ID NAME SIZE
        PROGRESS SPEED ETA STATE`; a row starts with the job's 8-character
        id and holds `small.bin`.
+  3a. `bitwire show <id8>`.
+     - Check 3.3 [D4a]: exit 0; stdout holds `small.bin` and a line
+       starting with each of Overview, Sources, Connections, Checksums and
+       Request.
   4. `bitwire add --paused <FX-LARGE>`; wait for Paused, bound 10 s.
      `bitwire resume <id8>`; wait for the job to leave Paused and Queued,
      bound 10 s. `bitwire pause <id8>`; wait for Paused, bound 5 s.
@@ -83,10 +96,12 @@ from the home folder, with stdout, stderr and the exit status kept apart.
        second; both exit 0.
 - A command F-5.2 lists that the CLI does not have (its `--help` is a
   usage error): while F-5.2's status clause stands ("Of these, only
-  `config` is built yet … refuses them as unrecognized subcommands, exit
-  `2`", merged in #225), its step's checks score NOT BUILT when the CLI
-  refuses it with exit 2, and FAIL at S2 when it refuses it any other way
-  (P-42). The checks that needed a download made by `bitwire add` are
+  `config`, `ls`, and `show` are built yet … refuses them as unrecognized
+  subcommands, exit `2`", merged in #225 and widened in #249), its step's
+  checks score NOT BUILT when the CLI refuses it with exit 2, and FAIL at
+  S2 when it refuses it any other way (P-42). `ls` and `show` read a
+  download the app adds while `add` is missing (step 2); the checks of
+  steps 4 and 5, which need a paused download made from the CLI, are
   BLOCKED when `add` is missing, unless already NOT BUILT.
 - Goal: every check met, a NOT BUILT check aside (P-42).
 - Keyboard-alone variant: not applicable (C2, no window but step 7).
