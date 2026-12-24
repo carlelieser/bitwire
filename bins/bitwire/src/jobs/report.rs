@@ -24,8 +24,12 @@ pub struct Verb {
 pub struct Report {
     verb: Verb,
     total: usize,
+    /// How many the engine says it changed.
+    changed: u64,
     lines: Vec<String>,
     failures: Vec<Failure>,
+    /// How many of the first failures were printed already.
+    told: usize,
 }
 
 impl Report {
@@ -33,9 +37,22 @@ impl Report {
         Self {
             verb,
             total,
+            changed: 0,
             lines: Vec::new(),
             failures,
+            told: 0,
         }
+    }
+
+    /// The engine's count of the jobs it changed, `changedCount` or
+    /// `removedCount`.
+    pub fn changed(&mut self, count: u64) {
+        self.changed = count;
+    }
+
+    /// The failures given to `new` were printed before the command asked.
+    pub fn told(&mut self) {
+        self.told = self.failures.len();
     }
 
     /// `Paused 01HF8Q2K big.iso`, with the id as it is printed.
@@ -43,9 +60,8 @@ impl Report {
         self.lines.push(format!("{} {id} {}", self.verb.done, job.name));
     }
 
-    /// A job the engine left as it was.
-    pub fn skipped(&mut self, job: Option<&JobView>, skip: &SkippedJob) {
-        let id = job.map_or_else(|| skip.id.clone(), printed);
+    /// A job the engine left as it was, `id` as it is printed.
+    pub fn skipped(&mut self, id: &str, job: Option<&JobView>, skip: &SkippedJob) {
         let state = job.map_or_else(String::new, |job| StateName::of(job.state).text());
         let participle = self.verb.participle;
         let message = match skip.reason {
@@ -67,18 +83,20 @@ impl Report {
     /// through, then the failures and the count, exit `1`. `json` is the
     /// result printed instead of the lines.
     pub fn finish(mut self, json: Option<String>) -> Result<Printed, Failure> {
+        let out = json.unwrap_or_else(|| self.lines.join("\n"));
         if self.failures.is_empty() {
-            return Ok(json.unwrap_or_else(|| self.lines.join("\n")).into());
+            return Ok(out.into());
         }
         if self.total == 1 {
             return Err(self.failures.remove(0));
         }
-        let done = self.total - self.failures.len();
+        let untold = self.failures.into_iter().skip(self.told);
         Ok(Printed {
-            out: json.unwrap_or_else(|| self.lines.join("\n")),
-            errors: self.failures.into_iter().map(|failure| failure.message).collect(),
-            notice: Some(format!("{} {done} of {}.", self.verb.done, self.total)),
+            out,
+            errors: untold.map(|failure| failure.message).collect(),
+            notice: Some(format!("{} {} of {}.", self.verb.done, self.changed, self.total)),
             code: exit::FAILURE,
+            ended: None,
         })
     }
 }

@@ -7,6 +7,8 @@ mod config_show;
 mod console;
 #[cfg(unix)]
 mod control;
+#[cfg(unix)]
+mod control_report;
 mod detach;
 #[cfg(unix)]
 mod exit_codes;
@@ -24,6 +26,8 @@ mod real_engine;
 mod reference;
 #[cfg(unix)]
 mod rm;
+#[cfg(unix)]
+mod rm_failures;
 #[cfg(unix)]
 mod show;
 mod start;

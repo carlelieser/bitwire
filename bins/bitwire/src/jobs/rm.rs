@@ -7,7 +7,7 @@ use bw_core::api::job::JobView;
 use bw_core::api::remove::{RemoveResult, StateGroup};
 use bw_core::api::select::{SkippedJob, Skips};
 use bw_core::job::JobState;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{Named, REMOVE, Report, printed, resolve_all};
 use crate::cli::RmArgs;
@@ -34,15 +34,21 @@ pub async fn run(
     {
         return Err(unfinished(job));
     }
-    if !named.jobs.is_empty() && !confirm::proceed(console, args.yes, &question(&named, args.trash))? {
-        return Ok(Printed {
-            notice: Some("Nothing removed.".to_owned()),
-            ..Printed::default()
-        });
+    let is_asked = !(args.yes || named.jobs.is_empty());
+    if is_asked && !ask(console, &named, args.trash)? {
+        return Ok(declined(&named.failures));
     }
-    let removed = remove(&mut session, &named, args.trash).await?;
-    let json = ctx.output.is_json.then(|| removal_json(&removed).to_string());
-    report(named, &removed).finish(json)
+    let (removed, ended) = remove(&mut session, &named, args.trash).await?;
+    let json = ctx.output.is_json.then(|| removal_json(&removed)).transpose()?;
+    let mut report = report(named, &removed);
+    if is_asked {
+        report.told();
+    }
+    let printed = report.finish(json)?;
+    Ok(match ended {
+        Some(failure) => printed.ended_by(failure),
+        None => printed,
+    })
 }
 
 fn is_finished(job: &JobView) -> bool {
@@ -52,6 +58,29 @@ fn is_finished(job: &JobView) -> bool {
 fn unfinished(job: &JobView) -> Failure {
     Failure::new(exit::USAGE, format!("{} isn't finished", printed(job)))
         .hint("add --cancel to remove it and delete its partial data.")
+}
+
+/// Tells the references that named nothing, then asks about the jobs
+/// they did name.
+fn ask(console: &mut Console<'_>, named: &Named, is_trash: bool) -> Result<bool, Failure> {
+    for failure in &named.failures {
+        console.error(&failure.message);
+    }
+    confirm::proceed(console, false, &question(named, is_trash))
+}
+
+/// A "no": nothing removed, and the status of the references that failed.
+fn declined(failures: &[Failure]) -> Printed {
+    let code = match failures {
+        [] => exit::SUCCESS,
+        [first, rest @ ..] if rest.iter().all(|failure| failure.code == first.code) => first.code,
+        _ => exit::FAILURE,
+    };
+    Printed {
+        notice: Some("Nothing removed.".to_owned()),
+        code,
+        ..Printed::default()
+    }
 }
 
 fn count(n: usize) -> String {
@@ -78,17 +107,16 @@ fn question(named: &Named, is_trash: bool) -> String {
     format!("Remove {}: {}?", count(named.jobs.len()), parts.join(", "))
 }
 
-/// The engine's answers, one per group, as one result.
-async fn remove(session: &mut Session, named: &Named, is_trash: bool) -> Result<RemoveResult, Failure> {
-    let mut total = RemoveResult {
-        removed_count: 0,
-        ids: Vec::new(),
-        trashed_count: 0,
-        skips: Skips::default(),
-        data_kept: Vec::new(),
-        data_kept_count: 0,
-        undo: None,
-    };
+/// The engine's answers, one per group, as one result. A call that fails
+/// after one was answered ends the command once what that one removed is
+/// told: its failure comes with the result so far.
+async fn remove(
+    session: &mut Session,
+    named: &Named,
+    is_trash: bool,
+) -> Result<(RemoveResult, Option<Failure>), Failure> {
+    let mut total = empty();
+    let mut is_answered = false;
     for (group, is_group) in [(StateGroup::Finished, true), (StateGroup::Unfinished, false)] {
         let ids: Vec<&String> = named
             .jobs
@@ -106,14 +134,36 @@ async fn remove(session: &mut Session, named: &Named, is_trash: bool) -> Result<
         if let Some(undo) = &total.undo {
             params["undo"] = json!(undo);
         }
-        let answer = session.call("job.remove", params).await?;
-        let part: RemoveResult = serde_json::from_value(answer)
-            .map_err(|error| Failure::new(exit::FAILURE, format!("bad reply from engine: {error}")))?;
-        add(&mut total, part);
+        match call(session, params).await {
+            Ok(part) => add(&mut total, part),
+            Err(failure) if is_answered => return Ok((total, Some(failure))),
+            Err(failure) => return Err(failure),
+        }
+        is_answered = true;
     }
-    Ok(total)
+    Ok((total, None))
 }
 
+fn empty() -> RemoveResult {
+    RemoveResult {
+        removed_count: 0,
+        ids: Vec::new(),
+        trashed_count: 0,
+        skips: Skips::default(),
+        data_kept: Vec::new(),
+        data_kept_count: 0,
+        undo: None,
+    }
+}
+
+async fn call(session: &mut Session, params: serde_json::Value) -> Result<RemoveResult, Failure> {
+    let answer = session.call("job.remove", params).await?;
+    serde_json::from_value(answer)
+        .map_err(|error| Failure::new(exit::FAILURE, format!("bad reply from engine: {error}")))
+}
+
+/// Counts add up and lists follow in call order; `undo` is the last call's
+/// that has one, as each call joins the one before.
 fn add(total: &mut RemoveResult, part: RemoveResult) {
     total.removed_count += part.removed_count;
     total.ids.extend(part.ids);
@@ -125,8 +175,9 @@ fn add(total: &mut RemoveResult, part: RemoveResult) {
     total.undo = part.undo.or(total.undo.take());
 }
 
-fn removal_json(removed: &RemoveResult) -> Value {
-    serde_json::to_value(removed).expect("a result is plain JSON")
+fn removal_json(removed: &RemoveResult) -> Result<String, Failure> {
+    serde_json::to_string(removed)
+        .map_err(|error| Failure::new(exit::FAILURE, format!("Bitwire can't write the removal as JSON: {error}")))
 }
 
 /// A line per removed job in the order given, with the length its id had
@@ -137,11 +188,12 @@ fn report(named: Named, removed: &RemoveResult) -> Report {
     let skips: &[SkippedJob] = &removed.skips.skipped;
     for job in &jobs {
         match skips.iter().find(|skip| skip.id == job.id) {
-            Some(skip) => report.skipped(Some(job), skip),
+            Some(skip) => report.skipped(&printed(job), Some(job), skip),
             None if removed.data_kept.iter().any(|kept| kept.id == job.id) => report.kept(job),
             None if removed.ids.contains(&job.id) => report.done(job, &printed(job)),
             None => {}
         }
     }
+    report.changed(removed.removed_count);
     report
 }

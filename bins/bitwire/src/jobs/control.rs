@@ -1,9 +1,11 @@
 //! `pause`, `resume` and `retry`: one `job.*` call for every job named.
 
-use bw_core::api::job::JobsResult;
+use std::collections::HashMap;
+
+use bw_core::api::job::{JobView, JobsResult};
 use serde_json::{Value, json};
 
-use super::{Named, Report, Verb, resolve_all};
+use super::{Named, Report, Verb, printed, resolve_all};
 use crate::cli::JobsArgs;
 use crate::connect::{Connect, Session};
 use crate::console::Printed;
@@ -43,14 +45,32 @@ pub async fn apply(session: &mut Session, named: Named, change: Change) -> Resul
     let answer = session.call(change.verb.method, params).await?;
     let result: JobsResult = serde_json::from_value(answer.clone())
         .map_err(|error| Failure::new(exit::FAILURE, format!("bad reply from engine: {error}")))?;
+    let skipped = result.skips.skipped.iter().map(|skip| skip.id.clone());
+    let shown = shown(session, &jobs, result.ids.iter().cloned().chain(skipped).collect()).await;
+    let find = |id: &str| jobs.iter().find(|job| job.id == id);
     for skip in &result.skips.skipped {
-        report.skipped(jobs.iter().find(|job| job.id == skip.id), skip);
+        report.skipped(&shown[&skip.id], find(&skip.id), skip);
     }
-    let shown = short_ids(session, &result.ids).await?;
-    for (id, text) in result.ids.iter().zip(&shown) {
-        if let Some(job) = jobs.iter().find(|job| job.id == *id) {
-            report.done(job, text);
+    for id in &result.ids {
+        if let Some(job) = find(id) {
+            report.done(job, &shown[id]);
         }
     }
+    report.changed(result.changed_count);
     report.finish(change.is_json.then(|| answer.to_string()))
+}
+
+/// Each id as printed, at the length the engine gives after the command.
+/// The change is made whatever that read does, so if it fails each id
+/// prints at the length read while resolving it.
+async fn shown(session: &mut Session, jobs: &[JobView], ids: Vec<String>) -> HashMap<String, String> {
+    if let Ok(texts) = short_ids(session, &ids).await {
+        return ids.into_iter().zip(texts).collect();
+    }
+    let before = |id: &String| {
+        jobs.iter()
+            .find(|job| job.id == *id)
+            .map_or_else(|| id.clone(), printed)
+    };
+    ids.iter().map(|id| (id.clone(), before(id))).collect()
 }

@@ -1,6 +1,6 @@
 {
   "title": "bitwire rm --json: what job.remove did, as one result",
-  "description": "A job.remove result that sums the two calls rm makes, one for finished downloads and one for the others: counts are added, lists follow in call order, and undo is the last call's.",
+  "description": "A job.remove result that sums the two calls rm makes, one for finished downloads and one for the others: counts are added, lists follow in call order, and undo is the last call's that has one, as each call joins the one before.",
   "type": "object",
   "required": ["removedCount", "ids", "trashedCount", "skippedCount"],
   "properties": {
