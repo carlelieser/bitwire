@@ -13,6 +13,9 @@ import { INTEGRITY_SCENARIOS } from "./integrity.ts";
 import { FIRST_START_LINK_SCENARIOS } from "./firstStartLink.ts";
 import { NOTIFICATION_CLICK_SCENARIOS } from "./notificationClick.ts";
 import { OVER_CAP_SCENARIOS } from "./overCap.ts";
+import { PALETTE_SCENARIOS } from "./palette.ts";
+import { PALETTE_COMMAND_SCENARIOS } from "./paletteCommands.ts";
+import { PALETTE_FIND_SCENARIOS } from "./paletteFind.ts";
 import { REPEATED_RAISE_SCENARIOS } from "./repeatedRaise.ts";
 import { TOKEN_SHAPE_SCENARIOS } from "./tokenShape.ts";
 import { CHILD_ENVIRONMENT_SCENARIOS } from "./childEnvironment.ts";
@@ -43,6 +46,9 @@ export const SCENARIOS: readonly Scenario[] = [
   ...OPEN_BEHIND_SCENARIOS,
   ...LAUNCHER_FIRST_SCENARIOS,
   ...CHILD_ENVIRONMENT_SCENARIOS,
+  ...PALETTE_SCENARIOS,
+  ...PALETTE_COMMAND_SCENARIOS,
+  ...PALETTE_FIND_SCENARIOS,
   ...REPEATED_RAISE_SCENARIOS,
   ...TOKEN_SHAPE_SCENARIOS,
   ...OVER_CAP_SCENARIOS,

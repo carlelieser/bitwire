@@ -30,3 +30,9 @@ export function manyJobs(now: number): SampleJobs {
   const jobs = Array.from({ length: MANY_JOBS }, (_, index) => (index % spacing === 0 ? runningJob(index, now) : idleJob(index, now)));
   return { jobs, retrying: [], held: [] };
 }
+
+/** 10,000 links of every size the fake engine knows, and some it refuses. */
+export function manyLinks(): string {
+  const kinds = ["small.zip", "big.iso", "unknown-size.bin", "broken.tar", "huge.mkv"];
+  return Array.from({ length: 10_000 }, (_, index) => `https://files.example/batch/${index + 1}-${kinds[index % kinds.length]}`).join("\n");
+}
