@@ -1562,12 +1562,16 @@ connects with the `capture` scope.
 JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 (max 16 MiB); WebSocket carries one message per text frame. The first call on
 a connection **MUST** be `api.hello { token, client, versions }`; the engine
-answers with the selected API version (currently `2`), its own version, and
-the connection's scope, or fails with `version_unsupported`. The engine
-speaks versions 2 and 1 and selects the newest the client lists. Version 2
-adds `job.add`'s `options.start`; every call and field of version 1 is
-unchanged in it, so a client reads the selected version to learn what it
-may send, and a client of version 1 is answered as before.
+answers with the selected API version (currently `1`), its own version, and
+the connection's scope, or fails with `version_unsupported`.
+Every object a method's params hold (`job.add`'s `options` and entries,
+the request options, and every other object schema in
+`api/bitwire-rpc.json`'s params, which bw-rpc's `openrpc` test checks)
+refuses a field the engine does not know (`invalid_params`, `data.path`
+naming it where it was given, such as `options.startAt`), so a client can
+add a field to an object and never have an engine that predates it act as
+if it were absent; a method's top-level params do not refuse one yet. The API version changes
+only when a field is removed, renamed, or changes meaning.
 
 | Namespace  | Methods                                                                                      | Scope     | Since |
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |

@@ -65,6 +65,7 @@
         "description": "One input of `job.add`: the input alone, or with options of its own.\nAn entry is read field by field, so a refusal names the path inside it."
       },
       "AddOptions": {
+        "additionalProperties": false,
         "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted; no result reports a header or cookie value. Cookies\nand headers go only to each input's own origin (scheme, host, and port).",
         "properties": {
           "category": {
@@ -930,6 +931,7 @@
         "description": "How to sign in, sent only once the server asks and only to the input's\nown origin. To an `http` input only with `allowUnencrypted`, as anyone\non the way could read them.",
         "oneOf": [
           {
+            "additionalProperties": false,
             "description": "Sent with HTTP Digest or Basic, as the server asks; Digest when it offers both.",
             "properties": {
               "allowUnencrypted": {
@@ -956,6 +958,7 @@
             "type": "object"
           },
           {
+            "additionalProperties": false,
             "description": "Sent as `Authorization: Bearer`.",
             "properties": {
               "allowUnencrypted": {
@@ -4017,6 +4020,7 @@
         "type": "string"
       },
       "RequestParams": {
+        "additionalProperties": false,
         "description": "Cookies, headers, user agent, referrer, and credentials for a request.\nThey are stored encrypted; cookies, headers, and credentials go only to\nthe input's own origin (scheme, host, and port).",
         "properties": {
           "cookies": {
@@ -5068,7 +5072,7 @@
   },
   "info": {
     "title": "Bitwire engine API",
-    "version": "2"
+    "version": "1"
   },
   "methods": [
     {

@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bitwire_desktop::link::{self, Folders};
-use bw_core::api::API_VERSION;
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
 use bw_rpc_client::start::{Launcher, Parent};
@@ -91,7 +90,7 @@ async fn a_stale_record_is_read_again_while_the_started_engine_comes_up() {
     let opened = link::open_through(&installed, &data_dir).await;
 
     let (_client, info, process) = opened.expect("connected to the engine where it now listens");
-    assert_eq!(info.api_version, API_VERSION);
+    assert_eq!(info.api_version, 1);
     let mut process = process.expect("the stand-in still runs");
     process.kill().expect("kill the stand-in");
     engine.shutdown().await;

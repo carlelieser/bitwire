@@ -31,7 +31,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_app::Engine;
-use bw_core::api::{ErrorKind, RpcError};
+use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::ports::DomainEvent;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -140,10 +140,22 @@ fn parse<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
     } else {
         params
     };
-    serde_path_to_error::deserialize(params).map_err(|error| {
-        let message = invalid_params(&error.path().to_string(), &error.inner().to_string());
-        RpcError::new(ErrorKind::InvalidParams, message)
-    })
+    serde_path_to_error::deserialize(params)
+        .map_err(|error| params_refused(&error.path().to_string(), &error.inner().to_string()))
+}
+
+/// The refusal of params that went wrong at `path`. A field this engine
+/// does not know is named where it was given, in `data.path` (the path
+/// ends at it), so a client that sent a field an older engine lacks learns
+/// it was not acted on.
+fn params_refused(path: &str, cause: &str) -> RpcError {
+    if !cause.starts_with("unknown field `") {
+        return RpcError::new(ErrorKind::InvalidParams, invalid_params(path, cause));
+    }
+    let message = format!("`{path}` is not a field this engine takes");
+    let mut data = ErrorData::of(ErrorKind::InvalidParams);
+    data.path = Some(path.to_owned());
+    RpcError::with_data(data, message)
 }
 
 /// What a refusal of params says: where they went wrong, and which field

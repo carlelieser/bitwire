@@ -201,7 +201,7 @@ pub enum NotAddedReason {
 /// stored encrypted; no result reports a header or cookie value. Cookies
 /// and headers go only to each input's own origin (scheme, host, and port).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AddOptions {
     /// How every job of the call begins; `queued` when absent.
     #[serde(default, skip_serializing_if = "AddStart::is_queued")]
