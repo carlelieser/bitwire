@@ -11,7 +11,7 @@ const DRIVER_PORT = 4444;
 const DRIVER_PID_FILE = "/tmp/qa-tauri-driver.pid";
 /** The app's own stderr in the guest, which tauri-driver's child inherits (the shell's `window.raise` lines go there). */
 export const APP_STDERR = "/tmp/qa-app.stderr";
-/** Extra `NAME=value` words for the app's environment, when a scenario wrote this file in the guest before the first launch (QA-APP-16). */
+/** Extra `NAME=value` words for the app's environment, when a scenario wrote this file in the guest before the first launch (only QA-APP-16, in scenarios/childEnvironment.ts). The words are split on whitespace, so a value may hold no space or quote. */
 export const APP_ENV_FILE = "/tmp/qa-app-env";
 const SESSION_ENV = "WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus";
 
