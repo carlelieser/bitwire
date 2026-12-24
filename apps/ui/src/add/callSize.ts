@@ -2,7 +2,7 @@
 // more than one batch (FEATURES F-1.5): its rows are more than a call takes,
 // or their entries more bytes than it carries. Kept as a sum over the rows,
 // so a change costs one row's work, and exact: the rows fit in one call
-// exactly when neither sum is over its bound.
+// exactly when neither sum is over its bound, or there is only one row.
 
 import { withPluginFields } from "../plugins/addFields";
 import type { AddEntryPluginFields } from "../plugins/wire";
@@ -23,7 +23,8 @@ export function callShare(entry: Entry, fieldsOf: (entry: Entry) => AddEntryPlug
   return { [rowsKey(batch)]: 1, [bytesKey(batch)]: inputBytes(withPluginFields(addInput(entry), fieldsOf(entry))) };
 }
 
-/** Whether the rows of `batch` make more than one call. */
+/** Whether the rows of `batch` make more than one call. One row is one call whatever its bytes, as a call always takes its first row. */
 export function isSplit(sums: Sums, batch: Batch, limits: Limits): boolean {
-  return sums.amount(rowsKey(batch)) > limits.maxRows || sums.amount(bytesKey(batch)) > limits.maxBytes;
+  const rows = sums.amount(rowsKey(batch));
+  return rows > limits.maxRows || (rows > 1 && sums.amount(bytesKey(batch)) > limits.maxBytes);
 }
