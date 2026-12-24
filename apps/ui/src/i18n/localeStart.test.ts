@@ -17,7 +17,10 @@ afterEach(() => {
 
 describe("the window's language as a build starts it", () => {
   it("falls back in a release build, where a missing message shows its id instead of throwing", async () => {
-    const { message } = await freshLocale(false, "known = Known");
+    const { message, startLocale } = await freshLocale(false, "known = Known");
+
+    expect(message("no-such-message")).toBe("no-such-message");
+    startLocale({ locale: "en-US", region: "en-US" }, { lang: "", dir: "" } as HTMLElement);
 
     expect(message("known")).toBe("Known");
     expect(message("no-such-message")).toBe("no-such-message");
