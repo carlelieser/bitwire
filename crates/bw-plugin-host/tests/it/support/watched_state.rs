@@ -2,7 +2,8 @@
 //! or damage: every `kv_get` held at a gate until the test opens it, one
 //! plugin's package held until the test lets it be read, or every
 //! package lost, as a damaged database would. It counts the packages it
-//! is asked for.
+//! is asked for, and can hide a stored plugin from one lookup, as if that
+//! lookup ran before the plugin was stored.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -34,6 +35,7 @@ pub struct WatchedState {
     reached: Notify,
     open: Semaphore,
     reads: Mutex<BTreeMap<PluginId, usize>>,
+    hidden: Mutex<Option<PluginId>>,
 }
 
 impl WatchedState {
@@ -44,6 +46,7 @@ impl WatchedState {
             reached: Notify::new(),
             open: Semaphore::new(0),
             reads: Mutex::default(),
+            hidden: Mutex::default(),
         }
     }
 
@@ -62,6 +65,11 @@ impl WatchedState {
         self.reads.lock().expect("reads").get(id).copied().unwrap_or(0)
     }
 
+    /// The next lookup of `id` finds nothing.
+    pub fn hide_once(&self, id: PluginId) {
+        *self.hidden.lock().expect("hidden") = Some(id);
+    }
+
     async fn wait_at_gate(&self) {
         self.reached.notify_one();
         let _permit = self.open.acquire().await.expect("the gate stays");
@@ -75,6 +83,10 @@ impl PluginStatePort for WatchedState {
     }
 
     async fn plugin(&self, id: &PluginId) -> Result<Option<PluginRecord>, StateError> {
+        let found_hidden = self.hidden.lock().expect("hidden").take_if(|hidden| hidden == id);
+        if found_hidden.is_some() {
+            return Ok(None);
+        }
         self.inner.plugin(id).await
     }
 

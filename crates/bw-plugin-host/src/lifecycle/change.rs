@@ -38,7 +38,7 @@ impl Lifecycle {
         };
         self.refuse_installed(&id).await?;
         let compiled = self.compile(package).await.map_err(invalid)?;
-        self.check_instantiates(&record, &compiled)
+        self.check_instantiates(&id, &compiled)
             .await
             .map_err(invalid)?;
         let _changing = self.changing.lock().await;

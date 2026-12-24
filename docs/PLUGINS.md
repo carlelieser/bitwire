@@ -1947,8 +1947,11 @@ How the engine runs the rows above for a package installed from a file:
   compilation holds no other `plugin.*` change; the lock covers storing
   the plugin and its `init`. Wasmtime checks the type of each export only
   when a component is instantiated, so install instantiates the package
-  once under every guard, calls none of its functions, and drops it: an
-  export of the right name and the wrong type refuses the install
+  once under every guard and drops it. Instantiating runs only the core
+  modules' start functions, and calls none of the component's exports;
+  they run with no capability granted, and what they log or count goes to
+  a log and counters of the check's own, never the plugin's: an export of
+  the right name and the wrong type refuses the install
   (`package`, 1400) before anything is stored. A package stored by an
   older engine that fails the same check at engine start stays off as
   `faulted`. Compiling cannot be cancelled; it is bounded by the code

@@ -12,7 +12,7 @@ use super::bindings::bitwire::plugin::types::PluginError;
 use super::bindings::exports::bitwire::plugin::resolver::{Resolution, ResolveRequest};
 use super::call::{self, Guard, Outcome, Slot};
 use super::fault::{Fault, FaultKind};
-use super::state::{HostState, MAX_IMPORT_ARGUMENT_BYTES, MAX_RESOURCES, Sandbox};
+use super::state::{HostPorts, HostState, MAX_IMPORT_ARGUMENT_BYTES, MAX_RESOURCES, Sandbox};
 use super::{Compiled, PluginHost, timeout};
 use crate::broker::{Broker, Grants};
 
@@ -47,24 +47,40 @@ impl ResolverInstance {
     /// Instantiates the component and runs `lifecycle.init`; any fault or
     /// refusal leaves no instance behind.
     pub async fn start(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Result<Self, Fault> {
-        let mut instance = Self::instantiate(host, compiled, setup).await?;
+        let store = Self::store(host, Self::sandbox(host, compiled, setup), host.ports().clone())?;
+        let mut instance = Self::instantiate(host, compiled, store).await?;
         instance.init(&setup.settings).await?;
         Ok(instance)
     }
 
-    /// Instantiates the component under every guard and calls none of its
-    /// functions. Wasmtime checks the types of a component's exports when
-    /// it is instantiated, so installing instantiates a package once this
-    /// way, and drops it, before anything is stored.
-    pub async fn instantiate(
-        host: &PluginHost,
-        compiled: &Compiled,
-        setup: &PluginSetup,
-    ) -> Result<Self, Fault> {
+    /// Instantiates the component as plugin `id` under every guard, calls
+    /// none of its exports, and drops it. Wasmtime checks the types of a
+    /// component's exports only when it is instantiated, so installing
+    /// checks a package this way before anything is stored. Instantiating
+    /// runs the core modules' start functions, so they run with nothing
+    /// granted, and what they log or count goes to a log and counters of
+    /// the check's own.
+    pub async fn check(host: &PluginHost, compiled: &Compiled, id: &PluginId) -> Result<(), Fault> {
+        let setup = PluginSetup {
+            id: id.clone(),
+            grants: Grants::new(&[]),
+            settings: String::new(),
+        };
+        let ports = HostPorts {
+            logs: Arc::default(),
+            activity: Arc::default(),
+            ..host.ports().clone()
+        };
+        let store = Self::store(host, Self::sandbox(host, compiled, &setup), ports)?;
+        Self::instantiate(host, compiled, store).await.map(drop)
+    }
+
+    /// Instantiates the component into `store` under every guard.
+    async fn instantiate(host: &PluginHost, compiled: &Compiled, store: Store<HostState>) -> Result<Self, Fault> {
         let manifest = compiled.manifest();
         let lifecycle = timeout(manifest, LIFECYCLE_TIMEOUT.0, LIFECYCLE_TIMEOUT.1);
         let guard = Guard::new(Arc::clone(&host.ports().clock), host.ticker().clone());
-        let mut slot = Some(Self::store(host, compiled, setup)?);
+        let mut slot = Some(store);
         let store = call::prepare(&mut slot, "lifecycle", host.config().fuel_per_call)?;
         let outcome = guard.race(lifecycle, compiled.pre.instantiate_async(store)).await;
         let bindings = call::settle(&mut slot, outcome).map_err(Self::not_started)?;
@@ -77,16 +93,21 @@ impl ResolverInstance {
         })
     }
 
-    /// A store for one instance, with its limits and guards in place.
-    fn store(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Result<Store<HostState>, Fault> {
+    /// Who an instance of `compiled` runs as under `setup`.
+    fn sandbox(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Sandbox {
         let manifest = compiled.manifest();
-        let sandbox = Sandbox {
+        Sandbox {
             plugin: setup.id.clone(),
             broker: Broker::new(manifest, &setup.grants),
             memory: manifest.limits.memory,
             epoch: host.ticker().epoch().clone(),
-        };
-        let mut store = Store::new(host.engine(), HostState::new(sandbox, host.ports().clone()));
+        }
+    }
+
+    /// A store for one instance on `ports`, with its limits and guards in
+    /// place.
+    fn store(host: &PluginHost, sandbox: Sandbox, ports: HostPorts) -> Result<Store<HostState>, Fault> {
+        let mut store = Store::new(host.engine(), HostState::new(sandbox, ports));
         store.limiter(|state| &mut state.limiter);
         store.set_hostcall_fuel(MAX_IMPORT_ARGUMENT_BYTES);
         store.set_max_component_handles(MAX_RESOURCES);

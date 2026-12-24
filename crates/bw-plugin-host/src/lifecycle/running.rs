@@ -102,22 +102,13 @@ impl Lifecycle {
             .map_err(|error| error.to_string())
     }
 
-    /// Instantiates `compiled` under every guard into a store that is
-    /// dropped at once: Wasmtime checks export types only here. The check
-    /// is of a plugin not yet installed, so it leaves no log or counters.
-    pub(super) async fn check_instantiates(
-        &self,
-        record: &PluginRecord,
-        compiled: &Compiled,
-    ) -> Result<(), String> {
-        let checked = ResolverInstance::instantiate(&self.host, compiled, &setup(record))
+    /// Instantiates `compiled` once and drops it, so an export of the
+    /// wrong type is refused (PLUGINS §8.1): nothing is granted, and
+    /// nothing shared, the plugin's log and counters included, is written.
+    pub(super) async fn check_instantiates(&self, id: &PluginId, compiled: &Compiled) -> Result<(), String> {
+        ResolverInstance::check(&self.host, compiled, id)
             .await
-            .map(drop)
-            .map_err(|fault| fault.to_string());
-        let ports = self.host.ports();
-        ports.logs.clear(&record.id);
-        ports.activity.clear(&record.id);
-        checked
+            .map_err(|fault| fault.to_string())
     }
 
     pub(super) async fn instantiate(
