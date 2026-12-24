@@ -1116,8 +1116,6 @@ bar and, when blocking, as a banner above the job list:
 | Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…" with **Restart engine**; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures within 60 s, show **Start failed** |
 | Reconnected                     | Banner clears; status bar shows connected                                           | Jobs resume per F-2.2 |
 
-With crash reports on, an engine crash offers its report (F-7.3) after reconnecting.
-
 **Restart engine** runs, in order: `engine.shutdown`; after 5 s, SIGTERM
 (Windows: `TerminateProcess`) to the process holding `engine.lock`; after 5
 more seconds, SIGKILL; then a fresh start and reconnect. Downloads resume
@@ -2269,9 +2267,7 @@ when something fixes that list.
 
 **Privacy**
 
-| Setting | Control | Default | Key |
-| --- | --- | --- | --- |
-| Keep crash reports | Switch; below it "Saves a report on this computer when Bitwire crashes, without your downloads, links, or file names. Nothing is sent." | Off | `telemetry.crash_reports` |
+Bitwire sends no usage statistics and no crash reports (F-7.3).
 
 **Plugins** (v0.2; Browse v0.3)
 
@@ -3590,11 +3586,11 @@ binary. Credentials use the file vault; no browser integration is registered.
 
 ### F-7.3 Privacy controls — `MVP` · FR-D1
 
-- **Crash reports** are an opt-in, off by default (`telemetry.crash_reports`). With them on, a crash saves a report on this computer, at most 10 kept, holding Bitwire's version, the system, and where in Bitwire it failed, and never a message, a path, a link, a file name, or anything about a download. The next launch shows the report exactly as saved, with **Save report…** and a link to report the problem. Nothing is sent anywhere.
+- **Crash reports** are an opt-in, off by default (`telemetry.crash_reports`). With them on, a crash saves a report on this computer, at most 10 kept, holding Bitwire's version, the system, and where in Bitwire it failed, and never a message, a path, a link, a file name, or anything about a download. The next launch shows the report exactly as saved, with **Save report…** and a link to report the problem. Nothing is sent anywhere. This is not built yet: until it is, Bitwire saves no crash report.
 - Bitwire collects no usage statistics and shows no switch for them while it has nowhere to send them. Should it gain a destination, sending statistics or crash reports becomes its own opt-in, off by default, with what is sent shown in plain words and a crash report shown in full before it goes.
 - "Forget job" removes its history row, request context, and audit events.
-  Log files identify jobs by id and host only.
-- Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker.
+  The engine's and the app's log files identify a job by its id and host only, never its link's path, its name, or a file's name; a job's own log, shown in its Log tab, is the job's and is removed with it.
+- Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker. This is not built yet: until it is, `--private` is not an option, and every job keeps its history.
 - **Accept:** after forgetting a job, its URL and filename appear nowhere in the database or logs; NFR-S7 verification passes.
 
 ---
