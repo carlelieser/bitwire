@@ -14,9 +14,9 @@ leave their check unscored until ruled.
 | QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | Privacy settings (usage statistics, crash reports) do not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code | PM: MVP feature to build |
 | QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Sent to lead |
 | QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | P-42: closes when the F-5.2 status clause merges; its checks then score NOT BUILT |
-| QA-DB1 | S3 | Linux | 2026-12-24T1241 · QA-SET-00 1.1 | Settings lists Categories between Downloads and Connections; FEATURES lists it after Limits | Lead B: accepted, the list changes (`fix/settings-section-order`) |
-| QA-DB2 | S3 | Linux | 2026-12-24T1303 · QA-SET-03 2.1 | The Remove category dialog says a finished download's file "moves to the folder of the category it gets"; it stays, which P-52 rules is right, so the sentence is wrong | Lead B: `fix/remove-category-wording` |
-| QA-DB3 | S3 | Linux (GNOME Wayland) | 2026-12-24T1245, T1249 · QA-SET-03 setup; not seen in T1303 · QA-SET-40 1.2 | `Ctrl+,` with Settings open behind the main window brought nothing forward after downloads were added in the main window; from an empty main window it does come forward | Unconfirmed: QA-SET-43 narrows it; Lead B told |
+| QA-DB1 | S3 | Linux | 2026-12-24T1241 · QA-SET-00 1.1 | Settings lists Categories between Downloads and Connections; FEATURES lists it after Limits | Fixed in #238: QA-SET-00 3/3 on main 60c83a1c (run 2026-12-24T1407) |
+| QA-DB2 | S3 | Linux | 2026-12-24T1303 · QA-SET-03 2.1 | The Remove category dialog says a finished download's file "moves to the folder of the category it gets"; it stays, which P-52 rules is right, so the sentence is wrong | Fixed in #237: QA-SET-03 5/5 on main 60c83a1c (run 2026-12-24T1407) |
+| QA-DB3 | S3 | Linux (GNOME Wayland) | 2026-12-24T1421 · QA-SET-43 3.1 (also T1245, T1249, T1313) | With the main window in front, a click on its title bar followed at once by `Ctrl+,` leaves an open Settings window behind; in the other sequences tried it comes forward | Lead B: `fix/linux-window-activation` (A-114); narrowed steps sent |
 
 ### QA-D1: no welcome flow on first launch
 
@@ -104,24 +104,32 @@ leave their check unscored until ruled.
   `step3-removed.*`. Run 2026-12-24T1303 scored the changed scenario: 2.1 FAIL on
   the sentence, 3.1 PASS with the file left in place.
 
-### QA-DB3: an open Settings window is not brought forward
+### QA-DB3: an open Settings window is not always brought forward
 
 - Doc: P-52 (QA-QB4), to be FEATURES §F-5.1 Settings, Window: "opening it
   while it is open brings it to the front with focus, by the system's
   activation request where focus is guarded (Wayland's `xdg-activation`), and
   asks for attention if even that is refused."
-- Observed (main 216b7b73, Ubuntu 26.04.1, GNOME on Wayland): with Settings
-  open and the main window in front of it, `Ctrl+,` in the main window
-  changes nothing on screen; Settings stays behind.
-- Steps: `Ctrl+,`; click the main window so it covers Settings; `Ctrl+,`.
-- Evidence: runs 2026-12-24T1245 and T1249 (both harness-blocked for this
-  reason), `QA-SET-03/failure.frame.png`: two downloads had been added through
-  the add dialog and both rows were selected.
-- Not seen in run 2026-12-24T1303, QA-SET-40 check 1.2: from an empty main
-  window Settings came forward with focus (`step1-settings-behind` and
-  `step1-settings-raised` frames). Guest: libgtk-3-0t64 3.24.52, WebKitGTK
-  2.52.6, gnome-shell 50.1. QA-SET-43 repeats the failing case; until it has
-  run this is unconfirmed. Tray and menu triggers are not yet exercised.
+- Observed (main 60c83a1c and 216b7b73; Ubuntu 26.04.1, GNOME Shell 50.1 on
+  Wayland, libgtk-3-0t64 3.24.52, WebKitGTK 2.52.6): Settings is open behind
+  the main window, which is in front and has the focus. A real click on the
+  main window's title bar followed at once by `Ctrl+,` changes nothing:
+  Settings stays behind and the main window keeps the focus.
+- Steps: `Ctrl+,`; add a download in the main window; click the main
+  window's title bar, then inside its list; click the title bar again and
+  press `Ctrl+,` straight after.
+- It comes forward in every other sequence tried: `Ctrl+,` with no click
+  after the add dialog closes (QA-SET-43 1.1), after a click on the title bar
+  and in the list (2.1), and from an empty main window just raised by a
+  title-bar click (QA-SET-40 1.2). How long after the title-bar click the key
+  must come for it to fail is not measured.
+- Evidence: run 2026-12-24T1421, `QA-SET-43/step3-after-title-bar-and-shortcut.*`;
+  runs T1245, T1249 and T1313 (`failure.frame.png`,
+  `step1-settings-raised.frame.png`) are the same sequence on 216b7b73. Each
+  web view's focus before and after the key is in the report. GNOME Shell
+  refuses its window list to a script, and the urgency hint and transient
+  parent cannot be read from outside: those wait for the build with the
+  shell's `window.raise` log line. Tray and menu triggers are not exercised.
 
 ## Open questions
 
@@ -161,8 +169,9 @@ leave their check unscored until ruled.
   ever show is a question for product if it is seen again.
 - (QA B) In run 2026-12-24T1227, one framebuffer frame taken as Settings
   opened showed both windows blank; every later frame was drawn. Seen once.
-- (QA B) A completed row shows a pause-shaped button at its right edge (runs
-  2026-12-24T1245 to T1257, `failure.frame.png`); to be checked against
+- (QA B) Just after a download completes, its row and the detail pane show a
+  pause-shaped button (runs 2026-12-24T1245 to T1313, `failure.frame.png`);
+  moments later it is the folder button (run T1407). To be checked against
   FEATURES §F-5.1 Job list by a list scenario before it is reported.
 - (from QA B) Settings windows on GNOME Wayland: product ruled both in
   P-52; `Ctrl+,` not raising an open Settings window is defect QA-DB3 (QA

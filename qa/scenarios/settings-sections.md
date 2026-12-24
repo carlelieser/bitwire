@@ -120,6 +120,8 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
      - Check 1.1 [D1]: Settings has the keyboard focus and is in front (frame).
   2. Click the main window's title bar and then inside its list; `Ctrl+,` — wait: as in step 1.
      - Check 2.1 [D1]: Settings has the keyboard focus and is in front (frame).
+  3. Click the main window's title bar and inside its list — wait: the main window has the focus, bound 5 s. Click the title bar again and press `Ctrl+,` straight after — wait: as in step 1.
+     - Check 3.1 [D1]: Settings has the keyboard focus and is in front (frame). Added 2026-12-24: this is the sequence in which runs T1245, T1249 and T1313 saw Settings stay behind.
 - Recorded with each check for A-114, as evidence and not scored: the focus each of the two web views reports before and after the key, and GNOME Shell's window list when the session lets a script read it. The urgency hint and a transient parent cannot be read from outside the app on Wayland; the frames show whether the dock marks the app.
 - Goal: Settings is in front.
 
