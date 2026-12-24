@@ -27,7 +27,7 @@ const RESTORE_BODY = "Their names, extensions, and folders go back to Bitwire's.
 const SET03 = {
   renamed: spec("1.1", [EDITABLE, KEEPS], "the row reads Images of disks; file.iso's job is still in disk_images and its file is still in /home/qa/Downloads/Disk images", "S2"),
   asks: spec("2.1", [REMOVE_ROW, SAFE], "the dialog is titled Remove Raw data?, has the one-download text exactly and Keep and Remove, with Keep focused", "S3"),
-  moved: spec("3.1", [KEEPS, REMOVE_ROW], "Raw data is gone; small.bin's job is in other, and its file is in /home/qa/Downloads/Other with the fixture's SHA-256 and no longer in /home/qa/Bins", "S1"),
+  moved: spec("3.1", [KEEPS, REMOVE_ROW], "Raw data is gone; small.bin's job is in other, and its file is in /home/qa/Downloads/Other with the fixture's SHA-256 and no longer in /home/qa/Bins", "S2"),
   restoreAsks: spec("4.1", [RESTORE_ROW], "the dialog has the Restore title and text exactly, and Keep and Restore", "S3"),
   restored: spec("5.1", [EDITABLE, RESTORE_ROW], "the row reads Disk images again, and Your categories is as it was", "S2"),
 };
@@ -93,7 +93,7 @@ async function stepRemove(context: ScenarioContext): Promise<boolean> {
   const small = await waitForJob(context, "small.bin", { label: "category is not raw-data", boundMs: 10_000, isMet: (job) => job.category !== "raw-data" }).catch(() => waitForState(context, "small.bin", "complete", 5_000));
   const shots = await context.evidence.step("step3-removed", app);
   const other = `${context.config.guest.downloadsDir}/Other/small.bin`;
-  const sha256 = await guestSha256(context.guest, other);
+  const sha256 = await waitFor("small.bin in the Other folder", 10_000, () => guestSha256(context.guest, other)).catch(() => undefined);
   const found = await context.guest.exec("find /home/qa -maxdepth 4 -name 'small.bin*' 2>/dev/null || true");
   const isMoved = small.category === "other" && sha256 === expectedDigest(fixtureById("FX-SMALL")) && !found.includes(`${BINS}/small.bin`);
   context.record.verify(SET03.moved, { isMet: isMoved, observed: `${describeNames(await categoryLists(app))}\n${other}: ${sha256 ?? "missing"}\nfiles found:\n${found}\njob: ${JSON.stringify(small)}`, evidence: shots });
