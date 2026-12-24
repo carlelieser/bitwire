@@ -172,3 +172,18 @@ fn a_padding_file_keeps_its_piece_space_and_is_never_written() {
     assert_eq!(torrent.total_size(), 100);
     assert_eq!(torrent.piece_count(), 20_100_u64.div_ceil(16 * 1024));
 }
+
+#[test]
+fn a_v2_file_sixty_four_folders_deep_parses() {
+    let mut entries = leaf("f");
+    for depth in (0..limits::MAX_PATH_DEPTH).rev() {
+        entries = [format!("2:{depth:02}d").as_bytes(), &entries, b"e"].concat();
+    }
+    let torrent = [b"d4:info".as_slice(), &v2_info(&entries), b"e"].concat();
+    let parsed = Metainfo::parse(&torrent).expect("within the depth bounds");
+    assert_eq!(
+        parsed.path(0).len(),
+        limits::MAX_PATH_DEPTH + 2,
+        "t, 64 folders, f"
+    );
+}

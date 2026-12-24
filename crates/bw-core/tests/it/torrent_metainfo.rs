@@ -165,8 +165,10 @@ fn refuses_torrents_that_break_their_own_rules() {
     assert_eq!(refusal(&not_a_power), MetainfoErrorKind::InvalidPieceLength);
     let short_pieces = with_info(&v1, |info| info.insert("pieces", Bencode::Bytes(vec![0; 20])));
     assert_eq!(refusal(&short_pieces), MetainfoErrorKind::InvalidPieces);
-    let no_name = with_info(&v1, |info| info.insert("name", Bencode::text("..")));
-    assert_eq!(refusal(&no_name), MetainfoErrorKind::MissingName);
+    for nothing in ["..", "...", "\u{202E}", "\u{200B}"] {
+        let no_name = with_info(&v1, |info| info.insert("name", Bencode::text(nothing)));
+        assert_eq!(refusal(&no_name), MetainfoErrorKind::MissingName, "{nothing:?}");
+    }
     let v3 = with_info(&two_files(Version::V2), |info| {
         info.insert("meta version", Bencode::Integer(3))
     });
