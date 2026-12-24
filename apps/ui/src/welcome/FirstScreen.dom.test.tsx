@@ -5,7 +5,7 @@ import { toasts } from "../components";
 import { SLOW_AFTER_MS, STARTING_AFTER_MS } from "../engine/connection";
 import { SCENARIOS } from "../preview/scenario";
 import { firstRunSettings } from "../preview/welcomeSettings";
-import { mountMainWindow } from "../testing/mainWindow";
+import { mountMainWindow, mountMainWindowConnecting } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
 import { MISSING_MARK_WARNING } from "./gate";
 import { SET_UP_ELSEWHERE } from "./beforeWindow";
@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe("the engine connection, before the window's content", () => {
   it("says the engine is starting after 300 ms, and taking longer after 10 s, over the skeleton", async () => {
-    await mountMainWindow(SCENARIOS.all, () => undefined, true);
+    await mountMainWindowConnecting();
     expect(screen.queryByText("Starting engine…")).toBeNull();
 
     await vi.advanceTimersByTimeAsync(STARTING_AFTER_MS + 100);

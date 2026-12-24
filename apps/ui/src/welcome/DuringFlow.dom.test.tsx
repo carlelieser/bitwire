@@ -1,0 +1,91 @@
+// What asks for the main window while the welcome flow is open waits for the
+// flow to end and is carried out then (P-103, P-109).
+
+import { fireEvent, screen } from "@solidjs/testing-library";
+import { describe, expect, it, vi } from "vitest";
+
+import { SCENARIOS } from "../preview/scenario";
+import { firstRunSettings } from "../preview/welcomeSettings";
+import { mountMainWindow } from "../testing/mainWindow";
+import { person, settleReads } from "../testing/user";
+
+const skipSetup = async () => {
+  await person().click(screen.getByRole("button", { name: "Skip setup" }));
+  await settleReads();
+};
+const settingsShortcut = () => fireEvent.keyDown(document, { key: ",", ctrlKey: true, metaKey: true });
+const lastView = (calls: string[]) => calls.filter((call) => call.startsWith("viewShown ")).at(-1);
+/** A first run over an engine that has downloads, so a job can be shown. */
+const WITH_JOBS = { ...SCENARIOS.all, settings: firstRunSettings, leftOver: null };
+
+describe("a request for a view during the flow", () => {
+  it("is carried out when the flow ends", async () => {
+    const { showView, shellCalls } = await mountMainWindow(SCENARIOS.welcome);
+    showView("state:failed");
+    expect(lastView(shellCalls)).toBeUndefined();
+
+    await skipSetup();
+
+    expect(lastView(shellCalls)).toBe("viewShown state:failed");
+  });
+
+  it("keeps the latest of several", async () => {
+    const { showView, shellCalls } = await mountMainWindow(SCENARIOS.welcome);
+    showView("state:failed");
+    showView("state:paused");
+
+    await skipSetup();
+
+    expect(lastView(shellCalls)).toBe("viewShown state:paused");
+  });
+
+  it("is not made again at a later start of the list", async () => {
+    const { showView, shellCalls, reconnect } = await mountMainWindow(SCENARIOS.welcome);
+    showView("state:failed");
+    await skipSetup();
+    await person().click(screen.getByRole("button", { name: /^All/ }));
+    await settleReads();
+
+    await reconnect();
+
+    expect(lastView(shellCalls)).toBe("viewShown all");
+  });
+});
+
+describe("a request for a download during the flow", () => {
+  it("is carried out when the flow ends, and not before", async () => {
+    const { engine, showJob } = await mountMainWindow(WITH_JOBS);
+    const [job] = (await engine.jobList({ limit: 1 })).jobs;
+    const list = vi.spyOn(engine, "jobList");
+    showJob(job?.id ?? "");
+    await settleReads();
+    expect(list).not.toHaveBeenCalledWith(expect.objectContaining({ ids: [job?.id] }));
+
+    await skipSetup();
+
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ ids: [job?.id] }));
+  });
+});
+
+describe("the settings shortcut", () => {
+  it("opens the settings after the flow, once", async () => {
+    const { openedSettings } = await mountMainWindow(SCENARIOS.welcome);
+
+    settingsShortcut();
+    settingsShortcut();
+    await settleReads();
+    expect(openedSettings).toEqual([]);
+    await skipSetup();
+
+    expect(openedSettings).toEqual([undefined]);
+  });
+
+  it("opens the settings at once when the main window shows", async () => {
+    const { openedSettings } = await mountMainWindow(SCENARIOS.all);
+
+    settingsShortcut();
+    await settleReads();
+
+    expect(openedSettings).toEqual([undefined]);
+  });
+});

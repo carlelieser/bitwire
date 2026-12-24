@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
+import { type Accessor, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { ToastHost, toasts } from "./components";
 import { isListDimmed } from "./engine/connection";
@@ -26,8 +26,8 @@ import { ALL, type View } from "./sidebar/views";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
 import { UpdateNotice } from "./update/UpdateNotice";
-import { followFlowEnd, followLanding, replayEarlyAddRequests } from "./welcome/beforeWindow";
-import { createWelcomeGate, type WelcomeGateStore } from "./welcome/gate";
+import { afterFlow, followFlowEnd, followLanding, replayEarlyRequests } from "./welcome/beforeWindow";
+import { createWelcomeGate, type WelcomeGate, type WelcomeGateStore } from "./welcome/gate";
 import { BUILT_STEPS } from "./welcome/steps";
 import { WelcomeFlow } from "./welcome/WelcomeFlow";
 import { WindowSkeleton } from "./welcome/WindowSkeleton";
@@ -47,7 +47,7 @@ export function App(props: AppProps) {
   const engine = createConnection(props.transport);
   const settings = createEngineSettings(new EngineApi(props.transport), props.transport, engine.isConnected);
   const welcome = createWelcomeGate(settings, engine.connection);
-  createSettingsShortcut(props.shell);
+  createSettingsShortcut(props.shell, welcome.gate);
   return (
     <Switch
       fallback={
@@ -72,9 +72,10 @@ interface FirstScreenProps extends AppProps {
 /** Before the main window's content, the welcome flow, when the data folder has not been set up (FEATURES F-5.1). */
 function FirstScreen(props: FirstScreenProps) {
   const [landing, setLanding] = createSignal<View>();
-  const shell = replayEarlyAddRequests(props.shell, props.welcome.gate);
+  const shell = replayEarlyRequests(props.shell, props.welcome.gate);
   const isAfterFlow = followFlowEnd(props.welcome);
-  const finish = () => (setLanding(ALL), props.welcome.leave());
+  /** The flow's own ending write sets the mark, which shows the window before the write's reply is handled, so the window lands on All from the moment that write starts. */
+  const onEnding = (isEnding: boolean) => (props.welcome.setEnding(isEnding), setLanding(isEnding ? ALL : undefined));
   return (
     <Switch>
       <Match when={props.welcome.gate() === "unread"}>
@@ -88,8 +89,8 @@ function FirstScreen(props: FirstScreenProps) {
           connection={props.engine.connection()}
           onRestartEngine={props.engine.restart}
           isMarkFixed={props.welcome.isMarkFixed}
-          onFinish={finish}
-          onEnding={props.welcome.setEnding}
+          onFinish={props.welcome.leave}
+          onEnding={onEnding}
           onLeave={props.welcome.leave}
         />
       </Match>
@@ -100,13 +101,14 @@ function FirstScreen(props: FirstScreenProps) {
   );
 }
 
-/** ⌘, or Ctrl+, opens the settings; on macOS the app menu also has it. */
-function createSettingsShortcut(shell: Shell) {
+/** ⌘, or Ctrl+, opens the settings, after the welcome flow when it is open; on macOS the app menu also has it. */
+function createSettingsShortcut(shell: Shell, gate: Accessor<WelcomeGate>) {
   const isMac = /mac/i.test(navigator.platform);
+  const open = afterFlow(gate, () => void shell.openSettings());
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "," && (isMac ? event.metaKey : event.ctrlKey)) {
       event.preventDefault();
-      void shell.openSettings();
+      open();
     }
   };
   document.addEventListener("keydown", onKey);
