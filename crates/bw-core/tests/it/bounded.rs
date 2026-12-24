@@ -88,10 +88,8 @@ fn logged_texts(event: &LogEvent) {
 /// each field is of a bounded type, and only `Bounded::cut` makes one.
 #[test]
 fn every_text_a_server_or_the_system_gives_is_held_bounded() {
-    let checks: (
-        fn(&JobRecord, &DiskFull, &AuthChallenge, &ProbeResponse),
-        fn(&LogEvent),
-    ) = (given_texts, logged_texts);
+    let given: fn(&JobRecord, &DiskFull, &AuthChallenge, &ProbeResponse) = given_texts;
+    let logged: fn(&LogEvent) = logged_texts;
 
-    let _ = checks;
+    let _ = (given, logged);
 }
