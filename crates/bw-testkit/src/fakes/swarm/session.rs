@@ -3,8 +3,11 @@
 //! asked for, else one piece fetched per event, best priority and lowest
 //! index first, each followed by its stats; then `Finished`, then uploads
 //! while the script has any. A rate of 0 holds that direction, and each
-//! event then is stats. A private torrent's session moves only once it
-//! was given peers.
+//! event then is stats; a session with nothing else to report sends stats
+//! each second of its clock. A session finds peers of its own (DHT, PEX,
+//! LSD) only once allowed and while its torrent is not known to be
+//! private, from the job's torrent or the metadata it delivered; else it
+//! moves only once it was given peers.
 
 use std::collections::HashSet;
 use std::net::SocketAddr;
@@ -13,13 +16,14 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use async_trait::async_trait;
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{
-    AdapterFailure, MAX_ADDED_PEERS, Retry, StoragePort, SwarmEvent, SwarmJob, SwarmSession, SwarmStats,
+    AdapterFailure, ClockPort, MAX_ADDED_PEERS, Retry, StorageError, StoragePort, SwarmEvent, SwarmJob,
+    SwarmSession, SwarmStats,
 };
 use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout};
 use bytes::Bytes;
 
 use super::fetch::Fetch;
-use super::{Records, Seeded, Told, lock};
+use super::{FakeSwarm, Records, Seeded, Told, lock};
 
 pub(crate) type Rates = (Option<u64>, Option<u64>);
 
@@ -28,6 +32,7 @@ pub(crate) struct Context {
     pub seeded: Arc<Seeded>,
     pub storage: Arc<dyn StoragePort>,
     pub records: Records,
+    pub clock: Arc<dyn ClockPort>,
 }
 
 /// What the core told the session since it joined.
@@ -35,6 +40,7 @@ pub(super) struct Settings {
     pub priorities: Vec<FilePriority>,
     pub rates: Rates,
     pub has_peers: bool,
+    pub is_discovery_allowed: bool,
 }
 
 pub(crate) struct FakeSession {
@@ -48,6 +54,9 @@ pub(crate) struct FakeSession {
     pub(super) verified: u32,
     pub(super) has_stats_due: bool,
     has_metadata: bool,
+    /// The torrent is private, as the job's torrent or the metadata this
+    /// session delivered says.
+    is_private: bool,
     has_finished: bool,
     pub(super) has_failed: bool,
 }
@@ -70,7 +79,9 @@ impl FakeSession {
             priorities: job.priorities.clone(),
             rates,
             has_peers: false,
+            is_discovery_allowed: job.is_discovery_allowed,
         };
+        let is_private = job.torrent.as_ref().is_some_and(|torrent| torrent.is_private());
         Self {
             layout: job.torrent.as_deref().map(PartStoreLayout::of),
             settings: Mutex::new(settings),
@@ -82,6 +93,7 @@ impl FakeSession {
             verified: 0,
             has_stats_due: false,
             has_metadata: false,
+            is_private,
             has_finished: false,
             has_failed: false,
         }
@@ -116,25 +128,31 @@ impl FakeSession {
         self.upload()
     }
 
-    /// Whether the session has peers: ones it was given, or for a torrent
-    /// that is not private, ones it finds itself.
+    /// Whether the session has peers: ones it was given, or ones it finds
+    /// itself once allowed, for a torrent not known to be private.
     fn can_reach_peers(&self) -> bool {
-        if self.settings().has_peers {
-            return true;
-        }
-        let is_public = !self.context.seeded.torrent.is_private();
-        if is_public {
-            record(&self.context.records, &self.job, |told| {
-                told.has_discovered = true
-            });
-        }
-        is_public
+        let (has_peers, is_allowed) = {
+            let settings = self.settings();
+            (settings.has_peers, settings.is_discovery_allowed)
+        };
+        let is_discovering = is_allowed && !self.is_private;
+        record(&self.context.records, &self.job, |told| {
+            told.is_discovering = is_discovering;
+            told.has_discovered |= is_discovering;
+        });
+        has_peers || is_discovering
     }
 
     fn metadata(&mut self) -> Option<SwarmEvent> {
         let script = &self.context.seeded.script;
         let is_due = !self.has_metadata && !script.withholds_metadata;
         self.has_metadata = true;
+        self.is_private |= is_due && self.context.seeded.torrent.is_private();
+        if self.is_private {
+            record(&self.context.records, &self.job, |told| {
+                told.is_discovering = false
+            });
+        }
         let mut info = self.context.seeded.torrent.info_bytes().to_vec();
         if script.sends_wrong_metadata {
             info[1] ^= 1;
@@ -199,10 +217,14 @@ pub(super) fn record(records: &Records, job: &SwarmJob, change: impl FnOnce(&mut
 #[async_trait]
 impl SwarmSession for FakeSession {
     async fn next_event(&mut self) -> SwarmEvent {
-        match self.step().await {
-            Some(event) => event,
-            None => std::future::pending().await,
+        if let Some(event) = self.step().await {
+            return event;
         }
+        if self.has_failed {
+            return std::future::pending().await;
+        }
+        self.context.clock.sleep(FakeSwarm::STATS_EVERY).await;
+        self.held()
     }
 
     fn set_rates(&self, down: Option<u64>, up: Option<u64>) {
@@ -229,12 +251,16 @@ impl SwarmSession for FakeSession {
         });
     }
 
-    async fn leave(self: Box<Self>) {
+    fn allow_discovery(&self) {
+        self.settings().is_discovery_allowed = true;
+    }
+
+    async fn leave(self: Box<Self>) -> Result<(), StorageError> {
         let parts = self.job.parts.iter().flatten().chain(&self.job.part_store);
         for part in parts {
-            // A part that cannot flush failed a write, which was reported.
-            self.context.storage.flush(part).await.ok();
+            self.context.storage.flush(part).await?;
         }
+        Ok(())
     }
 }
 

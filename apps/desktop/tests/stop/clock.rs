@@ -91,6 +91,10 @@ impl ClockPort for ManualClock {
         Timestamp(1_700_000_000 + seconds)
     }
 
+    fn since_boot(&self) -> Duration {
+        self.elapsed()
+    }
+
     async fn sleep(&self, duration: Duration) {
         let mut wake = Duration::ZERO;
         self.state.send_modify(|state| {

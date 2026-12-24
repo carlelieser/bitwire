@@ -21,6 +21,10 @@ impl ClockPort for TokioClock {
         Timestamp(i64::try_from(since_epoch.as_secs()).unwrap_or(i64::MAX))
     }
 
+    fn since_boot(&self) -> Duration {
+        crate::boot::since_boot()
+    }
+
     async fn sleep(&self, duration: Duration) {
         tokio::time::sleep(duration).await;
     }

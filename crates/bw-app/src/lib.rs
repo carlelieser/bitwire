@@ -18,6 +18,7 @@ mod edit;
 mod engine;
 mod error;
 mod fresh;
+mod gateway;
 mod halt;
 mod history;
 mod hosts;
@@ -36,8 +37,10 @@ mod published;
 mod queue_order;
 mod queues;
 mod quiet;
+mod random;
 mod remove;
 mod request;
+mod retention;
 mod retry;
 mod schedule;
 mod segmented;
@@ -49,6 +52,8 @@ mod unbound;
 mod undo;
 mod untouched;
 mod verify;
+mod version;
+pub mod views;
 mod written;
 
 use std::path::PathBuf;
@@ -60,10 +65,11 @@ use bw_core::category::Categories;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{
-    ClockPort, CredentialPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort,
-    VerifyPort,
+    ClockPort, CredentialPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, RandomPort, StatePort,
+    StoragePort, VerifyPort,
 };
 use bw_core::request::RequestOptions;
+use bw_core::retention::Retention;
 
 pub use add::{AddJob, Added, NewJob, PreviewRow};
 pub use duplicates::Duplicate;
@@ -75,8 +81,10 @@ pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use published::SIDECAR_DEADLINE;
 pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
+pub use random::SystemRandom;
 pub use remove::Data;
 pub use request::{RequestChange, check_connections};
+pub use retention::Pace;
 pub use settings::{ConfigFile, Layers, refusal_of};
 pub use undo::{Removed, Restored};
 
@@ -93,6 +101,7 @@ pub struct Ports {
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     /// Holds the key that seals request contexts at rest.
     pub credentials: Arc<dyn CredentialPort>,
+    pub random: Arc<dyn RandomPort>,
 }
 
 /// What the clipboard monitor offers until `clipboard.extensions` says otherwise.
@@ -147,6 +156,10 @@ pub struct Settings {
     /// `checksum.sidecar_discovery`: whether `job.probe` looks for a
     /// checksum file published next to the URL.
     pub sidecar_discovery: bool,
+    /// `history.retention`: how long finished jobs stay in the history.
+    pub history_retention: Retention,
+    /// How the retention pass paces itself.
+    pub retention_pace: Pace,
     /// `clipboard.enabled` and `clipboard.extensions`: kept here for the
     /// desktop app, which watches the clipboard.
     pub clipboard_enabled: bool,
@@ -241,6 +254,8 @@ impl Settings {
             preallocate: Preallocate::Auto,
             conflict: ConflictPolicy::Rename,
             sidecar_discovery: false,
+            history_retention: Retention::Forever,
+            retention_pace: Pace::default(),
             clipboard_enabled: false,
             clipboard_extensions: DEFAULT_CLIPBOARD_EXTENSIONS.map(str::to_owned).to_vec(),
             update_check: true,

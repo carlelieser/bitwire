@@ -39,6 +39,7 @@ pub async fn app(
         net_env: Arc::new(OsNetEnv::new()),
         verifiers: vec![Arc::new(DigestVerifier::default())],
         credentials: Arc::new(Keychain::native(KEYCHAIN_SERVICE)),
+        random: Arc::new(bw_app::SystemRandom),
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
         .await

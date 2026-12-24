@@ -29,7 +29,7 @@ async fn fetches_every_piece_into_the_parts(suite: &Suite<'_>) {
         .join(trial.job(&parts, None, PieceSet::empty(suite.piece_count())))
         .await;
     let verified = fetch_all(session.as_mut(), suite.piece_count()).await;
-    session.leave().await;
+    session.leave().await.expect("leave");
     assert!(
         verified.is_full(),
         "finished holding {} of {} pieces",
@@ -55,9 +55,9 @@ async fn holding_every_piece_finishes_without_fetching(suite: &Suite<'_>) {
     let mut session = trial
         .join(trial.job(&parts, None, PieceSet::full(suite.piece_count())))
         .await;
-    let event = next(session.as_mut()).await;
+    let event = next(session.as_mut(), "Finished").await;
     assert_eq!(event, SwarmEvent::Finished, "a complete job fetched again");
-    session.leave().await;
+    session.leave().await.expect("leave");
     assert!(trial.storage.writes().is_empty(), "a complete job wrote");
 }
 
@@ -88,7 +88,7 @@ async fn holding_some_pieces_fetches_only_the_rest(suite: &Suite<'_>) {
     let have = write_first_half(&trial, &parts).await;
     let mut session = trial.join(trial.job(&parts, None, have.clone())).await;
     let verified = fetch_all(session.as_mut(), suite.piece_count()).await;
-    session.leave().await;
+    session.leave().await.expect("leave");
     let missing: Vec<u32> = (0..suite.piece_count())
         .filter(|piece| !have.contains(*piece))
         .collect();
@@ -114,16 +114,16 @@ async fn joining_again_fetches_only_what_is_missing(suite: &Suite<'_>) {
     let mut session = trial.join(trial.job(&parts, None, PieceSet::empty(count))).await;
     let mut have = PieceSet::empty(count);
     while have.count() < count.div_ceil(2) {
-        match next(session.as_mut()).await {
+        match next(session.as_mut(), "a piece").await {
             SwarmEvent::PieceVerified(piece) => assert!(have.insert(piece), "verified twice"),
             SwarmEvent::PieceFailed(_) => {}
             other => panic!("unexpected event while fetching: {other:?}"),
         }
     }
-    session.leave().await;
+    session.leave().await.expect("leave");
     let mut session = trial.join(trial.job(&parts, None, have.clone())).await;
     let verified = fetch_all(session.as_mut(), count).await;
-    session.leave().await;
+    session.leave().await.expect("leave");
     for piece in verified.iter() {
         assert!(have.insert(piece), "piece {piece} fetched by both sessions");
     }
@@ -137,10 +137,10 @@ async fn joining_without_metadata_is_given_it(suite: &Suite<'_>, named: InfoHash
     job.torrent = None;
     job.priorities.clear();
     let mut session = trial.join(job).await;
-    let SwarmEvent::Metadata(info) = next(session.as_mut()).await else {
+    let SwarmEvent::Metadata(info) = next(session.as_mut(), "Metadata").await else {
         panic!("a session without metadata was not given it");
     };
-    session.leave().await;
+    session.leave().await.expect("leave");
     let fetched = Metainfo::from_fetched_info(&info, &named).expect("metadata of the named torrent");
     let expected: &Arc<Metainfo> = &suite.fixture.torrent;
     assert_eq!(

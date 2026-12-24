@@ -27,7 +27,7 @@ async fn skipped_then_selected(suite: &Suite<'_>, skipped: usize) {
     let empty = PieceSet::empty(suite.piece_count());
     let mut session = trial.join(trial.job(&parts, Some(store), empty)).await;
     let verified = fetch_all(session.as_mut(), suite.piece_count()).await;
-    session.leave().await;
+    session.leave().await.expect("leave");
     let wanted = trial.wanted(&parts);
     assert_eq!(
         pieces(&verified),
@@ -47,7 +47,7 @@ async fn skipped_then_selected(suite: &Suite<'_>, skipped: usize) {
     parts[skipped] = Some(selected(&trial, skipped, store, &verified).await);
     let mut session = trial.join(trial.job(&parts, Some(store), verified)).await;
     fetch_all(session.as_mut(), suite.piece_count()).await;
-    session.leave().await;
+    session.leave().await.expect("leave");
     let content = trial.content(skipped);
     let part = parts[skipped].expect("selected");
     let read = trial.storage.read_at(&part, 0..content.len() as u64).await;
@@ -109,7 +109,7 @@ async fn serves_an_edge_piece(
         }
         session.next_event().await;
     }
-    session.leave().await;
+    session.leave().await.expect("leave");
     let sent = trial.suite.leecher.received(trial.job, edge);
     assert_eq!(
         sent,

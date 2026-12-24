@@ -11,11 +11,13 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
-    FoundJobs, HostProfile, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCounts, JobCursor, JobMatch, JobPage,
+    JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort,
+    StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::torrent::{TorrentProgress, TorrentRecord};
+use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;
 
@@ -197,6 +199,26 @@ impl StatePort for FaultyState {
     ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
         self.log_read().await;
         self.inner.job_with_log(job, after).await
+    }
+
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
+        self.inner.history(cut).await
+    }
+
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
+        self.inner.count_history(cut).await
+    }
+
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
+        self.inner.highest_completion().await
+    }
+
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError> {
+        self.inner.latest_ageing_start().await
+    }
+
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError> {
+        self.inner.start_ageing(ageing, limit).await
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
