@@ -113,6 +113,29 @@ async fn pausing_and_resuming_every_job_lists_the_first_and_counts_them_all() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_restore_lists_the_first_views_and_brings_back_every_job() {
+    let mut peer = bounded(2, 3).await;
+    let ids = add_held(&mut peer, 5).await;
+    let removed = peer
+        .ok("job.remove", json!({ "ids": ids, "deleteData": false }))
+        .await;
+
+    let restored = peer.ok("job.restore", json!({ "undo": removed["undo"] })).await;
+
+    let listed: Vec<&Value> = restored["jobs"]
+        .as_array()
+        .expect("jobs")
+        .iter()
+        .map(|job| &job["id"])
+        .collect();
+    assert_eq!(listed, ids[..2].iter().collect::<Vec<_>>());
+    assert_eq!(restored["ids"], json!(ids[..3]));
+    assert_eq!(restored["restoredCount"], json!(5));
+    assert_eq!(restored["filesNotRestoredCount"], json!(0));
+    assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(5));
+}
+
 /// How many bytes the view of a paused job of [`add_held`] takes.
 async fn paused_view_bytes() -> usize {
     let mut peer = Peer::ready().await;

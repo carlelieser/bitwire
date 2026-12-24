@@ -71,11 +71,11 @@ export class FakeEngine implements EngineMethods {
     this.jobs.categories = () => categories().filter((category) => !retired.has(category.id));
     this.jobs.folderFor = (queue, category) => this.categoryFolder(queue, category);
     this.simulation = new Simulation(this.jobs, this.bus, sample);
-    this.undo = new FakeUndo(this.jobs, scenario.undo);
+    this.listing = scenario.listing ?? LISTING;
+    this.undo = new FakeUndo(this.jobs, scenario.undo, this.listing);
     this.space = scenario.space;
     this.hadJobsAtStart = scenario.hasHadJobs;
     this.probeMs = scenario.probeMs;
-    this.listing = scenario.listing ?? LISTING;
   }
 
   /** Waits as long as the scenario says a probe takes. */

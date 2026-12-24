@@ -3354,19 +3354,43 @@
         "type": "object"
       },
       "RestoreResult": {
+        "description": "What `job.restore` answers. Its size does not grow with the jobs past\nwhat it lists ([`listing`](crate::api::listing)).",
         "properties": {
           "filesNotRestored": {
-            "description": "Ids of restored jobs whose files did not come back: a file has the\nname now, so the file stays in the Trash, or the Trash no longer holds\nit.",
+            "description": "Ids of the first 100,000 restored jobs whose files did not come\nback: a file has the name now, so the file stays in the Trash, or\nthe Trash no longer holds it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "filesNotRestoredCount": {
+            "default": 0,
+            "description": "How many restored jobs' files did not come back.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ids": {
+            "default": [],
+            "description": "The ids of the first 100,000 restored jobs, in the same order; every\none while `restoredCount` is no more.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "jobs": {
+            "description": "The first restored jobs, in the order they were removed: at most 1,000,\nand fewer when their views would pass 4 MiB.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
             "type": "array"
+          },
+          "restoredCount": {
+            "default": 0,
+            "description": "How many jobs came back.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [

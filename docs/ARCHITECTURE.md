@@ -1664,6 +1664,16 @@ Conventions:
   `events.resync`. `changedCount` and `ids` are new in API version 1 and
   read as `0` and `[]` from an engine that sends neither, which lists
   every changed job in `jobs`.
+- `job.restore` answers by the same rule: `jobs`, the views of the first
+  jobs it brought back, `restoredCount`, how many, and `ids`, the ids of
+  the first 100,000, in the order they were removed; `filesNotRestored`
+  holds the ids of the first 100,000 of them whose files did not come
+  back, and `filesNotRestoredCount` how many. So undoing the removal of
+  25,000 jobs answers within a message, under 10 MiB at most.
+  `restoredCount`, `ids`, and `filesNotRestoredCount` are new in API
+  version 1 and read as `0`, `[]`, and `0` from an engine that sends
+  none, which lists every restored job in `jobs` and every id in
+  `filesNotRestored`.
 - No message the engine writes passes the frame limit. A reply that would
   (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
   is answered with `internal` and the reason in its place, and the
