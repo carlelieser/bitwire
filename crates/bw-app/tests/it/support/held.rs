@@ -72,6 +72,10 @@ impl StoragePort for HeldStorage {
         self.inner.prepare_beneath(file, size, preallocate).await
     }
 
+    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
+        self.inner.create_part(target, head).await
+    }
+
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
         let is_first_here = offset == self.held_at && !self.has_held.swap(true, Ordering::SeqCst);
         if is_first_here {

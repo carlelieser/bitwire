@@ -37,6 +37,12 @@ pub trait StoragePort: Send + Sync {
         size: Option<u64>,
         preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError>;
+    /// Creates the part for `target` only when it has none, writes `head`
+    /// at its start, flushes the part, then flushes its folder, so both its
+    /// bytes and its name survive a crash (ARCHITECTURE §6.3, "Part
+    /// store"). A part already there fails with `AlreadyExists` and is left
+    /// as it is, for `prepare` to open.
+    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError>;
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError>;
     async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError>;
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;

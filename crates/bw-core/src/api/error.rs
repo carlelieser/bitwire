@@ -163,6 +163,23 @@ pub struct ErrorData {
     /// `capability_denied`: the capability, by its manifest name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<crate::api::plugin::CapabilityName>,
+    /// `invalid_input`: which refusal it is, where the code alone does not
+    /// say; front ends match it and word it themselves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<RefusalDetail>,
+    /// `invalid_input` with `detail` `torrents_unavailable`: the index of
+    /// every magnet or `.torrent` input in the call, rising.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inputs: Option<Vec<u64>>,
+}
+
+/// Which `invalid_input` refusal it is, beyond the code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusalDetail {
+    /// `job.add` held a magnet link or a `.torrent` file while torrents are
+    /// switched off in this build (FEATURES F-2.10).
+    TorrentsUnavailable,
 }
 
 /// A connection limit (FEATURES F-2.1): the host's, or the global one.
@@ -214,6 +231,8 @@ impl ErrorData {
             retry_at: None,
             plugin_id: None,
             capability: None,
+            detail: None,
+            inputs: None,
         }
     }
 }

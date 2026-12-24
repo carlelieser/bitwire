@@ -11,6 +11,7 @@ use bw_core::ports::{
 use bytes::Bytes;
 
 mod beneath;
+mod create;
 mod finished;
 mod gate;
 mod inspect;
@@ -120,6 +121,10 @@ impl StoragePort for MemoryStorage {
     ) -> Result<PartHandle, StorageError> {
         let target = self.lock().resolve_beneath(file)?;
         self.prepare(&target, size, preallocate).await
+    }
+
+    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
+        self.lock().create_part(target.as_path(), &head)
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {

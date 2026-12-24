@@ -30,7 +30,7 @@ impl Attempt<'_> {
         jobs.apply(self.id, Event::BytesComplete, "swarm")
             .await
             .map_err(|_| Halt::Gone)?;
-        let placed = self.place_files(job, &mut parts).await;
+        let placed = self.place_files(job, tally, &mut parts).await;
         // The store stays with the job, whose pieces it completes for
         // seeding; removing the job removes it.
         if let Some(store) = parts.store.take() {
@@ -46,15 +46,16 @@ impl Attempt<'_> {
         Ok(())
     }
 
-    /// Finalizes each file's part, keeping where a renamed one went; on a
-    /// refusal the rest keep their parts.
-    async fn place_files(&self, job: &mut Job, parts: &mut Parts) -> Result<(), Halt> {
+    /// Finalizes each selected file's part, keeping where a renamed one
+    /// went; on a refusal the rest keep their parts. A skipped file's part
+    /// stays a part, like the store, until the job goes.
+    async fn place_files(&self, job: &mut Job, tally: &Tally, parts: &mut Parts) -> Result<(), Halt> {
         let storage = self.shared.storage.as_ref();
         let files = std::mem::take(&mut parts.files);
         let mut outcome = Ok(());
         for (index, part) in files.into_iter().enumerate() {
             let Some(part) = part else { continue };
-            if outcome.is_err() {
+            if outcome.is_err() || !tally.is_selected(index) {
                 drop(storage.close(part).await);
                 continue;
             }

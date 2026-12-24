@@ -83,6 +83,15 @@ fn the_strictest_folding_joins_composed_and_decomposed_forms() {
     );
 }
 
+#[test]
+fn a_path_key_folds_every_folder_on_the_way() {
+    let key = |path: &str| NameFolding::STRICTEST.path_key(std::path::Path::new(path));
+
+    assert_eq!(key("/x/Downloads/album/a"), key("/x/downloads/ALBUM/a"));
+    assert!(key("/x/downloads/album/b").starts_with(&key("/x/Downloads/album")));
+    assert!(!key("/x/album2").starts_with(&key("/x/album")));
+}
+
 fn tricky() -> impl Strategy<Value = String> {
     let mut pieces = vec![
         "a", "A", "S", "s", "\u{17f}", "\u{df}", "\u{1e9e}", "\u{3c2}", "\u{3a3}", "\u{3c3}", "\u{b5}",

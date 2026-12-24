@@ -5,6 +5,7 @@ import { createSignal } from "solid-js";
 import { CATEGORY_REFUSED } from "../category/refusal";
 import type { EngineApi } from "../engine/rpc.gen";
 import { addRefusal } from "./addRefusal";
+import { folderClaimOf, folderClaimWords } from "./folderClaim";
 import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, type Entry, toAdd } from "./model";
@@ -14,6 +15,7 @@ import { sizeShare } from "./space";
 import { createTally } from "./tally";
 import { type AddPlugins, NO_PLUGINS } from "./pluginForms";
 import { type Added, submit } from "./submit";
+import { torrentRows } from "./torrentGate";
 
 /** What the dialog's plugin sections are made over: its rows, the one shown, and probing one again. */
 export interface PluginRows {
@@ -25,11 +27,29 @@ export interface PluginRows {
 /** Makes the dialog's plugin sections over its rows; none without plugins. */
 export type PluginsFor = (rows: PluginRows) => AddPlugins;
 
+/** Where a refused folder's words go, and the engine its torrent's name is read from. */
+interface FolderRefuser {
+  api: Pick<EngineApi, "jobGet">;
+  refuse: (text: string) => void;
+}
+
 /** Puts a refused add where it belongs: under a plugin's field, under a row's own field, or in the dialog's alert. */
-function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals }, list: ReturnType<typeof createEntries>, setFailure: (message: string | null) => void) {
+function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathRefusals; folder: FolderRefuser }, list: ReturnType<typeof createEntries>, setFailure: (message: string | null) => void) {
   return (error: unknown) => {
     if (plugins.refuse(error)) {
       setFailure(null);
+      return;
+    }
+    const claim = folderClaimOf(error);
+    if (claim !== undefined) {
+      setFailure(null);
+      void folderClaimWords(folder.api, claim).then(folder.refuse);
+      return;
+    }
+    const torrents = torrentRows(error);
+    if (torrents !== undefined) {
+      setFailure(null);
+      torrents.forEach(list.markUnavailable);
       return;
     }
     const refusal = addRefusal(error);
@@ -60,8 +80,8 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob,
   const contribution = (entry: Entry) => ({ toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, pathRefused: paths.isRefused(entry) ? 1 : 0, ...sizeShare(entry) });
   const tally = createTally(list, contribution);
   const isReady = () => tally.amount("toAdd") > 0 && tally.amount("blocked") === 0 && !plugins.blocksShared();
-  const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
-  const refuse = refuser({ plugins, paths }, list, setFailure);
+  const canSubmit = () => isReady() && field.isFolderValid() && field.folderRefusal() === undefined && !isSubmitting();
+  const refuse = refuser({ plugins, paths, folder: { api, refuse: field.refuseFolder } }, list, setFailure);
   const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
     setSubmitting(true);
     try {

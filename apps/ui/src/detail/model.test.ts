@@ -63,6 +63,21 @@ describe("problem", () => {
     });
   });
 
+  it("says every numbered name is taken, leaving out renaming for a torrent, whose rename is not built", () => {
+    const failed = (name: string, input: string) =>
+      problem({ state: "failed", name, input, error: { kind: "file_exists", message: "an engine message", detail: "names_exhausted" } }, 1000);
+    const retry = { label: "Retry", does: "retry" };
+
+    expect(failed("a.iso", "https://example.com/a.iso")).toEqual({
+      text: "Every numbered name up to a.iso (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry.",
+      action: retry,
+    });
+    expect(failed("album", "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")).toEqual({
+      text: "Every numbered name up to album (9999) is taken in this folder. Move or remove some of those files, then retry.",
+      action: retry,
+    });
+  });
+
   it("words each sign-in failure from its detail, not from the message", () => {
     const failed = (detail: "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed") =>
       problem({ state: "failed", input: "https://cdn.example.net/a.iso", error: { kind: "auth_required", message: "cdn.example.net asked for a sign-in", detail, challenge: { origin: "https://cdn.example.net", schemes: ["basic"] } } }, 1000)?.text;

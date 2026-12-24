@@ -5,6 +5,7 @@ use std::cmp::Ordering;
 
 use super::JobRecord;
 use crate::checksum::{Checksum, ChecksumScope};
+use crate::id_prefix::IdPrefix;
 use crate::ids::{JobId, QueueId};
 use crate::job::JobState;
 use crate::search::{SearchText, sort_name};
@@ -245,6 +246,9 @@ pub struct JobMatch {
     pub category: Option<String>,
     /// Only these jobs; empty for any job. An id of no job matches none.
     pub ids: Vec<JobId>,
+    /// Only jobs whose id starts with this, read as a range of the primary
+    /// key.
+    pub id_prefix: Option<IdPrefix>,
 }
 
 /// Added at or after `since`, and before `before`.

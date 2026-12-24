@@ -601,7 +601,15 @@ pub struct SwarmJob {
     file, then flushes its folder (fsync on the directory, as finalize
     does), and only then the record claims it and the core joins with it.
     A crash between any two steps leaves no store, an empty one, or one
-    with an empty header.
+    with an empty header. `StoragePort::create_part` does the four steps
+    as one call and fails with `AlreadyExists` where a part is there. The
+    store's path is the job's own, so the record claims a store by its
+    path: before it joins, the attempt reads the store it created or
+    adopted as the session will (`SwarmJob::store_slots`), so a store
+    missing or torn while a piece in it is verified fails the job
+    `internal` before the swarm sees it. A store shorter than a header
+    gets the empty header written over its start; nothing past ten bytes
+    is there to truncate.
   - *A leftover store.* The store's path is the job's own, so a file
     there that the record does not claim is this job's, left by a crash
     between creation and the claim. `create_new` stays the first attempt;
@@ -1203,9 +1211,7 @@ when it moves to another queue.
   A name a file has is numbered at add, and again after the probe, only
   under `Rename`. The policy applies to the wanted name alone: a numbered
   name (`name (1).ext` on) skips every file and every other job's name
-  under every policy. Names are compared as the target volume compares
-  them (`StoragePort::name_folding`), so a downloading `report.pdf` and a
-  new `Report.pdf` are one name on a volume that ignores case. Anything
+  under every policy. Anything
   at a name holds it, a link included, even one that points nowhere: the
   check never follows a link. A job's
   name also holds its part's, `<name>.bwpart`: no job takes another's
@@ -1218,12 +1224,18 @@ when it moves to another queue.
   own name or part would fall in a torrent's set is numbered around it,
   a torrent whose folder would hold another job's name or part is
   numbered, and a job whose folder lies inside a torrent's folder is
-  refused (`invalid_input`, `data.takenName` the torrent's folder name),
-  since no numbered name is free there. A torrent's root is settled again
+  refused (`invalid_input`, `data.field` `directory`, `data.path` where
+  the params give the folder, `data.jobId` the torrent), since no
+  numbered name is free there. Numbering stops at `(9999)`: past it an
+  add is refused, and a torrent's root at its first run fails the job
+  with `file_exists` and `names_exhausted`. A torrent's root is settled again
   at its first run, in the folder its category gives it then, which is
   fixed from that moment, so its claims and its writes name one place. A
-  removed torrent keeps its set while Undo can bring it back. A
-  torrent's conflict policy applies to its root as to a file's name:
+  removed torrent keeps its set while Undo can bring it back, and a
+  torrent's set holds the files it placed outside its root too. Claims compare paths component by component, each folded by
+  `NameFolding::STRICTEST`, whatever the volume: two jobs never write
+  paths that any volume would hold as one. A check against a file
+  already on disk folds by the volume's own rule. A torrent's conflict policy applies to its root as to a file's name:
   Skip skips the job, Fail refuses it, Rename numbers the root at first
   run, and Overwrite writes into an existing folder, replacing only the
   files the torrent places; a link or a non-folder at the root is refused
@@ -2038,6 +2050,14 @@ Conventions:
   `{ index, reason }`: reason `file_exists` for an entry with its own
   `name` and policy `skip` whose name a file already has
   ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
+- Until the part store meets its contract (FEATURES F-2.10), `job.add`
+  refuses a call holding a magnet link or a `.torrent` file input as a
+  whole, after the call's and the rows' own options and before the
+  engine's checks: `invalid_input` with `data.detail`
+  `torrents_unavailable` and `data.inputs`, the index of every such
+  input, rising. A link that serves a torrent is only known after its
+  probe, so it downloads as a plain file. The store-contract PR removes
+  the gate.
 - `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
   `invalid_params` with `data.maxRows` `10000`, refused before anything
   else, so nothing is added. The whole call is one message, at most 16
@@ -2504,7 +2524,14 @@ Conventions:
   checksum and, by name, the name index alone. `ids`, 1 to 1,000 job ids,
   keeps only those jobs, so a client re-checks a few changed jobs against
   its query and filters; an id of no job matches none, and an empty, longer,
-  or malformed list is `invalid_params` with `data.field` `ids`. A list
+  or malformed list is `invalid_params` with `data.field` `ids`.
+  `idPrefix`, 4 to 26 characters of Crockford base32 in either case (no `I`,
+  `L`, `O`, or `U`), keeps the jobs whose id starts with it, in any state
+  and in the history, beside the other filters; any other text is
+  `invalid_params` with `data.field` `idPrefix`. It is read as a range of
+  the primary key (the prefix padded with `0`s up to the prefix padded with
+  `Z`s), so it reads only the jobs in the range, never walks, and runs no
+  probe; its page and `total` are bounded as any list's. A list
   with `ids` carries no `total`, as the client already holds the total of
   its list, and its search is tested on each named job, so it reads about
   as many jobs as it names however many the search matches. A client cannot apply a `query` itself,
@@ -2669,7 +2696,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |

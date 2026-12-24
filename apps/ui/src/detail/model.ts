@@ -45,6 +45,13 @@ const FAILED: Partial<Record<string, Problem>> = {
   },
 };
 
+/** Every numbered name of the job's is taken (P-36); a torrent's leaves out renaming, which is not built for it yet. */
+function namesExhausted(job: Partial<Pick<JobView, "name" | "input">>): Problem {
+  const rename = /^magnet:/i.test(job.input ?? "") ? "" : ", or rename this download with Edit…";
+  const text = `Every numbered name up to ${job.name ?? ""} (9999) is taken in this folder. Move or remove some of those files${rename}, then retry.`;
+  return { text, action: RETRY };
+}
+
 /** Failures worded from their detail, whatever their kind. */
 const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
   conflict_skip: { text: `${NAME_HELD}, so the download was skipped. ${FIX_NAME}`, action: RETRY },
@@ -102,7 +109,7 @@ function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
 }
 
 /** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
-export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input">>, base: SizeBase): Problem | undefined {
+export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name">>, base: SizeBase): Problem | undefined {
   if (job.state === "paused") {
     return job.pausedReason === "disk_full" ? diskFull(job, base) : PAUSED[job.pausedReason ?? ""];
   }
@@ -113,6 +120,9 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
   const detail = job.error?.detail;
   if (job.error !== undefined && isSignInRequest(job.error)) {
     return signIn(job.error, job.input ?? "");
+  }
+  if (detail === "names_exhausted") {
+    return namesExhausted(job);
   }
   const worded = (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
   return worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };

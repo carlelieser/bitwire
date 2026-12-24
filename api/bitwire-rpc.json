@@ -1210,6 +1210,17 @@
             ],
             "description": "`capability_denied`: the capability, by its manifest name."
           },
+          "detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefusalDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: which refusal it is, where the code alone does not\nsay; front ends match it and word it themselves."
+          },
           "error": {
             "anyOf": [
               {
@@ -1231,6 +1242,18 @@
               }
             ],
             "description": "`invalid_input` and `invalid_params`: the parameter that was refused."
+          },
+          "inputs": {
+            "description": "`invalid_input` with `detail` `torrents_unavailable`: the index of\nevery magnet or `.torrent` input in the call, rising.",
+            "items": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
@@ -1452,6 +1475,11 @@
             "type": "string"
           },
           {
+            "const": "idPrefix",
+            "description": "`job.list`'s `idPrefix`: not 4 to 26 characters of a job id.",
+            "type": "string"
+          },
+          {
             "const": "input",
             "description": "A job's link: an input of `job.add`, `job.previewNames`, or\n`job.checkDuplicates`, or the `input` of `job.probe` or\n`job.refreshSource`.",
             "type": "string"
@@ -1569,6 +1597,11 @@
           {
             "const": "folder_in_the_way",
             "description": "A folder has the job's name, which no policy replaces.",
+            "type": "string"
+          },
+          {
+            "const": "names_exhausted",
+            "description": "Every numbered name of the job's, up to `(9999)`, is taken in its\nfolder.",
             "type": "string"
           },
           {
@@ -3841,6 +3874,16 @@
         ],
         "type": "object"
       },
+      "RefusalDetail": {
+        "description": "Which `invalid_input` refusal it is, beyond the code.",
+        "oneOf": [
+          {
+            "const": "torrents_unavailable",
+            "description": "`job.add` held a magnet link or a `.torrent` file while torrents are\nswitched off in this build (FEATURES F-2.10).",
+            "type": "string"
+          }
+        ]
+      },
       "RefusedBy": {
         "description": "What refused the batch of a `failed` job.",
         "oneOf": [
@@ -5224,6 +5267,17 @@
               }
             ],
             "description": "`ids` to answer with the page's job ids instead of its jobs, paged\nby the same cursor."
+          }
+        },
+        {
+          "name": "idPrefix",
+          "required": false,
+          "schema": {
+            "description": "Only jobs whose id starts with this: 4 to 26 characters of Crockford\nbase32, in either case, so no `I`, `L`, `O`, or `U`. Every job\nmatches, in any state and in the history.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         {

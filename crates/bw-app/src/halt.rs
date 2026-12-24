@@ -39,6 +39,16 @@ fn conflict(policy: ConflictPolicy, message: &str) -> Halt {
     Halt::from(AdapterFailure { detail, ..failure })
 }
 
+/// Every numbered name of the job's is taken in its folder.
+pub(crate) fn names_exhausted() -> Halt {
+    let failure = AdapterFailure::new(
+        JobErrorKind::FileExists,
+        Retry::Fatal,
+        "every numbered name up to (9999) is taken",
+    );
+    Halt::from(failure.with_detail(FailureDetail::NamesExhausted))
+}
+
 /// A folder has the job's name; no policy replaces a folder.
 pub(crate) fn folder_in_the_way() -> Halt {
     let failure = AdapterFailure::new(JobErrorKind::FileExists, Retry::Fatal, "a folder has this name");

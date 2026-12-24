@@ -57,13 +57,16 @@ impl TorrentWork {
                     true => placed.files.into_iter().map(|(file, _)| file).collect(),
                     false => Vec::new(),
                 },
-                discard: vec![placed.store],
+                discard: placed.skipped.into_iter().chain(placed.store).collect(),
                 is_final: false,
             };
         }
         let discard = match data {
             Data::Keep => Vec::new(),
-            Data::KeepFinished | Data::Delete => placed.files.into_iter().chain([placed.store]).collect(),
+            Data::KeepFinished | Data::Delete => {
+                let parts = placed.files.into_iter().chain(placed.skipped);
+                parts.chain(placed.store).collect()
+            }
         };
         Self {
             trash: Vec::new(),
@@ -240,14 +243,14 @@ pub(crate) async fn trash_file(
     }
 }
 
-/// Deletes the part of the file at `target`; a part already gone leaves
-/// nothing to do.
 /// [`discard_part`] for a part opened beneath its folder.
 async fn discard_beneath(storage: &dyn StoragePort, place: &Beneath) -> Result<(), StorageErrorKind> {
     let part = storage.prepare_beneath(place, None, Preallocate::None).await;
     discard_opened(storage, part).await
 }
 
+/// Deletes the part of the file at `target`; a part already gone leaves
+/// nothing to do.
 pub(crate) async fn discard_part(
     storage: &dyn StoragePort,
     target: &TargetPath,

@@ -5,21 +5,27 @@
 mod finish;
 mod parts;
 mod session;
+mod store;
 mod tally;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use bw_core::ids::JobId;
 use bw_core::job::JobErrorKind;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, SwarmPort};
-use bw_core::torrent::{FilePriority, Metainfo, Selection, TorrentRecord};
+use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, Selection, StoredMetainfo, TorrentRecord};
 
 use super::add::fresh_progress;
+use crate::AppError;
 use crate::actor::Halt;
 use crate::category;
-use crate::claims::placed_at;
-use crate::halt::{app_failure, file_exists, invalid_target, root_in_the_way, state_failure, storage_halt};
+use crate::claims::{placed_at, torrent_folder};
+use crate::engine::Shared;
+use crate::halt::{
+    app_failure, file_exists, invalid_target, names_exhausted, root_in_the_way, state_failure, storage_halt,
+};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
 pub(crate) use parts::{PartPlace, TorrentData, data_of};
@@ -44,6 +50,7 @@ impl Attempt<'_> {
         };
         let metainfo = Arc::new(stored.parse().map_err(|error| fatal(&error.to_string()))?);
         let progress = progress.unwrap_or_else(|| fresh_progress(&metainfo));
+        store::check_record(&torrent, &metainfo, &progress)?;
         let folder = self.folder_of(&record);
         let mut job = Job {
             record,
@@ -63,11 +70,7 @@ impl Attempt<'_> {
     }
 
     fn folder_of(&self, record: &JobRecord) -> PathBuf {
-        let settings = self.shared.settings.get();
-        record
-            .directory
-            .clone()
-            .unwrap_or_else(|| settings.default_dir.clone())
+        torrent_folder(record, &self.shared.settings.get())
     }
 
     /// Places the files below the job's folder once, keeping where they
@@ -84,8 +87,11 @@ impl Attempt<'_> {
         if has_root_folder(torrent) {
             self.check_root(&placed).await?;
         }
-        let root = self.shared.free_target(&placed, &placed.name).await;
-        let root = root.map_err(invalid_target)?;
+        let _naming = self.shared.naming.lock().await;
+        let root = match self.shared.free_target(&placed, &placed.name).await {
+            Err(AppError::NamesExhausted(_)) => return Err(names_exhausted()),
+            root => root.map_err(invalid_target)?,
+        };
         let name = root.as_path().file_name().unwrap_or_default();
         let name = name.to_string_lossy().into_owned();
         job.torrent.placed = parts::placements(torrent, &name);
@@ -153,9 +159,11 @@ impl Attempt<'_> {
     }
 
     /// Refuses to start when the volume cannot hold the selected bytes not
-    /// on disk yet; nothing else, such as a magnet link's `xl`, counts.
+    /// on disk yet, with the most the part store may grow to; nothing
+    /// else, such as a magnet link's `xl`, counts.
     async fn check_room(&self, job: &Job, tally: &Tally) -> Result<(), Halt> {
-        let needed = tally.selected_bytes().saturating_sub(tally.completed_bytes());
+        let store = store_room(&tally.torrent, &tally.priorities);
+        let needed = tally.selected_bytes().saturating_sub(tally.completed_bytes()) + store;
         let space = crate::space::nearest(self.shared.storage.as_ref(), &job.folder).await;
         match space {
             Ok(space) if space.available_bytes < needed => Err(Halt::DiskFull),
@@ -166,27 +174,40 @@ impl Attempt<'_> {
 
     async fn open_parts(&self, job: &Job, tally: &Tally) -> Result<Parts, Halt> {
         let storage = self.shared.storage.as_ref();
-        let store = parts::store_beneath(&job.folder, &job.record).map_err(invalid_target)?;
         let opening = Opening {
             torrent: &tally.torrent,
             placed: &job.torrent.placed,
             priorities: &tally.priorities,
             folder: &job.folder,
-            store,
+            preallocate: self.shared.settings.get().preallocate,
         };
-        let preallocate = self.shared.settings.get().preallocate;
-        match parts::prepare(storage, opening, preallocate).await {
-            Ok(parts) => Ok(parts),
-            Err((mut opened, error)) => {
-                let halt = match error {
-                    PrepareError::Target(error) => invalid_target(error),
-                    PrepareError::Storage(error) => storage_halt(error),
-                };
-                // The open parts keep their bytes; the halt says why.
-                drop(opened.close(storage).await);
-                Err(halt)
+        let mut parts = match parts::prepare(storage, opening).await {
+            Ok(parts) => parts,
+            Err((opened, PrepareError::Target(error))) => {
+                return Err(closed(storage, opened, invalid_target(error)).await);
             }
+            Err((opened, PrepareError::Storage(error))) => {
+                return Err(closed(storage, opened, storage_halt(error)).await);
+            }
+        };
+        match self.open_store(job, tally, &mut parts).await {
+            Ok(()) => Ok(parts),
+            Err(halt) => Err(closed(storage, parts, halt).await),
         }
+    }
+
+    /// Opens the part store when some file without a part shares a piece
+    /// with one that has a part.
+    async fn open_store(&self, job: &Job, tally: &Tally, parts: &mut Parts) -> Result<(), Halt> {
+        if !parts::needs_store(&tally.torrent, parts) {
+            return Ok(());
+        }
+        let target = parts::store_target(&job.folder, &job.record).map_err(invalid_target)?;
+        let beneath = parts::store_beneath(&job.folder, &job.record).map_err(invalid_target)?;
+        let joining = session::swarm_job(self.id, tally, parts);
+        let storage = self.shared.storage.as_ref();
+        parts.store = Some(store::open_store(storage, &joining, (&target, &beneath)).await?);
+        Ok(())
     }
 
     /// Records what was flushed and lets go of the parts, which a removal
@@ -205,6 +226,27 @@ impl Attempt<'_> {
     }
 }
 
+/// The most the part store of torrent job `id` may grow to under its
+/// selection, which the room it needs counts; 0 for any other job and for
+/// a torrent whose metadata is not known.
+pub(crate) async fn store_bound(shared: &Shared, id: JobId) -> u64 {
+    let Ok(Some(torrent)) = shared.jobs.state.torrent(id).await else {
+        return 0;
+    };
+    let Some(Ok(metainfo)) = torrent.metainfo.as_ref().map(StoredMetainfo::parse) else {
+        return 0;
+    };
+    store_room(&metainfo, &priorities_of(&torrent, &metainfo))
+}
+
+/// The room the part store may take under `priorities`: its bound, or
+/// nothing when no piece needs a slot, as then no store is made.
+fn store_room(torrent: &Metainfo, priorities: &[FilePriority]) -> u64 {
+    let layout = PartStoreLayout::of(torrent);
+    let bound = layout.bound(torrent, priorities);
+    if bound > layout.header_len() { bound } else { 0 }
+}
+
 /// The job's file priorities as stored with its torrent; every file at
 /// normal for a torrent stored before it had any.
 fn priorities_of(torrent: &TorrentRecord, metainfo: &Metainfo) -> Vec<FilePriority> {
@@ -218,6 +260,12 @@ fn priorities_of(torrent: &TorrentRecord, metainfo: &Metainfo) -> Vec<FilePriori
 /// than being one file of that name.
 fn has_root_folder(torrent: &Metainfo) -> bool {
     (0..torrent.files().len()).any(|index| torrent.path(index).len() > 1)
+}
+
+/// Closes `parts`, which keep their bytes, and passes on why.
+async fn closed(storage: &dyn bw_core::ports::StoragePort, mut parts: Parts, halt: Halt) -> Halt {
+    drop(parts.close(storage).await);
+    halt
 }
 
 /// A failure no retry mends.
