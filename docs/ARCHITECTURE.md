@@ -2526,7 +2526,16 @@ Conventions:
   `invalid_params` with `data.field` `idPrefix`. It is read as a range of
   the primary key (the prefix padded with `0`s up to the prefix padded with
   `Z`s), so it reads only the jobs in the range, never walks, and runs no
-  probe; its page and `total` are bounded as any list's. A list
+  probe; its page and `total` are bounded as any list's.
+  `fields: "withPrefix"` answers with the page's jobs, each with
+  `idPrefixLength`: one more than the longer of the common prefixes the
+  job's id has with the ids before and after it in the primary key's
+  order, among every job in any state and in the history, so that many
+  leading characters of the id match that job alone at the time of the
+  read. It costs two index probes per job (the nearest smaller and
+  nearest larger id), never a walk. A job added later may share the
+  prefix, which a client resolving it with `idPrefix` sees as several
+  matches. A list
   with `ids` carries no `total`, as the client already holds the total of
   its list, and its search is tested on each named job, so it reads about
   as many jobs as it names however many the search matches. A client cannot apply a `query` itself,
@@ -3315,7 +3324,7 @@ stay pure Rust.
 - Packages: `.dmg` (Developer ID signed, notarized), `.msi` (Authenticode
   signed) + `winget`, `.AppImage`, `.deb`, `.rpm`, Homebrew cask, Docker image
   for the headless engine.
-- Channels: `stable`, `beta`, `nightly`.
+- Channels: `stable` and `beta`. A `nightly` channel is out of scope through v0.3.
 - SBOM (CycloneDX) and SLSA provenance attached to each release.
 - Third-party licenses: every bundled component keeps its own license, listed
   in `THIRD_PARTY_LICENSES` inside each package. UnRAR is freeware that allows
@@ -3335,11 +3344,14 @@ checkpoints. Headless installs update through their package manager or image
 tag. Clients of a different version keep working through `api.hello`
 negotiation.
 
+Release notes are plain text: the update offer shows the first 12 lines of a version's notes and links to the release's page (FEATURES F-5.1); Markdown is not rendered.
+
 **Rollback.** Reinstalling the previous release is the rollback path; the
 database is restored from the pre-migration backup
-([§8.1](#81-engine-state-sqlite)). The `stable` channel is rolled out in
-stages (10%, 50%, 100% over 72 h); a release candidate whose soak misses a
-SPEC §8 target is not released.
+([§8.1](#81-engine-state-sqlite)). A `stable` release reaches
+everyone at once: a staged rollout is out of scope, since its trigger, a crash
+rate from people's machines, cannot exist (SPEC §8). A release candidate whose
+soak misses a SPEC §8 target is not released.
 
 ## 16. Architecture decision records
 

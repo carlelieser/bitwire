@@ -221,6 +221,12 @@ impl StatePort for SqliteStore {
             .await
     }
 
+    async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError> {
+        let ids = ids.to_vec();
+        self.run(move |connection| find::id_prefix_lengths(connection, &ids))
+            .await
+    }
+
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
         let filter = filter.clone();
         self.run(move |connection| find::count(connection, &filter)).await
