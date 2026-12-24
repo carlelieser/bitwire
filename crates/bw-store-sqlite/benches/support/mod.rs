@@ -40,7 +40,6 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
     let word = WORDS[usize::try_from(n % 10).expect("small")];
     let host = HOSTS[usize::try_from(n % 7).expect("small")];
     let is_rare = n.is_multiple_of(1_000);
-    let category = if is_rare { RARE_CATEGORY } else { OTHER };
     JobRecord {
         id: JobId::from_parts(n + 1, u128::from(n)),
         queue: if is_rare { RARE } else { MAIN },
@@ -72,7 +71,7 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         download_limit: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
-        category: category.to_owned(),
+        category: if is_rare { RARE_CATEGORY } else { OTHER }.to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,
         is_file_replaced: false,
