@@ -30,13 +30,13 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 use bw_core::ports::{
-    Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+    Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed,
 };
 use bytes::Bytes;
 
 use crate::io::{blocking, storage_error};
 use crate::noreplace::Mover;
-use crate::part::{open_part, part_path, part_size, read_range};
+use crate::part::{already_open, open_part, part_path, part_size, read_range};
 use crate::parts::Parts;
 use crate::trash::Trash;
 use crate::writer::Pool;
@@ -122,12 +122,7 @@ impl StoragePort for FsStorage {
         preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError> {
         if self.parts.is_open(&beneath::target_of(file)) {
-            return Err(StorageError {
-                kind: StorageErrorKind::AlreadyExists,
-                operation: "prepare_beneath",
-                path: Some(part_path(&beneath::target_of(file))),
-                message: "another open part already writes to this target".to_owned(),
-            });
+            return Err(already_open("prepare_beneath", &beneath::target_of(file)));
         }
         let file = file.clone();
         let opened = blocking("prepare_beneath", move || {
@@ -288,15 +283,5 @@ impl StoragePort for FsStorage {
     async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError> {
         let folder = folder.to_owned();
         blocking("free_space", move || space::of(&folder)).await
-    }
-}
-
-/// The refusal of a second open part for one target.
-fn already_open(operation: &'static str, target: &Path) -> StorageError {
-    StorageError {
-        kind: StorageErrorKind::AlreadyExists,
-        operation,
-        path: Some(part_path(target)),
-        message: "another open part already writes to this target".to_owned(),
     }
 }

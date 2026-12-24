@@ -77,3 +77,13 @@ pub(crate) fn part_size(part: &Path) -> Result<Option<u64>, StorageError> {
         Err(error) => Err(storage_error("part_size", part, &error)),
     }
 }
+
+/// The refusal of a second open part for one target.
+pub(crate) fn already_open(operation: &'static str, target: &Path) -> StorageError {
+    StorageError {
+        kind: StorageErrorKind::AlreadyExists,
+        operation,
+        path: Some(part_path(target)),
+        message: "another open part already writes to this target".to_owned(),
+    }
+}
