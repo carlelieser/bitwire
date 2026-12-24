@@ -2,25 +2,26 @@
 //! one file per report, `<time>-<process>.json`, `<time>` in seconds
 //! since 1970, the newest [`KEPT`] kept.
 
-use std::fs;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use bw_core::time::Timestamp;
 
-use crate::{Process, Report, Wall};
+use crate::{Process, Report};
 
 /// The most reports a folder keeps; the oldest goes first.
 pub const KEPT: usize = 10;
 
 const FOLDER: &str = "crashes";
 const EXTENSION: &str = ".json";
+/// A report being written, renamed to its name once it is whole.
+const PARTIAL: &str = ".partial";
 
 /// The crash reports of one data folder.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Reports {
     folder: PathBuf,
-    wall: Wall,
 }
 
 /// A report in the folder.
@@ -57,11 +58,10 @@ impl Saved {
 }
 
 impl Reports {
-    /// The reports of `data_dir`, timed by `wall`.
-    pub fn in_data_dir(data_dir: &Path, wall: Wall) -> Self {
+    /// The reports of `data_dir`.
+    pub fn in_data_dir(data_dir: &Path) -> Self {
         Self {
             folder: data_dir.join(FOLDER),
-            wall,
         }
     }
 
@@ -86,26 +86,91 @@ impl Reports {
         fs::read_to_string(self.folder.join(&saved.name))
     }
 
-    /// Writes `report` as now's, then removes the oldest beyond [`KEPT`].
-    /// Of two reports of one process in one second, the first is kept.
-    pub(crate) fn keep(&self, report: &Report) -> io::Result<()> {
-        fs::create_dir_all(&self.folder)?;
-        let saved = Saved::new((self.wall)(), report.process);
+    /// Writes `report` as the one of `at`, then removes the oldest beyond
+    /// [`KEPT`]. Of two reports of one process in one second, the first is
+    /// kept.
+    pub fn keep(&self, report: &Report, at: Timestamp) -> io::Result<()> {
+        private_folder(&self.folder)?;
+        let saved = Saved::new(at, report.process);
         let path = self.folder.join(&saved.name);
         if path.try_exists()? {
             return Ok(());
         }
         let text = serde_json::to_vec_pretty(report).map_err(io::Error::other)?;
-        let partial = self.folder.join(format!("{}.partial", saved.name));
-        fs::write(&partial, text)?;
+        let partial = self.folder.join(format!("{}{PARTIAL}", saved.name));
+        // Another writer of this second has the name: the first is kept.
+        let Some(file) = private_file(&partial)? else {
+            return Ok(());
+        };
+        if let Err(error) = write_whole(file, &text) {
+            let _ = fs::remove_file(&partial);
+            return Err(error);
+        }
         fs::rename(&partial, &path)?;
+        self.remove_left_over(&saved)?;
         self.remove_oldest()
     }
 
     fn remove_oldest(&self) -> io::Result<()> {
         for old in self.list()?.iter().skip(KEPT) {
-            fs::remove_file(self.folder.join(&old.name))?;
+            gone(fs::remove_file(self.folder.join(&old.name)))?;
         }
         Ok(())
     }
+
+    /// Removes what an earlier writer of the same process left half
+    /// written, by a full disk or by its end; another process's is its own
+    /// to finish.
+    fn remove_left_over(&self, newest: &Saved) -> io::Result<()> {
+        for entry in fs::read_dir(&self.folder)? {
+            let name = entry?.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            let left = name.strip_suffix(PARTIAL).and_then(Saved::named);
+            if left.is_some_and(|left| left.process == newest.process && left.time < newest.time) {
+                gone(fs::remove_file(self.folder.join(name)))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A removal that found nothing to remove: another writer was first.
+fn gone(removed: io::Result<()>) -> io::Result<()> {
+    match removed {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
+    }
+}
+
+/// Makes the reports' folder, the owner's alone like the data folder it is
+/// in; one that is there already is kept, and a data folder that is gone
+/// is not made again.
+fn private_folder(folder: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    match builder.create(folder) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        made => made,
+    }
+}
+
+/// A new file the owner alone can read; none when it is there already.
+fn private_file(path: &Path) -> io::Result<Option<File>> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    match options.open(path) {
+        Ok(file) => Ok(Some(file)),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn write_whole(mut file: File, text: &[u8]) -> io::Result<()> {
+    file.write_all(text)?;
+    file.sync_all()
 }

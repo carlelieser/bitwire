@@ -1,19 +1,18 @@
-//! The folder of reports: named by time and process, the newest ten kept.
+//! The folder of reports: named by time and process, the newest ten kept,
+//! nothing half written left behind, and the owner's alone.
 
 use bw_core::time::Timestamp;
-use bw_crash::{KEPT, Process};
+use bw_crash::{KEPT, Process, Reports};
 
-use crate::support::{installed, panic_with};
+use crate::support::{names_in, report_of};
 
 #[test]
 fn the_eleventh_report_removes_the_oldest() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let (reports, switch, clock) = installed(dir.path());
-    switch.set(true);
+    let reports = Reports::in_data_dir(dir.path());
 
     for second in 1..=11 {
-        clock.set(second);
-        panic_with("again");
+        reports.keep(&report_of(Process::Engine), Timestamp(second)).expect("kept");
     }
 
     let saved = reports.list().expect("list");
@@ -26,14 +25,12 @@ fn the_eleventh_report_removes_the_oldest() {
 #[test]
 fn a_report_is_named_by_its_time_and_process_and_listed_newest_first() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let (reports, switch, clock) = installed(dir.path());
-    switch.set(true);
-    std::fs::create_dir_all(dir.path().join("crashes")).expect("folder");
+    let reports = Reports::in_data_dir(dir.path());
+    std::fs::create_dir(dir.path().join("crashes")).expect("folder");
     std::fs::write(dir.path().join("crashes/notes.txt"), "not a report").expect("write");
 
     for second in [1_766_590_212, 1_766_590_300] {
-        clock.set(second);
-        panic_with("named");
+        reports.keep(&report_of(Process::Engine), Timestamp(second)).expect("kept");
     }
 
     let saved = reports.list().expect("list");
@@ -44,4 +41,71 @@ fn a_report_is_named_by_its_time_and_process_and_listed_newest_first() {
     let text = reports.text(&saved[0]).expect("read");
     let written = std::fs::read_to_string(dir.path().join("crashes/1766590300-engine.json")).expect("read");
     assert_eq!(text, written);
+    assert_eq!(
+        names_in(&dir.path().join("crashes")),
+        ["1766590212-engine.json", "1766590300-engine.json", "notes.txt"]
+    );
+}
+
+#[test]
+fn of_two_reports_of_one_process_in_one_second_the_first_is_kept() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let reports = Reports::in_data_dir(dir.path());
+    let first = report_of(Process::Engine);
+    let second = bw_crash::Report {
+        fatal: false,
+        ..report_of(Process::Engine)
+    };
+
+    reports.keep(&first, Timestamp(5)).expect("kept");
+    reports.keep(&second, Timestamp(5)).expect("left out");
+
+    let saved = reports.list().expect("list");
+    let kept: bw_crash::Report = serde_json::from_str(&reports.text(&saved[0]).expect("read")).expect("a report");
+    assert_eq!((saved.len(), kept), (1, first));
+}
+
+#[test]
+fn a_report_half_written_before_is_removed_by_the_next_one() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let folder = dir.path().join("crashes");
+    std::fs::create_dir(&folder).expect("folder");
+    std::fs::write(folder.join("5-engine.json.partial"), "{\"vers").expect("write");
+    std::fs::write(folder.join("5-desktop.json.partial"), "{\"vers").expect("write");
+    let reports = Reports::in_data_dir(dir.path());
+
+    reports.keep(&report_of(Process::Engine), Timestamp(10)).expect("kept");
+
+    assert_eq!(
+        names_in(&folder),
+        ["10-engine.json", "5-desktop.json.partial"],
+        "another process's is its own to finish"
+    );
+}
+
+#[test]
+fn a_report_makes_no_data_folder_that_is_gone() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let gone = dir.path().join("data");
+    let reports = Reports::in_data_dir(&gone);
+
+    let kept = reports.keep(&report_of(Process::Engine), Timestamp(1));
+
+    assert!(kept.is_err());
+    assert!(!gone.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_folder_and_its_reports_are_the_owners_alone() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let reports = Reports::in_data_dir(dir.path());
+
+    reports.keep(&report_of(Process::Engine), Timestamp(1)).expect("kept");
+
+    let mode = |path: &std::path::Path| std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
+    assert_eq!(mode(&dir.path().join("crashes")), 0o700);
+    assert_eq!(mode(&dir.path().join("crashes/1-engine.json")), 0o600);
 }

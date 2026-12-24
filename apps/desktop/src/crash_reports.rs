@@ -6,11 +6,10 @@ use std::sync::{Mutex, PoisonError};
 
 use bw_core::api::Request;
 use bw_core::api::settings::SettingsChangedEvent;
-use bw_core::ports::ClockPort;
 use bw_crash::{Process, Reports, Switch};
 use tauri::{AppHandle, Manager, Runtime};
 
-use crate::link::{self, TokioClock};
+use crate::link;
 
 /// `telemetry.crash_reports` as the shell last heard it, held in the
 /// switch of its panic hook.
@@ -60,20 +59,20 @@ impl Keeping {
     }
 }
 
-/// The reports of the shell's data folder, timed by the shell's clock;
-/// none when it has no data folder.
+/// The reports of the shell's data folder; none when it has no data
+/// folder.
 pub fn reports() -> Option<Reports> {
-    let data_dir = link::data_dir()?;
-    Some(Reports::in_data_dir(
-        &data_dir,
-        std::sync::Arc::new(|| TokioClock.wall()),
-    ))
+    Some(Reports::in_data_dir(&link::data_dir()?))
 }
 
-/// Installs the shell's panic hook, off until the engine's setting is heard.
+/// Installs the shell's panic hook, timed by the system clock as the
+/// engine's is, and off until the engine's setting is heard.
 pub fn install() -> Keeping {
     match reports() {
-        Some(reports) => Keeping::new(bw_crash::install(reports, Process::Desktop)),
+        Some(reports) => {
+            let wall = std::sync::Arc::new(bw_crash::system_wall);
+            Keeping::new(bw_crash::install(reports, Process::Desktop, wall))
+        }
         None => Keeping::default(),
     }
 }

@@ -1,14 +1,16 @@
-//! The panic hook: a report while the switch is on, of fixed fields only.
+//! The panic hook: a report while the switch is on, of fixed fields only,
+//! and the hook before it run once all the same.
 
 use bw_crash::{Channel, Process, Report};
 use serde_json::Value;
 
-use crate::support::{installed, keys, only_report, panic_with};
+use crate::support::{installed, keys, only_report, panic_with, previous_calls};
 
-const FIELDS: [&str; 8] = [
+const FIELDS: [&str; 9] = [
     "arch",
     "backtrace",
     "channel",
+    "fatal",
     "location",
     "os",
     "osVersion",
@@ -24,6 +26,7 @@ fn while_the_switch_is_off_a_panic_writes_nothing() {
     panic_with("off");
 
     assert_eq!(reports.list().expect("list"), []);
+    assert_eq!(previous_calls(), 1, "the hook before ours");
 }
 
 #[test]
@@ -34,10 +37,15 @@ fn a_panic_writes_one_report_of_the_fixed_fields() {
 
     let line = panic_with("on");
 
-    let text = only_report(&reports);
-    let json: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(previous_calls(), 1, "the hook before ours");
+    let json: Value = serde_json::from_str(&only_report(&reports)).expect("JSON");
     assert_eq!(keys(&json), FIELDS);
     assert_eq!(keys(&json["location"]), ["file", "line"]);
+    let frames = json["backtrace"].as_array().expect("frames");
+    assert!(!frames.is_empty());
+    for frame in frames {
+        assert_eq!(keys(frame), ["offset", "symbol"], "{frame}");
+    }
     let report: Report = serde_json::from_value(json).expect("a report");
     assert_eq!(report.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(report.channel, Channel::of(env!("CARGO_PKG_VERSION")));
@@ -61,7 +69,7 @@ fn a_panic_writes_one_report_of_the_fixed_fields() {
 }
 
 #[test]
-fn the_message_is_never_written_nor_the_path_and_link_in_it() {
+fn nothing_of_the_person_is_written_neither_the_message_nor_a_folder() {
     let dir = tempfile::tempdir().expect("temp dir");
     let (reports, switch, _) = installed(dir.path());
     switch.set(true);
@@ -69,14 +77,22 @@ fn the_message_is_never_written_nor_the_path_and_link_in_it() {
     panic_with("could not open /Users/someone/Downloads/secret.iso from https://example.com/secret.iso");
 
     let text = only_report(&reports);
-    for secret in [
+    let folders = [
+        Some(env!("CARGO_MANIFEST_DIR").to_owned()),
+        Some(dir.path().display().to_string()),
+        std::env::var("HOME").ok(),
+        std::env::var("USERPROFILE").ok(),
+    ];
+    let words = [
         "could not open",
         "/Users/someone",
         "secret.iso",
         "example.com",
         "https",
-    ] {
-        assert!(!text.contains(secret), "{secret} in {text}");
+    ];
+    let secrets = folders.into_iter().flatten().chain(words.map(str::to_owned));
+    for secret in secrets.filter(|secret| !secret.is_empty()) {
+        assert!(!text.contains(&secret), "{secret} in {text}");
     }
 }
 
@@ -90,4 +106,5 @@ fn a_report_that_cannot_be_written_leaves_the_panic_as_it_was() {
     panic_with("unwritten");
 
     assert!(reports.list().is_err(), "the folder is a file");
+    assert_eq!(previous_calls(), 1, "the hook before ours");
 }

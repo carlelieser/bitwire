@@ -6,6 +6,8 @@ use bitwire::{Console, LocalEngine};
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    // A panic here ends the command.
+    let _main = bw_crash::fatal_here();
     let mut out = std::io::stdout();
     let mut err = std::io::stderr();
     let mut console = Console::new(&mut out, &mut err);

@@ -114,6 +114,8 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 /// Opens the main window and runs until the user quits. The engine keeps
 /// running unless they asked to stop it.
 pub fn run() {
+    // A panic on this path, the event loop's, ends the app.
+    let _main = bw_crash::fatal_here();
     let keeping = crash_reports::install();
     let builder = with_commands(with_state(tauri::Builder::default().manage(keeping)))
         // First, so a second start ends before it does anything else.

@@ -108,6 +108,8 @@ fn old_config_notice(config: &EngineConfig) -> Option<String> {
 const EXIT_WAIT: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
+    // A panic here ends the engine; one in a task the runtime catches.
+    let _main = bw_crash::fatal_here();
     let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -129,8 +131,8 @@ async fn serve() -> ExitCode {
         }
     };
     let notice = old_config_notice(&config);
-    let wall = Arc::new(bw_crash::system_wall);
-    let crash_reports = bw_crash::install(Reports::in_data_dir(&config.data_dir, wall), Process::Engine);
+    let reports = Reports::in_data_dir(&config.data_dir);
+    let crash_reports = bw_crash::install(reports, Process::Engine, Arc::new(bw_crash::system_wall));
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => {

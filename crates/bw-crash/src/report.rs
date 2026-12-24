@@ -77,6 +77,9 @@ pub struct Report {
     /// As Rust names it: `aarch64`, `x86_64`, ...
     pub arch: String,
     pub process: Process,
+    /// Whether the panic ended the process; a panic the process survives,
+    /// such as one in a task the runtime catches, writes `false`.
+    pub fatal: bool,
     /// None when the panic is outside Bitwire's source, in a dependency or
     /// the standard library, whose paths name folders of the build machine.
     pub location: Option<Location>,
@@ -111,15 +114,18 @@ impl Report {
             os_version: system::os_version(),
             arch: std::env::consts::ARCH.to_owned(),
             process,
+            fatal: true,
             location: None,
             backtrace: Vec::new(),
         }
     }
 
     /// The report of the panic `info` describes, without its message.
-    pub(crate) fn of_panic(&self, info: &PanicHookInfo<'_>) -> Self {
+    pub(crate) fn of_panic(&self, info: &PanicHookInfo<'_>, fatal: bool) -> Self {
+        let place = info.location();
         Self {
-            location: info.location().and_then(Location::in_source),
+            fatal,
+            location: place.and_then(|place| Location::in_source(place.file(), place.line())),
             backtrace: frames(),
             ..self.clone()
         }
@@ -127,18 +133,29 @@ impl Report {
 }
 
 impl Location {
-    /// `location` when its file is in Bitwire's source: a relative path
-    /// with only names in it, as the build writes for workspace crates.
-    fn in_source(location: &std::panic::Location<'_>) -> Option<Self> {
-        let file = location.file();
-        let is_source = Path::new(file)
-            .components()
-            .all(|component| matches!(component, Component::Normal(_)));
-        is_source.then(|| Self {
-            file: file.to_owned(),
-            line: location.line(),
+    /// `file`'s `line` when the file is in Bitwire's source: a relative
+    /// path of plain names, as the build writes for workspace crates,
+    /// written with `/` on every system. None for any other path: one from
+    /// the root, a drive, or a home folder, or one that climbs out.
+    pub fn in_source(file: &str, line: u32) -> Option<Self> {
+        let mut names = Vec::new();
+        for component in Path::new(file).components() {
+            let Component::Normal(name) = component else {
+                return None;
+            };
+            names.push(name.to_str().filter(|name| is_plain(name))?);
+        }
+        (!names.is_empty()).then(|| Self {
+            file: names.join("/"),
+            line,
         })
     }
+}
+
+/// A name a source path holds: not a home folder's `~`, not hidden, and
+/// with no drive's `:` or a separator of another system in it.
+fn is_plain(name: &str) -> bool {
+    !name.starts_with(['~', '.']) && !name.contains([':', '\\'])
 }
 
 /// The current thread's stack, innermost first.

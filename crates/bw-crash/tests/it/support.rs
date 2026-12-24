@@ -1,12 +1,16 @@
-//! A data folder, a clock the test sets, and a panic on a thread.
+//! A data folder, a clock the test sets, a hook before ours that counts
+//! its calls, and a panic on a thread.
 
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
 use bw_core::time::Timestamp;
-use bw_crash::{Process, Reports, Switch};
+use bw_crash::{Channel, Process, Report, Reports, Switch};
 use serde_json::Value;
+
+/// The calls of the hook installed before ours, in this test's process.
+static PREVIOUS_CALLS: AtomicUsize = AtomicUsize::new(0);
 
 /// The second the next report is written at.
 #[derive(Clone, Default)]
@@ -18,16 +22,26 @@ impl Clock {
     }
 }
 
-/// The engine's hook installed over `data_dir`, timed by the clock.
+/// The engine's hook installed over `data_dir`, timed by the clock, over a
+/// hook that counts its calls and then writes the panic as the default
+/// one does, so a failing assertion is still shown.
 pub fn installed(data_dir: &Path) -> (Reports, Switch, Clock) {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        PREVIOUS_CALLS.fetch_add(1, Ordering::SeqCst);
+        default(info);
+    }));
     let clock = Clock::default();
     let read = clock.clone();
-    let reports = Reports::in_data_dir(
-        data_dir,
-        Arc::new(move || Timestamp(read.0.load(Ordering::SeqCst))),
-    );
-    let switch = bw_crash::install(reports.clone(), Process::Engine);
+    let reports = Reports::in_data_dir(data_dir);
+    let wall = Arc::new(move || Timestamp(read.0.load(Ordering::SeqCst)));
+    let switch = bw_crash::install(reports.clone(), Process::Engine, wall);
     (reports, switch, clock)
+}
+
+/// How many times the hook before ours ran.
+pub fn previous_calls() -> usize {
+    PREVIOUS_CALLS.load(Ordering::SeqCst)
 }
 
 /// Panics with `message` on a thread of its own, and returns the line of
@@ -40,11 +54,47 @@ pub fn panic_with(message: &str) -> u32 {
     line
 }
 
+/// Runs `body` on a thread of its own, which ends when it returns.
+pub fn on_thread(body: impl FnOnce() + Send + 'static) {
+    let ended = std::thread::spawn(body).join();
+    assert!(ended.is_err(), "the thread panicked");
+}
+
 /// The only report saved, as text.
 pub fn only_report(reports: &Reports) -> String {
     let saved = reports.list().expect("list the reports");
     assert_eq!(saved.len(), 1, "{saved:?}");
     reports.text(&saved[0]).expect("read the report")
+}
+
+/// The only report saved.
+pub fn the_report(reports: &Reports) -> Report {
+    serde_json::from_str(&only_report(reports)).expect("a report")
+}
+
+/// A report of `process`, as the writer is given one.
+pub fn report_of(process: Process) -> Report {
+    Report {
+        version: "1.2.0".to_owned(),
+        channel: Channel::Stable,
+        os: "linux".to_owned(),
+        os_version: None,
+        arch: "x86_64".to_owned(),
+        process,
+        fatal: true,
+        location: None,
+        backtrace: Vec::new(),
+    }
+}
+
+/// The names in `folder`, sorted.
+pub fn names_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .expect("read the folder")
+        .map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort_unstable();
+    names
 }
 
 /// An object's keys, sorted.

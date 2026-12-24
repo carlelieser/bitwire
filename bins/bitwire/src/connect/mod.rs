@@ -79,18 +79,28 @@ impl LocalEngine {
 
     /// The same engine, with this process's panic hook installed over its
     /// data folder: it writes a report once an answer of the engine's says
-    /// `telemetry.crash_reports` is on (FEATURES F-7.3).
+    /// `telemetry.crash_reports` is on (FEATURES F-7.3), which until the
+    /// next slice only a `bitwire config` run hears.
     #[must_use]
-    pub fn keeping_crash_reports(mut self) -> Self {
-        if let Ok(at) = self.location() {
-            let reports = Reports::in_data_dir(&at.data, Arc::new(bw_crash::system_wall));
-            self.crash_reports = Some(bw_crash::install(reports, bw_crash::Process::Cli));
-        }
-        self
+    pub fn keeping_crash_reports(self) -> Self {
+        let Ok(at) = self.location() else {
+            return self;
+        };
+        let reports = Reports::in_data_dir(&at.data);
+        let wall = Arc::new(bw_crash::system_wall);
+        self.following(bw_crash::install(reports, bw_crash::Process::Cli, wall))
     }
 }
 
 impl<L: Launch> LocalEngine<L> {
+    /// The same engine, setting `switch` from each answer of the engine's
+    /// that carries the settings.
+    #[must_use]
+    pub fn following(mut self, switch: Switch) -> Self {
+        self.crash_reports = Some(switch);
+        self
+    }
+
     pub fn starting_with(global: &GlobalArgs, start: Start<L>) -> Self {
         Self {
             data_dir: global.data_dir.clone(),
