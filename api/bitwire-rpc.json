@@ -776,6 +776,7 @@
         "type": "object"
       },
       "ClientInfo": {
+        "additionalProperties": false,
         "properties": {
           "name": {
             "type": "string"
