@@ -1878,17 +1878,44 @@
         "type": "string"
       },
       "JobStateEvent": {
-        "description": "`job.state`.",
+        "description": "`job.state`: one change of a job's state. Each change is told once, in\nthe order it happened, and each `previous` is the `current` of the\nchange before it; a client acts on `name`, `previous`, `current` and\n`error`, never on the state of `job`.",
         "properties": {
+          "current": {
+            "$ref": "#/components/schemas/JobState",
+            "description": "The state the job entered, as the change recorded it."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the change recorded about the failure: present exactly when\n`current` is `failed`. Never read it from `job`, which may show a\nlater state."
+          },
           "id": {
             "type": "string"
           },
           "job": {
-            "$ref": "#/components/schemas/JobView",
-            "description": "The job after the change, so clients need no follow-up `job.get`."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest view of the job, as it is when the event is sent and not\nas it was at the change: a later change may have moved it on. Absent\nonce the job is gone."
+          },
+          "name": {
+            "description": "The job's display name at the change, so a client can tell of it\neven when the job is gone by the time it is told.",
+            "type": "string"
           },
           "previous": {
-            "$ref": "#/components/schemas/JobState"
+            "$ref": "#/components/schemas/JobState",
+            "description": "The state the job left, as the change recorded it."
           },
           "seq": {
             "format": "uint64",
@@ -1899,8 +1926,9 @@
         "required": [
           "seq",
           "id",
+          "name",
           "previous",
-          "job"
+          "current"
         ],
         "type": "object"
       },

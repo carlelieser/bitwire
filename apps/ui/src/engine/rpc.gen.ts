@@ -767,14 +767,37 @@ export interface JobRemovedEvent {
 export type JobState = "queued" | "starting" | "resolving" | "active" | "waiting" | "verifying" | "post_processing" | "complete" | "failed" | "paused";
 
 /**
- * `job.state`.
+ * `job.state`: one change of a job's state. Each change is told once, in
+ * the order it happened, and each `previous` is the `current` of the
+ * change before it; a client acts on `name`, `previous`, `current` and
+ * `error`, never on the state of `job`.
  */
 export interface JobStateEvent {
+  /**
+   * The state the job entered, as the change recorded it.
+   */
+  current: JobState;
+  /**
+   * What the change recorded about the failure: present exactly when
+   * `current` is `failed`. Never read it from `job`, which may show a
+   * later state.
+   */
+  error?: JobErrorView;
   id: string;
   /**
-   * The job after the change, so clients need no follow-up `job.get`.
+   * The latest view of the job, as it is when the event is sent and not
+   * as it was at the change: a later change may have moved it on. Absent
+   * once the job is gone.
    */
-  job: JobView;
+  job?: JobView;
+  /**
+   * The job's display name at the change, so a client can tell of it
+   * even when the job is gone by the time it is told.
+   */
+  name: string;
+  /**
+   * The state the job left, as the change recorded it.
+   */
   previous: JobState;
   seq: number;
 }
