@@ -595,6 +595,24 @@ Details the table leaves open.
   `file_exists` before it fetches a byte. The part store stays as long as
   the job does, finished or not, since the pieces it completes are seeded
   from it; removing the job removes it.
+- **Moving and renaming.** A torrent job's folder and name change as any
+  job's do (F-3.2 **Edit**): saving pauses it, moves every file it placed,
+  its parts, and its part store, keeps its verified pieces, and resumes
+  it; its name is the first part of every file's path, so a rename renames
+  a multi-file torrent's folder or a single-file torrent's file. Files
+  already finished or seeding move too, and seeding goes on from the new
+  place. This is not built yet: until it is, saving a new folder or name
+  for a torrent job is refused, and the job stays where it is.
+- **No peers.** A torrent job never fails for lack of peers and never uses
+  an attempt for it, a magnet link waiting for its metadata included.
+  After `torrent.stalled_after` (30 minutes by default, 1 minute to 24
+  hours) with no data from any peer, it leaves its queue's running count
+  and shows as `Waiting` for peers with no retry time, so the jobs behind
+  it can start, but not yet: until that is built, a torrent with no peers
+  stays `Downloading` and keeps its place in its queue. It keeps
+  announcing, using the DHT, and holding its peers, but asks for no
+  pieces. When a peer can send it a piece it lacks, it is queued again
+  and starts in its place in the queue's order.
 - **Trackers and web seeds.** The engine announces to trackers itself
   and hands the peers they return to the swarm; the swarm library makes
   no request of its own (ADR-0007): libtorrent is built with its own
