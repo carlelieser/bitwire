@@ -20,7 +20,7 @@ pub enum Refusal {
     /// The job's own transfer's: one that stores its row with its log.
     TransferOf(JobId),
     /// One that only clears file work removals owed, the job's among it.
-    ClearOf(JobId),
+    ClearOnly(JobId),
 }
 
 impl Refusal {
@@ -30,7 +30,7 @@ impl Refusal {
                 *id == job
             }
             (Self::TransferOf(job), StateWrite::AppendLog { job: id, .. }) => *id == job,
-            (Self::ClearOf(job), StateWrite::DeleteRemovalWork(id)) => *id == job && is_clear_only(writes),
+            (Self::ClearOnly(job), StateWrite::DeleteRemovalWork(id)) => *id == job && is_clear_only(writes),
             _ => false,
         })
     }

@@ -96,11 +96,11 @@ impl Scene<'_> {
     /// start must leave both the listed file and the kept one.
     fn clear_refused(&self, draw: &mut Draw) -> Option<Step> {
         let refusal = *self.world.store.refusal.lock().expect("refusal");
-        let Some(Refusal::ClearOf(job)) = refusal else {
+        let Some(Refusal::ClearOnly(job)) = refusal else {
             let done = self.listed(|job| job.state == State::Complete);
             let known = done.into_iter().filter(|id| self.world.link_of(*id).is_some());
             let job = draw.pick(&known.collect::<Vec<_>>()).copied()?;
-            return Some(Step::Refuse(Refusal::ClearOf(job)));
+            return Some(Step::Refuse(Refusal::ClearOnly(job)));
         };
         if self.oracle.rows.has(job) {
             return Some(removing(job, bw_app::Data::Delete));
