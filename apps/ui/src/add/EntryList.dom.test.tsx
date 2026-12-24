@@ -1,7 +1,6 @@
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
-import type { JobView } from "../engine/rpc.gen";
 import { fakeApi } from "../request/fakeApi";
 import { settleReads } from "../testing/user";
 import { EntryList } from "./EntryList";
@@ -12,11 +11,11 @@ const OTHER = "https://files.example/other.iso";
 const HINT = "Its options won't be applied while it is skipped.";
 
 async function open() {
-  const { api } = await fakeApi("request-options");
-  const existing = { id: "j1", state: "paused" } as JobView;
+  const { api, transport } = await fakeApi("request-options");
+  await transport.call("job.add", { inputs: [KNOWN] });
   let form: ReturnType<typeof createAddForm> | undefined;
   render(() => {
-    form = createAddForm(api, `${KNOWN}\n${OTHER}`, (input) => (input === KNOWN ? existing : undefined));
+    form = createAddForm(api, `${KNOWN}\n${OTHER}`);
     return <EntryList form={form} sizeBase={1000} />;
   });
   await settleReads();
@@ -53,7 +52,7 @@ describe("the entry list", () => {
     const link = "https://files.example/unknown-size.iso";
     let form: ReturnType<typeof createAddForm> | undefined;
     render(() => {
-      form = createAddForm(api, link, () => undefined);
+      form = createAddForm(api, link);
       return <EntryList form={form} sizeBase={1000} />;
     });
     await settleReads();

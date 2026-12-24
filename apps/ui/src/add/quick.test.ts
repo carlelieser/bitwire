@@ -17,8 +17,8 @@ function queue(id: string, isDefault = false): QueueView {
   return { id, name: id, maxActive: 3, isPaused: false, isDefault };
 }
 
-/** An engine that answers the three calls quick add makes, recording each. */
-function engine(fail?: string) {
+/** An engine that answers the calls quick add makes, recording each. */
+function engine(fail?: string, existing?: JobView) {
   const calls: [string, unknown][] = [];
   const api = new EngineApi({
     call: (method: string, params?: unknown) => {
@@ -27,6 +27,7 @@ function engine(fail?: string) {
         return Promise.reject(new EngineError({ code: -32603, message: `${method} failed`, data: { kind: "internal" } }));
       }
       const answers: Record<string, unknown> = {
+        "job.checkDuplicates": { duplicates: [existing === undefined ? { kind: "fresh" } : { kind: "existing", job: existing.id, state: existing.state }] },
         "queue.list": { queues: [queue("q1", true), queue("q2")] },
         "job.add": { jobs: [job("j1", "big.iso")] },
         "job.remove": { removedCount: 1, ids: ["j1"], trashedCount: 0, skippedCount: 0 },
@@ -38,11 +39,11 @@ function engine(fail?: string) {
 }
 
 function setup(over: { isSkipping?: boolean; existing?: JobView; fail?: string; remembered?: string } = {}) {
-  const { api, calls } = engine(over.fail);
+  const { api, calls } = engine(over.fail, over.existing);
   const session = createAddSession();
   const toasts = new ToastQueue();
   const storage = { getItem: (key: string) => (key === QUEUE_KEY ? (over.remembered ?? null) : null) };
-  const route = routeToAdd({ api, session, toasts, storage, isSkipping: () => over.isSkipping ?? true, findJob: () => over.existing });
+  const route = routeToAdd({ api, session, toasts, storage, isSkipping: () => over.isSkipping ?? true });
   return { route, calls, session, toasts };
 }
 

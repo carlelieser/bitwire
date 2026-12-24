@@ -101,7 +101,7 @@ describe("submit", () => {
       { inputs: ["https://a.example/r"], options: {}, onDuplicate: "replace" },
       { inputs: ["https://a.example/a"], options: {}, onDuplicate: "add" },
     ]);
-    expect(toAdd([checking("https://a.example/s", existing)])).toEqual([]);
+    expect(toAdd([duplicate("https://a.example/s", "skip")])).toEqual([]);
   });
 
   it("sends an entry only for a row with a name or a checksum, trimmed", async () => {

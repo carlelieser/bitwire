@@ -27,8 +27,11 @@ function open(inputs: readonly string[]) {
   const sent: Probe[] = [];
   const out: Probe[] = [];
   const api = new EngineApi({
-    call: (_method, params) =>
+    call: (method, params) =>
       new Promise((resolve, reject) => {
+        if (method !== "job.probe") {
+          return;
+        }
         const input = (params as { input: string }).input;
         const failure = new EngineError({ code: 1104, message: "404", data: { kind: "invalid_input", error: { kind: "http", status: 404 } } as never });
         const probe = { input, answer: () => resolve({ hasRanges: true, size: 1 }), fail: () => reject(failure) };
@@ -36,7 +39,7 @@ function open(inputs: readonly string[]) {
         out.push(probe);
       }),
   });
-  const { form, dispose } = createRoot((dispose) => ({ form: createAddForm(api, inputs.join("\n"), () => undefined), dispose }));
+  const { form, dispose } = createRoot((dispose) => ({ form: createAddForm(api, inputs.join("\n")), dispose }));
   /** The oldest probe out answers, or fails. */
   const settleOne = async (isFailed = false) => {
     const probe = out.shift();

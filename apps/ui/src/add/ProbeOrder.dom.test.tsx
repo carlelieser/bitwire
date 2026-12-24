@@ -26,8 +26,11 @@ async function open(rows = ROWS) {
   const sent: string[] = [];
   const out: (() => void)[] = [];
   const api = new EngineApi({
-    call: (_method, params) =>
+    call: (method, params) =>
       new Promise((resolve) => {
+        if (method !== "job.probe") {
+          return;
+        }
         sent.push((params as { input: string }).input);
         out.push(() => resolve({ hasRanges: true, size: 1 }));
       }),
@@ -35,7 +38,7 @@ async function open(rows = ROWS) {
   const told: (readonly string[])[] = [];
   let form: AddForm | undefined;
   render(() => {
-    form = createAddForm(api, Array.from({ length: rows }, (_, index) => link(index)).join("\n"), () => undefined);
+    form = createAddForm(api, Array.from({ length: rows }, (_, index) => link(index)).join("\n"));
     const watched: AddForm = { ...form, showing: (inputs) => (told.push(inputs), form?.showing(inputs)) };
     return <EntryList form={watched} sizeBase={1000} />;
   });

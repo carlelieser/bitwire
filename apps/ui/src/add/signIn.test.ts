@@ -20,7 +20,7 @@ function refusing(path: string): Intercept {
 
 async function open(intercept: Intercept) {
   const { api } = await fakeApi("request-options", intercept);
-  const form = createRoot(() => createAddForm(api, `${FIRST}\n${SECOND}`, () => undefined));
+  const form = createRoot(() => createAddForm(api, `${FIRST}\n${SECOND}`));
   await vi.advanceTimersByTimeAsync(0);
   form.changeRequest(FIRST, { signIn: { kind: "set", value: { ...blankSignIn(), userName: "ann", password: SECRET } } });
   return form;

@@ -3,7 +3,6 @@
 import { Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
-import type { FindJob } from "../add/entries";
 import type { createAddSession } from "../add/session";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
@@ -21,7 +20,6 @@ export interface JobSheetsProps {
   dialogs: ReturnType<typeof createDialogs>;
   adder: ReturnType<typeof createAddSession>;
   queueNames: () => ReadonlyMap<string, string>;
-  findJob: FindJob;
   onAdded: (jobs: JobView[], notice: string | undefined) => void;
   sizeBase: SizeBase;
   isMac: boolean;
@@ -38,7 +36,7 @@ export function JobSheets(props: JobSheetsProps) {
         {(jobs) => <EditSheet api={props.api} jobs={jobs()} removed={edit.gone()} focus={edit.focus()} queues={props.queueNames()} sizeBase={props.sizeBase} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
       </Show>
       <Show when={adder.initial() !== null}>
-        <AddDialog api={props.api} transport={props.transport} findJob={props.findJob} initial={adder.initial() ?? ""} queue={adder.queue()} arrival={adder.arrival} sizeBase={props.sizeBase} isMac={props.isMac} onClose={adder.close} onAdded={props.onAdded} chooseFolder={props.shell.chooseFolder} />
+        <AddDialog api={props.api} transport={props.transport} initial={adder.initial() ?? ""} queue={adder.queue()} arrival={adder.arrival} sizeBase={props.sizeBase} isMac={props.isMac} onClose={adder.close} onAdded={props.onAdded} chooseFolder={props.shell.chooseFolder} />
       </Show>
     </>
   );

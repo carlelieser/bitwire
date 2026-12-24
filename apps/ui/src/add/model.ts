@@ -62,16 +62,15 @@ export interface Entry {
   isHeldBack?: boolean;
   /** What **Use published checksum** put in the Checksum field; once edited, the field is the person's own. */
   usedPublished?: string;
-  /** Set when a job already has this input. */
-  duplicate?: { of: JobView; choice: DuplicateChoice };
+  /** Set when the engine says a job already has this input. */
+  duplicate?: { of: Pick<JobView, "id" | "state">; choice: DuplicateChoice };
   /** The Advanced section's options for this row; their values are secrets and live only while the dialog is open. */
   request: RequestDraft;
   refusals: RequestRefusals;
 }
 
-export function checking(input: string, existing?: JobView): Entry {
-  const entry: Entry = { input, status: { kind: "checking" }, isChecked: true, request: blankDraft(), refusals: {} };
-  return existing === undefined ? entry : { ...entry, duplicate: { of: existing, choice: "skip" } };
+export function checking(input: string): Entry {
+  return { input, status: { kind: "checking" }, isChecked: true, request: blankDraft(), refusals: {} };
 }
 
 /** Whether the row is checked and adds something; a skipped duplicate adds nothing. */

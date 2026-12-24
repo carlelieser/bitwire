@@ -12,6 +12,8 @@ const NEW = "https://files.example/new.iso";
 async function open(text: string) {
   const { api, transport } = await fakeApi("request-options");
   await api.jobAdd({ inputs: [KNOWN] });
+  // The link became a job after the dialog looked: the check says fresh, and the add skips it.
+  api.jobCheckDuplicates = async ({ inputs }) => ({ duplicates: inputs.map(() => ({ kind: "fresh" as const })) });
   const shell = { closeAddWindow: vi.fn(async () => undefined), notifyAdded: vi.fn() };
   render(() => (
     <AddDialog
@@ -19,7 +21,7 @@ async function open(text: string) {
       transport={transport}
       isStandalone
       initial={text}
-      findJob={() => undefined}
+     
       sizeBase={1000}
       isMac={false}
       onClose={() => void shell.closeAddWindow()}

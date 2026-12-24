@@ -17,7 +17,7 @@ afterEach(() => void vi.useRealTimers());
 
 async function open(inputs: string[], intercept?: Intercept) {
   const { api, calls } = await fakeApi("request-options", intercept);
-  const form = createRoot(() => createAddForm(api, inputs.join("\n"), () => undefined));
+  const form = createRoot(() => createAddForm(api, inputs.join("\n")));
   await vi.advanceTimersByTimeAsync(0);
   return { form, calls, api };
 }
@@ -79,8 +79,8 @@ describe("options sent with the probe", () => {
 
   it("ignores the answer to a probe that a later one has replaced", async () => {
     const answers: ((result: { hasRanges: boolean; size: number }) => void)[] = [];
-    const api = new EngineApi({ call: () => new Promise((resolve) => answers.push(resolve as never)) });
-    const form = createRoot(() => createAddForm(api, LINK, () => undefined));
+    const api = new EngineApi({ call: (method) => new Promise((resolve) => method === "job.probe" && answers.push(resolve as never)) });
+    const form = createRoot(() => createAddForm(api, LINK));
 
     form.probe(LINK);
     answers[1]?.({ hasRanges: true, size: 2 });

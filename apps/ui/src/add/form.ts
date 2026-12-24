@@ -5,7 +5,7 @@ import { createSignal } from "solid-js";
 import { CATEGORY_REFUSED } from "../category/refusal";
 import type { EngineApi } from "../engine/rpc.gen";
 import { addRefusal } from "./addRefusal";
-import { createEntries, createSelection, type FindJob } from "./entries";
+import { createEntries, createSelection } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, type Entry, toAdd } from "./model";
 import { createPathRefusals, type PathRefusals } from "./pathRefusal";
@@ -47,8 +47,8 @@ function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals 
   };
 }
 
-export function createAddForm(api: EngineApi, initial: string, findJob: FindJob, pluginsFor?: PluginsFor) {
-  const list = createEntries(api, initial, findJob);
+export function createAddForm(api: EngineApi, initial: string, pluginsFor?: PluginsFor) {
+  const list = createEntries(api, initial);
   const selection = createSelection(list);
   const shown = selection.selected;
   const plugins = pluginsFor?.({ rows: list, shown, reprobe: list.retry }) ?? NO_PLUGINS;

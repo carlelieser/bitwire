@@ -18,7 +18,6 @@ import { type Destination, EntryAdvanced, EntryCategory, EntryChecksum, EntryDet
 import { EntryList } from "./EntryList";
 import { createJobChanges, createNamePreview, type NameState } from "./namePreview";
 import { MAX_PREVIEW_ROWS, previewQuestion } from "./nameClash";
-import type { FindJob } from "./entries";
 import { type AddForm, createAddForm, type PluginRows } from "./form";
 import { isToAdd } from "./model";
 import { addNotice } from "./notices";
@@ -46,7 +45,6 @@ export interface AddDialogProps {
   arrival?: (() => Arrival | undefined) | undefined;
   /** In a window of its own, not a sheet on the main window. */
   isStandalone?: boolean | undefined;
-  findJob: FindJob;
   sizeBase: SizeBase;
   isMac: boolean;
   onClose: () => void;
@@ -59,7 +57,7 @@ export function AddDialog(props: AddDialogProps) {
   const plugins = useAvailablePlugins();
   // The queue is read once the dialog is drawn, after the queues are made, which keeps the engine's calls in their order without plugins.
   const pluginsFor = plugins === undefined ? undefined : (rows: PluginRows) => createAddPlugins({ plugins, ...rows, queue: () => queues.selected()?.id });
-  const form = createAddForm(props.api, props.initial, props.findJob, pluginsFor);
+  const form = createAddForm(props.api, props.initial, pluginsFor);
   const queues = createQueues(props.api, localStorage, props.queue);
   const categories = useCategories();
   const checked = createMemo(() => form.tally.changes("toAdd"));
