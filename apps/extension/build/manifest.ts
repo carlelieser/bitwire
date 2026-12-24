@@ -53,16 +53,18 @@ export function buildManifest(sources: ManifestSources, browser: Browser): Manif
   return merge(merge(sources.base, sources.overlay), browserFields(sources, browser));
 }
 
-function field(table: unknown, name: string): string {
-  const value = isManifest(table) ? table[name.split(".")[1]!] : undefined;
-  if (typeof value !== "string" || value === "") throw new Error(`extension ids: ${name} is missing or not text`);
+function field(table: unknown, tableName: string, key: string): string {
+  const value = isManifest(table) ? table[key] : undefined;
+  if (typeof value !== "string" || value === "") {
+    throw new Error(`extension ids: ${tableName}.${key} is missing or not text`);
+  }
   return value;
 }
 
 export function parseIds(toml: string): ExtensionIds {
-  const tables = parse(toml);
+  const { chromium, firefox } = parse(toml);
   return {
-    chromium: { dev: field(tables.chromium, "chromium.dev"), dev_key: field(tables.chromium, "chromium.dev_key") },
-    firefox: { gecko: field(tables.firefox, "firefox.gecko") },
+    chromium: { dev: field(chromium, "chromium", "dev"), dev_key: field(chromium, "chromium", "dev_key") },
+    firefox: { gecko: field(firefox, "firefox", "gecko") },
   };
 }
