@@ -3,9 +3,9 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::path::Path;
 
 use bw_app::{ConfigFile, Layers};
+use bw_core::own_path::OwnPath;
 use bw_core::ports::ManagedPolicy;
 use bw_core::{dotted, paths};
 
@@ -15,7 +15,7 @@ const PREFIX: &str = "BITWIRE_";
 
 pub fn read(config: &EngineConfig) -> Result<Layers, StartError> {
     Ok(Layers {
-        file: read_file(&paths::config_file(&config.config_dir))?,
+        file: read_file(&config_file(config))?,
         environment: settings_variables(config.environment.iter().cloned()),
         flags: config.settings_flags.clone(),
         policy: read_policy(config)?,
@@ -32,26 +32,31 @@ fn read_policy(config: &EngineConfig) -> Result<Option<ManagedPolicy>, StartErro
 }
 
 /// No file is no layer; a file that is not TOML refuses the start.
-fn read_file(path: &Path) -> Result<Option<ConfigFile>, StartError> {
+fn read_file(own: &OwnPath) -> Result<Option<ConfigFile>, StartError> {
+    let path = own.full();
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(source) => {
             return Err(StartError::Io {
                 action: "read",
-                path: path.to_owned(),
+                path: own.clone(),
                 source,
             });
         }
     };
     let table = text
         .parse::<toml::Table>()
-        .map_err(|error| StartError::Settings(format!("{}: {error}", path.display())))?;
+        .map_err(|error| StartError::Settings(format!("{own}: {error}")))?;
     let json = serde_json::to_value(table).expect("a TOML table converts to JSON");
     Ok(Some(ConfigFile {
         path: path.to_owned(),
         values: dotted::flatten(json),
     }))
+}
+
+fn config_file(config: &EngineConfig) -> OwnPath {
+    OwnPath::config(&config.location(), &config.home).derived(paths::config_file)
 }
 
 /// The variables the settings layer reads: those named `BITWIRE_*`.

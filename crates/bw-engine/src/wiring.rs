@@ -56,7 +56,7 @@ pub async fn app(
         .map_err(|error| match error {
             AppError::InvalidInput(reason) => StartError::Settings(reason),
             AppError::InvalidPolicy(reason) => StartError::Policy(reason),
-            error => StartError::Setup(error.to_string()),
+            error => StartError::Setup(error.logged().to_string()),
         })?;
     Ok((engine, subscribe, lifecycle.ok()))
 }

@@ -1,18 +1,20 @@
 //! Why an engine did not start, as `bitwired` writes it and exits with.
-
-use std::io;
-use std::path::{Path, PathBuf};
+//! It is a log line: a path in it is one of the engine's own, written as
+//! the logs write it, and an error beneath it is named by its kind
+//! (FEATURES F-7.3).
 
 use bw_core::exit;
+use bw_core::own_path::OwnPath;
 use bw_core::ports::{StateError, StateErrorKind};
+use std::io;
 
 #[derive(Debug)]
 pub enum StartError {
     /// Another engine holds the data folder's lock.
-    AlreadyRunning(PathBuf),
+    AlreadyRunning(OwnPath),
     Io {
         action: &'static str,
-        path: PathBuf,
+        path: OwnPath,
         source: io::Error,
     },
     State(StateError),
@@ -29,15 +31,11 @@ pub enum StartError {
 impl std::fmt::Display for StartError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::AlreadyRunning(dir) => write!(
-                formatter,
-                "another engine is already running with {}",
-                dir.display()
-            ),
+            Self::AlreadyRunning(dir) => write!(formatter, "another engine is already running with {dir}"),
             Self::Io { action, path, source } => {
-                write!(formatter, "could not {action} {}: {source}", path.display())
+                write!(formatter, "could not {action} {path}: {}", source.kind())
             }
-            Self::State(error) => write!(formatter, "could not open engine state: {error}"),
+            Self::State(error) => write!(formatter, "could not open engine state ({:?})", error.kind),
             Self::Settings(reason) => write!(formatter, "invalid settings: {reason}"),
             Self::Policy(reason) => write!(formatter, "managed policy: {reason}"),
             Self::Setup(reason) => write!(formatter, "could not start the engine: {reason}"),
@@ -73,7 +71,6 @@ impl StartError {
 
 impl std::error::Error for StartError {}
 
-pub(crate) fn io_error(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> StartError {
-    let path = path.to_owned();
+pub(crate) fn io_error(action: &'static str, path: OwnPath) -> impl FnOnce(io::Error) -> StartError {
     move |source| StartError::Io { action, path, source }
 }

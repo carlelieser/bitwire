@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 pub use bw_adapter_os::{NoPolicy, OsPolicy, TomlPolicy};
 use bw_core::location::{self, Location, Surroundings};
+use bw_core::own_path::{Home, OwnPath};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::PolicyPort;
 use bw_rpc::{Bounds, Listener, ServerConfig};
@@ -47,6 +48,8 @@ pub struct EngineConfig {
     /// Where the managed policy is read from (ARCHITECTURE §12.4): the
     /// machine's own unless replaced.
     pub policy: Arc<dyn PolicyPort>,
+    /// The person's home folder, which the engine's log lines write as `~`.
+    pub home: Home,
 }
 
 /// Names the variables without their values.
@@ -78,7 +81,22 @@ impl EngineConfig {
             settings_flags: Vec::new(),
             environment: layers::settings_variables(std::env::vars_os()),
             policy: Arc::new(OsPolicy::system()),
+            home: Home::new(dirs::home_dir()),
         }
+    }
+
+    /// Its folders and endpoint, as `bw_core::location` names them.
+    pub fn location(&self) -> Location {
+        Location {
+            data: self.data_dir.clone(),
+            config: self.config_dir.clone(),
+            endpoint: self.endpoint.clone(),
+        }
+    }
+
+    /// The data folder as the logs write it.
+    pub fn own_data(&self) -> OwnPath {
+        OwnPath::data(&self.location(), &self.home)
     }
 
     /// An engine with everything in `data_dir`, its endpoint included, as
@@ -110,24 +128,21 @@ pub struct Engine {
 impl Engine {
     pub async fn start(config: EngineConfig) -> Result<Self, StartError> {
         let data_dir = &config.data_dir;
-        create_private_dir(data_dir).map_err(io_error("create", data_dir))?;
-        let lock = lock_data_dir(data_dir)?;
+        let own = config.own_data();
+        create_private_dir(data_dir).map_err(io_error("create", own.clone()))?;
+        let lock = lock_data_dir(&own)?;
         let layers = layers::read(&config)?;
         let database = paths::database(data_dir);
         let store = tokio::task::spawn_blocking(move || SqliteStore::open(&database))
             .await
-            .map_err(|error| StartError::Io {
-                action: "open",
-                path: paths::database(data_dir),
-                source: io::Error::other(error),
-            })?
+            .map_err(|error| io_error("open", own.derived(paths::database))(io::Error::other(error)))?
             .map_err(StartError::State)?;
         let (app, events, lifecycle) = wiring::app(store, config.download_dir.clone(), layers).await?;
-        let token = token::rotate(data_dir).map_err(io_error("write", &paths::token(data_dir)))?;
-        let listener = Listener::bind(&config.endpoint)
-            .map_err(io_error("listen on", &endpoint_path(&config.endpoint)))?;
-        let record = paths::endpoint_record(data_dir);
-        token::record_endpoint(&record, &config.endpoint).map_err(io_error("write", &record))?;
+        let token = token::rotate(data_dir).map_err(io_error("write", own.derived(paths::token)))?;
+        let endpoint = OwnPath::endpoint(&config.location(), &config.home);
+        let listener = Listener::bind(&config.endpoint).map_err(io_error("listen on", endpoint))?;
+        let record = own.derived(paths::endpoint_record);
+        token::record_endpoint(record.full(), &config.endpoint).map_err(io_error("write", record))?;
         let shutdown = watch::Sender::new(false);
         let server_config = Arc::new(ServerConfig {
             token,
@@ -189,24 +204,17 @@ impl Engine {
     }
 }
 
-fn endpoint_path(endpoint: &Endpoint) -> PathBuf {
-    match endpoint {
-        Endpoint::Socket(path) => path.clone(),
-        Endpoint::Pipe(name) => PathBuf::from(name),
-    }
-}
-
-fn lock_data_dir(data_dir: &Path) -> Result<File, StartError> {
-    let path = paths::lock(data_dir);
+fn lock_data_dir(data_dir: &OwnPath) -> Result<File, StartError> {
+    let path = data_dir.derived(paths::lock);
     let file = File::options()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(&path)
-        .map_err(io_error("open", &path))?;
+        .open(path.full())
+        .map_err(io_error("open", path.clone()))?;
     match file.try_lock() {
         Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) => Err(StartError::AlreadyRunning(data_dir.to_owned())),
+        Err(TryLockError::WouldBlock) => Err(StartError::AlreadyRunning(data_dir.clone())),
         Err(TryLockError::Error(source)) => Err(StartError::Io {
             action: "lock",
             path,
