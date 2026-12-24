@@ -8,18 +8,27 @@ export const LAUNCH_NOTES = "/tmp/qa-launch-env.txt";
 /** A point on the main window's title bar that Files does not cover (1440 × 900 framebuffer). */
 export const TITLE_BAR_POINT = { x: 200, y: 49 };
 export const LAUNCH_STDERR = "/tmp/qa-launcher.stderr";
+/** Untraced starts: each process's stderr in `<pid>.stderr` here, and how long each lived. */
+export const LAUNCH_STDERR_DIR = "/tmp/qa-launcher";
+export const LAUNCH_TIMES = "/tmp/qa-launch-times.txt";
 
 /**
  * What the launcher entries run: notes whether each token variable is set, then becomes the app. With `trace` as its
- * second argument the app runs with the Wayland protocol trace on. Its stderr is appended to `LAUNCH_STDERR` either way.
+ * second argument the app runs with the Wayland protocol trace on and its stderr appended to `LAUNCH_STDERR`; without it, each process's stderr goes to its own file and its lifetime is noted. Of a token only its length and the bytes outside printable ASCII are noted.
  */
 const START_SCRIPT = `#!/bin/sh
 for name in XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID; do
   eval "value=\\\${$name:-}"
-  if [ -n "$value" ]; then echo "$1 $name set"; else echo "$1 $name unset"; fi
+  if [ -n "$value" ]; then
+    outside=$(printf %s "$value" | LC_ALL=C tr -d '!-~' | wc -c)
+    odd=$(printf %s "$value" | LC_ALL=C tr -d '!-~' | od -An -tx1 | tr -s ' \\n' ' ')
+    echo "$1 $name set, \${#value} bytes, $outside outside 0x21-0x7E (those bytes, hex:$odd)"
+  else echo "$1 $name unset"; fi
 done >> ${LAUNCH_NOTES}
 if [ "\${2:-}" = trace ]; then WAYLAND_DEBUG=1 exec /home/qa/app/bitwire-desktop 2>> ${LAUNCH_STDERR}; fi
-exec /home/qa/app/bitwire-desktop 2>> ${LAUNCH_STDERR}
+# The app replaces this shell, so a watcher notes when that process began and ended (50 ms steps).
+( began=$(date +%s%3N); while kill -0 $$ 2>/dev/null; do sleep 0.05; done; echo "$1 pid $$ lived $(( $(date +%s%3N) - began )) ms" >> ${LAUNCH_TIMES} ) >/dev/null 2>&1 &
+exec /home/qa/app/bitwire-desktop 2>> ${LAUNCH_STDERR_DIR}/$$.stderr
 `;
 
 export type LauncherEntry = { file: string; name: string; hasStartupNotify: boolean; isTraced?: boolean };
@@ -31,7 +40,7 @@ const writeFile = (context: ScenarioContext, path: string, text: string) => cont
 
 /** Writes the start script and the launcher entries (the guest holds bare binaries, so QA supplies the entries), and waits until GNOME can list them. */
 export async function installLauncherEntries(context: ScenarioContext, entries: LauncherEntry[]): Promise<void> {
-  await context.guest.exec("mkdir -p ~/.local/share/applications");
+  await context.guest.exec(`mkdir -p ~/.local/share/applications ${LAUNCH_STDERR_DIR}`);
   await writeFile(context, "/home/qa/app/qa-start.sh", START_SCRIPT);
   await context.guest.exec("chmod +x /home/qa/app/qa-start.sh");
   for (const entry of entries) await writeFile(context, `/home/qa/.local/share/applications/${entry.file}.desktop`, entryText(entry));

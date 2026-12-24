@@ -172,10 +172,11 @@ as in [add.md](add.md); Teardown: revert the VM to `qa-base`.
      - Check 2.1: at least one new program started, and none holds either variable. Each one's parent chain is recorded, since a program started through a portal is not the shell's child.
 - Stated gaps: Reveal, the settings-file and data-folder openers, a web link, the notification-settings link, an .html file to a browser.
 
-## QA-APP-17 and QA-APP-18: Which first start loses a second start's token
+## QA-APP-17, QA-APP-18 and QA-APP-19: Which second start loses its token
 
-- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251's fix round (the regression of QA-APP-11 2.1 on 6259e92e). Not under WebDriver.
+- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251's fix round (QA-APP-11 2.1 failed on 6259e92e). Not under WebDriver.
 - Documentation: D6 of QA-APP-11.
-- Setup: a launcher entry "Bitwire QU" with `StartupNotify=true` and no protocol trace; the start script keeps the app's stderr.
-- Steps: QA-APP-17 starts the first instance from that entry; QA-APP-18 starts it from a shell with neither variable. Then both: open a Files window, start the entry from the launcher — wait: a new `window.raise` line, bound 10 s.
-  - Check 1.1 (each): the line reads `trigger=second_instance token=true`. What the launcher gave each start is recorded (set or unset, never the value).
+- Setup: launcher entries with `StartupNotify=true` and no protocol trace: "Bitwire QU" (a space in its name) and "BitwireQV" (none). The start script notes, for each start, whether each token variable is set, its length, and the hex of any byte outside 0x21–0x7E (never the token); each process's stderr goes to its own file, and a watcher notes how long each process lived.
+- Steps: QA-APP-17 starts the first instance from "Bitwire QU"; QA-APP-18 from a shell with neither variable; QA-APP-19 from "BitwireQV". Then each: open a Files window, start the entry from the launcher — wait: a new `window.raise` line, bound 10 s; 10 s later read every process's stderr.
+  - Check 1.1 (each): the line reads `trigger=second_instance token=true`.
+- Found on 6259e92e: once GNOME has matched the running window to the entry, a second start's token carries the entry's name; with a space in it (QA-APP-17) the app logs `token=false`.
