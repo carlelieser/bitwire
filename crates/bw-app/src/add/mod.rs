@@ -187,7 +187,7 @@ impl Engine {
         self.seal_kept(&records, &contexts, &mut extras).await?;
         let unapplied_contexts = unsealed(&contexts, &extras);
         let _naming = self.core.shared.naming.lock().await;
-        self.number_taken(&mut records).await?;
+        self.number_taken(&mut records, &extras.positions).await?;
         self.store_new(&mut records, &extras).await?;
         Ok(Added {
             jobs: records,

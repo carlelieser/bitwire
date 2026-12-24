@@ -46,5 +46,6 @@ mod state_events;
 mod stop;
 mod support;
 mod text_bounds;
+mod torrent_folders;
 mod torrent_gate;
 mod undo;

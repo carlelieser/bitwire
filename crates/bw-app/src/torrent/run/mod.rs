@@ -18,11 +18,12 @@ use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, SwarmPort};
 use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, Selection, StoredMetainfo, TorrentRecord};
 
 use super::add::fresh_progress;
+use crate::AppError;
 use crate::actor::Halt;
 use crate::category;
 use crate::claims::{placed_at, torrent_folder};
 use crate::engine::Shared;
-use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
+use crate::halt::{app_failure, file_exists, invalid_target, names_exhausted, state_failure, storage_halt};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
 pub(crate) use parts::{TorrentData, data_of};
@@ -82,8 +83,10 @@ impl Attempt<'_> {
         let mut placed = job.record.clone();
         category::place_or_keep(&mut placed, &self.shared.settings.get());
         let _naming = self.shared.naming.lock().await;
-        let root = self.shared.free_target(&placed, &placed.name).await;
-        let root = root.map_err(invalid_target)?;
+        let root = match self.shared.free_target(&placed, &placed.name).await {
+            Err(AppError::NamesExhausted(_)) => return Err(names_exhausted()),
+            root => root.map_err(invalid_target)?,
+        };
         let name = root.as_path().file_name().unwrap_or_default();
         let name = name.to_string_lossy().into_owned();
         job.torrent.placed = parts::placements(torrent, &name);

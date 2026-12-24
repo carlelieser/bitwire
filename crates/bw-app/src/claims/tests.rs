@@ -4,9 +4,13 @@
 
 use std::path::{Path, PathBuf};
 
+use bw_core::ids::JobId;
 use bw_core::path::{NameFolding, TargetPath};
 
 use super::{Claim, Claims};
+
+/// The job every claim here is held by.
+const OWNER: JobId = JobId::from_parts(0, 1);
 
 const COMPOSED: &str = "caf\u{e9}.txt";
 const DECOMPOSED: &str = "cafe\u{301}.txt";
@@ -38,7 +42,7 @@ fn scanned(held: &[Claim], wanted: &Claim) -> bool {
 }
 
 fn insert(claims: &mut Claims, target: TargetPath) {
-    claims.insert(vec![Claim::File(target)]);
+    claims.insert(OWNER, vec![Claim::File(target)]);
 }
 
 fn holds(claims: &Claims, target: &TargetPath) -> bool {
@@ -143,7 +147,7 @@ fn the_index_answers_as_the_scan_over_random_claims_and_releases() {
             let claim = random_claim(&mut random);
             match random.usize(..3) {
                 0 => {
-                    claims.insert(vec![claim.clone()]);
+                    claims.insert(OWNER, vec![claim.clone()]);
                     held.push(claim);
                 }
                 1 => {

@@ -1600,6 +1600,11 @@
             "type": "string"
           },
           {
+            "const": "names_exhausted",
+            "description": "Every numbered name of the job's, up to `(9999)`, is taken in its\nfolder.",
+            "type": "string"
+          },
+          {
             "const": "sign_in_needed",
             "description": "The server asked for a sign-in the job has no credentials for, or\nnone of a kind it offered.",
             "type": "string"

@@ -37,14 +37,21 @@ async fn a_folder_inside_a_torrents_folder_spelled_in_another_case_is_refused() 
     let bytes = fixture.seed(&builder, &contents, Script::default());
     let mut torrent = NewTorrent::new(TorrentSource::File(bytes));
     torrent.directory = Some(placed("Downloads"));
-    fixture.add_new(torrent).await;
+    let torrent = fixture.add_new(torrent).await;
 
     let refused = fixture
         .engine
         .add(download("b", Some(placed("downloads/album"))))
         .await;
 
-    assert_eq!(refused, Err(AppError::NameTaken("album".to_owned())));
+    assert_eq!(
+        refused,
+        Err(AppError::FolderClaimed {
+            torrent: torrent.id,
+            row: Some(0),
+            is_by_category: false,
+        })
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -74,7 +81,14 @@ async fn a_finished_torrent_still_holds_its_folder() {
         .add(download("b", Some(placed("album"))))
         .await;
 
-    assert_eq!(refused, Err(AppError::NameTaken("album".to_owned())));
+    assert_eq!(
+        refused,
+        Err(AppError::FolderClaimed {
+            torrent: torrent.id,
+            row: Some(0),
+            is_by_category: false,
+        })
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -87,7 +101,7 @@ async fn a_name_numbered_past_the_bound_is_refused() {
 
     let refused = fixture.engine.add(download("x.bin", None)).await;
 
-    assert_eq!(refused, Err(AppError::NameTaken("x.bin".to_owned())));
+    assert_eq!(refused, Err(AppError::NamesExhausted("x.bin".to_owned())));
 }
 
 /// A finished single-file torrent whose file was numbered at its finish,

@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use bw_core::ids::JobId;
 use bw_core::path::{NameFolding, TargetPath};
 use bw_core::ports::JobRecord;
 
@@ -32,27 +33,33 @@ impl Claim {
     }
 }
 
-/// A claim with the folded keys of its path and of that path's part.
-struct Held {
-    claim: Claim,
+/// The folded keys of a path and of that path's part.
+struct Keys {
     key: Vec<String>,
     part_key: Vec<String>,
 }
 
-impl Held {
-    fn of(claim: Claim) -> Self {
+impl Keys {
+    fn of(claim: &Claim) -> Self {
         let path = claim.path();
         Self {
             key: key_of(path.as_path()),
             part_key: key_of(&path.part_path()),
-            claim,
         }
     }
+}
 
-    /// Whether the path with `key` is this tree's root or inside it.
-    fn has_below(&self, key: &[String]) -> bool {
-        matches!(self.claim, Claim::Tree(_)) && key.starts_with(&self.key)
-    }
+/// A claim a job holds, with its keys.
+struct Held {
+    owner: JobId,
+    claim: Claim,
+    keys: Keys,
+}
+
+/// Whether the path with `key` is the root of `tree`, whose keys are
+/// `keys`, or inside it.
+fn has_below(tree: &Claim, keys: &Keys, key: &[String]) -> bool {
+    matches!(tree, Claim::Tree(_)) && key.starts_with(&keys.key)
 }
 
 fn key_of(path: &Path) -> Vec<String> {
@@ -97,11 +104,13 @@ pub(crate) struct Claims {
 }
 
 impl Claims {
-    pub(crate) fn insert(&mut self, claims: Vec<Claim>) {
-        for held in claims.into_iter().map(Held::of) {
-            *self.names.entry(held.key.clone()).or_default() += 1;
-            *self.parts.entry(held.part_key.clone()).or_default() += 1;
-            self.held.push(held);
+    /// Adds what job `owner` holds.
+    pub(crate) fn insert(&mut self, owner: JobId, claims: Vec<Claim>) {
+        for claim in claims {
+            let keys = Keys::of(&claim);
+            *self.names.entry(keys.key.clone()).or_default() += 1;
+            *self.parts.entry(keys.part_key.clone()).or_default() += 1;
+            self.held.push(Held { owner, claim, keys });
         }
     }
 
@@ -110,8 +119,8 @@ impl Claims {
     pub(crate) fn release(&mut self, target: &TargetPath) {
         if let Some(index) = self.held.iter().rposition(|held| held.claim.path() == target) {
             let held = self.held.swap_remove(index);
-            forget(&mut self.names, &held.key);
-            forget(&mut self.parts, &held.part_key);
+            forget(&mut self.names, &held.keys.key);
+            forget(&mut self.parts, &held.keys.part_key);
         }
     }
 
@@ -119,36 +128,32 @@ impl Claims {
     /// name, either one's part, or either inside the other's tree.
     pub(crate) fn holds(&self, wanted: &[Claim]) -> bool {
         wanted.iter().any(|claim| {
-            let wanted = Held::of(claim.clone());
-            self.holds_name(&wanted) || self.is_in_tree(&wanted) || self.is_below(&wanted)
+            let keys = Keys::of(claim);
+            self.holds_name(&keys) || self.tree_over_key(&keys.key).is_some() || self.is_below(claim, &keys)
         })
     }
 
-    fn holds_name(&self, wanted: &Held) -> bool {
+    fn holds_name(&self, wanted: &Keys) -> bool {
         let is_held = self.names.contains_key(&wanted.key) || self.parts.contains_key(&wanted.key);
         is_held || self.names.contains_key(&wanted.part_key)
     }
 
-    fn is_in_tree(&self, wanted: &Held) -> bool {
-        self.trees().any(|tree| tree.has_below(&wanted.key))
+    /// Whether a held path lies in `wanted`, when it is a tree.
+    fn is_below(&self, wanted: &Claim, keys: &Keys) -> bool {
+        let is_below = |held: &Held| has_below(wanted, keys, &held.keys.key);
+        matches!(wanted, Claim::Tree(_)) && self.held.iter().any(is_below)
     }
 
-    /// Whether a held path lies in the tree `wanted` is.
-    fn is_below(&self, wanted: &Held) -> bool {
-        matches!(wanted.claim, Claim::Tree(_)) && self.held.iter().any(|held| wanted.has_below(&held.key))
+    fn tree_over_key(&self, key: &[String]) -> Option<&Held> {
+        self.held
+            .iter()
+            .find(|held| has_below(&held.claim, &held.keys, key))
     }
 
-    fn trees(&self) -> impl Iterator<Item = &Held> {
-        self.held.iter().filter(|held| matches!(held.claim, Claim::Tree(_)))
-    }
-
-    /// The torrent folder held around `folder`, where no name is free
+    /// The torrent job whose folder holds `folder`, where no name is free
     /// however it is numbered.
-    pub(super) fn tree_over(&self, folder: &Path) -> Option<&TargetPath> {
-        let key = key_of(folder);
-        self.trees()
-            .find(|tree| tree.has_below(&key))
-            .map(|tree| tree.claim.path())
+    pub(super) fn tree_over(&self, folder: &Path) -> Option<JobId> {
+        self.tree_over_key(&key_of(folder)).map(|held| held.owner)
     }
 }
 

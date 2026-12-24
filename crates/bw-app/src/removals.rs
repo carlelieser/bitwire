@@ -162,16 +162,13 @@ impl Removals {
         close_by(&mut self.lock(), now);
     }
 
-    /// What removed jobs hold while Undo can bring them back: a torrent
+    /// What each removed job holds while Undo can bring it back: a torrent
     /// job's folder, part store and placed files too.
-    pub fn held_claims(&self, now: Instant) -> Result<Vec<Claim>, AppError> {
+    pub fn held_claims(&self, now: Instant) -> Result<Vec<(JobId, Vec<Claim>)>, AppError> {
         let mut open = self.lock();
         close_by(&mut open, now);
-        let mut claims = Vec::new();
-        for removed in open.values().flat_map(|held| &held.jobs) {
-            claims.extend(removed.claims()?);
-        }
-        Ok(claims)
+        let removed = open.values().flat_map(|held| &held.jobs);
+        removed.map(|removed| Ok((removed.job.id, removed.claims()?))).collect()
     }
 
     /// Keeps `ids` for the next removal's commit to clear.

@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use bw_app::{Data, Settings};
 use bw_core::api::settings::SettingsPatch;
-use bw_core::job::State;
+use bw_core::job::{JobErrorKind, State};
 use bw_core::path::TargetPath;
-use bw_core::ports::{Preallocate, StoragePort};
+use bw_core::ports::{FailureDetail, Preallocate, StoragePort};
 use bw_testkit::fakes::MemoryStorage;
 
 use crate::support::swarm::{SwarmFixture, add_album, download, placed, under};
@@ -83,6 +83,28 @@ async fn a_torrent_whose_root_is_a_folder_already_is_numbered_under_rename() {
     assert_eq!(done.name, "album (1)");
     let file = fixture.storage.file(&placed("album (1)/a.bin"));
     assert!(file.is_some(), "the torrent wrote outside album (1)");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_torrent_whose_every_numbered_root_is_taken_fails_with_no_free_name() {
+    let fixture = SwarmFixture::beside_http(under(settings())).await;
+    fixture.hold_queue().await;
+    let torrent = add_album(&fixture).await;
+    fixture.storage.put_file(placed("album"), b"theirs");
+    for number in 1..=9_999 {
+        fixture.storage.put_file(placed(&format!("album ({number})")), b"theirs");
+    }
+
+    let queue = fixture.engine.default_queue();
+    fixture.engine.resume_queue(queue).await.expect("queue runs");
+    let done = fixture
+        .wait_for(torrent.id, |job| matches!(job.state, State::Failed(_)))
+        .await;
+
+    let is_file_exists = matches!(&done.state, State::Failed(failed) if failed.kind == JobErrorKind::FileExists);
+    assert!(is_file_exists, "{:?}", done.state);
+    assert_eq!(done.error_detail, Some(FailureDetail::NamesExhausted));
+    assert!(fixture.storage.file(&placed("album (10000)/a.bin")).is_none());
 }
 
 #[tokio::test(start_paused = true)]

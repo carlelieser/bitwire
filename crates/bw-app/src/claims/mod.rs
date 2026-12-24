@@ -6,6 +6,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashMap;
+
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::path::{ConflictPolicy, NameFolding, TargetPath, numbered};
@@ -26,8 +28,12 @@ const MOST_NUMBERED: u32 = 9_999;
 
 /// The refusal for a name that is already in the folder.
 pub(crate) fn taken(target: &TargetPath) -> AppError {
+    AppError::NameTaken(file_name_of(target))
+}
+
+fn file_name_of(target: &TargetPath) -> String {
     let name = target.as_path().file_name().unwrap_or_default();
-    AppError::NameTaken(name.to_string_lossy().into_owned())
+    name.to_string_lossy().into_owned()
 }
 
 impl Engine {
@@ -43,11 +49,20 @@ impl Engine {
 
     /// Gives each record the first name, from its own and then `name (1).ext`
     /// on, that no other job holds in its folder, nor a file under `Rename`.
-    pub(crate) async fn number_taken(&self, records: &mut [JobRecord]) -> Result<(), AppError> {
+    /// A refusal names the row at the record's place in `positions`.
+    pub(crate) async fn number_taken(
+        &self,
+        records: &mut [JobRecord],
+        positions: &HashMap<JobId, usize>,
+    ) -> Result<(), AppError> {
         let shared = &self.core.shared;
         let mut claimed = shared.claimed_targets(None).await?;
         for record in records {
-            let settled = shared.settle_name(&mut claimed, record).await?;
+            let row = |error: AppError| match positions.get(&record.id) {
+                Some(row) => error.at_row(*row),
+                None => error,
+            };
+            let settled = shared.settle_name(&mut claimed, record).await.map_err(row)?;
             if let Some(name) = settled.free.as_path().file_name() {
                 record.name = name.to_string_lossy().into_owned();
             }
@@ -81,7 +96,7 @@ impl Shared {
     ) -> Result<Settled, AppError> {
         let wanted = self.target(record, &record.name)?;
         let free = self.first_free(record, wanted.clone(), claims).await?;
-        claims.insert(claims_at(&free, record)?);
+        claims.insert(record.id, claims_at(&free, record)?);
         Ok(Settled { wanted, free })
     }
 
@@ -109,8 +124,12 @@ impl Shared {
         claimed: &Claims,
     ) -> Result<TargetPath, AppError> {
         let folder = wanted.as_path().parent().unwrap_or(wanted.as_path());
-        if let Some(root) = claimed.tree_over(folder) {
-            return Err(taken(root));
+        if let Some(torrent) = claimed.tree_over(folder) {
+            return Err(AppError::FolderClaimed {
+                torrent,
+                row: None,
+                is_by_category: job.is_folder_by_category,
+            });
         }
         let is_file_ignored = job.conflict.policy != ConflictPolicy::Rename;
         if self.is_free(claimed, &claims_at(&wanted, job)?, is_file_ignored).await? {
@@ -122,7 +141,7 @@ impl Shared {
                 return Ok(candidate);
             }
         }
-        Err(taken(&wanted))
+        Err(AppError::NamesExhausted(file_name_of(&wanted)))
     }
 
     /// Whether no job holds `claims` and no file is in their way.
@@ -187,12 +206,14 @@ impl Shared {
     /// and of removed jobs while Undo can bring them back.
     async fn claimed_targets(&self, except: Option<JobId>) -> Result<Claims, AppError> {
         let mut claims = Claims::default();
-        claims.insert(self.removals.held_claims(self.jobs.clock.now())?);
+        for (owner, held) in self.removals.held_claims(self.jobs.clock.now())? {
+            claims.insert(owner, held);
+        }
         for job in self.jobs.state.jobs(None).await? {
             if Some(job.id) != except && holds_name(&job) {
                 let target = self.claimed_target(&job).await?;
-                claims.insert(claims_at(&target, &job)?);
-                claims.insert(self.placed_claims(&job).await?);
+                claims.insert(job.id, claims_at(&target, &job)?);
+                claims.insert(job.id, self.placed_claims(&job).await?);
             }
         }
         Ok(claims)

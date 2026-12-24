@@ -50,14 +50,21 @@ async fn a_torrent_whose_part_store_a_download_holds_is_numbered() {
 #[tokio::test(start_paused = true)]
 async fn no_download_is_added_inside_a_torrents_folder() {
     let fixture = held().await;
-    add_album(&fixture).await;
+    let torrent = add_album(&fixture).await;
 
     let refused = fixture
         .engine
         .add(download("a.bin", Some(folder().join("album"))))
         .await;
 
-    assert_eq!(refused, Err(AppError::NameTaken("album".to_owned())));
+    assert_eq!(
+        refused,
+        Err(AppError::FolderClaimed {
+            torrent: torrent.id,
+            row: Some(0),
+            is_by_category: false,
+        })
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -87,7 +94,14 @@ async fn a_removed_torrent_keeps_its_folder_while_undo_can_bring_it_back() {
         .add(download("a.bin", Some(folder().join("album"))))
         .await;
 
-    assert_eq!(refused, Err(AppError::NameTaken("album".to_owned())));
+    assert_eq!(
+        refused,
+        Err(AppError::FolderClaimed {
+            torrent: torrent.id,
+            row: Some(0),
+            is_by_category: false,
+        })
+    );
 }
 
 #[tokio::test(start_paused = true)]
