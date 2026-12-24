@@ -39,17 +39,25 @@ the VM folder, its start script and snapshot, the SSH and WebDriver ports, the
 guest user and key, and where runs go; see [src/config.ts](src/config.ts).
 Evidence goes to `<runsDir>/<date>-<platform>-<commit>/`, outside git.
 
-## Two QA guests at once (A-99)
+## One guest at a time, gated on the host's load (A-99, A-107)
 
-Each QA session runs its own VM copy, ports and run folder. A run writes a
-marker named after its VM folder in `bitwire-qa/vm-run/` (beside `vms/`)
-and removes it at the end; a marker whose process is gone is ignored. A
-normal run refuses to start while `bitwire-qa/vm.lock` is held or below
-40 GB free (A-51). `--alone`, for gate runs, timing and speed runs, takes
-`vm.lock` and waits up to 2 h for the other guest's run to end. Every
-report says which guest ran beside it, or "alone". A build in a guest is
-done alone too: take `vm.lock` by hand (`mkdir`, with an `owner` file) and
-wait for `vm-run/` to hold no other live marker.
+A-107 suspends A-99's second guest. Every run takes `bitwire-qa/vm.lock`
+(made with mkdir) and waits up to 2 h for any other QA guest's run to end;
+a running guest leaves a marker named after its VM folder in
+`bitwire-qa/vm-run/` (a marker whose process is gone is ignored). A run
+refuses to start below 40 GB free (A-51).
+
+Each guest start waits, up to 2 h, until the host's 5-minute load is at
+most 8; `start.sh` gives the guest 4 vCPUs and 8 GB. Every start, held
+start and stop is logged with the 1-, 5- and 15-minute loads in the run's
+`host-load.log`. Each scenario stops its guest at its end, so a 15-minute
+load above 10 during a scenario stops the guest when that scenario ends and
+the next one starts only under the start rule. The long soak keeps one
+guest for an hour and does not yet check the 15-minute load as it runs; it
+stays paused until it does. Every report says which guest ran beside it,
+or "alone". A build in a guest takes `vm.lock` by hand (`mkdir`, with an
+`owner` file), checks the 5-minute load is at most 8, and logs the load at
+start and stop.
 
 ## Release soak
 
