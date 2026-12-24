@@ -1,15 +1,18 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+mod add_bounds;
 mod add_refusals;
 mod categories;
 mod checksums;
+mod command_bounds;
 mod commands;
 mod conflicts;
 mod counts;
 mod credentials;
 mod duplicates;
 mod entry_options;
+mod event_burst;
 mod fs;
 mod handshake;
 mod idle_exit;
