@@ -5,3 +5,4 @@ mod at_once;
 mod backpressure;
 mod client;
 mod location;
+mod started_stderr;
