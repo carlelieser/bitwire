@@ -2012,7 +2012,10 @@ Conventions:
     `origin:algorithm:hex`, in order), and `request`. `request` holds
     `headers` and `answers` by name alone, `cookies` and `referrer` as
     `true` when given, `userAgent`, and `credentials` by its scheme with
-    `allowUnencrypted` (secret values count by name, not value). Header
+    `allowUnencrypted` (secret values count by name, not value), and,
+    when the row sends plugin values, `plugin`: `answers` and
+    `stepOptions`, each extension's field ids, sorted, without their
+    values. Header
     names are case-folded, as a sorted multiset: their order and case do
     not count, but a name given twice counts twice. Folders count as the
     system's bytes, never as text, so two folders the system tells apart

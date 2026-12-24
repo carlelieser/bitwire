@@ -10,6 +10,7 @@ use bw_core::api::add::OnDuplicate;
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
+use bw_core::plugin::PluginValues;
 use bw_core::ports::StatePort;
 use bw_core::request::{Credentials, Login, Referrer, RequestContext, Secret};
 
@@ -81,4 +82,44 @@ async fn a_rows_fingerprint_is_of_its_canonical_form() {
     let held = fixture.state.held_keys(&[key]).await.expect("read");
     let stored: Vec<Fingerprint> = held.iter().map(|held| held.fingerprint).collect();
     assert_eq!(stored, [Fingerprint::of(form(&queue.to_string()).as_bytes())]);
+}
+
+/// The fingerprint of one keyed row of `URL` whose plugin values are
+/// `answer`, a quality for one resolver, or none.
+async fn plugin_row_fingerprint(fixture: &Fixture, key: &str, answer: Option<&str>) -> Fingerprint {
+    let key = AddKey::parse(key).expect("a key");
+    let job = AddJob {
+        input: Locator::parse(URL).expect("URL"),
+        directory: Some(folder()),
+        queue: None,
+    };
+    let fields = answer.map(|value| vec![("quality".to_owned(), Secret::new(value))]);
+    let plugin = PluginValues {
+        answers: fields.into_iter().map(|fields| ("plugin:dev.example.media/clips".to_owned(), fields)).collect(),
+        step_options: Vec::new(),
+    };
+    let row = NewJob {
+        context: RequestContext {
+            plugin,
+            ..RequestContext::default()
+        },
+        key: Some(key.clone()),
+        ..job.into()
+    };
+    let added = fixture.engine.add_all(vec![row], OnDuplicate::Add).await;
+    added.expect("add");
+    let held = fixture.state.held_keys(&[key]).await.expect("read");
+    held.first().expect("held").fingerprint
+}
+
+#[tokio::test(start_paused = true)]
+async fn plugin_values_count_by_their_fields_and_never_their_values() {
+    let fixture = Fixture::start(GatedProtocol::held()).await;
+
+    let high = plugin_row_fingerprint(&fixture, "10000000000000000000000000000001", Some("1080p")).await;
+    let low = plugin_row_fingerprint(&fixture, "10000000000000000000000000000002", Some("480p")).await;
+    let none = plugin_row_fingerprint(&fixture, "10000000000000000000000000000003", None).await;
+
+    assert_eq!(high, low, "a value counts by presence only (A-96)");
+    assert_ne!(high, none, "a row that sends plugin values is not one that sends none");
 }
