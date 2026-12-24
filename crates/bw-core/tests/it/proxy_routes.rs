@@ -185,3 +185,47 @@ fn a_proxy_host_is_one_name_or_address() {
         assert!(proxy_host(text).is_err(), "{text}");
     }
 }
+
+#[test]
+fn every_localhost_name_goes_direct() {
+    let proxy = manual(&[]);
+
+    for target in ["a.localhost", "b.a.localhost", "localhost."] {
+        assert_eq!(proxy.route_for(&host(target)), Route::Direct, "{target}");
+    }
+    assert!(matches!(
+        proxy.route_for(&host("localhost.example")),
+        Route::Through(_)
+    ));
+}
+
+#[test]
+fn an_ipv4_mapped_range_matches_ipv4_targets_and_the_reverse() {
+    let mapped = covered(&["::ffff:10.0.0.0/104"], &["10.1.2.3", "11.0.0.1"]);
+    let plain = covered(&["10.0.0.0/8"], &["[::ffff:10.1.2.3]"]);
+
+    assert_eq!(mapped, [true, false]);
+    assert_eq!(plain, [true]);
+    let kept: Vec<String> = bypass(&["::ffff:10.0.0.0/104"])
+        .entries()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(kept, ["10.0.0.0/8"]);
+}
+
+#[test]
+fn an_entry_with_a_trailing_dot_is_kept_without_it() {
+    let list = bypass(&["files.example.com.", "*.internal.example."]);
+
+    let kept: Vec<&str> = list.entries().collect();
+
+    assert_eq!(kept, ["files.example.com", "*.internal.example"]);
+    assert_eq!(
+        covered(
+            &["files.example.com."],
+            &["files.example.com", "files.example.com."]
+        ),
+        [true, true]
+    );
+    assert!(Bypass::parse(["example.com.."]).is_err());
+}

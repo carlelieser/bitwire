@@ -1,7 +1,8 @@
 //! The hosts that skip the proxy (`proxy.bypass`, P-47): an exact host,
 //! `*.domain` or `.domain` for that domain and every name under it, on a
-//! label boundary, an IP address, or a CIDR range. Loopback always goes
-//! direct, listed or not.
+//! label boundary, an IP address, or a CIDR range. A trailing dot is
+//! dropped, and an IPv4-mapped IPv6 range is kept as the IPv4 range.
+//! Loopback always goes direct, listed or not.
 
 use std::fmt;
 use std::net::IpAddr;
@@ -82,11 +83,12 @@ impl fmt::Debug for Bypass {
     }
 }
 
-/// Whether `target` is this machine: `localhost`, 127.0.0.0/8, or `::1`.
+/// Whether `target` is this machine: `localhost` or a name under it
+/// (RFC 6761), 127.0.0.0/8, or `::1`.
 pub fn is_loopback<S: AsRef<str>>(target: &Host<S>) -> bool {
     match address_of(target) {
         Some(address) => address.is_loopback(),
-        None => name_of(target) == Some("localhost"),
+        None => name_of(target).is_some_and(|name| is_under(name, "localhost")),
     }
 }
 
@@ -149,7 +151,7 @@ fn entry(text: &str) -> Result<(String, Entry), InvalidBypass> {
         Some(rest) => ("*.", rest),
         None => text.strip_prefix('.').map_or(("", text), |rest| (".", rest)),
     };
-    let Some(Host::Domain(name)) = exact_host(rest) else {
+    let Some(Host::Domain(name)) = exact_host(rest.strip_suffix('.').unwrap_or(rest)) else {
         return Err(invalid(
             "is not a host, a *.domain, an address, or an address range",
         ));
@@ -163,11 +165,19 @@ fn entry(text: &str) -> Result<(String, Entry), InvalidBypass> {
     Ok((written, kept))
 }
 
+/// A range, an IPv4-mapped one written as the IPv4 range it covers.
 fn cidr(network: &str, length: &str) -> Option<(IpAddr, u8)> {
     let network: IpAddr = network.parse().ok()?;
     let length: u8 = length.parse().ok()?;
     let most = if network.is_ipv4() { 32 } else { 128 };
-    (length <= most).then_some((network, length))
+    if length > most {
+        return None;
+    }
+    let mapped = match network {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().filter(|_| length >= 96),
+        IpAddr::V4(_) => None,
+    };
+    Some(mapped.map_or((network, length), |v4| (IpAddr::V4(v4), length - 96)))
 }
 
 fn bare_address(text: &str) -> Option<IpAddr> {
