@@ -18,6 +18,12 @@ pub(super) fn of(new: &NewJob) -> Fingerprint {
     Fingerprint::of(form.to_string().as_bytes())
 }
 
+/// The fields given, sorted by name, those that are `None` left out.
+fn given<'a>(fields: impl IntoIterator<Item = (&'a str, Option<Value>)>) -> BTreeMap<String, Value> {
+    let given = fields.into_iter();
+    given.filter_map(|(name, value)| Some((name.to_owned(), value?))).collect()
+}
+
 /// The row's fields, sorted by name, those it does not give left out.
 fn row_form(new: &NewJob) -> BTreeMap<String, Value> {
     let checksums = new.checksums.iter().map(|checksum| {
@@ -42,10 +48,7 @@ fn row_form(new: &NewJob) -> BTreeMap<String, Value> {
         ("checksums", Some(json!(checksums.collect::<Vec<_>>()))),
         ("request", Some(Value::from_iter(request_form(&new.context)))),
     ];
-    let given = fields
-        .into_iter()
-        .filter_map(|(name, value)| Some((name.to_owned(), value?)));
-    given.collect()
+    given(fields)
 }
 
 /// The request options, each secret by its name or whether it is given
@@ -83,10 +86,7 @@ fn request_form(context: &RequestContext) -> BTreeMap<String, Value> {
         ),
         ("plugin", plugin_form(&context.plugin)),
     ];
-    let given = fields
-        .into_iter()
-        .filter_map(|(name, value)| Some((name.to_owned(), value?)));
-    given.collect()
+    given(fields)
 }
 
 /// The plugin values by extension, each by its field ids alone, which the
