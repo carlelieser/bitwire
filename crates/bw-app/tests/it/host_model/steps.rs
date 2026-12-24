@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use bw_app::{AppError, Data, PROBE_WAIT};
+use bw_app::{AppError, Data};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::request::RequestContext;
@@ -47,6 +47,10 @@ pub const WEIGHTS: [(Kind, usize); 13] = [
     (Kind::Limit, 1),
     (Kind::Wait, 2),
 ];
+
+/// How long `job.probe` waits for a connection before it answers that
+/// every one is in use (FEATURES F-5.1).
+const PROBE_WAIT: Duration = Duration::from_secs(5);
 
 /// The most jobs the model keeps, removed ones aside.
 const MOST_JOBS: usize = 5;
@@ -169,8 +173,8 @@ impl Model {
         let input = Locator::parse(&url).expect("test URL");
         let probing = async move {
             match engine.probe(input, RequestContext::default()).await {
-                Err(AppError::ConnectionsBusy) => Probed::Connections,
-                Err(AppError::HostQuiet) => Probed::Quiet,
+                Err(AppError::ConnectionsInUse(_)) => Probed::Connections,
+                Err(AppError::HostBusy(_)) => Probed::Quiet,
                 _ => Probed::Answered,
             }
         };
