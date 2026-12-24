@@ -118,7 +118,7 @@ pub fn backup_path(path: &Path, schema: u32) -> PathBuf {
     path.with_file_name(format!("{name}.pre-{schema}"))
 }
 
-fn back_up(connection: &Connection, path: &Path, schema: u32) -> Result<(), StateError> {
+pub(crate) fn back_up(connection: &Connection, path: &Path, schema: u32) -> Result<(), StateError> {
     let target = backup_path(path, schema);
     let _ = fs::remove_file(&target);
     connection

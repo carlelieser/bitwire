@@ -75,6 +75,8 @@ mod order;
 mod overwrite;
 mod owed_at_start;
 mod pieces;
+mod private_downloads;
+mod private_restart;
 mod probe_busy;
 mod public_completion;
 mod queue_order;

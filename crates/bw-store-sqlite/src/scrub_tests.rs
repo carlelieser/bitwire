@@ -1,0 +1,145 @@
+//! The copy written before a migration, taken while a private download is
+//! still unfinished: it holds none of it, it keeps every other job, and a
+//! crash or a failure leaves no unscrubbed copy behind (ARCHITECTURE §8.1).
+
+use std::path::Path;
+
+use bw_core::ids::{JobId, QueueId};
+use bw_core::locator::Locator;
+use bw_core::log::{LogEntry, LogEvent};
+use bw_core::ports::{JobRecord, QueueRecord, SealedContext, StatePort, StateWrite};
+use bw_core::time::Timestamp;
+use rusqlite::Connection;
+
+use crate::{SqliteStore, latest_schema, migrate, scrub};
+
+const PRIVATE: JobId = JobId::from_parts(1, 1);
+const PUBLIC: JobId = JobId::from_parts(2, 2);
+/// One word each, as the search index holds the words of a name and link.
+const SENTINELS: [&str; 4] = ["scrubname", "scrubhost", "scrubpath", "scrubsealed"];
+
+fn job(id: JobId, name: &str, link: &str, is_private: bool) -> JobRecord {
+    JobRecord {
+        name: name.to_owned(),
+        created_at: Timestamp(1),
+        category: bw_core::category::OTHER.to_owned(),
+        is_private_download: is_private,
+        ..JobRecord::queued(id, QueueId::from_parts(1, 1), Locator::parse(link).expect("link"))
+    }
+}
+
+/// A database at the newest schema holding an unfinished private job with
+/// a request context and a log entry, and an ordinary job.
+async fn stored(path: &Path) {
+    let store = SqliteStore::open(path).expect("open");
+    let queue = QueueRecord {
+        id: QueueId::from_parts(1, 1),
+        name: "Main".into(),
+        max_active: 3,
+        directory: None,
+        is_paused: false,
+        download_limit: None,
+        position: 0,
+    };
+    let private = job(PRIVATE, "scrubname.iso", "https://scrubhost.example/scrubpath", true);
+    let public = job(PUBLIC, "kept.iso", "https://example.com/kept.iso", false);
+    let sealed = SealedContext {
+        nonce: vec![7; 24],
+        ciphertext: b"scrubsealed".to_vec(),
+    };
+    let entry = LogEntry {
+        at: Timestamp(1),
+        event: LogEvent::Started,
+    };
+    let writes = vec![
+        StateWrite::PutQueue(queue),
+        StateWrite::put_job(private),
+        StateWrite::put_job(public),
+        StateWrite::PutRequestContext { job: PRIVATE, sealed },
+        StateWrite::AppendLog { job: PRIVATE, entry },
+    ];
+    store.commit(writes).await.expect("commit");
+}
+
+/// The names in `dir` that start with `bitwire.db.<kind>-`, and whether
+/// any of those files holds a sentinel.
+fn scanned(dir: &Path, kind: &str) -> (Vec<String>, bool) {
+    let prefix = format!("bitwire.db.{kind}-");
+    let mut names = Vec::new();
+    let mut is_held = false;
+    for entry in std::fs::read_dir(dir).expect("read dir") {
+        let path = entry.expect("entry").path();
+        let name = path.file_name().expect("name").to_string_lossy().into_owned();
+        if !name.starts_with(&prefix) {
+            continue;
+        }
+        let bytes = std::fs::read(&path).expect("read");
+        let holds = |word: &str| bytes.windows(word.len()).any(|window| window == word.as_bytes());
+        is_held |= SENTINELS.iter().any(|word| holds(word));
+        names.push(name);
+    }
+    names.sort();
+    (names, is_held)
+}
+
+fn backup_name() -> String {
+    format!("bitwire.db.pre-{}", latest_schema())
+}
+
+#[tokio::test]
+async fn the_backup_holds_no_private_job_and_keeps_every_other() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("bitwire.db");
+    stored(&path).await;
+    let connection = Connection::open(&path).expect("open");
+
+    migrate::back_up(&connection, &path, latest_schema()).expect("back up");
+
+    let (names, is_held) = scanned(dir.path(), "pre");
+    assert_eq!(names, [backup_name()], "only the backup, with no side file");
+    assert!(!is_held, "the backup holds a private job");
+    assert!(scanned(dir.path(), "scrub").0.is_empty());
+    let copy = Connection::open(dir.path().join(backup_name())).expect("open the copy");
+    let ids: Vec<String> = copy
+        .prepare("SELECT id FROM jobs")
+        .expect("prepare")
+        .query_map([], |row| row.get(0))
+        .expect("query")
+        .collect::<rusqlite::Result<_>>()
+        .expect("rows");
+    assert_eq!(ids, [PUBLIC.to_string()]);
+}
+
+#[tokio::test]
+async fn a_copy_a_crash_left_unscrubbed_is_deleted_at_the_next_open() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("bitwire.db");
+    stored(&path).await;
+    let connection = Connection::open(&path).expect("open");
+    let copy = scrub::copy_path(&path, latest_schema());
+    scrub::write_copy(&connection, &copy).expect("copy");
+    drop(connection);
+    assert!(scanned(dir.path(), "scrub").1, "the crash left the private job behind");
+
+    let store = SqliteStore::open(&path).expect("open");
+
+    assert!(scanned(dir.path(), "scrub").0.is_empty(), "the copy is still on disk");
+    assert!(!scanned(dir.path(), "pre").1);
+    drop(store);
+}
+
+#[tokio::test]
+async fn a_copy_that_cannot_be_scrubbed_is_deleted_and_refuses_the_migration() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("bitwire.db");
+    stored(&path).await;
+    let connection = Connection::open(&path).expect("open");
+    let refuse = "CREATE TRIGGER refuse_deletes BEFORE DELETE ON jobs BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+    connection.execute_batch(refuse).expect("trigger");
+
+    let refused = migrate::back_up(&connection, &path, latest_schema());
+
+    assert!(refused.is_err(), "the migration went on");
+    assert!(scanned(dir.path(), "scrub").0.is_empty(), "the copy is still on disk");
+    assert!(scanned(dir.path(), "pre").0.is_empty(), "an unscrubbed backup was kept");
+}

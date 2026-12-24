@@ -270,6 +270,9 @@ pub struct AddOptions {
     /// 100,000,000,000, under its queue's and the engine's limits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_limit: Option<u64>,
+    /// Each job is a private download (FEATURES F-7.3); `false` when absent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
     /// Extra request headers, in order; a name may repeat.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<RequestHeader>,

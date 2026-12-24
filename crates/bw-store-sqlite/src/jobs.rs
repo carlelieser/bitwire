@@ -143,6 +143,7 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
         is_file_replaced: parsed(row, 9, "job options", decode_file_replaced)?,
+        is_private_download: false,
         conflict: parsed(row, 9, "job options", decode_conflict)?,
         context_revision: row.get(23)?,
         category: category(row)?,

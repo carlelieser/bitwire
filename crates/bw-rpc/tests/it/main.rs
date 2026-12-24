@@ -37,6 +37,7 @@ mod names;
 mod openrpc;
 mod palette_search;
 mod plugins;
+mod private_downloads;
 mod probes;
 mod queues;
 mod refresh_origins;

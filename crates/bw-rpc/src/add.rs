@@ -200,6 +200,8 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         download_limit: own.download_limit,
         category: category.or_else(|| shared.category.clone()),
         key: None,
+        // A stub until the add reads it.
+        is_private_download: false,
     })
 }
 

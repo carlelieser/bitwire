@@ -32,6 +32,7 @@ pub async fn run(state: &dyn StatePort) {
     super::by_ids::run(state).await;
     super::removal_work::run(state).await;
     super::add_keys::run(state).await;
+    super::private::run(state).await;
 }
 
 pub(super) const MAIN: QueueId = QueueId::from_parts(1, 1);

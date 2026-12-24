@@ -143,6 +143,8 @@ impl JobView {
             download_limit: job.download_limit,
             conflict: job.conflict.policy,
             file_replaced: job.is_file_replaced,
+            // A stub until the view shows it.
+            is_private: false,
             segments: None,
             connections: None,
             request: None,

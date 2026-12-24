@@ -26,6 +26,9 @@ mod plugins;
 mod queries;
 mod removal_work;
 mod responses;
+mod scrub;
+#[cfg(test)]
+mod scrub_tests;
 mod search_index;
 mod swarm_options;
 mod torrents;

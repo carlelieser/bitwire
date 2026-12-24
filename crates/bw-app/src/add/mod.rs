@@ -55,6 +55,8 @@ pub struct NewJob {
     pub download_limit: Option<u64>,
     /// The add key of its row, which the job holds once added.
     pub key: Option<AddKey>,
+    /// A private download (FEATURES F-7.3).
+    pub is_private_download: bool,
 }
 
 impl From<AddJob> for NewJob {
@@ -69,6 +71,7 @@ impl From<AddJob> for NewJob {
             category: None,
             download_limit: None,
             key: None,
+            is_private_download: false,
         }
     }
 }
