@@ -2694,7 +2694,7 @@ deltas rather than full snapshots:
   subscriber for what only the sidebar needs.
 - `view.changed { view, base, version, total, outsideCount, ops, jobs,
   selection? }` and `view.reset { view, version, total, outsideCount,
-  offset, ids, jobs }` keep a view's window current.
+  offset, ids, jobs }` keep a view's window current (not built yet; ADR-0013).
   - One actor per view subscribes to domain events before it reads its
     snapshot. It reads the snapshot in rounds of 4,000 index entries,
     yielding the store between rounds. It applies an event about a job by
@@ -2707,9 +2707,9 @@ deltas rather than full snapshots:
   - `ops` are `insert { at, id }`, `remove { at }`, and `move { from, to }`,
     each against the list as the previous op left it. `jobs` are the jobs
     that entered the window, and those in it before and after that
-    changed, moved or not; a change that moved nothing but changed rows
-    in the window is sent with no `ops`, and a change that touched
-    nothing shown is not sent.
+    changed, moved or not (each job once); a change that moved nothing but
+    changed rows in the window is sent with no `ops`, and a change that
+    touched nothing shown is not sent.
   - Changes are sent at most every 100 ms on the engine clock. More than
     1,000 ops, a full outbound queue that would need more, or the actor's
     own lag on the event channel sends `view.reset` instead, so no change
