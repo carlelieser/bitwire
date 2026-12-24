@@ -308,6 +308,8 @@ The MVP ships when all of the following hold on all three desktop platforms:
 | Published third-party plugins                           | —           | ≥ 25        | Registry index                      |
 | p95 issue first-response time                           | ≤ 3 days    | ≤ 2 days    | Issue tracker                       |
 
+The public benchmark suite measures 20 public HTTPS sources, chosen by stated rules before any measurement and fixed per release (each a file of 100 MB to 5 GB that people fetch with a browser; at least 6 organizations and 3 regions; replaced only when a source stops serving its file). On the reference desktop, wired at 1 Gbit/s or more, each source is fetched 5 times by current stable Chrome with default settings and 5 times by Bitwire with default settings, alternating, timed from start to the whole file on disk. A source's ratio is Chrome's median time over Bitwire's; the suite's speed is the median of the ratios over at least 18 sources (one where either fails 3 of 5 runs is left out, with the reason). The target is met when that median reaches the table's value and no source's ratio is below 0.95. Every release publishes the raw times, ratios, exclusions, machine, connection, and versions. This is not built yet: until it is, the suite is not in the repository and the speed target is not measured.
+
 Bitwire sends nothing about the people who use it. These metrics come from
 runs the project makes itself: every release candidate is soaked on each
 platform (at least 1,000 scripted sessions and one 24-hour session) and run
