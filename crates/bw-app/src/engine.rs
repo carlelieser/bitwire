@@ -122,9 +122,16 @@ pub struct Engine {
     pub(crate) default_queue: QueueId,
 }
 
-/// Refuses built-in settings no engine can start with.
+/// Refuses built-in settings no engine can start with. A start's refusal
+/// is logged, so the download folder, which can name the account, is said
+/// by its key, never its path (A-76).
 fn check_defaults(settings: &Settings) -> Result<(), AppError> {
-    absolute(&settings.default_dir)?;
+    absolute(&settings.default_dir).map_err(|error| match error {
+        AppError::InvalidInput(_) => {
+            AppError::InvalidInput("storage.default_dir is not an absolute folder".to_owned())
+        }
+        other => other,
+    })?;
     match settings.tuning.invalid() {
         Some(problem) => Err(AppError::InvalidInput(problem)),
         None => Ok(()),

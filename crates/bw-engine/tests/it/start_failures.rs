@@ -79,3 +79,16 @@ async fn a_write_the_store_refuses_at_start_is_said_by_its_kind() {
     assert!(matches!(error, StartError::Setup(_)), "{error:?}");
     assert_unquoted(&error, home.path());
 }
+
+#[tokio::test]
+async fn a_download_folder_that_is_not_absolute_is_said_by_its_key() {
+    let home = tempfile::tempdir().expect("home");
+    let mut config = config_in(home.path());
+    config.download_dir = format!("{SENTINEL}-downloads").into();
+
+    let error = refused_start(config).await;
+
+    assert!(matches!(error, StartError::Settings(_)), "{error:?}");
+    assert!(error.to_string().contains("storage.default_dir"), "{error}");
+    assert_unquoted(&error, home.path());
+}
