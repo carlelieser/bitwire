@@ -58,9 +58,10 @@ packages are uploaded as workflow artifacts. Nothing is published.
   run `cargo xtask check-bridge-symbols` (CONTRIBUTING, "The libtorrent
   feature"): no test-only bridge symbol may ship.
 - [ ] Run `cargo xtask check-release-features`: no release build may turn
-  on the desktop shell's `qa-webdriver` feature, the WebDriver server QA
-  drives the macOS app through ([ADR-0014](adr/0014-end-to-end-qa-in-vms.md)).
-  The Release workflow runs it too.
+  on a QA-only feature, such as the desktop shell's `qa-webdriver`, the
+  WebDriver server QA drives the macOS app through
+  ([ADR-0014](adr/0014-end-to-end-qa-in-vms.md)). The Release workflow runs
+  it too.
 
 ## Signing
 
