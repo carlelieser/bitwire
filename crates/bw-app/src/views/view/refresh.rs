@@ -20,23 +20,22 @@ impl View {
     /// A member under a live sort keeps its key; under a stored sort it
     /// moves to its key now.
     fn matched(&mut self, job: &JobRecord) {
+        self.pending.read_matching(job.id);
         let Some(old) = self.held.get(&job.id) else {
             return self.join(job);
         };
         let ViewSort::Stored(order) = self.query.sort else {
-            return self.pending.changed_in_place(job.id);
+            return;
         };
         let entry = Entry::Stored(JobCursor::after(job, order));
         if entry == *old {
-            return self.pending.changed_in_place(job.id);
+            return;
         }
         let from = self.take_out(job.id).expect("a member");
         let to = self.put_member(entry);
-        if from == to {
-            return self.pending.changed_in_place(job.id);
+        if from != to {
+            self.push(Op::Move { from, to });
         }
-        self.pending.left_place(job.id);
-        self.push(Op::Move { from, to });
     }
 
     /// A job that was not in the view comes to match: at its key, or under
@@ -55,7 +54,6 @@ impl View {
 
     fn forget(&mut self, id: JobId) {
         if let Some(at) = self.take_out(id) {
-            self.pending.left_place(id);
             self.push(Op::Remove { at });
         }
     }

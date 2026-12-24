@@ -86,13 +86,14 @@ fn a_frozen_member_keeps_its_index_and_newcomers_go_first() {
 
 /// T1-c (A-1.1), without the selection: under a frozen live sort a member
 /// that changes and still matches keeps its index and is told as changed
-/// in the window; one that stops matching is removed.
+/// in the window; one that stops matching is removed, and the row below
+/// shifts in.
 #[test]
 fn a_changed_member_keeps_its_index_under_a_frozen_sort() {
     let mut jobs = jobs(4);
     let query = by_speed();
     let mut view = open(&query, &jobs);
-    view.set_window(0, 2);
+    assert_eq!(view.set_window(0, 2), None);
     for (number, speed) in [(3, 99), (1, 50)] {
         jobs.set_reading(id(number), at_speed(speed));
         jobs.get_mut(id(number)).completed_bytes = 7;
@@ -104,6 +105,7 @@ fn a_changed_member_keeps_its_index_under_a_frozen_sort() {
         base: 1,
         version: 2,
         ops: vec![Op::Remove { at: 0 }],
+        entered: vec![id(2)],
         changed: vec![id(3)],
     };
     assert_eq!(view.take(), Some(expected));
@@ -149,6 +151,88 @@ fn a_batch_of_more_than_max_ops_is_one_reset() {
         ops(view.take()),
         [Op::Remove { at: 0 }, Op::Insert { at: 0, id: id(1) }]
     );
+    for _ in 0..MAX_OPS / 2 {
+        jobs.remove(id(1));
+        view.refresh(jobs.seen(id(1), &JobMatch::default()));
+        jobs.put(job(1, "same"), Reading::default());
+        view.refresh(jobs.seen(id(1), &JobMatch::default()));
+    }
+    jobs.remove(id(1));
+    view.refresh(jobs.seen(id(1), &JobMatch::default()));
+    assert_eq!(view.take(), Some(Emitted::Reset { version: 4 }));
+}
+
+/// A-62: a row that moves within the window is changed, once however
+/// often it is read; a newcomer is entered, and only entered.
+#[test]
+fn a_rename_within_the_window_is_changed_and_a_newcomer_entered() {
+    let mut jobs = jobs(4);
+    let mut view = open(&by_name(), &jobs);
+    assert_eq!(view.set_window(0, 3), None);
+    rename(&mut jobs, &mut view, "bb", 1);
+    jobs.put(job(5, "ab"), Reading::default());
+    view.refresh(jobs.seen(id(5), &JobMatch::default()));
+    let expected = Emitted::Changed {
+        base: 1,
+        version: 2,
+        ops: vec![Op::Move { from: 0, to: 1 }, Op::Insert { at: 0, id: id(5) }],
+        entered: vec![id(5)],
+        changed: vec![id(1)],
+    };
+    assert_eq!(view.take(), Some(expected));
+    rename(&mut jobs, &mut view, "aa", 2);
+    let expected = Emitted::Changed {
+        base: 2,
+        version: 3,
+        ops: vec![Op::Move { from: 2, to: 0 }],
+        entered: vec![],
+        changed: vec![id(1)],
+    };
+    assert_eq!(view.take(), Some(expected));
+    assert_eq!(view.rows(0, 3), [id(1), id(5), id(2)]);
+}
+
+/// Job 1 takes `name` and is read `times` times.
+fn rename(jobs: &mut Jobs, view: &mut View, name: &str, times: usize) {
+    jobs.get_mut(id(1)).name = name.to_owned();
+    for _ in 0..times {
+        view.refresh(jobs.seen(id(1), &JobMatch::default()));
+    }
+}
+
+/// A-62: moving the window first sends the change made in the old one;
+/// a row the move brings in is in no `entered`, and the next change is
+/// told against the new window.
+#[test]
+fn moving_the_window_sends_the_pending_change_against_the_old_one() {
+    let mut jobs = jobs(5);
+    let mut view = open(&by_name(), &jobs);
+    assert_eq!(view.set_window(0, 2), None);
+    jobs.get_mut(id(2)).name = "z".to_owned();
+    view.refresh(jobs.seen(id(2), &JobMatch::default()));
+    let old = view.rows(0, 2);
+    let expected = Emitted::Changed {
+        base: 1,
+        version: 2,
+        ops: vec![Op::Move { from: 1, to: 4 }],
+        entered: vec![id(3)],
+        changed: vec![],
+    };
+    assert_eq!(view.set_window(1, 2), Some(expected));
+    let ids = view.rows(1, 2);
+    let brought: Vec<_> = ids.iter().filter(|id| !old.contains(id)).copied().collect();
+    assert_eq!((ids, brought), (vec![id(3), id(4)], vec![id(4)]));
+    assert_eq!(view.take(), None);
+    jobs.get_mut(id(4)).completed_bytes = 1;
+    view.refresh(jobs.seen(id(4), &JobMatch::default()));
+    let in_place = Emitted::Changed {
+        base: 2,
+        version: 3,
+        ops: vec![],
+        entered: vec![],
+        changed: vec![id(4)],
+    };
+    assert_eq!(view.take(), Some(in_place));
 }
 
 fn many(count: u64) -> (Jobs, View) {
