@@ -2238,7 +2238,10 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 - Engine and library code never prints: its stderr may be a pipe whose
   reader, the `bitwire` that started it, has ended. What it must say goes
   to `Engine::warnings()`, which the process running the engine writes
-  without failing (`bitwired` drops a line nobody reads). The workspace
+  without failing (`bitwired` drops a line nobody reads). The first
+  receiver of the engine's warnings holds every line since the engine was
+  created, so a warning a start writes is never lost before the host reads
+  it. The workspace
   lints deny `clippy::print_stdout`, `clippy::print_stderr`, and
   `clippy::dbg_macro` in every crate, binaries included, outside test
   functions and `#[cfg(test)]` code (`clippy.toml`); the binaries write
