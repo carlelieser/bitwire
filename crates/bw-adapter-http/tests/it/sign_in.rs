@@ -237,10 +237,10 @@ async fn a_sign_in_replaces_an_authorization_header_the_job_sets() {
 }
 
 #[tokio::test]
-async fn a_realm_is_shown_without_control_characters_and_cut_to_length() {
+async fn a_realm_is_shown_by_the_text_rule_and_cut_to_length() {
     let signed = plain().await;
     let sign_in = SignIn {
-        realm: format!("Files\tof ann{}", "x".repeat(200)),
+        realm: format!(" Files\tof ann{}", "x".repeat(200)),
         ..SignIn::new(&[Scheme::Basic], "ann", "right")
     };
     signed.server.protect(PATH, sign_in);
@@ -248,6 +248,6 @@ async fn a_realm_is_shown_without_control_characters_and_cut_to_length() {
     let failure = signed.probe_failure(&RequestContext::default()).await;
 
     let realm = failure.challenge.expect("the challenge").realm.expect("a realm");
-    assert_eq!(realm.chars().count(), AuthChallenge::MAX_REALM_CHARS);
+    assert_eq!(realm.chars().count(), AuthChallenge::MAX_REALM_CHARS - 1);
     assert!(realm.starts_with("Filesof annxxx"), "{realm}");
 }
