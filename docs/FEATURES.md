@@ -2566,7 +2566,7 @@ policy), with the note of who fixes it after it. Changing the value to
 Overwrite asks first (Confirmation dialogs); a value fixed to it asks nothing,
 since nothing changes.
 | Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
-| Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs); the number is saved on `Enter` or when the field loses focus, never per arrow step, and `Esc` restores the saved value | Forever | `history.retention` |
+| Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs); the number is saved on `Enter` or when the field loses focus, never per arrow step or click of its + and − buttons, which put the focus in the field; `Esc` restores the saved value. When the engine refuses the value after the question is answered, the question stays open with the reason as an inline alert, error, at its top, and the field keeps what was typed; **Keep current setting** closes it and restores the saved value | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
 
 **Keep history** is a select and, for Days… and Items…, a number field beside it
