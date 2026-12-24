@@ -179,7 +179,7 @@ fn sorted(filter: &JobMatch) -> Option<Conditions> {
 /// primary key; `None` when its text has no words.
 fn filtered(filter: &JobMatch) -> Option<Conditions> {
     let terms = search_terms(filter)?;
-    if !filter.ids.is_empty() {
+    if named::is_named(filter) {
         return Some(named::conditions_of(filter));
     }
     let mut conditions = conditions(filter, None);
@@ -211,7 +211,7 @@ fn page_filtered(
     let Some(terms) = search_terms(filter) else {
         return Ok(None);
     };
-    if !filter.ids.is_empty() {
+    if named::is_named(filter) {
         return Ok(Some(named::page(filter, order)));
     }
     let is_index_read = match &terms {
