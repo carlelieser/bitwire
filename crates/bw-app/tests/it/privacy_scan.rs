@@ -10,7 +10,7 @@ use std::sync::Arc;
 use bw_app::AddJob;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::StateWrite;
+use bw_core::ports::{StatePort, StateWrite};
 use bw_core::response::ProbeResponse;
 use bw_core::retention::Retention;
 use bw_testkit::fakes::MemoryState;
@@ -19,7 +19,7 @@ use tokio::time::sleep;
 
 use crate::support::faulty_state::FaultyState;
 use crate::support::gated_state::GatedState;
-use crate::support::history::{History, PAUSE};
+use crate::support::history::{Begin, History, PAUSE};
 use crate::support::idle::{GRACE, IdleWait, idle_settings};
 use crate::support::owed::{owe_trash, start_again};
 use crate::support::{Fixture, GatedProtocol, SENTINEL, Setup, URL, folder, within};
@@ -124,4 +124,39 @@ async fn owed_work_in_a_folder_the_disk_cannot_read_names_no_folder() {
     let mut warnings = again.engine.warnings();
 
     assert_private(&drained(&mut warnings));
+}
+
+/// A mark the store holds damaged is named in the log by its key, never
+/// by the text it holds (A-123), whatever the mark.
+#[tokio::test(start_paused = true)]
+async fn a_damaged_mark_is_logged_by_its_key_never_its_text() {
+    let keys = [
+        "history.highest",
+        "history.pending",
+        "history.ageing",
+        "history.read",
+        "history.completions",
+    ];
+    let setup = Setup::default();
+    let damaged = keys.map(|key| StateWrite::PutSetting {
+        key: key.to_owned(),
+        value: SENTINEL.to_owned(),
+    });
+    setup.state.commit(damaged.to_vec()).await.expect("damaged");
+
+    let history = History::begin(Begin {
+        setup,
+        seen: Some(SENTINEL.to_owned()),
+        ..Begin::new(Retention::Days(30))
+    })
+    .await;
+
+    let lines = history.warnings();
+    assert_private(&lines);
+    for key in keys.into_iter().chain(["history.seen"]) {
+        assert!(
+            lines.iter().any(|line| line.starts_with(key)),
+            "{key} in {lines:?}"
+        );
+    }
 }
