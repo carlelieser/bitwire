@@ -8,7 +8,7 @@ import type { LiveCategories } from "../categories/list";
 import { Button, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
-import type { EngineTransport } from "../engine/transport";
+import type { DuplicateTransport } from "./duplicates";
 import type { SizeBase } from "../jobs/format";
 import { useAvailablePlugins } from "../plugins/context";
 import { createDefaultConnections } from "../request/defaults";
@@ -18,7 +18,6 @@ import { type Destination, EntryAdvanced, EntryCategory, EntryChecksum, EntryDet
 import { EntryList } from "./EntryList";
 import { createJobChanges, createNamePreview, type NameState } from "./namePreview";
 import { MAX_PREVIEW_ROWS, previewQuestion } from "./nameClash";
-import type { FindJob } from "./entries";
 import { type AddForm, createAddForm, type PluginRows } from "./form";
 import { isToAdd } from "./model";
 import { addNotice } from "./notices";
@@ -38,7 +37,7 @@ import "./add.css";
 export interface AddDialogProps {
   api: EngineApi;
   /** The engine's events, after which the dialog asks again what the names become. */
-  transport: Pick<EngineTransport, "listen">;
+  transport: DuplicateTransport;
   /** Text to start with, such as a pasted URL. */
   initial: string;
   /** The queue to start with, as when adding from a queue's empty view. */
@@ -47,7 +46,6 @@ export interface AddDialogProps {
   arrival?: (() => Arrival | undefined) | undefined;
   /** In a window of its own, not a sheet on the main window. */
   isStandalone?: boolean | undefined;
-  findJob: FindJob;
   sizeBase: SizeBase;
   isMac: boolean;
   onClose: () => void;
@@ -62,7 +60,7 @@ export function AddDialog(props: AddDialogProps) {
   const plugins = useAvailablePlugins();
   // The queue is read once the dialog is drawn, after the queues are made, which keeps the engine's calls in their order without plugins.
   const pluginsFor = plugins === undefined ? undefined : (rows: PluginRows) => createAddPlugins({ plugins, ...rows, queue: () => queues.selected()?.id });
-  const form = createAddForm(props.api, props.initial, { findJob: props.findJob, pluginsFor, limits: props.limits });
+  const form = createAddForm(props.api, props.initial, { pluginsFor, limits: props.limits, transport: props.transport });
   const queues = createQueues(props.api, localStorage, props.queue);
   const categories = useCategories();
   const checked = createMemo(() => form.tally.changes("toAdd"));
@@ -147,6 +145,7 @@ function AddBody(props: AddBodyProps) {
       <Show when={form.count() > 0}>
         <EntryList form={form} sizeBase={props.sizeBase} names={props.names} />
       </Show>
+      <DuplicateAlert isRefused={form.duplicates.isRefused()} />
       <PerRow entry={amongSeveral()}>
         {(entry) => <EntryDetail form={form} entry={entry()} destination={destination} names={props.names} categories={categories} state={props.advanced} fallback={props.fallback()} hasPlugins={form.plugins.rowSections(entry()).length > 0} plugins={<RowPluginSections plugins={form.plugins} entry={entry()} />} />}
       </PerRow>
@@ -163,6 +162,17 @@ function AddBody(props: AddBodyProps) {
       <PerRow entry={alone()}>{(entry) => <EntryAdvanced form={form} entry={entry()} state={props.advanced} fallback={props.fallback()} />}</PerRow>
       <ShortageAlert {...props} />
     </div>
+  );
+}
+
+/** What the dialog says when the engine refused the check for duplicates: a link that is already a download may be added again. */
+export const DUPLICATE_CHECK_REFUSED = "Bitwire couldn't check these links against your downloads, so one you already have may be added again.";
+
+function DuplicateAlert(props: { isRefused: boolean }) {
+  return (
+    <Show when={props.isRefused}>
+      <InlineAlert severity="info">{DUPLICATE_CHECK_REFUSED}</InlineAlert>
+    </Show>
   );
 }
 

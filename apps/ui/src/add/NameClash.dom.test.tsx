@@ -17,7 +17,7 @@ async function open() {
   const { api, calls, transport } = await fakeApi("all");
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>
-      <AddDialog api={api} transport={transport} isStandalone initial={LINK} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+      <AddDialog api={api} transport={transport} isStandalone initial={LINK} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
     </LiveCategoriesWindow>
   ));
   await settleReads();

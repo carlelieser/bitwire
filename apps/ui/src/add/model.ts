@@ -87,12 +87,11 @@ export function isLinkTooLong(input: string): boolean {
   return input.length > MAX_INPUT_BYTES / 3 && ENCODER.encode(input).length > MAX_INPUT_BYTES;
 }
 
-export function checking(input: string, existing?: JobView): Entry {
+export function checking(input: string): Entry {
   if (isLinkTooLong(input)) {
     return { input, status: { kind: "checking" }, isChecked: false, sizeRefusal: LINK_TOO_LONG, request: blankDraft(), refusals: {} };
   }
-  const entry: Entry = { input, status: { kind: "checking" }, isChecked: true, request: blankDraft(), refusals: {} };
-  return existing === undefined ? entry : { ...entry, duplicate: { of: existing, choice: "skip" } };
+  return { input, status: { kind: "checking" }, isChecked: true, request: blankDraft(), refusals: {} };
 }
 
 /** Whether the row is checked and adds something; a skipped duplicate adds nothing. */
