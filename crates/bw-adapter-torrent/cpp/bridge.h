@@ -21,6 +21,9 @@ struct ReadDone;
 struct WriteDone;
 struct HashDone;
 struct Host;
+#ifdef BITWIRE_TEST_SUPPORT
+struct DiscoveryFlags;
+#endif
 
 struct SessionState;
 struct DiskState;
@@ -48,6 +51,10 @@ class Session {
   rust::Vec<std::uint8_t> have_pieces(std::uint32_t id) const noexcept;
   rust::Vec<std::uint8_t> metadata(std::uint32_t id) const noexcept;
   std::uint16_t listen_port() const noexcept;
+#ifdef BITWIRE_TEST_SUPPORT
+  DiscoveryFlags test_discovery(std::uint32_t id) const noexcept;
+  rust::Vec<bool> test_refused(rust::Slice<Endpoint const> addresses) const noexcept;
+#endif
 
   std::unique_ptr<SessionState> state;
 };

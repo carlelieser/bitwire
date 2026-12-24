@@ -93,6 +93,16 @@ mod bridge {
         offset: u64,
     }
 
+    /// Which ways of finding peers libtorrent has on for a torrent;
+    /// `is_found` is false for an id it does not know.
+    #[cfg(feature = "test-support")]
+    struct DiscoveryFlags {
+        is_found: bool,
+        is_dht: bool,
+        is_pex: bool,
+        is_lsd: bool,
+    }
+
     /// `id` is the torrent's handle id; `error` is empty on success.
     struct AddResult {
         id: u32,
@@ -237,6 +247,14 @@ mod bridge {
         fn metadata(self: &Session, id: u32) -> Vec<u8>;
         /// Waits for the network thread.
         fn listen_port(self: &Session) -> u16;
+        /// The torrent's own flags in libtorrent; waits for the network
+        /// thread. Tests only.
+        #[cfg(feature = "test-support")]
+        fn test_discovery(self: &Session, id: u32) -> DiscoveryFlags;
+        /// Whether the session's address filter refuses each address (its
+        /// port unread); waits for the network thread. Tests only.
+        #[cfg(feature = "test-support")]
+        fn test_refused(self: &Session, addresses: &[Endpoint]) -> Vec<bool>;
         /// Stops the session without waiting; dropping the proxy waits for
         /// its network thread to end.
         fn shutdown(session: UniquePtr<Session>) -> UniquePtr<SessionProxy>;

@@ -5,6 +5,8 @@
 mod adding;
 mod alert;
 mod fetched;
+#[cfg(feature = "test-support")]
+mod inspect;
 mod request;
 mod settings;
 mod stats;
@@ -21,6 +23,8 @@ use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
 pub use alert::{Alert, Stats};
+#[cfg(feature = "test-support")]
+pub use inspect::Discovery;
 pub use settings::Settings;
 pub use torrents::{AddMagnet, AddTorrent};
 

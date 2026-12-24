@@ -128,6 +128,11 @@ fn compile_bridge(manifest: &Path, target: &Target, vendor: &Path) {
         .include(manifest.join("cpp"))
         .warnings(true)
         .warnings_into_errors(true);
+    // The test-only accessors (A-79), on the C++ side of the bridge as cxx
+    // keeps them on its own.
+    if std::env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some() {
+        build.define("BITWIRE_TEST_SUPPORT", None);
+    }
     // The folder, so that a change to a header or a new file rebuilds too.
     println!("cargo::rerun-if-changed={}", manifest.join("cpp").display());
     build.files(cpp_files(&manifest.join("cpp")));
