@@ -4,8 +4,8 @@
 use bw_core::ids::ResourceId;
 use bw_core::job::State;
 use bw_core::log::LogEvent;
-use bw_core::ports::{ClockPort, ResourceRecord, StateWrite};
 use bw_core::ports::JobRecord;
+use bw_core::ports::{ClockPort, ResourceRecord, StateWrite};
 
 use super::Extras;
 use crate::{fresh, history, jobs, log};

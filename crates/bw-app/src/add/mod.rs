@@ -186,7 +186,9 @@ impl Engine {
         let (mut records, mut extras, contexts) = self.row_records(rows).await?;
         let repeat = |id: &JobId| extras.positions.get(id).is_some_and(|row| repeats.contains(row));
         records.retain(|record| !repeat(&record.id));
-        records.iter_mut().for_each(|record| record.state = begun(batch.start));
+        records
+            .iter_mut()
+            .for_each(|record| record.state = begun(batch.start));
         let skipped = if on_duplicate == OnDuplicate::Add {
             Vec::new()
         } else {
@@ -266,7 +268,8 @@ impl Engine {
         for record in records.iter_mut() {
             category::keep_known(record, &settings);
         }
-        held.commit(writes::new_writes(records, extras, &*jobs.clock)).await?;
+        held.commit(writes::new_writes(records, extras, &*jobs.clock))
+            .await?;
         drop(held);
         for record in records.iter() {
             jobs.events.publish(DomainEvent::JobAdded {

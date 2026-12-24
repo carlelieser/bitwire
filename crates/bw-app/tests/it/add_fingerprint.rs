@@ -95,7 +95,10 @@ async fn plugin_row_fingerprint(fixture: &Fixture, key: &str, answer: Option<&st
     };
     let fields = answer.map(|value| vec![("quality".to_owned(), Secret::new(value))]);
     let plugin = PluginValues {
-        answers: fields.into_iter().map(|fields| ("plugin:dev.example.media/clips".to_owned(), fields)).collect(),
+        answers: fields
+            .into_iter()
+            .map(|fields| ("plugin:dev.example.media/clips".to_owned(), fields))
+            .collect(),
         step_options: Vec::new(),
     };
     let row = NewJob {
@@ -121,5 +124,8 @@ async fn plugin_values_count_by_their_fields_and_never_their_values() {
     let none = plugin_row_fingerprint(&fixture, "10000000000000000000000000000003", None).await;
 
     assert_eq!(high, low, "a value counts by presence only (A-96)");
-    assert_ne!(high, none, "a row that sends plugin values is not one that sends none");
+    assert_ne!(
+        high, none,
+        "a row that sends plugin values is not one that sends none"
+    );
 }
