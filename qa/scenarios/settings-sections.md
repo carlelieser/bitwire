@@ -36,6 +36,7 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
   - D4 **Notifications**: "a switch per event, all on by default — Download finished, Download failed, Added while the window is hidden, Clipboard link detected"
   - D5 **Downloads** table: When a file already exists "Rename"; Look for published checksums "Off".
   - D6 **Connections** table: Per download 8; Per server 16; Total 64; Smallest segment "1 MiB"; Silent server timeout "30 s"; Show stalled after "10 s"; Retries per source 10; Longest requested wait "1 h".
+  - (Downloads, since #234) "Keep history | Select: Forever, Days…, Items… … | Forever": checked in 2.4 and 3.1 from main bba7aaed on.
   - D7 **Limits** table: Limit download speed "Off"; Presets "1, 5, 10 MB/s". "Yield to other apps (`v1`, F-2.12; left out until built)" is not expected (P-51 answered QA-QB2, #232; the check asked for the row before that).
   - D8 **Advanced** table: Reserve disk space up front "Automatic"; If the server's file changes "Restart"; Skip certificate checks for "Empty" ("No hosts."), under "Downloads from these hosts aren't protected against tampering."; Stop engine when idle "10 min"; Data folder "Read-only path, **Reveal**".
   - D9 Reset: "Each section ends with **Restore defaults**, behind a confirmation dialog"
@@ -124,6 +125,35 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
      - Check 3.1 [D1]: Settings has the keyboard focus and is in front (frame). Added 2026-12-24: this is the sequence in which runs T1245, T1249 and T1313 saw Settings stay behind.
 - Recorded with each check for A-114, as evidence and not scored: the focus each of the two web views reports before and after the key, and GNOME Shell's window list when the session lets a script read it. The urgency hint and a transient parent cannot be read from outside the app on Wayland; the frames show whether the dock marks the app.
 - Goal: Settings is in front.
+
+## QA-SET-44: Keep only the last downloads in history
+
+- Journey: tell Bitwire to keep a short history, be asked before anything is removed, and keep the files.
+- Tier: MVP. Added 2026-12-24 with #234 (main bba7aaed), which built the row.
+- Documentation:
+  - D1 `FEATURES.md` §F-5.1 Settings, Downloads: "Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs) | Forever | `history.retention`"
+  - D2 same: "Choosing Days… or Items… with no number yet sends nothing until one is entered, applied on `Enter` or when the field is left"
+  - D3 same: "A value that would remove no download, now or once the clock is confirmed, is set without asking."
+  - D4 `FEATURES.md` §F-3.4 Retention: "`forever`, `<N>d` (1 to 36500 days), or `<N> items` (1 to 1000000; `1 item` too), in any case; it reads back in that form, `1 item` for one."
+  - D5 `FEATURES.md` §F-5.1 Confirmation dialogs, Keep history: "Remove all but the last download from history?"; one: "1 download will be removed from history. The file stays."; **Keep current setting** / **Remove from history**
+  - D6 same section: "The safe button is the default and answers `Enter` and `Esc`"
+- Fixtures: FX-SMALL, FX-SIDECAR.
+- Preconditions: both downloaded and Completed; Settings → Downloads open.
+- Steps:
+  1. Read the row.
+     - Check 1.1 [D1]: it shows Forever with no number field; `history.retention` is `forever`.
+  2. Choose **Items…** — wait: a number field, bound 5 s; then 1 s.
+     - Check 2.1 [D2]: the number field shows; `history.retention` is still `forever`.
+  3. Type `5`, `Enter` — wait: `history.retention` is `5 items`, bound 1 s.
+     - Check 3.1 [D3, D4]: no dialog; both downloads are still in the engine's list.
+  4. Type `1`, `Enter` — wait: the dialog, bound 5 s.
+     - Check 4.1 [D5, D6]: title and text exactly; **Keep current setting** has the focus; the other button is **Remove from history**.
+  5. **Keep current setting** — wait: the dialog closes, bound 5 s.
+     - Check 5.1 [D5]: `history.retention` is still `5 items`; both downloads are listed.
+  6. Type `1`, `Enter`; **Remove from history** — wait: one download left in the engine's list, bound 5 s.
+     - Check 6.1 [D4, D5]: `history.retention` is `1 item`; one download is listed; `small.bin` and `file.iso` are both still in `/home/qa/Downloads` with their fixtures' SHA-256.
+- Goal: the history is shortened only after a yes, and no file is touched.
+- Not covered yet: Days… (needs the clock and the `pending` texts), the refusal messages under the row, a value fixed by a variable, flag or policy, and the retention note on Completed (TODO).
 
 ## QA-SET-01: Add a category of my own and have downloads sorted into it
 

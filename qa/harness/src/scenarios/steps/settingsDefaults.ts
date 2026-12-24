@@ -44,12 +44,12 @@ export const DEFAULT_SECTIONS: DefaultSection[] = [
   {
     label: "Downloads",
     docRefs: [
-      `${SETTINGS}, Downloads: "When a file already exists | Select: Rename, Overwrite, Skip, Fail | Rename"; "Look for published checksums | Switch | Off"; "Clear completed | Button, confirmation dialog"`,
-      'docs/TODO.md Settings window: "Downloads: history retention; only **When a file already exists**, **Look for published checksums** and **Clear completed** are there"',
+      `${SETTINGS}, Downloads: "When a file already exists | Select: Rename, Overwrite, Skip, Fail | Rename"; "Look for published checksums | Switch | Off"; "Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs) | Forever"; "Clear completed | Button, confirmation dialog"`,
     ],
     rows: [
       { label: "When a file already exists", shown: "Rename", values: ["Rename"] },
       { label: "Look for published checksums", shown: "Off", values: OFF },
+      { label: "Keep history", shown: "Forever", values: ["Forever"] },
       { label: "Clear completed", shown: "a button", texts: ["Clear completed"] },
     ],
   },
@@ -144,6 +144,7 @@ const ENGINE_DEFAULTS: Record<string, unknown> = {
   "connections.per_host": 16,
   "connections.global": 64,
   "retry.max_attempts": 10,
+  "history.retention": "forever",
 };
 
 /** Compares `settings.get` with the documented defaults; `shown` is the whole answer, for the record. */
