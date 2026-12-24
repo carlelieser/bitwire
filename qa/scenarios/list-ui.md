@@ -28,3 +28,18 @@ written when its PR is on `main`.
      - Check 3.1 [D1, D2]: All, Completed and Default read 1 and every other item what the engine's list gives.
 - Goal: the numbers are the engine's after each change.
 - Not covered yet: more downloads than the list holds; a count read that fails and is retried; counts while a search or filter is in force (QA-LST-01 checks that a search leaves them alone).
+
+## QA-LSU-02: More than 1,000 selected: five actions are disabled with a reason
+
+- Platform: every desktop OS (run on Linux). Criticality C3. Added 2026-12-24 for #246.
+- Documentation: `FEATURES.md` §F-5.1 Context menu: "**Copy URL**, **Open**, **Reveal**, **Edit…**, and **Re-download** act on up to 1,000 selected downloads. With more selected they are disabled, together, followed by one line that can't be chosen, "Select at most 1,000 downloads for these." … the multi-selection pane shows the same line under its actions, and their shortcuts show the toast "Select at most 1,000 downloads for this.". Every other action works at any size."
+- Setup: 1,001 links to FX-TINY (1 KiB), told apart by `?n=1` … `?n=1001`, in a file opened in the guest's text editor, selected whole and copied with the real keyboard.
+- Steps:
+  1. `Ctrl+N`, `Ctrl+V`, wait until the dialog's drawn rows show no "Checking" twice 2 s apart (bound 300 s), press **Download** — wait: the engine lists 1,001 downloads, bound 120 s.
+     - Check 1.1: it does.
+  2. Click the first row, `Ctrl+A`, `Shift+F10` — wait: the menu opens, bound 5 s.
+     - Check 2.1: Copy URL is listed; each of the five capped actions that is listed is disabled; the line follows once; Remove… is not disabled.
+     - Check 2.2 (after `Esc`): the pane reads 1,001 selected and shows the line.
+  3. `Ctrl+C`, then `Ctrl+E` — wait: a toast, bound 5 s each.
+     - Checks 3.1, 3.2: the toast reads "Select at most 1,000 downloads for this."; no sheet opens.
+- Stated gaps: every selected download removed elsewhere; the engine away; reconnecting with the Edit sheet open; Re-download (needs a failed download in the selection).

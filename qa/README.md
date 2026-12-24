@@ -66,8 +66,16 @@ arm64 builds are exercised.
 | QA-SET-20 | Browser integration section | C2 |
 | QA-SET-30 | Plugins section | C2 |
 | QA-LSU-01 | The sidebar's numbers follow the engine | C2 |
+| QA-LSU-02 | More than 1,000 selected: five actions are disabled with a reason | C3 |
 | QA-APP-10 | Opening Bitwire again brings its window forward (Linux) | C2 |
 | QA-APP-11 | A second start from the launcher hands its activation token on (Linux) | C3 |
+| QA-APP-12 | A link or file handed to a second start reaches the add dialog (Linux; evidence for #286) | C2 |
+| QA-APP-13 | A first start with a link opens the add dialog (Linux; evidence for #286) | C2 |
+| QA-APP-14 | Clicking a notification brings Bitwire forward (Linux) | C3 |
+| QA-APP-15 | Repeated starts with no token each ask for attention (Linux) | C3 |
+| QA-APP-16 | Programs the shell starts do not inherit its activation token (Linux) | C3 |
+| QA-APP-17 | Launcher-started app, second launcher start: the token arrives (Linux) | C3 |
+| QA-APP-18 | Shell-started app, second launcher start: the token arrives (Linux) | C3 |
 | QA-PAL-01 | Open, read, move, and close the palette | C2 |
 | QA-PAL-02 | Run commands from the palette | C2 |
 | QA-PAL-03 | Find a download, add a link, and search from the palette | C2 |

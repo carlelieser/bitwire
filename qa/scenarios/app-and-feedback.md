@@ -128,3 +128,54 @@ as in [add.md](add.md); Teardown: revert the VM to `qa-base`.
      - Check 1.1 [D2]: the engine process's environment (`/proc/<pid>/environ`) holds neither `XDG_ACTIVATION_TOKEN` nor `DESKTOP_STARTUP_ID`. The shell's own environment is reported too.
   2. Open a Files window; start the entry again — wait: a new `window.raise` line, bound 10 s.
      - Check 2.1 [D1, D6]: the line reads `trigger=second_instance token=true`, and the protocol trace holds a new `xdg_activation_v1 … activate` request. Token values are cut from the report.
+
+## QA-APP-12: A link or file handed to a second start reaches the add dialog
+
+- Platform: Linux. Criticality C2. Added 2026-12-24. Evidence for issue #286; to be rewritten through **Open with** when P-70's feature is built (a bare program argument is not a documented case).
+- Documentation: P-70 (to be FEATURES §F-1.3): "Opening a link, a text file of links, or a file an installed adapter accepts with Bitwire, from the file manager's **Open with** or a double-click where Bitwire is that type's app, acts as a drop on the Dock icon on every system … the add dialog opens where F-5.1 says, and an open window comes to the front."
+- Setup: the app running with its main window open; a 2 KiB file `/home/qa/qa-notes.bin`.
+- Steps: for each of a link (FX-SMALL) and the file, with Bitwire behind a new Files window and with Bitwire in front, start `bitwire-desktop <argument>` from a shell in the desktop session — wait: a web view shows the argument's name, bound 10 s.
+  - Checks 1.1, 1.2 (link, behind and in front), 2.1, 2.2 (file): the add dialog holding it is shown. Each records every web view's title, dialog count and text, the second start's exit status, the fixture server's request count, and the `window.raise` lines.
+- Goal: every case shows the dialog.
+
+## QA-APP-13: A first start with a link opens the add dialog
+
+- Platform: Linux. Criticality C2. Added 2026-12-24. Evidence for issue #286, as QA-APP-12. Not under WebDriver.
+- Steps: with Bitwire not running, start `bitwire-desktop <FX-SMALL link>` from a shell — wait: the fixture server sees the link, bound 30 s, then 3 s.
+  - Check 1.1: the server saw the link probed; the add dialog is read from the framebuffer picture.
+
+## QA-APP-14: Clicking a notification brings Bitwire forward
+
+- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251.
+- Documentation: P-67 (FEATURES §F-5.1 Settings, Window, with #251): an open window comes to the front "starting Bitwire again (from the app launcher or a terminal), from the tray, or by clicking a Bitwire notification", or asks for attention where the desktop gives no token.
+- Steps:
+  1. Add FX-LARGE through the add dialog; open a Files window — wait: the main window loses the focus, bound 20 s; then the download completes, bound 120 s. Picture the screen (the banner).
+  2. Click the banner's body with the real pointer (752, 92). Picture the screen 1 s and 2.5 s later — wait: the main window has the focus, bound 5 s.
+     - Check 1.1: a `window.raise` line with `trigger=notification` is written, and the main window took the focus or the line's outcome is `ok`. GNOME's notice `"Bitwire" is ready` is read from the two pictures; the harness cannot read it itself.
+
+## QA-APP-15: Repeated starts with no token each ask for attention
+
+- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251's fix round.
+- Documentation: P-67, as QA-APP-14.
+- Steps: with Files in front, start `bitwire-desktop` from a shell three times, 8 s apart; picture the screen 1.5 s after each.
+  - Check 1.1: each start writes a line with `token=false` and `outcome=ok`. Whether the notice shows each time is read from the pictures.
+
+## QA-APP-16: Programs the shell starts do not inherit its activation token
+
+- Platform: Linux. Criticality C3. Added 2026-12-24 for #251's fix round.
+- Documentation: `ARCHITECTURE.md` §10.1 (#251): the token is read once; Lead B, 2026-12-24: "the token is gone from the engine child's environment and from a browser opened from the app".
+- Setup: the harness writes `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID` with a made-up value into `/tmp/qa-app-env` before the first launch, so the shell starts holding both (GNOME did not issue them).
+- Steps:
+  1. Launch — wait: the engine runs, bound 60 s.
+     - Check 1.1: the engine's `/proc/<pid>/environ` holds neither variable.
+  2. Add FX-CD, wait for it to complete (bound 60 s), click its row, press Enter; wait 8 s.
+     - Check 2.1: at least one new program started, and none holds either variable. Each one's parent chain is recorded, since a program started through a portal is not the shell's child.
+- Stated gaps: Reveal, the settings-file and data-folder openers, a web link, the notification-settings link, an .html file to a browser.
+
+## QA-APP-17 and QA-APP-18: Which first start loses a second start's token
+
+- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251's fix round (the regression of QA-APP-11 2.1 on 6259e92e). Not under WebDriver.
+- Documentation: D6 of QA-APP-11.
+- Setup: a launcher entry "Bitwire QU" with `StartupNotify=true` and no protocol trace; the start script keeps the app's stderr.
+- Steps: QA-APP-17 starts the first instance from that entry; QA-APP-18 starts it from a shell with neither variable. Then both: open a Files window, start the entry from the launcher — wait: a new `window.raise` line, bound 10 s.
+  - Check 1.1 (each): the line reads `trigger=second_instance token=true`. What the launcher gave each start is recorded (set or unset, never the value).
