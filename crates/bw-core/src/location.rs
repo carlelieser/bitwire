@@ -18,19 +18,44 @@ pub struct Surroundings {
     pub config_base: Option<PathBuf>,
     /// `$XDG_RUNTIME_DIR`.
     pub runtime_dir: Option<PathBuf>,
+    /// A `--config-dir` flag: where `config.toml` is read from, over the
+    /// rest.
+    pub config_dir: Option<PathBuf>,
+    /// Where the caller has the engine listen, over the endpoint its data
+    /// folder gives; tests set it to start an engine listening elsewhere.
+    pub listening: Option<Endpoint>,
 }
 
-/// An engine's folders and where it listens.
+/// An engine's folders and where it listens. Only [`locate`] makes one,
+/// from the folder settings, so the engine's roots (`own_path::Roots`)
+/// are always these folders, never a path a job named (A-141).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Location {
-    pub data: PathBuf,
+    data: PathBuf,
     /// Where `config.toml` is read from.
-    pub config: PathBuf,
-    pub endpoint: Endpoint,
+    config: PathBuf,
+    endpoint: Endpoint,
+}
+
+impl Location {
+    /// The data folder.
+    pub fn data(&self) -> &Path {
+        &self.data
+    }
+
+    /// Where `config.toml` is read from.
+    pub fn config(&self) -> &Path {
+        &self.config
+    }
+
+    pub fn endpoint(&self) -> &Endpoint {
+        &self.endpoint
+    }
 }
 
 /// Where the engine lives, first match wins: `explicit` (a `--data-dir`
-/// flag), `BITWIRE_DATA_DIR`, then the platform's per-user folders. None
+/// flag), `BITWIRE_DATA_DIR`, then the platform's per-user folders; the
+/// config folder and endpoint the surroundings name win over those. None
 /// when nothing gives a folder.
 pub fn locate(surroundings: &Surroundings, explicit: Option<&Path>) -> Option<Location> {
     let in_one = explicit
@@ -43,7 +68,11 @@ pub fn locate(surroundings: &Surroundings, explicit: Option<&Path>) -> Option<Lo
             paths::config_dir(surroundings.config_base.as_deref()?),
         ),
     };
-    let endpoint = paths::endpoint(&data, surroundings.runtime_dir.as_deref());
+    let config = surroundings.config_dir.clone().unwrap_or(config);
+    let endpoint = surroundings
+        .listening
+        .clone()
+        .unwrap_or_else(|| paths::endpoint(&data, surroundings.runtime_dir.as_deref()));
     Some(Location {
         data,
         config,

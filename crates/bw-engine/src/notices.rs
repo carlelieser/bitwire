@@ -45,7 +45,7 @@ impl OldConfig {
     pub fn of(config: &EngineConfig) -> Option<Self> {
         let roots = config.roots();
         let old = roots.data().join(paths::CONFIG_FILE);
-        let is_unread = config.config_dir != config.data_dir && old.full().is_file();
+        let is_unread = config.config_dir() != config.data_dir() && old.full().is_file();
         is_unread.then(|| Self {
             old,
             current: roots.config().join(paths::CONFIG_FILE),

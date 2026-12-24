@@ -58,16 +58,17 @@ pub struct Roots {
 }
 
 impl Roots {
-    /// The roots of the engine at `location`, as `location::locate` or the
-    /// engine's own config gives it, for the person whose home is `home`.
+    /// The roots of the engine at `location`, which only
+    /// `location::locate` makes, for the person whose home is `home`. The
+    /// only way to make roots, so the only way to make an [`OwnPath`].
     pub fn new(location: &Location, home: Home) -> Self {
-        let endpoint = match &location.endpoint {
+        let endpoint = match location.endpoint() {
             Endpoint::Socket(path) => path.clone(),
             Endpoint::Pipe(name) => PathBuf::from(name),
         };
         Self {
-            data: location.data.clone(),
-            config: location.config.clone(),
+            data: location.data().to_path_buf(),
+            config: location.config().to_path_buf(),
             endpoint,
             home,
         }

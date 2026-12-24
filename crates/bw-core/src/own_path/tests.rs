@@ -1,8 +1,8 @@
 use std::path::{MAIN_SEPARATOR, PathBuf};
 
 use super::{Form, Home, Roots, Style, in_home};
-use crate::location::Location;
-use crate::paths::{self, Endpoint};
+use crate::location::{Surroundings, locate};
+use crate::paths;
 
 /// The comparison is a pure function of the style, so every style is
 /// tested on every platform (A-123 R5).
@@ -91,11 +91,7 @@ mod comparison {
 fn in_temp_home() -> (PathBuf, Roots) {
     let home = std::env::temp_dir().join("h0me-of-al");
     let data = home.join("x");
-    let location = Location {
-        data: data.clone(),
-        config: home.join("config"),
-        endpoint: Endpoint::Socket(data.join("engine.sock")),
-    };
+    let location = locate(&Surroundings::default(), Some(&data)).expect("a location");
     (home.clone(), Roots::new(&location, Home::new(Some(home))))
 }
 
@@ -114,11 +110,10 @@ fn an_own_path_is_logged_from_the_home_mark_and_shown_in_full() {
     assert_eq!(database.full(), home.join("x").join("bitwire.db"));
     let full = home.join("x").join("bitwire.db").display().to_string();
     assert_eq!(database.shown(Form::Full).to_string(), full);
-    let endpoint = format!(
-        "{mark}{MAIN_SEPARATOR}x{MAIN_SEPARATOR}engine.sock",
-        mark = mark()
-    );
-    assert_eq!(roots.endpoint().to_string(), endpoint);
+    if cfg!(not(windows)) {
+        let endpoint = format!("{mark}{MAIN_SEPARATOR}x{MAIN_SEPARATOR}rpc.sock", mark = mark());
+        assert_eq!(roots.endpoint().to_string(), endpoint);
+    }
 }
 
 #[test]
@@ -138,11 +133,7 @@ fn debug_names_no_home_either() {
 #[test]
 fn without_a_home_every_path_is_written_as_it_is() {
     let data = PathBuf::from("relative").join("x");
-    let location = Location {
-        data: data.clone(),
-        config: data.clone(),
-        endpoint: Endpoint::Socket(data.join("engine.sock")),
-    };
+    let location = locate(&Surroundings::default(), Some(&data)).expect("a location");
     let roots = Roots::new(&location, Home::new(Some(PathBuf::from("relative"))));
 
     assert_eq!(roots.data().to_string(), data.display().to_string());

@@ -14,8 +14,7 @@ use bw_engine::EngineConfig;
 
 /// A config in `home`, and the command that runs it with `home` as `HOME`.
 fn in_home(home: &Path) -> (EngineConfig, Command) {
-    let mut config = support::config_in(home);
-    config.config_dir = home.join("config");
+    let config = support::config_apart(home);
     let mut command = command(&config);
     // The socket is then in the data folder on every Unix.
     command.env("HOME", home).env_remove("XDG_RUNTIME_DIR");
@@ -26,8 +25,8 @@ fn in_home(home: &Path) -> (EngineConfig, Command) {
 fn the_startup_lines_write_each_own_folder_in_full() {
     let home = tempfile::tempdir().expect("temp dir");
     let (config, mut command) = in_home(home.path());
-    std::fs::create_dir_all(&config.data_dir).expect("data folder");
-    std::fs::write(config.data_dir.join("config.toml"), "").expect("old config.toml");
+    std::fs::create_dir_all(config.data_dir()).expect("data folder");
+    std::fs::write(config.data_dir().join("config.toml"), "").expect("old config.toml");
 
     let mut daemon = Daemon::start(&mut command);
     daemon.child.kill().expect("kill bitwired");
@@ -36,15 +35,15 @@ fn the_startup_lines_write_each_own_folder_in_full() {
     let mut stderr = daemon.child.stderr.take().expect("stderr");
     stderr.read_to_string(&mut said).expect("read stderr");
 
-    let old = config.data_dir.join("config.toml");
-    let current = config.config_dir.join("config.toml");
+    let old = config.data_dir().join("config.toml");
+    let current = config.config_dir().join("config.toml");
     let notice = format!(
         "notice: {} is not read; settings come from {}",
         old.display(),
         current.display()
     );
     assert!(said.contains(&notice), "{said}");
-    let listening = format!("listening on {}", config.data_dir.display());
+    let listening = format!("listening on {}", config.data_dir().display());
     assert!(said.contains(&listening), "{said}");
     assert!(!said.contains("~"), "{said}");
 }
@@ -60,7 +59,7 @@ fn a_refused_start_writes_the_data_folder_in_full() {
     let (status, said) = exit(&mut child);
 
     assert_eq!(status, Some(3));
-    let full = format!("already running with {}", config.data_dir.display());
+    let full = format!("already running with {}", config.data_dir().display());
     let (refused, besides) = said.split_once('\n').expect("the refusal and the line after it");
     assert!(refused.contains(&full), "{said}");
     assert!(besides.contains(&full), "{said}");

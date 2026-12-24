@@ -158,7 +158,7 @@ impl Launch for InProcess {
             together.wait().await;
         }
         let mut config = EngineConfig::at(location.clone()).with_policy(Arc::new(NoPolicy));
-        config.download_dir = location.data.join("downloads");
+        config.download_dir = location.data().join("downloads");
         match Engine::start(config).await {
             Ok(engine) => {
                 self.engines.lock().expect("engines").push(engine);

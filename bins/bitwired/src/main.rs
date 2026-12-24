@@ -70,14 +70,16 @@ fn add_setting(settings: &mut Vec<(String, String)>, flag: &str) -> Result<(), S
 
 fn config_from_args() -> Result<EngineConfig, String> {
     let args = parse_args()?;
-    let location = location::this_user(args.data_dir.as_deref())
+    let config_dir = args
+        .config_dir
+        .map(std::path::absolute)
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    let location = location::flagged(args.data_dir.as_deref(), config_dir)
         .ok_or("no per-user data folder on this system; pass --data-dir")?;
     let mut config = EngineConfig::at(location);
     if let Some(dir) = args.download_dir {
         config.download_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
-    }
-    if let Some(dir) = args.config_dir {
-        config.config_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
     }
     config.settings_flags = args.settings;
     Ok(config)

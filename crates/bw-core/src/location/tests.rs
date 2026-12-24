@@ -44,6 +44,32 @@ fn a_data_dir_flag_wins_over_the_variable() {
 }
 
 #[test]
+fn a_config_dir_flag_moves_only_the_config_folder() {
+    let flagged = Surroundings {
+        config_dir: Some("/settings".into()),
+        ..per_user()
+    };
+
+    let located = folders(locate(&flagged, Some(Path::new("/flag"))));
+
+    assert_eq!(located, ("/flag".into(), "/settings".into()));
+}
+
+#[test]
+fn an_endpoint_the_caller_names_wins_over_the_data_folders() {
+    let elsewhere = Endpoint::Socket("/elsewhere/rpc.sock".into());
+    let listening = Surroundings {
+        listening: Some(elsewhere.clone()),
+        ..per_user()
+    };
+
+    let location = locate(&listening, Some(Path::new("/flag"))).expect("a location");
+
+    assert_eq!(location.endpoint, elsewhere);
+    assert_eq!(location.data, Path::new("/flag"));
+}
+
+#[test]
 fn without_a_platform_folder_there_is_no_location() {
     let no_config = Surroundings {
         config_base: None,

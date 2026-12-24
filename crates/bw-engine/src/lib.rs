@@ -35,12 +35,11 @@ pub use self::start_error::{ConfigFileRefusal, StartError};
 /// Where an engine keeps its files and listens.
 #[derive(Clone)]
 pub struct EngineConfig {
-    pub data_dir: PathBuf,
-    pub endpoint: Endpoint,
+    /// Its folders and endpoint, as only `location::locate` makes them:
+    /// the engine's roots, which its lines name (A-141).
+    location: Location,
     /// The built-in default of `storage.default_dir`; must be absolute.
     pub download_dir: PathBuf,
-    /// Where `config.toml` is read from.
-    pub config_dir: PathBuf,
     /// `--set <key>=<value>`, the settings layer under the managed policy.
     pub settings_flags: Vec<(String, String)>,
     /// The `BITWIRE_*` variables the settings layer reads: the process's own
@@ -53,16 +52,14 @@ pub struct EngineConfig {
     pub home: Home,
 }
 
-/// Names the variables without their values.
+/// Names its roots as the log does, the variables without their values,
+/// and no other folder, which can name the account.
 impl std::fmt::Debug for EngineConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let variables: Vec<&str> = self.environment.iter().map(|(name, _)| name.as_str()).collect();
         formatter
             .debug_struct("EngineConfig")
-            .field("data_dir", &self.data_dir)
-            .field("endpoint", &self.endpoint)
-            .field("download_dir", &self.download_dir)
-            .field("config_dir", &self.config_dir)
+            .field("roots", &self.roots())
             .field("settings_flags", &self.settings_flags)
             .field("environment", &variables)
             .finish_non_exhaustive()
@@ -73,11 +70,9 @@ impl EngineConfig {
     /// An engine at `location` (`bw_core::location`), under the machine's
     /// managed policy, with the platform's downloads folder as default.
     pub fn at(location: Location) -> Self {
-        let download_dir = dirs::download_dir().unwrap_or_else(|| location.data.join("Downloads"));
+        let download_dir = dirs::download_dir().unwrap_or_else(|| location.data().join("Downloads"));
         Self {
-            data_dir: location.data,
-            config_dir: location.config,
-            endpoint: location.endpoint,
+            location,
             download_dir,
             settings_flags: Vec::new(),
             environment: layers::settings_variables(std::env::vars_os()),
@@ -87,23 +82,44 @@ impl EngineConfig {
     }
 
     /// Its folders and endpoint, as `bw_core::location` names them.
-    pub fn location(&self) -> Location {
-        Location {
-            data: self.data_dir.clone(),
-            config: self.config_dir.clone(),
-            endpoint: self.endpoint.clone(),
-        }
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
+    /// The data folder.
+    pub fn data_dir(&self) -> &Path {
+        self.location.data()
+    }
+
+    /// Where `config.toml` is read from.
+    pub fn config_dir(&self) -> &Path {
+        self.location.config()
+    }
+
+    pub fn endpoint(&self) -> &Endpoint {
+        self.location.endpoint()
     }
 
     /// The engine's own roots, the only paths its lines name (A-123).
     pub fn roots(&self) -> Roots {
-        Roots::new(&self.location(), self.home.clone())
+        Roots::new(&self.location, self.home.clone())
     }
 
     /// An engine with everything in `data_dir`, its endpoint included, as
     /// tests and embedders run one; it records where it listens.
     pub fn for_data_dir(data_dir: PathBuf) -> Self {
         let location = location::locate(&Surroundings::default(), Some(&data_dir));
+        Self::at(location.expect("a data folder is a location"))
+    }
+
+    /// An engine with its data in `data_dir` and `config.toml` read from
+    /// `config_dir`, as `--data-dir` and `--config-dir` together say.
+    pub fn for_folders(data_dir: PathBuf, config_dir: PathBuf) -> Self {
+        let surroundings = Surroundings {
+            config_dir: Some(config_dir),
+            ..Surroundings::default()
+        };
+        let location = location::locate(&surroundings, Some(&data_dir));
         Self::at(location.expect("a data folder is a location"))
     }
 
@@ -128,7 +144,7 @@ pub struct Engine {
 
 impl Engine {
     pub async fn start(config: EngineConfig) -> Result<Self, StartError> {
-        let data_dir = &config.data_dir;
+        let data_dir = config.data_dir();
         let roots = config.roots();
         let own = roots.data();
         create_private_dir(data_dir).map_err(io_error("create", own.clone()))?;
@@ -141,9 +157,9 @@ impl Engine {
             .map_err(StartError::State)?;
         let (app, events, lifecycle) = wiring::app(store, config.download_dir.clone(), layers).await?;
         let token = token::rotate(data_dir).map_err(io_error("write", own.join(paths::TOKEN)))?;
-        let listener = Listener::bind(&config.endpoint).map_err(io_error("listen on", roots.endpoint()))?;
+        let listener = Listener::bind(config.endpoint()).map_err(io_error("listen on", roots.endpoint()))?;
         let record = own.join(paths::ENDPOINT_RECORD);
-        token::record_endpoint(record.full(), &config.endpoint).map_err(io_error("write", record))?;
+        token::record_endpoint(record.full(), config.endpoint()).map_err(io_error("write", record))?;
         let shutdown = watch::Sender::new(false);
         let server_config = Arc::new(ServerConfig {
             token,
@@ -155,7 +171,7 @@ impl Engine {
         });
         let server = tokio::spawn(bw_rpc::serve(listener, server_config));
         Ok(Self {
-            endpoint: config.endpoint,
+            endpoint: config.endpoint().clone(),
             app,
             shutdown,
             server,

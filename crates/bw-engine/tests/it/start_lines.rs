@@ -14,8 +14,8 @@ use bw_engine::{Engine, EngineConfig, Listening, NoPolicy, OldConfig, StartError
 const SENTINEL: &str = "S3NT1NEL";
 
 fn config_in(home: &Path) -> EngineConfig {
-    let mut config = EngineConfig::for_data_dir(home.join("data")).with_policy(Arc::new(NoPolicy));
-    config.config_dir = home.join("config");
+    let mut config =
+        EngineConfig::for_folders(home.join("data"), home.join("config")).with_policy(Arc::new(NoPolicy));
     config.home = Home::new(Some(home.to_path_buf()));
     config
 }
@@ -49,10 +49,10 @@ fn a_held_folder_is_logged_from_the_home_folder_and_shown_in_full() {
     let config = config_in(home.path());
     let error = StartError::AlreadyRunning(config.roots().data());
 
-    assert_two_forms(&error, home.path(), &config.data_dir);
+    assert_two_forms(&error, home.path(), config.data_dir());
     let refused = error.refused();
     assert!(
-        refused.reason.ends_with(&config.data_dir.display().to_string()),
+        refused.reason.ends_with(&config.data_dir().display().to_string()),
         "{refused:?}"
     );
     assert_eq!(refused.kind, Some(Refusal::AlreadyRunning));
@@ -71,22 +71,22 @@ fn where_the_engine_listens_is_logged_from_the_home_folder_and_shown_in_full() {
 fn an_unread_config_file_is_logged_from_the_home_folder_and_shown_in_full() {
     let home = tempfile::tempdir().expect("home");
     let config = config_in(home.path());
-    std::fs::create_dir_all(&config.data_dir).expect("data folder");
-    let old = paths::config_file(&config.data_dir);
+    std::fs::create_dir_all(config.data_dir()).expect("data folder");
+    let old = paths::config_file(config.data_dir());
     std::fs::write(&old, "").expect("old config.toml");
 
     let notice = OldConfig::of(&config).expect("a notice");
 
     assert_two_forms(&notice, home.path(), &old);
-    assert_two_forms(&notice, home.path(), &paths::config_file(&config.config_dir));
+    assert_two_forms(&notice, home.path(), &paths::config_file(config.config_dir()));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_config_file_that_is_not_toml_is_named_by_line_and_column_never_quoted() {
     let home = tempfile::tempdir().expect("home");
     let config = config_in(home.path());
-    let file = paths::config_file(&config.config_dir);
-    std::fs::create_dir_all(&config.config_dir).expect("config folder");
+    let file = paths::config_file(config.config_dir());
+    std::fs::create_dir_all(config.config_dir()).expect("config folder");
     std::fs::write(&file, format!("[connections]\nper_job = {SENTINEL} {SENTINEL}\n")).expect("config.toml");
 
     let error = Engine::start(config).await.err().expect("the file is refused");
@@ -106,8 +106,8 @@ async fn a_config_file_that_is_not_toml_is_named_by_line_and_column_never_quoted
 async fn a_refused_value_in_the_config_file_is_named_by_key_line_and_column_never_quoted() {
     let home = tempfile::tempdir().expect("home");
     let config = config_in(home.path());
-    let file = paths::config_file(&config.config_dir);
-    std::fs::create_dir_all(&config.config_dir).expect("config folder");
+    let file = paths::config_file(config.config_dir());
+    std::fs::create_dir_all(config.config_dir()).expect("config folder");
     let text = format!("[tls]\ninsecure_hosts = [\"{SENTINEL}.example\", \"*.{SENTINEL}.example\"]\n");
     std::fs::write(&file, text).expect("config.toml");
 
