@@ -23,6 +23,7 @@ pub use changes::Changes;
 pub use clock::FakeClock;
 pub use credentials::MemoryCredentials;
 pub use events::RecordingSink;
+pub use job_match::matches;
 pub use manual_clock::{ManualClock, Sleeper};
 pub use net_env::FakeNetEnv;
 pub use paused_clock::PausedClock;

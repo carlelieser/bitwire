@@ -1982,7 +1982,11 @@ Conventions:
     selected jobs that no longer match (`outside`, shown before the
     members), and the selection.
   - `anchor`, a job id, opens the window at that job.
-  - `view.window { view, offset, count }` moves the window.
+  - `view.window { view, offset, count }` moves the window. A change
+    still pending is sent first, against the window it was made in. It
+    answers `{ version, offset, ids, jobs }`: the window's ids, and the
+    jobs of the rows that were not in the window before; the version is
+    unchanged.
   - `view.update { view, query }` changes the query, keeps the selection,
     and puts the selected jobs that no longer match into `outside`; with a sort by a live value it takes each member's value
     again, even when the query is unchanged, and the view is sent anew
@@ -1994,7 +1998,14 @@ Conventions:
     matchCount, outsideCount, totalBytes?, completedBytes, states[] }`.
   - A sort by a live value keeps the value each member had when the view
     opened or its query changed, and a job that comes to match sorts
-    before them.
+    before them. A live value is taken from the job and the engine's
+    latest measurement of it: progress in parts per million of a known
+    size, capped at the whole (a known size of 0 is 0 until the job
+    completes and the whole once it has); speed in bytes per second;
+    ETA as the bytes left over the speed, in whole seconds rounded
+    down; and connections as a count. A progress that cannot be known
+    (no size), or an ETA that cannot (no size, nothing left, or no
+    speed), sorts last in either direction.
   - A connection holds at most 4 views and the engine 32; one more is
     `busy`. A view and its selection end with the connection.
   - Mutating job methods take `selection: { view }` beside `ids` and
@@ -2203,7 +2214,10 @@ deltas rather than full snapshots:
     is its version.
   - `ops` are `insert { at, id }`, `remove { at }`, and `move { from, to }`,
     each against the list as the previous op left it. `jobs` are the jobs
-    that entered the window or changed in it.
+    that entered the window, and those in it before and after that
+    changed, moved or not; a change that moved nothing but changed rows
+    in the window is sent with no `ops`, and a change that touched
+    nothing shown is not sent.
   - Changes are sent at most every 100 ms on the engine clock. More than
     1,000 ops, a full outbound queue that would need more, or the actor's
     own lag on the event channel sends `view.reset` instead, so no change
