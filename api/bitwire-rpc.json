@@ -2688,118 +2688,6 @@
         ],
         "type": "string"
       },
-      "NamePreview": {
-        "description": "What an add would do to one row's name.",
-        "oneOf": [
-          {
-            "description": "The file is saved as `name`, which is a numbered name (`name (1).ext`)\nwhen `numbered`: a file or another job's name, or a row before this\none, has the name asked for.",
-            "properties": {
-              "kind": {
-                "const": "save_as",
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "numbered": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "kind",
-              "name",
-              "numbered"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Policy `overwrite`: a file has `name`, and goes to the Trash when the\ndownload is complete.",
-            "properties": {
-              "kind": {
-                "const": "replace",
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "name"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Policy `skip`: the add leaves the row out (`notAdded`), as a file has\nthe name the row chose.",
-            "properties": {
-              "kind": {
-                "const": "left_out",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "A file has the name the row will take after its probe, so the job\nis added and fails with `file_exists` before it fetches anything,\nunder `policy`: `skip` or `fail`.",
-            "properties": {
-              "kind": {
-                "const": "will_fail",
-                "type": "string"
-              },
-              "policy": {
-                "$ref": "#/components/schemas/ConflictPolicy"
-              }
-            },
-            "required": [
-              "kind",
-              "policy"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Policy `overwrite`: a folder has the name, which no policy replaces,\nso the job fails with `file_exists` and detail `folder_in_the_way`\nwhen its download is complete.",
-            "properties": {
-              "kind": {
-                "const": "folder_in_the_way",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "The row has neither `name` nor `suggestedName`: the server names it.",
-            "properties": {
-              "kind": {
-                "const": "unnamed",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "`name` is not a file name `job.add` accepts.",
-            "properties": {
-              "kind": {
-                "const": "invalid_name",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          }
-        ]
-      },
       "NotAdded": {
         "description": "An input `job.add` added no job for.",
         "properties": {
@@ -3101,7 +2989,7 @@
           "names": {
             "description": "One answer for each of `inputs`, in order.",
             "items": {
-              "$ref": "#/components/schemas/NamePreview"
+              "$ref": "#/components/schemas/RowPreview"
             },
             "type": "array"
           }
@@ -3849,6 +3737,156 @@
           "items"
         ],
         "type": "string"
+      },
+      "RowPreview": {
+        "description": "What an add would do to one row. The call refuses no row: a row the\nadd would refuse carries the refusal in `error` (P-40).",
+        "oneOf": [
+          {
+            "description": "The file is saved as `name`, which is a numbered name (`name (1).ext`)\nwhen `numbered`: a file or another job's name, or a row before this\none, has the name asked for.",
+            "properties": {
+              "kind": {
+                "const": "save_as",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "numbered": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "numbered"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Policy `overwrite`: a file has `name`, and goes to the Trash when the\ndownload is complete.",
+            "properties": {
+              "kind": {
+                "const": "replace",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Policy `skip`: the add leaves the row out (`notAdded`), as a file has\nthe name the row chose.",
+            "properties": {
+              "kind": {
+                "const": "left_out",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A file has the name the row will take after its probe, so the job\nis added and fails with `file_exists` before it fetches anything,\nunder `policy`: `skip` or `fail`.",
+            "properties": {
+              "kind": {
+                "const": "will_fail",
+                "type": "string"
+              },
+              "policy": {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              }
+            },
+            "required": [
+              "kind",
+              "policy"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Policy `overwrite`: a folder has the name, which no policy replaces,\nso the job fails with `file_exists` and detail `folder_in_the_way`\nwhen its download is complete.",
+            "properties": {
+              "kind": {
+                "const": "folder_in_the_way",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The row has neither `name` nor `suggestedName`: the server names it.",
+            "properties": {
+              "kind": {
+                "const": "unnamed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`name` is not a file name `job.add` accepts.",
+            "properties": {
+              "kind": {
+                "const": "invalid_name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`job.add` would refuse the row; the row's `error` says why.",
+            "properties": {
+              "kind": {
+                "const": "refused",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RpcError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The refusal `job.add` would give the row, with `name` `refused`:\ntoday a file path, its folder and name together, past a job's\nfolder bound."
+          },
+          "folderKept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderKept"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Category sorting would put the row's file in a folder past a job's\nbound, so the add keeps the folder it has without its category's."
+          }
+        },
+        "type": "object"
       },
       "RpcError": {
         "description": "A refused call. `data` is kept as sent, so a client passes on what a\nnewer engine adds; the engine always sends an [`ErrorData`].",

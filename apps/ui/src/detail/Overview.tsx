@@ -2,7 +2,9 @@
 
 import { createEffect, createSignal, type JSX, onCleanup, Show } from "solid-js";
 
-import { InlineAlert, ProgressBar } from "../components";
+import { useCategories } from "../categories/context";
+import { keptNote } from "../category/kept";
+import { FieldMessage, InlineAlert, ProgressBar } from "../components";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
 import { formatAbsolute, formatEta, formatSize, formatSpeed, percent, secondsLeft, type SizeBase, viewState } from "../jobs/format";
@@ -156,7 +158,7 @@ function RunTime(props: { job: JobView; sizeBase: SizeBase }) {
 function Details(props: { job: JobView; queueName: string | undefined }) {
   return (
     <dl class="detail-list">
-      <Show when={props.job.directory}>{(directory) => <Item label="Folder">{directory()}</Item>}</Show>
+      <Show when={props.job.directory}>{(directory) => <Folder job={props.job} directory={directory()} />}</Show>
       <Item label="URL">
         {props.job.input} <CopyButton text={props.job.input} />
       </Item>
@@ -166,6 +168,17 @@ function Details(props: { job: JobView; queueName: string | undefined }) {
       <Show when={props.job.mime}>{(mime) => <Item label="Type">{mime()}</Item>}</Show>
       <Show when={resumable(props.job)}>{(answer) => <Item label="Resumable">{answer()}</Item>}</Show>
     </dl>
+  );
+}
+
+/** The job's folder, and why it is there when category sorting left it out of its category's (P-40). */
+function Folder(props: { job: JobView; directory: string }) {
+  const categories = useCategories();
+  return (
+    <Item label="Folder">
+      {props.directory}
+      <Show when={props.job.folderKept}>{(kept) => <FieldMessage id={`folder-kept-${props.job.id}`} severity="info" text={keptNote(kept().category, categories().items)} />}</Show>
+    </Item>
   );
 }
 

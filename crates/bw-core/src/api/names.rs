@@ -3,6 +3,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::api::RpcError;
+use crate::category::FolderKept;
 use crate::path::ConflictPolicy;
 
 /// The most rows one `job.previewNames` takes, so one question cannot hold
@@ -62,10 +64,38 @@ pub struct PreviewOptions {
 }
 
 /// `job.previewNames`'s result.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PreviewNamesResult {
     /// One answer for each of `inputs`, in order.
-    pub names: Vec<NamePreview>,
+    pub names: Vec<RowPreview>,
+}
+
+/// What an add would do to one row. The call refuses no row: a row the
+/// add would refuse carries the refusal in `error` (P-40).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RowPreview {
+    #[serde(flatten)]
+    pub name: NamePreview,
+    /// Category sorting would put the row's file in a folder past a job's
+    /// bound, so the add keeps the folder it has without its category's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_kept: Option<FolderKept>,
+    /// The refusal `job.add` would give the row, with `name` `refused`:
+    /// today a file path, its folder and name together, past a job's
+    /// folder bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<RpcError>,
+}
+
+impl From<NamePreview> for RowPreview {
+    fn from(name: NamePreview) -> Self {
+        Self {
+            name,
+            folder_kept: None,
+            error: None,
+        }
+    }
 }
 
 /// What an add would do to one row's name.
@@ -94,4 +124,6 @@ pub enum NamePreview {
     Unnamed,
     /// `name` is not a file name `job.add` accepts.
     InvalidName,
+    /// `job.add` would refuse the row; the row's `error` says why.
+    Refused,
 }

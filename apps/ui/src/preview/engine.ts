@@ -25,6 +25,7 @@ import { FakeUndo } from "./fakeUndo";
 import { checkDuplicates } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
 import { previewNames } from "./fakeNames";
+import { type Placed, sortedOrKept } from "./fakePaths";
 import { probeWaitMs } from "./probes";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
@@ -74,7 +75,7 @@ export class FakeEngine implements EngineMethods {
       return [...view["categories.user"], ...view["categories.builtin"]];
     };
     this.jobs.categories = () => categories().filter((category) => !retired.has(category.id));
-    this.jobs.folderFor = (queue, category) => this.categoryFolder(queue, category);
+    this.jobs.folderFor = (queue, category) => sortedOrKept(this.categoryFolder(queue, category), category, this.settings.get()["storage.default_dir"]);
     this.simulation = new Simulation(this.jobs, this.bus, sample);
     this.listing = scenario.listing ?? LISTING;
     this.undo = new FakeUndo(this.jobs, scenario.undo, this.listing);
@@ -172,8 +173,9 @@ export class FakeEngine implements EngineMethods {
     return this.jobs.add(params, this.settings.get()["storage.conflict"]);
   };
   jobPreviewNames: EngineApi["jobPreviewNames"] = async (params) => {
-    const folderOf = (row: PreviewInput) => params.options?.directory ?? this.previewFolder(params.options?.queue ?? this.jobs.defaultQueue, row);
-    return previewNames(this.jobs.all(), params, { policy: this.settings.get()["storage.conflict"], folderOf });
+    const given = params.options?.directory;
+    const placeOf = (row: PreviewInput): Placed => (given === undefined ? this.previewPlace(params.options?.queue ?? this.jobs.defaultQueue, row) : { folder: given });
+    return previewNames(this.jobs.all(), params, { policy: this.settings.get()["storage.conflict"], placeOf });
   };
   jobPause: EngineApi["jobPause"] = async (params = {}) => this.changed(params, this.jobs.pause(params));
   jobResume: EngineApi["jobResume"] = async (params = {}) => this.changed(params, this.jobs.resume(params, (queue) => this.queues.isPaused(queue)));
@@ -242,10 +244,11 @@ export class FakeEngine implements EngineMethods {
     return view;
   }
 
-  /** The folder a previewed row goes to, as an add would place it: by its category, from its own, else its name and the type its probe found. */
-  private previewFolder(queue: string, row: PreviewInput): string | undefined {
+  /** Where a previewed row goes, as an add would place it: by its category, from its own, else its name and the type its probe found. */
+  private previewPlace(queue: string, row: PreviewInput): Placed {
     const name = row.name ?? row.suggestedName ?? "";
-    return this.categoryFolder(queue, categoryFields(row.category, { name, mime: row.mime }, this.jobs.categories()).category);
+    const { category } = categoryFields(row.category, { name, mime: row.mime }, this.jobs.categories());
+    return sortedOrKept(this.categoryFolder(queue, category), category);
   }
 
   /** The folder a job added with none goes to: its category's while sorting is on and its queue has no folder of its own. */

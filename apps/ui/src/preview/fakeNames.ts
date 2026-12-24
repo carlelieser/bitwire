@@ -2,7 +2,8 @@
 // over the fake's jobs. A finished download stands for a file of its name, an
 // unfinished one holds its name, and `Documents` is a folder.
 
-import type { ConflictPolicy, JobPreviewNamesParams, JobView, NamePreview, PreviewInput, PreviewNamesResult } from "../engine/rpc.gen";
+import type { ConflictPolicy, JobPreviewNamesParams, JobView, PreviewInput, PreviewNamesResult, RowPreview } from "../engine/rpc.gen";
+import { pathRefusal, type Placed, rpcErrorOf } from "./fakePaths";
 import { refused } from "./refusals";
 
 const FOLDERS: ReadonlySet<string> = new Set(["Documents"]);
@@ -55,7 +56,7 @@ class Names {
   }
 }
 
-function outcome(names: Names, name: string, free: string, policy: ConflictPolicy): NamePreview {
+function outcome(names: Names, name: string, free: string, policy: ConflictPolicy): RowPreview {
   if (free !== name) {
     return { kind: "save_as", name: free, numbered: true };
   }
@@ -68,7 +69,7 @@ function outcome(names: Names, name: string, free: string, policy: ConflictPolic
   return names.isFolder(name) ? { kind: "folder_in_the_way" } : { kind: "replace", name };
 }
 
-function preview(names: Names, row: PreviewInput, shared: ConflictPolicy): NamePreview {
+function preview(names: Names, row: PreviewInput, shared: ConflictPolicy): RowPreview {
   const given = (row.name ?? row.suggestedName ?? "").trim();
   if (given === "") {
     return row.name === undefined ? { kind: "unnamed" } : { kind: "invalid_name" };
@@ -83,13 +84,13 @@ function preview(names: Names, row: PreviewInput, shared: ConflictPolicy): NameP
   return outcome(names, given, names.settle(given, policy), policy);
 }
 
-/** What the fake engine decides for a preview: the policy setting as it is now, and the folder each row goes to, undefined for the download folder. */
+/** What the fake engine decides for a preview: the policy setting as it is now, and where each row goes, no folder for the download folder. */
 export interface PreviewRules {
   policy: ConflictPolicy;
-  folderOf?: (row: PreviewInput) => string | undefined;
+  placeOf?: (row: PreviewInput) => Placed;
 }
 
-/** `job.previewNames`; a row without its own policy takes the shared one, else the setting; each row is judged in the folder it goes to. */
+/** `job.previewNames`; a row without its own policy takes the shared one, else the setting; each row is judged in the folder it goes to, and one whose path the add would refuse carries that refusal. */
 export function previewNames(jobs: readonly NamedJob[], params: JobPreviewNamesParams, rules: PreviewRules): PreviewNamesResult {
   const shared = params.options?.conflict;
   params.inputs.forEach((row, index) => checkOverwrite(row, index, shared));
@@ -99,6 +100,15 @@ export function previewNames(jobs: readonly NamedJob[], params: JobPreviewNamesP
     folders.set(folder, names);
     return names;
   };
-  const folderOf = rules.folderOf ?? (() => params.options?.directory);
-  return { names: params.inputs.map((row) => preview(namesIn(folderOf(row)), row, shared ?? rules.policy)) };
+  const placeOf = rules.placeOf ?? ((): Placed => ({ folder: params.options?.directory }));
+  const answer = (row: PreviewInput, index: number): RowPreview => {
+    const refusal = pathRefusal(params.options?.directory, (row.name ?? row.suggestedName ?? "").trim(), index);
+    if (refusal !== undefined) {
+      return { kind: "refused", error: rpcErrorOf(refusal) };
+    }
+    const placed = placeOf(row);
+    const named = preview(namesIn(placed.folder), row, shared ?? rules.policy);
+    return placed.folderKept === undefined ? named : { ...named, folderKept: placed.folderKept };
+  };
+  return { names: params.inputs.map(answer) };
 }
