@@ -2765,6 +2765,34 @@ deltas rather than full snapshots:
   screen by window label. The shell's own file-drop handler is off, so links
   and text dropped on a window reach the page as ordinary drops; files and
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
+- Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
+  settings, and standalone add windows go through one activator. A request
+  from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the app's own
+  menu), gives the window focus with Tauri's `set_focus`. From outside, on
+  Linux, it calls GTK's `present` on the window, after `set_startup_id` with
+  the activation token of the input that asked when there is one; GTK turns
+  that into an `xdg-activation` request on Wayland and into startup
+  notification on X11. A second start reads
+  `XDG_ACTIVATION_TOKEN`, else `DESKTOP_STARTUP_ID`, once. The
+  single-instance plugin passes on only the arguments and the working
+  folder, so the new process makes the plugin's own `ExecuteCallback` call
+  on the session bus itself, with `--activation-token=<token>` added to its
+  arguments; if that call fails, the plugin's own check follows, without the
+  token. The running instance takes that argument out before anything reads
+  the arguments, so it is never logged or taken as a link. A request from
+  outside the app with no token (the tray, whose StatusNotifierItem calls
+  reach the shell through `tray-icon` without one; a notification; a start
+  without one) also sets the window's urgency hint, which the window's
+  gaining focus clears. On macOS and Windows the window takes focus and asks
+  for nothing. Each attempt writes one line to the shell's stderr,
+  `bitwire: debug window.raise` followed by `window` (its label), `trigger`
+  (`second_instance`, `tray`, `menu` for the command palette, `shortcut`,
+  `notification`, or `dock`), `token` (whether one came, never its value),
+  `active` (each open window's label and whether it is active),
+  `urgency_hint` and `transient_for` (the parent's label, `other`, or
+  `none`; both `unknown` where only GTK can tell), and `outcome` (`ok` or
+  `failed`, of the present or focus call). It names no path, link, or
+  token.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
 - Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
