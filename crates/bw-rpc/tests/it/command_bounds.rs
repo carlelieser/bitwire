@@ -29,10 +29,7 @@ async fn bounded(max_entries: usize, max_ids: usize) -> Peer {
         ..Listing::default()
     };
     let setup = Setup {
-        bounds: Bounds {
-            listing,
-            ..Bounds::default()
-        },
+        bounds: Bounds { listing },
         ..Setup::default()
     };
     Peer::ready_in(MemoryStorage::default(), setup).await
@@ -154,10 +151,7 @@ async fn views_stop_before_the_one_that_would_pass_the_listed_bytes() {
         ..Listing::default()
     };
     let setup = Setup {
-        bounds: Bounds {
-            listing,
-            ..Bounds::default()
-        },
+        bounds: Bounds { listing },
         ..Setup::default()
     };
     let mut peer = Peer::ready_in(MemoryStorage::default(), setup).await;
