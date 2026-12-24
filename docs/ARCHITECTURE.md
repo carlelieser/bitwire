@@ -2486,7 +2486,7 @@ Conventions:
   for the query alone. A client that shows a list it cannot hold uses a view
   (below) instead.
 - `view.open`, `view.window`, `view.update`, `view.select`, and
-  `view.close` (ADR-0013) serve a list a client shows.
+  `view.close` (ADR-0013) serve a list a client shows (not built yet; ADR-0013).
   - `view.open { query, window, anchor? }` takes `job.list`'s query, its
     sorts plus `progress`, `speed`, `eta`, and `connections`, and a window
     `{ offset, count }` of at most 500 rows. It answers `{ view, version,
