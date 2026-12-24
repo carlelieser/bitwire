@@ -33,6 +33,16 @@ describe("job.list in the fake engine", () => {
     expect(listed.jobs.length).toBeGreaterThan(0);
     expect(listed.jobs.every((entry) => entry.state === "failed" || entry.state === "complete")).toBe(true);
   });
+
+  it("takes an idPrefix in either case, matches the fake's ids by their start, and refuses a malformed one", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+
+    expect((await engine.jobList({ idPrefix: "7ZZZ" })).jobs).toEqual([]);
+    expect(await engine.jobList({ idPrefix: "7zzz" })).toEqual(await engine.jobList({ idPrefix: "7ZZZ" }));
+    for (const idPrefix of ["012", "0".repeat(27), "0123U", "0123I", "0123L", "0123O"]) {
+      await expect(engine.jobList({ idPrefix })).rejects.toMatchObject({ message: expect.stringContaining("idPrefix") });
+    }
+  });
 });
 
 describe("search words in the fake engine", () => {
