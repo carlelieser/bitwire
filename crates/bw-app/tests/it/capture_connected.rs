@@ -27,9 +27,16 @@ async fn a_connection_is_read_back_after_a_restart() {
     let state = Arc::new(MemoryState::default());
     let clock = Arc::new(PausedClock::with_wall_at(1_000));
     let fixture = Fixture::start_with(engine_at(&state, &clock), GatedProtocol::open()).await;
-    assert_eq!(fixture.engine.browsers_connected().await.expect("read"), times(&[]));
+    assert_eq!(
+        fixture.engine.browsers_connected().await.expect("read"),
+        times(&[])
+    );
 
-    fixture.engine.note_browser_connected("chrome").await.expect("note");
+    fixture
+        .engine
+        .note_browser_connected("chrome")
+        .await
+        .expect("note");
 
     drop(fixture);
     let restarted = Fixture::start_with(engine_at(&state, &clock), GatedProtocol::open()).await;
@@ -42,12 +49,24 @@ async fn a_later_connection_replaces_its_browsers_time_only() {
     let state = Arc::new(MemoryState::default());
     let clock = Arc::new(PausedClock::with_wall_at(1_000));
     let fixture = Fixture::start_with(engine_at(&state, &clock), GatedProtocol::open()).await;
-    fixture.engine.note_browser_connected("chrome").await.expect("note");
+    fixture
+        .engine
+        .note_browser_connected("chrome")
+        .await
+        .expect("note");
     clock.set_wall(1_500);
-    fixture.engine.note_browser_connected("firefox").await.expect("note");
+    fixture
+        .engine
+        .note_browser_connected("firefox")
+        .await
+        .expect("note");
 
     clock.set_wall(2_000);
-    fixture.engine.note_browser_connected("chrome").await.expect("note");
+    fixture
+        .engine
+        .note_browser_connected("chrome")
+        .await
+        .expect("note");
 
     let connected = fixture.engine.browsers_connected().await.expect("read");
     assert_eq!(connected, times(&[("chrome", 2_000), ("firefox", 1_500)]));
@@ -61,9 +80,15 @@ async fn a_browser_id_that_is_not_one_is_refused() {
     for id in ["", "Chrome", "my browser", too_long.as_str()] {
         let refused = fixture.engine.note_browser_connected(id).await;
 
-        assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{id:?}: {refused:?}");
+        assert!(
+            matches!(refused, Err(AppError::InvalidInput(_))),
+            "{id:?}: {refused:?}"
+        );
     }
-    assert_eq!(fixture.engine.browsers_connected().await.expect("read"), times(&[]));
+    assert_eq!(
+        fixture.engine.browsers_connected().await.expect("read"),
+        times(&[])
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -78,7 +103,10 @@ async fn a_mark_the_store_cannot_read_counts_as_none_and_is_mended() {
     let fixture = Fixture::start_with(engine_at(&state, &clock), GatedProtocol::open()).await;
     let mut warnings = fixture.engine.warnings();
 
-    assert_eq!(fixture.engine.browsers_connected().await.expect("read"), times(&[]));
+    assert_eq!(
+        fixture.engine.browsers_connected().await.expect("read"),
+        times(&[])
+    );
     let warning = warnings.try_recv().expect("a warning");
     assert!(warning.starts_with("capture.connected "), "{warning}");
 
