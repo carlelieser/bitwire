@@ -26,28 +26,26 @@ async function verifyDigest(context: ScenarioContext, check: CheckSpec, file: { 
 }
 
 const RTY1 = {
-  attempts: spec("1.1", [`${F23}: "A source is retried up to \`retry.max_attempts\` times after its first try (default 10, a range of 0 to 50), so 0 tries it once and 10 sends it at most 11 requests."`, `${F23}: "Exponential backoff with full jitter, base 1 s, cap 5 min."`], "3 requests for the failing source (the try cut at the switch and 2 retries), each gap within its backoff cap", "S2"),
+  attempts: spec("1.1", ['P-32, FEATURES F-2.3: "A download tries a failing source again up to `retry.max_attempts` times after its first try … a try may use several connections at once (F-2.1), and those failing together are one failed try."', `${F23}: "Exponential backoff with full jitter, base 1 s, cap 5 min."`], "the engine tries again exactly 2 times before Failed (its `retrying` log entries), each wait within its backoff cap; the request count is recorded, not scored (P-32)", "S2"),
   held: spec("1.2", [`${F23}: "A job that has failed stays \`Failed\` until a person's action retries it"`], "no request between Failed and Retry", "S2"),
   retried: spec("2.1", ['FEATURES §F-3.2: "Retry | Re-queues a `Failed` job, keeping verified progress"'], "requests after Retry start past byte 0; bytes fetched again ≤ 16 MB per connection", "S2"),
   digest: spec("2.2", [], "the file's SHA-256 is the fixture's", "S1"),
 };
 
+type RetryEntry = { at: number; retryAt?: number };
+
 /**
- * Scores the failing source's requests: one try cut at the switch plus 2 retries. When several of the job's
- * connections were failing at once, FEATURES does not say how they count against the source, so the check is
- * UNCLEAR and carries the engine's own count of job retries (`retrying` log entries).
+ * Scores the job's tries (P-32): the engine's `retrying` entries before Failed must number 2, each wait (retryAt
+ * minus the entry's time, whole seconds) within full-jitter backoff's cap of 2^k s for the k-th retry, plus 1 s for
+ * the rounding. The fixture server's requests are recorded as evidence only.
  */
-function scoreAttempts(context: ScenarioContext, records: RequestRecord[], failure: { switchedAt: number; engineRetries: number }) {
-  const { switchedAt } = failure;
-  const cut = new Set(records.filter((r) => r.at >= switchedAt && r.at - switchedAt <= 100 && r.range !== "bytes=0-0").map((r) => r.connection));
-  const retries = records.filter((r) => r.startedAt >= switchedAt);
-  const gaps = retries.map((r, index) => r.startedAt - (index === 0 ? switchedAt : (retries[index - 1]?.startedAt ?? 0)));
-  const caps = gaps.map((_, index) => Math.min(300_000, 1000 * 2 ** index) + 500);
-  const isWithinCaps = gaps.every((gap, index) => gap <= (caps[index] ?? 0));
-  const observed = `connections failing within 100 ms of the switch: ${cut.size}; requests after it: ${retries.length} (${retries.map((r) => r.status).join(", ")}); gaps ms: ${gaps.join(", ")} (caps ${caps.join(", ")}); engine log: ${failure.engineRetries} retrying entries before Failed\n${describeRequests(records)}`;
-  const isMet = retries.length === 2 && isWithinCaps;
-  if (!isMet && cut.size > 1) context.record.unclear(RTY1.attempts, { observed: `${cut.size} of the job's connections were failing at once; FEATURES counts a source's requests but does not say how a segmented job's parallel connections count.\n${observed}`, evidence: [] });
-  else context.record.verify(RTY1.attempts, { isMet, observed, evidence: [] });
+function scoreAttempts(context: ScenarioContext, records: RequestRecord[], failure: { switchedAt: number; retries: RetryEntry[] }) {
+  const waits = failure.retries.map((entry) => (entry.retryAt ?? Number.NaN) - entry.at);
+  const caps = waits.map((_, index) => Math.min(300, 2 ** index) + 1);
+  const isWithinCaps = waits.every((wait, index) => wait >= 0 && wait <= (caps[index] ?? 0));
+  const after = records.filter((r) => r.startedAt >= failure.switchedAt);
+  const observed = `engine retries before Failed: ${failure.retries.length}; waits s: ${waits.join(", ")} (caps ${caps.join(", ")})\nrequests after the failure began (not scored): ${after.length}\n${describeRequests(records)}`;
+  context.record.verify(RTY1.attempts, { isMet: failure.retries.length === 2 && isWithinCaps, observed, evidence: [] });
 }
 
 async function setRetries(context: ScenarioContext): Promise<string> {
@@ -64,9 +62,9 @@ async function runRty01(context: ScenarioContext): Promise<boolean> {
   await addThroughDialog(context, [fixtureUrl("FX-500")], "step1");
   const failed = await waitForState(context, "large.bin", "failed", 120_000);
   const failedAt = Date.now();
-  const log = ((await engineOf(context).job(failed.id, ["log"])).log as { entries?: { kind: string }[] } | undefined)?.entries ?? [];
-  const engineRetries = log.filter((entry) => entry.kind === "retrying").length;
-  scoreAttempts(context, fixtures.requestsFor(path), { switchedAt: fixtures.failingSince ?? failedAt, engineRetries });
+  const log = ((await engineOf(context).job(failed.id, ["log"])).log as { entries?: (RetryEntry & { kind: string })[] } | undefined)?.entries ?? [];
+  const retries = log.filter((entry) => entry.kind === "retrying");
+  scoreAttempts(context, fixtures.requestsFor(path), { switchedAt: fixtures.failingSince ?? failedAt, retries });
   const failedShots = await context.evidence.step("step1-failed", app);
   fixtures.stopFailing();
   const retriedAt = Date.now();

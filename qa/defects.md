@@ -10,8 +10,9 @@ leave their check unscored until ruled.
 
 | Id | Severity | Platforms seen | Run · check | Summary | Status |
 | --- | --- | --- | --- | --- | --- |
-| QA-D1 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 1.1 | No welcome flow: the first launch opens straight on the main window | Sent to lead |
-| QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | Privacy settings (usage statistics, crash reports) do not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code | Sent to lead |
+| QA-D1 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 1.1 | No welcome flow: the first launch opens straight on the main window | PM: MVP feature to build |
+| QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | Privacy settings (usage statistics, crash reports) do not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code | PM: MVP feature to build |
+| QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Sent to lead |
 
 ### QA-D1: no welcome flow on first launch
 
@@ -39,13 +40,26 @@ leave their check unscored until ruled.
   `apps/ui` at a3b39064.
 - Evidence: `QA-WEL-01` check 2.2 in `report.md`; `guest-state.tgz`.
 
+### QA-D3: disabled Download with no reason given
+
+- Doc: P-32 (FEATURES F-5.1 Add dialog messages, new row "Nothing to add"):
+  **Download** disabled, with "Nothing to add: these links are already in
+  downloads." beside it when every checked row is a skipped duplicate.
+  Severity S3 per P-32: **Cancel** and `Esc` still close the dialog.
+- Reproduce: add FX-SMALL and let it complete; open the add dialog and enter
+  the same URL; leave the duplicate row on **Skip**.
+- Observed: **Download** disabled; no line beside it (the row shows only
+  "Already in downloads (completed)").
+- Evidence: run 2026-12-24T0623, `QA-ADD-03/step2-duplicate.{frame,window}.png`
+  and `.text.txt`.
+
 ## Open questions
 
 | Id | To | Run · check | Question | Status |
 | --- | --- | --- | --- | --- |
-| QA-Q1 | Product | 2026-12-24T0558 · QA-RTY-01 1.1 | With `retry.max_attempts` 2, FEATURES §F-2.3 says the source gets "at most" 3 requests. A segmented job had 8 connections failing at once; the server saw 9 requests after the failure began, while the engine logged exactly 2 job retries before Failed. Do the limit and the request count apply per job or per connection? | Asked |
-| QA-Q2 | Product | 2026-12-24T0558 · QA-ADD-03 2.1 | The duplicate row reads "Already in downloads (completed)". FEATURES gives "Already in downloads ({state})" without saying how `{state}` is written: the sidebar's name ("Completed") or the lower-case word? | Asked |
-| QA-Q3 | Product | 2026-12-24T0558 · QA-ADD-03 step 3 | With every row set to **Skip**, **Download** is disabled, so the dialog can only be closed. The docs are silent; is that the intended behaviour? (Scored as Esc for now.) | Asked |
+| QA-Q1 | Product | 2026-12-24T0558 · QA-RTY-01 1.1 | With `retry.max_attempts` 2, FEATURES §F-2.3 says the source gets "at most" 3 requests. A segmented job had 8 connections failing at once; the server saw 9 requests after the failure began, while the engine logged exactly 2 job retries before Failed. Do the limit and the request count apply per job or per connection? | Ruled in P-32 |
+| QA-Q2 | Product | 2026-12-24T0558 · QA-ADD-03 2.1 | The duplicate row reads "Already in downloads (completed)". FEATURES gives "Already in downloads ({state})" without saying how `{state}` is written: the sidebar's name ("Completed") or the lower-case word? | Ruled in P-32 |
+| QA-Q3 | Product | 2026-12-24T0558 · QA-ADD-03 step 3 | With every row set to **Skip**, **Download** is disabled, so the dialog can only be closed. The docs are silent; is that the intended behaviour? (Scored as Esc for now.) | Ruled in P-32 |
 
 ## Not defects (checked against the docs)
 
