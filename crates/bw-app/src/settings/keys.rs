@@ -179,6 +179,15 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "history.retention",
+        kind: Kind::Text,
+        set: |settings, value| {
+            let text = value.as_str().ok_or("must be text such as \"30d\"")?;
+            settings.history_retention = text.parse()?;
+            Ok(())
+        },
+    },
+    Key {
         name: "clipboard.enabled",
         kind: Kind::Switch,
         set: |settings, value| {

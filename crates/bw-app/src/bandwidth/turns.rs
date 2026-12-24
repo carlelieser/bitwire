@@ -7,10 +7,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
 use bw_core::ids::JobId;
-use tokio::sync::{Mutex, watch};
+use tokio::sync::Mutex;
 
 use super::Bandwidth;
 use super::credit::Credit;
+use crate::version::Changes;
 
 /// Bytes a connection paid for and has not passed, under the version of
 /// the levels above its job they were paid at.
@@ -46,7 +47,7 @@ pub(super) struct Turns {
     bandwidth: Arc<Bandwidth>,
     job: JobId,
     /// Counts the changes to the levels above the job.
-    changes: watch::Receiver<u64>,
+    changes: Changes,
     line: Mutex<Credit>,
     spare: StdMutex<Quantum>,
     /// Whether a bucket above the job has a rate, in the low bit, under
@@ -65,7 +66,7 @@ impl Drop for Turns {
 }
 
 impl Turns {
-    pub fn new(bandwidth: &Arc<Bandwidth>, job: JobId, changes: watch::Receiver<u64>) -> Self {
+    pub fn new(bandwidth: &Arc<Bandwidth>, job: JobId, changes: Changes) -> Self {
         Self {
             bandwidth: Arc::clone(bandwidth),
             job,
@@ -86,7 +87,7 @@ impl Turns {
     }
 
     async fn paid(&self, available: u64, reader: &mut Reader) -> u64 {
-        let version = *self.changes.borrow();
+        let version = self.changes.get();
         if !self.has_limit(version) {
             return available;
         }

@@ -33,7 +33,7 @@ impl StoredMetainfo {
     pub fn parse(&self) -> Result<Metainfo, MetainfoError> {
         match self {
             Self::Torrent(bytes) => Metainfo::parse(bytes),
-            Self::Info(bytes) => Metainfo::from_info(bytes),
+            Self::Info(bytes) => Metainfo::from_stored_info(bytes),
         }
     }
 }

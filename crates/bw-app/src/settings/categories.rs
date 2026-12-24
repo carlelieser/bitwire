@@ -4,10 +4,9 @@
 use std::collections::HashSet;
 
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
-use bw_core::category::{
-    Categories, Category, CategoryField, CategoryRefusal, builtin_ids, folder_key, is_builtin,
-};
+use bw_core::category::{Categories, Category, CategoryField, CategoryRefusal, builtin_ids, is_builtin};
 use bw_core::filename::sanitize;
+use bw_core::path::NameFolding;
 use bw_core::ports::StoragePort;
 use serde_json::Value;
 
@@ -176,4 +175,10 @@ fn is_user_id(id: &str) -> bool {
     let starts_well = id.chars().next().is_some_and(|first| first != '-');
     let is_short = id.len() <= MAX_ID_CHARS;
     starts_well && is_short && id.chars().all(is_allowed)
+}
+
+/// What tells a category's default folder apart from another's, on whatever
+/// volume it lands: its name as a file name, by the strictest folding.
+fn folder_key(name: &str) -> String {
+    NameFolding::STRICTEST.key(&sanitize(name))
 }

@@ -1,5 +1,5 @@
 //! Which addresses a tracker may be reached at: public ones only
-//! (`bw_core::net`), checked on every lookup, redirect, and connection, so
+//! (`bw_core::special_addresses`), checked on every lookup, redirect, and connection, so
 //! a name that later resolves to this computer or its network (DNS
 //! rebinding) is still refused. Lookups run a few at a time.
 
@@ -7,7 +7,7 @@ use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
-use bw_core::net::is_public_address;
+use bw_core::special_addresses::is_globally_reachable;
 use bw_core::torrent::announce::{TrackerError, TrackerErrorKind};
 use tokio::sync::Semaphore;
 use url::{Host, Url};
@@ -60,7 +60,7 @@ impl Guard {
         };
         let kept: Vec<SocketAddr> = found
             .into_iter()
-            .filter(|address| is_public_address(address.ip()))
+            .filter(|address| is_globally_reachable(address.ip()))
             .collect();
         if kept.is_empty() {
             return Err(Unreached::NotPublic);
@@ -84,7 +84,7 @@ pub(super) fn check(url: &Url) -> Result<(), TrackerError> {
         Some(Host::Ipv6(v6)) => IpAddr::V6(v6),
         _ => return Ok(()),
     };
-    if is_public_address(address) {
+    if is_globally_reachable(address) {
         return Ok(());
     }
     Err(not_public())

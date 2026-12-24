@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::StorageFault;
 use crate::job::JobErrorKind;
 use crate::response::ProbeResponse;
+use crate::text::{self, invisible};
 
 /// How the core retries after an adapter error. Retry policy lives in the
 /// core, so adapters only classify (ARCHITECTURE §6.2).
@@ -118,14 +119,24 @@ pub struct AuthChallenge {
     /// server's order and without repeats; empty when it offered none of them.
     pub schemes: Vec<AuthScheme>,
     /// The server's name for what it protects: its own text, to show as it
-    /// is and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]
-    /// characters, without control characters; absent when it gave none.
+    /// is and never to act on. Cleaned by the rule for untrusted text
+    /// (ARCHITECTURE §12.3) and cut to [`AuthChallenge::MAX_REALM_CHARS`]
+    /// characters ([`AuthChallenge::shown_realm`]); absent when it gave none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub realm: Option<String>,
 }
 
 impl AuthChallenge {
     pub const MAX_REALM_CHARS: usize = 128;
+
+    /// The realm a server sent, as every client shows it: the rule for
+    /// untrusted text ([`text::shown`]), cut to `MAX_REALM_CHARS`
+    /// characters, and the rule again, so a cut never leaves a joiner parted
+    /// from what it joins; `None` when nothing is left.
+    pub fn shown_realm(raw: &str) -> Option<String> {
+        let head: String = invisible::keep(raw).chars().take(Self::MAX_REALM_CHARS).collect();
+        Some(text::shown(&head)).filter(|realm| !realm.is_empty())
+    }
 }
 
 /// An adapter error: what the job fails with if retries run out, and how to retry.
