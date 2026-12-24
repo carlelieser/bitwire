@@ -1,6 +1,6 @@
 // The live count beside each sidebar item.
 
-import type { JobView } from "../engine/rpc.gen";
+import type { CountsResult, GroupCount } from "../engine/rpc.gen";
 import { type ViewState, viewState } from "../jobs/format";
 import { STATE_ORDER, type View } from "./views";
 
@@ -13,19 +13,14 @@ export interface Counts {
   categories: ReadonlyMap<string, number>;
 }
 
-/** Every job counts once in All, once in its state, once in its queue, and once in its category. */
-export function countJobs(jobs: Iterable<JobView>): Counts {
+/** The engine's `job.counts` (ARCHITECTURE §9.2), its states folded into the sidebar's groups. */
+export function countsFromResult(result: CountsResult): Counts {
   const states = Object.fromEntries(STATE_ORDER.map((state) => [state, 0])) as Record<ViewState, number>;
-  const queues = new Map<string, number>();
-  const categories = new Map<string, number>();
-  let all = 0;
-  for (const job of jobs) {
-    all += 1;
-    states[viewState(job.state)] += 1;
-    queues.set(job.queue, (queues.get(job.queue) ?? 0) + 1);
-    categories.set(job.category, (categories.get(job.category) ?? 0) + 1);
+  for (const { state, count } of result.states) {
+    states[viewState(state)] += count;
   }
-  return { all, states, queues, categories };
+  const byId = (groups: readonly GroupCount[]) => new Map(groups.map(({ id, count }) => [id, count]));
+  return { all: result.all, states, queues: byId(result.queues), categories: byId(result.categories) };
 }
 
 export function countOf(counts: Counts, view: View): number {
