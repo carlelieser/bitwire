@@ -49,6 +49,7 @@ arm64 builds are exercised.
 | QA-WEL-13 | Run setup again from Settings | C2 |
 | QA-WEL-14 | A data folder that was already in use | C1 |
 | QA-WEL-15 | The browser step | C2 |
+| QA-WEL-16 | What counts as a data folder already set up (the engine's rule, through the CLI) | C2 |
 | QA-CRH-01 | Crash reports are off until the person turns them on | C1 |
 | QA-CRH-02 | A crash with crash reports on | C1 |
 | QA-CRH-03 | At most ten reports are kept | C3 |
@@ -59,6 +60,7 @@ arm64 builds are exercised.
 | QA-SET-42 | Settings while the engine is stopped | C2 |
 | QA-SET-43 | Settings comes forward after work in the main window | C2 |
 | QA-SET-44 | Keep only the last downloads in history | C2 |
+| QA-SET-45 | Keep history: when the number is saved, and the question while a change is under way | C2 |
 | QA-SET-01 | Add a category of my own and have downloads sorted into it | C2 |
 | QA-SET-02 | What the category sheet refuses | C2 |
 | QA-SET-03 | Edit a built-in category, remove my own, restore | C2 |
