@@ -30,7 +30,8 @@ const CANARY = Object.values(FAILING)
 let scan: Scan = { parsed: [], literals: {} };
 
 beforeAll(() => {
-  const fixtures = Object.fromEntries([...Object.entries(FAILING).map(([name, { source }]) => [name, source]), ...Object.entries(IGNORED)].map(([name, source]) => [fixture(name), source]));
+  const sources: [string, string][] = [...Object.entries(FAILING).map(([name, { source }]): [string, string] => [name, source]), ...Object.entries(IGNORED)];
+  const fixtures = Object.fromEntries(sources.map(([name, source]) => [fixture(name), source]));
   scan = findLiterals({ ...fixtures, [fixture("canary")]: CANARY, ...screens });
 });
 
