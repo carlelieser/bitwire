@@ -106,7 +106,7 @@ describe("the counts while the engine is away", () => {
 });
 
 describe("the counts when the first reads fail", () => {
-  const BANNER = /couldn't load your download counts: the engine is not ready/;
+  const BANNER = "Bitwire couldn't load your download counts: the engine is not ready.";
 
   it("show no number and say why, then show the numbers and take the message away when a retry answers", async () => {
     await mountMainWindow(SCENARIOS["counts-retry"]);
@@ -120,5 +120,22 @@ describe("the counts when the first reads fail", () => {
 
     expect(Number(allCount())).toBeGreaterThan(0);
     expect(screen.queryByText(BANNER)).toBeNull();
+  });
+});
+
+describe("a failed load of something else while the counts recover", () => {
+  it("keeps its message when the counts answer", async () => {
+    await mountMainWindow(SCENARIOS["counts-retry"], (engine) => {
+      engine.queueList = async () => {
+        throw new Error("the queues are gone");
+      };
+    });
+    expect(screen.getByText("Bitwire couldn't load your queues: the queues are gone")).toBeTruthy();
+
+    await vi.advanceTimersByTimeAsync(6750);
+    await redrawn();
+
+    expect(Number(allCount())).toBeGreaterThan(0);
+    expect(screen.getByText("Bitwire couldn't load your queues: the queues are gone")).toBeTruthy();
   });
 });

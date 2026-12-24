@@ -6,6 +6,7 @@
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import type { CountsResult, EngineApi } from "../engine/rpc.gen";
+import { LinkError } from "../engine/errors";
 import type { Scheduler } from "../engine/scheduler";
 import type { EngineTransport } from "../engine/transport";
 import { changesCounts } from "./countEvents";
@@ -26,6 +27,11 @@ interface Reads {
   scheduler: Scheduler;
   onCounts: (result: CountsResult) => void;
   onFailure: (error: unknown) => void;
+}
+
+/** The call lost its engine, which the connection change and the reconnect read answer, in whatever order the shell reports them. */
+function isCutOff(error: unknown): boolean {
+  return error instanceof LinkError && (error.failure.kind === "closed" || error.failure.kind === "notConnected");
 }
 
 /** Decides when to read: one at a time, after the events' pause, again after a failure, never while away. */
@@ -121,6 +127,9 @@ class CountsReads {
     }
     this.isReading = false;
     this.isDirty = false;
+    if (isCutOff(error)) {
+      return;
+    }
     this.io.onFailure(error);
     this.cancelRetry = this.io.scheduler.after(this.retryDelay, () => this.read());
     this.retryDelay = Math.min(this.retryDelay * 2, RETRY_MAX_MS);
@@ -138,7 +147,11 @@ export function createLiveCounts(api: Pick<EngineApi, "jobCounts">, transport: E
   const [counts, setCounts] = createSignal<Counts | null>(null, {
     equals: (left, right) => left === right || (left !== null && right !== null && sameCounts(left, right)),
   });
-  const reads = new CountsReads({ read: () => api.jobCounts(), scheduler: link.scheduler, onCounts: (result) => (setCounts(countsFromResult(result)), report.recovered()), onFailure: report.failed });
+  const onCounts = (result: CountsResult) => {
+    setCounts(countsFromResult(result));
+    report.recovered();
+  };
+  const reads = new CountsReads({ read: () => api.jobCounts(), scheduler: link.scheduler, onCounts, onFailure: report.failed });
   onCleanup(transport.listen((notification) => changesCounts(notification) && reads.heard()));
   createEffect(on(link.isConnected, (isConnected) => (isConnected ? reads.back() : reads.away())));
   onCleanup(() => reads.stop());

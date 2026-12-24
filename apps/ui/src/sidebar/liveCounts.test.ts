@@ -1,6 +1,7 @@
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 
+import { LinkError } from "../engine/errors";
 import type { CountsResult } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { ManualScheduler } from "../testing/manualScheduler";
@@ -260,6 +261,20 @@ describe("createLiveCounts when a read fails", () => {
     expect(live.reads.length).toBe(before + 1);
   });
 
+  it("ignores an event heard while the retry waits, so a steady stream cannot defeat the backoff", async () => {
+    const live = start(true, { isFailing: true });
+    await flush();
+    await live.pass(500);
+
+    live.emit(ADDED);
+    expect(live.scheduler.pending).toBe(1);
+    await live.pass(499);
+    expect(live.reads.length).toBe(1);
+    await live.pass(1);
+
+    expect(live.reads.length).toBe(2);
+  });
+
   it("does not try again while the engine is away, and reads once when it is back", async () => {
     const live = start(true, { isFailing: true });
     await flush();
@@ -324,6 +339,73 @@ describe("createLiveCounts when the engine drops during a read", () => {
     await flush();
 
     expect(live.counts()).toBeNull();
+  });
+});
+
+describe("createLiveCounts when the engine is lost mid-read, whichever the shell reports first", () => {
+  async function heldRead() {
+    const live = await started();
+    live.engine.isHolding = true;
+    live.emit(ADDED);
+    await live.pass(150);
+    expect(live.held.length).toBe(1);
+    return live;
+  }
+
+  it.each([
+    ["closed", new LinkError({ kind: "closed", cause: "the engine exited" })],
+    ["notConnected", new LinkError({ kind: "notConnected" })],
+  ])("is silent and not tried again when the %s rejection comes before the connection change", async (_name, error) => {
+    const live = await heldRead();
+
+    live.held[0]?.reject(error);
+    await live.pass(120_000);
+    expect(live.failures).toEqual([]);
+    expect(live.reads.length).toBe(1);
+    expect(live.scheduler.pending).toBe(0);
+    live.setConnected(false);
+    live.setConnected(true);
+    await live.pass(0);
+
+    expect(live.reads.length).toBe(2);
+  });
+
+  it("is silent when the rejection comes after the connection change", async () => {
+    const live = await heldRead();
+
+    live.setConnected(false);
+    live.held[0]?.reject(new LinkError({ kind: "closed", cause: "the engine exited" }));
+    await live.pass(120_000);
+
+    expect(live.failures).toEqual([]);
+    expect(live.reads.length).toBe(1);
+  });
+
+  it("reports a reply that made no sense, and tries again", async () => {
+    const live = await heldRead();
+
+    live.held[0]?.reject(new LinkError({ kind: "badReply", cause: "not JSON" }));
+    await flush();
+
+    expect(live.failures.length).toBe(1);
+    expect(live.scheduler.pending).toBe(1);
+  });
+
+  it("lets the cut-off read's late rejection change nothing once a newer read is out", async () => {
+    const live = await heldRead();
+    live.setConnected(false);
+    live.setConnected(true);
+    await live.pass(0);
+    expect(live.held.length).toBe(2);
+
+    live.held[0]?.reject(new Error("connection lost"));
+    await flush();
+    expect(live.failures).toEqual([]);
+    expect(live.scheduler.pending).toBe(0);
+    live.emit(ADDED);
+    await live.pass(5000);
+
+    expect(live.held.length).toBe(2);
   });
 });
 
