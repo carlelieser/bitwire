@@ -808,14 +808,30 @@ never lets a name take that shape (§12.3), so a new name never opens an
 existing file through its short name.
 
 `prepare_beneath` opens a part as `prepare` does, at a path given
-beneath a folder: it never resolves outside the folder, and never follows
-a link at the last component. A `..`, an absolute path, a link at any
-component pointing out of the folder, and a link at the part's own name
-are each refused; a link that stays beneath the folder is followed.
-`bw-adapter-fs` builds it on `cap-std` with `cap-fs-ext`'s no-follow for
-the last component, which open beneath a folder on Linux, macOS, FreeBSD,
-and Windows, rather than its own walk; `bw_testkit::contract::storage::beneath`
-holds the cases both it and `MemoryStorage` pass.
+beneath a folder, and `create_part` makes a part store the same way: it
+never resolves outside the folder and never follows a link beneath it.
+The folder itself is opened by its path once, following links, since
+the download folder (a category's or the job's chosen folder) is the
+person's choice and is often a link the system or they made; it is the
+containment root, and the open handle is what every later step uses.
+Beneath it, every folder on the way is made and opened one name at a
+time with no link followed (`cap-fs-ext`'s `open_dir_nofollow`), each
+beneath the last, and the part's own name is opened with
+`FollowSymlinks::No`; a torrent's metainfo never makes a link, so a link
+anywhere in its tree came from outside. A `..`, an absolute path, or an
+empty name fails with `NotFound`, and a link at any folder on the way or
+at the part's own name fails with `PermissionDenied`, wherever it
+points; so the torrent's own folder beneath the download folder is never
+a link, and a link there is `file_in_the_way` (§7.5). A new part is
+created exclusively (`create_new`), so it is never an existing hard
+link, and a name already there is a reopen; a reopened part with more
+than one link, read from the open handle (`nlink` on Unix,
+`nNumberOfLinks` from `GetFileInformationByHandle` on Windows), is never
+written and fails with `part_linked`, since the engine has no path yet
+that fetches a lost torrent part again. `bw-adapter-fs` builds it on
+`cap-std` and `cap-fs-ext`; `bw_testkit::contract::storage::beneath`
+holds the cases both it and `MemoryStorage` pass, on Windows with
+directory junctions for folder links.
 
 `finalize` never replaces a file, under any policy: a taken name fails
 with `AlreadyExists` except under `Rename`, which numbers around it. A
@@ -1239,7 +1255,8 @@ when it moves to another queue.
   Skip skips the job, Fail refuses it, Rename numbers the root at first
   run, and Overwrite writes into an existing folder, replacing only the
   files the torrent places; a link or a non-folder at the root is refused
-  under every policy. Parts and files below a job's folder are opened
+  under every policy, with `file_exists` and the detail
+  `file_in_the_way`, at the first run and at every run after it. Parts and files below a job's folder are opened
   through `StoragePort` beneath that folder, never through a link. `job.add`
   leaves out an entry under `Skip` whose own name a file has, listing it
   in `notAdded` (reason `file_exists`). Under `Skip` and `Fail`, each attempt checks the name after the probe and, when a
@@ -2432,7 +2449,10 @@ Conventions:
   with the next removal's commit. A torrent job's file work (its
   selected files to the Trash, its parts and part store deleted, §6.3)
   is not stored yet, as a row holds one path: a crash or a stop part-way
-  leaves the rest where it is. A crash after a batch's commit and
+  leaves the rest where it is. Each of its entries is dealt with on its
+  own: one that is not the job's, as a link planted at a part's or a
+  file's name is, is left as it is, never deleted, and the job is listed
+  in `dataKept`; the rest goes, and the removal succeeds. A crash after a batch's commit and
   before its file work ends, or a stop that passes its bound there,
   leaves those rows, and the next start works through them before any job
   runs: each file goes to the Trash and each part is deleted, and one
