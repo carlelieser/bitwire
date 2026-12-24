@@ -10,6 +10,7 @@ import { createAddFlow } from "../add/flow";
 import { CategoriesProvider } from "../categories/context";
 import { toasts } from "../components";
 import type { JobView } from "../engine/rpc.gen";
+import type { Scheduler } from "../engine/scheduler";
 import type { EngineTransport } from "../engine/transport";
 import type { SpeedLimit } from "../limits/speedLimit";
 import type { SidebarState } from "../sidebar/state";
@@ -47,10 +48,11 @@ export interface JobsViewProps {
   isDimmed: () => boolean;
   /** What the search field holds; the window keeps it across the engine's restarts. */
   searchInput: SearchInput;
+  scheduler: Scheduler;
 }
 
 export function JobsView(props: JobsViewProps) {
-  const data = createJobsData(props.transport, props.sidebar);
+  const data = createJobsData(props.transport, props.sidebar, { isConnected: () => !props.isDimmed(), scheduler: props.scheduler });
   const { api, table } = data;
   const search = createJobSearch(data, { input: props.searchInput, isDimmed: props.isDimmed, view: props.sidebar.view });
   const isMac = /mac/i.test(navigator.platform);

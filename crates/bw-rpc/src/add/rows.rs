@@ -5,8 +5,9 @@
 use std::path::PathBuf;
 
 use bw_app::{AppError, Engine};
+use bw_core::add_key::AddKey;
 use bw_core::api::add::AddInput;
-use bw_core::api::{ErrorData, ErrorKind, RpcError};
+use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::locator::Locator;
 use bw_core::request_rules;
 use bw_core::text_bounds::{self, JobText};
@@ -30,6 +31,28 @@ fn link(index: usize, input: &AddInput) -> Result<Locator, RpcError> {
         return Err(refused(refusal.at(&input_path(index, input))));
     }
     Ok(link)
+}
+
+/// The row's add key, refused at its path unless it is 32 hex digits.
+pub(super) fn row_key(index: usize, input: &AddInput) -> Result<Option<AddKey>, RpcError> {
+    let AddInput::Entry(entry) = input else {
+        return Ok(None);
+    };
+    let Some(text) = entry.key.as_deref() else {
+        return Ok(None);
+    };
+    let key = AddKey::parse(text).ok_or_else(|| {
+        let mut data = ErrorData::of(ErrorKind::InvalidParams);
+        data.field = Some(ErrorField::Key);
+        data.path = Some(key_path(index));
+        RpcError::with_data(data, "a key is 32 hex digits")
+    })?;
+    Ok(Some(key))
+}
+
+/// Where the row's key is in the params.
+pub(crate) fn key_path(index: usize) -> String {
+    format!("inputs[{index}].key")
 }
 
 /// Where the entry's input is in the params.

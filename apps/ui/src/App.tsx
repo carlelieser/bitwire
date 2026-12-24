@@ -5,6 +5,7 @@ import { type Connection, isListDimmed } from "./engine/connection";
 import { ConnectionBanner } from "./engine/ConnectionBanner";
 import { type FailedConnection, StartFailed } from "./engine/StartFailed";
 import { EngineApi } from "./engine/rpc.gen";
+import { BROWSER_SCHEDULER, type Scheduler } from "./engine/scheduler";
 import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
@@ -29,6 +30,8 @@ export interface AppProps {
   client: ClientSettingsStore;
   /** The engine's plugins; without, the engine's gateway, which has none yet. */
   plugins?: PluginGateway | undefined;
+  /** When delayed reads run; the browser's timers unless a test moves time by hand. */
+  scheduler?: Scheduler;
 }
 
 /** The window draws at once; the engine connection fills in (FEATURES §5). */
@@ -86,7 +89,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
       <main class="content">
         <ConnectionBanner connection={connection()} onRestart={props.engine.restart} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
-          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} searchInput={searchInput} />
+          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} searchInput={searchInput} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />
         </Show>
       </main>
       <footer class="status-bar">
