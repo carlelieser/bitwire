@@ -1955,9 +1955,9 @@ How the engine runs the rows above for a package installed from a file:
   limits of [§3](#3-package-format): compiling a component at every
   limit at once (15,000 functions) takes 1.8 s and 151 MiB at peak,
   measured once, on an Apple M1 Max under load, so one plugin can hold
-  the compile turn for about that long. It then starts the plugin; if `init` fails the plugin
-  stays installed and off, and `plugin.changed` reports `installed` and
-  then `faulted`.
+  the compile turn for about that long. It then starts the plugin; if
+  `init` fails the plugin stays installed and off, and `plugin.changed`
+  reports `installed` and then `faulted`.
 - **Compiling**: every start compiles the stored package (§5
   "Compilation"): at engine start, enable, and a grant change that
   restarts a plugin, as well as install. One package compiles at a time,
