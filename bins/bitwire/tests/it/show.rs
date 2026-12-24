@@ -59,13 +59,7 @@ fn failed_job() -> JobView {
         detail: None,
         challenge: None,
     });
-    let mut entries = vec![entry(1, LogEvent::Added)];
-    entries.extend((2..25).map(|seq| entry(seq, LogEvent::Retried)));
-    entries.push(entry(25, LogEvent::Offline));
-    shown.log = Some(JobLogView {
-        entries,
-        has_earlier: false,
-    });
+    shown.log = Some(long_log());
     shown.request = Some(RequestView {
         user_agent: Some("curl/8".to_owned()),
         referrer_origin: Some("https://example.com".to_owned()),
@@ -84,7 +78,22 @@ fn failed_job() -> JobView {
         connection(ConnectionStatus::Downloading, Some("cdn.example.net"), 1_048_576),
         connection(ConnectionStatus::Stalled, None, 0),
     ]);
-    shown.checksums = vec![ChecksumView {
+    shown.checksums = vec![verified_sha256()];
+    shown
+}
+
+fn long_log() -> JobLogView {
+    let mut entries = vec![entry(1, LogEvent::Added)];
+    entries.extend((2..25).map(|seq| entry(seq, LogEvent::Retried)));
+    entries.push(entry(25, LogEvent::Offline));
+    JobLogView {
+        entries,
+        has_earlier: false,
+    }
+}
+
+fn verified_sha256() -> ChecksumView {
+    ChecksumView {
         algorithm: "sha256".to_owned(),
         expected: "abcd".to_owned(),
         origin: ChecksumOriginView::User,
@@ -93,8 +102,7 @@ fn failed_job() -> JobView {
         verified_at: None,
         is_weak: false,
         range: None,
-    }];
-    shown
+    }
 }
 
 /// A job whose log the engine cut at its start.

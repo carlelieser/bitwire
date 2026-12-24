@@ -17,7 +17,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use bw_adapter_os::{NoPolicy, OsPolicy, TomlPolicy};
-use bw_core::exit;
+/// The engine's own database, which a test opens to give an engine jobs.
+pub use bw_core::exit;
 use bw_core::location::{self, Location, Surroundings};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::{PolicyPort, StateError, StateErrorKind};

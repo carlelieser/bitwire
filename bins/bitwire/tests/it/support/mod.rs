@@ -12,8 +12,7 @@ pub mod schema;
 
 use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session, Terminal};
 use bw_core::ports::{StatePort, StateWrite};
-use bw_engine::{Engine, EngineConfig, NoPolicy, TomlPolicy};
-use bw_store_sqlite::SqliteStore;
+use bw_engine::{Engine, EngineConfig, NoPolicy, SqliteStore, TomlPolicy};
 use tempfile::TempDir;
 
 /// What a run printed and ended with.
