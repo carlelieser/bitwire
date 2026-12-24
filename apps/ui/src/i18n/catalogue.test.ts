@@ -13,7 +13,8 @@ downloads = { $count ->
 saved-as = Your previous settings were saved as { $file }.
 only-english = Only in English
 share = { NUMBER($done, style: "percent", maximumFractionDigits: 0) }
-day = { DATETIME($at, dateStyle: "long", timeZone: "UTC") }
+day = { DATETIME($at, dateStyle: "long") }
+exact = { NUMBER($n, minimumFractionDigits: 2, notation: "compact") }
 `;
 
 const ARABIC = `
@@ -40,6 +41,7 @@ describe("the catalogue", () => {
   it("falls back to English in a release build, then to the message's id", () => {
     const release = createCatalogue(SOURCES, { locale: "ar" }, false);
 
+    expect(release.format("saved-as", { file: "x.toml" })).toBe("x.toml");
     expect(release.format("only-english")).toBe("Only in English");
     expect(release.format("no-such-message")).toBe("no-such-message");
   });
@@ -64,12 +66,20 @@ describe("the catalogue", () => {
 
   it("formats numbers and dates in the system's regional format, and the plural form by the text's language", () => {
     const german = createCatalogue(SOURCES, { locale: "en-US", region: "de-DE" }, true);
-    const at = Date.UTC(2026, 11, 24);
+    const at = Date.UTC(2026, 11, 24, 12);
 
     expect(german.format("downloads", { count: 1_234.5 })).toBe(`${isolated("1.234,5")} downloads`);
     expect(german.format("downloads", { count: 1 })).toBe(`${isolated("1")} download`);
     expect(german.format("share", { done: 0.49 })).toBe(new Intl.NumberFormat("de-DE", { style: "percent" }).format(0.49));
-    expect(german.format("day", { at: new Date(at) })).toBe(new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "UTC" }).format(at));
+    expect(german.format("day", { at: new Date(at) })).toBe(new Intl.DateTimeFormat("de-DE", { dateStyle: "long" }).format(at));
+  });
+
+  it("takes only the options Fluent allows a message, and fails a test on an argument that is not a number or date", () => {
+    const english = createCatalogue(SOURCES, { locale: "en-US", region: "en-US" }, true);
+
+    expect(english.format("exact", { n: 1_234 })).toBe("1,234.00");
+    expect(() => english.format("share", { done: "half" })).toThrow("Formatting message share: Invalid argument to NUMBER");
+    expect(() => english.format("day", { at: "today" })).toThrow("Formatting message day: Invalid argument to DATETIME");
   });
 
   it("places an argument as text, isolated, whatever it holds", () => {

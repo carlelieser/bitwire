@@ -35,17 +35,49 @@ class RegionalDateTime extends FluentDateTime {
   }
 }
 
-/** The options a message gives `NUMBER()` or `DATETIME()`, unwrapped from Fluent's values. */
-function options(named: Record<string, FluentValue>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(named).map(([name, value]) => [name, value.valueOf()]));
+/** The options a message may give `NUMBER()`: Fluent's own, and `style`, for a percentage. */
+const NUMBER_OPTIONS: readonly string[] = ["unitDisplay", "currencyDisplay", "useGrouping", "minimumIntegerDigits", "minimumFractionDigits", "maximumFractionDigits", "minimumSignificantDigits", "maximumSignificantDigits", "style"];
+
+/** The options a message may give `DATETIME()`: Fluent's own. */
+const DATETIME_OPTIONS: readonly string[] = ["dateStyle", "timeStyle", "fractionalSecondDigits", "dayPeriod", "hour12", "weekday", "era", "year", "month", "day", "hour", "minute", "second", "timeZoneName"];
+
+/** The allowed options a message gives, unwrapped from Fluent's values. */
+function options(named: Record<string, FluentValue>, allowed: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(named).flatMap(([name, value]) => (allowed.includes(name) ? [[name, value.valueOf()]] : [])));
 }
 
-/** `NUMBER()` and `DATETIME()` as Fluent defines them, formatting in `region`. */
-export function regionalFunctions(region: string | undefined): Record<string, FluentFunction> {
-  return {
-    NUMBER: ([value], named) => (value instanceof FluentNumber ? new RegionalNumber(value.valueOf(), { ...value.opts, ...options(named) }, region) : (value ?? new FluentNone("NUMBER()"))),
-    DATETIME: ([value], named) => (value instanceof FluentDateTime ? new RegionalDateTime(value.toNumber(), { ...value.opts, ...options(named) }, region) : (value ?? new FluentNone("DATETIME()"))),
+/** `NUMBER()` as Fluent defines it, formatting in `region`; a bad argument is an error Fluent records. */
+function regionalNumber(region: string | undefined): FluentFunction {
+  return ([value], named) => {
+    if (value instanceof FluentNone) {
+      return new FluentNone(`NUMBER(${value.valueOf()})`);
+    }
+    if (value instanceof FluentNumber) {
+      return new RegionalNumber(value.valueOf(), { ...value.opts, ...options(named, NUMBER_OPTIONS) }, region);
+    }
+    if (value instanceof FluentDateTime) {
+      return new RegionalNumber(value.toNumber(), options(named, NUMBER_OPTIONS), region);
+    }
+    throw new TypeError("Invalid argument to NUMBER");
   };
+}
+
+/** `DATETIME()` as Fluent defines it, formatting in `region`. */
+function regionalDateTime(region: string | undefined): FluentFunction {
+  return ([value], named) => {
+    if (value instanceof FluentNone) {
+      return new FluentNone(`DATETIME(${value.valueOf()})`);
+    }
+    if (value instanceof FluentDateTime || value instanceof FluentNumber) {
+      return new RegionalDateTime(value instanceof FluentDateTime ? value.toNumber() : value.valueOf(), options(named, DATETIME_OPTIONS), region);
+    }
+    throw new TypeError("Invalid argument to DATETIME");
+  };
+}
+
+/** `NUMBER()` and `DATETIME()`, formatting in `region`. */
+export function regionalFunctions(region: string | undefined): Record<string, FluentFunction> {
+  return { NUMBER: regionalNumber(region), DATETIME: regionalDateTime(region) };
 }
 
 /** The arguments as Fluent takes them, with every number and date formatting in `region`. */
