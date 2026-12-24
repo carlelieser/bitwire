@@ -1,7 +1,7 @@
 //! Bencode: every value round-trips byte for byte, and every form with a
 //! second spelling, or past a bound, is refused where it starts.
 
-use bw_core::torrent::bencode::{DecodeErrorKind, DecodeLimits, Dict, Value, decode, encode};
+use bw_core::torrent::bencode::{DecodeErrorKind, DecodeLimits, Value, decode, encode};
 use bw_core::torrent::limits;
 use proptest::prelude::*;
 
@@ -98,24 +98,31 @@ enum OwnedValue {
     Dict(Vec<(Vec<u8>, OwnedValue)>),
 }
 
-fn borrowed(value: &OwnedValue) -> Value<'_> {
+/// The bencode of `value`, written apart from the core's encoder.
+fn encoded(value: &OwnedValue) -> Vec<u8> {
+    let framed = |bytes: &[u8]| [format!("{}:", bytes.len()).as_bytes(), bytes].concat();
     match value {
-        OwnedValue::Integer(number) => Value::Integer(*number),
-        OwnedValue::Bytes(bytes) => Value::Bytes(bytes),
-        OwnedValue::List(items) => Value::List(items.iter().map(borrowed).collect()),
-        OwnedValue::Dict(entries) => Value::Dict(Dict::from_entries(
-            entries
+        OwnedValue::Integer(number) => format!("i{number}e").into_bytes(),
+        OwnedValue::Bytes(bytes) => framed(bytes),
+        OwnedValue::List(items) => [
+            b"l".to_vec(),
+            items.iter().flat_map(encoded).collect(),
+            b"e".to_vec(),
+        ]
+        .concat(),
+        OwnedValue::Dict(entries) => {
+            let members = entries
                 .iter()
-                .map(|(key, item)| (key.as_slice(), borrowed(item)))
-                .collect(),
-        )),
+                .flat_map(|(key, item)| [framed(key), encoded(item)].concat());
+            [b"d".to_vec(), members.collect(), b"e".to_vec()].concat()
+        }
     }
 }
 
 proptest! {
     #[test]
     fn every_value_round_trips_byte_for_byte(value in values()) {
-        let bytes = encode(&borrowed(&value));
+        let bytes = encoded(&value);
         let decoded = decode(&bytes, LIMITS).expect("an encoded value decodes");
         prop_assert_eq!(encode(&decoded), bytes);
     }
