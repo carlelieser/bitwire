@@ -16,6 +16,7 @@ mod net_env;
 mod plugin_state;
 mod policy;
 mod protocol;
+mod random;
 mod records;
 mod resolver;
 mod state;
@@ -42,6 +43,7 @@ pub use plugin_state::{
 };
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
+pub use random::RandomPort;
 pub use records::{
     Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord,
     SealedContext,

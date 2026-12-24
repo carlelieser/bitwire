@@ -22,6 +22,7 @@ import { FakeUndo } from "./fakeUndo";
 import { checkDuplicates } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
 import { previewNames } from "./fakeNames";
+import { probeWaitMs } from "./probes";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
@@ -78,10 +79,10 @@ export class FakeEngine implements EngineMethods {
     this.probeMs = scenario.probeMs;
   }
 
-  /** Waits as long as the scenario says a probe takes. */
-  private probeTime(): Promise<void> {
-    const delay = this.probeMs;
-    return delay === undefined ? Promise.resolve() : new Promise((done) => setTimeout(done, delay));
+  /** Waits as long as the scenario says a probe takes, and as the engine waits for a busy host's connections. */
+  private probeTime(input: string): Promise<void> {
+    const delay = (this.probeMs ?? 0) + probeWaitMs(input);
+    return delay === 0 ? Promise.resolve() : new Promise((done) => setTimeout(done, delay));
   }
 
   /** A retried job the server asks again for a sign-in fails before it runs. */
@@ -155,7 +156,7 @@ export class FakeEngine implements EngineMethods {
   jobCounts: EngineApi["jobCounts"] = async () => jobCounts(this.jobs.all());
   jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
   jobProbe: EngineApi["jobProbe"] = async (params) => {
-    await this.probeTime();
+    await this.probeTime(params.input);
     const probe = this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
     return this.hasPlugins ? { ...probe, ...probePlugins(params.input) } : probe;
   };

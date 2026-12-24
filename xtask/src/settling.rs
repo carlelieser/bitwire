@@ -16,7 +16,7 @@ pub const YIELDING: &[(&str, &str)] = &[
     ),
     (
         "crates/bw-app/tests/it/support/wait.rs",
-        "`settled` yields only to see a task that never waits, then settles on paused time",
+        "`still` yields only to see a task that never waits; `settled` then settles on paused time",
     ),
 ];
 

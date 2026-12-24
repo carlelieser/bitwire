@@ -81,6 +81,7 @@ impl Stored {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: Vec::new(),
             credentials: credentials.clone(),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let settings = Settings::new(folder.path().to_owned());
         let engine = Engine::start(ports, settings, Layers::default())
