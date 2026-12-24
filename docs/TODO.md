@@ -43,6 +43,7 @@ has decided yet.
 | --- | --- | --- |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
+| `job.input` error 1105 (A-94) | Its follow-up PR | Unscheduled |
 
 Job data the API doesn't report, which the detail pane needs:
 
