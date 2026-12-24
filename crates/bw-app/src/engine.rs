@@ -92,6 +92,8 @@ pub(crate) struct Core {
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
     pub(crate) warnings: broadcast::Sender<String>,
+    /// The receiver made with `warnings`, for the first `Engine::warnings`.
+    first_warnings: Mutex<Option<broadcast::Receiver<String>>>,
 }
 
 /// Warnings kept for a log writer that falls behind.
@@ -141,6 +143,7 @@ impl Engine {
             placing: tokio::sync::Mutex::default(),
             removals: Removals::default(),
         };
+        let (warnings, first_warnings) = broadcast::channel(WARNINGS_KEPT);
         let core = Arc::new(Core {
             shared,
             running: Mutex::new(HashMap::new()),
@@ -148,17 +151,26 @@ impl Engine {
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
-            warnings: broadcast::Sender::new(WARNINGS_KEPT),
+            warnings,
+            first_warnings: Mutex::new(Some(first_warnings)),
         });
         run_beside(&core, kicks);
         core.kick();
         Ok(Self { core, default_queue })
     }
 
-    /// The warnings the engine has from now on, one line each, for the
-    /// process that runs it to write to its log.
+    /// The engine's warnings, one line each, for the process that runs it
+    /// to write to its log. The first call holds every line since the
+    /// engine was created, up to the last `WARNINGS_KEPT`; a later call
+    /// holds the lines from then on.
     pub fn warnings(&self) -> broadcast::Receiver<String> {
-        self.core.warnings.subscribe()
+        let first = self
+            .core
+            .first_warnings
+            .lock()
+            .expect("first warnings lock")
+            .take();
+        first.unwrap_or_else(|| self.core.warnings.subscribe())
     }
 
     /// Whether a verifier computes `algorithm`, so checksums in it are enforced.
