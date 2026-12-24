@@ -54,6 +54,9 @@ packages are uploaded as workflow artifacts. Nothing is published.
   `crates/bw-core/src/special_addresses/table.rs` and the copy of the
   registry's rows in its test. If a registry changed, update both and the
   dates in the table's doc comment.
+- [ ] Build the torrent adapter for release with its `libtorrent` feature and
+  run `cargo xtask check-bridge-symbols` (CONTRIBUTING, "The libtorrent
+  feature"): no test-only bridge symbol may ship.
 
 ## Signing
 
