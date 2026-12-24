@@ -3693,17 +3693,18 @@ login or the way the URL is written): the later row shows the info line
 choice, and is left out of the add, which keeps the first, but not yet: until
 it is built, every row is asked about, checked or not, and a link given twice
 in one add shows no line; the add makes one download of it, from the first
-of its rows. Unchecking the first of them leaves the other a row of its own, which the next answer then
-shows as it is, fresh or a duplicate of a job. A repeat row's own login,
-typed in its link or in its Sign-in field, and its other Advanced options go
-with it: the add reports its place in `requestOptionsNotApplied`, so the row
-says "Its options won't be applied while it repeats an earlier row." and the
-toast "Options not applied to {names}: already in downloads." follows the
-add, as for a skipped duplicate. A login that should be used goes with the
-row that is kept, or the earlier row is unchecked. The call is `read` scope,
-so the answer shows once the engine is reached; until then the row shows no
-status and the add decides, as it always does. The choice **Skip**, **Add again**, or
-**Replace** is sent as `onDuplicate`.
+of its rows. Unchecking the first of them leaves the other a row of its own,
+which the next answer then shows as it is, fresh or a duplicate of a job. A
+repeat row's own login, typed in its link or in its Sign-in field, and its
+other Advanced options go with it: the add reports its place in
+`requestOptionsNotApplied`, so the row says "Its options won't be applied
+while it repeats an earlier row." and the toast "Options not applied to
+{names}: already in downloads." follows the add, as for a skipped duplicate.
+A login that should be used goes with the row that is kept, or the earlier
+row is unchecked. The call is `read` scope, so the answer shows once the
+engine is reached; until then the row shows no status and the add decides,
+as it always does. The choice **Skip**, **Add again**, or **Replace** is
+sent as `onDuplicate`.
 
 The checked rows go in one `job.add` while they fit in one, each row's
 Advanced values as its entry's own options (ARCHITECTURE §9.2), so those

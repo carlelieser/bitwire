@@ -3,7 +3,6 @@
 // parameter the schema adds or changes fails the type check here.
 
 import type { EngineApi, EngineStatus, FreeSpaceResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
-import { LinkError } from "../engine/errors";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
@@ -23,7 +22,7 @@ import { FakeSettings } from "./fakeSettings";
 import { FakeSignIns } from "./fakeSignIn";
 import { isSignInRequest } from "../signin/ask";
 import { FakeUndo } from "./fakeUndo";
-import { checkDuplicates } from "./fakeDuplicates";
+import { checkDuplicates, failCheck } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
 import { previewNames } from "./fakeNames";
 import { fakeEnginePlugins } from "./fakeEnginePlugins";
@@ -187,13 +186,7 @@ export class FakeEngine implements EngineMethods {
   };
   jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => {
     this.duplicateChecks += 1;
-    const plan = this.duplicateCheck;
-    if (plan?.kind === "away") {
-      throw new LinkError({ kind: "notConnected" });
-    }
-    if (plan?.kind === "refused" && this.duplicateChecks <= (plan.first ?? Infinity)) {
-      throw refused({ kind: "internal" }, "the duplicate check failed");
-    }
+    failCheck(this.duplicateCheck, this.duplicateChecks);
     return checkDuplicates(this.jobs.all(), params);
   };
   jobProbe: EngineApi["jobProbe"] = async (params) => {
