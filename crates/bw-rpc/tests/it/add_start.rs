@@ -118,3 +118,29 @@ async fn an_unknown_field_inside_credentials_or_an_entrys_options_is_refused_whe
     }
     assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(0));
 }
+
+/// A paused add that replaces an existing job stores the replacing job
+/// paused: the one path where a record is made after a removal.
+#[tokio::test(start_paused = true)]
+async fn a_paused_add_that_replaces_a_job_stores_the_new_one_paused() {
+    let mut peer = Peer::ready().await;
+    let first = peer
+        .ok(
+            "job.add",
+            json!({ "inputs": [URL], "options": { "start": "paused" } }),
+        )
+        .await;
+    peer.ok("job.resume", json!({ "ids": first["ids"] })).await;
+
+    let replacing = peer
+        .ok(
+            "job.add",
+            json!({ "inputs": [URL], "onDuplicate": "replace", "options": { "start": "paused" } }),
+        )
+        .await;
+
+    let id = &replacing["ids"][0];
+    assert_ne!(id, &first["ids"][0]);
+    assert_eq!(peer.ok("job.get", json!({ "id": id })).await["state"], "paused");
+    assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(1));
+}
