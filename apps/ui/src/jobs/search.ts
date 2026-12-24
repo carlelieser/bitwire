@@ -7,14 +7,11 @@
 import { createBackoff } from "../detail/retry";
 import { engineData } from "../engine/errors";
 import type { EngineApi, QueryLimit } from "../engine/rpc.gen";
+import { Pause } from "./pause";
 import { SearchAnswer } from "./searchAnswer";
 import { PendingWork, type ReadPlan, type SearchEvent } from "./searchEvents";
 
-/** The pause after the last keystroke or event before the engine is asked (FEATURES §5 "Job list"). */
-export const SEARCH_DEBOUNCE_MS = 150;
-
-/** The longest a read waits for that pause to hold, so a steady stream of events cannot starve it. */
-export const SEARCH_MAX_WAIT_MS = 1_000;
+export { SEARCH_DEBOUNCE_MS, SEARCH_MAX_WAIT_MS } from "./pause";
 
 export interface SearchResult {
   /** The query these ids answer. */
@@ -82,8 +79,7 @@ export class JobSearch {
   private reading: number | null = null;
   private isConnected = true;
   private isStopped = false;
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private maxWait: ReturnType<typeof setTimeout> | undefined;
+  private readonly pause = new Pause(() => void this.read());
   /** Set while a failed read waits to be tried again; events do not shorten the wait. */
   private retry: ReturnType<typeof setTimeout> | undefined;
   private nextRetry = createBackoff();
@@ -159,9 +155,7 @@ export class JobSearch {
   }
 
   private stopWaiting(): void {
-    clearTimeout(this.timer);
-    clearTimeout(this.maxWait);
-    this.maxWait = undefined;
+    this.pause.cancel();
     clearTimeout(this.retry);
     this.retry = undefined;
   }
@@ -189,21 +183,10 @@ export class JobSearch {
     }
   }
 
-  /** Reads after the pause, and at the latest `SEARCH_MAX_WAIT_MS` after the first call that began a wait. */
   private schedule(): void {
-    if (this.retry !== undefined) {
-      return;
+    if (this.retry === undefined) {
+      this.pause.restart();
     }
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.start(), SEARCH_DEBOUNCE_MS);
-    this.maxWait ??= setTimeout(() => this.start(), SEARCH_MAX_WAIT_MS);
-  }
-
-  private start(): void {
-    clearTimeout(this.timer);
-    clearTimeout(this.maxWait);
-    this.maxWait = undefined;
-    void this.read();
   }
 
   private set(state: SearchState): void {
