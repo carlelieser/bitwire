@@ -88,7 +88,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | General: open at login, language | Their features | With each feature |
 | Downloads: history retention; only **When a file already exists**, **Look for published checksums** and **Clear completed** are there | History retention | With each feature |
 | Advanced: diagnostics, experimental flags | Their features | With each feature |
-| Sections for Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
+| Sections for Proxies, Browser, Privacy, and Plugins | Their features | With each feature |
 
 ### Tray and menu bar
 
