@@ -6,13 +6,16 @@
 
 use bw_app::Engine;
 use bw_core::api::job::{
-    DEFAULT_PAGE, ListFields, ListParams, ListResult, ListSort, MAX_IDS, MAX_PAGE, SortDirection, SortField,
+    DEFAULT_PAGE, JobView, ListFields, ListParams, ListResult, ListSort, MAX_IDS, MAX_PAGE, SortDirection,
+    SortField,
 };
 use bw_core::api::listing::Listing;
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::id_prefix::IdPrefix;
 use bw_core::ids::JobId;
-use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, TimeRange};
+use bw_core::ports::{
+    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, TimeRange,
+};
 use bw_core::search::{QueryLimit, SearchText};
 use bw_core::time::Timestamp;
 use serde_json::Value;
@@ -32,7 +35,7 @@ pub async fn list(engine: &Engine, params: Value, listing: Listing) -> Outcome {
         .as_deref()
         .map(|text| cursor::decode(text, order))
         .transpose()?;
-    let is_ids_only = params.fields == Some(ListFields::Ids);
+    let fields = params.fields;
     let filter = job_match(engine, params).await?;
     let query = JobQuery {
         filter,
@@ -40,10 +43,35 @@ pub async fn list(engine: &Engine, params: Value, listing: Listing) -> Outcome {
         after,
         limit,
     };
-    if is_ids_only {
+    if fields == Some(ListFields::Ids) {
         return reply(&ids_page(engine, &query).await?);
     }
-    jobs_page(engine, query, listing).await
+    let shown = Shown {
+        listing,
+        has_prefix: fields == Some(ListFields::WithPrefix),
+    };
+    jobs_page(engine, query, shown).await
+}
+
+/// How a page of jobs is shown: within the listing, and with each job's
+/// `idPrefixLength` when the caller asked for it.
+struct Shown {
+    listing: Listing,
+    has_prefix: bool,
+}
+
+/// The views of `jobs`, each with the length of its shortest unique id
+/// prefix when `has_prefix`.
+async fn views_of(engine: &Engine, jobs: &[JobRecord], has_prefix: bool) -> Result<Vec<JobView>, RpcError> {
+    let mut views: Vec<JobView> = jobs.iter().map(|job| job_view(engine, job)).collect();
+    if has_prefix {
+        let ids: Vec<JobId> = jobs.iter().map(|job| job.id).collect();
+        let lengths = engine.id_prefix_lengths(&ids).await.map_err(app_error)?;
+        for (view, length) in views.iter_mut().zip(lengths) {
+            view.id_prefix_length = Some(u32::try_from(length).expect("an id is 26 characters"));
+        }
+    }
+    Ok(views)
 }
 
 /// The page of `query` as jobs, ending before the first view past the
@@ -51,18 +79,18 @@ pub async fn list(engine: &Engine, params: Value, listing: Listing) -> Outcome {
 /// its cursor is the store's own; the jobs may have changed in between, so
 /// that page is measured again, and each read asks for fewer. A page lists
 /// at least one job, which a view's bound lets a message hold.
-async fn jobs_page(engine: &Engine, mut query: JobQuery, listing: Listing) -> Outcome {
+async fn jobs_page(engine: &Engine, mut query: JobQuery, shown: Shown) -> Outcome {
     loop {
         let page = engine.list_jobs(&query).await.map_err(app_error)?;
-        let views = page.items.iter().map(|job| job_view(engine, job));
-        let mut listed = listing.first(views).map_err(encoding)?;
+        let views = views_of(engine, &page.items, shown.has_prefix).await?;
+        let mut listed = shown.listing.first(&views).map_err(encoding)?;
         if listed.len() < page.items.len() && query.limit > 1 {
             query.limit = listed.len().max(1);
             continue;
         }
         if listed.is_empty() {
-            let views = page.items.iter().map(|job| job_view(engine, job));
             listed = views
+                .iter()
                 .map(serde_json::to_value)
                 .collect::<Result<_, _>>()
                 .map_err(encoding)?;
