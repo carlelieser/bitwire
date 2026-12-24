@@ -65,5 +65,6 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-7.1 | Import/export | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-7.2 | Portable mode | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-7.3 | Privacy controls | MVP | current (MVP) | QA-WEL-01 (defaults only) | — | — | FAIL | QA-D2 |
+| SPEC §8 (A-74) | Success metrics: crash-free sessions, downloads completing without manual retry | Release gate | per A-74 (SPEC text pending) | QA-SOAK-01, QA-SOAK-02 (planned, not built) | — | — | — | — |
 
 Other documents, not yet broken into rows: SPEC §6 non-functional requirements (NFR-P/R/S/C), DESIGN §2–§4 rules, PLUGINS (v0.2), ARCHITECTURE (mechanism; QA scores only what a person can observe). All UNTESTED.
