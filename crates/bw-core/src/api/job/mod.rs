@@ -122,6 +122,11 @@ pub struct JobView {
     /// Only from `job.get` with `include: ["log"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub log: Option<JobLogView>,
+    /// Only from `job.list` with `fields: "withPrefix"`: how many leading
+    /// characters of `id` tell the job apart from every other job, in any
+    /// state and in the history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_prefix_length: Option<u32>,
     /// The texts shown cut to their bound (ARCHITECTURE §9.2): of a job
     /// stored before the bounds, or what a server or the engine wrote.
     /// Absent when none was cut.
