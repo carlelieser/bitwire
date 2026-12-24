@@ -161,3 +161,42 @@ async fn a_removed_torrents_file_outside_its_folder_is_held_while_undo_can_bring
 
     assert_ne!(http.name, "file (1).bin");
 }
+
+/// A finished single-file torrent that, renamed at its finish, took the
+/// name of a download added while it waited: only the finish's own check
+/// stands between them, so the download overwriting it marks the torrent.
+#[tokio::test(start_paused = true)]
+async fn a_download_finishing_over_a_torrents_renamed_file_marks_the_torrent_replaced() {
+    let fixture = SwarmFixture::beside_http(under(slow())).await;
+    let data: Vec<u8> = (0..64_000).map(|index| (index % 239) as u8).collect();
+    let builder = TorrentBuilder::new("file.bin", Version::V1)
+        .piece_length(32_768)
+        .single(data.clone());
+    let failing_once = Script {
+        fail_after: Some(1),
+        ..Script::default()
+    };
+    let bytes = fixture.seed(&builder, &[data], failing_once);
+    let torrent = fixture.add(TorrentSource::File(bytes)).await;
+    fixture
+        .wait_for(torrent.id, |job| job.state == State::Waiting)
+        .await;
+    let http = add_over_renamed_file(&fixture).await;
+    fixture.engine.pause(http.id).await.expect("paused");
+    fixture.storage.put_file(placed("file.bin"), b"theirs");
+    fixture
+        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .await;
+    assert!(
+        fixture.storage.file(&placed("file (1).bin")).is_some(),
+        "the torrent took file (1).bin"
+    );
+
+    fixture.engine.resume(http.id).await.expect("resumed");
+    fixture
+        .wait_for(http.id, |job| job.state == State::Complete)
+        .await;
+
+    let torrent = fixture.engine.job(torrent.id).await.expect("job");
+    assert!(torrent.is_file_replaced, "the torrent still owns the file");
+}
