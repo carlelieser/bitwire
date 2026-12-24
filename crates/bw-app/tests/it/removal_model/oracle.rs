@@ -168,7 +168,10 @@ impl Oracle {
     /// not back, and of the process running. A job a call adding to `undo`
     /// took is held from the take, before that call answers.
     pub fn held(&self, undo: RemovalId) -> usize {
-        let into = |one: &Taken| one.undo.or_else(|| one.call().and_then(|call| self.undo_of(call)));
+        let into = |one: &Taken| {
+            one.undo
+                .or_else(|| one.call().and_then(|call| self.undo_of(call)))
+        };
         let held = self.taken.iter().filter(|one| into(one) == Some(undo));
         held.filter(|one| is_held(one)).count()
     }
