@@ -8,10 +8,12 @@ import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
 import { EventBus } from "./events";
 import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
-import { jobsResult, removeResult } from "./fakeBulk";
+import { removeResult, skippedAmong, skipsOf } from "./fakeBulk";
 import { countExpired } from "./fakeHistory";
 import { FakeJobs } from "./fakeJobs";
+import type { Selection } from "./fakeJobTypes";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
+import { type Listing, LISTING, jobsResult } from "./fakeListing";
 import { FakeLogs } from "./fakeLog";
 import { SlowRequestReads, checkMoved } from "./fakeRequest";
 import { SlowSearch } from "./fakeSearch";
@@ -52,6 +54,7 @@ export class FakeEngine implements EngineMethods {
   private now: number;
   private readonly probeMs: number | undefined;
   private readonly pluginSignIns: ReadonlySet<string>;
+  private readonly listing: Listing;
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
@@ -73,7 +76,8 @@ export class FakeEngine implements EngineMethods {
     this.jobs.categories = () => categories().filter((category) => !retired.has(category.id));
     this.jobs.folderFor = (queue, category) => this.categoryFolder(queue, category);
     this.simulation = new Simulation(this.jobs, this.bus, sample);
-    this.undo = new FakeUndo(this.jobs, scenario.undo);
+    this.listing = scenario.listing ?? LISTING;
+    this.undo = new FakeUndo(this.jobs, scenario.undo, this.listing);
     this.space = scenario.space;
     this.hadJobsAtStart = scenario.hasHadJobs;
     this.now = now;
@@ -108,8 +112,8 @@ export class FakeEngine implements EngineMethods {
     return { hasHadJobs: this.hadJobsAtStart || this.jobs.hasAdded() || states.length > 0, pausedJobs: count("paused"), queuedJobs: count("queued"), runningJobs: count("active"), version: VERSION };
   };
 
-  enginePauseAll = async (): Promise<JobsResult> => jobsResult({}, this.jobs.pause({}), this.existing());
-  engineResumeAll = async (): Promise<JobsResult> => jobsResult({}, this.jobs.resume({}, this.queues.isPaused.bind(this.queues)), this.existing());
+  enginePauseAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.pause({}));
+  engineResumeAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.resume({}, this.queues.isPaused.bind(this.queues)));
   engineShutdown = async (): Promise<null> => null;
   engineSetLimits: EngineApi["engineSetLimits"] = async (params = {}) => {
     if (params.download !== undefined) {
@@ -171,8 +175,8 @@ export class FakeEngine implements EngineMethods {
     const folderOf = (row: PreviewInput) => params.options?.directory ?? this.previewFolder(params.options?.queue ?? this.jobs.defaultQueue, row);
     return previewNames(this.jobs.all(), params, { policy: this.settings.get()["storage.conflict"], folderOf });
   };
-  jobPause: EngineApi["jobPause"] = async (params = {}) => jobsResult(params, this.jobs.pause(params), this.existing());
-  jobResume: EngineApi["jobResume"] = async (params = {}) => jobsResult(params, this.jobs.resume(params, (queue) => this.queues.isPaused(queue)), this.existing());
+  jobPause: EngineApi["jobPause"] = async (params = {}) => this.changed(params, this.jobs.pause(params));
+  jobResume: EngineApi["jobResume"] = async (params = {}) => this.changed(params, this.jobs.resume(params, (queue) => this.queues.isPaused(queue)));
   jobRemove: EngineApi["jobRemove"] = async (params = {}) => this.undo.remove(params);
   jobRestore: EngineApi["jobRestore"] = async (params) => this.undo.restore(params);
   jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => {
@@ -185,7 +189,7 @@ export class FakeEngine implements EngineMethods {
     for (const entry of this.jobs.select(params).filter((each) => each.state === "failed" && isSignInRequest(each.error) && !this.pluginSignIns.has(each.id))) {
       this.signIns.attempt(entry.id, entry.error as JobErrorView, entry.input);
     }
-    return jobsResult(params, this.jobs.retry(params, params.isRestart === true), this.existing());
+    return this.changed(params, this.jobs.retry(params, params.isRestart === true));
   };
   /** A link on another origin is refused while the job holds secrets, as the engine refuses it. */
   jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => {
@@ -196,9 +200,13 @@ export class FakeEngine implements EngineMethods {
   jobForget: EngineApi["jobForget"] = async (params = {}) => {
     const removed = this.jobs.remove(this.jobs.select(params).map((entry) => entry.id));
     const ids = new Set(removed);
-    return removeResult(params, removed, (id) => (ids.has(id) ? undefined : "gone"));
+    return removeResult(removed, skipsOf(params, (id) => (ids.has(id) ? undefined : "gone")), this.listing);
   };
-  jobMove: EngineApi["jobMove"] = async (params = {}) => jobsResult(params, this.jobs.move(params), this.existing());
+  jobMove: EngineApi["jobMove"] = async (params = {}) => this.changed(params, this.jobs.move(params));
+  /** What a command on `selection` that changed `jobs` answers, with the jobs it skipped. */
+  private changed(selection: Selection, jobs: JobView[]): JobsResult {
+    return { ...jobsResult(jobs, this.listing), ...skippedAmong(selection, jobs, this.existing()) };
+  }
   /** Whether a job has the id, as the jobs are now. */
   private existing(): (id: string) => boolean {
     const ids = new Set(this.jobs.all().map((entry) => entry.id));

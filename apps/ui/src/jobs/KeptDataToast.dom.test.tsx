@@ -17,7 +17,7 @@ function keepingEngine(trashed: number) {
     call: (method: string, params: { ids?: string[] }) => {
       calls.push(method);
       if (method === "job.restore") {
-        return Promise.resolve({ jobs: [], changedCount: 2, filesNotRestored: [], filesNotRestoredCount: 0, remainingCount: 0 });
+        return Promise.resolve({ jobs: [], restoredCount: 2, filesNotRestored: [], filesNotRestoredCount: 0, remainingCount: 0 });
       }
       const ids = params.ids ?? [];
       const kept = [{ id: "j1", storage: "permission_denied" }];

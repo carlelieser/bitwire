@@ -308,7 +308,7 @@ describe("clearCompleted toast", () => {
     const calls: string[] = [];
     const call = (method: string) => {
       calls.push(method);
-      return Promise.resolve(method === "job.remove" ? { removedCount: 1, ids: ["a"], trashedCount: 0, skippedCount: 0, undo: "u1" } : { jobs: [], changedCount: 0, filesNotRestored: [], filesNotRestoredCount: 0 });
+      return Promise.resolve(method === "job.remove" ? { removedCount: 1, ids: ["a"], trashedCount: 0, skippedCount: 0, undo: "u1" } : { jobs: [], restoredCount: 0, filesNotRestored: [], filesNotRestoredCount: 0 });
     };
     await clearCompleted(new EngineApi({ call }), queue);
     queue.items[0]?.action?.onClick();

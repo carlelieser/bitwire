@@ -1,6 +1,6 @@
 use std::io;
 
-use bw_core::api::{frame_header, frame_len};
+use bw_core::api::{ErrorKind, Response, RpcError, frame_header, frame_len};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// The next message, or `None` when the peer closed between messages.
@@ -23,4 +23,20 @@ pub async fn write<W: AsyncWrite + Unpin>(writer: &mut W, message: &[u8]) -> io:
     writer.write_all(&header).await?;
     writer.write_all(message).await?;
     writer.flush().await
+}
+
+/// `response` as one message of at most `max_bytes`. A reply too large
+/// for one is answered with an error in its place, so no reply breaks the
+/// connection.
+pub fn response_bytes(response: &Response, max_bytes: usize) -> io::Result<Vec<u8>> {
+    let bytes = serde_json::to_vec(response).map_err(io::Error::other)?;
+    if bytes.len() <= max_bytes {
+        return Ok(bytes);
+    }
+    let message = format!(
+        "the reply would be {} bytes, more than the {max_bytes} one message holds",
+        bytes.len()
+    );
+    let error = RpcError::new(ErrorKind::Internal, message);
+    serde_json::to_vec(&Response::failure(response.id.clone(), error)).map_err(io::Error::other)
 }

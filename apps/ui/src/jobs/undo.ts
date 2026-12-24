@@ -16,9 +16,10 @@ export function notBroughtBack(count: number): string {
 /** Brings back what one removal took; a toast tells what could not be done. */
 export async function undoRemoval(api: EngineApi, undo: string, queue: ToastQueue = toasts): Promise<void> {
   try {
-    const { filesNotRestoredCount, remainingCount, error } = await api.jobRestore({ undo });
-    if ((filesNotRestoredCount ?? 0) > 0) {
-      queue.show({ message: notBroughtBack(filesNotRestoredCount ?? 0) });
+    const { filesNotRestored, filesNotRestoredCount, remainingCount, error } = await api.jobRestore({ undo });
+    const missing = filesNotRestoredCount ?? filesNotRestored.length;
+    if (missing > 0) {
+      queue.show({ message: notBroughtBack(missing) });
     }
     if ((remainingCount ?? 0) > 0) {
       // The rest stay removed under the same Undo, which can bring them back.

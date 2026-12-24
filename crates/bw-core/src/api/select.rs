@@ -7,13 +7,6 @@ use super::job::JobState;
 
 /// The most job ids one command takes.
 pub const MAX_COMMAND_IDS: usize = 250_000;
-/// The most entries a command's result lists of the jobs it changed,
-/// removed, or skipped; counts say how many there were in all.
-pub const MAX_LISTED: usize = 1_000;
-/// The most ids a command's result lists of the jobs it changed, removed,
-/// or restored, beside their views: about 29 bytes each as JSON, so under
-/// 3 MiB.
-pub const MAX_LISTED_IDS: usize = 100_000;
 
 /// The jobs a command changes: give `ids` or `filter`, not both.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

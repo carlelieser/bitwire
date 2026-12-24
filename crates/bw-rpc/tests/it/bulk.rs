@@ -97,7 +97,7 @@ async fn an_id_named_twice_counts_once_and_its_removal_can_be_undone() {
     assert_eq!(counts(&paused), (json!(1), json!(0)));
     assert_eq!(counts(&resumed), (json!(1), json!(0)));
     assert_eq!(removed["ids"], json!([first, second]));
-    assert_eq!(restored["changedCount"], 2);
+    assert_eq!(restored["restoredCount"], 2);
     let listed = peer.ok("job.list", json!({ "limit": 10 })).await;
     assert_eq!(listed["total"], 2);
 }
@@ -223,7 +223,7 @@ async fn a_hundred_thousand_removed_jobs_come_back_with_one_undo() {
     assert_eq!(removed["removedCount"], MANY + 1);
     assert_eq!(removed["skippedCount"], 0);
     assert_eq!(removed["ids"], json!(ids[..100_000]), "the first 100,000 ids");
-    assert_eq!(restored["changedCount"], MANY + 1);
+    assert_eq!(restored["restoredCount"], MANY + 1);
     assert_eq!(listed(&restored, "jobs"), 1_000);
     assert_eq!(listed(&restored, "ids"), 100_000);
     // 100,000 ids of about 29 bytes, beside at most 1,000 views.

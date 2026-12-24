@@ -31,6 +31,6 @@ fn a_restore_reply_with_only_its_lists_still_decodes() {
 
     let reply: RestoreResult = serde_json::from_value(old).expect("old shape");
 
-    assert_eq!((reply.changed_count, reply.files_not_restored_count), (0, 0));
+    assert_eq!((reply.restored_count, reply.files_not_restored_count), (0, 0));
     assert!(reply.ids.is_empty());
 }
