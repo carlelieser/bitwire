@@ -14,7 +14,7 @@ fn repository_workspace_follows_layer_rules() {
 }
 
 /// Every rule the mislayered fixture breaks, once each.
-fn expected_violations() -> [Violation; 5] {
+fn expected_violations() -> [Violation; 6] {
     [
         Violation::ForbiddenEdge {
             from: "bw-core".into(),
@@ -42,6 +42,13 @@ fn expected_violations() -> [Violation; 5] {
             from_layer: Layer::Binary,
             to: "bw-app".into(),
             to_layer: Layer::App,
+        },
+        // Of the adapters, an executable may use bw-integrate alone (A-102 A9).
+        Violation::ForbiddenEdge {
+            from: "shell".into(),
+            from_layer: Layer::Binary,
+            to: "bw-adapter-http".into(),
+            to_layer: Layer::Adapter,
         },
     ]
 }
