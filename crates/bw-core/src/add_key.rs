@@ -3,6 +3,7 @@
 //! a row sent again after a lost reply is answered with that job.
 
 use std::fmt;
+use std::path::Path;
 
 use sha2::{Digest as _, Sha256};
 
@@ -46,8 +47,35 @@ impl Fingerprint {
     }
 
     pub fn to_hex(&self) -> String {
-        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
+        hex(&self.0)
     }
+}
+
+/// A folder in a row's canonical form: the system's own bytes, tagged
+/// by their encoding, so two folders the system tells apart never share a
+/// form.
+pub fn folder_form(folder: &Path) -> String {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        format!("u:{}", hex(folder.as_os_str().as_bytes()))
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        wide_form(folder.as_os_str().encode_wide())
+    }
+}
+
+/// Windows' form of a folder from its UTF-16 code units: `w:` and the
+/// units' little-endian bytes in hex.
+pub fn wide_form(units: impl IntoIterator<Item = u16>) -> String {
+    let bytes: Vec<u8> = units.into_iter().flat_map(u16::to_le_bytes).collect();
+    format!("w:{}", hex(&bytes))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// A key a job holds, with the fingerprint of the row that added it.

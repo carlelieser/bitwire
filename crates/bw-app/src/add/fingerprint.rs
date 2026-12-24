@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use bw_core::add_key::Fingerprint;
+use bw_core::add_key::{Fingerprint, folder_form};
 use bw_core::request::{Login, RequestContext};
 use serde_json::{Value, json};
 
@@ -30,7 +30,7 @@ fn row_form(new: &NewJob) -> BTreeMap<String, Value> {
             new.job
                 .directory
                 .as_ref()
-                .map(|folder| json!(folder.to_string_lossy())),
+                .map(|folder| json!(folder_form(folder))),
         ),
         ("queue", new.job.queue.map(|queue| json!(queue.to_string()))),
         ("name", new.name.as_ref().map(|name| json!(name))),
@@ -47,10 +47,16 @@ fn row_form(new: &NewJob) -> BTreeMap<String, Value> {
     given.collect()
 }
 
-/// The request options, each secret by whether it is given alone, so no
-/// value the store seals is kept in the clear, even hashed.
+/// The request options, each secret by its name or whether it is given
+/// alone, so no value the store seals is kept in the clear, even hashed.
+/// Header names count case-folded, as a sorted multiset.
 fn request_form(context: &RequestContext) -> BTreeMap<String, Value> {
-    let headers = context.headers.iter().map(|(name, _)| json!(name));
+    let mut headers: Vec<String> = context
+        .headers
+        .iter()
+        .map(|(name, _)| name.to_ascii_lowercase())
+        .collect();
+    headers.sort_unstable();
     let answers = context.answers.iter().map(|(field, _)| json!(field));
     let scheme = context
         .credentials

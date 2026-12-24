@@ -1450,6 +1450,11 @@ export interface PreviewInput {
    */
   input: string;
   /**
+   * The row's add key, as `job.add` takes it, so a row sends the same
+   * fields to both. Never read here, and never refused.
+   */
+  key?: string;
+  /**
    * The media type `job.probe` found, which category sorting places a
    * file by once its name has no extension the categories know.
    */

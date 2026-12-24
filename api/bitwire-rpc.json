@@ -3510,6 +3510,13 @@
             "description": "The row's URL, magnet link, or absolute file path.",
             "type": "string"
           },
+          "key": {
+            "description": "The row's add key, as `job.add` takes it, so a row sends the same\nfields to both. Never read here, and never refused.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "mime": {
             "description": "The media type `job.probe` found, which category sorting places a\nfile by once its name has no extension the categories know.",
             "type": [
