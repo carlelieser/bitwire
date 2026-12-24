@@ -15,7 +15,11 @@ const REFUSED: &str = "a plugin value names no extension or is past its bound";
 /// the call's `options.stepOptions`, then each entry's `answers` and
 /// `stepOptions`, in order.
 pub(super) fn check(params: &AddParams) -> Result<(), RpcError> {
-    let call = refused_at(&params.options.step_options, ValuesMap::StepOptions, "options.stepOptions");
+    let call = refused_at(
+        &params.options.step_options,
+        ValuesMap::StepOptions,
+        "options.stepOptions",
+    );
     let entries = || {
         params.inputs.iter().enumerate().find_map(|(index, input)| {
             let AddInput::Entry(entry) = input else {

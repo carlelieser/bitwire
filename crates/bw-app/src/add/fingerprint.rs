@@ -23,7 +23,9 @@ pub(super) fn of(new: &NewJob, start: AddStart) -> Fingerprint {
 /// The fields given, sorted by name, those that are `None` left out.
 fn given<'a>(fields: impl IntoIterator<Item = (&'a str, Option<Value>)>) -> BTreeMap<String, Value> {
     let given = fields.into_iter();
-    given.filter_map(|(name, value)| Some((name.to_owned(), value?))).collect()
+    given
+        .filter_map(|(name, value)| Some((name.to_owned(), value?)))
+        .collect()
 }
 
 /// The row's fields, sorted by name, those it does not give left out.
@@ -61,7 +63,10 @@ fn facts_form(facts: &Facts) -> Option<Value> {
     let fields = [
         ("mime", facts.mime.as_ref().map(|mime| json!(mime))),
         ("size", facts.size.map(|size| json!(size))),
-        ("suggestedName", facts.suggested_name.as_ref().map(|name| json!(name))),
+        (
+            "suggestedName",
+            facts.suggested_name.as_ref().map(|name| json!(name)),
+        ),
     ];
     (!facts.is_empty()).then(|| Value::from_iter(given(fields)))
 }

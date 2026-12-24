@@ -63,9 +63,18 @@ async fn seventeen_step_options_keys_are_refused_in_an_entry_and_in_the_call() {
     let many = extensions(17, &json!({ "a": "b" }));
     let call = json!({ "inputs": [URL], "options": { "stepOptions": many } });
 
-    assert_refused_at(&mut peer, entry("stepOptions", many.clone()), "inputs[0].stepOptions").await;
+    assert_refused_at(
+        &mut peer,
+        entry("stepOptions", many.clone()),
+        "inputs[0].stepOptions",
+    )
+    .await;
     assert_refused_at(&mut peer, call, "options.stepOptions").await;
-    assert_taken(&mut peer, entry("stepOptions", extensions(16, &json!({ "a": "b" })))).await;
+    assert_taken(
+        &mut peer,
+        entry("stepOptions", extensions(16, &json!({ "a": "b" }))),
+    )
+    .await;
 }
 
 #[tokio::test(start_paused = true)]
