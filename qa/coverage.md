@@ -41,7 +41,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-4.4 | Post-processing pipeline | v0.2 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-5.1 | Desktop app | MVP | current (MVP) | QA-APP-01, QA-APP-02 (written, not yet run) | — | — | — | — |
 | FEATURES §F-5.1 Welcome flow | Desktop app: Welcome flow | MVP | current (MVP) | QA-WEL-01 | — | — | FAIL (window size BLOCKED: VM display) | QA-D1, QA-D2 |
-| FEATURES §F-5.1 Sidebar | Desktop app: Sidebar | MVP | current (MVP) | QA-LST-01 (counts and choosing a view only) | — | — | PASS | — |
+| FEATURES §F-5.1 Sidebar | Desktop app: Sidebar | MVP | current (MVP) | QA-LST-01 (counts and choosing a view only); QA-LSU-01 by QA B on main ca1d9324 (counts against the engine after an add, a bulk remove and an engine restart: [T1454](reports/2026-12-24T1454-linux-ca1d9324.md), 4/4, with QA-LST-01 7/7) | — | — | PASS | — |
 | FEATURES §F-5.1 Empty states | Desktop app: Empty states | MVP | current (MVP) | QA-WEL-01 (All, first run only) | — | — | PASS | — |
 | FEATURES §F-5.1 Engine connection | Desktop app: Engine connection | MVP | current (MVP) | QA-RES-02 | — | — | PASS | — |
 | FEATURES §F-5.1 Status bar | Desktop app: Status bar | MVP | current (MVP) | UNTESTED | — | — | — | — |
