@@ -31,7 +31,7 @@ export function paletteActions(deps: ActionDeps): Actions {
   const all = (call: () => Promise<JobsResult>) => async () => void (await call());
   return {
     ...deps.window,
-    openSettings: (section) => shell.openSettings(section).then(() => undefined, (error: unknown) => void queue.show({ message: reasonOf(error) })),
+    openSettings: (section) => shell.openSettings(section, "menu").then(() => undefined, (error: unknown) => void queue.show({ message: reasonOf(error) })),
     pauseAll: failing(queue, "pause the downloads", all(() => api.enginePauseAll())),
     resumeAll: failing(queue, "resume the downloads", all(() => api.engineResumeAll())),
     patchSettings: (changes) => deps.client.patch(changes),

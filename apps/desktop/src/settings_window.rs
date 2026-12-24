@@ -2,6 +2,8 @@
 
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
+use crate::activation::{self, Activation, Trigger};
+
 /// The front end shows the settings in the window with this label.
 pub const LABEL: &str = "settings";
 
@@ -21,19 +23,24 @@ pub fn page(name: Option<&str>) -> String {
     }
 }
 
-/// Opens the settings window, or brings the open one forward.
+/// Opens the settings window, or brings the open one forward, from outside
+/// a window (the tray, the macOS app menu).
 pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    open_at(app, None)
+    open_at(app, None, &Activation::by(Trigger::Tray))
 }
 
 /// Opens the settings window on a section; an open one is told to show it.
-pub fn open_at<R: Runtime>(app: &AppHandle<R>, name: Option<&str>) -> tauri::Result<()> {
+pub fn open_at<R: Runtime>(
+    app: &AppHandle<R>,
+    name: Option<&str>,
+    activation: &Activation,
+) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(LABEL) {
         window.unminimize()?;
         if let Some(section) = section(name) {
             app.emit_to(LABEL, SHOW_SECTION, section)?;
         }
-        return window.set_focus();
+        return activation::bring_forward(&window, activation);
     }
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(page(name).into()))
         .title("Settings")
@@ -44,10 +51,32 @@ pub fn open_at<R: Runtime>(app: &AppHandle<R>, name: Option<&str>) -> tauri::Res
     Ok(())
 }
 
+/// What in a window asked for the settings.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InAppTrigger {
+    Menu,
+    Shortcut,
+}
+
+impl From<InAppTrigger> for Trigger {
+    fn from(trigger: InAppTrigger) -> Self {
+        match trigger {
+            InAppTrigger::Menu => Self::Menu,
+            InAppTrigger::Shortcut => Self::Shortcut,
+        }
+    }
+}
+
 // Async, because creating a window in a blocking command deadlocks on Windows.
 #[tauri::command]
-pub async fn open_settings(app: AppHandle, section: Option<String>) -> Result<(), String> {
-    open_at(&app, section.as_deref()).map_err(|error| format!("Bitwire can't open the settings: {error}."))
+pub async fn open_settings(
+    app: AppHandle,
+    section: Option<String>,
+    trigger: InAppTrigger,
+) -> Result<(), String> {
+    open_at(&app, section.as_deref(), &Activation::by(trigger.into()))
+        .map_err(|error| format!("Bitwire can't open the settings: {error}."))
 }
 
 /// The standard app menu with **Settings…** where macOS puts it.

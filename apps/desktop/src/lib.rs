@@ -5,6 +5,7 @@
 // The app owns its process: what the window cannot show goes to its stderr.
 #![allow(clippy::print_stderr)]
 
+pub mod activation;
 pub mod add;
 pub mod call_failure;
 pub mod clipboard;
@@ -26,7 +27,7 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
-pub use window::Dock;
+pub use window::{Dock, on_second_start, on_window_event};
 
 use std::path::PathBuf;
 
@@ -66,6 +67,9 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(session::Connection::new(link::Folders::per_user()))
         .manage(tray::Tray::default())
         .manage(window::Dock::default())
+        .manage(activation::Activator::new(std::sync::Arc::new(
+            activation::System,
+        )))
         .manage(add::Pending::default())
         .manage(update::Updates::default())
         .manage(notify::Alerts::new(
@@ -113,9 +117,16 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 /// Opens the main window and runs until the user quits. The engine keeps
 /// running unless they asked to stop it.
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    if activation::hand_over(&context.config().identifier) {
+        return;
+    }
     let builder = with_commands(with_state(tauri::Builder::default()))
         // First, so a second start ends before it does anything else.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
+            window::on_second_start(app, argv);
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -125,7 +136,7 @@ pub fn run() {
             clipboard::start(app.handle());
             Ok(tray::start(app.handle())?)
         })
-        .on_window_event(window::on_event)
+        .on_window_event(window::on_window_event)
         .on_page_load(|webview, payload| {
             tray::plugins::on_page_load(webview.app_handle(), webview.label(), payload.event());
         })
@@ -133,7 +144,7 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("the Bitwire window failed to start")
         .run(on_run_event);
 }
@@ -153,10 +164,10 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
 #[cfg(target_os = "macos")]
 fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     match event {
-        RunEvent::Reopen { .. } => window::show(app),
+        RunEvent::Reopen { .. } => window::show(app, &activation::Activation::by(activation::Trigger::Dock)),
         RunEvent::Opened { urls } => {
             let dropped = opened::text(urls, opened::read_list);
-            if let Err(error) = add::open(app, &dropped) {
+            if let Err(error) = add::open(app, &dropped, activation::Trigger::Dock) {
                 eprintln!("bitwire: can't open the add dialog: {error}");
             }
         }
