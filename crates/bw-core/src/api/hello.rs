@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The API version this engine speaks by default.
@@ -10,7 +11,7 @@ pub const SUPPORTED_VERSIONS: &[u32] = &[API_VERSION];
 pub const MAX_HELLO_METHODS: usize = 256;
 
 /// What a connection may call (ARCHITECTURE §9.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
     Capture,
@@ -19,14 +20,14 @@ pub enum Scope {
     Admin,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClientInfo {
     pub name: String,
     pub version: String,
 }
 
 /// `api.hello` parameters; the first call on every connection.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HelloParams {
     pub token: String,
     pub client: ClientInfo,
@@ -45,7 +46,8 @@ impl std::fmt::Debug for HelloParams {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `api.hello` result.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HelloResult {
     /// The selected API version.
     pub version: u32,
@@ -53,7 +55,8 @@ pub struct HelloResult {
     pub engine: String,
     pub scope: Scope,
     /// The sorted names of every method the engine serves on this
-    /// connection's scope, at most `MAX_HELLO_METHODS`.
+    /// connection's scope, taken from the router's own table; at most 256.
+    #[schemars(length(max = 256))]
     pub methods: Vec<String>,
 }
 

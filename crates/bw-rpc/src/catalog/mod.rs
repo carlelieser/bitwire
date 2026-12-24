@@ -1,6 +1,7 @@
 //! Every method the server answers after `api.hello`, with the scope it
 //! needs and the schemas the OpenRPC document is built from.
 
+mod api_methods;
 mod methods;
 mod plugin_methods;
 #[cfg(test)]
@@ -9,6 +10,7 @@ mod served_tests;
 use bw_core::api::Scope;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
+use api_methods::API_METHODS;
 use methods::METHODS;
 use plugin_methods::PLUGIN_METHODS;
 
@@ -47,7 +49,7 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
 
 /// Every method, in the order the OpenRPC document lists them.
 pub fn all() -> impl Iterator<Item = &'static Method> {
-    METHODS.iter().chain(PLUGIN_METHODS.iter())
+    API_METHODS.iter().chain(METHODS.iter()).chain(PLUGIN_METHODS.iter())
 }
 
 pub fn find(name: &str) -> Option<&'static Method> {
