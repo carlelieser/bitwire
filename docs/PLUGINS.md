@@ -2357,7 +2357,7 @@ This plugin is not built yet: until it is, Bitwire combines no files, and F-2.11
 
 A post-processor.
 
-- Offered, and added by default, for a batch (F-1.5) containing a `.par2` file. It runs once, after every download in the batch has finished.
+- Offered, and added by default, for a batch (F-1.5) containing a `.par2` file. It runs once, after every download in the batch has finished or failed.
 - Options:
   - **Repair damaged files:** on.
   - **Remove recovery files after a good check:** off.
