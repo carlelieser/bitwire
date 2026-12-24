@@ -79,6 +79,10 @@ Scenarios (`src/preview/scenario.ts`):
 | `conflict-setting-stored` | Settings → Downloads with **When a file already exists** on Overwrite, set in the window |
 | `conflict-setting-variable` | The same setting fixed to Skip by a variable, so the window cannot change it; `policy-locked` fixes it to Fail |
 | `conflict-setting-overwrite-variable` | The same setting fixed to Overwrite by a variable: the note shows, and no question is asked |
+| `history-retention` | Settings → Downloads with **Keep history** on Forever over 12 finished downloads (1 to 400 days old): 30 days removes 7 and asks first, 5 items removes 7, 500 items removes none and is set at once; `0`, `1.5`, and `36501` days are refused |
+| `history-retention-stored` | The same with **Keep history** at 400 days: 399 days removes 1 and asks, 500 days removes none |
+| `history-retention-clock` | The engine still watching the computer's clock: 30 days asks with 7 removed now and 3 more later, 401 days with none now and 3 later |
+| `history-retention-variable` | **Keep history** fixed to 30 days by a variable, so the window cannot change it; `policy-locked` fixes it to 90 days |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
