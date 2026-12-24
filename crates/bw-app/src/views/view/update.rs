@@ -1,11 +1,15 @@
 //! `view.update`: a new query, or the same live sort chosen again, takes
-//! every member in whole.
+//! every member in whole and keeps the selection. Selected jobs it does
+//! not match become outside rows; outside jobs it matches rejoin.
 
 use std::collections::HashMap;
+
+use bw_core::ids::JobId;
 
 use super::View;
 use crate::views::key::{Entry, Member, ViewQuery};
 use crate::views::order::Order;
+use crate::views::selection::Facts;
 
 impl View {
     /// Whether `query` leaves the view as it is: the same query with a
@@ -21,8 +25,21 @@ impl View {
         if self.is_unchanged_by(&query) {
             return false;
         }
+        let shown = self.rows(0, usize::MAX);
+        let selected_rows: Vec<JobId> = shown.into_iter().filter(|id| self.is_selected(*id)).collect();
         self.query = query;
         self.take_in(members);
+        self.outside = Order::default();
+        self.left = HashMap::new();
+        self.leaving = None;
+        let unmatched: Vec<JobId> = selected_rows
+            .into_iter()
+            .filter(|id| !self.held.contains_key(id))
+            .collect();
+        unmatched.into_iter().for_each(|id| self.put_last_outside(id));
+        for member in members {
+            self.note_facts(member.job.id, Facts::of(member.job));
+        }
         self.pending.reset();
         true
     }
