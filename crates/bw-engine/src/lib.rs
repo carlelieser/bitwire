@@ -11,7 +11,7 @@ mod token;
 mod wiring;
 
 use std::ffi::OsString;
-use std::fs::{self, File, TryLockError};
+use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -180,7 +180,7 @@ pub struct Engine {
 impl Engine {
     pub async fn start(config: EngineConfig) -> Result<Self, StartError> {
         let data_dir = &config.data_dir;
-        create_private_dir(data_dir).map_err(io_error("create", data_dir))?;
+        bw_private::create_dir_private(data_dir).map_err(io_error("create", data_dir))?;
         let lock = lock_data_dir(data_dir)?;
         let layers = layers::read(&config)?;
         let database = paths::database(data_dir);
@@ -283,14 +283,4 @@ fn lock_data_dir(data_dir: &Path) -> Result<File, StartError> {
             source,
         }),
     }
-}
-
-fn create_private_dir(dir: &Path) -> io::Result<()> {
-    fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
 }

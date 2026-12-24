@@ -70,7 +70,7 @@ impl Launcher<'_> {
     /// for the client to read why it did not start, and nothing else of
     /// this process's open files or pipes.
     pub fn spawn(&self) -> Result<Started, StartError> {
-        create_data_folder(self.data).map_err(|error| StartError::DataFolder {
+        bw_private::create_dir_private(self.data).map_err(|error| StartError::DataFolder {
             folder: self.data.to_owned(),
             error,
         })?;
@@ -125,15 +125,6 @@ impl Started {
         let said = self.said.take().and_then(|said| said.join().ok()?.ok());
         said.unwrap_or_default()
     }
-}
-
-/// Owner-only, as the engine keeps it.
-fn create_data_folder(data: &Path) -> io::Result<()> {
-    let mut folder = std::fs::DirBuilder::new();
-    folder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
-    folder.create(data)
 }
 
 fn keep(mut stderr: impl Read) -> io::Result<String> {

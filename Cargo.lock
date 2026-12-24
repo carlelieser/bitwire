@@ -854,6 +854,7 @@ dependencies = [
  "bw-app",
  "bw-core",
  "bw-plugin-host",
+ "bw-private",
  "bw-rpc",
  "bw-runtime",
  "bw-store-sqlite",
@@ -932,6 +933,7 @@ name = "bw-rpc-client"
 version = "0.1.0-dev"
 dependencies = [
  "bw-core",
+ "bw-private",
  "dirs",
  "libc",
  "rustix",

@@ -23,6 +23,7 @@ bw-adapter-fs.workspace = true
 bw-adapter-os.workspace = true
 bw-adapter-digest.workspace = true
 bw-plugin-host.workspace = true
+bw-private.workspace = true
 semver = "1"
 dirs = "7"
 getrandom = "0.4"
