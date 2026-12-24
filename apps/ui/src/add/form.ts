@@ -85,6 +85,7 @@ function createSend(api: EngineApi, deps: Sender) {
   const refuse = refuser({ plugins, paths: deps.paths }, list, setFailure);
   const failed = (error: unknown) => {
     if (error instanceof AddFailure) {
+      list.duplicates.own(error.ids);
       list.drop(error.sent.map((entry) => entry.input));
     }
     refuse(error);

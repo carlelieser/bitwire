@@ -22,10 +22,14 @@ function refusedRow(error: unknown): number | undefined {
   return found === null ? undefined : Number(found[1]);
 }
 
-/** The engine's answer for each link it answered, and the links it was not asked about or gave none for. */
+/**
+ * The engine's answer for each link it answered; the links it refused, which
+ * are left without a line; and the links still unasked when the retries ran out.
+ */
 export interface ChunkAnswer {
   answered: [input: string, answer: DuplicateRow][];
   left: string[];
+  capped: string[];
 }
 
 /** Splits links into calls of at most 500. */
@@ -44,7 +48,7 @@ export async function askChunk(api: EngineApi, chunk: readonly string[]): Promis
   for (let retries = 0; ; retries += 1) {
     try {
       const { duplicates } = await api.jobCheckDuplicates({ inputs: [...rows] });
-      return { answered: rows.flatMap((input, index) => (duplicates[index] === undefined ? [] : [[input, duplicates[index]] as [string, DuplicateRow]])), left };
+      return { answered: rows.flatMap((input, index) => (duplicates[index] === undefined ? [] : [[input, duplicates[index]] as [string, DuplicateRow]])), left, capped: [] };
     } catch (error: unknown) {
       const refused = refusedRow(error);
       const named = refused === undefined ? undefined : rows[refused];
@@ -54,8 +58,7 @@ export async function askChunk(api: EngineApi, chunk: readonly string[]): Promis
       left.push(named);
       rows = rows.filter((_, index) => index !== refused);
       if (rows.length === 0 || retries >= MAX_REFUSED_RETRIES) {
-        left.push(...rows);
-        return { answered: [], left };
+        return { answered: [], left, capped: [...rows] };
       }
     }
   }

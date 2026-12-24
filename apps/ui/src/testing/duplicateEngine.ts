@@ -1,17 +1,26 @@
-// An engine whose `job.checkDuplicates` answers only when a test says so, for
-// the add dialog's duplicate check; every other call hangs, so probes stay out.
+// An engine whose `job.checkDuplicates` and `job.add` answer only when a test
+// says so, for the add dialog's duplicate check; every other call hangs, so
+// probes stay out.
 
 import { createRoot } from "solid-js";
 
 import { EngineError, LinkError } from "../engine/errors";
-import { type CheckDuplicatesResult, type DuplicateRow, EngineApi, type JobCheckDuplicatesParams } from "../engine/rpc.gen";
+import { type AddResult, type CheckDuplicatesResult, type DuplicateRow, EngineApi, type JobAddParams, type JobCheckDuplicatesParams } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
-import { createAddForm } from "../add/form";
+import { type AddFormOptions, createAddForm } from "../add/form";
 import { ManualScheduler } from "./manualScheduler";
 
 export interface Asked {
   params: JobCheckDuplicatesParams;
   answer: (rows: DuplicateRow[]) => void;
+  refuse: (error: Error) => void;
+}
+
+/** A `job.add` the engine holds until a test says how it goes. */
+export interface HeldAdd {
+  params: JobAddParams;
+  /** The add made one job for each of `ids`. */
+  made: (ids: string[]) => void;
   refuse: (error: Error) => void;
 }
 
@@ -29,8 +38,18 @@ export const away = () => new LinkError({ kind: "notConnected" });
 
 export function gatedEngine() {
   const asked: Asked[] = [];
+  const adds: HeldAdd[] = [];
   const api = new EngineApi({
     call: (method, params) => {
+      if (method === "job.add") {
+        return new Promise((resolve, reject) =>
+          adds.push({
+            params: params as JobAddParams,
+            made: (ids) => resolve({ ids, jobs: ids.map((id) => ({ id })) } as unknown as AddResult),
+            refuse: reject,
+          }),
+        );
+      }
       if (method !== "job.checkDuplicates") {
         return new Promise(() => undefined);
       }
@@ -43,7 +62,7 @@ export function gatedEngine() {
       );
     },
   });
-  return { api, asked, inputs: () => asked.map((call) => call.params.inputs) };
+  return { api, asked, adds, inputs: () => asked.map((call) => call.params.inputs) };
 }
 
 /** A transport that says what the engine says, when a test tells it to. */
@@ -56,9 +75,9 @@ export function talkingTransport() {
 }
 
 /** The dialog's form over `api`, its checks timed by a scheduler the test moves. */
-export function openForm(api: EngineApi, text: string) {
+export function openForm(api: EngineApi, text: string, limits?: AddFormOptions["limits"]) {
   const scheduler = new ManualScheduler();
   const heard = talkingTransport();
-  const form = createRoot((dispose) => ({ form: createAddForm(api, text, { scheduler, transport: heard.transport }), dispose }));
+  const form = createRoot((dispose) => ({ form: createAddForm(api, text, { scheduler, transport: heard.transport, limits }), dispose }));
   return { ...form, scheduler, heard };
 }

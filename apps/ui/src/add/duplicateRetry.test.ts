@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LinkError } from "../engine/errors";
 import { away, existing, fresh, gatedEngine, openForm, refusal } from "../testing/duplicateEngine";
 import { MAX_DUPLICATE_ROWS } from "./duplicateAsk";
 import { PROBE_DELAY_MS } from "./prober";
@@ -102,19 +103,42 @@ describe("a refused duplicate check", () => {
     expect(form.row(links[0] as string)?.duplicate?.of.id).toBe("j1");
   });
 
-  it("is not made visible by an older ask that failed after a newer one answered", async () => {
-    const { form, asked } = open(LINK);
+  it("shows the alert for a row left without an answer when an older ask failed after a newer one answered", async () => {
+    const { form, asked, scheduler } = open(LINK);
     await settle();
     form.append(OTHER);
     await settle();
 
     asked[1]?.answer([fresh]);
     await settle();
+    expect(form.duplicates.isRefused()).toBe(false);
     asked[0]?.refuse(refusal());
     await settle();
 
-    expect(form.duplicates.isRefused()).toBe(false);
-    expect(asked).toHaveLength(3);
+    expect(form.duplicates.isRefused()).toBe(true);
+    expect(asked).toHaveLength(2);
+    expect(scheduler.pending).toBe(1);
+  });
+
+  it("does not free the link a newer ask holds when an older ask of the same link fails", async () => {
+    const { form, asked, inputs } = open(LINK);
+    await settle();
+    form.edit(OTHER);
+    await vi.advanceTimersByTimeAsync(PROBE_DELAY_MS);
+    form.edit(LINK);
+    await vi.advanceTimersByTimeAsync(PROBE_DELAY_MS);
+    expect(inputs()).toEqual([[LINK], [OTHER], [LINK]]);
+
+    asked[0]?.refuse(refusal());
+    await settle();
+    asked[1]?.answer([fresh]);
+    asked[2]?.answer([existing("j2")]);
+    await settle();
+    form.append("https://files.example/c.iso");
+    await settle();
+
+    expect(inputs()[3]).toEqual(["https://files.example/c.iso"]);
+    expect(form.row(LINK)?.duplicate?.of.id).toBe("j2");
   });
 
   it("stops retrying while the add is sent, and goes on when it did not go through", async () => {
@@ -174,6 +198,18 @@ describe("a duplicate check while the engine is away", () => {
     asked[1]?.answer([existing("j1")]);
     await settle();
     expect(form.row(LINK)?.duplicate?.of.id).toBe("j1");
+  });
+
+  it("is the same when the engine's connection closed, not only when it was not connected", async () => {
+    const { form, asked, scheduler } = open(LINK);
+    await settle();
+
+    asked[0]?.refuse(new LinkError({ kind: "closed", cause: "broken pipe" }));
+    await settle();
+
+    expect(form.duplicates.isRefused()).toBe(false);
+    expect(scheduler.pending).toBe(0);
+    expect(asked).toHaveLength(1);
   });
 
   it("is not asked again for another notification", async () => {

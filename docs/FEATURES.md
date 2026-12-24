@@ -3672,8 +3672,8 @@ login or the way the URL is written): the later row shows the info line
 "Same link as an earlier row" in the place of the duplicate line, has no
 choice, and is left out of the add, which keeps the first, but not yet: until
 it is built, every row is asked about, checked or not, and a link given twice
-in one add shows no line and is added once per row. Unchecking the
-first of them leaves the other a row of its own, which the next answer then
+in one add shows no line; the add makes one download of it, from the first
+of its rows. Unchecking the first of them leaves the other a row of its own, which the next answer then
 shows as it is, fresh or a duplicate of a job. A repeat row's own login,
 typed in its link or in its Sign-in field, and its other Advanced options go
 with it: the add reports its place in `requestOptionsNotApplied`, so the row

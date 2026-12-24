@@ -24,12 +24,13 @@ export interface DuplicateCheckDeps {
   transport?: Pick<EngineTransport, "listen"> | undefined;
 }
 
-/** What one ask was for, to settle it when its answers are in or it failed. */
+/** What one ask was for: its links, its ticket, and those of them answered. */
 interface Ask {
   inputs: readonly string[];
   ticket: number;
   answered: Set<string>;
 }
+
 
 /** Whether the call never reached the engine, or its connection closed: nothing refused it. */
 function isAway(error: unknown): boolean {
@@ -38,16 +39,25 @@ function isAway(error: unknown): boolean {
 
 /**
  * Asks about each link once, when its row appears; a link asked about is not
- * asked again while its row stays, and one whose question failed is asked
- * again by the next retry, change of the rows, or return of the engine.
+ * asked again while its row stays. New asks come only from a change of the
+ * rows, the engine's return, or the one retry timer, never from the end of
+ * another ask; what the asks in flight found is settled once, when the last
+ * of them finishes. After the dialog closes nothing is asked or settled, and
+ * while the add is sent nothing is asked.
  */
 class DuplicateCheck {
   private readonly tickets = new Map<string, number>();
   private readonly ownIds = new Set<string>();
+  /** Links the retries gave up on: their alert stays until a change of the rows or the engine's return asks again. */
+  private readonly capped = new Set<string>();
   private readonly backoff: ReturnType<typeof createBackoff>;
   private readonly refused = createSignal(false);
-  private latest = 0;
+  /** Whether an ask since the last outcome was refused: what the last ask in flight settles. */
+  private isRefusedSince = false;
+  private lastTicket = 0;
+  private inFlight = 0;
   private isPaused = false;
+  private isClosed = false;
 
   constructor(private readonly deps: DuplicateCheckDeps) {
     this.backoff = createBackoff(deps.scheduler, () => this.askFresh());
@@ -62,7 +72,7 @@ class DuplicateCheck {
     this.askNow();
   }
 
-  /** The add is being sent: no retry is made while it is. */
+  /** The add is being sent: nothing is asked while it is. */
   pause(): void {
     this.isPaused = true;
     this.backoff.stop();
@@ -79,39 +89,60 @@ class DuplicateCheck {
     ids.forEach((id) => this.ownIds.add(id));
   }
 
-  /** Asks at once, from the first wait: the rows or the engine changed. */
+  /** Asks at once, from the first wait: the rows or the engine changed, so links the retries gave up on are asked again too. */
   askNow(): void {
     this.backoff.reset();
-    if (!this.isPaused) {
-      this.askFresh();
-    }
+    this.capped.forEach((input) => this.tickets.delete(input));
+    this.capped.clear();
+    this.askFresh();
   }
 
   dispose(): void {
+    this.isClosed = true;
     this.backoff.stop();
     this.tickets.clear();
   }
 
   private askFresh(): void {
+    if (this.isClosed || this.isPaused) {
+      return;
+    }
     const fresh = untrack(this.deps.rows.order).filter((input) => !this.tickets.has(input) && !isLinkTooLong(input));
     if (fresh.length > 0) {
       void this.ask(fresh);
+    } else if (this.inFlight === 0) {
+      this.settle(false);
     }
   }
 
   private async ask(inputs: readonly string[]): Promise<void> {
-    this.latest += 1;
-    const asked: Ask = { inputs, ticket: this.latest, answered: new Set() };
+    this.inFlight += 1;
+    this.lastTicket += 1;
+    const asked: Ask = { inputs, ticket: this.lastTicket, answered: new Set() };
     inputs.forEach((input) => this.tickets.set(input, asked.ticket));
     try {
-      for (const chunk of chunked(inputs)) {
-        const result = await askChunk(this.deps.api, chunk);
-        result.answered.forEach(([input, answer]) => (asked.answered.add(input), this.show(input, asked.ticket, answer)));
-        result.left.forEach((input) => asked.answered.add(input));
-      }
-      this.answeredAll(asked);
+      await this.askAll(asked);
     } catch (error: unknown) {
-      this.failed(error, asked);
+      this.isRefusedSince ||= !isAway(error);
+    } finally {
+      this.release(asked);
+      this.inFlight -= 1;
+      if (this.inFlight === 0 && !this.isClosed) {
+        this.settle(this.isRefusedSince);
+        this.isRefusedSince = false;
+      }
+    }
+  }
+
+  private async askAll(asked: Ask): Promise<void> {
+    for (const chunk of chunked(asked.inputs)) {
+      const result = await askChunk(this.deps.api, chunk);
+      result.answered.forEach(([input, answer]) => (asked.answered.add(input), this.show(input, asked.ticket, answer)));
+      result.left.forEach((input) => asked.answered.add(input));
+      result.capped.forEach((input) => (asked.answered.add(input), this.capped.add(input)));
+      if (this.isClosed || this.isPaused) {
+        return;
+      }
     }
   }
 
@@ -123,25 +154,24 @@ class DuplicateCheck {
     this.deps.rows.update(input, (entry) => ({ ...entry, duplicate: { of, choice: "skip" } }));
   }
 
-  /** Only the newest ask says whether the check works. */
-  private answeredAll(asked: Ask): void {
-    if (asked.ticket === this.latest) {
-      this.refused[1](false);
-      this.backoff.reset();
-    }
+  /** What the ask got no answer for is open again, unless a newer ask has taken it. */
+  private release(asked: Ask): void {
+    asked.inputs.filter((input) => !asked.answered.has(input) && this.tickets.get(input) === asked.ticket).forEach((input) => this.tickets.delete(input));
   }
 
-  /** What the ask got no answer for is open again; a refusal shows the alert and retries on the backoff, an engine away waits for its return. */
-  private failed(error: unknown, asked: Ask): void {
-    asked.inputs.filter((input) => !asked.answered.has(input) && this.tickets.get(input) === asked.ticket).forEach((input) => this.tickets.delete(input));
-    if (asked.ticket !== this.latest) {
-      this.askFresh();
-      return;
-    }
-    const isRefused = !isAway(error);
-    this.refused[1](isRefused);
+  /**
+   * The one outcome of the asks that were in flight: a refusal shows the
+   * alert and waits on the backoff; links the retries gave up on keep the
+   * alert without a timer; an engine away shows nothing and waits for its
+   * return; otherwise every link asked about was answered.
+   */
+  private settle(isRefused: boolean): void {
+    const isGivenUp = this.capped.size > 0;
+    this.refused[1](isRefused || isGivenUp);
     if (isRefused && !this.isPaused) {
       this.backoff.later();
+    } else {
+      this.backoff.stop();
     }
   }
 }

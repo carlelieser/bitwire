@@ -1,8 +1,8 @@
 import { render, screen } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { EngineError } from "../engine/errors";
-import { fakeApi, type Intercept } from "../request/fakeApi";
+import type { ScenarioName } from "../preview/scenario";
+import { fakeApi } from "../request/fakeApi";
 import { settleReads } from "../testing/user";
 import { AddDialog, DUPLICATE_CHECK_REFUSED } from "./AddDialog";
 
@@ -11,37 +11,49 @@ const LINK = "https://files.example/a.iso";
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-async function open(intercept: Intercept) {
-  const { api, transport, calls } = await fakeApi("request-options", intercept);
+async function open(scenario: ScenarioName) {
+  const { api, transport, calls } = await fakeApi(scenario);
   render(() => <AddDialog api={api} transport={transport} isStandalone={false} initial={LINK} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />);
   await settleReads();
-  return calls;
+  const checks = () => calls.filter(([method]) => method === "job.checkDuplicates").length;
+  return { checks };
 }
 
-const refuseCheck: Intercept = (method) => (method === "job.checkDuplicates" ? new EngineError({ code: -32603, message: "no", data: { kind: "internal" } }) : undefined);
+const alert = () => screen.queryByText(DUPLICATE_CHECK_REFUSED);
 
 describe("the add dialog when the duplicate check is refused", () => {
   it("says so in an info alert and keeps Download enabled", async () => {
-    await open(refuseCheck);
+    const { checks } = await open("duplicate-check-refused-always");
 
-    const alert = screen.getByText(DUPLICATE_CHECK_REFUSED);
-    expect(alert.closest("[role=status]")).not.toBeNull();
+    expect(alert()?.closest("[role=status]")).not.toBeNull();
     expect((screen.getByRole("button", { name: "Download" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(checks()).toBe(1);
   });
 
   it("says nothing when the check answers", async () => {
-    await open(() => undefined);
+    const { checks } = await open("request-options");
 
-    expect(screen.queryByText(DUPLICATE_CHECK_REFUSED)).toBeNull();
+    expect(alert()).toBeNull();
+    expect(checks()).toBe(1);
   });
 
-  it("takes the alert away when a retry answers", async () => {
-    let isRefusing = true;
-    await open((method) => (isRefusing ? refuseCheck(method, undefined) : undefined));
+  it("takes the alert away when a retry answers, after the waits of 1 s and 2 s", async () => {
+    const { checks } = await open("duplicate-check-refused");
 
-    isRefusing = false;
     await vi.advanceTimersByTimeAsync(1000);
+    expect(alert()).not.toBeNull();
+    expect(checks()).toBe(2);
 
-    expect(screen.queryByText(DUPLICATE_CHECK_REFUSED)).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(alert()).toBeNull();
+    expect(checks()).toBe(3);
+  });
+
+  it("shows no alert, and asks nothing again, when the engine is away", async () => {
+    const { checks } = await open("duplicate-check-away");
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(alert()).toBeNull();
+    expect(checks()).toBe(1);
   });
 });

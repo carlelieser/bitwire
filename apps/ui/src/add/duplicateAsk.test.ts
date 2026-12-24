@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fresh, existing, gatedEngine, openForm, refusal, refusalAt } from "../testing/duplicateEngine";
-import { MAX_REFUSED_RETRIES } from "./duplicateAsk";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -63,22 +62,20 @@ describe("a call the engine refused for one link", () => {
     expect(form.duplicates.isRefused()).toBe(true);
   });
 
-  it("is asked again at most three times, then its rows are left without a line and no alert", async () => {
-    const { asked, form, scheduler } = open(MAX_REFUSED_RETRIES + 3);
+  it("is asked again at most three times, then the rows left unasked keep the alert, with no timer", async () => {
+    const { asked, form, scheduler } = open(6);
     await settle();
 
-    for (let call = 0; call <= MAX_REFUSED_RETRIES; call += 1) {
+    for (let call = 0; call < 4; call += 1) {
       asked[call]?.refuse(refusalAt("inputs[0]"));
       await settle();
     }
 
-    expect(asked).toHaveLength(MAX_REFUSED_RETRIES + 1);
-    expect(form.duplicates.isRefused()).toBe(false);
+    expect(asked).toHaveLength(4);
+    expect(asked.map((call) => call.params.inputs.length)).toEqual([6, 5, 4, 3]);
+    expect(form.duplicates.isRefused()).toBe(true);
     expect(scheduler.pending).toBe(0);
     expect(form.entries().every((entry) => entry.duplicate === undefined)).toBe(true);
-    form.append("https://files.example/more.iso");
-    await settle();
-    expect(asked[MAX_REFUSED_RETRIES + 1]?.params.inputs).toEqual(["https://files.example/more.iso"]);
   });
 
   it("is answered for the rest when the row is refused and the others are fresh", async () => {

@@ -21,7 +21,6 @@ async function open(text: string) {
       transport={transport}
       isStandalone
       initial={text}
-     
       sizeBase={1000}
       isMac={false}
       onClose={() => void shell.closeAddWindow()}

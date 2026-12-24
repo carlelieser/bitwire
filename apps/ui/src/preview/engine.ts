@@ -3,6 +3,7 @@
 // parameter the schema adds or changes fails the type check here.
 
 import type { EngineApi, EngineStatus, FreeSpaceResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
+import { LinkError } from "../engine/errors";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
@@ -59,6 +60,8 @@ export class FakeEngine implements EngineMethods {
   private readonly listing: Listing;
   private readonly clockWatch: ClockWatch | undefined;
   private failedCountReads: number;
+  private readonly duplicateCheck: Scenario["duplicateCheck"];
+  private duplicateChecks = 0;
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
@@ -88,6 +91,7 @@ export class FakeEngine implements EngineMethods {
     this.probeMs = scenario.probeMs;
     this.clockWatch = scenario.clockWatch;
     this.failedCountReads = scenario.failedCountReads ?? 0;
+    this.duplicateCheck = scenario.duplicateCheck;
   }
 
   /** Waits as long as the scenario says a probe takes, and as the engine waits for a busy host's connections. */
@@ -181,7 +185,17 @@ export class FakeEngine implements EngineMethods {
     }
     return jobCounts(this.jobs.all());
   };
-  jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
+  jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => {
+    this.duplicateChecks += 1;
+    const plan = this.duplicateCheck;
+    if (plan?.kind === "away") {
+      throw new LinkError({ kind: "notConnected" });
+    }
+    if (plan?.kind === "refused" && this.duplicateChecks <= (plan.first ?? Infinity)) {
+      throw refused({ kind: "internal" }, "the duplicate check failed");
+    }
+    return checkDuplicates(this.jobs.all(), params);
+  };
   jobProbe: EngineApi["jobProbe"] = async (params) => {
     await this.probeTime(params.input);
     const probe = this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);

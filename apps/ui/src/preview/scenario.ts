@@ -77,6 +77,8 @@ export interface Scenario {
   clockWatch?: ClockWatch;
   /** The first this many reads of `job.counts` fail, as an engine that is not ready does. */
   failedCountReads?: number;
+  /** How `job.checkDuplicates` goes wrong: refused (for the first `first` calls, or every call when absent), or as if the engine were away. */
+  duplicateCheck?: { kind: "refused"; first?: number } | { kind: "away" };
 }
 
 /** 10,000 links of every size the fake engine knows, and some it refuses. */
@@ -153,6 +155,9 @@ export const SCENARIOS = {
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
   "counts-retry": { ...EVERYTHING, description: "The first three reads of the sidebar's counts fail: the numbers are missing, then arrive at the third retry, 7 s in (retries at 1, 2 and 4 s).", failedCountReads: 3 },
+  "duplicate-check-refused": { ...EVERYTHING, description: "The add dialog's duplicate check is refused (`?add=1&text=` with a link): the info alert shows with Download enabled. The first two calls are refused (the second is the retry after 1 s) and the third, 2 s later, answers: the alert goes, and a link of a job that is there shows its duplicate line.", duplicateCheck: { kind: "refused", first: 2 } },
+  "duplicate-check-refused-always": { ...EVERYTHING, description: "Every duplicate check of the add dialog is refused: the info alert stays, the retries stop after the first ones, and a change of the rows asks again.", duplicateCheck: { kind: "refused" } },
+  "duplicate-check-away": { ...EVERYTHING, description: "The duplicate check of the add dialog finds the engine away: no alert shows, and nothing is asked until the engine returns.", duplicateCheck: { kind: "away" } },
   "start-failed": { ...EVERYTHING, description: "The engine does not start.", connection: { kind: "refused", cause: "Another engine holds the data folder." } },
   "connection-refused": {
     ...EVERYTHING,
