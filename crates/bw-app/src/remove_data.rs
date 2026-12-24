@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::path::{PartHandle, TargetPath};
 use bw_core::ports::{
-    Beneath, FileWork, Preallocate, RemovalWork, StateWrite, StorageError, StorageErrorKind,
-    StoragePort, Trashed,
+    Beneath, FileWork, Preallocate, RemovalWork, StateWrite, StorageError, StorageErrorKind, StoragePort,
+    Trashed,
 };
 
 use crate::Engine;
@@ -186,7 +186,10 @@ pub(crate) async fn trash_file(
 }
 
 /// [`discard_part`] for a part opened beneath its folder.
-pub(crate) async fn discard_beneath(storage: &dyn StoragePort, place: &Beneath) -> Result<(), StorageErrorKind> {
+pub(crate) async fn discard_beneath(
+    storage: &dyn StoragePort,
+    place: &Beneath,
+) -> Result<(), StorageErrorKind> {
     let part = storage.prepare_beneath(place, None, Preallocate::None).await;
     discard_opened(storage, part).await
 }

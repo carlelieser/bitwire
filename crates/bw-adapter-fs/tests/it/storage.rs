@@ -246,6 +246,9 @@ async fn a_part_that_is_a_hard_link_is_never_written() {
         .prepare_beneath(&Beneath::new(&folder, "f.bin"), Some(4), Preallocate::Full)
         .await;
 
-    assert_eq!(opened.err().map(|error| error.kind), Some(StorageErrorKind::PartLinked));
+    assert_eq!(
+        opened.err().map(|error| error.kind),
+        Some(StorageErrorKind::PartLinked)
+    );
     assert_eq!(std::fs::read(&elsewhere).expect("read"), b"SOMEONE ELSE'S");
 }

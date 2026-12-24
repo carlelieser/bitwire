@@ -58,7 +58,10 @@ impl TorrentWork {
 /// Moves a torrent's finished files to the Trash, then deletes the parts
 /// it left, making none where there is none; an entry the disk refuses
 /// stays, and the others still go.
-pub(crate) async fn deal_with_torrent(storage: &dyn StoragePort, work: &TorrentWork) -> Result<Dealt, StorageErrorKind> {
+pub(crate) async fn deal_with_torrent(
+    storage: &dyn StoragePort,
+    work: &TorrentWork,
+) -> Result<Dealt, StorageErrorKind> {
     let mut kept = None;
     let mut trashed = Vec::with_capacity(work.trash.len());
     for (file, place) in &work.trash {
@@ -100,7 +103,9 @@ async fn trash_own(
         Ok(opened) => drop(storage.close(opened.handle).await),
         // The name is there, so a refusal is of what it is, never that it
         // is gone.
-        Err(error) if error.kind == StorageErrorKind::NotFound => return Err(StorageErrorKind::PermissionDenied),
+        Err(error) if error.kind == StorageErrorKind::NotFound => {
+            return Err(StorageErrorKind::PermissionDenied);
+        }
         Err(error) => return Err(error.kind),
     }
     trash_file(storage, file).await
@@ -108,10 +113,13 @@ async fn trash_own(
 
 /// Deletes the part at `target` when one is there, opened beneath the
 /// job's folder as `place`, so a link at its name stays.
-async fn discard_own(storage: &dyn StoragePort, target: &TargetPath, place: &Beneath) -> Result<(), StorageErrorKind> {
+async fn discard_own(
+    storage: &dyn StoragePort,
+    target: &TargetPath,
+    place: &Beneath,
+) -> Result<(), StorageErrorKind> {
     match storage.part_size(target).await.map_err(|error| error.kind)? {
         Some(_) => discard_beneath(storage, place).await,
         None => Ok(()),
     }
 }
-

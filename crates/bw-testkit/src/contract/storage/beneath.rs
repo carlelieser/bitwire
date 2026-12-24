@@ -80,7 +80,10 @@ async fn refusals(storage: &dyn StoragePort, root: &Path, placed: &str) -> [Opti
     let file = Beneath::new(root, placed);
     let opened = storage.prepare_beneath(&file, Some(4), Preallocate::Auto).await;
     let created = storage.create_part(&file, Bytes::from_static(b"HEAD")).await;
-    [opened.err().map(|error| error.kind), created.err().map(|error| error.kind)]
+    [
+        opened.err().map(|error| error.kind),
+        created.err().map(|error| error.kind),
+    ]
 }
 
 async fn a_name_that_climbs_out_is_refused(storage: &dyn StoragePort, sandbox: &Sandbox<'_>) {
@@ -108,7 +111,11 @@ async fn a_link_out_of_the_folder_is_refused(storage: &dyn StoragePort, sandbox:
         let refused = refusals(storage, sandbox.root, placed).await;
 
         let denied = Some(StorageErrorKind::PermissionDenied);
-        assert_eq!(refused, [denied, denied], "{placed} opened through a link out of the folder");
+        assert_eq!(
+            refused,
+            [denied, denied],
+            "{placed} opened through a link out of the folder"
+        );
     }
     assert_untouched(storage, sandbox.outside, "escaped.bin").await;
     assert_untouched(storage, sandbox.outside, "deeper").await;
@@ -123,7 +130,11 @@ async fn a_link_that_stays_beneath_is_refused(storage: &dyn StoragePort, sandbox
         let refused = refusals(storage, sandbox.root, placed).await;
 
         let denied = Some(StorageErrorKind::PermissionDenied);
-        assert_eq!(refused, [denied, denied], "{placed} opened through a link inside the folder");
+        assert_eq!(
+            refused,
+            [denied, denied],
+            "{placed} opened through a link inside the folder"
+        );
     }
     assert_untouched(storage, &sandbox.root.join("real"), "second.bin").await;
 }
@@ -139,7 +150,10 @@ async fn a_folder_that_is_a_link_is_opened(storage: &dyn StoragePort, sandbox: &
     assert_eq!(read_back(storage, &chosen, "through.bin").await, b"NEW");
 }
 
-async fn a_link_at_the_part_is_refused(storage: &dyn StoragePort, sandbox: &Sandbox<'_>) -> Result<(), String> {
+async fn a_link_at_the_part_is_refused(
+    storage: &dyn StoragePort,
+    sandbox: &Sandbox<'_>,
+) -> Result<(), String> {
     write_and_place(storage, &Beneath::new(sandbox.root, "kept.bin"), b"KEPT").await;
     let pointed = sandbox.outside.join("pointed.bin");
     (sandbox.link_file)(&sandbox.root.join("out.bin.bwpart"), &pointed)?;
@@ -150,7 +164,11 @@ async fn a_link_at_the_part_is_refused(storage: &dyn StoragePort, sandbox: &Sand
         let refused = refusals(storage, sandbox.root, name).await;
 
         let denied = Some(StorageErrorKind::PermissionDenied);
-        assert_eq!(refused, [denied, denied], "the part of {name} opened through a link at its name");
+        assert_eq!(
+            refused,
+            [denied, denied],
+            "the part of {name} opened through a link at its name"
+        );
     }
     assert_untouched(storage, sandbox.outside, "pointed.bin").await;
     assert_untouched(storage, sandbox.root, "pointed.bin").await;

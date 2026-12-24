@@ -5,9 +5,9 @@
 //! removal leaves a link planted at a part's name, removing the rest.
 
 use bw_app::{Data, Removal, TorrentSource};
+use bw_core::ids::ResourceId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::path::{ConflictPolicy, TargetPath};
-use bw_core::ids::ResourceId;
 use bw_core::ports::{FailureDetail, ResourceRecord, StatePort, StateWrite, StorageErrorKind, StoragePort};
 use bw_testkit::fakes::Script;
 use bw_testkit::torrent::{TorrentBuilder, Version};
@@ -52,7 +52,10 @@ async fn a_link_inside_the_folder_never_reaches_another_jobs_file() {
     let ended = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
 
     assert_eq!(failed_kind(ended.state), Some(JobErrorKind::Storage), "{ended:?}");
-    assert_eq!(fixture.storage.file(&placed("Other/a.bin")).as_deref(), Some(THEIRS));
+    assert_eq!(
+        fixture.storage.file(&placed("Other/a.bin")).as_deref(),
+        Some(THEIRS)
+    );
     assert_eq!(fixture.storage.trashed(&placed("Other/a.bin")), None);
     assert_eq!(part_of(&fixture.storage, "Other/a.bin").await, None);
     assert_eq!(fixture.swarm.told(job.id).joins, 0);
@@ -72,7 +75,11 @@ async fn a_link_between_two_of_its_folders_never_makes_them_one_part() {
     let ended = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
 
     assert_eq!(failed_kind(ended.state), Some(JobErrorKind::Storage), "{ended:?}");
-    assert_eq!(fixture.swarm.told(job.id).joins, 0, "it fetched into one part for two paths");
+    assert_eq!(
+        fixture.swarm.told(job.id).joins,
+        0,
+        "it fetched into one part for two paths"
+    );
     assert_eq!(fixture.storage.file(&placed("album/x/f.bin")), None);
 }
 
@@ -101,7 +108,11 @@ async fn a_root_swapped_for_a_link_between_runs_stops_it_on_resume() {
     fixture.engine.resume(job.id).await.expect("resume");
     let ended = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
 
-    assert_eq!(failed_kind(ended.state), Some(JobErrorKind::FileExists), "{ended:?}");
+    assert_eq!(
+        failed_kind(ended.state),
+        Some(JobErrorKind::FileExists),
+        "{ended:?}"
+    );
     assert_eq!(ended.error_detail, Some(FailureDetail::FileInTheWay));
 }
 
@@ -126,18 +137,28 @@ async fn a_removal_keeps_a_link_at_one_part_and_removes_the_rest() {
     fixture.engine.pause(job.id).await.expect("pause");
     fixture.wait_for(job.id, |job| is_paused(job.state)).await;
     // The first part, so a removal that stops at it leaves the second.
-    let part = TargetPath::new(placed("album/a.bin")).expect("absolute").part_path();
+    let part = TargetPath::new(placed("album/a.bin"))
+        .expect("absolute")
+        .part_path();
     fixture.storage.put_link(&part, placed("Other/a.bin"));
     let removal = Removal {
         data: Data::KeepFinished,
         ..Removal::default()
     };
 
-    let removed = fixture.engine.remove_jobs(&[job.id], removal).await.expect("remove");
+    let removed = fixture
+        .engine
+        .remove_jobs(&[job.id], removal)
+        .await
+        .expect("remove");
 
     assert_eq!(removed.jobs.done, [job.id]);
     assert_eq!(removed.data_kept, [(job.id, StorageErrorKind::PermissionDenied)]);
-    assert_eq!(part_of(&fixture.storage, "album/b.bin").await, None, "the rest stayed");
+    assert_eq!(
+        part_of(&fixture.storage, "album/b.bin").await,
+        None,
+        "the rest stayed"
+    );
     assert!(fixture.storage.has_link(&part), "the planted link went");
     let outside = TargetPath::new(placed("Other/a.bin")).expect("absolute");
     assert_eq!(fixture.storage.part_size(&outside).await, Ok(None));
@@ -171,7 +192,11 @@ async fn removing_a_named_unfinished_torrent_opens_no_part_by_its_name() {
         validator: None,
     };
     let write = StateWrite::PutResource(named);
-    fixture.state.commit(vec![write]).await.expect("a chosen name's resource");
+    fixture
+        .state
+        .commit(vec![write])
+        .await
+        .expect("a chosen name's resource");
     let at_name = TargetPath::new(placed("album")).expect("absolute").part_path();
     fixture.storage.put_link(&at_name, placed("Other/album"));
     let removal = Removal {
@@ -179,9 +204,21 @@ async fn removing_a_named_unfinished_torrent_opens_no_part_by_its_name() {
         ..Removal::default()
     };
 
-    fixture.engine.remove_jobs(&[job.id], removal).await.expect("remove");
+    fixture
+        .engine
+        .remove_jobs(&[job.id], removal)
+        .await
+        .expect("remove");
 
-    let by_name = fixture.storage.ops().into_iter().find(|op| op.path == placed("album"));
-    assert_eq!(by_name.map(|op| op.operation), None, "a part was opened by the job's name");
+    let by_name = fixture
+        .storage
+        .ops()
+        .into_iter()
+        .find(|op| op.path == placed("album"));
+    assert_eq!(
+        by_name.map(|op| op.operation),
+        None,
+        "a part was opened by the job's name"
+    );
     assert_eq!(part_of(&fixture.storage, "album/a.bin").await, None);
 }

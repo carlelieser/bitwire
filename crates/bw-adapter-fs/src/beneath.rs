@@ -77,7 +77,8 @@ pub(crate) fn open_part_beneath(
     let (parent, name) = part_parent(file, OPERATION)?;
     let opened = open_or_make(&parent, &name).map_err(|refusal| refusal.error(OPERATION, &path))?;
     if let Some(size) = size {
-        allocate::reserve(&opened, size, preallocate).map_err(|error| storage_error(OPERATION, &path, &error))?;
+        allocate::reserve(&opened, size, preallocate)
+            .map_err(|error| storage_error(OPERATION, &path, &error))?;
     }
     Ok(OpenPart {
         target,
@@ -101,7 +102,9 @@ pub(crate) fn create_part_beneath(file: &Beneath, head: &[u8]) -> Result<OpenPar
     };
     let mut opened = opened.map_err(|refusal| refusal.error(OPERATION, &path))?;
     let written = std::io::Write::write_all(&mut opened, head).and_then(|()| opened.sync_data());
-    written.and_then(|()| sync_folder(&parent)).map_err(|error| storage_error(OPERATION, &path, &error))?;
+    written
+        .and_then(|()| sync_folder(&parent))
+        .map_err(|error| storage_error(OPERATION, &path, &error))?;
     Ok(OpenPart {
         target,
         queue: Arc::new(Queue::new(path, opened)),
