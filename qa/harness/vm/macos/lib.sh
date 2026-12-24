@@ -13,7 +13,11 @@ load() { # CPU in use (100 - idle, second sample) and memory free, both in perce
 }
 
 take_lock() { # $1: what the guest is for
-  until mkdir "$Q/vm.lock" 2>/dev/null; do echo "vm.lock is held; waiting"; sleep 20; done
+  local waited=0 # gives up after 2 hours: a crashed run's lock would otherwise hold every later one
+  until mkdir "$Q/vm.lock" 2>/dev/null; do
+    if (( waited >= 7200 )); then echo "vm.lock still held after 2 h by: $(cat "$Q/vm.lock/owner" 2>/dev/null)" >&2; exit 1; fi
+    echo "vm.lock is held; waiting"; sleep 20; waited=$((waited + 20))
+  done
   echo "macos $$ $1" > "$Q/vm.lock/owner"
 }
 
