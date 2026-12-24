@@ -5,135 +5,26 @@
 //! after 500 ms, and each attempt writes one `window.raise` line.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use bitwire_desktop::activation::{
     ARGUMENT, Activation, Activator, BusAddress, Environment, FOCUS_PATIENCE, Handed, Observed, PATIENCE,
-    Parent, SINGLE_INSTANCE_VERSION, SessionBus, Trigger, VARIABLES, WindowActivator, bus_address,
-    from_environment, hand_over_within, second_start, take_token, with_token,
+    Parent, SINGLE_INSTANCE_VERSION, SessionBus, Trigger, VARIABLES, bus_address, from_environment,
+    hand_over_within, second_start, take_token, with_token,
 };
-use bitwire_desktop::tray::Tray;
-use bitwire_desktop::{Dock, on_second_start, on_window_event, settings_window};
+use bitwire_desktop::{on_second_start, on_window_event, settings_window};
 use bw_core::ports::ClockPort;
-use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
-use tauri::{App, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::test::MockRuntime;
+use tauri::{Manager, WindowEvent};
 
 use crate::clock::ManualClock;
+use crate::support::activator::{FakeActivator, Told, app, app_on, attention, presented};
 
 const START: &str = "/usr/bin/bitwire-desktop";
 const LINK: &str = "https://a.example/one.iso";
-
-#[derive(Debug, PartialEq, Eq)]
-enum Told {
-    Focused { window: String },
-    Presented { window: String, token: Option<String> },
-    Attention { window: String, is_wanted: bool },
-}
-
-#[derive(Default)]
-struct FakeActivator {
-    told: Mutex<Vec<Told>>,
-    /// `None` reads as the system that cannot tell.
-    observed: Option<Observed>,
-    is_active: AtomicBool,
-    is_raise_refused: bool,
-    lines: Mutex<Vec<String>>,
-}
-
-impl FakeActivator {
-    fn lines(&self) -> Vec<String> {
-        std::mem::take(&mut *self.lines.lock().unwrap_or_else(PoisonError::into_inner))
-    }
-
-    fn told(&self) -> Vec<Told> {
-        std::mem::take(&mut *self.told.lock().unwrap_or_else(PoisonError::into_inner))
-    }
-
-    fn tell(&self, told: Told) {
-        self.told
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(told);
-    }
-}
-
-impl WindowActivator<MockRuntime> for FakeActivator {
-    fn focus(&self, window: &WebviewWindow<MockRuntime>) -> tauri::Result<()> {
-        self.tell(Told::Focused {
-            window: window.label().to_owned(),
-        });
-        Ok(())
-    }
-
-    fn present(&self, window: &WebviewWindow<MockRuntime>, token: Option<&str>) -> tauri::Result<()> {
-        self.tell(Told::Presented {
-            window: window.label().to_owned(),
-            token: token.map(str::to_owned),
-        });
-        if self.is_raise_refused {
-            return Err(tauri::Error::FailedToReceiveMessage);
-        }
-        Ok(())
-    }
-
-    fn is_active(&self, _window: &WebviewWindow<MockRuntime>) -> bool {
-        self.is_active.load(Ordering::SeqCst)
-    }
-
-    fn set_attention(&self, window: &WebviewWindow<MockRuntime>, is_wanted: bool) -> tauri::Result<()> {
-        self.tell(Told::Attention {
-            window: window.label().to_owned(),
-            is_wanted,
-        });
-        Ok(())
-    }
-
-    fn observe(&self, _window: &WebviewWindow<MockRuntime>) -> Observed {
-        self.observed.clone().unwrap_or(Observed::Unknown)
-    }
-
-    fn report(&self, line: &str) {
-        self.lines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(line.to_owned());
-    }
-}
-
-/// An app with its main window open, over `activator` and `clock`.
-fn app_on(activator: &Arc<FakeActivator>, clock: &Arc<ManualClock>) -> App<MockRuntime> {
-    let app = mock_builder().build(mock_context(noop_assets())).expect("app");
-    app.manage(Dock::default());
-    app.manage(Tray::default());
-    let activator: Arc<dyn WindowActivator<MockRuntime>> = Arc::clone(activator) as _;
-    let clock: Arc<dyn ClockPort> = Arc::clone(clock) as _;
-    app.manage(Activator::new(activator, clock));
-    WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
-        .build()
-        .expect("main window");
-    app
-}
-
-fn app(activator: &Arc<FakeActivator>) -> App<MockRuntime> {
-    app_on(activator, &Arc::new(ManualClock::new()))
-}
-
-fn presented(window: &str, token: Option<&str>) -> Told {
-    Told::Presented {
-        window: window.to_owned(),
-        token: token.map(str::to_owned),
-    }
-}
-
-fn attention(window: &str, is_wanted: bool) -> Told {
-    Told::Attention {
-        window: window.to_owned(),
-        is_wanted,
-    }
-}
 
 /// The desktop announcing a window again: the hint cleared, then set.
 fn asked_anew(window: &str) -> [Told; 2] {

@@ -1,6 +1,8 @@
 //! A server of update feeds and packages, signed with a key made for the
 //! test and forgotten after it.
 
+pub mod activator;
+
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
