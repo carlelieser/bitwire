@@ -2869,40 +2869,61 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 - Crash reports (FEATURES F-7.3) are written on this machine and sent
   nowhere. `bitwired`, the desktop shell, and the CLI each install the
   panic hook of `bw-crash` (a crate of the client layer, which all three
-  may depend on) as they start. It writes a report only while
+  may depend on; it depends on no engine crate, only on std, serde, the
+  crates that read the stack and the system's version, and bw-core's plain
+  types) as they start. It writes a report only while
   `telemetry.crash_reports` is on as that process last learned it: the
   engine from its own settings, at start and at each change; the shell
   from `settings.get` once connected and each `settings.changed`, an
-  answer older than a change left out; the CLI from each answer of the
-  engine that carries the settings. Until a process has learned the
+  answer older than a change left out; the CLI only from the settings a
+  `bitwire config` run hears, until the next slice's marker lets it read
+  the setting before it connects (A-125). Until a process has learned the
   setting, a panic writes nothing.
+  - Every panic writes one, a panic the process survives included: a
+    task's, which the async runtime catches, a thread's whose end the
+    process outlives, or one the shell catches in a system callback
+    (`bw_crash::caught`). Such a report has `fatal: false`. `fatal: true`
+    is a panic on the path the process marked as its main one
+    (`bw_crash::fatal_here`: `bitwired`'s and the CLI's `main`, the
+    shell's event loop), which nothing catches. At most one report is
+    written per place in the source per run of a process, so a panic
+    caught in a loop cannot push out the reports kept.
   - A report is `<data_dir>/crashes/<time>-<process>.json`: `<time>` in
-    seconds since 1970 by the process's clock (the shell's injected one,
-    the system's in `bitwired` and the CLI), `<process>` one of `engine`,
-    `desktop`, `cli`. Of two reports of one process in one second the
-    first stays. After each write the oldest beyond 10 are removed.
+    seconds since 1970 by the system clock, read by the hook as each panic
+    is written (the writer takes the time as an argument), `<process>` one
+    of `engine`, `desktop`, `cli`. Of two reports of one process in one
+    second the first stays. After each write the oldest beyond 10 are
+    removed, and so is a report the same process left half written
+    (`*.partial`).
+  - The `crashes` folder is made with the owner's permissions alone (0700
+    on unix, as the data folder is) and each report is 0600; a data
+    folder that is gone is not made again from inside a panic, and the
+    report is dropped.
   - Its fields are fixed by type: `version`; `channel`, `beta` for a
     version with a pre-release part and `stable` for a plain one, as the
-    update feeds publish them (RELEASING); `os` and `arch` as Rust names
-    them; `osVersion` from the system's own record (`ProductVersion` of
-    macOS's `SystemVersion.plist`, the Windows registry's
-    `CurrentVersion`, os-release's `ID` and `VERSION_ID`), read as the hook
-    is installed and none unless it is at most 64 letters, digits, spaces,
-    dots, dashes, and underscores; `process`; `location`, the panic's file
-    and line when the file is in Bitwire's source (a relative path of
-    names only), else none, since a dependency's or the standard
-    library's path names folders of the build machine; and `backtrace`,
-    at most 128 frames, each a demangled symbol name without its hash and
-    the offset into that symbol, both none when unresolved. Never the
-    panic's message: free text can hold a path, link, or file name, and no
-    redaction by type can clean it.
-  - The hook it replaced runs after it, so the panic still reaches
+    update feeds publish them (RELEASING; `bw_crash::Channel::of` is the
+    one function for it); `os` and `arch` as Rust names them; `osVersion`
+    from the system's own record (`ProductVersion` of macOS's
+    `SystemVersion.plist`, the Windows registry's `CurrentVersion`,
+    os-release's `ID` and `VERSION_ID`), read as the hook is installed and
+    none unless it is at most 64 letters, digits, spaces, dots, dashes, and
+    underscores; `process`; `fatal`; `location`, the panic's file and line
+    when the file is in Bitwire's source (a relative path of plain names,
+    written with `/` on every system), else none, since a dependency's or
+    the standard library's path names folders of the build machine; and
+    `backtrace`, at most 128 frames, each a demangled symbol name without
+    its hash and the offset into that symbol, both none when unresolved.
+    Every frame's symbol is kept, Bitwire's or not; no frame holds a file
+    path. Never the panic's message: free text can hold a path, link, or
+    file name, and no redaction by type can clean it.
+  - The hook it replaced runs after it, once, so the panic still reaches
     stderr. A report that cannot be written is dropped, as nobody can be
     told while the process panics; the hook never panics itself. A crash
     in native code, such as libtorrent's C++, is not a panic and writes
     nothing.
   - `bw-crash` lists a data folder's reports newest first and reads one
-    back exactly as written, for the shell to offer at the next launch.
+    back exactly as written, for the shell to offer at the next launch;
+    the shell reads them there itself, with no engine method (A-125).
 - Prometheus endpoint (`/metrics`) in remote mode.
 - Engine and library code never prints: its stderr may be a pipe whose
   reader, the `bitwire` that started it, has ended. What it must say goes

@@ -76,7 +76,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Welcome flow (FEATURES F-5.1): not built; until it is, the first launch opens on the main window | MVP build | MVP |
-| Crash reports (FEATURES F-7.3): not built; until they are, Bitwire saves none | MVP build | MVP |
+| Crash reports, the rest (FEATURES F-7.3): the **Keep crash reports** switch in Settings → Privacy and welcome step 5; the next-launch preview with **Save report…**; removing reports; a report for a crash of the app before it reaches the engine, and of every CLI command, not only `config`; QA's crash trigger | Crash reports, later slices | MVP |
 | Private jobs (FEATURES F-7.3, `--private`): not built; until they are, every job keeps its history | MVP build | MVP |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
