@@ -55,7 +55,7 @@ describe("a link whose host is busy", () => {
     await answered(BUSY);
 
     expect(within(row()).getByText("Connections in use")).toBeTruthy();
-    expect(within(row()).getByText("Other downloads use this server's connections; details come when it starts")).toBeTruthy();
+    expect(within(row()).getByText("Other downloads use Bitwire's connections to this server; details come when it starts")).toBeTruthy();
     expect(toneOf("Connections in use")).toBe("info");
     expect(checkbox().checked).toBe(true);
     expect(download().disabled).toBe(false);
@@ -73,10 +73,10 @@ describe("a link whose host is busy", () => {
   it("says until when the server asked to wait, as info, and stays checked", async () => {
     await answered(QUIET);
 
-    expect(within(row()).getByText("Host busy")).toBeTruthy();
+    expect(within(row()).getByText("Server asked to wait")).toBeTruthy();
     const until = new Date(NOW_MS + 30_000).toLocaleTimeString("en-GB", { hourCycle: "h23" });
-    expect(within(row()).getByText(`The server asked to wait until ${until}. The download starts after that.`)).toBeTruthy();
-    expect(toneOf("Host busy")).toBe("info");
+    expect(within(row()).getByText(`Until ${until}; the download starts then`)).toBeTruthy();
+    expect(toneOf("Server asked to wait")).toBe("info");
     expect(checkbox().checked).toBe(true);
     expect(download().disabled).toBe(false);
   });
