@@ -724,7 +724,10 @@ Details the table leaves open.
   hands out the user's network), or the user turned on
   `torrent.allow_local_peers` (off). Privileged ports stay refused in
   both. LSD is off unless local peers are allowed, since it finds only
-  them.
+  them. The tracker case is not built yet: it waits for the list of
+  allowed local trackers (A-6), and until then every tracker at a local
+  address is refused, so only `torrent.allow_local_peers` allows local
+  peers.
 - **Proxies.** Proxy settings are not built yet (F-2.5); until they are,
   all swarm traffic goes direct. Once built: trackers go through the
   proxy as HTTP jobs do. Peer and
