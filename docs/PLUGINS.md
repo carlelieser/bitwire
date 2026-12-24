@@ -1952,8 +1952,10 @@ How the engine runs the rows above for a package installed from a file:
   (`package`, 1400) before anything is stored. A package stored by an
   older engine that fails the same check at engine start stays off as
   `faulted`. Compiling cannot be cancelled; it is bounded by the code
-  limits of [§3](#3-package-format), at most 2.3 s at any one limit as
-  measured there. It then starts the plugin; if `init` fails the plugin
+  limits of [§3](#3-package-format): compiling a component at every
+  limit at once (15,000 functions) takes 1.8 s and 151 MiB at peak,
+  measured once, on an Apple M1 Max under load, so one plugin can hold
+  the compile turn for about that long. It then starts the plugin; if `init` fails the plugin
   stays installed and off, and `plugin.changed` reports `installed` and
   then `faulted`.
 - **Compiling**: every start compiles the stored package (§5
