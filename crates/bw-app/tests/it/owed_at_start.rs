@@ -1,7 +1,8 @@
 //! What a start reports of the file work removals owed (ARCHITECTURE
 //! §9.2): work the disk refuses stays owed and is named in one warning,
 //! and a volume that will not say how it compares names is compared as
-//! the strictest one, so a name a listed job may have is left alone.
+//! the strictest one, so a name a listed job may have is left alone. A
+//! row the store would not clear goes with the next commit that can.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -98,4 +99,23 @@ async fn a_restore_takes_away_the_row_a_refused_clear_left() {
 
     assert_eq!(owed(&fixture).await, Vec::<JobId>::new());
     assert!(fixture.storage.file(&file).is_some(), "the file is back");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_next_removal_takes_away_the_row_a_refused_clear_left() {
+    let memory = Arc::new(MemoryState::default());
+    let port = Arc::new(FaultyState::refusing_a_clear(Arc::clone(&memory)));
+    let setup = Setup {
+        state: memory,
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_over(setup, GatedProtocol::open(), port.clone()).await;
+    let (one, _) = finished(&fixture, "one").await;
+    let (two, _) = finished(&fixture, "two").await;
+
+    fixture.engine.remove_jobs(&[one], TRASH).await.expect("remove");
+    assert_eq!(owed(&fixture).await, [one], "the row outlived its work");
+    fixture.engine.remove_jobs(&[two], TRASH).await.expect("remove");
+
+    assert_eq!(owed(&fixture).await, Vec::<JobId>::new());
 }
