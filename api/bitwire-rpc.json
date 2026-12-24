@@ -72,7 +72,7 @@
             ]
           },
           "size": {
-            "description": "The size its probe found, in bytes, as advice like `mime`.",
+            "description": "The size its probe found, in bytes, as advice like `mime`. Anything\nbut an unsigned integer is refused with `data.path` at it.",
             "format": "uint64",
             "minimum": 0,
             "type": [
