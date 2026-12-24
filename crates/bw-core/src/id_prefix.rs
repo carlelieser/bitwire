@@ -20,7 +20,12 @@ pub const MIN_ID_PREFIX: usize = 4;
 /// longer of its common prefixes with them. Those two neighbours are the
 /// closest ids in either direction, so no other id shares a longer one.
 pub fn distinguishing_length(id: &str, neighbours: [Option<&str>; 2]) -> usize {
-    let shared = |other: &str| id.chars().zip(other.chars()).take_while(|(left, right)| left == right).count();
+    let shared = |other: &str| {
+        id.chars()
+            .zip(other.chars())
+            .take_while(|(left, right)| left == right)
+            .count()
+    };
     neighbours.into_iter().flatten().map(shared).max().unwrap_or(0) + 1
 }
 

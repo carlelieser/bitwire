@@ -240,7 +240,12 @@ async fn a_prefix_length_tells_a_job_apart_from_every_other(state: &dyn StatePor
     assert_eq!(lengths.len(), ids.len());
     for (id, length) in ids.iter().zip(lengths) {
         let text = id.to_string();
-        let sharing = |length: usize| stored.iter().filter(|other| other.starts_with(&text[..length])).count();
+        let sharing = |length: usize| {
+            stored
+                .iter()
+                .filter(|other| other.starts_with(&text[..length]))
+                .count()
+        };
         assert_eq!(sharing(length), 1, "{text} at {length}");
         assert!(length == 1 || sharing(length - 1) > 1, "{text} at {length}");
     }

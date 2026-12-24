@@ -61,12 +61,21 @@ fn a_length_is_one_more_than_the_longest_prefix_shared_with_a_neighbour() {
     let after = Some("01BX5ZZKBKACTAV9WEVGEMMVY0");
 
     assert_eq!(distinguishing_length(MIDDLE, [before, after]), 26);
-    assert_eq!(distinguishing_length(MIDDLE, [Some("01D39ZY06FGSCTVN4T2V9PKHFZ"), None]), 3);
-    assert_eq!(distinguishing_length(MIDDLE, [None, Some("01BX5Z0000000000000000000")]), 7);
+    assert_eq!(
+        distinguishing_length(MIDDLE, [Some("01D39ZY06FGSCTVN4T2V9PKHFZ"), None]),
+        3
+    );
+    assert_eq!(
+        distinguishing_length(MIDDLE, [None, Some("01BX5Z0000000000000000000")]),
+        7
+    );
 }
 
 #[test]
 fn an_id_without_neighbours_needs_one_character() {
     assert_eq!(distinguishing_length(MIDDLE, [None, None]), 1);
-    assert_eq!(distinguishing_length(MIDDLE, [Some("7ZZZZZZZZZZZZZZZZZZZZZZZZZ"), None]), 1);
+    assert_eq!(
+        distinguishing_length(MIDDLE, [Some("7ZZZZZZZZZZZZZZZZZZZZZZZZZ"), None]),
+        1
+    );
 }
