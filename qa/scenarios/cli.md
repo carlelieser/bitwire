@@ -84,8 +84,12 @@ from the home folder, with stdout, stderr and the exit status kept apart.
 - A command F-5.2 lists that the CLI does not have (its `--help` is a
   usage error) fails the checks of its step with what the CLI printed. The
   checks that needed a download made by `bitwire add` are BLOCKED when `add`
-  is missing.
+  is missing. Product decision P-42: once F-5.2 carries the status clause
+  that only `config` is built, the checks of the other commands score NOT
+  BUILT instead, as long as the clause stands.
 - Goal: every check met.
 - Keyboard-alone variant: not applicable (C2, no window but step 7).
-- Not built: the torrent gate of product decision P-38 (`bitwire add` with
-  a magnet). It waits for PR #188 to reach main.
+- Not here: the CLI side of the P-38 torrent gate (`bitwire add` with a
+  magnet). P-42 keeps it out of the torrent gate scenario while `add` is
+  not built; the PR that builds `add` brings the P-38 behaviour, and the
+  check is added then.

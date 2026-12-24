@@ -13,7 +13,7 @@ leave their check unscored until ruled.
 | QA-D1 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 1.1 | No welcome flow: the first launch opens straight on the main window | PM: MVP feature to build |
 | QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | Privacy settings (usage statistics, crash reports) do not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code | PM: MVP feature to build |
 | QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Sent to lead |
-| QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | Sent to lead |
+| QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | P-42: closes when the F-5.2 status clause merges; its checks then score NOT BUILT |
 
 ### QA-D1: no welcome flow on first launch
 
