@@ -126,6 +126,12 @@ pub struct SettingsPatch {
     pub update_check: Option<bool>,
     #[serde(rename = "update.channel", default, skip_serializing_if = "Option::is_none")]
     pub update_channel: Option<UpdateChannel>,
+    #[serde(
+        rename = "telemetry.crash_reports",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub crash_reports: Option<bool>,
     /// The whole list, replacing the one in effect.
     #[serde(
         rename = "tls.insecure_hosts",

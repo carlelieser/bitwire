@@ -41,6 +41,7 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("clipboard.extensions", SettingKind::List),
     ("update.check", SettingKind::Switch),
     ("update.channel", SettingKind::Text),
+    ("telemetry.crash_reports", SettingKind::Switch),
     ("tls.insecure_hosts", SettingKind::List),
     ("limits.download", SettingKind::Text),
     ("limits.presets", SettingKind::List),

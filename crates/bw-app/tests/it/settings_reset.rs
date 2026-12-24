@@ -68,6 +68,7 @@ fn every_key() -> SettingsPatch {
         clipboard_extensions: Some(vec!["pdf".to_owned()]),
         update_check: Some(false),
         update_channel: Some(UpdateChannel::Beta),
+        crash_reports: Some(true),
         insecure_hosts: Some(vec!["nas.local".to_owned()]),
         download_limit: Some(Some("5MB".to_owned())),
         limit_presets: Some(vec!["2MB".to_owned()]),

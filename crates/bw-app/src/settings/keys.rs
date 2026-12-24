@@ -221,6 +221,14 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "telemetry.crash_reports",
+        kind: Kind::Switch,
+        set: |settings, value| {
+            settings.crash_reports = value.as_bool().ok_or("must be true or false")?;
+            Ok(())
+        },
+    },
+    Key {
         name: "tls.insecure_hosts",
         kind: Kind::List,
         set: |settings, value| {

@@ -2998,7 +2998,7 @@ is the empty list.
 | `engine.idle_exit`             | `"10m"`       | How long the engine runs idle before it exits ([§2](#2-system-context)): 1 minute to 24 hours, or `"never"`; `never` on headless installs |
 | `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |
 | `update.check`, `update.channel` | `true`, `"stable"` | Update checks                                 |
-| `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |
+| `telemetry.crash_reports`      | `false`       | Opt-in reporting: crash reports are written locally while on; nothing is sent (no destination yet) ([§12.2](#122-observability)) |
 | `extract.max_ratio`, `extract.max_size` | `100`, `"64GiB"` | Archive-bomb limits for the `extract` step |
 | `extract.passwords`            | empty         | Global archive password list; values held in `CredentialPort`, config stores references |
 | `plugins.allow_sideload`       | `true`        | Permit packages that come from no registry (a local file or URL, signed or not); `false` refuses them all and hides **Install from file…** ([PLUGINS §9.2](PLUGINS.md#92-sideloading)) |

@@ -38,6 +38,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         clipboard_extensions: settings.clipboard_extensions.clone(),
         update_check: settings.update_check,
         update_channel: settings.update_channel,
+        crash_reports: settings.crash_reports,
         insecure_hosts: settings.insecure_hosts.names().map(str::to_owned).collect(),
         download_limit: settings.download_limit.map(format_rate),
         limit_presets: settings.limit_presets.iter().copied().map(format_rate).collect(),

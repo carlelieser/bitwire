@@ -184,6 +184,10 @@ pub struct SettingsView {
     pub update_check: bool,
     #[serde(rename = "update.channel")]
     pub update_channel: UpdateChannel,
+    /// Whether a crash writes a report on this machine, kept there and
+    /// sent nowhere (FEATURES F-7.3).
+    #[serde(rename = "telemetry.crash_reports")]
+    pub crash_reports: bool,
     /// Hosts whose certificates are not checked: exact host names or IP
     /// addresses in canonical form, sorted.
     #[serde(rename = "tls.insecure_hosts")]

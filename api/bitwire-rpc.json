@@ -4758,6 +4758,10 @@
             "description": "Whether a job with no folder of its own or its queue's goes to its\ncategory's folder.",
             "type": "boolean"
           },
+          "telemetry.crash_reports": {
+            "description": "Whether a crash writes a report on this machine, kept there and\nsent nowhere (FEATURES F-7.3).",
+            "type": "boolean"
+          },
           "tls.insecure_hosts": {
             "description": "Hosts whose certificates are not checked: exact host names or IP\naddresses in canonical form, sorted.",
             "items": {
@@ -4797,6 +4801,7 @@
           "clipboard.extensions",
           "update.check",
           "update.channel",
+          "telemetry.crash_reports",
           "tls.insecure_hosts",
           "engine.idle_exit",
           "plugins.allow_sideload",
@@ -6656,6 +6661,16 @@
         },
         {
           "name": "storage.sort_by_category",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "telemetry.crash_reports",
           "required": false,
           "schema": {
             "type": [
