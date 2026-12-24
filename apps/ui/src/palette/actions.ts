@@ -54,7 +54,7 @@ export function paletteActions(deps: ActionDeps): Actions {
     ...deps.window,
     findDownloads: finding(api),
     showDownload: showing(deps, queue),
-    openSettings: (section) => shell.openSettings(section).then(() => undefined, (error: unknown) => void queue.show({ message: reasonOf(error) })),
+    openSettings: (section) => shell.openSettings(section, "menu").then(() => undefined, (error: unknown) => void queue.show({ message: reasonOf(error) })),
     pauseAll: failing(queue, "pause the downloads", all(() => api.enginePauseAll())),
     resumeAll: failing(queue, "resume the downloads", all(() => api.engineResumeAll())),
     patchSettings: (changes) => deps.client.patch(changes),
