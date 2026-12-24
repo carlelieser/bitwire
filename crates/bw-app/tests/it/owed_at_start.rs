@@ -68,7 +68,10 @@ async fn a_row_whose_path_no_job_can_have_warns_once_and_goes_with_its_data_unto
     );
     assert_eq!(owed(&again).await, Vec::<JobId>::new(), "the row goes");
     let ops = fixture.storage.ops();
-    assert!(ops.iter().all(|op| op.path != nameless), "nothing touched it: {ops:?}");
+    assert!(
+        ops.iter().all(|op| op.path != nameless),
+        "nothing touched it: {ops:?}"
+    );
     assert!(fixture.storage.file(&nameless).is_some(), "its data stays");
 
     let third = start_again(&again).await;

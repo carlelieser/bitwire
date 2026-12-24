@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use crate::support::gated_state::GatedState;
+use crate::support::owed::finished;
 use crate::support::{Fixture, GatedProtocol, Setup, URL, active_job, folder, idle};
 use bw_app::{AddJob, BATCH, Data, Group, Removal};
 use bw_core::ids::{JobId, QueueId};
@@ -132,17 +133,9 @@ async fn a_name_a_removal_took_stays_its_own_until_undo_can_no_longer_bring_it_b
 #[tokio::test(start_paused = true)]
 async fn a_stop_reports_only_the_file_work_whose_end_it_knows() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
-    let mut ids = Vec::new();
-    for name in ["one", "two"] {
-        let add = AddJob {
-            input: Locator::parse(&format!("https://example.com/{name}.bin")).expect("URL"),
-            directory: None,
-            queue: None,
-        };
-        let id = fixture.engine.add(add).await.expect("add").id;
-        fixture.wait_for_state(id, State::Complete).await;
-        ids.push(id);
-    }
+    let (one, _) = finished(&fixture, "one").await;
+    let (two, _) = finished(&fixture, "two").await;
+    let ids = vec![one, two];
     let trash = Removal {
         data: Data::Delete,
         expect: None,

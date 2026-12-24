@@ -35,9 +35,8 @@ pub fn refuse(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usi
 
 /// The first `limit` rows, those refused fewer times first, then by job id.
 pub fn first(connection: &Connection, limit: usize) -> rusqlite::Result<Vec<RemovalWork>> {
-    let mut statement = connection.prepare_cached(
-        "SELECT job_id, kind, path FROM removal_work ORDER BY attempts, job_id LIMIT ?1",
-    )?;
+    let mut statement = connection
+        .prepare_cached("SELECT job_id, kind, path FROM removal_work ORDER BY attempts, job_id LIMIT ?1")?;
     let limit = to_sql_int(u64::try_from(limit).unwrap_or(u64::MAX));
     let rows = statement.query_map([limit], decode)?;
     rows.collect()

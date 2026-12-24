@@ -77,29 +77,34 @@ impl Data {
                 self.has_job(resource.job)?;
                 put(&mut self.resources, resource.clone(), |r| r.id == resource.id);
             }
-            StateWrite::PutSegmentMap { resource, map } => {
-                self.resources
-                    .iter()
-                    .find(|r| r.id == resource)
-                    .ok_or_else(|| missing("resource"))?;
-                self.maps.insert(resource, map);
-            }
+            StateWrite::PutSegmentMap { resource, map } => self.put_map(resource, map)?,
             StateWrite::PutSetting { key, value } => {
                 self.settings.insert(key, value);
             }
             StateWrite::DeleteSetting(key) => drop(self.settings.remove(&key)),
             StateWrite::PutRemovalWork(work) => drop(self.removal_work.insert(work.job, (0, work))),
             StateWrite::DeleteRemovalWork(job) => drop(self.removal_work.remove(&job)),
-            StateWrite::RefuseRemovalWork(job) => {
-                if let Some((attempts, _)) = self.removal_work.get_mut(&job) {
-                    *attempts += 1;
-                }
-            }
+            StateWrite::RefuseRemovalWork(job) => self.refuse_removal_work(job),
             StateWrite::PutHostProfile { host, profile } => {
                 self.hosts.insert(host, profile);
             }
         }
         Ok(())
+    }
+
+    fn put_map(&mut self, resource: ResourceId, map: Vec<u8>) -> Result<(), StateError> {
+        self.resources
+            .iter()
+            .find(|r| r.id == resource)
+            .ok_or_else(|| missing("resource"))?;
+        self.maps.insert(resource, map);
+        Ok(())
+    }
+
+    fn refuse_removal_work(&mut self, job: JobId) {
+        if let Some((attempts, _)) = self.removal_work.get_mut(&job) {
+            *attempts += 1;
+        }
     }
 
     fn delete_queue(&mut self, id: QueueId) -> Result<(), StateError> {

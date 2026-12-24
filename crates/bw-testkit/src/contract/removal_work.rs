@@ -67,8 +67,16 @@ async fn refused_rows_wait_behind(state: &dyn StatePort, rows: &[RemovalWork]) {
     let refusals = refusals.map(StateWrite::RefuseRemovalWork).to_vec();
     commit(state, refusals).await;
     let order = [three.clone(), two.clone(), one.clone()];
-    assert_eq!(read(state, 10).await, order, "fewer refusals first, then by job id");
-    assert_eq!(read(state, 1).await, [three.clone()], "the limit takes the fewest");
+    assert_eq!(
+        read(state, 10).await,
+        order,
+        "fewer refusals first, then by job id"
+    );
+    assert_eq!(
+        read(state, 1).await,
+        std::slice::from_ref(three),
+        "the limit takes the fewest"
+    );
     commit(state, vec![StateWrite::PutRemovalWork(one.clone())]).await;
     let order = [one.clone(), three.clone(), two.clone()];
     assert_eq!(read(state, 10).await, order, "a row put again is untried");

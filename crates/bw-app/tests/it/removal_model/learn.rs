@@ -59,14 +59,18 @@ impl Oracle {
             Entry::AfterStop(what) => Err(format!("{what} came from a process after its stop returned")),
             Entry::Up => super::owed::check_started(self),
             Entry::Started => {
-                self.owed.is_starting = true;
-                self.is_alive = true;
-                self.stop_began = None;
-                self.stranded.clear();
-                self.mirror.connect(&self.rows);
+                self.started();
                 Ok(())
             }
         }
+    }
+
+    fn started(&mut self) {
+        self.owed.is_starting = true;
+        self.is_alive = true;
+        self.stop_began = None;
+        self.stranded.clear();
+        self.mirror.connect(&self.rows);
     }
 
     fn began(&mut self, n: usize, now: Duration) {

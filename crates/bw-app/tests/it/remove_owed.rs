@@ -102,8 +102,8 @@ async fn a_start_finishes_the_file_work_a_stop_cut_short() {
     assert_eq!(again.engine.owed_at_start().done, 2);
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_start_deletes_an_owed_part_and_leaves_any_name_a_listed_job_has() {
+/// An engine on a volume that compares names ignoring case.
+async fn case_insensitive() -> Fixture {
     let folding = NameFolding {
         is_case_insensitive: true,
         is_normalization_insensitive: false,
@@ -112,7 +112,12 @@ async fn a_start_deletes_an_owed_part_and_leaves_any_name_a_listed_job_has() {
         storage: Arc::new(MemoryStorage::default().with_name_folding(folding)),
         ..Setup::default()
     };
-    let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+    Fixture::start_with(setup, GatedProtocol::open()).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_start_deletes_an_owed_part_and_leaves_any_name_a_listed_job_has() {
+    let fixture = case_insensitive().await;
     let (listed, kept) = finished(&fixture, "kept").await;
     let shouted = kept.with_file_name(kept.file_name().expect("a name").to_string_lossy().to_uppercase());
     let target = TargetPath::new(folder().join("gone.bin")).expect("path");
@@ -121,21 +126,15 @@ async fn a_start_deletes_an_owed_part_and_leaves_any_name_a_listed_job_has() {
         .prepare(&target, None, Preallocate::Auto)
         .await
         .expect("part");
-    let gone = RemovalWork {
+    let gone = StateWrite::PutRemovalWork(RemovalWork {
         job: JobId::from_parts(1, 1),
         work: FileWork::Discard(target.as_path().to_path_buf()),
-    };
+    });
     // A row that outlived its work, for a job back on the list, and one on
     // a name a later job took.
-    let back = RemovalWork {
-        job: listed,
-        work: FileWork::Trash(kept.clone()),
-    };
-    let taken = RemovalWork {
-        job: JobId::from_parts(2, 2),
-        work: FileWork::Trash(shouted),
-    };
-    let rows = [gone, back, taken].map(StateWrite::PutRemovalWork).to_vec();
+    let back = owing_trash(listed, kept.clone());
+    let taken = owing(2, shouted);
+    let rows = vec![gone, back, taken];
     fixture.state.commit(rows).await.expect("seed");
 
     let again = start_again(&fixture).await;
@@ -197,8 +196,13 @@ async fn a_start_works_through_a_bounded_number_of_rows_and_leaves_the_rest_for_
 
 /// Owes moving `file` to the Trash for the job numbered `n`.
 fn owing(n: u64, file: PathBuf) -> StateWrite {
+    owing_trash(JobId::from_parts(n, u128::from(n)), file)
+}
+
+/// Owes moving `file` to the Trash for `job`.
+fn owing_trash(job: JobId, file: PathBuf) -> StateWrite {
     StateWrite::PutRemovalWork(RemovalWork {
-        job: JobId::from_parts(n, u128::from(n)),
+        job,
         work: FileWork::Trash(file),
     })
 }
@@ -224,10 +228,17 @@ async fn a_row_behind_a_bound_of_rows_the_disk_refuses_is_done_by_the_second_sta
     let again = start_again(&fixture).await;
 
     assert_eq!(again.engine.owed_at_start().left, MAX_STARTUP_WORK);
-    assert!(fixture.storage.file(&file).is_some(), "the good row waits past the bound");
+    assert!(
+        fixture.storage.file(&file).is_some(),
+        "the good row waits past the bound"
+    );
 
     let third = start_again(&again).await;
 
-    assert_eq!(fixture.storage.file(&file), None, "the refused rows wait behind it");
+    assert_eq!(
+        fixture.storage.file(&file),
+        None,
+        "the refused rows wait behind it"
+    );
     assert_eq!(third.engine.owed_at_start().done, 1);
 }
