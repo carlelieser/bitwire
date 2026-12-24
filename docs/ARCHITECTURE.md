@@ -2234,6 +2234,10 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 - `tracing` spans per job and per connection; logs rotated in `<data_dir>/logs`
   (default 5 × 10 MB). Secrets and cookies are redacted by type, not by regex.
+  The engine log may quote an engine mark's stored text and the times
+  beside it, as none is a secret; stored text is cut to its first 64
+  bytes and escaped. The RPC error-text rule (§9.3) is for RPC errors,
+  not the log.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Prometheus endpoint (`/metrics`) in remote mode.
 - Engine and library code never prints: its stderr may be a pipe whose

@@ -7,7 +7,7 @@ use bw_core::ports::{Ageing, JobRecord, StateWrite};
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::Reading;
 
-use super::trust::read_write;
+use super::trust::{quoted, read_write};
 use super::{Jobs, stamp};
 use crate::AppError;
 
@@ -102,7 +102,8 @@ impl Jobs {
         let held = self.state.highest_completion().await?.unwrap_or(0);
         let highest = held.max(self.belief().await?.highest_place());
         let _ = self.warnings.send(format!(
-            "{COMPLETIONS_SETTING} holds {stored:?}, which is not a count; the completion order goes on after {highest}, the highest place a job holds or the clock belief notes"
+            "{COMPLETIONS_SETTING} holds {}, which is not a count; the completion order goes on after {highest}, the highest place a job holds or the clock belief notes",
+            quoted(&stored)
         ));
         Ok(highest)
     }

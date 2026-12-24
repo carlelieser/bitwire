@@ -25,6 +25,8 @@ const AGEING_SETTING: &str = "history.ageing";
 /// The last wall clock reading the engine took and acted on, which the
 /// next start is checked against.
 const READ_SETTING: &str = "history.read";
+/// How much of a mark's stored text the engine log quotes.
+const QUOTED_BYTES: usize = 64;
 
 impl Jobs {
     /// A copy of the belief, loaded from the store at its first use, by
@@ -88,69 +90,52 @@ impl Jobs {
     }
 
     /// What the last run stored. A mark that cannot be read is reported in
-    /// the engine's log. `history.read` is then taken as a reading the
-    /// start is behind, as none would lower the floor the start is checked
-    /// against, and `history.highest` is rebuilt; any other is read as
-    /// none, so the history waits for a reading watched for an hour.
+    /// the engine's log once the load has written what it rebuilds, so a
+    /// load that fails reports nothing and the next reports it once.
+    /// `history.read` is then taken as a reading the start is behind, as
+    /// none would lower the floor the start is checked against, and
+    /// `history.highest` is rebuilt; any other is read as none, so the
+    /// history waits for a reading watched for an hour.
     async fn load_belief(&self) -> Result<Stored, AppError> {
-        let seen = self.mark::<i64>(SEEN_SETTING, "a time").await?;
-        let highest = self.read_mark::<i64>(HIGHEST_SETTING).await?;
-        let pending = self
-            .mark::<StoredPending>(PENDING_SETTING, "a watched reading")
-            .await?;
-        let ageing = self
-            .mark::<StoredAgeing>(AGEING_SETTING, "an ageing start")
-            .await?;
-        let read = match self.mark::<i64>(READ_SETTING, "a time").await? {
-            Mark::Absent => LastRead::Absent,
-            Mark::Held(read) => LastRead::At(Timestamp(read)),
-            Mark::Unreadable(_) => LastRead::Unreadable,
+        let marks = Marks {
+            seen: self.read_mark(SEEN_SETTING).await?,
+            highest: self.read_mark(HIGHEST_SETTING).await?,
+            pending: self.read_mark(PENDING_SETTING).await?,
+            ageing: self.read_mark(AGEING_SETTING).await?,
+            read: self.read_mark(READ_SETTING).await?,
         };
-        let mut stored = Stored {
-            seen: seen.held().map(Timestamp),
-            highest: StoredHighest::Absent,
-            pending: pending.held(),
-            ageing: ageing.held().map(|StoredAgeing(ageing)| ageing),
-            read,
+        let mut stored = marks.stored();
+        let rebuilt = match marks.highest.unreadable() {
+            Some(text) => Some(self.rebuild_highest(&mut stored, text).await?),
+            None => None,
         };
-        stored.highest = match highest {
-            Mark::Absent => StoredHighest::Absent,
-            Mark::Held(highest) => StoredHighest::At(Timestamp(highest)),
-            Mark::Unreadable(text) => self.rebuild_highest(&stored, &text).await?,
-        };
+        for warning in marks.warnings().into_iter().chain(rebuilt) {
+            let _ = self.warnings.send(warning);
+        }
         Ok(stored)
     }
 
-    /// Rebuilds an unreadable `history.highest`, `text`, from the believed
-    /// times the store still holds, writes it back before the belief
-    /// writes anything, and says so in the engine's log.
-    async fn rebuild_highest(&self, stored: &Stored, text: &str) -> Result<StoredHighest, AppError> {
+    /// Rebuilds an unreadable `history.highest`, `text`, into `stored` from
+    /// the believed times the store still holds, and writes it back before
+    /// the belief writes anything; returns the line that says so.
+    async fn rebuild_highest(&self, stored: &mut Stored, text: &str) -> Result<String, AppError> {
         let latest = self.state.latest_ageing_start().await?;
         let rebuilt = stored.rebuilt_highest(latest);
         let value = rebuilt.map(|highest| highest.0.to_string());
         self.state
             .commit(vec![mark_write(HIGHEST_SETTING, value)])
             .await?;
+        stored.highest = rebuilt.map_or(StoredHighest::Absent, StoredHighest::At);
         let shown = |time: Option<Timestamp>| time.map_or("none".to_owned(), |time| time.0.to_string());
         let ageing = stored.ageing.map(|ageing| ageing.at);
-        let _ = self.warnings.send(format!(
-            "{HIGHEST_SETTING} holds {text:?}, which is not a time; rebuilt as {}, the latest of {SEEN_SETTING} ({}), the time {AGEING_SETTING} holds ({}), and the latest ageing start of a complete job ({})",
+        Ok(format!(
+            "{HIGHEST_SETTING} holds {}, which is not a time; rebuilt as {}, the latest of {SEEN_SETTING} ({}), the time {AGEING_SETTING} holds ({}), and the latest ageing start of a complete job ({})",
+            quoted(text),
             shown(rebuilt),
             shown(stored.seen),
             shown(ageing),
             shown(latest),
-        ));
-        Ok(rebuilt.map_or(StoredHighest::Absent, StoredHighest::At))
-    }
-
-    async fn mark<T: FromStr>(&self, key: &str, what: &str) -> Result<Mark<T>, AppError> {
-        let mark = self.read_mark(key).await?;
-        if let Mark::Unreadable(stored) = &mark {
-            let _ = self.warnings.send(format!(
-                "{key} holds {stored:?}, which is not {what}; history ages again after an hour of watching the clock"
-            ));
-        }
-        Ok(mark)
+        ))
     }
 
     async fn read_mark<T: FromStr>(&self, key: &str) -> Result<Mark<T>, AppError> {
@@ -158,6 +143,63 @@ impl Jobs {
             return Ok(Mark::Absent);
         };
         Ok(stored.parse().map_or(Mark::Unreadable(stored), Mark::Held))
+    }
+}
+
+/// Stored text as the engine log quotes it (ARCHITECTURE §12.2): its first
+/// [`QUOTED_BYTES`] bytes, cut on a character boundary, and escaped, as a
+/// damaged mark can hold any length and any bytes.
+pub(super) fn quoted(text: &str) -> String {
+    let end = text.floor_char_boundary(QUOTED_BYTES);
+    format!("{:?}", &text[..end])
+}
+
+/// The marks the last run stored, as the store holds them.
+struct Marks {
+    seen: Mark<i64>,
+    highest: Mark<i64>,
+    pending: Mark<StoredPending>,
+    ageing: Mark<StoredAgeing>,
+    read: Mark<i64>,
+}
+
+impl Marks {
+    /// The belief they hold; an unreadable `history.highest` is absent
+    /// until it is rebuilt.
+    fn stored(&self) -> Stored {
+        let read = match &self.read {
+            Mark::Absent => LastRead::Absent,
+            Mark::Held(read) => LastRead::At(Timestamp(*read)),
+            Mark::Unreadable(_) => LastRead::Unreadable,
+        };
+        Stored {
+            seen: self.seen.held().map(Timestamp),
+            highest: self.highest.held().map_or(StoredHighest::Absent, |highest| {
+                StoredHighest::At(Timestamp(highest))
+            }),
+            pending: self.pending.held(),
+            ageing: self.ageing.held().map(|StoredAgeing(ageing)| ageing),
+            read,
+        }
+    }
+
+    /// A line for each mark but `history.highest` that cannot be read.
+    fn warnings(&self) -> Vec<String> {
+        let unreadable = [
+            (SEEN_SETTING, "a time", self.seen.unreadable()),
+            (PENDING_SETTING, "a watched reading", self.pending.unreadable()),
+            (AGEING_SETTING, "an ageing start", self.ageing.unreadable()),
+            (READ_SETTING, "a time", self.read.unreadable()),
+        ];
+        let line = |(key, what, text): (&str, &str, Option<&str>)| {
+            text.map(|text| {
+                format!(
+                    "{key} holds {}, which is not {what}; history ages again after an hour of watching the clock",
+                    quoted(text)
+                )
+            })
+        };
+        unreadable.into_iter().filter_map(line).collect()
     }
 }
 
@@ -169,11 +211,18 @@ enum Mark<T> {
     Unreadable(String),
 }
 
-impl<T> Mark<T> {
-    fn held(self) -> Option<T> {
+impl<T: Copy> Mark<T> {
+    fn held(&self) -> Option<T> {
         match self {
-            Self::Held(value) => Some(value),
+            Self::Held(value) => Some(*value),
             Self::Absent | Self::Unreadable(_) => None,
+        }
+    }
+
+    fn unreadable(&self) -> Option<&str> {
+        match self {
+            Self::Unreadable(text) => Some(text),
+            Self::Absent | Self::Held(_) => None,
         }
     }
 }
