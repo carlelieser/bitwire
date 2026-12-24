@@ -66,6 +66,11 @@ const refusal = (message: string, data: Refusal) => new EngineError({ code: data
 
 export class FakePlugins implements PluginGateway {
   readonly isAvailable = true;
+
+  has(): boolean {
+    return true;
+  }
+
   private plugins: PluginView[] = pluginViews();
   /** Mirror Finder's were saved by an older version: a region it no longer offers, and a relay with a user name and password, which the engine takes out when it reads them. */
   private readonly settings: Record<string, Record<string, unknown>> = { [GITHUB]: { owner: "bitwire", token: false }, [NTFY]: { topic: "bitwire-downloads", token: true }, [MIRRORS]: { region: "af", relay: "tcp://mirror:hunter2@relay.lan:7000" } };

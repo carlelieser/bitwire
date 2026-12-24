@@ -5,6 +5,7 @@
 // The app owns its process: what the window cannot show goes to its stderr.
 #![allow(clippy::print_stderr)]
 
+pub mod activation;
 pub mod add;
 pub mod call_failure;
 pub mod clipboard;
@@ -28,7 +29,7 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
-pub use window::Dock;
+pub use window::{Dock, on_second_start, on_window_event};
 
 use std::path::PathBuf;
 
@@ -68,6 +69,10 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(session::Connection::new(link::Folders::per_user()))
         .manage(tray::Tray::default())
         .manage(window::Dock::default())
+        .manage(activation::Activator::new(
+            std::sync::Arc::new(activation::System),
+            std::sync::Arc::new(link::TokioClock),
+        ))
         .manage(add::Pending::default())
         .manage(update::Updates::default())
         .manage(notify::Alerts::new(
@@ -115,9 +120,27 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 /// Opens the main window and runs until the user quits. The engine keeps
 /// running unless they asked to stop it.
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    #[allow(
+        unsafe_code,
+        reason = "the start's one change to the environment, before any thread exists"
+    )]
+    // No other thread is alive here, so nothing can read or write the
+    // environment while it changes. This is the first statement of run,
+    // which main calls first. What ran before it, library constructors
+    // included, has finished and left no thread running, which the debug
+    // assertion on /proc/self/task checks.
+    let given = unsafe { activation::take_activation_token() };
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    if is_handed_over(&context.config().identifier, &given) {
+        return;
+    }
     let builder = with_commands(with_state(tauri::Builder::default()))
         // First, so a second start ends before it does anything else.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
+            window::on_second_start(app, argv);
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -127,11 +150,11 @@ pub fn run() {
             clipboard::start(app.handle());
             Ok(tray::start(app.handle())?)
         })
-        .on_window_event(window::on_event)
+        .on_window_event(window::on_window_event)
         .on_page_load(|webview, payload| {
             tray::plugins::on_page_load(webview.app_handle(), webview.label(), payload.event());
         })
-        .on_menu_event(|app, event| tray::on_menu(app, event.id().as_ref()));
+        .on_menu_event(on_menu_event);
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -140,9 +163,31 @@ pub fn run() {
         std::process::exit(2)
     });
     builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("the Bitwire window failed to start")
         .run(on_run_event);
+}
+
+/// Writes this start's line when it refused its token, then hands the start
+/// over to a running instance if there is one.
+/// It acts, though named as a question: `true` once a running instance took the start.
+#[cfg(target_os = "linux")]
+fn is_handed_over(identifier: &str, given: &activation::Given) -> bool {
+    if let Some(line) = activation::start_line(given) {
+        // Before the hand-over: a second start ends in the single-instance
+        // plugin's exit(0), which runs no destructors. stderr is unbuffered,
+        // so the line is out; a buffered log writer (#260) must flush here.
+        eprintln!("bitwire: {line}");
+    }
+    activation::hand_over(identifier, given)
+}
+
+/// The app menu's Settings… item, else the tray menu's items.
+fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {
+    let id = event.id().as_ref();
+    if !settings_window::on_app_menu(app, id) {
+        tray::on_menu(app, id);
+    }
 }
 
 /// What the shell does as the run goes: on quitting, removes the
@@ -160,10 +205,10 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
 #[cfg(target_os = "macos")]
 fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     match event {
-        RunEvent::Reopen { .. } => window::show(app),
+        RunEvent::Reopen { .. } => window::show(app, &activation::Activation::by(activation::Trigger::Dock)),
         RunEvent::Opened { urls } => {
             let dropped = opened::text(urls, opened::read_list);
-            if let Err(error) = add::open(app, &dropped) {
+            if let Err(error) = add::open(app, &dropped, activation::Trigger::Dock) {
                 eprintln!("bitwire: can't open the add dialog: {error}");
             }
         }

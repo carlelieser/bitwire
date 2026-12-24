@@ -1,7 +1,7 @@
 //! [`MemoryState`]: engine state in memory, read as the SQLite store reads it.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bw_core::add_key::{AddKey, HeldKey};
@@ -15,7 +15,7 @@ use bw_core::ports::{
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
-use bw_core::torrent::{TorrentProgress, TorrentRecord};
+use bw_core::torrent::{InfoHashes, Magnet, TorrentProgress, TorrentRecord};
 use tokio::sync::watch;
 
 use super::{Changes, history, job_match};
@@ -254,6 +254,30 @@ impl StatePort for MemoryState {
 
     async fn job_counts(&self) -> Result<JobCounts, StateError> {
         self.read(|data| JobCounts::of(data.jobs.values().map(AsRef::as_ref)))
+    }
+
+    async fn jobs_sharing_hashes(&self, hashes: &[InfoHashes]) -> Result<Vec<JobRecord>, StateError> {
+        let is_sharing = |job: &&Arc<JobRecord>| {
+            let named = match &job.input {
+                Locator::Magnet(magnet) => Magnet::parse(magnet.as_str()).ok(),
+                _ => None,
+            };
+            named.is_some_and(|named| {
+                hashes
+                    .iter()
+                    .any(|hashes| hashes.shares_a_hash(&named.info_hashes))
+            })
+        };
+        self.read(|data| {
+            let mut jobs: Vec<JobRecord> = data
+                .jobs
+                .values()
+                .filter(is_sharing)
+                .map(|job| JobRecord::clone(job))
+                .collect();
+            jobs.sort_by_key(|job| (job.position, job.id));
+            jobs
+        })
     }
 
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {

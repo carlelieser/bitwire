@@ -107,6 +107,7 @@ pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Se
         verifiers: vec![Arc::new(bw_testkit::fakes::FnvVerifier::default())],
         credentials,
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
+        trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
     };
     let engine = Engine::start(ports, Settings::new(folder()), setup.layers)
         .await

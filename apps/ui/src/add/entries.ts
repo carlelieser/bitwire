@@ -2,25 +2,25 @@
 
 import { batch, createSignal, onCleanup, untrack } from "solid-js";
 
+import { BROWSER_SCHEDULER } from "../engine/scheduler";
 import { AUTOMATIC } from "../category/match";
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { EngineApi } from "../engine/rpc.gen";
 import { blankDraft, hasWholeSignIn, type RequestDraft } from "../request/model";
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
-import { checking, type DuplicateChoice, type Entry, isAwaitingSignIn, isLinkTooLong, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
+import { checking, type DuplicateChoice, type Entry, isAwaitingSignIn, isLinkTooLong, isTorrentInput, parseInputs, probed, publishedChecksum, refusedStatus, type Status, unavailable } from "./model";
+import { createDuplicateCheck, type DuplicateCheckDeps } from "./duplicates";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 import { createRowStore, type RowReader, type RowStore } from "./rows";
-
-/** The job that already has an input, if any. */
-export type FindJob = (input: string) => JobView | undefined;
 
 /** The options `job.probe` carries; connections only apply to the job. */
 const PROBED_OPTIONS: readonly (keyof RequestDraft)[] = ["headers", "cookies", "userAgent", "referrer"];
 
 /** What a person does to one row. */
 function entryEdits(update: Update) {
-  /** Checking a row again lets it be sent again, unless its link is too long; a link can't be edited in its row. */
+  /** Checking a row again lets it be sent again, unless its link is too long; a link can't be edited in its row. An unavailable row stays as it is. */
   const toggle = (input: string) =>
     update(input, (entry) => {
+      if (entry.status.kind === "unavailable") return entry;
       const { sizeRefusal, ...rest } = entry;
       const kept = isLinkTooLong(input) ? { sizeRefusal } : {};
       return { ...rest, ...kept, isChecked: !entry.isChecked, isHeldBack: false };
@@ -82,24 +82,29 @@ export function createSelection(rows: RowReader) {
 }
 
 /** Entries parsed from the text, each probed once; editing re-parses after a pause. */
-export function createEntries(api: EngineApi, initial: string, findJob: FindJob) {
+export function createEntries(api: EngineApi, initial: string, around: Pick<DuplicateCheckDeps, "scheduler" | "transport"> = { scheduler: BROWSER_SCHEDULER }) {
   const [text, setText] = createSignal(initial);
   const rows = createRowStore();
   const [rejected, setRejected] = createSignal<string[]>([]);
   const update: Update = rows.update;
   const peek = (input: string) => untrack(() => rows.row(input));
   const { probe, probeNew, reprobe, cancel, show } = createProber(api, peek, update);
+  const duplicates = createDuplicateCheck({ api, rows, ...around });
   /** Each line once, in a set, so a paste of thousands of links costs work in proportion to them. */
-  const parse = () =>
+  const parseRows = () =>
     batch(() => {
       const parsed = parseInputs(text());
       const kept = new Set(parsed.inputs);
       const known = new Set(untrack(rows.order));
       [...known].filter((input) => !kept.has(input)).forEach(cancel);
-      rows.replace(parsed.inputs, (input) => checking(input, findJob(input)));
+      rows.replace(parsed.inputs, checking);
       setRejected(parsed.rejected);
-      parsed.inputs.filter((input) => !known.has(input) && !isLinkTooLong(input)).forEach(probeNew);
+      parsed.inputs.filter((input) => !known.has(input) && !isLinkTooLong(input) && !isTorrentInput(input)).forEach(probeNew);
     });
+  const parse = () => {
+    parseRows();
+    duplicates.rowsChanged();
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const edit = (next: string) => {
     setText(next);
@@ -152,7 +157,9 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
   };
   /** The row's **Retry** or **Sign in**: probes again, with its sign-in when one is typed. */
   const retry = (input: string) => probe(input, true);
+  /** The engine refused the row as a torrent this build does not add; it is marked as the dialog marks those it finds. */
+  const markUnavailable = (input: string) => update(input, unavailable);
   /** The rows drawn in the list and the one selected, whose probes go before the other rows still waiting. */
   const showing = show;
-  return { text, edit, append, drop, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, probe, retry, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
+  return { text, edit, append, drop, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, duplicates, probe, retry, markUnavailable, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
 }

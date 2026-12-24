@@ -119,11 +119,7 @@ impl Removals {
 
     /// Where the files of the first `count` records of removal `id` are,
     /// once their batches have dealt with them; none once it holds none.
-    pub async fn settled_files(
-        &self,
-        id: RemovalId,
-        count: usize,
-    ) -> Vec<(JobId, TargetPath, Option<Trashed>)> {
+    pub async fn settled_files(&self, id: RemovalId, count: usize) -> Vec<(JobId, Files)> {
         loop {
             let mut settled = std::pin::pin!(self.settled.notified());
             settled.as_mut().enable();
@@ -186,10 +182,19 @@ impl Removals {
     }
 }
 
-/// Where a record's file is, for a restore to bring it back first.
-pub(crate) fn file_of(removed: &Removed) -> (JobId, TargetPath, Option<Trashed>) {
-    (removed.job.id, removed.target.clone(), removed.trashed.clone())
+/// Where a record's files are, for a restore to bring them back first:
+/// its file, then a torrent's files that went to the Trash.
+pub(crate) fn file_of(removed: &Removed) -> (JobId, Files) {
+    let own = (removed.target.clone(), removed.trashed.clone());
+    let torrent = removed
+        .files
+        .iter()
+        .map(|(file, trashed)| (file.clone(), Some(trashed.clone())));
+    (removed.job.id, std::iter::once(own).chain(torrent).collect())
 }
+
+/// A removed job's files, each with how it left for the Trash, if it did.
+pub(crate) type Files = Vec<(TargetPath, Option<Trashed>)>;
 
 fn close_by(open: &mut HashMap<RemovalId, Held>, now: Instant) {
     open.retain(|_, held| held.is_open(now));
