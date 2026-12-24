@@ -146,9 +146,12 @@ fn check_package(package: &Package, layers: &Layers<'_>) -> Vec<Violation> {
         name: &package.name,
         layer,
     };
+    // A crate's dependency on itself, to turn on a feature for its own
+    // tests, crosses no layer.
     package
         .dependencies
         .iter()
+        .filter(|dependency| dependency.name != package.name)
         .filter_map(|dependency| check_dependency(&origin, dependency, layers))
         .collect()
 }
