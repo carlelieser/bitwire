@@ -2457,7 +2457,8 @@ Conventions:
     `{ ids }` (1 to 1,000), a range `{ from, to }` named by two job ids and
     taken in the view's order as it is when the engine reads it, `"all"`
     (every member), or `"none"`. It answers the selection's `{ count,
-    matchCount, outsideCount, totalBytes?, completedBytes, states[] }`.
+    matchCount, outsideCount, totalBytes, completedBytes, states[] }`,
+    added up as api/selection-totals-cases.json shows.
   - A sort by a live value keeps the value each member had when the view
     opened or its query changed, and a job that comes to match sorts
     before them. A live value is taken from the job and the engine's
@@ -2685,7 +2686,7 @@ deltas rather than full snapshots:
   subscriber for what only the sidebar needs.
 - `view.changed { view, base, version, total, outsideCount, ops, jobs,
   selection? }` and `view.reset { view, version, total, outsideCount,
-  offset, ids, jobs }` keep a view's window current.
+  offset, ids, jobs, selection }` keep a view's window current.
   - One actor per view subscribes to domain events before it reads its
     snapshot. It reads the snapshot in rounds of 4,000 index entries,
     yielding the store between rounds. It applies an event about a job by
@@ -2696,7 +2697,8 @@ deltas rather than full snapshots:
     has `version` = `base` + 1, and a client applies one only when `base`
     is its version.
   - `ops` are `insert { at, id }`, `remove { at }`, and `move { from, to }`,
-    each against the list as the previous op left it. `jobs` are the jobs
+    each against the list as the previous op left it. Positions count the
+    outside rows first, then the members. `jobs` are the jobs
     that entered the window, and those in it before and after that
     changed, moved or not; a change that moved nothing but changed rows
     in the window is sent with no `ops`, and a change that touched
