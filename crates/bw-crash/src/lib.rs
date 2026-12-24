@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bw_core::time::Timestamp;
+use module::Places;
 
 pub use fatal::{Fatal, caught, fatal_here};
 pub use folder::{KEPT, Reports, Saved};
@@ -45,9 +46,9 @@ impl Switch {
 /// Installs this process's panic hook: while the switch it returns is on,
 /// a panic writes its report to `reports`, timed by `wall`; a panic not
 /// known to be fatal writes once for each place in the source it comes
-/// from in this run, and a fatal one always. The hook it
-/// replaces runs after it, so the panic is still written to stderr as
-/// before.
+/// from in this run, and a fatal one unless its folder cannot be written.
+/// The hook it replaces runs after it, so the panic is still written to
+/// stderr as before.
 pub fn install(reports: Reports, process: Process, wall: Wall) -> Switch {
     let switch = Switch::default();
     let hook = Hook {
@@ -55,6 +56,7 @@ pub fn install(reports: Reports, process: Process, wall: Wall) -> Switch {
         reports,
         wall,
         blank: Report::of_process(process),
+        places: Places::of_this_process(),
         seen: Mutex::default(),
     };
     let previous = std::panic::take_hook();
@@ -78,6 +80,9 @@ struct Hook {
     reports: Reports,
     wall: Wall,
     blank: Report,
+    /// The folders whose modules a report names, read here so a panic
+    /// asks the system for none of them.
+    places: Places,
     /// The places panics came from in this run, never written anywhere:
     /// a panic caught in a loop writes one report, not ten that push out
     /// the ones kept.
@@ -89,8 +94,8 @@ impl Hook {
         if !self.switch.is_on() {
             return;
         }
-        // A crash's report is never left out (A-125): only a panic not
-        // known to be fatal writes once per place.
+        // A crash's report is left out by no limit (A-125): only a panic
+        // not known to be fatal writes once per place.
         let fatal = fatal::is_fatal();
         if !fatal && !self.is_first_from(info.location()) {
             return;
@@ -98,7 +103,7 @@ impl Hook {
         // A report that cannot be written is lost: nobody can be told
         // while the process panics, and the panic itself is still written
         // by the hook that runs next.
-        let report = self.blank.of_panic(info, fatal);
+        let report = self.blank.of_panic(info, fatal, &self.places);
         let _ = self.reports.keep(&report, (self.wall)());
     }
 

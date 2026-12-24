@@ -101,6 +101,19 @@ fn nothing_of_the_person_is_written_neither_the_message_nor_a_folder() {
         let holding: Vec<&&str> = written.iter().filter(|text| text.contains(&secret)).collect();
         assert!(holding.is_empty(), "{secret} in {holding:?}");
     }
+    assert_no_user_name(&written);
+}
+
+/// No string of `written` is the user's name, or has it as a folder: a
+/// name alone is matched whole, as a short one such as `dev` can be part
+/// of a symbol.
+fn assert_no_user_name(written: &[&str]) {
+    let users = ["USER", "USERNAME"].map(|name| std::env::var(name).ok());
+    for user in users.into_iter().flatten().filter(|user| user.len() >= 3) {
+        let is_named = |text: &&&str| text.split(['/', '\\']).any(|name| name == user);
+        let holding: Vec<&&str> = written.iter().filter(is_named).collect();
+        assert!(holding.is_empty(), "{user} in {holding:?}");
+    }
 }
 
 #[test]

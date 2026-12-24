@@ -1,8 +1,8 @@
 //! Reading symbols in a panic (A-125): one panic at a time reads them, one
 //! that comes meanwhile writes its frames unresolved, and Windows reads
-//! none, naming each frame's module by its file name alone.
+//! none, naming each frame's module by its file name alone, or `other`.
 
-use bw_crash::{Frame, Report, Reports};
+use bw_crash::{Report, Reports};
 
 use crate::support::{installed, on_thread, panic_with};
 
@@ -68,28 +68,4 @@ fn on_windows_a_report_names_each_frames_module_and_no_symbol() {
         modules.iter().all(|module| !module.contains(['\\', '/', ':'])),
         "{modules:?}"
     );
-}
-
-#[test]
-fn a_module_is_named_by_its_plain_file_name_alone() {
-    let long = format!(r"C:\bin\{}.dll", "a".repeat(61));
-    let cases = [
-        (
-            r"C:\Users\someone\AppData\Local\Programs\Bitwire\bitwired.exe",
-            Some("bitwired.exe"),
-        ),
-        (r"C:\Windows\System32\ntdll.dll", Some("ntdll.dll")),
-        (r"\\?\C:\Windows\System32\KERNEL32.DLL", Some("KERNEL32.DLL")),
-        ("/usr/lib/x86_64-linux-gnu/libc.so.6", Some("libc.so.6")),
-        ("bitwire_desktop.exe", Some("bitwire_desktop.exe")),
-        (r"C:\Users\someone\Résumé tools\helper.dll", Some("helper.dll")),
-        (r"C:\Users\someone\my tool.dll", None),
-        (r"C:\Users\someone\Résumé.dll", None),
-        (r"C:\Program Files\Tool\", None),
-        ("", None),
-        (long.as_str(), None),
-    ];
-    for (path, named) in cases {
-        assert_eq!(Frame::module_name(path).as_deref(), named, "{path}");
-    }
 }

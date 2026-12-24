@@ -3,6 +3,7 @@
 //! and the stack as symbol names and offsets. Never the panic's message,
 //! which is free text that can name a path, a link, or a file.
 
+use std::cell::Cell;
 use std::ffi::c_void;
 use std::panic::PanicHookInfo;
 use std::path::{Component, Path};
@@ -10,7 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{module, system};
+use crate::module::{self, Places};
+use crate::system;
 
 /// The most frames a report holds; a deeper stack keeps its innermost.
 const MAX_FRAMES: usize = 128;
@@ -28,19 +30,13 @@ pub enum Process {
 }
 
 impl Process {
-    const ALL: [Self; 3] = [Self::Engine, Self::Desktop, Self::Cli];
-
-    /// As a report and its file name write it.
+    /// As a report writes it.
     pub fn name(self) -> &'static str {
         match self {
             Self::Engine => "engine",
             Self::Desktop => "desktop",
             Self::Cli => "cli",
         }
-    }
-
-    pub(crate) fn named(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|process| process.name() == name)
     }
 }
 
@@ -99,15 +95,22 @@ pub struct Location {
 
 /// One frame of the stack. Resolved, it is its function's symbol,
 /// demangled without its hash, and how far into the function the frame
-/// is. Unresolved, as on Windows always (A-125), it is the file name of
-/// the module it is in, never its folder, and how far into the module;
-/// none of the three where the system does not say them.
+/// is. Unresolved, as on Windows always (A-125), it is the module it is in
+/// and how far into the module: the module's file name when it is
+/// Bitwire's own or the system's, never its folder, and `other` for any
+/// other module; none of these where the system does not say them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Frame {
     pub symbol: Option<String>,
     pub module: Option<String>,
     pub offset: Option<u64>,
+}
+
+thread_local! {
+    /// Whether this thread is walking its stack, and so holds backtrace's
+    /// lock: no module is named meanwhile.
+    static IS_TRACING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The process's one turn at reading symbols, given back when dropped.
@@ -154,13 +157,14 @@ impl Report {
         }
     }
 
-    /// The report of the panic `info` describes, without its message.
-    pub(crate) fn of_panic(&self, info: &PanicHookInfo<'_>, fatal: bool) -> Self {
+    /// The report of the panic `info` describes, without its message; its
+    /// frames' modules are named from `places`.
+    pub(crate) fn of_panic(&self, info: &PanicHookInfo<'_>, fatal: bool, places: &Places) -> Self {
         let place = info.location();
         Self {
             fatal,
             location: place.and_then(|place| Location::in_source(place.file(), place.line())),
-            backtrace: frames(),
+            backtrace: frames(places),
             ..self.clone()
         }
     }
@@ -194,18 +198,41 @@ fn is_plain(name: &str) -> bool {
 
 /// The current thread's stack, innermost first: resolved while this panic
 /// has the turn at reading symbols, unresolved otherwise.
-fn frames() -> Vec<Frame> {
+fn frames(places: &Places) -> Vec<Frame> {
+    frames_with(|_, base| base, module::path_of, places)
+}
+
+/// [`frames`], with each unresolved frame's module base given by `base_of`
+/// (from its address and the one the walk read) and each module's path by
+/// `path_of`. The modules are named once the walk is over and has given
+/// back backtrace's lock, once for each module (see [`module::path_of`]).
+fn frames_with(
+    base_of: impl Fn(usize, Option<usize>) -> Option<usize>,
+    path_of: impl FnMut(usize) -> Option<String>,
+    places: &Places,
+) -> Vec<Frame> {
     let turn = if READS_SYMBOLS { symbol_turn() } else { None };
     let mut frames = Vec::new();
+    let mut bases = Vec::new();
+    IS_TRACING.set(true);
     backtrace::trace(|frame| {
         if turn.is_some() {
             push_resolved(frame, &mut frames);
+            // A resolved frame has no module to name.
+            bases.resize(frames.len(), None);
         } else {
-            frames.push(Frame::unresolved(frame));
+            let ip = frame.ip().addr();
+            let base = base_of(ip, frame.module_base_address().map(<*mut c_void>::addr));
+            frames.push(Frame::unresolved(ip, base));
+            bases.push(base);
         }
         frames.len() < MAX_FRAMES
     });
+    IS_TRACING.set(false);
+    drop(turn);
     frames.truncate(MAX_FRAMES);
+    bases.truncate(MAX_FRAMES);
+    name_modules(&mut frames, &bases, path_of, places);
     frames
 }
 
@@ -222,33 +249,102 @@ fn push_resolved(frame: &backtrace::Frame, frames: &mut Vec<Frame>) {
 }
 
 impl Frame {
-    /// The name a frame's module is written with: the last name of the
-    /// `path` it was loaded from, when that is plain ASCII letters, digits,
-    /// dots, dashes and underscores; none for any other.
-    pub fn module_name(path: &str) -> Option<String> {
-        module::name_of(path)
-    }
-
     fn of(ip: *mut c_void, symbol: &backtrace::Symbol) -> Self {
         Self {
             symbol: symbol.name().map(|name| format!("{name:#}")),
             module: None,
-            offset: symbol.addr().and_then(|start| offset(ip, start)),
+            offset: symbol.addr().and_then(|start| offset(ip.addr(), start.addr())),
         }
     }
 
-    fn unresolved(frame: &backtrace::Frame) -> Self {
-        let base = frame.module_base_address();
+    /// The frame at `ip` in the module at `base`, its module named later.
+    fn unresolved(ip: usize, base: Option<usize>) -> Self {
         Self {
             symbol: None,
-            module: base.and_then(module::file_name),
-            offset: base.and_then(|base| offset(frame.ip(), base)),
+            module: None,
+            offset: base.and_then(|base| offset(ip, base)),
         }
     }
 }
 
+/// Names each frame's module from its base in `bases`, asking `path_of`
+/// once for each module, however many frames are in it.
+fn name_modules(
+    frames: &mut [Frame],
+    bases: &[Option<usize>],
+    mut path_of: impl FnMut(usize) -> Option<String>,
+    places: &Places,
+) {
+    let mut named: Vec<(usize, Option<String>)> = Vec::new();
+    for (frame, base) in frames.iter_mut().zip(bases) {
+        let Some(base) = *base else {
+            continue;
+        };
+        frame.module = match named.iter().find(|(known, _)| *known == base) {
+            Some((_, name)) => name.clone(),
+            None => {
+                let name = path_of(base).and_then(|path| places.name(&path));
+                named.push((base, name.clone()));
+                name
+            }
+        };
+    }
+}
+
 /// How far `ip` is past `start`: an offset, never an address.
-fn offset(ip: *mut c_void, start: *mut c_void) -> Option<u64> {
-    let offset = ip.addr().checked_sub(start.addr())?;
-    u64::try_from(offset).ok()
+fn offset(ip: usize, start: usize) -> Option<u64> {
+    u64::try_from(ip.checked_sub(start)?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::{IS_TRACING, Places, frames_with, symbol_turn};
+
+    const OWN: usize = 0x1000;
+    const HOOK: usize = 0x2000;
+
+    #[test]
+    fn modules_are_named_once_each_after_the_stack_is_walked() {
+        // Held, so the walk reads no symbol, as on Windows.
+        let _turn = symbol_turn();
+        let places = Places::at(r"C:\Bitwire", r"C:\Windows\System32");
+        let walked = Cell::new(0_usize);
+        // Every other frame in each of two modules.
+        let base_of = |_, _| {
+            walked.set(walked.get() + 1);
+            Some(if walked.get().is_multiple_of(2) { OWN } else { HOOK })
+        };
+        let mut asked = Vec::new();
+        let mut is_named_while_walking = false;
+        let path_of = |base| {
+            is_named_while_walking |= IS_TRACING.get();
+            asked.push(base);
+            let path = if base == OWN {
+                r"C:\Bitwire\bitwired.exe"
+            } else {
+                r"C:\Tools\hook.dll"
+            };
+            Some(path.to_owned())
+        };
+
+        let frames = frames_with(base_of, path_of, &places);
+
+        assert!(walked.get() >= 2, "{frames:?}");
+        assert!(!is_named_while_walking, "a module named under backtrace's lock");
+        asked.sort_unstable();
+        assert_eq!(asked, [OWN, HOOK], "each module asked once");
+        let modules: Vec<Option<&str>> = frames.iter().map(|frame| frame.module.as_deref()).collect();
+        assert!(
+            modules.contains(&Some("bitwired.exe")) && modules.contains(&Some("other")),
+            "{modules:?}"
+        );
+        assert!(
+            modules
+                .iter()
+                .all(|module| matches!(module, Some("bitwired.exe" | "other"))),
+            "{modules:?}"
+        );
+    }
 }
