@@ -174,3 +174,19 @@ fn a_finished_session_uploads_under_its_rate_and_records_what_it_was_told() {
     assert_eq!(told.rates, [(None, None), (None, Some(1_000)), (None, Some(0))]);
     assert!(!joined.swarm.is_any_live());
 }
+
+#[test]
+#[should_panic(expected = "seeded contents do not hash")]
+fn seeding_contents_other_than_the_torrent_s_fails_there() {
+    let mut wrong = contents();
+    wrong[1][0] ^= 0xff;
+    FakeSwarm::default().seed(&builder(Version::V1).build(), &wrong, Script::default());
+}
+
+#[test]
+#[should_panic(expected = "seeded contents do not hash")]
+fn seeding_a_v2_file_s_other_contents_fails_there() {
+    let mut wrong = contents();
+    wrong[0][0] ^= 0xff;
+    FakeSwarm::default().seed(&builder(Version::V2).build(), &wrong, Script::default());
+}
