@@ -4,7 +4,7 @@
 //! call's options for its `batch` steps.
 
 use bw_core::api::add::{AddInput, AddOptions, AddParams};
-use bw_core::api::plugin_values::{refused_at, stored};
+use bw_core::api::plugin_values::{ValuesMap, refused_at, stored};
 use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::plugin::PluginValues;
 
@@ -15,14 +15,20 @@ const REFUSED: &str = "a plugin value names no extension or is past its bound";
 /// the call's `options.stepOptions`, then each entry's `answers` and
 /// `stepOptions`, in order.
 pub(super) fn check(params: &AddParams) -> Result<(), RpcError> {
-    let call = refused_at(&params.options.step_options, "options.stepOptions");
+    let call = refused_at(
+        &params.options.step_options,
+        ValuesMap::StepOptions,
+        "options.stepOptions",
+    );
     let entries = || {
         params.inputs.iter().enumerate().find_map(|(index, input)| {
             let AddInput::Entry(entry) = input else {
                 return None;
             };
-            refused_at(&entry.answers, &format!("inputs[{index}].answers"))
-                .or_else(|| refused_at(&entry.step_options, &format!("inputs[{index}].stepOptions")))
+            let answers = format!("inputs[{index}].answers");
+            let steps = format!("inputs[{index}].stepOptions");
+            refused_at(&entry.answers, ValuesMap::Answers, &answers)
+                .or_else(|| refused_at(&entry.step_options, ValuesMap::StepOptions, &steps))
         })
     };
     let Some(path) = call.or_else(entries) else {
