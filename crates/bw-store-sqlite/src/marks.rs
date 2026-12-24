@@ -16,10 +16,10 @@ pub const ENGINE_MARKS: &[&str] = &[
     "capture.connected",
 ];
 
-/// The engine marks as schema v25 was written, which its SQL lists. The
+/// The engine marks as schema v26 was written, which its SQL lists. The
 /// migration library checksums each migration, so that list never changes
 /// once released, and this one does not either.
-pub const ENGINE_MARKS_AT_V25: &[&str] = &[
+pub const ENGINE_MARKS_AT_V26: &[&str] = &[
     "queues.default",
     "contexts.key_id",
     "history.started",
@@ -38,7 +38,7 @@ mod tests {
 
     /// The keys the welcome migration leaves out, as its SQL lists them.
     fn left_out_by_the_welcome_migration() -> Vec<String> {
-        let sql = include_str!("../migrations/V25__welcome_version.sql");
+        let sql = include_str!("../migrations/V26__welcome_version.sql");
         let start = sql.find("NOT IN (").expect("the list of marks") + "NOT IN (".len();
         let end = start + sql[start..].find(')').expect("the list's end");
         let quoted = sql[start..end].split(',').map(str::trim);
@@ -48,7 +48,7 @@ mod tests {
     #[test]
     fn the_welcome_migration_leaves_out_exactly_the_marks_of_its_version() {
         let mut listed = left_out_by_the_welcome_migration();
-        let mut marks: Vec<String> = ENGINE_MARKS_AT_V25.iter().map(|&key| key.to_owned()).collect();
+        let mut marks: Vec<String> = ENGINE_MARKS_AT_V26.iter().map(|&key| key.to_owned()).collect();
         listed.sort();
         marks.sort();
 
@@ -57,7 +57,7 @@ mod tests {
 
     #[test]
     fn every_mark_of_the_welcome_migrations_version_is_still_a_mark() {
-        let dropped: Vec<&&str> = ENGINE_MARKS_AT_V25
+        let dropped: Vec<&&str> = ENGINE_MARKS_AT_V26
             .iter()
             .filter(|mark| !ENGINE_MARKS.contains(mark))
             .collect();

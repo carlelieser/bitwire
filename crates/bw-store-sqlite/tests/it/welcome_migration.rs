@@ -15,7 +15,7 @@ mod embedded {
 }
 
 /// The schema just before `welcome.version`.
-const BEFORE_WELCOME: i32 = 24;
+const BEFORE_WELCOME: i32 = 25;
 
 /// The queue the engine makes at its first start.
 const DEFAULT_QUEUE: QueueId = QueueId::from_parts(1, 1);

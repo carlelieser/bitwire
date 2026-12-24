@@ -23,8 +23,8 @@ mod result;
 mod rows;
 
 use result::add_result;
-use rows::{add_refused, links};
-pub(crate) use rows::{check_categories, directory, supported};
+use rows::{add_refused, links, row_key};
+pub(crate) use rows::{check_categories, directory, key_path, supported};
 
 /// Why `overwrite` was refused, without the input.
 pub(crate) const OVERWRITE_NEEDS_NAME: &str =
@@ -59,7 +59,9 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
             queue,
         };
         let options = format!("inputs[{index}].options");
-        adds.push(new_job(job, input, &shared).map_err(|error| error.within(&options))?);
+        let mut new = new_job(job, input, &shared).map_err(|error| error.within(&options))?;
+        new.key = row_key(index, input)?;
+        adds.push(new);
     }
     let added = engine
         .add_all(adds, params.on_duplicate)
@@ -184,6 +186,7 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         max_connections: own.max_connections,
         download_limit: own.download_limit,
         category: category.or_else(|| shared.category.clone()),
+        key: None,
     })
 }
 

@@ -1,9 +1,10 @@
-//! [`GatedState`] as the engine's state store: each read and write goes to
-//! the store underneath, held or refused as the test set it.
+//! [`GatedState`]'s reads and writes: each passes to the store it wraps,
+//! held, refused, or failed as the test set it up.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
+use bw_core::add_key::{AddKey, HeldKey};
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
@@ -170,8 +171,14 @@ impl StatePort for GatedState {
         self.inner.job_counts().await
     }
 
+    async fn held_keys(&self, keys: &[AddKey]) -> Result<Vec<HeldKey>, StateError> {
+        self.inner.held_keys(keys).await
+    }
+
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {
-        self.inner.jobs_with_inputs(inputs).await
+        let read = self.inner.jobs_with_inputs(inputs).await;
+        self.wait_if_held(&self.is_holding_inputs).await;
+        read
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {

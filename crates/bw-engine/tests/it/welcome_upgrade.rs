@@ -20,7 +20,7 @@ mod embedded {
 }
 
 /// The schema just before `welcome.version`.
-const BEFORE_WELCOME: i32 = 24;
+const BEFORE_WELCOME: i32 = 25;
 
 /// A database as the schema before `welcome.version` wrote it, holding
 /// the default queue and one paused download in it.

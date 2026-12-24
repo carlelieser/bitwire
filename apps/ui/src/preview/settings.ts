@@ -104,6 +104,14 @@ export function withConflict(policy: SettingsValues["storage.conflict"], source:
   };
 }
 
+/** The sample settings with `history.retention` set to `text` by `source`. */
+export function withRetention(text: string, source: SettingSource): () => SettingsView {
+  return () => {
+    const settings = sampleSettings();
+    return { ...settings, "history.retention": text, sources: { ...settings.sources, "history.retention": source } };
+  };
+}
+
 /** The sample settings with `text` as the idle time before the engine stops, set by `source`. */
 export function withIdleExit(text: string, source: SettingSource): () => SettingsView {
   return () => {
@@ -132,6 +140,7 @@ const POLICY_VALUES: Partial<SettingsValues> = {
   "limits.download": "5MB",
   "limits.presets": ["1MB", "5MB"],
   "engine.idle_exit": "never",
+  "history.retention": "90d",
 };
 
 /** The sample settings with `POLICY_VALUES` locked by the managed policy. */

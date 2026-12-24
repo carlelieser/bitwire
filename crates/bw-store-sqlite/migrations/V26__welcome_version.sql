@@ -1,4 +1,4 @@
--- Schema v25: `welcome.version`, the welcome flow last finished or skipped
+-- Schema v26: `welcome.version`, the welcome flow last finished or skipped
 -- (FEATURES F-5.1). A data folder that already holds something the person
 -- made counts as set up: it gets 1, so whoever used Bitwire before is not
 -- greeted as new. That is a job; a setting the person set, which is any
@@ -7,7 +7,7 @@
 -- installed plugin. A new folder runs this with none of them and keeps the
 -- key absent, so the flow shows.
 --
--- The marks are listed as they were at v25 (`ENGINE_MARKS_AT_V25`, which a
+-- The marks are listed as they were at v26 (`ENGINE_MARKS_AT_V26`, which a
 -- test holds to this list). A mark added later goes into `ENGINE_MARKS`
 -- only, never here: the migration library checksums this file, and a
 -- folder that applied it refuses to open once it changes.

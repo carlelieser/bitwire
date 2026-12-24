@@ -2,7 +2,7 @@
 //! first, so the answer fits one message however many jobs it added.
 
 use bw_app::{Added, Engine};
-use bw_core::api::add::{AddResult, NotAdded, NotAddedReason};
+use bw_core::api::add::{AddResult, NotAdded, NotAddedReason, SameAdd};
 use bw_core::api::listing::Listing;
 use serde_json::Value;
 
@@ -42,6 +42,14 @@ fn counted(added: &Added) -> AddResult {
             .map(|&index| NotAdded {
                 index: wire_index(index),
                 reason: NotAddedReason::FileExists,
+            })
+            .collect(),
+        same_add: added
+            .same_add
+            .iter()
+            .map(|(index, job)| SameAdd {
+                index: wire_index(*index),
+                id: job.to_string(),
             })
             .collect(),
     }
