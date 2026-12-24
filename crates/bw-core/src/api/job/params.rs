@@ -34,11 +34,23 @@ pub struct MoveParams {
     pub before: Option<String>,
 }
 
-/// Results that list jobs: `job.pause`, `job.resume`, `job.move`,
-/// `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
+/// Results that list the jobs a command changed: `job.pause`,
+/// `job.resume`, `job.move`, `job.retry`, `engine.pauseAll`,
+/// `engine.resumeAll`. Its size does not grow with the jobs past what it
+/// lists ([`listing`](crate::api::listing)).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct JobsResult {
+    /// The first changed jobs, in the order they changed: at most 1,000,
+    /// and fewer when their views would pass 4 MiB.
     pub jobs: Vec<JobView>,
+    /// How many jobs the command changed.
+    #[serde(default)]
+    pub changed_count: u64,
+    /// The ids of the first 100,000 changed jobs, in the same order; every
+    /// one while `changedCount` is no more.
+    #[serde(default)]
+    pub ids: Vec<String>,
 }
 
 /// `job.list`'s order: by `by`, then by id, both in `direction`.
