@@ -55,6 +55,7 @@ async fn start() -> Race {
     let clock = Arc::new(TickClock::new());
     let state = Arc::new(MemoryState::default());
     let ports = Ports {
+        plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
         state: state.clone(),
         storage: storage.clone(),
         protocols: vec![protocol.clone()],

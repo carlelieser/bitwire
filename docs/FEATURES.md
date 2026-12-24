@@ -4021,6 +4021,7 @@ react to engine events, run scheduled tasks, and contribute settings,
 columns, detail panels, actions, add-dialog fields, and sign-in flows.
 Details in [PLUGINS.md](PLUGINS.md).
 
+- A plugin that requires a capability this version of Bitwire does not provide cannot be installed; the install says it needs a newer version of Bitwire and names what it needs. A capability it asked for that this version does not provide shows as unavailable, and once an update provides it, it is granted only when the person approves it.
 - **Accept:** the plugin fault-injection suite passes (NFR-R5, NFR-S4); a plugin's declarative settings render in the desktop app and through `bitwire plugin config`; an event handler receives `job.completed` for a finished job and nothing for a private one; a scheduled task runs on its interval and adds a job with `engine.jobs = "write"` but is denied `pause-job`; a host typed into a `url` field is reachable and a private address that was not is refused; a 4 GiB file uploads through `http` with a 64 MiB memory limit; a `batch` step runs once for a 5-job batch; a context action's `copy-text` effect reaches the clipboard.
 
 ### F-6.3 Plugin registry — `v0.3` · FR-X3

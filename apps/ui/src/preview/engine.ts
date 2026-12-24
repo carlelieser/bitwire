@@ -25,6 +25,7 @@ import { FakeUndo } from "./fakeUndo";
 import { checkDuplicates } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
 import { previewNames } from "./fakeNames";
+import { fakeEnginePlugins } from "./fakeEnginePlugins";
 import { probeWaitMs } from "./probes";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
@@ -115,6 +116,16 @@ export class FakeEngine implements EngineMethods {
   enginePauseAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.pause({}));
   engineResumeAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.resume({}, this.queues.isPaused.bind(this.queues)));
   engineShutdown = async (): Promise<null> => null;
+  private readonly plugins = fakeEnginePlugins(() => this.settings.get()["plugins.allow_sideload"]);
+  pluginList = this.plugins.pluginList;
+  pluginInspect = this.plugins.pluginInspect;
+  pluginInstall = this.plugins.pluginInstall;
+  pluginUninstall = this.plugins.pluginUninstall;
+  pluginEnable = this.plugins.pluginEnable;
+  pluginDisable = this.plugins.pluginDisable;
+  pluginGrant = this.plugins.pluginGrant;
+  pluginRevoke = this.plugins.pluginRevoke;
+  pluginLogs = this.plugins.pluginLogs;
   engineSetLimits: EngineApi["engineSetLimits"] = async (params = {}) => {
     if (params.download !== undefined) {
       const download = params.download === null ? null : rateText(checkedRate(params.download, "download"));

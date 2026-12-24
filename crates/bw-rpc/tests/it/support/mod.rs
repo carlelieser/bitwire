@@ -9,7 +9,7 @@ use bw_app::{Engine, Layers, Ports, Settings};
 use bw_core::api::events::SUBSCRIBER_BUFFER;
 use bw_core::api::{Id, Request, Response, frame_header, frame_len};
 use bw_core::locator::Locator;
-use bw_core::ports::{DomainEvent, EventSink};
+use bw_core::ports::{DomainEvent, EventSink, PluginsPort};
 use bw_rpc::{Bounds, ServerConfig, serve_connection};
 use bw_testkit::fakes::{MemoryCredentials, MemoryState, MemoryStorage, PausedClock};
 use serde_json::{Value, json};
@@ -83,6 +83,8 @@ pub struct Setup {
     /// How many events each subscriber's buffer holds; the engine's
     /// `SUBSCRIBER_BUFFER` when absent.
     pub subscriber_buffer: Option<usize>,
+    /// The plugins the engine runs; none when absent.
+    pub plugins: Option<Arc<dyn PluginsPort>>,
 }
 
 /// A server for an engine over `protocol` and `storage`.
@@ -95,6 +97,7 @@ pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Se
     let (sender, _) = broadcast::channel(setup.subscriber_buffer.unwrap_or(SUBSCRIBER_BUFFER));
     let credentials = setup.credentials;
     let ports = Ports {
+        plugins: setup.plugins.unwrap_or_else(no_plugins),
         state: setup.state,
         storage,
         protocols: vec![protocol],
@@ -212,6 +215,15 @@ impl Peer {
         peer
     }
 
+    /// A peer that has said hello to an engine running `plugins`.
+    pub async fn ready_with_plugins(plugins: Arc<dyn PluginsPort>) -> Self {
+        let setup = Setup {
+            plugins: Some(plugins),
+            ..Setup::default()
+        };
+        Self::ready_in(MemoryStorage::default(), setup).await
+    }
+
     pub fn serve(&self, url: &str, body: &[u8]) {
         let locator = Locator::parse(url).expect("test URL");
         self.protocol.0.serve(&locator, body.to_vec());
@@ -280,6 +292,10 @@ impl Peer {
             }
         }
     }
+}
+
+fn no_plugins() -> Arc<dyn PluginsPort> {
+    Arc::new(bw_testkit::fakes::NoPlugins::default())
 }
 
 pub fn hello(token: &str, versions: &[u32]) -> Value {

@@ -20,6 +20,7 @@ mod listed;
 mod listener;
 mod names;
 mod openrpc;
+mod plugins;
 mod queues;
 mod request;
 mod select;
