@@ -39,6 +39,18 @@ the VM folder, its start script and snapshot, the SSH and WebDriver ports, the
 guest user and key, and where runs go; see [src/config.ts](src/config.ts).
 Evidence goes to `<runsDir>/<date>-<platform>-<commit>/`, outside git.
 
+## Two QA guests at once (A-99)
+
+Each QA session runs its own VM copy, ports and run folder. A run writes a
+marker named after its VM folder in `bitwire-qa/vm-run/` (beside `vms/`)
+and removes it at the end; a marker whose process is gone is ignored. A
+normal run refuses to start while `bitwire-qa/vm.lock` is held or below
+40 GB free (A-51). `--alone`, for gate runs, timing and speed runs, takes
+`vm.lock` and waits up to 2 h for the other guest's run to end. Every
+report says which guest ran beside it, or "alone". A build in a guest is
+done alone too: take `vm.lock` by hand (`mkdir`, with an `owner` file) and
+wait for `vm-run/` to hold no other live marker.
+
 ## Release soak
 
 The release soak ([../soak.md](../soak.md)) runs from the same command:
