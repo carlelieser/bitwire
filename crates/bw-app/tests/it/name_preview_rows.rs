@@ -2,7 +2,7 @@
 //! with no name to try, and that a preview leaves nothing behind.
 
 use crate::support::URL;
-use crate::support::names::{Scene, done_to, named, numbered, row, save, start, will_fail};
+use crate::support::names::{Scene, done_to, named, names, numbered, row, save, start, will_fail};
 use bw_app::{AddJob, Added, NewJob, PreviewRow};
 use bw_core::api::names::NamePreview;
 use bw_core::locator::Locator;
@@ -12,8 +12,16 @@ use bw_core::path::ConflictPolicy;
 async fn a_preview_reserves_nothing_and_changes_nothing() {
     let fixture = start(Scene::default(), ConflictPolicy::Rename).await;
 
-    let first = fixture.engine.preview_names(vec![row(named("free.pdf"))]).await;
-    let second = fixture.engine.preview_names(vec![row(named("free.pdf"))]).await;
+    let first = fixture
+        .engine
+        .preview_names(vec![row(named("free.pdf"))])
+        .await
+        .map(names);
+    let second = fixture
+        .engine
+        .preview_names(vec![row(named("free.pdf"))])
+        .await
+        .map(names);
     let jobs = fixture.engine.jobs().await.expect("jobs");
     let job = fixture.engine.add(named("free.pdf")).await.expect("add");
 

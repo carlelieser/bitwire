@@ -36,54 +36,35 @@ fn state(n: u64, jobs: u64) -> State {
     STATES[usize::try_from(n % 4).expect("small")]
 }
 
-/// The name and link of job `n`.
-fn named(n: u64) -> (String, Locator) {
-    let word = WORDS[usize::try_from(n % 10).expect("small")];
-    let host = HOSTS[usize::try_from(n % 7).expect("small")];
-    let url = format!("https://{host}.example.com/files/{word}/{n}.iso");
-    (format!("{word}-{n}.iso"), Locator::parse(&url).expect("URL"))
+/// The word job `n`'s name and link are made of.
+fn word(n: u64) -> &'static str {
+    WORDS[usize::try_from(n % 10).expect("small")]
+}
+
+/// The link of job `n`.
+fn link(n: u64) -> Locator {
+    let (host, word) = (HOSTS[usize::try_from(n % 7).expect("small")], word(n));
+    Locator::parse(&format!("https://{host}.example.com/files/{word}/{n}.iso")).expect("URL")
+}
+
+/// Whether job `n` is one of the few in the rare queue and category.
+fn is_rare(n: u64) -> bool {
+    n.is_multiple_of(1_000)
 }
 
 pub fn job(n: u64, jobs: u64) -> JobRecord {
-    let ((name, input), is_rare) = (named(n), n.is_multiple_of(1_000));
     JobRecord {
-        id: JobId::from_parts(n + 1, u128::from(n)),
-        queue: if is_rare { RARE } else { MAIN },
-        name,
-        input,
+        name: format!("{}-{n}.iso", word(n)),
         state: state(n, jobs),
-        directory: None,
         total_bytes: (!n.is_multiple_of(13)).then_some((n % 1_000) * 1_000_000),
-        completed_bytes: 0,
         created_at: Timestamp(FIRST_ADDED + i64::try_from(n).expect("small") * 60),
-        completed_at: None,
-        completion: None,
-        ages_from: None,
-        ageing_at: None,
-        error_message: None,
-        error_detail: None,
-        error_challenge: None,
-        context_revision: 0,
-        disk_full: None,
-        mime: None,
-        has_ranges: None,
-        started_at: None,
-        retry_at: None,
-        elapsed_seconds: 0,
         position: i64::try_from(n).expect("small"),
-        checksums: Vec::new(),
-        mismatch_restarts: 0,
-        max_connections: None,
-        download_limit: None,
-        ignores_content_digest: false,
-        has_seen_content_digest: false,
-        category: if is_rare { RARE_CATEGORY } else { OTHER }.to_owned(),
-        is_category_chosen: false,
-        is_folder_by_category: false,
-        is_file_replaced: false,
-        seeding: None,
-        swarm: Default::default(),
-        conflict: Default::default(),
+        category: if is_rare(n) { RARE_CATEGORY } else { OTHER }.to_owned(),
+        ..JobRecord::queued(
+            JobId::from_parts(n + 1, u128::from(n)),
+            if is_rare(n) { RARE } else { MAIN },
+            link(n),
+        )
     }
 }
 

@@ -152,6 +152,12 @@
   white-space: nowrap;
 }
 
+/* A sentence to act on, such as a path too long's, is read whole. */
+.add-entry-status.is-wrapping .failed-reason {
+  white-space: normal;
+  text-align: end;
+}
+
 .add-spinner {
   width: 12px;
   height: 12px;

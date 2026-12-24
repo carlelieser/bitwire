@@ -26,8 +26,8 @@ Source: A-74 in `decisions/architecture.md`. Until its spec text lands in
 - **Build:** the release candidate's own artifacts. These are installed as a
   person installs them once the bundles carry `bitwired`; until then, the way
   the catalogue runs do.
-- **One VM at a time (A-48).** One platform's soak takes about 11 hours of
-  short sessions (§4) plus 24 hours, about 35 hours in all. The three
+- **One VM at a time (A-48).** One platform's soak takes about 10 hours of
+  short sessions (§4) plus 24 hours, about 34 hours in all. The three
   platforms take about 4½ days per candidate. The release schedule has to
   allow for this; to shorten it, the short sessions of one platform could
   overlap another platform's long session. That would need a change to
@@ -85,23 +85,34 @@ network, A-48), and every job in them is expected to complete:
 | W10 | Add the large file; **Stop downloads and quit** at 20 %. The next session first finds it Paused, resumes it with `Space` and waits for Completed, then runs its own workload | QA-RES-01 |
 
 - **How sessions quit:**
-  - W10 ends with **Stop downloads and quit**.
-  - Every fiftieth session (W10 aside) ends with **Quit Bitwire** and waits for
-    the engine to exit per `engine.idle_exit`. The harness sets that to its
-    lowest documented value, 5 min (FEATURES §F-5.1 Settings), for those
-    sessions, and the wait is bounded at 5 min + 30 s.
-  - All other sessions end with **Stop downloads and quit**, or with the
-    platform's own quit (`⌘Q` on macOS) when no job is active, then wait for
-    both processes to exit (bound 15 s).
+  - Every session quits from the tray. **Stop downloads and quit** is listed
+    only while jobs are active (FEATURES §F-5.1 Tray, Lifecycle), so:
+  - W10 ends with **Stop downloads and quit** at 20 %. Both processes must
+    exit within 15 s, and the next start finds the engine new.
+  - Other sessions end with **Quit Bitwire**. The window must exit within
+    15 s. The engine stays, as FEATURES says ("exits per
+    `engine.idle_exit`"), so the next session's window connects to the same
+    engine, and its pid must be unchanged.
+  - Sessions 25, 75, 125 and so on (one in fifty, all W5) also wait for
+    that idle exit. The harness sets
+    `engine.idle_exit` to `1m`, the lowest value the engine accepts (a
+    duration of 1 min to 24 h; the Settings select's lowest is 5 min), with
+    the CLI's `config set` at the start of the soak. The wait is bounded at
+    90 s, and the next start finds the engine new.
 - **Workloads not used:** those whose job fails on purpose (FX-500's
   exhausted retries, the wrong digest) stay in the catalogue, not the soak.
   This keeps "downloads completing without manual retry" a measure of
   downloads that should complete (§5; question Q-S1 asks whether that
   reading is right).
 - **The profile:** it persists across the sessions of one soak, as a person's
-  history does. The harness empties the Downloads folder and removes finished
-  jobs every 100 sessions so the disk does not fill. That emptying is
+  history does. Every 100 sessions the harness deletes the files of completed
+  jobs from the download folder, so the disk does not fill. The jobs stay
+  listed (the default retention keeps them forever). That deletion is
   recorded and is not a workload.
+- **Session-unique links:** each session's links carry a query
+  `?soak=<session>`, which the fixture server ignores. No link is a
+  duplicate of an earlier session's, and the next start knows which jobs
+  were the previous session's.
 - **Benchmark hosts:** A-74 also names "the benchmark hosts". The public
   benchmark suite of SPEC §8 (20 hosts) is not in the repository yet
   (`bench/` holds baselines only), and reaching real hosts needs an
@@ -117,7 +128,10 @@ One app session, started once and kept for 24 hours under steady load:
   - Every 10 minutes the harness adds a batch: FX-LARGE, FX-SMALL ×3, FX-CD
     and FX-SIDECAR.
   - Once an hour, one large download is paused and resumed.
-  - Every 6 hours, finished jobs are removed (with Undo used once).
+  - Every 6 hours (from hour 3), one finished download is removed, taken
+    back with Undo, and removed again with its file moved to the Trash.
+  - Every hour, the files of completed jobs are deleted from the download
+    folder (housekeeping, as in §3).
   - Once a day (at hour 12), the network link is cut for 60 s, as in
     QA-NET-01.
 - **Every 5 minutes it samples:** the processes' pids and resident memory,
@@ -129,8 +143,8 @@ One app session, started once and kept for 24 hours under steady load:
   the next start is checked for `interrupted`, as in §2.
 - **Time:** short sessions run about 30 s each (start about 8 s, workload
   10–30 s, quit and checks about 5 s), so 1,000 of them take about 9 hours.
-  The 20 sessions that end with **Quit Bitwire** add about 1 h 50 min for the
-  engine's idle exit, so the short sessions take about 11 hours.
+  The 20 sessions that wait for the engine's idle exit add about 30 min, so
+  the short sessions take about 10 hours.
 
 ## 5. Results
 

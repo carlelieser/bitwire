@@ -130,6 +130,10 @@ impl StoragePort for ModelDisk {
         self.plain(self.shared.inner.flush(part)).await
     }
 
+    async fn size(&self, part: &PartHandle) -> Result<u64, StorageError> {
+        self.plain(self.shared.inner.size(part)).await
+    }
+
     async fn close(&self, part: PartHandle) -> Result<(), StorageError> {
         self.plain(self.shared.inner.close(part)).await
     }

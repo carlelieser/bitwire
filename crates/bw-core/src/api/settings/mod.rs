@@ -15,6 +15,10 @@ mod patch;
 mod text;
 
 pub use categories::CategorySetting;
+
+/// The most connections one job may hold (`connections.per_job`, and a
+/// job's own `maxConnections`).
+pub const MAX_CONNECTIONS_PER_JOB: u16 = 32;
 pub use patch::SettingsPatch;
 pub use text::{ABSENT_WHEN_UNLIMITED, KindRefusal, SETTING_KINDS, SettingKind, kind_of};
 

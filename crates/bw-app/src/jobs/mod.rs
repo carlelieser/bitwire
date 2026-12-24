@@ -147,8 +147,7 @@ impl Jobs {
     ) -> Result<JobRecord, AppError> {
         let _guard = self.lock.lock().await;
         let mut job = self.get(id).await?;
-        let before = job.checksums.clone();
-        change(&mut job);
+        let before = edited(&mut job, change);
         let mut writes = extra;
         writes.extend(stored(&job, &before));
         self.state.commit(writes).await?;
@@ -169,8 +168,7 @@ impl Jobs {
         let mut writes = Vec::new();
         for id in ids {
             let mut job = self.get(*id).await?;
-            let before = job.checksums.clone();
-            change(&mut job);
+            let before = edited(&mut job, &change);
             writes.extend(stored(&job, &before));
             changed.push(job);
         }
@@ -278,4 +276,11 @@ pub(crate) fn allowed(job: &JobRecord, event: Event, command: &'static str) -> R
             state: job.state,
             command,
         })
+}
+
+/// Applies `edit` to `job`; the checksums the job had before.
+fn edited(job: &mut JobRecord, edit: impl FnOnce(&mut JobRecord)) -> Vec<Checksum> {
+    let before = job.checksums.clone();
+    edit(job);
+    before
 }

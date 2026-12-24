@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::add::supported;
 use crate::errors::{app_error, invalid_params};
-use crate::jobs::locator;
+use crate::jobs::locator_at;
 use crate::names::too_many_rows;
 use crate::request::refused;
 use crate::{Outcome, parse, reply};
@@ -39,8 +39,8 @@ pub async fn check(engine: &Engine, params: Value) -> Outcome {
 /// The input as `job.add` refuses it: one no protocol takes, or whose
 /// login could not be sent, at its place in the params.
 fn link(engine: &Engine, index: usize, input: &str) -> Result<Locator, RpcError> {
-    let link = locator(input)?;
     let path = format!("inputs[{index}]");
+    let link = locator_at(input, &path)?;
     supported(engine, &link, &path)?;
     if let Err(refusal) = request_rules::take_login(link.clone()) {
         return Err(refused(refusal.at(&path)));

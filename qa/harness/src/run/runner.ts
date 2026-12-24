@@ -12,7 +12,7 @@ import { prepareGuest } from "./prepare.ts";
 import { Recorder } from "./recorder.ts";
 import type { ScenarioResult } from "./result.ts";
 
-const STOP_BOUND_MS = 120_000;
+export const STOP_BOUND_MS = 120_000;
 
 export type RunSetup = {
   config: HarnessConfig;
@@ -80,7 +80,7 @@ async function finish(parts: { setup: RunSetup; guest: Guest; evidence: Evidence
 }
 
 /** Holds the scenario's one app session at a time. */
-class AppHolder {
+export class AppHolder {
   private session: AppSession | undefined;
   private readonly config: HarnessConfig;
   private readonly guest: Guest;

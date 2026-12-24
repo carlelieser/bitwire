@@ -14,6 +14,7 @@ mod trash;
 /// Runs the suite with targets under `root`, an existing empty directory.
 pub async fn run(storage: &dyn StoragePort, root: &Path) {
     out_of_order_writes_read_back(storage, root).await;
+    a_part_s_size_is_the_end_of_its_furthest_write(storage, root).await;
     a_closed_part_reopens_with_its_bytes(storage, root).await;
     finalize::run(storage, root).await;
     discarded_parts_are_unknown(storage, root).await;
@@ -70,6 +71,23 @@ async fn out_of_order_writes_read_back(storage: &dyn StoragePort, root: &Path) {
         b"CDEFGHIJ",
         "read_at returned other bytes than were written"
     );
+    storage.discard(part).await.expect("discard");
+}
+
+async fn a_part_s_size_is_the_end_of_its_furthest_write(storage: &dyn StoragePort, root: &Path) {
+    let target = target(root, "growing.bin");
+    let part = storage.prepare(&target, None, Preallocate::None).await;
+    let part = part.expect("prepare");
+    assert_eq!(storage.size(&part).await.expect("size"), 0, "a new part");
+    let tail = storage.write_at(&part, 8, Bytes::from_static(b"IJKL")).await;
+    tail.expect("write tail");
+    let head = storage.write_at(&part, 0, Bytes::from_static(b"AB")).await;
+    head.expect("write head");
+    assert_eq!(storage.size(&part).await.expect("size"), 12, "after the writes");
+    storage.close(part).await.expect("close");
+    let part = storage.prepare(&target, None, Preallocate::None).await;
+    let part = part.expect("reopen");
+    assert_eq!(storage.size(&part).await.expect("size"), 12, "reopened");
     storage.discard(part).await.expect("discard");
 }
 
