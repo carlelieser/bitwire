@@ -76,7 +76,11 @@ impl ResolverInstance {
     }
 
     /// Instantiates the component into `store` under every guard.
-    async fn instantiate(host: &PluginHost, compiled: &Compiled, store: Store<HostState>) -> Result<Self, Fault> {
+    async fn instantiate(
+        host: &PluginHost,
+        compiled: &Compiled,
+        store: Store<HostState>,
+    ) -> Result<Self, Fault> {
         let manifest = compiled.manifest();
         let lifecycle = timeout(manifest, LIFECYCLE_TIMEOUT.0, LIFECYCLE_TIMEOUT.1);
         let guard = Guard::new(Arc::clone(&host.ports().clock), host.ticker().clone());

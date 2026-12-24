@@ -58,7 +58,9 @@ impl Lifecycle {
         let turn = Arc::clone(&self.compiling)
             .acquire_owned()
             .await
-            .map_err(|error| PluginRefusal::new(PluginRefusalKind::Store, error.to_string()).of(&record.id))?;
+            .map_err(|error| {
+                PluginRefusal::new(PluginRefusalKind::Store, error.to_string()).of(&record.id)
+            })?;
         let compiled = self.compiled(record, turn).await?;
         Ok(Loaded {
             digest: record.digest.clone(),
@@ -106,9 +108,9 @@ impl Lifecycle {
             drop(turn);
             compiled
         })
-            .await
-            .map_err(|error| error.to_string())?
-            .map_err(|error| error.to_string())
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
     }
 
     /// Instantiates `compiled` once and drops it, so an export of the

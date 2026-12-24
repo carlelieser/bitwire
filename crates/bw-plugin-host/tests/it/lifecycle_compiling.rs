@@ -11,9 +11,9 @@ use std::task::Poll;
 
 use crate::support::guest::Guest;
 use crate::support::host::id;
-use crate::support::watched_state::{Hold, WatchedState};
 use crate::support::lifecycle::Plugins;
 use crate::support::timing::poll_once;
+use crate::support::watched_state::{Hold, WatchedState};
 use bw_core::plugin::{Capability, PluginChange, PluginId};
 use bw_core::ports::{Grant, PluginRefusalKind, PluginsPort};
 use bw_testkit::fakes::MemoryState;
@@ -94,7 +94,10 @@ async fn a_grant_that_is_refused_compiles_nothing() {
     let state = Arc::new(MemoryState::default());
     let port = Arc::new(WatchedState::new(state.clone(), Hold::Nothing));
     let plugins = Plugins::reading(port.clone(), state);
-    plugins.install(&Guest::new().build(), "").await.expect("installed");
+    plugins
+        .install(&Guest::new().build(), "")
+        .await
+        .expect("installed");
     let grant = Grant {
         capability: Capability::Exec,
         is_granted: true,

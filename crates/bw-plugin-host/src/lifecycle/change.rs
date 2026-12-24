@@ -38,9 +38,7 @@ impl Lifecycle {
         };
         self.refuse_installed(&id).await?;
         let compiled = self.compile(package).await.map_err(invalid)?;
-        self.check_instantiates(&id, &compiled)
-            .await
-            .map_err(invalid)?;
+        self.check_instantiates(&id, &compiled).await.map_err(invalid)?;
         let _changing = self.changing.lock().await;
         self.refuse_installed(&id).await?;
         self.state()
@@ -144,7 +142,11 @@ impl Lifecycle {
 
 /// Refuses a grant change the manifest does not ask for, and a grant of
 /// a capability this engine does not provide.
-pub(super) fn check_grantable(id: &PluginId, record: &PluginRecord, grant: Grant) -> Result<(), PluginRefusal> {
+pub(super) fn check_grantable(
+    id: &PluginId,
+    record: &PluginRecord,
+    grant: Grant,
+) -> Result<(), PluginRefusal> {
     let capability = grant.capability;
     if stored_manifest(record)?.request(capability).is_none() {
         let reason = format!("{id} does not ask for {capability}");

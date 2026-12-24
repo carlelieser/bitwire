@@ -63,16 +63,21 @@ fn watched() -> (Plugins, Arc<WatchedState>) {
 #[tokio::test]
 async fn the_check_runs_start_functions_with_nothing_granted_and_leaves_nothing() {
     let (plugins, port) = watched();
-    plugins.install(&Guest::new().build(), STORAGE).await.expect("installed");
+    plugins
+        .install(&Guest::new().build(), STORAGE)
+        .await
+        .expect("installed");
     port.hide_once(id());
     let component = with_items(&component_with_mistyped_resolve(), STARTING);
 
-    let refusal = plugins
-        .install(&component, STORAGE)
-        .await
-        .expect_err("refused");
+    let refusal = plugins.install(&component, STORAGE).await.expect_err("refused");
 
-    assert_eq!(refusal.kind, PluginRefusalKind::InvalidPackage, "{}", refusal.message);
+    assert_eq!(
+        refusal.kind,
+        PluginRefusalKind::InvalidPackage,
+        "{}",
+        refusal.message
+    );
     assert_eq!(plugins.state.kv_bytes(&id()).await.expect("store"), 0);
     let lines = plugins.logs.lines(&id());
     assert!(lines.is_empty(), "{lines:?}");
@@ -99,7 +104,12 @@ async fn a_second_install_of_one_id_keeps_the_first_ones_log_and_faults() {
 
     let refusal = plugins.install(&refusing, "").await.expect_err("refused");
 
-    assert_eq!(refusal.kind, PluginRefusalKind::AlreadyInstalled, "{}", refusal.message);
+    assert_eq!(
+        refusal.kind,
+        PluginRefusalKind::AlreadyInstalled,
+        "{}",
+        refusal.message
+    );
     let after = plugins.lifecycle.logs(&id()).await.expect("logs");
     assert_eq!(after.entries, before.entries);
     assert_eq!((before.faults, after.faults), (1, 1));
