@@ -47,6 +47,14 @@
   align-items: center;
 }
 
-.bw-menu-item[data-disabled] {
+.bw-menu-note {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--ink-muted);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
+.bw-menu-item[data-disabled],
+.bw-menu-item[aria-disabled="true"] {
   color: var(--ink-disabled);
 }

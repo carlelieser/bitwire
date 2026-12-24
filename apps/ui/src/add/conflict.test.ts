@@ -46,8 +46,8 @@ describe("what an add says of the rows it left out", () => {
   it("joins it with the notice of options no job took, and says nothing when every row was added", () => {
     const row = (name: string) => named(name);
 
-    expect(addNotice({ notAdded: [], notApplied: [] })).toBeUndefined();
-    expect(addNotice({ notAdded: [{ entry: row("a.zip"), reason: "file_exists" }], notApplied: [row("b.zip")] })).toBe("Skipped a.zip: a file has this name. Options not applied to b.zip: already in downloads.");
+    expect(addNotice({ ids: [], jobs: [], notAdded: [], notApplied: [] })).toBeUndefined();
+    expect(addNotice({ ids: [], jobs: [], notAdded: [{ entry: row("a.zip"), reason: "file_exists" }], notApplied: [row("b.zip")] })).toBe("Skipped a.zip: a file has this name. Options not applied to b.zip: already in downloads.");
   });
 
   it("words a reason it does not know neutrally, never as a clash", () => {

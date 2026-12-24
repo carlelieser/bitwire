@@ -36,7 +36,7 @@ function open(inputs: readonly string[]) {
         out.push(probe);
       }),
   });
-  const { form, dispose } = createRoot((dispose) => ({ form: createAddForm(api, inputs.join("\n"), () => undefined), dispose }));
+  const { form, dispose } = createRoot((dispose) => ({ form: createAddForm(api, inputs.join("\n"), { findJob: () => undefined }), dispose }));
   /** The oldest probe out answers, or fails. */
   const settleOne = async (isFailed = false) => {
     const probe = out.shift();

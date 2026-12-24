@@ -7,6 +7,7 @@ use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::job::JobView;
+use super::plugin_values::ExtensionValues;
 use super::request::{CredentialsParams, OptionsChange, RequestHeader, RequestParams};
 use crate::path::ConflictPolicy;
 use crate::request::Secret;
@@ -108,6 +109,51 @@ pub struct AddEntry {
     /// `checksum` is; kept with the sidecar file as its origin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_checksum: Option<String>,
+    /// The add dialog's answers for the resolver `job.probe` named, keyed
+    /// `plugin:<id>/<name>` (PLUGINS §7.5). Stored sealed; only that
+    /// resolver reads them, and answers for another reach no plugin.
+    #[serde(default, skip_serializing_if = "ExtensionValues::is_empty")]
+    pub answers: ExtensionValues,
+    /// Options for its `resource` and `job` steps, by step, laid over the
+    /// options its rule's step carries. Stored sealed.
+    #[serde(default, skip_serializing_if = "ExtensionValues::is_empty")]
+    pub step_options: ExtensionValues,
+    /// The media type its probe found: advice the rules are judged on
+    /// (FEATURES F-3.6 "Facts at the add").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+    /// The name its probe found, as advice like `mime`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_name: Option<String>,
+    /// The size its probe found, in bytes, as advice like `mime`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// 128 random bits as 32 hex digits, new for each row. A job that holds
+    /// it answers the row as the same add, when the row is the one that
+    /// added it, and refuses it with `data.field: "key"` when it is not.
+    /// Free again once its job is forgotten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+}
+
+/// How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are
+/// stored in this state in the add's own write, so a job added paused never
+/// starts, however soon its queue has a slot. From v0.2, **Start at…**
+/// adds a value here, `{ "at": seconds }`, by the same seam.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum AddStart {
+    /// Queued: its queue starts it when it has a slot.
+    #[default]
+    Queued,
+    /// Paused by the person, until resumed.
+    Paused,
+}
+
+impl AddStart {
+    pub fn is_queued(&self) -> bool {
+        *self == Self::Queued
+    }
 }
 
 /// What `job.add` does with an input an existing job already has. An input
@@ -159,6 +205,20 @@ pub struct AddResult {
     /// The inputs that added no job, each with why. Absent when none.
     #[serde(rename = "notAdded", default, skip_serializing_if = "Vec::is_empty")]
     pub not_added: Vec<NotAdded>,
+    /// The inputs whose key a job already held for the same row, each with
+    /// that job's id: the same add, sent again, which added nothing. Absent
+    /// when none.
+    #[serde(rename = "sameAdd", default, skip_serializing_if = "Vec::is_empty")]
+    pub same_add: Vec<SameAdd>,
+}
+
+/// An input answered with the job its key already added.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SameAdd {
+    /// Its index in `inputs`.
+    pub index: u32,
+    /// The job's id.
+    pub id: String,
 }
 
 /// An input `job.add` added no job for.
@@ -181,8 +241,11 @@ pub enum NotAddedReason {
 /// stored encrypted; no result reports a header or cookie value. Cookies
 /// and headers go only to each input's own origin (scheme, host, and port).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AddOptions {
+    /// How every job of the call begins; `queued` when absent.
+    #[serde(default, skip_serializing_if = "AddStart::is_queued")]
+    pub start: AddStart,
     /// Absolute folder for the files; defaults to the queue's, then the
     /// category's while `storage.sort_by_category` is on, then
     /// `storage.default_dir`.
@@ -224,6 +287,10 @@ pub struct AddOptions {
     /// that takes them shares one origin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credentials: Option<CredentialsParams>,
+    /// Options for the call's `batch` steps, by step (PLUGINS §5.3): one
+    /// set for the batch, kept sealed by every job of the call.
+    #[serde(default, skip_serializing_if = "ExtensionValues::is_empty")]
+    pub step_options: ExtensionValues,
 }
 
 impl AddOptions {
