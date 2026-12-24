@@ -3,6 +3,7 @@
 
 import type { AuthScheme, CredentialsScheme, JobErrorView } from "../engine/rpc.gen";
 import { originOf } from "../request/signIn";
+import { keep } from "../text/invisible";
 import { maySendTo } from "./origins";
 
 /** Details whose failure a sign-in can fix; no detail is a plain `auth_required`. */
@@ -46,20 +47,17 @@ export interface Ask {
   isUnencrypted: boolean;
 }
 
-/**
- * Invisible formatting (bidirectional controls, zero-width characters, word
- * joiner, byte order mark, soft hyphen), control characters, and line and
- * paragraph separators: each could reorder, hide, or break up the realm so
- * that it passes for something else.
- */
-const UNSHOWN = /[\p{Cf}\p{Cc}\p{Zl}\p{Zp}]/gu;
-
 /** As many characters of a realm as the engine keeps (F-2.6). */
 export const MAX_REALM_CHARS = 128;
 
-/** The server's realm as the sheet shows it: without what is not shown, cut to length; nothing when that leaves nothing. */
+/**
+ * The server's realm as the sheet shows it: without what the rule for
+ * invisible characters removes, which could reorder, hide, or break up the
+ * realm so that it passes for something else, cut to length; nothing when
+ * that leaves nothing.
+ */
 export function shownRealm(realm: string | undefined): string | undefined {
-  const shown = [...(realm ?? "").replace(UNSHOWN, "")].slice(0, MAX_REALM_CHARS).join("").trim();
+  const shown = keep([...keep(realm ?? "")].slice(0, MAX_REALM_CHARS).join("")).trim();
   return shown === "" ? undefined : shown;
 }
 
