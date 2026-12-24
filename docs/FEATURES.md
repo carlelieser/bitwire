@@ -607,11 +607,7 @@ Details the table leaves open.
   info dictionary, so two links that share one name one torrent. The
   trackers and peers it was given with are kept with the job. The job is
   named after the torrent, else the link's `dn`, else its hash in hex,
-  and numbered like any job's name; its files go below that name. A
-  duplicate is settled as F-1.1 settles any, and the existing job stays
-  as it is: nothing of the new input is merged into it, neither a hash it
-  adds (a hybrid `.torrent` added after a v1 link of it), nor trackers,
-  peers, or web seeds. A link that takes one hash from each of two
+  and numbered like any job's name; its files go below that name. A duplicate is settled as F-1.1 settles any, with the treatments in **Added again** below. A hash the new input adds (a hybrid `.torrent` added after a v1 link of it) and the peers it names are never merged into the existing job. Its trackers and web seeds, and a waiting magnet link's metadata, are merged under **Skip**, but not yet: until that merge is built, **Skip** leaves the existing job as it is. A link that takes one hash from each of two
   torrents other jobs have is refused whatever the add does with
   duplicates, so no add skips for, or replaces, both.
 - **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
@@ -632,6 +628,8 @@ Details the table leaves open.
   `file_exists` before it fetches a byte. The part store stays as long as
   the job does, finished or not, since the pieces it completes are seeded
   from it; removing the job removes it.
+- **Its folder and other downloads.** A torrent job's folder (or single file) and its part store belong to it as long as the job exists, finished or not, and while Undo can bring it back: another download's name is numbered around them, and a download whose folder lies inside a torrent's folder is refused at its Folder field, naming the torrent, since every name there may be the torrent's. Its conflict policy applies to its folder as to a file's name: **Rename** numbers the folder (`album (1)`), **Skip** skips the job, **Fail** fails it, and **Overwrite** writes into the existing folder, replacing only the files the torrent places and leaving everything else in it; a file or a link where the folder should be is refused under every policy. These apply to the folder only when it holds no file the torrent can prove is its own; one that does is the torrent's folder, and its other files are settled one by one (**Existing files** below).
+- **Removing it with its data** trashes every file still its own and leaves alone a file another download replaced, as for any download (F-4.2); until seeding is built, a torrent job one of whose files was replaced leaves all of its files, and the confirmation says so.
 - **Moving and renaming.** A torrent job's folder and name change as any
   job's do (F-3.2 **Edit**): saving pauses it, moves every file it placed,
   its parts, and its part store, keeps its verified pieces, and resumes
@@ -1352,7 +1350,7 @@ Free-form tags on jobs; filter and rules can match on tags.
   A job's policy is fixed when it is added (its own, else the setting as
   it is then), so changing the setting never changes what a queued or
   running download does to an existing file.
-  Results: rename saves under the first free numbered name; overwrite
+  Results: rename saves under the first free numbered name, up to `(9999)`; with every number taken, the job fails (`names_exhausted`); overwrite
   replaces the file once the download is complete and verified, by moving
   the old file to the Trash and then saving the download under its name;
   it never replaces a folder ("Failed · a folder has this name") and
@@ -1371,11 +1369,10 @@ Free-form tags on jobs; filter and rules can match on tags.
   under skip and "Failed · stopped, a file has this name" under fail
   (detail `conflict_skip`, `conflict_fail`). A name
   another job holds is numbered under every policy, and a numbered name
-  never lands on an existing file. Names are compared as the folder's
-  volume compares them, so `Report.pdf` clashes with `report.pdf` where
-  case is ignored. A file that appears
+  never lands on an existing file. A file that appears
   during the download meets the same policy at finalize
   ([ARCHITECTURE §7.5](ARCHITECTURE.md#75-disk-io)).
+- Two downloads never write paths that any volume would hold as one: their paths are compared folder by folder, ignoring letter case and Unicode form, so a download to `Album` while another owns `album` is numbered or refused as any clash is, also on a volume that tells them apart. A file already on disk is compared by its own volume's rule.
 - OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL. This is not built yet (see [TODO](TODO.md)): until it is, Bitwire sets no origin marker.
 - **Accept:** no file exists at the final path at any point before
   verification; each conflict policy yields its documented result; the
@@ -1861,7 +1858,7 @@ the code and data.
 | Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
 | Speed | Shown | "12.4 MB/s" | Blank when not downloading |
 | ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
-| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`) | — |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`); "Failed · no free name" (`names_exhausted`) | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
@@ -2040,6 +2037,7 @@ are not updated until scrolled into view.
    | `file_exists`, `detail: conflict_skip` | "A file in the folder already has this name, so the download was skipped. Move that file or rename this download with Edit…, then retry." | **Retry** (checks the name again) |
    | `file_exists`, `detail: conflict_fail` or none | "A file in the folder already has this name, so the download stopped. Move that file or rename this download with Edit…, then retry." | **Retry** |
    | `file_exists`, `detail: folder_in_the_way` | "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry." | **Retry** |
+   | `file_exists`, `detail: names_exhausted` | "Every numbered name up to {name} (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry." (a torrent job leaves out "or rename this download with Edit…" while its rename is not built) | **Retry** |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | `internal` | "This download failed because of a problem in Bitwire, not in its source. Retry it; if it fails again, remove it and add it again. Please report the problem, with the file from Settings → Advanced → Export diagnostics." | **Retry** |
    | Any other | The engine's error message | **Retry** |
@@ -3837,6 +3835,7 @@ by the name `/Volumes` lists.
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder", or for a row whose category's folder is too long (`folderKept`), "The {category} category's folder path would be too long, so this saves to {folder}." (info; Download stays enabled) | — | — |
 | A magnet line or a local `.torrent` file while torrents are not available, found by the dialog or listed in the engine's `data.inputs` (`detail: torrents_unavailable`) | Row status, error | Status column; "Torrents aren't available in this build yet." on the second line | "Not available" | — | The row is unchecked and can't be checked; Download is disabled when no other row is checked |
 | A given folder too long once the name is in it (`job.previewNames` row `error`, or `job.add` `invalid_input` naming the row) | Row status, error; field message, error, under the Folder field the folder came from | Status column, "The folder and name together are too long. Choose a shorter folder or name." on the second line | "Path too long" | — | Row stays checked; Download disabled until the folder or name is edited |
+| Folder inside a torrent's folder (`invalid_input`, `data.path` `options.directory` or `inputs[N].directory`, `data.jobId` the torrent) | Field message, error | Under the Folder field the path names: the shared one, or the row's own (its Advanced section opens) | "This folder is inside the folder of {torrent}, which holds that download's files. Choose another folder." ({torrent} the job's name, isolated; "another download" when it can't be read); each row it applies to reads "Folder refused", "See Folder" below | — | Disabled until the folder is edited |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
