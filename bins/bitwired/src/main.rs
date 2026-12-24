@@ -136,6 +136,9 @@ async fn serve() -> ExitCode {
         }
     };
     notice.iter().for_each(|notice| say(format_args!("{notice}")));
+    if let Some(notice) = engine.data_folder_notice() {
+        say(format_args!("{notice}"));
+    }
     for notice in engine.policy_notices() {
         say(format_args!("warning: {notice}"));
     }

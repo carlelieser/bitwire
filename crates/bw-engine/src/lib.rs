@@ -4,6 +4,7 @@
 //! is touched, so a second engine fails without rotating the token or
 //! opening the database.
 
+mod data_folder;
 mod layers;
 mod notices;
 mod plugins;
@@ -21,12 +22,14 @@ use bw_core::exit;
 use bw_core::location::{self, Location, Surroundings};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::{PolicyPort, StateError, StateErrorKind};
+use bw_private::Folder;
 use bw_rpc::{Bounds, Listener, ServerConfig};
 /// The engine's own database, which a test opens to give an engine jobs.
 pub use bw_store_sqlite::SqliteStore;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
+pub use self::data_folder::FolderRefusal;
 use self::plugins::Plugins;
 
 /// Where an engine keeps its files and listens.
@@ -99,6 +102,11 @@ impl EngineConfig {
 pub enum StartError {
     /// Another engine holds the data folder's lock.
     AlreadyRunning(PathBuf),
+    /// The data folder is another user's, or cannot be kept owner-only.
+    DataFolder {
+        path: PathBuf,
+        refusal: FolderRefusal,
+    },
     Io {
         action: &'static str,
         path: PathBuf,
@@ -123,6 +131,9 @@ impl std::fmt::Display for StartError {
                 "another engine is already running with {}",
                 dir.display()
             ),
+            Self::DataFolder { path, refusal } => {
+                formatter.write_str(&data_folder::refusal_text(path, refusal))
+            }
             Self::Io { action, path, source } => {
                 write!(formatter, "could not {action} {}: {source}", path.display())
             }
@@ -175,13 +186,14 @@ pub struct Engine {
     shutdown: watch::Sender<bool>,
     server: JoinHandle<()>,
     plugins: Option<Plugins>,
+    data_folder: Folder,
     _lock: File,
 }
 
 impl Engine {
     pub async fn start(config: EngineConfig) -> Result<Self, StartError> {
         let data_dir = &config.data_dir;
-        bw_private::create_dir_private(data_dir).map_err(io_error("create", data_dir))?;
+        let data_folder = data_folder::ensure(data_dir)?;
         let lock = lock_data_dir(data_dir)?;
         let layers = layers::read(&config)?;
         let database = paths::database(data_dir);
@@ -215,8 +227,15 @@ impl Engine {
             shutdown,
             server,
             plugins: lifecycle.map(Plugins::resume),
+            data_folder,
             _lock: lock,
         })
+    }
+
+    /// The one line for the process that runs the engine to log when the
+    /// data folder was open to others and is now owner-only: no path.
+    pub fn data_folder_notice(&self) -> Option<&'static str> {
+        (self.data_folder == Folder::Repaired).then_some(data_folder::REPAIRED)
     }
 
     /// What the engine left out of the managed policy, one line each, for

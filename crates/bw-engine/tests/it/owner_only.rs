@@ -1,12 +1,13 @@
 //! Fail closed (NFR-S3, ARCHITECTURE §9.1): an engine that cannot make its
 //! data folder, token or endpoint record owner-only does not start, and
-//! leaves nothing after the step that failed.
+//! leaves nothing after the step that failed; one open to others is made
+//! owner-only, and a refused one is worded as the Product owner gave it.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use bw_core::paths;
-use bw_engine::{Engine, EngineConfig, NoPolicy, StartError};
+use bw_engine::{Engine, EngineConfig, FolderRefusal, NoPolicy, StartError};
 
 fn config(data_dir: &Path) -> EngineConfig {
     let mut config = EngineConfig::for_data_dir(data_dir.to_owned()).with_policy(Arc::new(NoPolicy));
@@ -59,4 +60,75 @@ async fn an_endpoint_record_that_cannot_be_made_stops_the_start() {
     let failed = failed_step(Engine::start(config(&data_dir)).await);
 
     assert_eq!(failed, Ok(("write", record)));
+}
+
+/// A data folder of the user's, made open to others by an earlier Bitwire
+/// or by hand, with `mode`.
+#[cfg(unix)]
+fn data_folder_with(mode: u32) -> (tempfile::TempDir, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    std::fs::create_dir(&data_dir).expect("an earlier data folder");
+    std::fs::set_permissions(&data_dir, std::fs::Permissions::from_mode(mode)).expect("set its mode");
+    (dir, data_dir)
+}
+
+#[cfg(unix)]
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_open_data_folder_is_made_owner_only_and_logged_once_without_its_path() {
+    let (_dir, data_dir) = data_folder_with(0o755);
+
+    let engine = Engine::start(config(&data_dir)).await.expect("start");
+    let notice = engine.data_folder_notice();
+    engine.shutdown().await;
+
+    assert_eq!(mode(&data_dir), 0o700);
+    assert_eq!(notice, Some("made its data folder private to this account"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_owner_only_data_folder_is_left_as_it_is_and_nothing_is_logged() {
+    let (_dir, data_dir) = data_folder_with(0o700);
+
+    let engine = Engine::start(config(&data_dir)).await.expect("start");
+    let notice = engine.data_folder_notice();
+    engine.shutdown().await;
+
+    assert_eq!(mode(&data_dir), 0o700);
+    assert_eq!(notice, None);
+}
+
+#[test]
+fn a_refused_data_folder_is_worded_with_its_path() {
+    let refused = |refusal| {
+        StartError::DataFolder {
+            path: std::path::PathBuf::from("/home/me/.local/share/bitwire"),
+            refusal,
+        }
+        .to_string()
+    };
+    let denied = std::io::Error::from_raw_os_error(13);
+
+    assert_eq!(
+        refused(FolderRefusal::ForeignOwner),
+        "Bitwire can't use its data folder, /home/me/.local/share/bitwire, because it belongs to another user of this computer."
+    );
+    assert_eq!(
+        refused(FolderRefusal::NotPrivate(std::io::Error::from_raw_os_error(13))),
+        format!(
+            "Bitwire didn't start because it couldn't make its data folder, /home/me/.local/share/bitwire, private to your account: {denied}."
+        )
+    );
+    assert_eq!(
+        refused(FolderRefusal::NotKept),
+        "Bitwire didn't start because its data folder, /home/me/.local/share/bitwire, is on a drive that can't keep it private to your account. Choose a folder on another drive."
+    );
 }
