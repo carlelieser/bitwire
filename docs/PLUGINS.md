@@ -2319,3 +2319,55 @@ Scheduled; F-1.7's RSS/Atom until it moves into core.
 - Connects to each feed's host.
 
 This plugin is not built yet: until it is, Bitwire reads no feed.
+
+### 13.6 The two v0.3 plugins: what is common
+
+- Bundled and installed as the four of §13.1 are, with the same status line and "Needs attention".
+- Each runs a program the person installs themselves; Bitwire never downloads or bundles it.
+- **The program** (plugin settings): found on the system's path, else chosen with **Choose…**. The line reads "Using {program} {version} at {path}." or "{program} isn't installed. Install it, then choose it here if Bitwire doesn't find it."
+- While it's missing, the step is offered but marked "Needs {program}", and a download reaching it fails the step: "{program} isn't installed, so this step didn't run. The downloaded files are untouched."
+- Permission line: "Runs {program} on downloaded files."
+- A failed step never removes or changes a downloaded file.
+
+Neither is built yet: until each is, Bitwire does not ship it, and its step is offered nowhere.
+
+### 13.7 `bitwire.ffmpeg-remux`, the step "Combine into one file"
+
+A post-processor.
+
+- Offered in the add dialog's Steps, in a rule's Steps, and by F-2.11's **Combine into MP4/MKV**, for stream downloads and for video files (`.ts`, `.mp4`, `.mkv`, `.webm`, `.mov`).
+- Options:
+  - **Format:** MP4 (the default) or MKV.
+  - **Keep the separate files:** off.
+- The line: "Changes the container without changing the video, so it's quick and loses nothing."
+- It combines a stream's video, the chosen audio, and the chosen subtitles into `{name}.mp4` or `{name}.mkv`, with each audio and subtitle track tagged with its language. Subtitles go into MP4 as its text track.
+- The conflict policy applies.
+- After a good combine, the separate files are moved to the Trash unless they are kept. A `.ts` alone becomes one `.mp4`.
+- Progress in the row reads "Combining · {percent}".
+- Failures:
+  - "MP4 can't hold this video's {codec}. Choose MKV." (with **Retry as MKV**);
+  - "FFmpeg couldn't combine the files: {reason}." ({reason} is FFmpeg's last error line, as data).
+- It never re-encodes.
+
+This plugin is not built yet: until it is, Bitwire combines no files, and F-2.11's streams stay as the separate files it saves.
+
+### 13.8 `bitwire.par2`, the step "Check and repair with PAR2"
+
+A post-processor.
+
+- Offered, and added by default, for a batch (F-1.5) containing a `.par2` file. It runs once, after every download in the batch has finished.
+- Options:
+  - **Repair damaged files:** on.
+  - **Remove recovery files after a good check:** off.
+- It verifies the batch's files against the PAR2 set, and repairs them when that's on and the recovery blocks suffice.
+- Results, shown on each download's Integrity tab and as the step's line:
+  - "Checked with PAR2: every file is complete.";
+  - "Repaired {n} files with PAR2.";
+  - "PAR2 couldn't repair {n} files: {k} more recovery blocks are needed." (the step fails);
+  - "{n} files PAR2 expected are missing." (the step fails, naming them in the Integrity tab).
+- After a good repair, the damaged copies PAR2 sets aside (`{name}.1`) are moved to the Trash.
+- Missing files that the batch's downloads failed to fetch make **Retry** on the batch's failed downloads, then the check, the suggested action: "Retry the failed downloads, then check again."
+- A failed download whose file PAR2 rebuilds becomes Completed, its Integrity tab saying "Rebuilt by PAR2 from the recovery files." The step's line counts it among "Repaired {n} files with PAR2.". "Retry the failed downloads, then check again." applies only when PAR2 couldn't rebuild them.
+- Only this step's result can complete a failed download. The rebuilt file goes through the normal finish, and a known checksum still applies; one that fails it stays Failed. Removed downloads are never passed to PAR2 or brought back.
+
+This plugin is not built yet: until it is, Bitwire checks and repairs nothing with PAR2.

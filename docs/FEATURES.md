@@ -525,6 +525,12 @@ Passive/active FTP, explicit/implicit FTPS, SFTP with password or key auth
 (agent support) and `known_hosts` verification, `REST`-based resume,
 segmented FTP where the server allows parallel sessions.
 
+- `ftp://` tries explicit TLS first; a password is never sent unencrypted unless the person allows it for that host (**Allow for {host}…**, "Send your password to {host} unencrypted?" / "Anyone on the network between you and {host} could read it." / **Cancel** / **Send unencrypted**; Settings → Connections **Allow unencrypted FTP sign-in for**). Passive mode is the default (**FTP connection mode**).
+- SFTP signs in with the SSH agent's keys (**Use the SSH agent**), then **SSH key files** (a passphrase asked in "Unlock {key file}"; Bitwire asks each time and never stores it, and the sheet says "Bitwire asks each time. Your SSH agent can keep it unlocked for you."), then a password through the sign-in sheet.
+- A host key Bitwire hasn't seen waits with "Bitwire hasn't connected to {host} before. Check its key before trusting it." and **Check key…** ("Trust {host}?" showing `{algorithm} {fingerprint}`, **Don't trust** / **Trust {host}**); a changed one fails with "{host}'s key has changed since Bitwire last connected. Someone may be intercepting the connection, or the server was set up again." and **Review key…** (old and new fingerprints, **Keep old key** / **Replace key**). `~/.ssh/known_hosts` is read, never written; trusted keys are listed in Settings → Connections **Trusted SSH hosts**.
+- A folder link lists its files in the selection dialog (F-1.6), not its subfolders; a server that can't resume starts a paused download over and says so.
+- Active FTP through a proxy fails with "Active FTP can't go through a proxy. Choose Passive in Settings → Connections." and **Open Settings**; a server that can't list a folder says "{host} can't list this folder, so add its files' links one by one."
+- This is not built yet: until it is, Bitwire downloads no `ftp://`, `ftps://`, or `sftp://` link, and Settings → Connections has no **FTP connection mode**, **Allow unencrypted FTP sign-in for**, **Use the SSH agent**, **SSH key files**, or **Trusted SSH hosts**.
 - **Accept:** `ProtocolPort` contract suite passes against vsftpd, ProFTPD, and OpenSSH; an unknown SFTP host key fails with `host_key_unknown`.
 
 ### F-2.10 BitTorrent — `v0.3` · FR-T9
@@ -772,6 +778,12 @@ Details the table leaves open.
 - Supports unencrypted streams and HLS `AES-128` whose key URI is served to
   the job's own request context. `SAMPLE-AES`, Widevine, FairPlay, PlayReady,
   and live streams are out of scope.
+- The add dialog shows a stream as "Video stream · {duration}" with **Quality** ("{height}p · {bitrate} · {codec}", highest first; the default from Settings → Downloads **Preferred video quality**: Best, 1080p, 720p, 480p, or Smallest), **Audio** ("{language} · {codec}", the system's language first) when audio is separate, **Subtitles** (off; saved as `{name}.{language code}.vtt`), and "About {size}".
+- Separate audio is saved as `{name} (video)` and `{name} (audio, {language})`, each in its source's format; Overview shows "{done} of {n} parts"; a part that fails after its retries fails the download with "Part {n} of {total} couldn't be downloaded: {reason}.", and **Retry** resumes from it.
+- DASH periods that share an encoding combine into one file; periods encoded differently give one file per period, `{name} (part {k})`, and the Overview says "This video has {n} parts encoded differently, so Bitwire saved each as its own file."
+- A live stream ("This is a live stream; Bitwire downloads only recorded videos."), a protected one ("This video is protected against copying, so Bitwire can't download it."), and one whose key is out of reach ("The video's key is on another site, so Bitwire can't fetch it.") can't be added.
+- The reference corpus is the project's own generated streams, served locally: HLS (TS, 3 variants, fMP4, separate audio and subtitles, AES-128, byte ranges, a discontinuity), DASH (`$Number$`, `$Time$` with a timeline, `SegmentList`, `SegmentBase`, two periods, separate audio), and four that must be refused (live HLS, dynamic DASH, `SAMPLE-AES`, Widevine).
+- This is not built yet: until it is, Bitwire reads no playlist or manifest, so a stream's link is added as the one file it is, the add dialog has no **Quality**, **Audio**, or **Subtitles**, Settings → Downloads has no **Preferred video quality**, and the reference corpus is not in the repository.
 - **Accept:** every stream in the reference corpus merges into a file that `ffprobe` reads without error and whose duration is within 1 s of the manifest's.
 
 ### F-2.12 Network awareness — `v1` · FR-T13
@@ -4150,8 +4162,9 @@ Settings → Plugins lists Bitwire's own plugins under "From Bitwire", each with
 
 ### F-6.3 Plugin registry — `v0.3` · FR-X3
 
-In-app browse/search, signed packages, update notifications, verified
-publishers, reporting.
+Settings → Plugins has **Installed** and **Browse**. Browse searches the registry's signed index, filters by kind in plain words, sorts by best match, name, or recently updated, and shows each plugin's publisher (badge "Verified": "{publisher} proved they own {domain}."), description, and kinds; a plugin's page adds its permissions, licence, source, README, and versions, with **Install** and **Report…**. Updates apply automatically (`plugins.auto_update`) unless they ask for new permissions, which wait for **Review update…**. A blocklisted plugin is turned off at the next refresh ("Turned off by Bitwire's registry: {reason}") and can't be turned on; a withdrawn version says so. An untrusted index is ignored ("The plugin list Bitwire received couldn't be trusted, so it kept the one from {time}."), a mismatched package is refused ("Bitwire didn't install {plugin}: its package doesn't match what the registry signed."), and past 7 days Browse is disabled. A report opens the registry's page in the browser; Bitwire sends nothing about the person, and **Use the plugin registry** (`plugins.registry`) turns every request off.
+
+This is not built yet: until it is, Bitwire fetches no plugin list, Settings → Plugins has no **Installed** and **Browse** tabs, **Use the plugin registry**, or **Update plugins automatically**, a plugin's page has no **Report…**, and no plugin is turned off by a blocklist.
 
 - **Accept:** a package with a bad signature or digest is refused; a blocklisted plugin is disabled on the next index refresh; a rolled-back index is rejected.
 
