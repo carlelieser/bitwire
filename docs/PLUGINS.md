@@ -2238,14 +2238,14 @@ keep the core small. Installed on demand, not bundled.
 
 ### 13.1 The four v0.2 plugins: what is common
 
-- **Installing.** Settings → Plugins lists them under "From Bitwire" with a one-line description and **Install** each. Install shows the permissions as for any plugin (F-6.2).
+- **Installing.** The four come with Bitwire and update with it. Settings → Plugins lists them under "From Bitwire" with a one-line description and **Install** each, which turns one on after showing its permissions as for any plugin (F-6.2). A site the person types into a plugin's field is granted with no new question, and the permissions list it as "Sites you entered: {hosts}".
 - **Network.** Each reaches only the hosts its settings name, which its permission line names ("Connects to {hosts}").
-- **Secrets.** Each secret field (a token, a signing secret) is a secret field (DESIGN §4.6), stored in the keychain, and sent only to the host it is for.
+- **Secrets.** Each secret field (a token, a signing secret) is a secret field (DESIGN §4.6), stored in the keychain, never given to the plugin, and sent only to the host it is for.
 - **Source.** Downloads a plugin adds have source `feed` for rules (F-3.6). The detail pane's Overview says "Added by {plugin}".
 - **A status line** per configured item: "Checked {time}" or "Last sent {time}", or "Couldn't {check, send}: {reason}". A failure also shows on the plugin's row in Settings → Plugins as "Needs attention".
 - **Send test** where a plugin sends: "Test sent." or "{host} refused it: {reason}."
 
-None of the four is built yet: until each is, Bitwire does not release it, and it cannot be installed.
+None of the four is built yet: until each is, Bitwire does not ship it, and Settings → Plugins has no "From Bitwire" list to turn it on from.
 
 ### 13.2 `bitwire.github-releases`
 
