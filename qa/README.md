@@ -49,6 +49,7 @@ arm64 builds are exercised.
 | QA-WEL-13 | Run setup again from Settings | C2 |
 | QA-WEL-14 | A data folder that was already in use | C1 |
 | QA-WEL-15 | The browser step | C2 |
+| QA-WEL-16 | What counts as a data folder already set up (the engine's rule, through the CLI) | C2 |
 | QA-CRH-01 | Crash reports are off until the person turns them on | C1 |
 | QA-CRH-02 | A crash with crash reports on | C1 |
 | QA-CRH-03 | At most ten reports are kept | C3 |
