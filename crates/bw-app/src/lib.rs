@@ -54,6 +54,7 @@ mod segmented;
 mod settings;
 mod space;
 mod startup;
+mod stored_file;
 mod transfer;
 mod unbound;
 mod undo;

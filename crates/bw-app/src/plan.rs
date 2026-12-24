@@ -17,6 +17,7 @@ use crate::actor::Halt;
 use crate::fresh;
 use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::progress::Coverage;
+use crate::stored_file::{is_unchanged, remote_changed};
 use crate::transfer::Attempt;
 
 /// What this attempt downloads and where.
@@ -279,30 +280,5 @@ pub(crate) fn too_large(error: &bw_core::segment::SegmentMapError) -> Halt {
         JobErrorKind::Storage,
         Retry::Fatal,
         error.to_string(),
-    ))
-}
-
-/// Whether the probe confirms the stored file: a validator on both sides
-/// that matches, and the same size.
-fn is_unchanged(stored: &ResourceRecord, probe: &Probe) -> bool {
-    stored.validator.is_some() && stored.validator == probe.validator && stored.size == probe.size
-}
-
-/// The failure for a stored file the probe does not confirm.
-fn remote_changed(stored: &ResourceRecord, probe: &Probe) -> Halt {
-    let is_different = stored.size != probe.size
-        || matches!(
-            (&stored.validator, &probe.validator),
-            (Some(saved), Some(current)) if saved != current
-        );
-    let reason = if is_different {
-        "the file changed on the server"
-    } else {
-        "the file cannot be verified against the server"
-    };
-    Halt::from(AdapterFailure::new(
-        JobErrorKind::RemoteChanged,
-        Retry::Fatal,
-        reason,
     ))
 }
