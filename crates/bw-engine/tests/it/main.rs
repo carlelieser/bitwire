@@ -20,6 +20,7 @@ mod sidecars;
 mod silent_server;
 mod speed;
 mod speed_held;
+mod start_failures;
 mod start_lines;
 mod support;
 mod unbound_origin;
