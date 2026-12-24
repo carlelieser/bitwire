@@ -26,7 +26,7 @@ pub async fn resolve_job(session: &mut Session, text: &str) -> Result<JobView, F
     let params = json!({ "idPrefix": text, "limit": ASKED, "fields": "withPrefix" });
     let mut page: ListResult = session.call_as("job.list", params).await?;
     match page.jobs.len() {
-        0 => Err(Failure::new(exit::FAILURE, format!("no download matches {text}"))),
+        0 => Err(Failure::refused(format!("no download matches {text}"))),
         1 => Ok(page.jobs.remove(0)),
         _ => Err(ambiguous(session, text, &page.jobs).await),
     }

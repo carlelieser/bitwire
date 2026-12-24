@@ -3,7 +3,7 @@
 
 use std::io;
 
-use bw_core::api::{ErrorData, ErrorKind};
+use bw_core::api::ErrorKind;
 use bw_rpc_client::ClientError;
 
 use crate::exit::{self, Ended};
@@ -35,10 +35,29 @@ impl Failure {
         Self::new(exit::FAILURE, format!("Bitwire can't write its output: {error}"))
     }
 
+    /// The engine can't be reached, or ended the hello.
+    pub fn unreachable(message: impl Into<String>) -> Self {
+        Self::new(exit::status(Ended::Unreachable), message)
+    }
+
+    /// A value or reference the command can't take.
+    pub fn refused(message: impl Into<String>) -> Self {
+        Self::new(exit::status(Ended::Refused), message)
+    }
+
+    /// A hello the engine answered with an error or with no hello: the
+    /// engine is unavailable to this client, whatever the error's kind.
+    pub fn at_hello(error: &ClientError) -> Self {
+        Self::unreachable(error.to_string())
+    }
+
     /// No engine listens, and `--no-spawn` says not to start one.
     pub fn engine_unavailable() -> Self {
-        Self::new(exit::ENGINE_UNAVAILABLE, "Bitwire engine isn't running.")
-            .hint("run the command without --no-spawn to start it.")
+        Self::unreachable("Bitwire engine isn't running.").hint("run the command without --no-spawn to start it.")
+    }
+
+    pub fn is_unreachable(&self) -> bool {
+        self.code == exit::status(Ended::Unreachable)
     }
 }
 
@@ -47,15 +66,12 @@ impl Failure {
 /// unavailable; a value or reference the engine refuses is the person's to
 /// change; any other failure is another typed error.
 fn ended(error: &ClientError) -> Ended {
-    let ClientError::Rpc(rpc) = error else {
-        return match error {
-            ClientError::Io(_) => Ended::Unreachable,
+    match error {
+        ClientError::Io(_) => Ended::Unreachable,
+        ClientError::Rpc(rpc) => match rpc.kind() {
+            Some(ErrorKind::InvalidInput | ErrorKind::InvalidParams | ErrorKind::NotFound) => Ended::Refused,
             _ => Ended::Other,
-        };
-    };
-    let data = serde_json::from_value::<ErrorData>(rpc.data.clone()).ok();
-    match data.map(|data| data.kind) {
-        Some(ErrorKind::InvalidInput | ErrorKind::InvalidParams | ErrorKind::NotFound) => Ended::Refused,
+        },
         _ => Ended::Other,
     }
 }

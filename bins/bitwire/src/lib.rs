@@ -29,7 +29,7 @@ pub use cli::GlobalArgs;
 pub use connect::{
     Connect, Deadlines, Engine, Exited, Launch, Launched, LocalEngine, Process, Session, Start,
 };
-pub use console::{Console, Terminal};
+pub use console::{Console, Terminal, Terminals};
 pub use failure::Failure;
 
 use cli::{Cli, Color, Command};
@@ -78,6 +78,9 @@ fn show_printed(console: &mut Console<'_>, printed: &Printed, is_quiet: bool) ->
     }
     for message in &printed.errors {
         console.error(message);
+    }
+    if let Some(ended) = &printed.ended {
+        console.failure(ended);
     }
     if let Some(notice) = printed.notice.as_ref().filter(|_| !is_quiet) {
         console.notice(notice);

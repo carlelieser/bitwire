@@ -14,7 +14,7 @@ pub mod launcher;
 pub mod library;
 pub mod schema;
 
-use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session, Terminal};
+use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session, Terminal, Terminals};
 use bw_core::ports::{StatePort, StateWrite};
 use bw_engine::{Engine, EngineConfig, NoPolicy, SqliteStore, TomlPolicy};
 use tempfile::TempDir;
@@ -208,6 +208,30 @@ pub async fn run_answering<C: Connect>(
         if answers.is_some() {
             console = console.with_answers(&mut typed);
         }
+        let args = std::iter::once("bitwire")
+            .chain(args.iter().copied())
+            .map(Into::into);
+        bitwire::run(args, &mut console, connector).await
+    };
+    Ran {
+        code,
+        out: String::from_utf8(out).expect("UTF-8"),
+        err: String::from_utf8(err).expect("UTF-8"),
+    }
+}
+
+/// A run whose console asks as the production one does: on `answers`, what
+/// the person types, only when `terminals` says one is there to answer.
+pub async fn run_asking<C: Connect>(
+    args: &[&str],
+    terminals: Terminals,
+    answers: &str,
+    connector: impl FnOnce(&GlobalArgs) -> C,
+) -> Ran {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut typed = std::io::Cursor::new(answers.to_owned());
+    let code = {
+        let mut console = Console::new(&mut out, &mut err).asking(terminals, &mut typed);
         let args = std::iter::once("bitwire")
             .chain(args.iter().copied())
             .map(Into::into);

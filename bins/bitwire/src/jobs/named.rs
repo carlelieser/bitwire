@@ -3,7 +3,6 @@
 use bw_core::api::job::JobView;
 
 use crate::connect::Session;
-use crate::exit;
 use crate::failure::Failure;
 use crate::reference::resolve_job;
 
@@ -24,7 +23,7 @@ pub async fn resolve_all(session: &mut Session, texts: &[String]) -> Result<Name
         match resolve_job(session, text).await {
             Ok(job) if named.jobs.iter().all(|seen| seen.id != job.id) => named.jobs.push(job),
             Ok(_) => {}
-            Err(failure) if failure.code == exit::ENGINE_UNAVAILABLE => return Err(failure),
+            Err(failure) if failure.is_unreachable() => return Err(failure),
             Err(failure) => named.failures.push(failure),
         }
     }

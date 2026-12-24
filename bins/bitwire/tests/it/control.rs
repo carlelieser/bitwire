@@ -150,7 +150,7 @@ async fn a_reference_that_fails_is_told_the_same_on_every_command() {
                  hint: use more characters of the id.\n"
             )
         );
-        assert_eq!((none.code, none.out.as_str()), (1, ""), "{command:?}");
+        assert_eq!((none.code, none.out.as_str()), (2, ""), "{command:?}");
         assert_eq!(none.err, "error: no download matches 01ZZ\n");
     }
     for method in ["job.pause", "job.resume", "job.retry", "job.remove", "job.move"] {

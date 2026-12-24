@@ -13,6 +13,20 @@ pub struct Printed {
     pub errors: Vec<String>,
     pub notice: Option<String>,
     pub code: u8,
+    /// A failure that ended the command after `out` was done, told last.
+    pub ended: Option<Failure>,
+}
+
+impl Printed {
+    /// What was printed so far, then `failure`, which ends the command.
+    #[must_use]
+    pub fn ended_by(self, failure: Failure) -> Self {
+        Self {
+            code: failure.code,
+            ended: Some(failure),
+            ..self
+        }
+    }
 }
 
 impl From<String> for Printed {
@@ -36,6 +50,28 @@ pub struct Terminal {
 }
 
 const FALLBACK_WIDTH: usize = 80;
+
+/// Whether stdin and stderr are terminals: a person can be asked only
+/// when both are, as the question goes to one and the answer comes from
+/// the other.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Terminals {
+    pub is_stdin: bool,
+    pub is_stderr: bool,
+}
+
+impl Terminals {
+    pub fn detect() -> Self {
+        Self {
+            is_stdin: io::stdin().is_terminal(),
+            is_stderr: io::stderr().is_terminal(),
+        }
+    }
+
+    fn can_ask(self) -> bool {
+        self.is_stdin && self.is_stderr
+    }
+}
 
 impl Terminal {
     pub fn detect() -> Self {
@@ -89,6 +125,17 @@ impl<'a> Console<'a> {
         Self {
             answers: Some(answers),
             ..self
+        }
+    }
+
+    /// A console that asks on `answers`, what the person types, when
+    /// `terminals` says one is there to answer.
+    #[must_use]
+    pub fn asking(self, terminals: Terminals, answers: &'a mut dyn BufRead) -> Self {
+        if terminals.can_ask() {
+            self.with_answers(answers)
+        } else {
+            self
         }
     }
 
