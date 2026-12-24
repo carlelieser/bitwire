@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod bandwidth;
+pub mod bounded;
 pub mod category;
 pub mod checksum;
 pub mod client;
@@ -11,11 +12,11 @@ pub mod filename;
 pub mod ids;
 pub mod insecure_hosts;
 pub mod job;
-pub mod job_texts;
 pub mod limit_rules;
 pub mod location;
 pub mod locator;
 pub mod log;
+mod logged;
 pub mod path;
 pub mod paths;
 pub mod plugin;

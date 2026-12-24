@@ -74,7 +74,6 @@ fn queued(queue: QueueId, secret: &str) -> JobRecord {
         is_folder_by_category: false,
         folder_kept: None,
         is_file_replaced: false,
-        truncated: Vec::new(),
         conflict: Default::default(),
     }
 }

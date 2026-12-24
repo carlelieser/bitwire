@@ -5,7 +5,7 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::log::{ENTRIES_KEPT, LogEntry, LogEvent};
+use bw_core::log::{ENTRIES_KEPT, LogEntry, LogEvent, LoggedOrigin};
 use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
@@ -64,7 +64,6 @@ fn queued() -> JobRecord {
         is_folder_by_category: false,
         folder_kept: None,
         is_file_replaced: false,
-        truncated: Vec::new(),
         conflict: Default::default(),
     }
 }
@@ -75,8 +74,7 @@ fn redirected() -> StateWrite {
         entry: LogEntry {
             at: Timestamp(5),
             event: LogEvent::Redirected {
-                to: format!("https://{SECRET}/file.bin"),
-                is_truncated: false,
+                to: LoggedOrigin::cut(format!("https://{SECRET}/file.bin")),
             },
         },
     }

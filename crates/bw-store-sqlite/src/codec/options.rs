@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use bw_core::category::FolderKept;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{JobConflict, JobRecord};
-use bw_core::text_bounds::JobText;
+use bw_core::text_bounds::CutTexts;
 
 /// `{"directory": "...", "maxConnections": 4, "downloadLimit": 500000,
 /// "conflict": "...", "fileReplaced": true, "folderKept": {...},
-/// "truncated": ["mime"]}`, all but `conflict` only when set. Directories arrive as JSON strings over RPC, so
-/// they are UTF-8.
+/// "cut": ["mime"]}`, all but `conflict` only when set. Directories arrive
+/// as JSON strings over RPC, so they are UTF-8.
 pub fn encode_options(job: &JobRecord) -> String {
     let mut options = serde_json::Map::new();
     if let Some(directory) = &job.directory {
@@ -31,9 +31,10 @@ pub fn encode_options(job: &JobRecord) -> String {
         let kept = serde_json::to_value(kept).expect("a kept folder is JSON");
         options.insert("folderKept".to_owned(), kept);
     }
-    if !job.truncated.is_empty() {
-        let cut = serde_json::to_value(&job.truncated).expect("text names are JSON strings");
-        options.insert("truncated".to_owned(), cut);
+    let cut = job.cut_texts();
+    if !cut.is_empty() {
+        let cut = serde_json::to_value(&cut).expect("text names are JSON strings");
+        options.insert("cut".to_owned(), cut);
     }
     serde_json::Value::Object(options).to_string()
 }
@@ -109,16 +110,12 @@ pub fn decode_directory(text: &str) -> Option<Option<PathBuf>> {
 /// The texts cut as they were stored; `None` when the JSON is damaged. A
 /// name this version does not know is left out, as the text it named is
 /// one this version never shows.
-pub fn decode_truncated(text: &str) -> Option<Vec<JobText>> {
+pub fn decode_cut(text: &str) -> Option<CutTexts> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
-    let Some(names) = options.get("truncated") else {
-        return Some(Vec::new());
-    };
-    let names = names.as_array()?;
-    let known = names
-        .iter()
-        .filter_map(|name| serde_json::from_value(name.clone()).ok());
-    Some(known.collect())
+    match options.get("cut") {
+        None => Some(CutTexts::default()),
+        Some(names) => serde_json::from_value(names.clone()).ok(),
+    }
 }
 
 /// Why category sorting kept the job's folder; `None` when the JSON is

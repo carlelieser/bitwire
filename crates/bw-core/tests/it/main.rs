@@ -3,6 +3,7 @@
 
 mod api_wire;
 mod bandwidth;
+mod bounded;
 mod builtin_categories;
 mod categories;
 mod category_cases;

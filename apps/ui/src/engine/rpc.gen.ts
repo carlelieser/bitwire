@@ -405,6 +405,14 @@ export interface CredentialsView {
 }
 
 /**
+ * The names of the texts cut to their bound, each once: the `cut` member
+ * of a job's view, of a probe's reply, and of a job's stored options. A
+ * name this version does not know is left out as it is read, as the text
+ * it named is one this version never shows.
+ */
+export type CutTexts = JobText[];
+
+/**
  * The volume a `disk_full` pause found full.
  */
 export interface DiskFullView {
@@ -684,7 +692,8 @@ export interface JobLogView {
    */
   entries: LogEntryView[];
   /**
-   * Older entries were dropped to keep the log within its bounds.
+   * Older entries were dropped to keep the log within its bounds, or
+   * left out to keep this view within [`MAX_LOG_BYTES`].
    */
   hasEarlier: boolean;
 }
@@ -786,7 +795,7 @@ export interface JobView {
    * stored before the bounds, or what a server or the engine wrote.
    * Absent when none was cut.
    */
-  cut?: JobText[];
+  cut?: CutTexts;
   /**
    * The folder its files go to, fixed when the job was added; one
    * category sorting chose follows the category until the file is named.
@@ -995,7 +1004,7 @@ export type LogEntryView = {
   /**
    * `to` was cut to its bound as it was stored.
    */
-  isTruncated?: boolean;
+  isCut?: boolean;
   kind: "redirected";
   to: string;
 } | {
@@ -1009,12 +1018,15 @@ export type LogEntryView = {
   /**
    * `message` was cut to its bound as it was stored.
    */
-  isTruncated?: boolean;
+  isCut?: boolean;
   kind: "connection_failed";
   message: string;
 } | {
   error: JobErrorKind;
-  isTruncated?: boolean;
+  /**
+   * `message` was cut to its bound as it was stored.
+   */
+  isCut?: boolean;
   kind: "retrying";
   message: string;
   retryAt: number;
@@ -1041,7 +1053,10 @@ export type LogEntryView = {
 } | {
   detail?: FailureDetail;
   error: JobErrorKind;
-  isTruncated?: boolean;
+  /**
+   * `message` was cut to its bound as it was stored.
+   */
+  isCut?: boolean;
   kind: "failed";
   message?: string;
   storage?: StorageFault;
@@ -1257,7 +1272,8 @@ export interface ProbeResponse {
   /**
    * The origin (`https://cdn.example.net`) of the site that answered, when
    * redirects ended on another site than the link's. Never a path, a
-   * query, or a login, which can carry a secret.
+   * query, or a login, which can carry a secret. Within an origin's bound,
+   * so one stored before the bounds is cut as it is read.
    */
   answeredBy?: string;
   headers: ResponseHeader[];
@@ -1270,6 +1286,10 @@ export interface ProbeResponse {
 
 export interface ProbeResult {
   /**
+   * The texts the server gave past their bound, cut: `name`, `mime`.
+   */
+  cut?: CutTexts;
+  /**
    * Whether the download can resume and run segmented.
    */
   hasRanges: boolean;
@@ -1281,10 +1301,6 @@ export interface ProbeResult {
   publishedChecksum?: PublishedChecksum;
   size?: number;
   suggestedName?: string;
-  /**
-   * The texts the server gave past their bound, cut: `name`, `mime`.
-   */
-  truncated?: JobText[];
 }
 
 /**

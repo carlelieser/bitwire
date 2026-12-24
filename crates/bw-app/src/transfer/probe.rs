@@ -1,6 +1,7 @@
 //! Probing the source, once the host's quiet period allows it, and storing
 //! what the probe found.
 
+use bw_core::bounded::Label;
 use bw_core::checksum::{ChecksumOrigin, with_added, with_found};
 use bw_core::ids::JobId;
 use bw_core::job::Event;
@@ -31,7 +32,7 @@ impl Attempt<'_> {
             event: Event::ProbeSucceeded,
             command: "probe",
             edit: |job: &mut JobRecord| {
-                job.mime = probe.mime.as_ref().map(ToString::to_string);
+                job.mime = probe.mime.as_ref().map(|mime| Label::cut(mime.to_string()));
                 // The file was named by this attempt's plan only if no
                 // probe came before.
                 if job.has_ranges.is_none() {

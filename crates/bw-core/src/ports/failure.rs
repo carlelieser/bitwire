@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::StorageFault;
+use crate::bounded::OriginText;
 use crate::job::JobErrorKind;
 use crate::response::ProbeResponse;
 use crate::text::{self, invisible};
@@ -114,7 +115,7 @@ pub enum AuthScheme {
 pub struct AuthChallenge {
     /// The origin that asked (`https://files.example.com`), which may be a
     /// redirect's rather than the link's own.
-    pub origin: String,
+    pub origin: OriginText,
     /// The schemes the server offered that Bitwire answers, in the
     /// server's order and without repeats; empty when it offered none of them.
     pub schemes: Vec<AuthScheme>,

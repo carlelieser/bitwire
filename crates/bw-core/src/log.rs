@@ -6,9 +6,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+pub use crate::logged::{LoggedMessage, LoggedOrigin};
+
 use crate::job::{JobErrorKind, PauseReason};
 use crate::ports::{FailureDetail, StorageFault};
-use crate::text_bounds::{JobText, cut_owned};
 use crate::time::Timestamp;
 
 /// The most entries kept per job; an append past it drops the job's oldest.
@@ -36,10 +37,8 @@ pub enum LogEvent {
     /// The probe was redirected; `to` is where the redirects ended, its
     /// scheme, host, and port alone.
     Redirected {
-        to: String,
-        /// `to` was cut to its bound as it was stored.
-        #[serde(default, rename = "isTruncated", skip_serializing_if = "is_false")]
-        is_truncated: bool,
+        #[serde(flatten)]
+        to: LoggedOrigin,
     },
     /// The probe succeeded and bytes are on their way.
     #[serde(rename_all = "camelCase")]
@@ -54,21 +53,18 @@ pub enum LogEvent {
     #[serde(rename_all = "camelCase")]
     ConnectionFailed {
         error: JobErrorKind,
-        message: String,
+        #[serde(flatten)]
+        message: LoggedMessage,
         count: u32,
         first_at: i64,
-        /// `message` was cut to its bound as it was stored.
-        #[serde(default, skip_serializing_if = "is_false")]
-        is_truncated: bool,
     },
     /// The attempt failed and the next starts at `retryAt` (Unix seconds).
     #[serde(rename_all = "camelCase")]
     Retrying {
         error: JobErrorKind,
-        message: String,
+        #[serde(flatten)]
+        message: LoggedMessage,
         retry_at: i64,
-        #[serde(default, skip_serializing_if = "is_false")]
-        is_truncated: bool,
     },
     /// The network is down; the job waits for it.
     Offline,
@@ -96,14 +92,12 @@ pub enum LogEvent {
     /// one a client words itself adds `detail`.
     Failed {
         error: JobErrorKind,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        message: Option<String>,
+        #[serde(flatten)]
+        message: Option<LoggedMessage>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         storage: Option<StorageFault>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         detail: Option<FailureDetail>,
-        #[serde(default, rename = "isTruncated", skip_serializing_if = "is_false")]
-        is_truncated: bool,
     },
     /// The engine quit while the job ran; it queues again at the next start.
     Stopped,
@@ -135,41 +129,6 @@ impl LogEvent {
     }
 }
 
-fn is_false(value: &bool) -> bool {
-    !value
-}
-
-impl LogEvent {
-    /// The event with its text within its bound, the cut recorded: how the
-    /// engine stores it, so no entry is past its bound.
-    #[must_use]
-    pub fn bounded(mut self) -> Self {
-        let (text, value, flag) = match &mut self {
-            Self::Redirected { to, is_truncated } => (JobText::Origin, to, is_truncated),
-            Self::ConnectionFailed {
-                message,
-                is_truncated,
-                ..
-            }
-            | Self::Retrying {
-                message,
-                is_truncated,
-                ..
-            }
-            | Self::Failed {
-                message: Some(message),
-                is_truncated,
-                ..
-            } => (JobText::ErrorMessage, message, is_truncated),
-            _ => return self,
-        };
-        let (kept, is_cut) = cut_owned(text, std::mem::take(value));
-        *value = kept;
-        *flag |= is_cut;
-        self
-    }
-}
-
 /// An entry as the engine appends it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogEntry {
@@ -182,10 +141,9 @@ impl LogEntry {
     pub fn connection_failed(at: Timestamp, error: JobErrorKind, message: String) -> Self {
         let event = LogEvent::ConnectionFailed {
             error,
-            message,
+            message: LoggedMessage::cut(message),
             count: 1,
             first_at: at.0,
-            is_truncated: false,
         };
         Self { at, event }
     }
@@ -212,7 +170,6 @@ impl LogEntry {
             error: next_error,
             message,
             count: more,
-            is_truncated,
             ..
         } = &next.event
         else {
@@ -223,7 +180,6 @@ impl LogEntry {
             message: message.clone(),
             count: count.saturating_add(*more),
             first_at: *first_at,
-            is_truncated: *is_truncated,
         };
         (error == next_error).then_some(Self { at: next.at, event })
     }

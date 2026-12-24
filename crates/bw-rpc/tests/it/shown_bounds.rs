@@ -59,7 +59,10 @@ async fn ranges_past_the_bound_a_list_shows_are_read_in_cells() {
     state.commit(writes).await.expect("stored");
 
     let got = peer
-        .ok("job.get", json!({ "id": job.to_string(), "include": ["segments"] }))
+        .ok(
+            "job.get",
+            json!({ "id": job.to_string(), "include": ["segments"] }),
+        )
         .await;
 
     let complete = got["segments"]["complete"].as_array().expect("ranges");

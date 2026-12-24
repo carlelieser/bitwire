@@ -1,15 +1,14 @@
-//! Texts a server or the system gives are cut as they are stored, the cut
-//! recorded; and a segments view stays within its count however broken
-//! the file is.
+//! Texts a server or the system gives are cut as they are stored, and a
+//! view names the cut ones it shows; and a segments view stays within its
+//! count however broken the file is.
 
-use bw_core::api::job::{JobView, LogEntryView, ProbeResult};
+use bw_core::api::job::{JobView, ProbeResult};
+use bw_core::bounded::{Label, Message};
 use bw_core::job::{Failure, JobErrorKind, State};
-use bw_core::job_texts::GivenTexts;
-use bw_core::log::{LogEntry, LogEvent, LoggedEntry};
 use bw_core::ports::{DiskFull, JobRecord, Probe};
 use bw_core::segment::{BLOCK_SIZE, ShownBound, shown};
-use bw_core::text_bounds::{JobText, MAX_LABEL_BYTES, MAX_MESSAGE_BYTES, MAX_ORIGIN_BYTES};
-use bw_core::time::Timestamp;
+use bw_core::text_bounds::{JobText, MAX_LABEL_BYTES, MAX_MESSAGE_BYTES};
+use serde_json::json;
 
 use crate::support::records::record;
 
@@ -20,102 +19,50 @@ fn failed() -> JobRecord {
     }))
 }
 
-/// `job` after `edit`, as the engine stores it.
-fn stored(mut job: JobRecord, edit: impl FnOnce(&mut JobRecord)) -> JobRecord {
-    let given = GivenTexts::of(&job);
-    edit(&mut job);
-    given.bound(&mut job);
-    job
+/// `job` holding a reason, a media type, and a full volume's name, each
+/// past its bound as it was given.
+fn given_long(job: JobRecord) -> JobRecord {
+    JobRecord {
+        error_message: Some(Message::cut("é".repeat(MAX_MESSAGE_BYTES))),
+        mime: Some(Label::cut(format!("text/{}", "x".repeat(MAX_LABEL_BYTES)))),
+        disk_full: Some(DiskFull {
+            volume: Label::cut("v".repeat(MAX_LABEL_BYTES + 1)),
+            needed_bytes: None,
+        }),
+        ..job
+    }
 }
 
 #[test]
-fn a_given_text_past_its_bound_is_cut_as_it_is_stored_and_the_cut_recorded() {
-    let job = stored(failed(), |job| {
-        job.error_message = Some("é".repeat(MAX_MESSAGE_BYTES));
-        job.mime = Some(format!("text/{}", "x".repeat(MAX_LABEL_BYTES)));
-        job.disk_full = Some(DiskFull {
-            volume: "v".repeat(MAX_LABEL_BYTES + 1),
-            needed_bytes: None,
-        });
-    });
+fn a_given_text_past_its_bound_is_cut_as_it_is_stored_and_named_in_the_view() {
+    let job = given_long(failed());
+
+    let view = serde_json::to_value(JobView::new(&job, |_| true)).expect("a view");
 
     let message = job.error_message.as_deref().expect("a message");
     assert_eq!(message.len(), MAX_MESSAGE_BYTES, "cut at a character");
     assert_eq!(job.mime.as_deref().map(str::len), Some(MAX_LABEL_BYTES));
-    let order = [JobText::ErrorMessage, JobText::Mime, JobText::DiskFullVolume];
-    assert_eq!(job.truncated, order);
+    assert_eq!(view["cut"], json!(["errorMessage", "mime", "diskFullVolume"]));
+}
+
+#[test]
+fn a_cut_reason_is_not_named_while_no_error_is_shown() {
+    let job = given_long(record(State::Queued));
+
     let view = serde_json::to_value(JobView::new(&job, |_| true)).expect("a view");
-    assert_eq!(
-        view["truncated"],
-        serde_json::json!(["errorMessage", "mime", "diskFullVolume"])
-    );
+
+    assert_eq!(view["error"], serde_json::Value::Null);
+    assert_eq!(view["cut"], json!(["mime", "diskFullVolume"]));
 }
 
 #[test]
-fn a_cut_is_kept_while_its_text_stays_and_forgotten_when_it_is_replaced() {
-    let cut = stored(failed(), |job| {
-        job.error_message = Some("m".repeat(MAX_MESSAGE_BYTES + 1));
-    });
+fn a_cut_is_forgotten_when_its_text_is_replaced() {
+    let mut job = given_long(failed());
 
-    let kept = stored(cut.clone(), |job| job.completed_bytes = 7);
-    let replaced = stored(cut.clone(), |job| job.error_message = Some("reset".to_owned()));
-    let cleared = stored(cut, |job| job.error_message = None);
+    job.error_message = Some(Message::cut("reset"));
 
-    assert_eq!(kept.truncated, [JobText::ErrorMessage]);
-    assert_eq!(replaced.truncated, []);
-    assert_eq!(cleared.truncated, []);
-}
-
-#[test]
-fn a_log_entrys_text_is_cut_to_its_bound_and_says_so() {
-    let failed = LogEvent::Retrying {
-        error: JobErrorKind::Network,
-        message: "m".repeat(MAX_MESSAGE_BYTES + 3),
-        retry_at: 5,
-        is_truncated: false,
-    }
-    .bounded();
-    let redirected = LogEvent::Redirected {
-        to: format!("https://{}", "h".repeat(MAX_ORIGIN_BYTES)),
-        is_truncated: false,
-    }
-    .bounded();
-    let short = LogEvent::Redirected {
-        to: "https://example.com".to_owned(),
-        is_truncated: false,
-    };
-
-    let LogEvent::Retrying {
-        message,
-        is_truncated,
-        ..
-    } = &failed
-    else {
-        panic!("{failed:?}");
-    };
-    assert_eq!((message.len(), *is_truncated), (MAX_MESSAGE_BYTES, true));
-    let LogEvent::Redirected { to, is_truncated } = &redirected else {
-        panic!("{redirected:?}");
-    };
-    assert_eq!((to.len(), *is_truncated), (MAX_ORIGIN_BYTES, true));
-    assert_eq!(short.clone().bounded(), short);
-}
-
-#[test]
-fn an_entry_stored_before_the_bounds_is_cut_as_it_is_shown() {
-    let logged = LoggedEntry {
-        seq: 1,
-        entry: LogEntry::connection_failed(
-            Timestamp(1),
-            JobErrorKind::Network,
-            "m".repeat(MAX_MESSAGE_BYTES * 2),
-        ),
-    };
-
-    let view = serde_json::to_value(LogEntryView::from(&logged)).expect("a view");
-
-    assert_eq!(view["message"].as_str().map(str::len), Some(MAX_MESSAGE_BYTES));
-    assert_eq!(view["isTruncated"], true);
+    assert!(!job.cut_texts().contains(JobText::ErrorMessage));
+    assert!(job.cut_texts().contains(JobText::Mime));
 }
 
 #[test]
@@ -137,7 +84,7 @@ fn a_probes_name_and_media_type_are_cut_in_its_reply_and_named() {
         Some(bw_core::filename::MAX_NAME_BYTES)
     );
     assert_eq!(reply.mime.as_deref().map(str::len), Some(MAX_LABEL_BYTES));
-    assert_eq!(reply.truncated, [JobText::Name, JobText::Mime]);
+    assert_eq!(reply.cut.names(), [JobText::Name, JobText::Mime]);
 }
 
 /// Every other block of `blocks`, from the first.

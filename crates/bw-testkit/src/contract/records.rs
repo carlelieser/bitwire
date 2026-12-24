@@ -1,6 +1,7 @@
 //! `StatePort` job records: every field and every state reads back exactly,
 //! and jobs list in position order.
 
+use bw_core::bounded::{Label, Message};
 use bw_core::category::FolderKept;
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
@@ -106,9 +107,9 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
-    failed.error_message = Some("request to example.com failed: reset".to_owned());
+    failed.error_message = Some(Message::cut("request to example.com failed: reset"));
     failed.error_detail = Some(FailureDetail::CredentialsUnavailable);
-    failed.mime = Some("application/zip".to_owned());
+    failed.mime = Some(Label::cut("application/zip"));
     failed.has_ranges = Some(false);
     failed.started_at = Some(Timestamp(1_700_000_500));
     failed.elapsed_seconds = 75;
@@ -137,7 +138,7 @@ async fn a_shortfall_reads_back(state: &dyn StatePort) {
             resume_step: None,
         };
         paused.disk_full = Some(DiskFull {
-            volume: "Backup".to_owned(),
+            volume: Label::cut("Backup"),
             needed_bytes,
         });
         commit(state, vec![StateWrite::put_job(paused.clone())]).await;

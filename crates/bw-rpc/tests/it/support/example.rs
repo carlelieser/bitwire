@@ -79,7 +79,11 @@ impl ProtocolPort for Example {
             Locator::Url(url) => url.host_str(),
             _ => None,
         };
-        if host.is_some_and(is_example) { Handles::Host } else { Handles::No }
+        if host.is_some_and(is_example) {
+            Handles::Host
+        } else {
+            Handles::No
+        }
     }
 
     async fn probe(

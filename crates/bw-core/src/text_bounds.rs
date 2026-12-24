@@ -89,6 +89,53 @@ impl JobText {
     }
 }
 
+/// The names of the texts cut to their bound, each once: the `cut` member
+/// of a job's view, of a probe's reply, and of a job's stored options. A
+/// name this version does not know is left out as it is read, as the text
+/// it named is one this version never shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(transparent)]
+pub struct CutTexts(Vec<JobText>);
+
+impl CutTexts {
+    /// Names `text` when `is_cut`, unless it is named already.
+    pub fn note(&mut self, text: JobText, is_cut: bool) {
+        if is_cut && !self.contains(text) {
+            self.0.push(text);
+        }
+    }
+
+    pub fn contains(&self, text: JobText) -> bool {
+        self.0.contains(&text)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The names, in the order they were noted.
+    pub fn names(&self) -> &[JobText] {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for CutTexts {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Name {
+            Known(JobText),
+            Unknown(serde::de::IgnoredAny),
+        }
+        let names = Vec::<Name>::deserialize(deserializer)?;
+        let known = names.into_iter().filter_map(|name| match name {
+            Name::Known(text) => Some(text),
+            Name::Unknown(_) => None,
+        });
+        Ok(Self(known.collect()))
+    }
+}
+
 /// A text longer than its bound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TooLong {

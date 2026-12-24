@@ -2,6 +2,7 @@
 //! then move the part into place and run the remaining steps, or after a
 //! mismatch start over once and then fail (ARCHITECTURE §5.1, §7.6).
 
+use bw_core::bounded::Message;
 use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::ids::JobId;
 use bw_core::job::{Event, JobErrorKind};
@@ -184,7 +185,7 @@ impl Attempt<'_> {
         let message = checksums
             .iter()
             .find(|checksum| checksum.scope == ChecksumScope::WholeFile && checksum.is_mismatch())
-            .map(mismatch_message);
+            .map(|checksum| Message::cut(mismatch_message(checksum)));
         let change = Change {
             event: Event::DigestMismatch { has_restarted: true },
             command: COMMAND,

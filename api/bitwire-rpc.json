@@ -841,6 +841,13 @@
         ],
         "type": "object"
       },
+      "CutTexts": {
+        "description": "The names of the texts cut to their bound, each once: the `cut` member\nof a job's view, of a probe's reply, and of a job's stored options. A\nname this version does not know is left out as it is read, as the text\nit named is one this version never shows.",
+        "items": {
+          "$ref": "#/components/schemas/JobText"
+        },
+        "type": "array"
+      },
       "DiskFullView": {
         "description": "The volume a `disk_full` pause found full.",
         "properties": {
@@ -1629,7 +1636,7 @@
             "type": "array"
           },
           "hasEarlier": {
-            "description": "Older entries were dropped to keep the log within its bounds.",
+            "description": "Older entries were dropped to keep the log within its bounds, or\nleft out to keep this view within [`MAX_LOG_BYTES`].",
             "type": "boolean"
           }
         },
@@ -1862,11 +1869,8 @@
             "type": "integer"
           },
           "cut": {
-            "description": "The texts shown cut to their bound (ARCHITECTURE §9.2): of a job\nstored before the bounds, or what a server or the engine wrote.\nAbsent when none was cut.",
-            "items": {
-              "$ref": "#/components/schemas/JobText"
-            },
-            "type": "array"
+            "$ref": "#/components/schemas/CutTexts",
+            "description": "The texts shown cut to their bound (ARCHITECTURE §9.2): of a job\nstored before the bounds, or what a server or the engine wrote.\nAbsent when none was cut."
           },
           "directory": {
             "description": "The folder its files go to, fixed when the job was added; one\ncategory sorting chose follows the category until the file is named.",
@@ -2295,7 +2299,7 @@
           {
             "description": "The probe was redirected; `to` is where the redirects ended, its\nscheme, host, and port alone.",
             "properties": {
-              "isTruncated": {
+              "isCut": {
                 "description": "`to` was cut to its bound as it was stored.",
                 "type": "boolean"
               },
@@ -2353,7 +2357,7 @@
                 "format": "int64",
                 "type": "integer"
               },
-              "isTruncated": {
+              "isCut": {
                 "description": "`message` was cut to its bound as it was stored.",
                 "type": "boolean"
               },
@@ -2380,7 +2384,8 @@
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
               },
-              "isTruncated": {
+              "isCut": {
+                "description": "`message` was cut to its bound as it was stored.",
                 "type": "boolean"
               },
               "kind": {
@@ -2540,7 +2545,8 @@
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
               },
-              "isTruncated": {
+              "isCut": {
+                "description": "`message` was cut to its bound as it was stored.",
                 "type": "boolean"
               },
               "kind": {
@@ -2548,10 +2554,7 @@
                 "type": "string"
               },
               "message": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": "string"
               },
               "storage": {
                 "anyOf": [
@@ -3116,7 +3119,7 @@
         "description": "What a probe's response said: its status and the headers it sent, in order.",
         "properties": {
           "answeredBy": {
-            "description": "The origin (`https://cdn.example.net`) of the site that answered, when\nredirects ended on another site than the link's. Never a path, a\nquery, or a login, which can carry a secret.",
+            "description": "The origin (`https://cdn.example.net`) of the site that answered, when\nredirects ended on another site than the link's. Never a path, a\nquery, or a login, which can carry a secret. Within an origin's bound,\nso one stored before the bounds is cut as it is read.",
             "type": [
               "string",
               "null"
@@ -3149,6 +3152,10 @@
       },
       "ProbeResult": {
         "properties": {
+          "cut": {
+            "$ref": "#/components/schemas/CutTexts",
+            "description": "The texts the server gave past their bound, cut: `name`, `mime`."
+          },
           "hasRanges": {
             "description": "Whether the download can resume and run segmented.",
             "type": "boolean"
@@ -3183,13 +3190,6 @@
               "string",
               "null"
             ]
-          },
-          "truncated": {
-            "description": "The texts the server gave past their bound, cut: `name`, `mime`.",
-            "items": {
-              "$ref": "#/components/schemas/JobText"
-            },
-            "type": "array"
           }
         },
         "required": [

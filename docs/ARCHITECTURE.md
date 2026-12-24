@@ -1806,12 +1806,14 @@ Conventions:
   checksum or name past its bound is `invalid_input` too, quoted only
   when short. A text a server or the system produces — a failure's
   reason, a media type, a volume's name, a sign-in's origin, a log
-  entry's message or redirect — is cut at a character boundary as it is
-  stored (`job_texts::GivenTexts` on every change of a job,
-  `LogEvent::bounded` on every log entry), and the cut recorded: a job
-  keeps the names of its cut texts with its options and its view lists
-  them in `truncated`; a log entry says `isTruncated: true`. A text a
-  later change replaces loses its record. The arithmetic: escaped as JSON, a byte takes at most six
+  entry's message or redirect — is held as a `bounded::Bounded`, which
+  only its cut can make, so it is cut at a character boundary wherever
+  it enters and a write that forgot the bound does not compile; it
+  remembers whether it was cut. A job keeps the names of its cut texts in
+  its options' `cut` and its view lists those it shows in `cut` (a
+  reason only while the job shows its error); a log entry says
+  `isCut: true`. A text a later change replaces is a new one, so it loses
+  the record. The arithmetic: escaped as JSON, a byte takes at most six
   (a control character), so the link takes at most 384 KiB, the folder
   192 KiB, the reason 432 KiB, the labels 12 KiB, the name 1.5 KiB, the
   sign-in realm 3 KiB, and 16 checksums about 7 KiB; with the rest under
@@ -1823,27 +1825,34 @@ Conventions:
   shows each text past its bound cut to it, at a character boundary,
   and names the cut ones in `cut` (`input`, `directory`,
   `errorMessage`, `mime`, `diskFullVolume`, `origin`), with those cut
-  as they were stored; a view with nothing cut has no `cut`. Its
-  log entries and a connection's host are cut as they are shown, the
-  same way. Cutting as shown is only for such rows: since the bounds,
-  nothing is stored past them.
+  as they were stored; a view with nothing cut has no `cut`. Its given
+  texts, its log entries, and a last response's `answeredBy` are cut as
+  they are read back, the same way. A connection's host is not stored: it
+  is read from the job's link while it runs, so a link stored before the
+  host bound gives one past it, which is cut to an origin's as it is
+  shown. Cutting as shown or read is only for such rows: since the
+  bounds, nothing is stored past them.
 - **Every reply and event that carries job data has a bound**, built
   from the bounds above; `reply_bounds` in bw-core's tests builds the
-  worst case of every field at once from these constants and asserts
-  each row:
+  worst case of every field at once from these constants, with the link
+  and folder far past their bounds as a job stored before them may hold,
+  and asserts each row but two: the listing row, which the listing's own
+  tests assert (`add_bounds` and `command_bounds` in bw-rpc's), and `job.progress`, whose
+  entries hold no text:
 
   | Reply or event | What it holds | Bound |
   | --- | --- | --- |
   | a job's view: `job.get`, `job.update`, `job.refreshSource`, each listed view, `job.added`, `job.updated`, `job.state` | the texts above, escaped at most six bytes a byte; 16 checksums; `cut`, at most every text's name once | `MAX_VIEW_BYTES` (1,280 KiB) |
-  | `job.list`, `job.find`, `job.add`'s and a command's `jobs` | views by the listing rule | `MAX_LISTED_BYTES` (4 MiB) of views, plus `ids`: at most 100,000 (`MAX_LISTED_IDS`), or for `job.add` its rows, at most 10,000 |
+  | `job.add`'s and a command's `jobs` | views by the listing rule | `MAX_LISTED_BYTES` (4 MiB) of views, plus `ids`: at most 100,000 (`MAX_LISTED_IDS`), or for `job.add` its rows, at most 10,000 |
   | `job.get` `include: ["request"]` | the request options (64 KiB in all); `lastResponse`: at most 64 headers, names 128 bytes, values 256 bytes, `answeredBy` an origin | under 600 KiB escaped |
   | `include: ["segments"]` | `complete` and `failed`, at most 4,096 ranges each (`MAX_SHOWN_RANGES`); past it both are read in cells of `cellBytes`, a power of two of 64 KiB blocks | 2 × 4,096 pairs of numbers, under 360 KiB |
-  | `include: ["connections"]` | one per open connection, each holding one of the job's connection permits, so at most 32 (`connections.per_job`); `host` an origin | under 64 KiB |
+  | `include: ["connections"]` | one per open connection, each holding one of the job's connection permits, so at most 32 (`connections.per_job`, `MAX_CONNECTIONS_PER_JOB`); `host` an origin | under 64 KiB |
+  | `include: ["log"]` | the newest entries that fit, oldest first, at most 500; `hasEarlier` when any were left out | `MAX_LOG_BYTES` (1 MiB) |
   | `job.probe` | `suggestedName` 255 bytes and `mime` 1 KiB, cut and named in `cut`; `publishedChecksum`: a checksum, and the sidecar's link, the probed link with a suffix | under 400 KiB escaped |
-  | error data | `data.size`, `data.path`, `data.field`, `data.rule`; a probe's `data.error`: kind, status, detail, `challenge` (an origin, its schemes, a realm of 128 characters), `response` as `lastResponse` | under 32 KiB |
+  | a probe's error data | `data.error`: kind, status, detail, `challenge` (an origin, its schemes, a realm of 128 characters) | under 32 KiB |
   | `job.progress` | per moving job: its id and numbers | 160 bytes a job; past a frame it is `events.resync` (§9.4) |
 
-  So `job.get` with every include is under 6 MiB, well within a frame. The stored job is unchanged, so the engine still
+  So `job.get` with every include is under 4 MiB, well within a frame. The stored job is unchanged, so the engine still
   downloads the whole link; `cut` lets a client say a text is cut
   rather than show it as whole.
 - `job.restore` answers by the same rule: `jobs`, the views of the first

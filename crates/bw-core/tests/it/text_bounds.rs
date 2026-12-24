@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use bw_core::api::MAX_FRAME_LEN;
 use bw_core::api::job::JobView;
 use bw_core::api::listing::{MAX_LISTED_BYTES, encoded_len};
+use bw_core::bounded::{Label, Message, OriginText};
 use bw_core::category::FolderKept;
 use bw_core::checksum::{
     Algorithm, Checksum, ChecksumOrigin, ChecksumScope, MAX_ALGORITHM_NAME_BYTES, MAX_CHECKSUM_TEXT_BYTES,
@@ -49,8 +50,8 @@ fn each_text_past_its_bound_is_cut_to_it_and_named() {
     let job = JobRecord {
         input: Locator::parse(&link).expect("a URL"),
         directory: Some(root().join("d".repeat(2 * MAX_DIRECTORY_BYTES))),
-        error_message: Some("m".repeat(2 * MAX_MESSAGE_BYTES)),
-        mime: Some("t".repeat(2 * MAX_LABEL_BYTES)),
+        error_message: Some(Message::cut("m".repeat(2 * MAX_MESSAGE_BYTES))),
+        mime: Some(Label::cut("t".repeat(2 * MAX_LABEL_BYTES))),
         ..record(failed())
     };
 
@@ -78,7 +79,7 @@ fn a_full_volumes_long_name_is_cut_and_named() {
     };
     let job = JobRecord {
         disk_full: Some(DiskFull {
-            volume: "v".repeat(MAX_LABEL_BYTES + 1),
+            volume: Label::cut("v".repeat(MAX_LABEL_BYTES + 1)),
             needed_bytes: None,
         }),
         ..record(paused)
@@ -96,7 +97,7 @@ fn a_full_volumes_long_name_is_cut_and_named() {
 #[test]
 fn a_text_cut_inside_a_character_keeps_the_whole_characters_before_it() {
     let job = JobRecord {
-        mime: Some(format!("{}é", "t".repeat(MAX_LABEL_BYTES - 1))),
+        mime: Some(Label::cut(format!("{}é", "t".repeat(MAX_LABEL_BYTES - 1)))),
         ..record(failed())
     };
 
@@ -118,13 +119,13 @@ fn largest() -> JobRecord {
         input: Locator::from_path(&root().join(control(MAX_INPUT_BYTES - root().as_os_str().len())))
             .expect("a path"),
         directory: Some(root().join(control(MAX_DIRECTORY_BYTES - root().as_os_str().len()))),
-        error_message: Some(control(MAX_MESSAGE_BYTES)),
+        error_message: Some(Message::cut(control(MAX_MESSAGE_BYTES))),
         error_challenge: Some(AuthChallenge {
-            origin: format!("https://{}.example", "h".repeat(240)),
+            origin: OriginText::cut(format!("https://{}.example", "h".repeat(240))),
             schemes: vec![AuthScheme::Basic, AuthScheme::Digest, AuthScheme::Bearer],
             realm: Some("\u{10ffff}".repeat(AuthChallenge::MAX_REALM_CHARS)),
         }),
-        mime: Some(control(MAX_LABEL_BYTES)),
+        mime: Some(Label::cut(control(MAX_LABEL_BYTES))),
         ..record(failed())
     };
     job.checksums = (0..MAX_CHECKSUMS).map(plugin_checksum).collect();

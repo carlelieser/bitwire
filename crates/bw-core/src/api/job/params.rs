@@ -9,7 +9,7 @@ use crate::api::request::RequestParams;
 use crate::api::select::Selection;
 use crate::ports::Probe;
 use crate::sidecar::Published;
-use crate::text_bounds::{JobText, cut_owned};
+use crate::text_bounds::{CutTexts, JobText, cut_owned};
 
 /// The most jobs one `job.list` page holds.
 pub const MAX_PAGE: u32 = 1_000;
@@ -196,8 +196,8 @@ pub struct ProbeResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_checksum: Option<PublishedChecksum>,
     /// The texts the server gave past their bound, cut: `name`, `mime`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub truncated: Vec<JobText>,
+    #[serde(default, skip_serializing_if = "CutTexts::is_empty")]
+    pub cut: CutTexts,
 }
 
 /// A checksum published next to a download.
@@ -221,12 +221,10 @@ impl From<&Published> for PublishedChecksum {
 
 impl From<&Probe> for ProbeResult {
     fn from(probe: &Probe) -> Self {
-        let mut truncated = Vec::new();
+        let mut cut = CutTexts::default();
         let mut bounded = |text: JobText, value: String| {
             let (kept, is_cut) = cut_owned(text, value);
-            if is_cut {
-                truncated.push(text);
-            }
+            cut.note(text, is_cut);
             kept
         };
         let suggested_name = probe
@@ -243,7 +241,7 @@ impl From<&Probe> for ProbeResult {
             suggested_name,
             mime,
             published_checksum: None,
-            truncated,
+            cut,
         }
     }
 }

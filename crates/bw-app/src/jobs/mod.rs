@@ -7,7 +7,6 @@ use std::sync::Arc;
 use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, State, transition};
-use bw_core::job_texts::GivenTexts;
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
@@ -296,12 +295,9 @@ pub(crate) fn allowed(job: &JobRecord, event: Event, command: &'static str) -> R
         })
 }
 
-/// Applies `edit` to `job`, bounding the texts it gave as they are stored;
-/// the checksums the job had before.
+/// Applies `edit` to `job`; the checksums the job had before.
 fn edited(job: &mut JobRecord, edit: impl FnOnce(&mut JobRecord)) -> Vec<Checksum> {
     let before = job.checksums.clone();
-    let given = GivenTexts::of(job);
     edit(job);
-    given.bound(job);
     before
 }

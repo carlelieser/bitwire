@@ -3,13 +3,14 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::bounded::{Bounded, Label, Message};
 use crate::category::FolderKept;
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
 use crate::ports::{AuthChallenge, FailureDetail, JobConflict};
-use crate::text_bounds::JobText;
+use crate::text_bounds::{CutTexts, JobText};
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -59,7 +60,7 @@ pub struct QueueRecord {
 /// The volume a job found full and how much more room it needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiskFull {
-    pub volume: String,
+    pub volume: Label,
     /// `None` when the job's size is unknown, or the volume had room again
     /// by the time it was measured.
     pub needed_bytes: Option<u64>,
@@ -74,7 +75,7 @@ pub struct JobRecord {
     pub state: State,
     /// What the engine said about the failure the job is in; `None` in
     /// any other state, or when the failure came without a message.
-    pub error_message: Option<String>,
+    pub error_message: Option<Message>,
     /// What the failure the job is in was, beyond its kind, when known.
     pub error_detail: Option<FailureDetail>,
     /// How the server asked for the sign-in the job failed for, when it did.
@@ -90,7 +91,7 @@ pub struct JobRecord {
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,
     /// The media type the last probe reported.
-    pub mime: Option<String>,
+    pub mime: Option<Label>,
     /// Whether the last probe found range support, so the download can
     /// resume; `None` until the job has been probed.
     pub has_ranges: Option<bool>,
@@ -147,9 +148,44 @@ pub struct JobRecord {
     pub is_file_replaced: bool,
     /// What the job does when a file has its name, fixed when it was added.
     pub conflict: JobConflict,
-    /// The texts a server or the system gave that were cut to their bound
-    /// as they were stored ([`crate::job_texts`]).
-    pub truncated: Vec<JobText>,
+}
+
+impl JobRecord {
+    /// Which texts a server or the system gave were cut as they were
+    /// stored: what a store keeps with the job's options, beside the texts.
+    pub fn cut_texts(&self) -> CutTexts {
+        let mut cut = CutTexts::default();
+        let challenge = self.error_challenge.as_ref();
+        cut.note(
+            JobText::ErrorMessage,
+            self.error_message.as_ref().is_some_and(Bounded::is_cut),
+        );
+        cut.note(JobText::Mime, self.mime.as_ref().is_some_and(Bounded::is_cut));
+        let volume = self.disk_full.as_ref().is_some_and(|full| full.volume.is_cut());
+        cut.note(JobText::DiskFullVolume, volume);
+        cut.note(
+            JobText::Origin,
+            challenge.is_some_and(|asked| asked.origin.is_cut()),
+        );
+        cut
+    }
+
+    /// Marks the texts `cut` names as cut: a stored job read back, whose
+    /// texts are within their bounds but may have been cut to them.
+    pub fn mark_cut(&mut self, cut: &CutTexts) {
+        if let Some(message) = &mut self.error_message {
+            message.mark(cut.contains(JobText::ErrorMessage));
+        }
+        if let Some(mime) = &mut self.mime {
+            mime.mark(cut.contains(JobText::Mime));
+        }
+        if let Some(full) = &mut self.disk_full {
+            full.volume.mark(cut.contains(JobText::DiskFullVolume));
+        }
+        if let Some(challenge) = &mut self.error_challenge {
+            challenge.origin.mark(cut.contains(JobText::Origin));
+        }
+    }
 }
 
 /// Which `Complete` jobs with a place in the completion order the

@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use self::checksum::{ChecksumOriginView, ChecksumStatus, ChecksumView};
-pub use self::log::{JobLogView, LogEntryView};
+pub use self::log::{JobLogView, LogEntryView, MAX_LOG_BYTES};
 pub use self::params::{
     DEFAULT_PAGE, JobsResult, ListFields, ListParams, ListResult, ListSort, MAX_IDS, MAX_PAGE, MoveParams,
     ProbeParams, ProbeResult, PublishedChecksum, SortDirection, SortField,
@@ -21,7 +21,7 @@ use crate::category::FolderKept;
 pub use crate::job::{JobState, PauseReason as PausedReason};
 use crate::path::ConflictPolicy;
 use crate::ports::{AuthChallenge, FailureDetail};
-use crate::text_bounds::JobText;
+use crate::text_bounds::CutTexts;
 
 /// A job as clients see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -125,8 +125,8 @@ pub struct JobView {
     /// The texts shown cut to their bound (ARCHITECTURE §9.2): of a job
     /// stored before the bounds, or what a server or the engine wrote.
     /// Absent when none was cut.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub cut: Vec<JobText>,
+    #[serde(default, skip_serializing_if = "CutTexts::is_empty")]
+    pub cut: CutTexts,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

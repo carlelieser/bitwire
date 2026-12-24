@@ -43,7 +43,6 @@ pub fn active_job(queue: QueueId) -> JobRecord {
         ignores_content_digest: false,
         has_seen_content_digest: false,
         is_file_replaced: false,
-        truncated: Vec::new(),
         conflict: Default::default(),
         category: bw_core::category::OTHER.to_owned(),
         is_category_chosen: false,
