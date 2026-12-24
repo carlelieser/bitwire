@@ -1,7 +1,7 @@
 //! Named view cases (frozen live keys, T1-c, M13) and its cost at scale,
 //! counted in work, never timed.
 
-use bw_app::views::{Emitted, LiveBy, LiveSort, MAX_OPS, Op, Reading, View, ViewQuery, ViewSort};
+use bw_app::views::{Emitted, LiveBy, LiveSort, MAX_OPS, Op, Reading, Totals, View, ViewQuery, ViewSort};
 use bw_core::ids::JobId;
 use bw_core::job::JobState;
 use bw_core::ports::{Direction, JobMatch, JobOrder, SortBy};
@@ -107,6 +107,7 @@ fn a_changed_member_keeps_its_index_under_a_frozen_sort() {
         ops: vec![Op::Remove { at: 0 }],
         entered: vec![id(2)],
         changed: vec![id(3)],
+        selection: None,
     };
     assert_eq!(view.take(), Some(expected));
     assert_eq!(view.rows(0, 9), [id(3), id(2), id(1)]);
@@ -119,7 +120,13 @@ fn choosing_the_same_live_sort_orders_by_the_values_then() {
     let mut view = open(&query, &jobs);
     jobs.set_reading(id(1), at_speed(10));
     assert!(view.update(query.clone(), &jobs.members(&query.filter)));
-    assert_eq!(view.take(), Some(Emitted::Reset { version: 2 }));
+    assert_eq!(
+        view.take(),
+        Some(Emitted::Reset {
+            version: 2,
+            selection: Totals::default(),
+        })
+    );
     assert_eq!(view.rows(0, 9), [id(1), id(3), id(2)]);
 }
 
@@ -159,7 +166,13 @@ fn a_batch_of_more_than_max_ops_is_one_reset() {
     }
     jobs.remove(id(1));
     view.refresh(jobs.seen(id(1), &JobMatch::default()));
-    assert_eq!(view.take(), Some(Emitted::Reset { version: 4 }));
+    assert_eq!(
+        view.take(),
+        Some(Emitted::Reset {
+            version: 4,
+            selection: Totals::default(),
+        })
+    );
 }
 
 /// A-62: a row that moves within the window is changed, once however
@@ -178,6 +191,7 @@ fn a_rename_within_the_window_is_changed_and_a_newcomer_entered() {
         ops: vec![Op::Move { from: 0, to: 1 }, Op::Insert { at: 0, id: id(5) }],
         entered: vec![id(5)],
         changed: vec![id(1)],
+        selection: None,
     };
     assert_eq!(view.take(), Some(expected));
     rename(&mut jobs, &mut view, "aa", 2);
@@ -187,6 +201,7 @@ fn a_rename_within_the_window_is_changed_and_a_newcomer_entered() {
         ops: vec![Op::Move { from: 2, to: 0 }],
         entered: vec![],
         changed: vec![id(1)],
+        selection: None,
     };
     assert_eq!(view.take(), Some(expected));
     assert_eq!(view.rows(0, 3), [id(1), id(5), id(2)]);
@@ -217,6 +232,7 @@ fn moving_the_window_sends_the_pending_change_against_the_old_one() {
         ops: vec![Op::Move { from: 1, to: 4 }],
         entered: vec![id(3)],
         changed: vec![],
+        selection: None,
     };
     assert_eq!(view.set_window(1, 2), Some(expected));
     let ids = view.rows(1, 2);
@@ -231,6 +247,7 @@ fn moving_the_window_sends_the_pending_change_against_the_old_one() {
         ops: vec![],
         entered: vec![],
         changed: vec![id(4)],
+        selection: None,
     };
     assert_eq!(view.take(), Some(in_place));
 }
@@ -262,7 +279,13 @@ fn ten_thousand_removals_in_one_batch_are_one_reset() {
         jobs.remove(id(number));
         view.refresh(jobs.seen(id(number), &JobMatch::default()));
     }
-    assert_eq!(view.take(), Some(Emitted::Reset { version: 2 }));
+    assert_eq!(
+        view.take(),
+        Some(Emitted::Reset {
+            version: 2,
+            selection: Totals::default(),
+        })
+    );
     assert_eq!(view.total(), 10_000);
     assert_eq!(view.rows(0, 1), [id(10_001)]);
     assert_eq!(view.take(), None);

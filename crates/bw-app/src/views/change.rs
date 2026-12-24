@@ -5,6 +5,8 @@ use std::collections::HashSet;
 
 use bw_core::ids::JobId;
 
+use super::selection::Totals;
+
 /// A batch of more ops than this is sent as a reset.
 pub const MAX_OPS: usize = 1_000;
 
@@ -32,30 +34,33 @@ pub enum Emitted {
     /// `view.changed`: `ops` turn version `base` into `version`.
     /// `entered` are the rows in the window after it that were not in it
     /// before, and `changed` the rows in it before and after that it read
-    /// as matching, moved or not; each in window order.
+    /// as matching, moved or not; each in window order. `selection` is
+    /// there when its totals changed since they were last told.
     Changed {
         base: u64,
         version: u64,
         ops: Vec<Op>,
         entered: Vec<JobId>,
         changed: Vec<JobId>,
+        selection: Option<Totals>,
     },
-    /// `view.reset`: the rows are to be read again, at `version`.
-    Reset { version: u64 },
+    /// `view.reset`: the rows are to be read again, at `version`, with
+    /// the selection's totals.
+    Reset { version: u64, selection: Totals },
 }
 
 /// The ops gathered since the last change was taken.
 #[derive(Debug, Default)]
 pub(super) struct Pending {
     ops: Vec<Op>,
-    /// The jobs read as matching.
-    matched: HashSet<JobId>,
+    /// The jobs read that the view still holds.
+    read: HashSet<JobId>,
     is_reset: bool,
 }
 
 /// What [`Pending::take`] found.
 pub(super) enum Batch {
-    Ops { ops: Vec<Op>, matched: HashSet<JobId> },
+    Ops { ops: Vec<Op>, read: HashSet<JobId> },
     Reset,
 }
 
@@ -71,15 +76,15 @@ impl Pending {
         self.ops.push(op);
     }
 
-    pub(super) fn read_matching(&mut self, id: JobId) {
+    pub(super) fn read(&mut self, id: JobId) {
         if !self.is_reset {
-            self.matched.insert(id);
+            self.read.insert(id);
         }
     }
 
     pub(super) fn reset(&mut self) {
         self.ops = Vec::new();
-        self.matched = HashSet::new();
+        self.read = HashSet::new();
         self.is_reset = true;
     }
 
@@ -90,7 +95,7 @@ impl Pending {
         }
         Batch::Ops {
             ops: pending.ops,
-            matched: pending.matched,
+            read: pending.read,
         }
     }
 }
