@@ -1,4 +1,4 @@
--- Schema v26: the info hashes each torrent job's input names (FEATURES
+-- Schema v27: the info hashes each torrent job's input names (FEATURES
 -- F-2.10, "One input per torrent"), so an add finds the jobs that share a
 -- hash with its torrents through an index instead of reading every job.
 -- `hash` is `v1:` or `v2:` and the hash in lowercase hex. Rows go with

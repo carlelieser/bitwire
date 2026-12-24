@@ -2155,6 +2155,10 @@ export interface SettingsView {
    * Whether the desktop app looks for updates by itself.
    */
   "update.check": boolean;
+  /**
+   * The welcome flow last finished or skipped; 0 until one is.
+   */
+  "welcome.version": number;
 }
 
 /**
@@ -2736,6 +2740,10 @@ export interface SettingsPatchParams {
   "tls.insecure_hosts"?: string[];
   "update.channel"?: UpdateChannel;
   "update.check"?: boolean;
+  /**
+   * The welcome flow last finished or skipped.
+   */
+  "welcome.version"?: number;
 }
 
 /**
@@ -2743,7 +2751,7 @@ export interface SettingsPatchParams {
  */
 export interface SettingsResetParams {
   /**
-   * The keys to reset, such as `connections.per_job`; every one but the categories when absent.
+   * The keys to reset, such as `connections.per_job`; every one but the categories and `welcome.version` when absent.
    */
   keys?: string[];
 }
@@ -3083,7 +3091,7 @@ export class EngineApi {
   }
 
   /**
-   * Puts the given settings back to the defaults; with no keys, every setting but the categories.
+   * Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;
