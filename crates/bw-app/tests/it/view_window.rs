@@ -58,12 +58,21 @@ fn a_change_after_a_reset_is_told_against_the_reset_window() {
 /// A-135 Q3: an offset is clamped so the window ends at the last row, and
 /// the reply's offset says where it landed.
 #[test]
-fn an_offset_past_the_end_lands_on_the_last_full_window() {
+fn an_offset_past_the_last_row_is_clamped() {
     let mut view = open(&by_name(), &numbered(120));
     let moved = view.set_window(1_000, 50);
     assert_eq!(moved.offset, 70);
     assert_eq!(moved.ids, span(71..=120));
     assert_eq!(moved.entered, span(71..=120));
+}
+
+/// A-135 (#241 round 2) Q2(b): the clamp holds whenever the window would
+/// run past the end, an offset within the list included.
+#[test]
+fn a_window_running_past_the_end_is_clamped() {
+    let mut view = open(&by_name(), &numbered(120));
+    let moved = view.set_window(100, 50);
+    assert_eq!((moved.offset, moved.ids), (70, span(71..=120)));
 }
 
 /// A-135 Q3: a window of no rows is empty, wherever it is.
