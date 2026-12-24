@@ -2522,7 +2522,16 @@ Conventions:
   `invalid_params` with `data.field` `idPrefix`. It is read as a range of
   the primary key (the prefix padded with `0`s up to the prefix padded with
   `Z`s), so it reads only the jobs in the range, never walks, and runs no
-  probe; its page and `total` are bounded as any list's. A list
+  probe; its page and `total` are bounded as any list's.
+  `fields: "withPrefix"` answers with the page's jobs, each with
+  `idPrefixLength`: one more than the longer of the common prefixes the
+  job's id has with the ids before and after it in the primary key's
+  order, among every job in any state and in the history, so that many
+  leading characters of the id match that job alone at the time of the
+  read. It costs two index probes per job (the nearest smaller and
+  nearest larger id), never a walk. A job added later may share the
+  prefix, which a client resolving it with `idPrefix` sees as several
+  matches. A list
   with `ids` carries no `total`, as the client already holds the total of
   its list, and its search is tested on each named job, so it reads about
   as many jobs as it names however many the search matches. A client cannot apply a `query` itself,
@@ -2533,7 +2542,7 @@ Conventions:
   for the query alone. A client that shows a list it cannot hold uses a view
   (below) instead.
 - `view.open`, `view.window`, `view.update`, `view.select`, and
-  `view.close` (ADR-0013) serve a list a client shows.
+  `view.close` serve a list a client shows (not built yet; ADR-0013).
   - `view.open { query, window, anchor? }` takes `job.list`'s query, its
     sorts plus `progress`, `speed`, `eta`, and `connections`, and a window
     `{ offset, count }` of at most 500 rows. It answers `{ view, version,
@@ -2556,7 +2565,8 @@ Conventions:
     `{ ids }` (1 to 1,000), a range `{ from, to }` named by two job ids and
     taken in the view's order as it is when the engine reads it, `"all"`
     (every member), or `"none"`. It answers the selection's `{ count,
-    matchCount, outsideCount, totalBytes?, completedBytes, states[] }`.
+    matchCount, outsideCount, totalBytes, completedBytes, states[] }`,
+    added up as api/selection-totals-cases.json shows.
   - A sort by a live value keeps the value each member had when the view
     opened or its query changed, and a job that comes to match sorts
     before them. A live value is taken from the job and the engine's
@@ -2792,7 +2802,8 @@ deltas rather than full snapshots:
   subscriber for what only the sidebar needs.
 - `view.changed { view, base, version, total, outsideCount, ops, jobs,
   selection? }` and `view.reset { view, version, total, outsideCount,
-  offset, ids, jobs }` keep a view's window current (not built yet; ADR-0013).
+  offset, ids, jobs, selection }` keep a view's window current (not built
+  yet; ADR-0013).
   - One actor per view subscribes to domain events before it reads its
     snapshot. It reads the snapshot in rounds of 4,000 index entries,
     yielding the store between rounds. It applies an event about a job by
@@ -2803,7 +2814,8 @@ deltas rather than full snapshots:
     has `version` = `base` + 1, and a client applies one only when `base`
     is its version.
   - `ops` are `insert { at, id }`, `remove { at }`, and `move { from, to }`,
-    each against the list as the previous op left it. `jobs` are the jobs
+    each against the list as the previous op left it. Positions count the
+    outside rows first, then the members. `jobs` are the jobs
     that entered the window, and those in it before and after that
     changed, moved or not (each job once); a change that moved nothing but
     changed rows in the window is sent with no `ops`, and a change that

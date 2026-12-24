@@ -6,3 +6,5 @@ node_modules/
 /apps/ui/dist/
 /apps/desktop/binaries/
 /.vendor/
+/apps/extension/dist/
+/apps/extension/test-results/
