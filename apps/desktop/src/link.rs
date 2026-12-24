@@ -36,6 +36,8 @@ pub struct EngineInfo {
     pub engine: String,
     pub api_version: u32,
     pub data_dir: PathBuf,
+    /// The methods the engine serves this connection, as `api.hello` lists them.
+    pub methods: Vec<String>,
 }
 
 pub fn data_dir() -> Option<PathBuf> {
@@ -185,6 +187,7 @@ async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInf
         engine: hello.engine,
         api_version: hello.version,
         data_dir: data_dir.to_owned(),
+        methods: hello.methods,
     };
     Ok((client, info))
 }
