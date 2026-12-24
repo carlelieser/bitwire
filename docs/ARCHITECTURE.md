@@ -1722,6 +1722,7 @@ Conventions:
   than 1,000. Beside the views a result gives the ids of the first 100,000
   (`MAX_LISTED_IDS`), about 29 bytes each, in the same order. So the
   largest listing result is under 8 MiB.
+  `job.remove` follows this rule from the bulk-commands change.
 - The commands that change many jobs, `job.pause`, `job.resume`,
   `job.retry`, `job.move`, `engine.pauseAll`, and `engine.resumeAll`,
   answer by the same rule: `jobs`, the views of the first jobs they
@@ -1736,9 +1737,11 @@ Conventions:
 - `job.restore` answers by the same rule: `jobs`, the views of the first
   jobs it brought back, `restoredCount`, how many, and `ids`, the ids of
   the first 100,000, in the order they were removed; `filesNotRestored`
-  holds the ids of the first 100,000 of them whose files did not come
-  back, and `filesNotRestoredCount` how many. So undoing the removal of
-  25,000 jobs answers within a message, under 10 MiB at most.
+  holds the ids of the jobs whose files did not come back, listed like
+  the views by the entry and byte bounds (`MAX_LISTED`,
+  `MAX_LISTED_BYTES`), and `filesNotRestoredCount` says how many. So
+  undoing the removal of 25,000 jobs answers within a message, under
+  10 MiB at most.
   `restoredCount`, `ids`, and `filesNotRestoredCount` are new in API
   version 1 and read as `0`, `[]`, and `0` from an engine that sends
   none, which lists every restored job in `jobs` and every id in

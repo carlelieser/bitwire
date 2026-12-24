@@ -45,7 +45,15 @@ pub(crate) fn restore_result(engine: &Engine, restored: &Restored, listing: List
         jobs: Vec::new(),
         restored_count: count(restored.jobs.len()),
         ids: listing.first_ids(restored.jobs.iter().map(|job| job.id.to_string())),
-        files_not_restored: listing.first_ids(missing.iter().map(ToString::to_string)),
+        files_not_restored: listing
+            .first(missing.iter().map(ToString::to_string))
+            .map_err(|error| RpcError::new(ErrorKind::Internal, error.to_string()))?
+            .into_iter()
+            .filter_map(|id| match id {
+                Value::String(id) => Some(id),
+                _ => None,
+            })
+            .collect(),
         files_not_restored_count: count(missing.len()),
     })?;
     result["jobs"] = Value::Array(listed);
