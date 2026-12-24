@@ -23,7 +23,7 @@ use crate::category;
 use crate::jobs::Jobs;
 use crate::{AppError, Settings};
 pub(crate) use keys::PER_JOB;
-use keys::{KEYS, is_persons_data, key};
+use keys::{KEYS, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
 pub(crate) use parse::allowed_reason;
@@ -179,6 +179,12 @@ impl LiveSettings {
     }
 }
 
+/// Whether `name` holds what the person made, not a preference: a reset of
+/// every key leaves it, and only a reset that names it clears it.
+fn is_persons_data(name: &str) -> bool {
+    matches!(name, "categories.builtin" | "categories.user")
+}
+
 /// Every key but the ones that hold the person's data.
 fn every_preference() -> Vec<String> {
     let preferences = KEYS.iter().filter(|key| !is_persons_data(key.name));
@@ -200,5 +206,21 @@ fn as_map(patch: &SettingsPatch) -> Map<String, Value> {
     match serde_json::to_value(patch).expect("settings serialize") {
         Value::Object(map) => map,
         _ => unreachable!("settings serialize to an object"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_two_category_lists_are_the_persons_data() {
+        let kept: Vec<&str> = KEYS
+            .iter()
+            .map(|key| key.name)
+            .filter(|name| is_persons_data(name))
+            .collect();
+
+        assert_eq!(kept, ["categories.builtin", "categories.user"]);
     }
 }
