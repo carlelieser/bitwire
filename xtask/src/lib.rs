@@ -8,6 +8,7 @@ mod metadata;
 pub mod paused_sockets;
 mod settling;
 pub mod test_time;
+pub mod version;
 
 use std::path::Path;
 
