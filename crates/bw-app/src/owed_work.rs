@@ -207,9 +207,9 @@ impl Listed {
             Err(error) => {
                 self.folding_failure.get_or_insert_with(|| {
                     format!(
-                        "removal work at start: how a job's folder compares names is unknown ({:?}); \
+                        "removal work at start: how a job's folder compares names is unknown ({}); \
                          its names are compared as the strictest volume does",
-                        error.kind
+                        error.kind.name()
                     )
                 });
                 NameFolding::STRICTEST
