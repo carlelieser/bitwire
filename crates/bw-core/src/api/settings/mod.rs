@@ -206,6 +206,9 @@ pub struct SettingsView {
     /// Whether a plugin may be installed from a file.
     #[serde(rename = "plugins.allow_sideload")]
     pub allow_sideload: bool,
+    /// The welcome flow last finished or skipped; 0 until one is.
+    #[serde(rename = "welcome.version")]
+    pub welcome_version: u32,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,
     /// The managed policy, when the machine has one.
@@ -216,7 +219,7 @@ pub struct SettingsView {
 /// `settings.reset`: back to the defaults.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SettingsResetParams {
-    /// The keys to reset, such as `connections.per_job`; every one but the categories when absent.
+    /// The keys to reset, such as `connections.per_job`; every one but the categories and `welcome.version` when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<Vec<String>>,
 }

@@ -8,6 +8,7 @@ use std::time::Duration;
 use bw_core::api::settings::{SettingsResetParams, SettingsView};
 use bw_crash::Switch;
 use bw_rpc_client::{Client, ClientError};
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 /// The `-v` lines of a run: each request and how long it took.
@@ -66,6 +67,15 @@ impl Session {
         called
     }
 
+    /// `call`, its result read as a `T`.
+    pub async fn call_as<T: DeserializeOwned>(
+        &mut self,
+        method: &str,
+        params: Value,
+    ) -> Result<T, ClientError> {
+        decoded(self.call(method, params).await?)
+    }
+
     fn note(&self, line: String) {
         if let Some(log) = &self.log {
             log.lock().expect("the log").push(line);
@@ -74,7 +84,7 @@ impl Session {
 
     pub async fn settings_get(&mut self) -> Result<SettingsView, ClientError> {
         let value = self.call("settings.get", Value::Null).await?;
-        self.decoded(value)
+        self.settings_in(value)
     }
 
     pub async fn settings_reset(
@@ -84,16 +94,19 @@ impl Session {
         let params =
             serde_json::to_value(params).map_err(|error| ClientError::Protocol(error.to_string()))?;
         let value = self.call("settings.reset", params).await?;
-        self.decoded(value)
+        self.settings_in(value)
     }
 
     /// The settings in `value`, which the panic hook follows.
-    fn decoded(&self, value: Value) -> Result<SettingsView, ClientError> {
-        let view: SettingsView =
-            serde_json::from_value(value).map_err(|error| ClientError::Protocol(error.to_string()))?;
+    fn settings_in(&self, value: Value) -> Result<SettingsView, ClientError> {
+        let view: SettingsView = decoded(value)?;
         self.heard(&view);
         Ok(view)
     }
+}
+
+fn decoded<T: DeserializeOwned>(value: Value) -> Result<T, ClientError> {
+    serde_json::from_value(value).map_err(|error| ClientError::Protocol(error.to_string()))
 }
 
 /// A call the engine did not answer within its deadline.

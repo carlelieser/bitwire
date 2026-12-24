@@ -10,6 +10,7 @@ mod keys;
 mod layers;
 mod parse;
 mod policy;
+mod table;
 mod values;
 
 use std::sync::{Arc, RwLock};
@@ -22,11 +23,11 @@ use tokio::sync::{Mutex, watch};
 use crate::category;
 use crate::jobs::Jobs;
 use crate::{AppError, Engine, Settings};
-pub(crate) use keys::PER_JOB;
-use keys::{KEYS, is_persons_data, key};
+use keys::{KEYS, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
 pub(crate) use parse::allowed_reason;
+pub(crate) use table::PER_JOB;
 use values::{invalid, refused_value, usable_folder, view};
 
 /// Why the engine would refuse `value` for the setting `key`, by the key's
@@ -129,9 +130,10 @@ impl LiveSettings {
     }
 
     /// Forgets what was stored for `keys`, or every key but the category
-    /// lists, so the file's value or the default applies; a key a variable
-    /// or flag sets keeps that value. Refuses a named key the policy locks;
-    /// resetting every key leaves those as the policy sets them.
+    /// lists and `welcome.version`, so the file's value or the default
+    /// applies; a key a variable or flag sets keeps that value. Refuses a
+    /// named key the policy locks; resetting every key leaves those as the
+    /// policy sets them.
     pub async fn reset(&self, jobs: &Jobs, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let mut stored = self.stored.lock().await;
         let explicit = keys.is_some();
@@ -194,9 +196,9 @@ impl Engine {
     }
 }
 
-/// Every key but the ones that hold the person's data.
+/// Every key a reset that names none clears: all but those it leaves.
 fn every_preference() -> Vec<String> {
-    let preferences = KEYS.iter().filter(|key| !is_persons_data(key.name));
+    let preferences = KEYS.iter().filter(|key| !key.kept_by_reset_all);
     preferences.map(|key| key.name.to_owned()).collect()
 }
 
@@ -215,5 +217,21 @@ fn as_map(patch: &SettingsPatch) -> Map<String, Value> {
     match serde_json::to_value(patch).expect("settings serialize") {
         Value::Object(map) => map,
         _ => unreachable!("settings serialize to an object"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reset_of_every_key_leaves_the_categories_and_the_welcome_flow() {
+        let kept: Vec<&str> = KEYS
+            .iter()
+            .filter(|key| key.kept_by_reset_all)
+            .map(|key| key.name)
+            .collect();
+
+        assert_eq!(kept, ["categories.builtin", "categories.user", "welcome.version"]);
     }
 }

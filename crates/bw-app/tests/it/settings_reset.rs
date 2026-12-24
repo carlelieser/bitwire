@@ -74,6 +74,7 @@ fn every_key() -> SettingsPatch {
         limit_presets: Some(vec!["2MB".to_owned()]),
         idle_exit: Some("never".to_owned()),
         allow_sideload: Some(false),
+        welcome_version: Some(1),
         sort_by_category: Some(true),
         categories_builtin: Some(reversed_builtins()),
         categories_user: Some(vec![isos()]),
@@ -104,7 +105,7 @@ async fn a_reset_forgets_the_stored_values_of_its_keys() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_reset_without_keys_puts_every_setting_but_the_categories_back() {
+async fn a_reset_without_keys_keeps_only_the_categories_and_the_welcome_flow() {
     let (state, fixture) = changed().await;
 
     let kept = fixture.engine.settings();
@@ -119,9 +120,10 @@ async fn a_reset_without_keys_puts_every_setting_but_the_categories_back() {
     let mut expected = SettingsView {
         categories_builtin: kept.categories_builtin,
         categories_user: kept.categories_user,
+        welcome_version: kept.welcome_version,
         ..defaults.engine.settings()
     };
-    for key in ["categories.builtin", "categories.user"] {
+    for key in ["categories.builtin", "categories.user", "welcome.version"] {
         let stored = SettingSource {
             layer: SettingLayer::Stored,
             origin: None,
@@ -132,7 +134,7 @@ async fn a_reset_without_keys_puts_every_setting_but_the_categories_back() {
     let catalogue = serde_json::to_value(&view).expect("view serializes");
     for key in catalogue.as_object().expect("an object").keys() {
         let kept = state.setting(key).await.expect("read").is_some();
-        let named = ["categories.builtin", "categories.user"].contains(&key.as_str());
+        let named = ["categories.builtin", "categories.user", "welcome.version"].contains(&key.as_str());
         assert_eq!(kept, named, "{key}");
     }
     drop(fixture);

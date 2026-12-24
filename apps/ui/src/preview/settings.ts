@@ -38,6 +38,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "tls.insecure_hosts": [],
   "update.channel": "stable",
   "update.check": true,
+  "welcome.version": 0,
 };
 
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };

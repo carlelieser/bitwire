@@ -1010,6 +1010,12 @@ export interface JobView {
    */
   id: string;
   /**
+   * Only from `job.list` with `fields: "withPrefix"`: how many leading
+   * characters of `id` tell the job apart from every other job, in any
+   * state and in the history.
+   */
+  idPrefixLength?: number;
+  /**
    * The URL, magnet link, or file the job was added with.
    */
   input: string;
@@ -1136,7 +1142,7 @@ export interface LimitsEvent {
 /**
  * What `job.list` answers with besides its cursor and total.
  */
-export type ListFields = "ids";
+export type ListFields = "ids" | "withPrefix";
 
 export interface ListResult {
   /**
@@ -2139,6 +2145,10 @@ export interface SettingsView {
    * Whether the desktop app looks for updates by itself.
    */
   "update.check": boolean;
+  /**
+   * The welcome flow last finished or skipped; 0 until one is.
+   */
+  "welcome.version": number;
 }
 
 /**
@@ -2253,7 +2263,8 @@ export interface JobListParams {
   cursor?: string;
   /**
    * `ids` to answer with the page's job ids instead of its jobs, paged
-   * by the same cursor.
+   * by the same cursor; `withPrefix` to answer with its jobs, each with
+   * `idPrefixLength`.
    */
   fields?: ListFields;
   /**
@@ -2720,6 +2731,10 @@ export interface SettingsPatchParams {
   "tls.insecure_hosts"?: string[];
   "update.channel"?: UpdateChannel;
   "update.check"?: boolean;
+  /**
+   * The welcome flow last finished or skipped.
+   */
+  "welcome.version"?: number;
 }
 
 /**
@@ -2727,7 +2742,7 @@ export interface SettingsPatchParams {
  */
 export interface SettingsResetParams {
   /**
-   * The keys to reset, such as `connections.per_job`; every one but the categories when absent.
+   * The keys to reset, such as `connections.per_job`; every one but the categories and `welcome.version` when absent.
    */
   keys?: string[];
 }
@@ -3067,7 +3082,7 @@ export class EngineApi {
   }
 
   /**
-   * Puts the given settings back to the defaults; with no keys, every setting but the categories.
+   * Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;

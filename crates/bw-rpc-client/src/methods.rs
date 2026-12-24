@@ -138,7 +138,7 @@ impl Client {
         self.request("settings.patch", patch).await
     }
 
-    /// Puts the given settings, or every one but the category lists, back to the defaults.
+    /// Puts the given settings, or every one but the category lists and `welcome.version`, back to the defaults.
     pub async fn settings_reset(
         &mut self,
         params: &SettingsResetParams,

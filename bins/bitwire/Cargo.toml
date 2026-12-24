@@ -23,8 +23,13 @@ bw-core.workspace = true
 bw-crash.workspace = true
 bw-rpc-client.workspace = true
 clap = { version = "4", features = ["derive"] }
+serde = "1"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+# The terminal's width.
+rustix = { version = "1", features = ["stdio", "termios"] }
 
 [dev-dependencies]
 bw-engine.workspace = true

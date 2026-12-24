@@ -31,6 +31,16 @@ Bitwire is a download manager people leave running for hours. The interface is a
 - A message with a count takes the form that count needs in the system's language, by that language's plural rules: in English, the singular for exactly 1 and the plural for any other number ("1 download", "0 downloads", "3 downloads"), never "download(s)". When a table gives only a `{n}` form, its singular follows this rule, and each count in a message takes its own form.
 - Every message's component, placement, and wording is specified per screen in FEATURES §5 (F-5.1 *Feedback components*). Use those strings verbatim.
 
+### Language, formats, and direction
+
+- Every string the person reads is a message in the app's catalogue (English in v0.1); counts use the catalogue's plural forms.
+- Numbers, sizes, speeds, percentages, dates, times, and durations use the system's regional format; unit symbols (KB/s, MB, GB) stay as they are.
+- File names, links, hosts, paths, setting keys, command and key names, checksums, versions, ids, and log lines are never translated or reformatted, and each value put into a sentence is its own direction run, so text in another script never reorders the sentence.
+- In a right-to-left language the window mirrors: sidebar on the right, detail pane on the left, columns and text from the right, direction icons reversed, dialog buttons in the system's RTL order, progress and the segment map filling from the right, shortcut hints on the left. Values keep their own direction; icons that show a thing, not a direction, don't mirror.
+- Labels, buttons, headings, and messages hold text 40% longer than English without clipping; only names, paths, links, and hosts are cut, in the middle, with the whole value in a tooltip.
+- Two development-only test locales, a 40%-longer bracketed pseudo-locale and a right-to-left one, verify NFR-C4 by screenshots of the main window, the add dialog, Settings, the palette, the detail pane, and a confirmation: no English left, nothing clipped.
+- This is not built yet: until it is, the app's text is written in its code, only some numbers and times follow the system's format, values in a sentence are not set apart by direction, and the layout does not mirror.
+
 ### Visual foundations
 
 #### Color
