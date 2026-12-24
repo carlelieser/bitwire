@@ -19,6 +19,7 @@ mod last_response;
 mod log;
 mod plugin_migration;
 mod plugins;
+mod private_rows;
 mod purge;
 mod schema_history;
 mod search_agreement;
