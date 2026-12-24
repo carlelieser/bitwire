@@ -2,9 +2,8 @@
 //! outside rows under a frozen live sort (T1-c, A-1.1).
 
 use bw_app::views::{MAX_PAGE, Op, PageLimit, SelectOp, SelectedPage, StaleCursor, Target};
-use bw_core::ids::JobId;
 
-use crate::support::view_jobs::{Jobs, at_speed, by_speed, id, job, lettered, open};
+use crate::support::view_jobs::{at_speed, by_speed, id, lettered, numbered, open, span};
 use crate::support::view_selecting::{Pick, change, ids, ids_of, limit, queued_by_name, select, start};
 
 fn page(numbers: &[u64], next: Option<u64>) -> SelectedPage {
@@ -12,10 +11,6 @@ fn page(numbers: &[u64], next: Option<u64>) -> SelectedPage {
         ids: ids_of(numbers),
         next: next.map(id),
     }
-}
-
-fn span(numbers: std::ops::RangeInclusive<u64>) -> Vec<JobId> {
-    numbers.map(id).collect()
 }
 
 /// A-108 A1: the selected ids in the view's order, outside rows first,
@@ -65,10 +60,7 @@ fn a_page_holds_one_to_a_thousand_ids() {
 /// 1,000; the first page fills exactly as a 512-row scan ends.
 #[test]
 fn a_large_selection_pages_past_many_scans() {
-    let mut jobs = Jobs::default();
-    for number in 1..=3_000 {
-        jobs.put(job(number, &format!("{number:04}")), Default::default());
-    }
+    let mut jobs = numbered(3_000);
     let mut view = open(&queued_by_name(), &jobs);
     select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
     start(&mut jobs, &mut view, 3_000);

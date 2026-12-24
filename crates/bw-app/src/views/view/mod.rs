@@ -36,8 +36,8 @@ pub enum Seen<'a> {
 pub struct Moved {
     /// The change that was pending, told against the old window.
     pub closed: Option<Emitted>,
-    /// Where the window landed: the offset asked for, or the last full
-    /// window's when that is past the end.
+    /// Where the window landed: the offset asked for, clamped so the
+    /// window ends at the last row.
     pub offset: usize,
     /// The new window's ids, in order.
     pub ids: Vec<JobId>,
@@ -127,8 +127,8 @@ impl View {
     }
 
     /// Takes the change pending against the window it was made in, then
-    /// makes the `count` rows from `offset` on the window, an offset past
-    /// the end landing at the last full window (A-135). The result holds
+    /// makes the `count` rows from `offset` on the window, the offset
+    /// clamped so the window ends at the last row (A-135). The result holds
     /// that change, as [`take`](Self::take) gives it, and what a
     /// `view.window` reply needs: where the window landed, its ids, and
     /// which of them the old window did not show.
@@ -152,7 +152,9 @@ impl View {
     /// The change gathered since the last one taken, with the version it
     /// leads to and the totals now; `None` when nothing in the list, its
     /// window, or the totals changed. When the totals changed in their
-    /// bytes alone ([`TotalsNews::BytesOnly`]), the caller may wait to take.
+    /// bytes alone ([`TotalsNews::BytesOnly`]), the caller may wait to take;
+    /// waiting also holds any row changes pending, which
+    /// [`has_rows_pending`](Self::has_rows_pending) tells.
     pub fn take(&mut self) -> Option<Emitted> {
         let now = self.window_rows();
         let began = std::mem::replace(&mut self.began, now.clone());
@@ -181,6 +183,20 @@ impl View {
             selection: self.tell(),
             news,
         })
+    }
+
+    /// Whether [`take`](Self::take) would carry row changes now: a reset,
+    /// ops, or rows of the window entered or read; false when only the
+    /// totals changed.
+    pub fn has_rows_pending(&self) -> bool {
+        let Some((ops, read)) = self.pending.peek() else {
+            return true;
+        };
+        if !ops.is_empty() {
+            return true;
+        }
+        let (entered, changed) = told(&self.began, self.window_rows(), read);
+        !entered.is_empty() || !changed.is_empty()
     }
 
     fn window_rows(&self) -> Vec<JobId> {

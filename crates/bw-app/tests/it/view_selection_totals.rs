@@ -113,15 +113,15 @@ fn every_job() -> ViewQuery {
     in_states(Vec::new(), name_order())
 }
 
-/// Totals with no outside row, as hand-written: count, sizes, bytes done,
-/// files replaced, states and queues.
+/// Totals with no outside row, as hand-written: sizes and bytes done,
+/// files replaced, states and queues. The count is the states' sum.
 fn whole(
-    count: u64,
     bytes: (u64, u64),
     replaced_count: u64,
     states: &[(JobState, u64)],
     queues: &[(usize, u64)],
 ) -> Totals {
+    let count = states.iter().map(|(_, count)| count).sum();
     Totals {
         count,
         match_count: count,
@@ -152,26 +152,20 @@ fn refresh(view: &mut View, jobs: &Jobs, number: u64) {
 fn the_totals_follow_each_change_to_the_selected_jobs() {
     let (mut jobs, mut view) = sized();
     let queued = JobState::Queued;
-    assert_eq!(view.totals(), whole(3, (60, 0), 0, &[(queued, 3)], &[(0, 3)]));
+    assert_eq!(view.totals(), whole((60, 0), 0, &[(queued, 3)], &[(0, 3)]));
     jobs.get_mut(id(1)).state = State::Active;
     refresh(&mut view, &jobs, 1);
     let states = [(queued, 2), (JobState::Active, 1)];
-    assert_eq!(told(&mut view).0, whole(3, (60, 0), 0, &states, &[(0, 3)]));
+    assert_eq!(told(&mut view).0, whole((60, 0), 0, &states, &[(0, 3)]));
     jobs.get_mut(id(2)).queue = QUEUES[1].1;
     refresh(&mut view, &jobs, 2);
-    assert_eq!(
-        told(&mut view).0,
-        whole(3, (60, 0), 0, &states, &[(0, 2), (1, 1)])
-    );
+    assert_eq!(told(&mut view).0, whole((60, 0), 0, &states, &[(0, 2), (1, 1)]));
     jobs.get_mut(id(3)).is_file_replaced = true;
     refresh(&mut view, &jobs, 3);
-    assert_eq!(
-        told(&mut view).0,
-        whole(3, (60, 0), 1, &states, &[(0, 2), (1, 1)])
-    );
+    assert_eq!(told(&mut view).0, whole((60, 0), 1, &states, &[(0, 2), (1, 1)]));
     let totals = select(&mut view, &jobs, Pick(SelectOp::Remove, ids(&[2])));
     let states = [(queued, 1), (JobState::Active, 1)];
-    assert_eq!(totals, whole(2, (40, 0), 1, &states, &[(0, 2)]));
+    assert_eq!(totals, whole((40, 0), 1, &states, &[(0, 2)]));
     jobs.get_mut(id(3)).completed_bytes = 5;
     let query = ViewQuery {
         sort: ViewSort::Stored(JobOrder {
@@ -181,7 +175,7 @@ fn the_totals_follow_each_change_to_the_selected_jobs() {
         ..every_job()
     };
     assert!(view.update(query.clone(), &jobs.members(&query.filter)));
-    let expected = whole(2, (40, 5), 1, &states, &[(0, 2)]);
+    let expected = whole((40, 5), 1, &states, &[(0, 2)]);
     match view.take() {
         Some(Emitted::Reset { selection, .. }) => assert_eq!(selection, expected),
         other => panic!("not a reset: {other:?}"),

@@ -189,12 +189,10 @@ pub enum TotalsNews {
 impl Totals {
     /// What `self` tells that `told` did not.
     pub(super) fn news_since(&self, told: &Self) -> TotalsNews {
-        let is_other = self.count != told.count
-            || self.outside_count != told.outside_count
-            || self.replaced_count != told.replaced_count
-            || self.states != told.states
-            || self.queues != told.queues;
-        if is_other {
+        let counts = |totals: &Self| (totals.count, totals.outside_count, totals.replaced_count);
+        let is_counted = counts(self) != counts(told);
+        let is_spread = self.states != told.states || self.queues != told.queues;
+        if is_counted || is_spread {
             return TotalsNews::Other;
         }
         if self.bytes() != told.bytes() {

@@ -1,11 +1,12 @@
-//! The window moves and resets the view reports (A-86).
+//! The window moves and resets the view reports (A-86, A-135), and
+//! whether rows are pending.
 
-use std::ops::RangeInclusive;
+use bw_app::views::{Emitted, SelectOp, Target, Totals, TotalsNews};
+use bw_core::job::State;
+use bw_core::ports::JobMatch;
 
-use bw_app::views::{Emitted, Totals, TotalsNews};
-use bw_core::ids::JobId;
-
-use crate::support::view_jobs::{Jobs, at_speed, by_name, by_speed, id, job, lettered, open};
+use crate::support::view_jobs::{at_speed, by_name, by_speed, id, job, lettered, numbered, open, span};
+use crate::support::view_selecting::{Pick, ids, queued_by_name, select, start};
 
 /// A-86: a window moved by half its size has exactly the new half as
 /// entered.
@@ -54,21 +55,8 @@ fn a_change_after_a_reset_is_told_against_the_reset_window() {
     assert_eq!(view.take(), Some(expected));
 }
 
-/// Jobs named `001` to `{count}`, which the view by name lists in order.
-fn numbered(count: u64) -> Jobs {
-    let mut jobs = Jobs::default();
-    for number in 1..=count {
-        jobs.put(job(number, &format!("{number:03}")), Default::default());
-    }
-    jobs
-}
-
-fn span(numbers: RangeInclusive<u64>) -> Vec<JobId> {
-    numbers.map(id).collect()
-}
-
-/// A-135 Q3: an offset past the end lands at `total - count`, and the
-/// reply's offset says where.
+/// A-135 Q3: an offset is clamped so the window ends at the last row, and
+/// the reply's offset says where it landed.
 #[test]
 fn an_offset_past_the_end_lands_on_the_last_full_window() {
     let mut view = open(&by_name(), &numbered(120));
@@ -99,4 +87,49 @@ fn a_window_from_the_far_end_lands_within_the_list() {
     assert_eq!((moved.offset, moved.ids), (0, span(1..=4)));
     let moved = view.set_window(usize::MAX, 2);
     assert_eq!((moved.offset, moved.ids, moved.entered), (2, span(3..=4), vec![]));
+}
+
+/// A-135 Q3: the clamp counts the outside rows with the members, so the
+/// window still ends at the last row.
+#[test]
+fn the_clamp_counts_the_outside_rows() {
+    let mut jobs = lettered(4);
+    let mut view = open(&queued_by_name(), &jobs);
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[1])));
+    start(&mut jobs, &mut view, 1);
+    assert_eq!((view.outside_count(), view.total()), (1, 3));
+    let moved = view.set_window(9, 2);
+    assert_eq!((moved.offset, moved.ids), (2, vec![id(3), id(4)]));
+}
+
+/// A-135 (#241 round 2) Q1: a change to the rows is pending until taken.
+#[test]
+fn rows_are_pending_after_a_row_change_until_taken() {
+    let mut jobs = lettered(3);
+    let mut view = open(&by_name(), &jobs);
+    assert!(!view.has_rows_pending());
+    jobs.put(job(4, "aa"), Default::default());
+    view.refresh(jobs.seen(id(4), &JobMatch::default()));
+    assert!(view.has_rows_pending());
+    assert!(view.take().is_some());
+    assert!(!view.has_rows_pending());
+}
+
+/// A-135 (#241 round 2) Q1: a selected job's bytes, off the window, change
+/// the totals alone, so no rows are pending.
+#[test]
+fn a_bytes_only_change_leaves_no_rows_pending() {
+    let mut jobs = lettered(3);
+    let mut view = open(&by_name(), &jobs);
+    view.set_window(0, 1);
+    select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
+    let third = jobs.get_mut(id(3));
+    third.total_bytes = Some(10);
+    third.completed_bytes = 4;
+    view.refresh(jobs.seen(id(3), &JobMatch::default()));
+    assert_eq!(view.totals_news(), TotalsNews::BytesOnly);
+    assert!(!view.has_rows_pending());
+    jobs.get_mut(id(1)).state = State::Active;
+    view.refresh(jobs.seen(id(1), &JobMatch::default()));
+    assert!(view.has_rows_pending());
 }

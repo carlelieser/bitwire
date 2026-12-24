@@ -9,7 +9,9 @@ use bw_core::job::JobState;
 use super::selection::{Facts, Totals};
 
 /// The size kept for a job whose size is unknown. The store holds sizes
-/// up to `i64::MAX`, so no known size is this.
+/// up to `i64::MAX`, so no known size is this; that rests on the store's
+/// clamp (bw-store-sqlite `to_sql_int`), and a known size of `u64::MAX`
+/// from elsewhere would be read as unknown.
 const UNKNOWN_SIZE: u64 = u64::MAX;
 
 /// A selected job's facts, with its queue as an index into [`Queues`].

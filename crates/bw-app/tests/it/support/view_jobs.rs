@@ -2,6 +2,7 @@
 //! has now, and how a refresh reads one, by the store's per-row match.
 
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
 
 use bw_app::views::{LiveBy, LiveSort, Member, Reading, Seen, View, ViewQuery, ViewSort};
 use bw_core::ids::{JobId, QueueId};
@@ -93,6 +94,20 @@ pub fn by_speed() -> ViewQuery {
         filter,
         sort: ViewSort::Live(live),
     }
+}
+
+/// Jobs named `000001` to `{count}`, which a view by name lists in order.
+pub fn numbered(count: u64) -> Jobs {
+    let mut jobs = Jobs::default();
+    for number in 1..=count {
+        jobs.put(job(number, &format!("{number:06}")), Reading::default());
+    }
+    jobs
+}
+
+/// The ids of jobs `numbers`.
+pub fn span(numbers: RangeInclusive<u64>) -> Vec<JobId> {
+    numbers.map(id).collect()
 }
 
 /// The view of `query` over the jobs it matches.

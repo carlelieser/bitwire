@@ -33,8 +33,8 @@ pub enum Op {
 pub enum Emitted {
     /// `view.changed`: `ops` turn version `base` into `version`.
     /// `entered` are the rows in the window after it that were not in it
-    /// before, and `changed` the rows in it before and after that it read
-    /// as matching, moved or not; each in window order. `selection` is
+    /// before, and `changed` the rows in it before and after that it read,
+    /// moved or not; each in window order. `selection` is
     /// the totals now, and `news` what they hold that was not told before.
     Changed {
         base: u64,
@@ -87,6 +87,12 @@ impl Pending {
         self.ops = Vec::new();
         self.read = HashSet::new();
         self.is_reset = true;
+    }
+
+    /// The ops and the jobs read, as [`take`](Self::take) would give
+    /// them; `None` when a reset is pending.
+    pub(super) fn peek(&self) -> Option<(&[Op], &HashSet<JobId>)> {
+        (!self.is_reset).then_some((self.ops.as_slice(), &self.read))
     }
 
     pub(super) fn take(&mut self) -> Batch {
