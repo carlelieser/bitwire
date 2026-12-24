@@ -24,7 +24,7 @@ async function open(text: string) {
   const onAdded = vi.fn<(added: AddedJobs, notice: string | undefined) => void>();
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>
-      <AddDialog api={api} transport={transport} isStandalone initial={text} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={onAdded} chooseFolder={async () => null} />
+      <AddDialog api={api} transport={transport} isStandalone initial={text} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={onAdded} chooseFolder={async () => null} />
     </LiveCategoriesWindow>
   ));
   await settleReads();

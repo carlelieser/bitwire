@@ -26,7 +26,7 @@ async function refusedAdd() {
   document.head.append(style);
   const refusal = new EngineError({ code: 1104, message: REASON, data: { kind: "invalid_input" } as never });
   const { api, transport } = await fakeApi("empty", (method) => (method === "job.add" ? refusal : undefined));
-  render(() => <AddDialog api={api} transport={transport} initial="https://files.example/a.bin" findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />);
+  render(() => <AddDialog api={api} transport={transport} initial="https://files.example/a.bin" sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />);
   await settleReads();
   await person().click(screen.getByRole("button", { name: "Download" }));
   await settleReads();
