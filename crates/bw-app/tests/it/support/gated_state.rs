@@ -93,7 +93,10 @@ impl GatedState {
     /// [`Self::release`] before it hands it over.
     pub fn hold_next_read_of_setting(&self, key: &str) {
         self.is_released.send_replace(false);
-        self.holding_setting.lock().expect("held setting").replace(key.to_owned());
+        self.holding_setting
+            .lock()
+            .expect("held setting")
+            .replace(key.to_owned());
     }
 
     /// How many reads of jobs, their resources, and their belongings

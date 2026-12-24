@@ -44,7 +44,9 @@ fn used_before_welcome(path: &Path) {
         .expect("the schema before welcome.version");
     let queue = QueueId::from_parts(1, 1).to_string();
     let settings = "INSERT INTO settings (key, value) VALUES ('queues.default', ?1)";
-    connection.execute(settings, [&queue]).expect("default queue's mark");
+    connection
+        .execute(settings, [&queue])
+        .expect("default queue's mark");
     let queues = "INSERT INTO queues (id, name, max_active) VALUES (?1, 'Default', 3)";
     connection.execute(queues, [&queue]).expect("queue");
     connection

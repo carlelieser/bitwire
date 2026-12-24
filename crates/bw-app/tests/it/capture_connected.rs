@@ -51,7 +51,10 @@ async fn a_connection_is_read_back_after_a_restart() {
     let state = Arc::new(MemoryState::default());
     let clock = Arc::new(PausedClock::with_wall_at(1_000));
     let fixture = start(&state, &clock).await;
-    assert_eq!(fixture.engine.browsers_connected().await.expect("read"), connected(&[]));
+    assert_eq!(
+        fixture.engine.browsers_connected().await.expect("read"),
+        connected(&[])
+    );
 
     let noted = fixture.engine.note_browser_connected("chrome", CHROME_ID).await;
 
@@ -68,13 +71,22 @@ async fn a_repeated_browser_updates_its_entry_in_place() {
     let clock = Arc::new(PausedClock::with_wall_at(1_000));
     let fixture = start(&state, &clock).await;
     let engine = &fixture.engine;
-    engine.note_browser_connected("chrome", CHROME_ID).await.expect("note");
+    engine
+        .note_browser_connected("chrome", CHROME_ID)
+        .await
+        .expect("note");
     clock.set_wall(1_500);
-    engine.note_browser_connected("firefox", FIREFOX_ID).await.expect("note");
+    engine
+        .note_browser_connected("firefox", FIREFOX_ID)
+        .await
+        .expect("note");
     let other_id = "ponmlkjihgfedcbaponmlkjihgfedcba";
 
     clock.set_wall(2_000);
-    engine.note_browser_connected("chrome", other_id).await.expect("note");
+    engine
+        .note_browser_connected("chrome", other_id)
+        .await
+        .expect("note");
 
     let read = engine.browsers_connected().await.expect("read");
     let expected = [("chrome", 2_000, other_id), ("firefox", 1_500, FIREFOX_ID)];
@@ -100,12 +112,21 @@ async fn a_browser_not_on_the_list_counts_as_other() {
 #[tokio::test(start_paused = true)]
 async fn at_most_sixteen_entries_are_kept_and_the_oldest_goes() {
     let state = Arc::new(MemoryState::default());
-    let entries = (0..16).map(|n| (format!("b{n:02}"), json!({ "lastAt": n, "extensionId": CHROME_ID })));
+    let entries = (0..16).map(|n| {
+        (
+            format!("b{n:02}"),
+            json!({ "lastAt": n, "extensionId": CHROME_ID }),
+        )
+    });
     put_mark(&state, &Value::Object(entries.collect::<Map<_, _>>())).await;
     let clock = Arc::new(PausedClock::with_wall_at(1_000));
     let fixture = start(&state, &clock).await;
 
-    fixture.engine.note_browser_connected("edge", CHROME_ID).await.expect("note");
+    fixture
+        .engine
+        .note_browser_connected("edge", CHROME_ID)
+        .await
+        .expect("note");
 
     let read = fixture.engine.browsers_connected().await.expect("read");
     assert_eq!(read.len(), 16);
@@ -141,7 +162,10 @@ async fn an_extension_id_that_is_not_one_is_refused_without_quoting_it() {
         };
         assert!(id.is_empty() || !reason.contains(id), "{reason}");
     }
-    assert_eq!(fixture.engine.browsers_connected().await.expect("read"), connected(&[]));
+    assert_eq!(
+        fixture.engine.browsers_connected().await.expect("read"),
+        connected(&[])
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -197,17 +221,28 @@ async fn two_browsers_connecting_at_once_are_both_kept() {
 async fn a_mark_the_store_cannot_read_counts_as_none_and_is_mended() {
     let state = Arc::new(MemoryState::default());
     let sentinel = "SENTINEL-7f3";
-    put_mark(&state, &json!({ "chrome": { "lastAt": "soon", "extensionId": sentinel } })).await;
+    put_mark(
+        &state,
+        &json!({ "chrome": { "lastAt": "soon", "extensionId": sentinel } }),
+    )
+    .await;
     let clock = Arc::new(PausedClock::with_wall_at(1_000));
     let fixture = start(&state, &clock).await;
     let mut warnings = fixture.engine.warnings();
 
-    assert_eq!(fixture.engine.browsers_connected().await.expect("read"), connected(&[]));
+    assert_eq!(
+        fixture.engine.browsers_connected().await.expect("read"),
+        connected(&[])
+    );
     let warning = warnings.try_recv().expect("a warning");
     assert!(warning.starts_with("capture.connected "), "{warning}");
     assert!(!warning.contains(sentinel), "{warning}");
 
-    fixture.engine.note_browser_connected("edge", CHROME_ID).await.expect("note");
+    fixture
+        .engine
+        .note_browser_connected("edge", CHROME_ID)
+        .await
+        .expect("note");
     let read = fixture.engine.browsers_connected().await.expect("read");
     assert_eq!(read, connected(&[("edge", 1_000, CHROME_ID)]));
 }

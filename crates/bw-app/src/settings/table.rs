@@ -8,9 +8,7 @@ use bw_core::api::settings::MAX_CONNECTIONS_PER_JOB;
 
 use super::categories;
 use super::keys::{Key, Kind};
-use super::parse::{
-    choice, count, duration, extensions, folder, hosts, rate, rates, size, unless_never,
-};
+use super::parse::{choice, count, duration, extensions, folder, hosts, rate, rates, size, unless_never};
 
 pub(crate) const PER_JOB: RangeInclusive<u16> = 1..=MAX_CONNECTIONS_PER_JOB;
 const PER_HOST: RangeInclusive<u16> = 1..=64;

@@ -13,7 +13,9 @@ use crate::{AppError, Engine};
 
 const CONNECTED_SETTING: &str = "capture.connected";
 /// The browsers an entry is kept under; any other is `other`.
-const BROWSERS: [&str; 7] = ["chrome", "edge", "brave", "vivaldi", "opera", "chromium", "firefox"];
+const BROWSERS: [&str; 7] = [
+    "chrome", "edge", "brave", "vivaldi", "opera", "chromium", "firefox",
+];
 const OTHER_BROWSER: &str = "other";
 /// The most entries kept; the one that connected longest ago goes first.
 const MAX_ENTRIES: usize = 16;
@@ -75,12 +77,18 @@ impl Engine {
             last_at: Timestamp(entry.last_at),
             extension_id: entry.extension_id,
         };
-        Ok(entries.into_iter().map(|(browser, entry)| (browser, connection(entry))).collect())
+        Ok(entries
+            .into_iter()
+            .map(|(browser, entry)| (browser, connection(entry)))
+            .collect())
     }
 }
 
 fn clamped(browser: &str) -> &str {
-    BROWSERS.into_iter().find(|known| *known == browser).unwrap_or(OTHER_BROWSER)
+    BROWSERS
+        .into_iter()
+        .find(|known| *known == browser)
+        .unwrap_or(OTHER_BROWSER)
 }
 
 fn drop_oldest(connected: &mut BTreeMap<String, BrowserConnection>) {
@@ -112,7 +120,9 @@ fn is_gecko_guid(text: &str) -> bool {
     };
     let groups: Vec<&str> = inner.split('-').collect();
     let lengths: Vec<usize> = groups.iter().map(|group| group.len()).collect();
-    let is_hex = groups.iter().all(|group| group.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let is_hex = groups
+        .iter()
+        .all(|group| group.bytes().all(|byte| byte.is_ascii_hexdigit()));
     is_hex && lengths == [8, 4, 4, 4, 12]
 }
 

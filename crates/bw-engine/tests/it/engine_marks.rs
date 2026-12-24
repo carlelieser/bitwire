@@ -43,7 +43,11 @@ async fn used_engine() -> Stored {
     let id = stored.engine.add(new).await.expect("add").id;
     assert_eq!(stored.ended(id).await, State::Complete);
     let extension = "abcdefghijklmnopabcdefghijklmnop";
-    stored.engine.note_browser_connected("chrome", extension).await.expect("connect");
+    stored
+        .engine
+        .note_browser_connected("chrome", extension)
+        .await
+        .expect("connect");
     stored
 }
 
@@ -58,7 +62,12 @@ async fn every_key_the_engine_writes_by_itself_is_an_engine_mark() {
         .filter(|key| !is_setting(key) && !ENGINE_MARKS.contains(&key.as_str()))
         .collect();
     assert!(unlisted.is_empty(), "written but not marks: {unlisted:?}");
-    for mark in ["queues.default", "contexts.key_id", "history.started", "capture.connected"] {
+    for mark in [
+        "queues.default",
+        "contexts.key_id",
+        "history.started",
+        "capture.connected",
+    ] {
         assert!(keys.iter().any(|key| key == mark), "{mark} was written: {keys:?}");
     }
 }
