@@ -14,6 +14,7 @@ import { FIRST_START_LINK_SCENARIOS } from "./firstStartLink.ts";
 import { NOTIFICATION_CLICK_SCENARIOS } from "./notificationClick.ts";
 import { OVER_CAP_SCENARIOS } from "./overCap.ts";
 import { REPEATED_RAISE_SCENARIOS } from "./repeatedRaise.ts";
+import { CHILD_ENVIRONMENT_SCENARIOS } from "./childEnvironment.ts";
 import { OPEN_BEHIND_SCENARIOS } from "./openWhileBehind.ts";
 import { REMOVE_SCENARIOS } from "./remove.ts";
 import { RETRY_SCENARIOS } from "./retry.ts";
@@ -38,6 +39,7 @@ export const SCENARIOS: readonly Scenario[] = [
   ...WINDOW_RAISE_SCENARIOS,
   ...LAUNCHER_START_SCENARIOS,
   ...OPEN_BEHIND_SCENARIOS,
+  ...CHILD_ENVIRONMENT_SCENARIOS,
   ...REPEATED_RAISE_SCENARIOS,
   ...OVER_CAP_SCENARIOS,
   ...FIRST_START_LINK_SCENARIOS,
