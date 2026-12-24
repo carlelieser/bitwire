@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { Button, toasts, Value } from "../components";
 import { message } from "../i18n";
@@ -61,11 +61,18 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
   );
 }
 
-/** What the check found, or why it came to nothing. */
+/** What the check found, or why it came to nothing: the shell's reason, as a value. */
 function UpdateResult(props: { updates: ReturnType<typeof createUpdates> }) {
   return (
-    <Show when={props.updates.problem() ?? resultText(props.updates.status())}>
-      {(text) => <p role="status">{text()}</p>}
-    </Show>
+    <Switch>
+      <Match when={props.updates.problem()}>
+        {(problem) => (
+          <p role="status">
+            <Value>{problem()}</Value>
+          </p>
+        )}
+      </Match>
+      <Match when={resultText(props.updates.status())}>{(text) => <p role="status">{text()}</p>}</Match>
+    </Switch>
   );
 }

@@ -45,7 +45,7 @@ describe("the Start failed screen", () => {
   });
 
   it.each(["start-failed", "start-failed-config", "start-failed-newer", "start-failed-policy"] as const)("takes every word but the engine's cause from the catalogue in %s", async (name) => {
-    startLocale({ locale: "en-XA" }, document.documentElement);
+    startLocale({ locale: "en-XA", region: "en-US" }, document.documentElement);
     render(() => <StartFailed failure={failureIn(name)} shell={shellFinding({ kind: "ready", version: "1.1.0" })} onRestart={() => undefined} />);
     await settleReads();
 
@@ -53,5 +53,15 @@ describe("the Start failed screen", () => {
     expect(texts.length).toBeGreaterThanOrEqual(2);
     expect(texts.filter((text) => !/^⟦[^]*⟧$/.test(text))).toEqual([]);
     expect(screen.getByRole("alert").querySelector(".bw-value")?.textContent).toBe(failureIn(name).cause);
+  });
+
+  it("shows why the update check came to nothing as a value, its own words", async () => {
+    const cause = "The update server answered 503.";
+    startLocale({ locale: "en-XA", region: "en-US" }, document.documentElement);
+    render(() => <StartFailed failure={failureIn("start-failed-newer")} shell={shellFinding({ kind: "failed", cause })} onRestart={() => undefined} />);
+    await settleReads();
+
+    expect(textOutsideValues(screen.getByRole("alert")).filter((text) => !/^⟦[^]*⟧$/.test(text))).toEqual([]);
+    expect([...screen.getByRole("alert").querySelectorAll(".bw-value")].map((value) => value.textContent)).toEqual([failureIn("start-failed-newer").cause, cause]);
   });
 });
