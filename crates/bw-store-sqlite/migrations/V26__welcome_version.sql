@@ -10,9 +10,10 @@
 -- and keeps the key absent, so the flow shows.
 --
 -- The marks that are no sign of use are listed as they were at v26
--- (`ENGINE_MARKS_AT_V26`, which a test holds to this list). A mark added later goes into `ENGINE_MARKS`
--- only, never here: the migration library checksums this file, and a
--- folder that applied it refuses to open once it changes.
+-- (`ENGINE_MARKS_AT_V26`, which a test holds to this list). A mark added
+-- later goes into `ENGINE_MARKS` only, never here: the migration library
+-- checksums this file, and a folder that applied it refuses to open once
+-- it changes.
 
 INSERT OR IGNORE INTO settings (key, value)
 SELECT 'welcome.version', '1'
