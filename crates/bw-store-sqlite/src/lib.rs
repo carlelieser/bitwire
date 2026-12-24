@@ -12,6 +12,8 @@ mod jobs;
 mod log;
 mod migrate;
 mod plugin_kv;
+#[cfg(test)]
+mod plugin_kv_tests;
 mod plugin_state;
 mod plugins;
 mod queries;

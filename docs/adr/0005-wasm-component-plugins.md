@@ -62,6 +62,40 @@ Negative / costs:
 - The host must implement and maintain a capability broker, instance pools,
   limits, and a fault-injection suite.
 
+## Addendum: plugin calls and the engine's threads (2026-12)
+
+Wasmtime 51 runs an async call's guest on a fiber that is polled on
+whichever thread polls the call's future, and keeps no threads of its
+own; its documentation names epoch interruption with an async yield as
+the most efficient way to keep a guest from holding that thread. A
+plugin call could either share the engine's async runtime and yield at
+epoch ticks, or run on a runtime or thread pool of the plugin host's own.
+
+Decision: plugin calls share the engine's runtime and yield at every
+epoch tick. The epoch ticks every 10 ms from a thread of its own while a
+call is in flight, started with the first and stopped and joined with
+the last, so no thread exists while no plugin call runs. Once the plugin
+host drops, a new call is refused, and the thread ticks on only until
+the last call already in flight ends, at most that call's timeout, so
+no call in flight is left without ticks. The thread only moves
+the epoch; whether a call has timed out is decided on the injected clock.
+It sits behind a small port (`EpochTicker`), and tests tick by hand
+instead of running the thread. Tokio fires a timer only when a worker gets back to it,
+so a tick source on the runtime would stop while guests held every
+worker. Each yield looks at the call's timeout before the guest runs
+again. A call therefore holds a worker for at most one tick and one
+instruction, and ends after its timeout within one tick plus the
+runtime's timer latency; Wasmtime checks the epoch only at function entries and loop
+headers, and the longest instruction, a `memory.fill` or `memory.copy`
+of the whole memory, took 22 ms at the 256 MiB host maximum (PLUGINS §5).
+
+A pool of the plugin host's own would cost a second runtime's threads
+and a hop between runtimes for every host import (the store, the log,
+the network environment all live on the engine's runtime), and would
+still need the epoch yield to end a call at its timeout; it would keep
+plugins off the engine's workers but not off its cores. The shared
+runtime with a yield per tick bounds both well enough.
+
 ## Alternatives considered
 
 - **Native (dylib) plugins.** Rejected for safety and portability. They
