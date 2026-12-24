@@ -109,7 +109,7 @@ fn host(url: &Url) -> &str {
 }
 
 /// The first cause of type `T`, through the io errors that wrap it.
-fn find<'a, T: Error + 'static>(error: &'a (dyn Error + 'static)) -> Option<&'a T> {
+pub(crate) fn find<'a, T: Error + 'static>(error: &'a (dyn Error + 'static)) -> Option<&'a T> {
     causes(error).find_map(|cause| unwrap_io(cause).downcast_ref::<T>())
 }
 

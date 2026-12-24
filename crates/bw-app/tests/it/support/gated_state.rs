@@ -17,6 +17,7 @@ use bw_core::ports::{
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
+use bw_core::torrent::{TorrentProgress, TorrentRecord};
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::watch;
 
@@ -285,6 +286,14 @@ impl StatePort for GatedState {
 
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         self.inner.host_profile(host).await
+    }
+
+    async fn torrent(&self, job: JobId) -> Result<Option<TorrentRecord>, StateError> {
+        self.inner.torrent(job).await
+    }
+
+    async fn torrent_progress(&self, job: JobId) -> Result<Option<TorrentProgress>, StateError> {
+        self.inner.torrent_progress(job).await
     }
 
     async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError> {

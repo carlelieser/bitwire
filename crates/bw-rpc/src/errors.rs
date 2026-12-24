@@ -3,7 +3,7 @@
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
 use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
-use bw_core::ports::AdapterFailure;
+use bw_core::ports::{AdapterFailure, PluginRefusal, PluginRefusalKind};
 use bw_core::text_bounds::TooLong;
 
 pub fn invalid_params(message: impl Into<String>) -> RpcError {
@@ -32,13 +32,48 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::Unsupported { .. } => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
+        AppError::Plugin(refusal) => plugin_kind(refusal.kind),
         AppError::Stopping => ErrorKind::Busy,
         AppError::ConnectionsInUse(_) => ErrorKind::ConnectionsInUse,
         AppError::HostBusy(_) => ErrorKind::HostBusy,
     }
 }
 
+fn plugin_kind(kind: PluginRefusalKind) -> ErrorKind {
+    match kind {
+        PluginRefusalKind::UnknownPlugin => ErrorKind::NotFound,
+        PluginRefusalKind::AlreadyInstalled => ErrorKind::Duplicate,
+        PluginRefusalKind::UnreadablePath => ErrorKind::InvalidInput,
+        PluginRefusalKind::InvalidPackage
+        | PluginRefusalKind::DigestMismatch
+        | PluginRefusalKind::SideloadingOff
+        | PluginRefusalKind::UnsupportedCapability
+        | PluginRefusalKind::HostUnavailable => ErrorKind::Plugin,
+        PluginRefusalKind::NotRequested => ErrorKind::CapabilityDenied,
+        PluginRefusalKind::Store => ErrorKind::Internal,
+    }
+}
+
+/// A refused `plugin.*` call: the plugin and capability it concerns, and
+/// for an unreadable package, the parameter that named it.
+fn plugin_error(refusal: &PluginRefusal) -> RpcError {
+    let mut data = ErrorData::of(plugin_kind(refusal.kind));
+    data.plugin_id = refusal.plugin.as_ref().map(ToString::to_string);
+    data.capability = refusal.capability.map(Into::into);
+    if refusal.kind == PluginRefusalKind::UnreadablePath {
+        data.path = Some("path".to_owned());
+    }
+    RpcError::with_data(data, refusal.message.clone())
+}
+
 pub fn app_error(error: AppError) -> RpcError {
+    match error {
+        AppError::Plugin(refusal) => plugin_error(&refusal),
+        other => job_error(other),
+    }
+}
+
+fn job_error(error: AppError) -> RpcError {
     let mut data = ErrorData::of(error_kind(&error));
     fill(&mut data, &error);
     RpcError::with_data(data, error.to_string())

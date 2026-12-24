@@ -116,6 +116,7 @@ impl Fixture {
         let reads = Arc::new(HeldReads::new(storage.clone()));
         reads.hold_from(hold_reads_from);
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state,
             storage: reads.clone(),
             protocols: vec![protocol],

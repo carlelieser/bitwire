@@ -8,7 +8,7 @@ use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
 use bw_core::path::PathError;
-use bw_core::ports::{AdapterFailure, StateError, StorageError};
+use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
 use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::SettingRefusal;
@@ -75,6 +75,8 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
+    /// A `plugin.*` call the plugin port refused.
+    Plugin(PluginRefusal),
     /// The engine is stopping, so the work did not begin.
     Stopping,
     /// `job.probe` sent nothing: every connection this limit allows stayed
@@ -98,6 +100,12 @@ impl From<LimitRefusal> for AppError {
 impl From<PathError> for AppError {
     fn from(error: PathError) -> Self {
         Self::InvalidInput(format!("the file's path {}", error.reason()))
+    }
+}
+
+impl From<PluginRefusal> for AppError {
+    fn from(refusal: PluginRefusal) -> Self {
+        Self::Plugin(refusal)
     }
 }
 
@@ -141,6 +149,7 @@ impl fmt::Display for AppError {
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
+            Self::Plugin(refusal) => write!(formatter, "{refusal}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
             Self::Stopping => formatter.write_str("the engine is stopping"),
             Self::ConnectionsInUse(limit) => formatter.write_str(in_use(*limit)),

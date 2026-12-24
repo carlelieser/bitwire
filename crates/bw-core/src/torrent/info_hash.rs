@@ -60,6 +60,18 @@ impl InfoHashes {
         self.v2
     }
 
+    /// What trackers know the torrent by: the v1 hash, then the v2 hash cut
+    /// to its first 20 bytes (BEP 52). A hybrid torrent is in both swarms,
+    /// so it announces both.
+    pub fn announce_hashes(&self) -> Vec<[u8; 20]> {
+        let truncated = self.v2.map(|v2| {
+            let mut cut = [0; 20];
+            cut.copy_from_slice(&v2[..20]);
+            cut
+        });
+        self.v1.into_iter().chain(truncated).collect()
+    }
+
     pub fn version(&self) -> TorrentVersion {
         match (self.v1, self.v2) {
             (Some(_), Some(_)) => TorrentVersion::Hybrid,

@@ -156,6 +156,13 @@ pub struct ErrorData {
     /// `host_busy`: when the host's quiet period ends, in Unix seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_at: Option<i64>,
+    /// `plugin`, `capability_denied`, `not_found`, and `duplicate` of a
+    /// `plugin.*` call: the plugin it concerns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
+    /// `capability_denied`: the capability, by its manifest name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capability: Option<crate::api::plugin::CapabilityName>,
 }
 
 /// A connection limit (FEATURES F-2.1): the host's, or the global one.
@@ -205,6 +212,8 @@ impl ErrorData {
             size: None,
             limit: None,
             retry_at: None,
+            plugin_id: None,
+            capability: None,
         }
     }
 }
