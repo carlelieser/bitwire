@@ -80,14 +80,17 @@ fn data_before_or_after_the_archive_is_refused() {
 
 #[test]
 fn an_archive_comment_is_refused() {
-    let commented = written(|zip| zip.set_comment("hello"), SimpleFileOptions::default());
+    let commented = written(
+        |zip| zip.set_comment("hello").expect("set comment"),
+        SimpleFileOptions::default(),
+    );
     assert_eq!(refusal(&commented), PackageErrorKind::NotZip);
 }
 
 #[test]
 fn a_zip64_end_record_is_refused() {
     let zip64 = written(
-        |zip| zip.set_zip64_comment(Some("x")),
+        |zip| zip.set_raw_zip64_extensible_data_sector(Box::default()),
         SimpleFileOptions::default(),
     );
     assert_eq!(refusal(&zip64), PackageErrorKind::NotZip);
