@@ -4,6 +4,8 @@
 mod connections;
 mod finish;
 mod host_wait;
+mod marks;
+mod mismatch;
 mod probe;
 mod range_checks;
 mod remote;
@@ -12,14 +14,16 @@ use std::sync::Arc;
 
 use bw_core::ids::JobId;
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, Preallocate, ProtocolPort, ResourceRecord};
+use bw_core::ports::{JobRecord, Preallocate, ResourceRecord};
 use bw_core::request::{RangeRequest, SourceRef};
 use bw_core::segment::initial;
 use tokio::sync::watch;
 
 use crate::actor::{Halt, Stop};
 use crate::bandwidth::Paced;
+use crate::caps::Claims;
 use crate::engine::Shared;
+use crate::gateway::Gateway;
 use crate::halt::{app_failure, storage_halt};
 use crate::plan::{Plan, Previous};
 use crate::progress::Progress;
@@ -47,12 +51,28 @@ pub(crate) struct Attempt<'a> {
     pub stop: &'a mut watch::Receiver<Option<Stop>>,
     /// The user retried the job: this attempt ignores the host's quiet period.
     pub is_quiet_waived: bool,
+    /// The job's claim on a connection from its probe to its first
+    /// connection, so no other job takes the probe's place meanwhile.
+    pub wanting: Option<Claims>,
+}
+
+impl<'a> Attempt<'a> {
+    pub fn new(shared: &'a Shared, id: JobId, stop: &'a mut watch::Receiver<Option<Stop>>) -> Self {
+        Self {
+            shared,
+            id,
+            stop,
+            is_quiet_waived: shared.caps.take_quiet_waiver(id),
+            wanting: None,
+        }
+    }
 }
 
 impl Attempt<'_> {
     /// Runs the attempt, then lets the adapter forget what it kept for the
     /// attempt's source.
     pub async fn run(&mut self) -> Result<(), Halt> {
+        self.while_marked().await?;
         let mut job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         if job.input.has_login() {
             let moving = link_logins::move_one(self.shared, self.id);
@@ -61,6 +81,7 @@ impl Attempt<'_> {
         let (previous, source) = self.source(&job).await?;
         let source_id = source.id;
         let outcome = self.fetch(&job, previous, source).await;
+        self.wanting = None;
         if let Some(protocol) = self.shared.protocol_for(&job) {
             protocol.release(source_id);
         }
@@ -72,9 +93,11 @@ impl Attempt<'_> {
             return self.verify_downloaded(plan, &job.checksums).await;
         }
         let remote = self.remote(job, source).await?;
+        // The job counts in the limiter's shares from here, so the jobs
+        // under its limit make room for it before it probes; held past the
+        // transfer, which asks the limiter whether it waited.
+        let paced = self.paced(remote.protocol.clone()).await?;
         let probe = self.probe(&remote).await?;
-        // Held past the transfer, which asks the limiter whether it waited.
-        let paced = self.paced(Arc::clone(&remote.protocol)).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
             let plan = self.plan(job, previous, &probe).await?;
@@ -95,9 +118,8 @@ impl Attempt<'_> {
     }
 
     /// The job's protocol with its streams paced under the queue the job
-    /// is in now and its own limit now: either may have changed while it
-    /// probed.
-    async fn paced(&self, protocol: Arc<dyn ProtocolPort>) -> Result<Arc<Paced>, Halt> {
+    /// is in and its own limit, followed as either changes.
+    async fn paced(&self, protocol: Gateway) -> Result<Arc<Paced>, Halt> {
         let paced = self.shared.jobs.paced(self.id, protocol).await;
         Ok(Arc::new(paced.map_err(|_| Halt::Gone)?))
     }
@@ -149,6 +171,8 @@ impl Attempt<'_> {
         let mut connections = Connections::new(fetch, &limits, now);
         let count = connections.allowed();
         connections.start(initial(&missing, count, limits.min_segment), now);
+        // It holds a connection now, or waits in line with a claim of its own.
+        self.wanting = None;
         let watched = prepared.watched.as_ref();
         let (outcome, settled) = self.run_connections(connections, watched).await;
         // A count learned under a limit says nothing about the host.
@@ -162,18 +186,12 @@ impl Attempt<'_> {
         }
     }
 
-    /// Checkpoints what was written, then lets go of the part. Removal
-    /// deletes it.
+    /// Checkpoints what was written, then lets go of the part, which a
+    /// removal deletes only once it has taken the job off the list.
     async fn release(&self, prepared: &Prepared, halt: Halt) -> Halt {
         let progress = &prepared.progress;
         let (storage, checkpointer) = (&self.shared.storage, &self.shared.checkpointer);
         checkpointer.untrack(&self.shared.jobs, self.id).await;
-        if matches!(halt, Halt::Stopped(Stop::Remove)) {
-            return storage
-                .discard(progress.part)
-                .await
-                .map_or_else(storage_halt, |()| halt);
-        }
         let saved = checkpointer
             .checkpoint_one(self.shared, progress)
             .await

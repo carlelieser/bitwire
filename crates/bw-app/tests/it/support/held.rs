@@ -109,6 +109,10 @@ impl StoragePort for HeldStorage {
         self.inner.exists(file).await
     }
 
+    async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
+        self.inner.part_size(target).await
+    }
+
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.inner.is_folder(file).await
     }
@@ -171,6 +175,10 @@ impl ClockPort for TickClock {
 
     fn wall(&self) -> Timestamp {
         self.paused.wall()
+    }
+
+    fn since_boot(&self) -> Duration {
+        self.paused.since_boot() + self.offset()
     }
 
     async fn sleep(&self, duration: Duration) {

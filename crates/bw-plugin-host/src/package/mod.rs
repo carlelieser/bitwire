@@ -3,6 +3,7 @@
 
 mod archive;
 mod central;
+pub mod code;
 mod digest;
 mod error;
 mod exports;
@@ -33,6 +34,8 @@ pub const MAX_ICON_BYTES: usize = 64 << 10;
 #[derive(Clone, Debug)]
 pub struct Package {
     pub manifest: Manifest,
+    /// `bitwire-plugin.toml` as the package has it.
+    pub manifest_text: String,
     pub component: Vec<u8>,
     pub digest: PackageDigest,
     /// The Sigstore bundle, when the package carries one. A sideloaded
@@ -55,7 +58,8 @@ impl Package {
         let text = take(&mut entries, MANIFEST).ok_or_else(|| {
             PackageError::new(PackageErrorKind::MissingManifest, "it has no bitwire-plugin.toml")
         })?;
-        let manifest = Manifest::parse(&utf8(MANIFEST, text)?)?;
+        let manifest_text = utf8(MANIFEST, text)?;
+        let manifest = Manifest::parse(&manifest_text)?;
         target.check(&manifest)?;
         let component = take(&mut entries, COMPONENT)
             .ok_or_else(|| PackageError::new(PackageErrorKind::MissingComponent, "it has no plugin.wasm"))?;
@@ -63,6 +67,7 @@ impl Package {
         exports::check_covers(&manifest, &names)?;
         Ok(Self {
             manifest,
+            manifest_text,
             component,
             digest,
             signature: take(&mut entries, SIGNATURE),

@@ -2,7 +2,9 @@
 
 use async_trait::async_trait;
 use bw_core::plugin::PluginId;
-use bw_core::ports::{KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError, StateErrorKind};
+use bw_core::ports::{
+    KvKey, KvListing, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError, StateErrorKind,
+};
 use bw_core::time::Timestamp;
 
 use crate::{SqliteStore, plugin_kv, plugins};
@@ -48,8 +50,14 @@ impl PluginStatePort for SqliteStore {
     }
 
     async fn kv_set(&self, write: KvWrite) -> Result<KvSet, StateError> {
-        self.run(move |connection| plugin_kv::set(connection, &write))
-            .await
+        let plugin = write.entry().key.plugin.clone();
+        let set = self
+            .run(move |connection| plugin_kv::set(connection, &write))
+            .await?;
+        set.ok_or_else(|| {
+            let message = format!("no plugin {plugin} to store a value for");
+            StateError::new(StateErrorKind::MissingParent, message)
+        })
     }
 
     async fn kv_delete(&self, key: &KvKey) -> Result<(), StateError> {
@@ -58,9 +66,15 @@ impl PluginStatePort for SqliteStore {
             .await
     }
 
-    async fn kv_keys(&self, key: &KvKey, now: Timestamp) -> Result<Vec<String>, StateError> {
-        let key = key.clone();
-        self.run(move |connection| plugin_kv::keys(connection, &key, now))
+    async fn kv_keys(&self, listing: &KvListing, now: Timestamp) -> Result<Vec<String>, StateError> {
+        let listing = listing.clone();
+        self.run(move |connection| plugin_kv::keys(connection, &listing, now))
+            .await
+    }
+
+    async fn kv_bytes(&self, plugin: &PluginId) -> Result<u64, StateError> {
+        let plugin = plugin.clone();
+        self.run(move |connection| plugin_kv::bytes(connection, &plugin))
             .await
     }
 }

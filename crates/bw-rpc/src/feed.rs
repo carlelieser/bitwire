@@ -11,6 +11,7 @@ use bw_core::api::events::{
     ResyncEvent,
 };
 use bw_core::api::job::JobView;
+use bw_core::api::plugin::PluginChangedEvent;
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
 use bw_core::ids::{JobId, QueueId};
@@ -32,6 +33,8 @@ pub struct Feed {
     /// Event names to deliver; every one when `None`.
     pub kinds: Option<HashSet<String>>,
     pub outbound: mpsc::Sender<Vec<u8>>,
+    /// A notification past it is sent as `events.resync`.
+    pub max_message_bytes: usize,
 }
 
 struct Delivery {
@@ -99,6 +102,11 @@ impl Delivery {
             DomainEvent::QueueRemoved { queue } => self.send_queue(queue, false).await,
             DomainEvent::SettingsChanged => self.send_settings().await,
             DomainEvent::LimitsChanged => self.send_limits().await,
+            DomainEvent::PluginChanged { plugin, change } => {
+                let id = plugin.to_string();
+                self.send("plugin.changed", |seq| PluginChangedEvent { seq, id, change })
+                    .await
+            }
         }
     }
 
@@ -195,13 +203,23 @@ impl Delivery {
         }
         self.seq += 1;
         let params = serde_json::to_value(event(self.seq)).map_err(|_| Closed)?;
-        let notification = Request {
-            jsonrpc: "2.0".to_owned(),
-            id: None,
-            method: method.to_owned(),
-            params,
-        };
-        let bytes = serde_json::to_vec(&notification).map_err(|_| Closed)?;
+        let mut bytes = notification(method, params)?;
+        if bytes.len() > self.feed.max_message_bytes {
+            self.progress.clear();
+            let resync = serde_json::to_value(ResyncEvent { seq: self.seq }).map_err(|_| Closed)?;
+            bytes = notification("events.resync", resync)?;
+        }
         self.feed.outbound.send(bytes).await.map_err(|_| Closed)
     }
+}
+
+/// One notification as a message.
+fn notification(method: &str, params: serde_json::Value) -> Result<Vec<u8>, Closed> {
+    let notification = Request {
+        jsonrpc: "2.0".to_owned(),
+        id: None,
+        method: method.to_owned(),
+        params,
+    };
+    serde_json::to_vec(&notification).map_err(|_| Closed)
 }

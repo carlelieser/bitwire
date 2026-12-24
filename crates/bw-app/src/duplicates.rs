@@ -11,7 +11,7 @@ use bw_core::request_rules;
 use bw_core::torrent::InfoHashes;
 
 use crate::torrent::{TorrentRefusal, hashes_of, is_same_input};
-use crate::{AppError, Data, Engine};
+use crate::{AppError, Engine};
 
 /// What an add that does not repeat inputs (`OnDuplicate::Skip`, `Replace`,
 /// or `Error`) makes of one input.
@@ -156,7 +156,7 @@ impl Engine {
             (OnDuplicate::Replace, Some(_)) => {
                 let replaced: Vec<JobId> = matches.flatten().map(|job| job.id).collect();
                 for id in replaced {
-                    self.remove(id, Data::KeepFinished).await?;
+                    self.remove_for_good(id).await?;
                 }
                 Ok(Vec::new())
             }

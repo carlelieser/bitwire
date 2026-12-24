@@ -1,0 +1,40 @@
+# BEP 52 file roots and piece layers worked out in Python's hashlib, apart
+# from every hash tree in this repository. Each file's byte i is i % 251.
+# Columns: piece length, file size, the file's pieces root, and the
+# SHA-256 of its piece layer (the hashes of its pieces, in order).
+# The rows are the output of this script, run with python3 -I:
+#
+#   import hashlib
+#   B=16*1024
+#   H=lambda a,b: hashlib.sha256(a+b).digest()
+#   Z=bytes(32)
+#   def data(size): return bytes(i % 251 for i in range(size))
+#   def whole(d,pl):
+#       leaves=[hashlib.sha256(d[i:i+B]).digest() for i in range(0,len(d),B)]
+#       bpp=pl//B; pieces=-(-len(d)//pl)
+#       width=(1<<(pieces-1).bit_length())*bpp if pieces>1 else 1<<(len(leaves)-1).bit_length()
+#       leaves+=[Z]*(width-len(leaves)); rows=[leaves]
+#       while len(rows[-1])>1:
+#           r=rows[-1]; rows.append([H(r[i],r[i+1]) for i in range(0,len(r),2)])
+#       h=bpp.bit_length()-1
+#       return rows[-1][0], b''.join(rows[h][:pieces])
+#   for pl in (32*1024,64*1024,256*1024):
+#       for size in (pl+1,3*pl,3*pl+5,5*pl-1,9*pl):
+#           root,layer=whole(data(size),pl)
+#           print(pl,size,root.hex(),hashlib.sha256(layer).hexdigest())
+#
+32768 32769 934c793a4cecccfd47faaf6b69c17703875e6c58ffe623bcd31ff3b2170770d1 934c793a4cecccfd47faaf6b69c17703875e6c58ffe623bcd31ff3b2170770d1
+32768 98304 3b55c2a9ddae87dc69955624e2fc5b026ec9edd94c256e21417072e15c8c77da 29ee5fbe282a43aaa7d9784167f347d17ce593c96fcd2fafba26fb2cda8b6834
+32768 98309 7edfb4d1c63d3d81edf0dc05bcf49ff764a0b12a8d86705360ea088e96873252 eb62749f615027c46250926ce49b1759372e31e6e7112a467d86ae8aed960664
+32768 163839 65e1174e73606d75b271624cca0e3cf20b572d3803025603d4cccaea6055a9f6 779aa4ffd9cb878218c87389e5dd980f1adb58586430c74f0a878963e37f6dbe
+32768 294912 db0130406ad736b626128da5d35671a9288adec7e402e4238b401bf9d2d9ef5e f62c62f16a5d1d225eaccbed40e6b0915195925aabbf75e35816e385a054fa3b
+65536 65537 27e4ccf8e3d554bfce504235da1292c2c8beb24ba5b3e1cd62f41bd692517fbe 27e4ccf8e3d554bfce504235da1292c2c8beb24ba5b3e1cd62f41bd692517fbe
+65536 196608 b7a68ba1728a46ed61bc31617741892e081010c8049d6b13ae4f1efa8c203b44 7f089f85f0a20a9bba2c200a309621221eb059c4315513afaadf0f832f4fafb0
+65536 196613 1e0bc25cdf2bb1a5792223beeb4ed01bcb663527501bfc46241eb7c18cb5f941 89e89b4a25ef441cccceedcc85fc1e97bfef63194968b4be895e712d86fb7ff2
+65536 327679 4399a1b0b9f2b673c509b8cd8d4610a940426b27d2d8445c957112e09a6c0a53 243714cb9eebcb1e12bbe1d4f094a8be3976b0463992d1d010afc548ecc3aa36
+65536 589824 885ce64a221ced80f1b1fa86b4d202b6e2cc00840026b2b2ac9ba3e198f52a36 3ae69a384632e3261e6ae7b5595644e5871ac854e48e3973a0f69d281acd011b
+262144 262145 d6f39dae7db99e68cc1fd1541d0b1d18494351053ab3ab19f7fcd0c442ed6b00 d6f39dae7db99e68cc1fd1541d0b1d18494351053ab3ab19f7fcd0c442ed6b00
+262144 786432 695916fff504cbf756a252ed2d4a68f160a974683a7e2056df74dd737d1ba8e3 eb50d95decddce0ff41dfc871425b83ac93910086cb35ac914fc89e3daf705a9
+262144 786437 f7abebc0d6b6e419ca85c14ca3929ce5311bc6ed3c5dd06e165fcf86e326c0f9 617bdf62162e74e2bd4dbb527a5c4677bb247295e86cc8ef02e1a231ca26b59c
+262144 1310719 f1fc767adbf2fc99dc73920e0d6b4a870713142dd2713e07b195be2e08281f25 47e623d7d513f1fd68c97ec5ed873c2bebc49c093f18b110e54a2a68b1f5c816
+262144 2359296 b43ab758bfb5588782e8a21eb4f91c4b09cebd92537b4b5e55860827d83e9639 3c93cce2614ef6b93f18756a38b687f2960d9d20e1003218914f3fa8fc1d67eb

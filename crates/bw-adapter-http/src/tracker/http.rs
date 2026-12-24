@@ -8,6 +8,7 @@ use http_body_util::{BodyExt, Empty, Limited};
 use hyper::body::Incoming;
 use url::Url;
 
+use bw_core::client::client_version;
 use bw_core::torrent::announce::{
     Announce, AnnounceReply, MAX_REPLY_BYTES, TrackerError, TrackerErrorKind, http,
 };
@@ -17,7 +18,6 @@ use super::{TrackerClient, unreachable};
 
 /// Redirects followed; a tracker moving to HTTPS needs one.
 const MAX_REDIRECTS: usize = 3;
-const USER_AGENT: &str = concat!("Bitwire/", env!("CARGO_PKG_VERSION"));
 
 pub(super) async fn announce(
     client: &TrackerClient,
@@ -42,7 +42,7 @@ pub(super) async fn announce(
 
 async fn send(client: &TrackerClient, url: &Url) -> Result<Response<Incoming>, TrackerError> {
     let request = Request::get(url.as_str())
-        .header(header::USER_AGENT, USER_AGENT)
+        .header(header::USER_AGENT, format!("Bitwire/{}", client_version()))
         .header(header::ACCEPT_ENCODING, "identity")
         .body(Empty::<Bytes>::new())
         .map_err(|_| {

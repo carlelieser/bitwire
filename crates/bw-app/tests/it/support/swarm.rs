@@ -24,6 +24,7 @@ impl SwarmFixture {
     pub async fn start_with(setup: Setup, swarm: Arc<FakeSwarm>) -> Self {
         let events = Arc::new(RecordingSink::default());
         let ports = Ports {
+            plugins: Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: setup.state.clone(),
             storage: setup.storage.clone(),
             protocols: vec![swarm.clone()],
@@ -32,6 +33,7 @@ impl SwarmFixture {
             net_env: setup.net_env,
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: setup.credentials,
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await

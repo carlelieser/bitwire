@@ -6,7 +6,7 @@ use std::sync::{Arc, Weak};
 
 use bw_core::ids::JobId;
 use bw_core::job::Event;
-use bw_core::scheduler::admit;
+use bw_core::scheduler::{admit, holds_slot};
 use tokio::sync::{mpsc, watch};
 
 use crate::AppError;
@@ -27,7 +27,9 @@ pub(crate) async fn on_kick(core: Weak<Core>, mut kicks: mpsc::UnboundedReceiver
 
 async fn schedule(core: &Arc<Core>) -> Result<(), AppError> {
     let state = &core.shared.jobs.state;
-    let (queues, jobs) = (state.queues().await?, state.jobs(None).await?);
+    let (queues, mut jobs) = (state.queues().await?, state.jobs(None).await?);
+    // A job being removed is passed over, so the slot goes to the next.
+    jobs.retain(|job| holds_slot(job.state) || !core.shared.jobs.is_being_removed(job.id));
     for id in admit(&queues, &jobs) {
         if core.is_stopping.load(Ordering::SeqCst) {
             break;

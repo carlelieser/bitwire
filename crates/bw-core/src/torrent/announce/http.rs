@@ -92,9 +92,10 @@ pub fn read_reply(body: &[u8]) -> Result<AnnounceReply, TrackerError> {
         return Err(TrackerError::new(TrackerErrorKind::Refused, message(reason)));
     }
     let interval = seconds(&reply, "interval")?.ok_or_else(|| TrackerError::malformed("no interval"))?;
+    let min_interval = seconds(&reply, "min interval")?;
     Ok(AnnounceReply {
-        interval,
-        min_interval: seconds(&reply, "min interval")?,
+        interval: interval.max(min_interval.unwrap_or_default()),
+        min_interval,
         peers: keep_peers(peers(&reply)),
         seeders: count(&reply, "complete"),
         leechers: count(&reply, "incomplete"),

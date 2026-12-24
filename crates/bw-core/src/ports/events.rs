@@ -1,5 +1,6 @@
 use crate::ids::{JobId, QueueId};
 use crate::job::State;
+use crate::plugin::{PluginChange, PluginId};
 use crate::time::Timestamp;
 
 /// Something that happened to a job or queue, published to the API layer
@@ -47,6 +48,11 @@ pub enum DomainEvent {
     },
     /// `settings.patch` changed the settings in effect.
     SettingsChanged,
+    /// Installed, removed, turned on or off, regranted, or faulted.
+    PluginChanged {
+        plugin: PluginId,
+        change: PluginChange,
+    },
     /// The engine's download limit in effect changed.
     LimitsChanged,
 }

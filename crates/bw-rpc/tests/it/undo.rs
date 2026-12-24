@@ -61,7 +61,7 @@ async fn cancelled_and_forgotten_jobs_leave_no_undo() {
     let removed = peer.ok("job.remove", json!({ "ids": [cancelled] })).await;
     let forgot = peer.ok("job.forget", json!({ "ids": [forgotten] })).await;
 
-    assert_eq!(removed["removed"], json!([cancelled]));
+    assert_eq!(removed["ids"], json!([cancelled]));
     assert_eq!(removed.get("undo"), None);
     assert_eq!(forgot.get("undo"), None);
 }

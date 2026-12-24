@@ -24,7 +24,7 @@ pub fn bencode(data: &[u8]) {
 /// A torrent that parses lays out every written file inside its folder,
 /// under a name no other file shares, and its pieces cover its files.
 pub fn metainfo(data: &[u8]) {
-    for torrent in [Metainfo::parse(data), Metainfo::from_info(data)]
+    for torrent in [Metainfo::parse(data), Metainfo::from_stored_info(data)]
         .into_iter()
         .flatten()
     {
@@ -35,21 +35,19 @@ pub fn metainfo(data: &[u8]) {
 
 fn check_layout(torrent: &Metainfo) {
     let mut seen = HashSet::new();
-    for file in torrent.files().iter().filter(|file| file.is_written()) {
-        assert_eq!(
-            file.path.first().map(String::as_str),
-            Some(torrent.name()),
-            "outside the folder"
-        );
-        for part in &file.path {
-            let is_named = !matches!(part.as_str(), "" | "." | "..");
+    let written = (0..torrent.files().len()).filter(|&file| torrent.files()[file].is_written());
+    for file in written {
+        let path = torrent.path(file);
+        assert_eq!(path.first().copied(), Some(torrent.name()), "outside the folder");
+        for part in &path {
+            let is_named = !matches!(*part, "" | "." | "..");
             assert!(
                 is_named && !part.contains(['/', '\\', ':']),
                 "unsafe component {part:?}"
             );
         }
-        let key: Vec<String> = file.path.iter().map(|part| FOLDING.key(part)).collect();
-        assert!(seen.insert(key), "two files at {:?}", file.path);
+        let key: Vec<String> = path.iter().map(|part| FOLDING.key(part)).collect();
+        assert!(seen.insert(key), "two files at {path:?}");
     }
 }
 

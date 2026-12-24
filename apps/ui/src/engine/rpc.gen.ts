@@ -101,9 +101,23 @@ export interface AddOptions {
 }
 
 /**
- * `job.add`'s result.
+ * `job.add`'s result. Its size does not grow with the jobs past the
+ * views it lists: about 30 bytes an added job, for `ids`.
  */
 export interface AddResult {
+  /**
+   * How many jobs were added.
+   */
+  addedCount?: number;
+  /**
+   * The id of every added job, in the order of `inputs`.
+   */
+  ids?: string[];
+  /**
+   * The first added jobs, in the order of `inputs`, as every result
+   * lists ([`listing`](super::listing)): at most 1,000, and fewer when
+   * their views would pass 4 MiB.
+   */
   jobs: JobView[];
   /**
    * The inputs that added no job, each with why. Absent when none.
@@ -116,9 +130,14 @@ export interface AddResult {
    */
   requestOptionsNotApplied?: number[];
   /**
-   * The existing jobs `onDuplicate: "skip"` left in place.
+   * The first existing jobs `onDuplicate: "skip"` left in place, listed
+   * as `jobs` is.
    */
   skipped?: JobView[];
+  /**
+   * How many existing jobs `onDuplicate: "skip"` left in place.
+   */
+  skippedCount?: number;
 }
 
 /**
@@ -152,8 +171,9 @@ export interface AuthChallenge {
   origin: string;
   /**
    * The server's name for what it protects: its own text, to show as it
-   * is and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]
-   * characters, without control characters; absent when it gave none.
+   * is and never to act on. Cleaned by the rule for untrusted text
+   * (ARCHITECTURE §12.3) and cut to [`AuthChallenge::MAX_REALM_CHARS`]
+   * characters ([`AuthChallenge::shown_realm`]); absent when it gave none.
    */
   realm?: string;
   /**
@@ -167,6 +187,48 @@ export interface AuthChallenge {
  * A way of signing in to a server that Bitwire can answer (RFC 9110 §11).
  */
 export type AuthScheme = "basic" | "digest" | "bearer";
+
+/**
+ * A capability by the name the manifest uses (PLUGINS §4).
+ */
+export type CapabilityName = "network" | "sockets" | "credentials" | "storage" | "files.read" | "files.write" | "files.fs" | "exec" | "engine.jobs" | "notify";
+
+/**
+ * What a capability is limited to; only the keys its kind uses are present.
+ */
+export interface CapabilityScope {
+  access?: EngineAccessLevel;
+  hosts?: string[];
+  /**
+   * `hosts = "*"`.
+   */
+  isAnyHost?: boolean;
+  /**
+   * `local = true`.
+   */
+  isLocal?: boolean;
+  keys?: string[];
+  ports?: number[];
+  programs?: string[];
+  purpose?: string;
+  /**
+   * Bytes.
+   */
+  quota?: number;
+}
+
+/**
+ * Whether the plugin may use a capability it asks for.
+ */
+export type CapabilityState = "granted" | "revoked" | "unavailable";
+
+export interface CapabilityView {
+  isOptional: boolean;
+  name: CapabilityName;
+  risk: RiskLevel;
+  scope: CapabilityScope;
+  state: CapabilityState;
+}
 
 /**
  * One category: a built-in one, by its fixed id, or one a person made.
@@ -252,6 +314,11 @@ export interface ChecksumView {
 export type ConflictPolicy = "rename" | "overwrite" | "skip" | "fail";
 
 /**
+ * A connection limit (FEATURES F-2.1): the host's, or the global one.
+ */
+export type ConnectionLimit = "host" | "global";
+
+/**
  * Where a connection is in its life.
  */
 export type ConnectionStatus = "downloading" | "connecting" | "stalled" | "retrying";
@@ -293,6 +360,27 @@ export interface CookiesView {
    * The pairs' names, in order; a pair without a name is counted only.
    */
   names: string[];
+}
+
+export interface CountExpiredResult {
+  /**
+   * The finished downloads the value would remove from the history now.
+   */
+  count: number;
+  /**
+   * While the engine watches a wall clock reading it does not believe
+   * yet (FEATURES F-3.4): what the value would remove once it does.
+   */
+  pending?: PendingExpiry;
+}
+
+/**
+ * The counts a policy of a unit may keep, from `min` to `max`.
+ */
+export interface CountRange {
+  max: number;
+  min: number;
+  unit: RetentionUnit;
 }
 
 /**
@@ -394,6 +482,11 @@ export type DuplicateRow = {
 export type Edge = "top" | "bottom";
 
 /**
+ * How far `engine.jobs` reaches.
+ */
+export type EngineAccessLevel = "read" | "write" | "control";
+
+/**
  * The engine's limits in effect: what `engine.setLimits` answers.
  */
 export interface EngineLimits {
@@ -454,6 +547,10 @@ export interface ErrorData {
    */
   allowed?: AllowedValues;
   /**
+   * `capability_denied`: the capability, by its manifest name.
+   */
+  capability?: CapabilityName;
+  /**
    * A probe that reached the source and failed.
    */
   error?: ErrorCause;
@@ -470,12 +567,16 @@ export interface ErrorData {
    */
   kind: ErrorKind;
   /**
+   * `connections_in_use`: the connection limit still full.
+   */
+  limit?: ConnectionLimit;
+  /**
    * `invalid_input`: the setting a layer above the stored ones fixes.
    */
   locked?: SettingLocked;
   /**
-   * `invalid_params`: the most rows one `job.previewNames` or
-   * `job.checkDuplicates` takes, when `inputs` held more.
+   * `invalid_params`: the most rows one `job.add`, `job.previewNames`,
+   * or `job.checkDuplicates` takes, when `inputs` held more.
    */
   maxRows?: number;
   /**
@@ -486,13 +587,23 @@ export interface ErrorData {
    */
   path?: string;
   /**
+   * `plugin`, `capability_denied`, `not_found`, and `duplicate` of a
+   * `plugin.*` call: the plugin it concerns.
+   */
+  pluginId?: string;
+  /**
    * `invalid_params`: the limit a refused `job.list` query went past.
    */
   queryLimit?: QueryLimit;
   /**
-   * `invalid_input`: the rule the refused speed limit broke.
+   * `host_busy`: when the host's quiet period ends, in Unix seconds.
    */
-  rule?: LimitRule;
+  retryAt?: number;
+  /**
+   * `invalid_input`: the rule the refused speed limit or
+   * `history.retention` broke.
+   */
+  rule?: RefusedRule;
   /**
    * `storage`: what went wrong on disk.
    */
@@ -508,13 +619,27 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
  * Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
  */
-export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy" | "superseded";
+export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy" | "superseded" | "connections_in_use" | "host_busy";
+
+export type ExtensionKindName = "resolver" | "protocol" | "signer" | "verifier" | "postProcessor" | "notifier" | "events" | "scheduled" | "ui";
+
+/**
+ * One extension a package declares.
+ */
+export interface ExtensionView {
+  /**
+   * `scheduled`: how often it runs.
+   */
+  intervalSeconds?: number;
+  kind: ExtensionKindName;
+  name: string;
+}
 
 /**
  * What went wrong, beyond the kind, for a client to word the failure
@@ -800,11 +925,45 @@ export interface JobView {
 }
 
 /**
- * Results that list jobs: `job.pause`, `job.resume`, `job.move`,
- * `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
+ * Results that list the jobs a command changed: `job.pause`,
+ * `job.resume`, `job.move`, `job.retry`, `engine.pauseAll`,
+ * `engine.resumeAll`. Its size does not grow with the jobs past what it
+ * lists ([`listing`](crate::api::listing)).
  */
 export interface JobsResult {
+  /**
+   * How many jobs the command changed.
+   */
+  changedCount?: number;
+  /**
+   * The ids of the first 100,000 changed jobs, in the same order; every
+   * one while `changedCount` is no more.
+   */
+  ids?: string[];
+  /**
+   * The first changed jobs, in the order they changed: at most 1,000,
+   * and fewer when their views would pass 4 MiB.
+   */
   jobs: JobView[];
+  /**
+   * The first 1,000 it skipped.
+   */
+  skipped?: SkippedJob[];
+  /**
+   * How many it skipped.
+   */
+  skippedCount?: number;
+}
+
+/**
+ * A removed job whose data the disk would not let go.
+ */
+export interface KeptData {
+  id: string;
+  /**
+   * Why the disk refused.
+   */
+  storage: StorageErrorKind;
 }
 
 /**
@@ -939,6 +1098,8 @@ export type LogEntryView = {
 
 export type LogLevel = "info" | "warning" | "error";
 
+export type LogLevel2 = "trace" | "debug" | "info" | "warn" | "error";
+
 /**
  * What an add would do to one row's name.
  */
@@ -1034,6 +1195,144 @@ export interface OptionsChange {
  * never resumes a job the user paused individually.
  */
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
+
+/**
+ * What a `history.retention` value would remove by the wall clock reading
+ * the engine watches, which it believes once it has watched it long
+ * enough.
+ */
+export interface PendingExpiry {
+  /**
+   * The finished downloads the value would remove in all were the wall
+   * clock's current reading the time, those of `count` among them. It
+   * is an estimate of what goes when the watch ends: the engine then
+   * believes the reading it first watched plus the running time watched,
+   * which is this reading plus the running time still to watch less
+   * the time the engine was off since it first watched, so more or
+   * fewer may go.
+   */
+  count: number;
+  /**
+   * The engine's running time still to watch the reading for, in
+   * whole seconds rounded up; the time the engine is not running does
+   * not count.
+   */
+  remainingSeconds: number;
+}
+
+/**
+ * What happened to a plugin, as `plugin.changed` reports it (PLUGINS §7.5).
+ */
+export type PluginChange = "installed" | "uninstalled" | "enabled" | "disabled" | "settings" | "signIn" | "updated" | "faulted";
+
+/**
+ * `plugin.changed`.
+ */
+export interface PluginChangedEvent {
+  change: PluginChange;
+  id: string;
+  seq: number;
+}
+
+/**
+ * What `plugin.install`, `plugin.uninstall`, `plugin.enable`,
+ * `plugin.disable`, `plugin.grant`, and `plugin.revoke` answer: `{}`.
+ */
+export type PluginDone = Record<string, unknown>;
+
+/**
+ * `plugin.inspect`: a package read and checked, nothing installed and
+ * none of its code run. Its capabilities are all `revoked` or
+ * `unavailable`, and its status `disabled`.
+ */
+export interface PluginInspectResult {
+  extensions: ExtensionView[];
+  /**
+   * The package's SHA-256 content digest (PLUGINS §3), lowercase hex;
+   * `plugin.install` takes it back.
+   */
+  packageHash: string;
+  plugin: PluginView;
+  verification: Verification;
+}
+
+/**
+ * `plugin.list`.
+ */
+export interface PluginListResult {
+  /**
+   * `plugins.allow_sideload`: whether a package may be installed from a file.
+   */
+  canSideload: boolean;
+  plugins: PluginView[];
+}
+
+/**
+ * One line of a plugin's log, redacted and cut (PLUGINS §3.2).
+ */
+export interface PluginLogEntry {
+  /**
+   * Unix seconds.
+   */
+  at: number;
+  level: LogLevel2;
+  message: string;
+}
+
+/**
+ * `plugin.logs`: the log since the engine started, and its counters.
+ */
+export interface PluginLogsResult {
+  /**
+   * Calls into the plugin since the engine started.
+   */
+  calls: number;
+  droppedEvents: number;
+  entries: PluginLogEntry[];
+  /**
+   * Faults in the last 10 minutes.
+   */
+  faults: number;
+  peakMemoryBytes: number;
+  tasks: PluginTask[];
+}
+
+export type PluginStatus = "enabled" | "disabled" | "updateNeedsApproval" | "blocklisted" | "faulted";
+
+/**
+ * A scheduled task: name, and last and next run in Unix seconds.
+ */
+export interface PluginTask {
+  lastRunAt?: number;
+  name: string;
+  nextRunAt?: number;
+}
+
+/**
+ * One installed plugin, or one package `plugin.inspect` read.
+ */
+export interface PluginView {
+  capabilities: CapabilityView[];
+  description: string;
+  /**
+   * It declares a `ui` extension.
+   */
+  hasUi: boolean;
+  homepage?: string;
+  id: string;
+  /**
+   * Installed from a file rather than the registry.
+   */
+  isSideloaded: boolean;
+  license?: string;
+  name: string;
+  /**
+   * The manifest's first author; a sideloaded package's is never verified.
+   */
+  publisher?: Publisher;
+  status: PluginStatus;
+  version: string;
+}
 
 /**
  * The managed policy in effect (ARCHITECTURE §12.4), absent when the
@@ -1164,6 +1463,11 @@ export interface PublishedChecksum {
   url: string;
 }
 
+export interface Publisher {
+  isVerified: boolean;
+  name: string;
+}
+
 /**
  * The limit a refused query went past (`data.queryLimit`).
  */
@@ -1222,13 +1526,57 @@ export interface QueueView {
 }
 
 /**
+ * What refused the batch of a `failed` job.
+ */
+export type RefusedBy = "store" | "disk" | "engine";
+
+/**
+ * The rule a refused value broke (`data.rule`), told apart by its `name`.
+ */
+export type RefusedRule = LimitRule | RetentionRule;
+
+/**
  * What to do when the stored bytes cannot be confirmed against the source
  * (`resume.on_remote_change`, ARCHITECTURE §7.3).
  */
 export type RemoteChange = "restart" | "fail" | "trust";
 
+/**
+ * The jobs named in `ids` that a command left as they were. A command
+ * given a `filter` passes over such jobs and lists none.
+ */
 export interface RemoveResult {
-  removed: string[];
+  /**
+   * Removed jobs whose file would not go to the Trash, or whose part
+   * would not be deleted: the data stays where it was, and `undo`
+   * brings the job back. The first 1,000.
+   */
+  dataKept?: KeptData[];
+  /**
+   * How many removed jobs kept their data so.
+   */
+  dataKeptCount?: number;
+  /**
+   * The ids of the first 100,000 removed jobs, in order; every one
+   * while `removedCount` is no more.
+   */
+  ids?: string[];
+  /**
+   * How many jobs were removed.
+   */
+  removedCount?: number;
+  /**
+   * The first 1,000 it skipped.
+   */
+  skipped?: SkippedJob[];
+  /**
+   * How many it skipped.
+   */
+  skippedCount?: number;
+  /**
+   * How many of their files went to the Trash.
+   */
+  trashedCount?: number;
   /**
    * For `job.restore`, which can bring the removed jobs back for 60 s
    * and until the engine stops. Absent when none can come back: jobs
@@ -1346,14 +1694,46 @@ export interface ResponseHeader {
   value?: string;
 }
 
+/**
+ * What `job.restore` answers. Its size does not grow with the jobs past
+ * what it lists ([`listing`](crate::api::listing)).
+ */
 export interface RestoreResult {
   /**
-   * Ids of restored jobs whose files did not come back: a file has the
-   * name now, so the file stays in the Trash, or the Trash no longer holds
-   * it.
+   * Why the batch that did not come back failed, as a refused call
+   * says it; absent when every job came back.
+   */
+  error?: RpcError;
+  /**
+   * Ids of the first 100,000 restored jobs whose files did not come
+   * back: a file has the name now, so the file stays in the Trash, or
+   * the Trash no longer holds it.
    */
   filesNotRestored: string[];
+  /**
+   * How many restored jobs' files did not come back.
+   */
+  filesNotRestoredCount?: number;
+  /**
+   * The ids of the first 100,000 restored jobs, in the same order; every
+   * one while `restoredCount` is no more.
+   */
+  ids?: string[];
+  /**
+   * The first restored jobs, in the order they were removed: at most 1,000,
+   * and fewer when their views would pass 4 MiB.
+   */
   jobs: JobView[];
+  /**
+   * How many jobs did not come back because a batch failed (`error`
+   * says why); the same `undo` brings them back while its window is
+   * open, and they keep their names until then.
+   */
+  remainingCount?: number;
+  /**
+   * How many jobs came back.
+   */
+  restoredCount?: number;
 }
 
 /**
@@ -1362,6 +1742,31 @@ export interface RestoreResult {
 export interface ResyncEvent {
   seq: number;
 }
+
+/**
+ * The rule a refused `history.retention` broke, so a client can word it.
+ */
+export type RetentionRule = {
+  name: "notARetention";
+} | {
+  name: "notACount";
+} | {
+  name: "tooLarge";
+  range: CountRange;
+} | {
+  name: "tooSmall";
+  range: CountRange;
+};
+
+/**
+ * What a policy counts.
+ */
+export type RetentionUnit = "days" | "items";
+
+/**
+ * How much a capability risks, as the install review shows it.
+ */
+export type RiskLevel = "low" | "medium" | "high";
 
 /**
  * A refused call. `data` is kept as sent, so a client passes on what a
@@ -1474,6 +1879,11 @@ export interface SettingsView {
    */
   "engine.idle_exit": string;
   /**
+   * How long finished downloads stay in the history: `"forever"`,
+   * `"30d"`, or `"500 items"`.
+   */
+  "history.retention": string;
+  /**
    * The engine's download limit per second, such as `"5MB"`; absent is
    * unlimited.
    */
@@ -1482,6 +1892,10 @@ export interface SettingsView {
    * The limits per second the tray and status bar offer, slowest first.
    */
   "limits.presets"?: string[];
+  /**
+   * Whether a plugin may be installed from a file.
+   */
+  "plugins.allow_sideload": boolean;
   /**
    * The managed policy, when the machine has one.
    */
@@ -1518,6 +1932,20 @@ export interface SettingsView {
   "update.check": boolean;
 }
 
+/**
+ * Why a command left a job named in `ids` as it was.
+ */
+export type SkipReason = "gone" | "not_allowed" | "state_changed" | "failed";
+
+export interface SkippedJob {
+  id: string;
+  reason: SkipReason;
+  /**
+   * With `failed` only.
+   */
+  refused?: RefusedBy;
+}
+
 export type SortDirection = "ascending" | "descending";
 
 /**
@@ -1529,6 +1957,8 @@ export interface StateCount {
   count: number;
   state: JobState;
 }
+
+export type StateGroup = "finished" | "unfinished";
 
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
@@ -1552,6 +1982,12 @@ export interface SubscribeResult {
  * Which releases the desktop app offers (`update.channel`).
  */
 export type UpdateChannel = "stable" | "beta";
+
+/**
+ * Who vouches for a package. This engine does not check signatures yet,
+ * so every sideloaded package is `unsigned`, whatever it carries.
+ */
+export type Verification = "verified" | "signed" | "unsigned";
 
 /**
  * `engine.setLimits` params.
@@ -1686,7 +2122,8 @@ export interface JobPreviewNamesParams {
 export interface JobAddParams {
   /**
    * URLs, magnet links, or absolute file paths, one job each; an entry
-   * also gives that job's name or checksum.
+   * also gives that job's name or checksum. At most 10,000; more is
+   * refused with `data.maxRows`, and nothing is added.
    */
   inputs: AddInput[];
   onDuplicate?: OnDuplicate;
@@ -1703,7 +2140,9 @@ export interface JobPauseParams {
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
 }
@@ -1718,7 +2157,9 @@ export interface JobResumeParams {
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
 }
@@ -1734,14 +2175,31 @@ export interface JobRemoveParams {
    */
   deleteData?: boolean;
   /**
+   * The state group the person confirmed every job in. A job in the
+   * other group by the time it is removed stays, skipped as
+   * `state_changed`, so `deleteData` never trashes a file nobody was
+   * asked about. Without it, each job is removed as it is then.
+   */
+  expect?: StateGroup;
+  /**
    * Every job that matches now, except those the command does not apply
    * to in their state.
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
+  /**
+   * `undo` from an earlier `job.remove` whose window is still open: the
+   * jobs this call removes join it, so one Undo brings back what a
+   * client removed in several calls, and its 60 s window starts again
+   * when this call ends. One whose window closed is `not_found`, and nothing
+   * changes.
+   */
+  undo?: string;
 }
 
 /**
@@ -1827,7 +2285,9 @@ export interface JobRetryParams {
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
   /**
@@ -1857,7 +2317,9 @@ export interface JobForgetParams {
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
 }
@@ -1876,7 +2338,9 @@ export interface JobMoveParams {
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
   /**
@@ -2001,6 +2465,11 @@ export interface SettingsPatchParams {
    */
   "engine.idle_exit"?: string;
   /**
+   * `"forever"`, `"<N>d"` for 1 to 36500 days, or `"<N> items"` for 1 to
+   * 1000000 of the newest finished downloads.
+   */
+  "history.retention"?: string;
+  /**
    * 1KB to 100GB per second, or `null` for unlimited.
    */
   "limits.download"?: string | null;
@@ -2009,6 +2478,7 @@ export interface SettingsPatchParams {
    * replacing the one in effect.
    */
   "limits.presets"?: string[];
+  "plugins.allow_sideload"?: boolean;
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
@@ -2037,6 +2507,13 @@ export interface SettingsResetParams {
 }
 
 /**
+ * `history.countExpired` params.
+ */
+export interface HistoryCountExpiredParams {
+  retention: string;
+}
+
+/**
  * `events.subscribe` params.
  */
 export interface EventsSubscribeParams {
@@ -2054,6 +2531,76 @@ export interface EventsUnsubscribeParams {
   subscription: number;
 }
 
+/**
+ * `plugin.inspect` params.
+ */
+export interface PluginInspectParams {
+  /**
+   * An absolute path to a `.bwx` package on this device.
+   */
+  path: string;
+}
+
+/**
+ * `plugin.install` params.
+ */
+export interface PluginInstallParams {
+  /**
+   * `plugin.inspect`'s `packageHash`; a package that no longer has it is
+   * refused.
+   */
+  packageHash: string;
+  path: string;
+}
+
+/**
+ * `plugin.uninstall` params.
+ */
+export interface PluginUninstallParams {
+  id: string;
+  /**
+   * Keep the secrets it saved under `credentials`.
+   */
+  keepCredentials?: boolean;
+}
+
+/**
+ * `plugin.enable` params.
+ */
+export interface PluginEnableParams {
+  id: string;
+}
+
+/**
+ * `plugin.disable` params.
+ */
+export interface PluginDisableParams {
+  id: string;
+}
+
+/**
+ * `plugin.grant` params.
+ */
+export interface PluginGrantParams {
+  capability: CapabilityName;
+  id: string;
+}
+
+/**
+ * `plugin.revoke` params.
+ */
+export interface PluginRevokeParams {
+  capability: CapabilityName;
+  id: string;
+}
+
+/**
+ * `plugin.logs` params.
+ */
+export interface PluginLogsParams {
+  id: string;
+}
+
 /** Notifications pushed after `events.subscribe`, by name. */
 export interface EngineEvents {
   "job.added": JobEvent;
@@ -2064,6 +2611,7 @@ export interface EngineEvents {
   "queue.changed": QueueChangedEvent;
   "settings.changed": SettingsChangedEvent;
   "engine.limits": LimitsEvent;
+  "plugin.changed": PluginChangedEvent;
   "events.resync": ResyncEvent;
 }
 
@@ -2300,6 +2848,13 @@ export class EngineApi {
   }
 
   /**
+   * How many finished downloads a history.retention value would remove now; removes none.
+   */
+  historyCountExpired(params: HistoryCountExpiredParams): Promise<CountExpiredResult> {
+    return this.caller.call("history.countExpired", params) as Promise<CountExpiredResult>;
+  }
+
+  /**
    * Starts pushing event notifications.
    */
   eventsSubscribe(params: EventsSubscribeParams = {}): Promise<SubscribeResult> {
@@ -2311,5 +2866,68 @@ export class EngineApi {
    */
   eventsUnsubscribe(params: EventsUnsubscribeParams): Promise<null> {
     return this.caller.call("events.unsubscribe", params) as Promise<null>;
+  }
+
+  /**
+   * Every installed plugin.
+   */
+  pluginList(): Promise<PluginListResult> {
+    return this.caller.call("plugin.list") as Promise<PluginListResult>;
+  }
+
+  /**
+   * Reads and checks a package file without installing it or running its code.
+   */
+  pluginInspect(params: PluginInspectParams): Promise<PluginInspectResult> {
+    return this.caller.call("plugin.inspect", params) as Promise<PluginInspectResult>;
+  }
+
+  /**
+   * Installs a package file if it still has the packageHash plugin.inspect gave, granting what it requires, and starts it.
+   */
+  pluginInstall(params: PluginInstallParams): Promise<PluginDone> {
+    return this.caller.call("plugin.install", params) as Promise<PluginDone>;
+  }
+
+  /**
+   * Removes a plugin with its package and its stored data.
+   */
+  pluginUninstall(params: PluginUninstallParams): Promise<PluginDone> {
+    return this.caller.call("plugin.uninstall", params) as Promise<PluginDone>;
+  }
+
+  /**
+   * Starts a plugin and keeps it on.
+   */
+  pluginEnable(params: PluginEnableParams): Promise<PluginDone> {
+    return this.caller.call("plugin.enable", params) as Promise<PluginDone>;
+  }
+
+  /**
+   * Stops a plugin and keeps it off.
+   */
+  pluginDisable(params: PluginDisableParams): Promise<PluginDone> {
+    return this.caller.call("plugin.disable", params) as Promise<PluginDone>;
+  }
+
+  /**
+   * Grants a capability the plugin's manifest asks for.
+   */
+  pluginGrant(params: PluginGrantParams): Promise<PluginDone> {
+    return this.caller.call("plugin.grant", params) as Promise<PluginDone>;
+  }
+
+  /**
+   * Takes back a capability; a running plugin restarts without it.
+   */
+  pluginRevoke(params: PluginRevokeParams): Promise<PluginDone> {
+    return this.caller.call("plugin.revoke", params) as Promise<PluginDone>;
+  }
+
+  /**
+   * A plugin's log since the engine started, and its counters.
+   */
+  pluginLogs(params: PluginLogsParams): Promise<PluginLogsResult> {
+    return this.caller.call("plugin.logs", params) as Promise<PluginLogsResult>;
   }
 }
