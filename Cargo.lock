@@ -676,6 +676,7 @@ version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "bw-adapter-http",
  "bw-core",
  "bw-runtime",
  "bw-testkit",

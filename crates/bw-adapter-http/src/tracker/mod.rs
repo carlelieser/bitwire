@@ -54,12 +54,22 @@ pub struct TrackerClient {
 impl TrackerClient {
     /// Over the system's network, trusting the OS trust store.
     pub fn new(clock: Arc<dyn ClockPort>) -> Result<Self, SetupError> {
-        Self::over(Arc::new(SystemNetwork), Vec::new(), clock)
+        Self::build(Arc::new(SystemNetwork), Vec::new(), clock)
     }
 
-    /// Over `network`, also trusting `roots`. Whatever `network` answers,
+    /// Over `network`, also trusting `roots`, for tests alone: a release
+    /// build has no way to trust other roots. Whatever `network` answers,
     /// only public addresses are reached.
+    #[cfg(feature = "test-support")]
     pub fn over(
+        network: Arc<dyn TrackerNetwork>,
+        roots: Vec<CertificateDer<'static>>,
+        clock: Arc<dyn ClockPort>,
+    ) -> Result<Self, SetupError> {
+        Self::build(network, roots, clock)
+    }
+
+    fn build(
         network: Arc<dyn TrackerNetwork>,
         roots: Vec<CertificateDer<'static>>,
         clock: Arc<dyn ClockPort>,
