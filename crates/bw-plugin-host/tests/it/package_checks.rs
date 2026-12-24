@@ -58,7 +58,10 @@ fn locale_tags_are_unique_ignoring_case() {
 }
 
 fn needing(min_engine: &str) -> Vec<u8> {
-    let manifest = RESOLVER_MANIFEST.replace("min-engine = \"0.0.0\"", &format!("min-engine = \"{min_engine}\""));
+    let manifest = RESOLVER_MANIFEST.replace(
+        "min-engine = \"0.0.0\"",
+        &format!("min-engine = \"{min_engine}\""),
+    );
     with_manifest(&manifest, &[])
 }
 

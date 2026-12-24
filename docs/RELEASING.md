@@ -16,10 +16,12 @@ Each bundle holds the app, `bitwired`, and `bitwire`.
 The workspace version decides what a build announces. Main carries the next release's version with `-dev`. A release commit sets the plain version or its `-rc.N`, and its tag is `v` and that version. A build whose version has a pre-release part announces `Z` as the fourth character of its peer-id prefix; only a plain version sends `0`.
 
 `cargo xtask release-check --tag <tag>` fails unless the tag is `v` and the
-workspace version; the **Release** workflow runs it on a tag. `cargo xtask
-check-version` fails when the workspace version has no pre-release part; CI
-runs it on main and on `release/*` branches. Patch releases come from release
-branches, which carry the next patch with `-dev` between releases.
+workspace version. `cargo xtask check-version` fails when the workspace
+version has no pre-release part. Run `cargo xtask check-version` on the head
+before every push to main or to a `release/*` branch; CI is disabled, so
+nothing runs it for you. The Release workflow runs `release-check` on the tag.
+Patch releases come from release branches, which carry the next patch with
+`-dev` between releases.
 
 A release is cut on `release/X.Y`: the release commit sets the plain
 version and is followed, in the same push, by the commit that sets

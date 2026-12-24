@@ -6,8 +6,14 @@ fn on(names: &[&str]) -> Vec<String> {
 
 #[test]
 fn a_tag_that_names_the_version_passes() {
-    assert_eq!(release_check("v0.1.0", "0.1.0", &on(&["origin/release/0.1"])), Ok(()));
-    assert_eq!(release_check("v0.1.0-rc.1", "0.1.0-rc.1", &on(&["origin/release/0.1"])), Ok(()));
+    assert_eq!(
+        release_check("v0.1.0", "0.1.0", &on(&["origin/release/0.1"])),
+        Ok(())
+    );
+    assert_eq!(
+        release_check("v0.1.0-rc.1", "0.1.0-rc.1", &on(&["origin/release/0.1"])),
+        Ok(())
+    );
 }
 
 #[test]
@@ -59,6 +65,9 @@ fn a_commit_on_other_branches_too_passes_through_its_own() {
 #[test]
 fn the_release_branch_comes_from_major_and_minor() {
     assert_eq!(release_branch("0.1.0").as_deref(), Ok("origin/release/0.1"));
-    assert_eq!(release_branch("2.13.7-rc.1").as_deref(), Ok("origin/release/2.13"));
+    assert_eq!(
+        release_branch("2.13.7-rc.1").as_deref(),
+        Ok("origin/release/2.13")
+    );
     assert!(release_branch("1").is_err());
 }

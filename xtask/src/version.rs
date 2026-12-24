@@ -13,7 +13,7 @@ pub fn release_check(tag: &str, version: &str, branches: &[String]) -> Result<()
         ));
     }
     let branch = release_branch(version)?;
-    if branches.iter().any(|name| *name == branch) {
+    if branches.contains(&branch) {
         return Ok(());
     }
     Err(format!(
@@ -29,7 +29,9 @@ pub fn release_branch(version: &str) -> Result<String, String> {
         (Some(major), Some(minor)) if !major.is_empty() && !minor.is_empty() => {
             Ok(format!("origin/release/{major}.{minor}"))
         }
-        _ => Err(format!("the workspace version {version} has no major and minor part")),
+        _ => Err(format!(
+            "the workspace version {version} has no major and minor part"
+        )),
     }
 }
 
