@@ -44,12 +44,22 @@ function checkRows(inputs: readonly AddInput[]): void {
 }
 
 /** The first jobs' views, up to the count and the bytes an answer lists. */
-function listed(jobs: readonly JobView[]): JobView[] {
-  let bytes = 0;
+/** How many views an answer lists, and in how many bytes of its array. */
+export interface ListingBound {
+  entries: number;
+  bytes: number;
+}
+
+const LISTING: ListingBound = { entries: MAX_LISTED, bytes: MAX_LISTED_BYTES };
+
+/** The first views that fit, counted as the engine counts them: the array's brackets and commas too. */
+export function listed(jobs: readonly JobView[], bound: ListingBound = LISTING): JobView[] {
+  let bytes = 1;
   const views: JobView[] = [];
-  for (const job of jobs.slice(0, MAX_LISTED)) {
-    bytes += ENCODER.encode(JSON.stringify(job)).length;
-    if (bytes > MAX_LISTED_BYTES) {
+  for (const job of jobs.slice(0, bound.entries)) {
+    // Each view brings its comma, or the closing bracket after the last.
+    bytes += ENCODER.encode(JSON.stringify(job)).length + 1;
+    if (bytes > bound.bytes) {
       break;
     }
     views.push(job);

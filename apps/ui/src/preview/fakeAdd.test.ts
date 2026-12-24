@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { FakeEngine } from "./engine";
+import { listed } from "./fakeAdd";
 import { SCENARIOS } from "./scenario";
 
 const NOW = 1_800_000_000;
@@ -8,14 +9,25 @@ const NOW = 1_800_000_000;
 const links = (count: number, from = 0) => Array.from({ length: count }, (_, index) => `https://files.example/${from + index}.bin`);
 
 describe("the fake engine's job.add bounds", () => {
-  it("answers 10,000 inputs with every id, the count, and views of the first 1,000, as the engine does", async () => {
+  it("answers with every id and the count, and lists the views that fit", async () => {
     const fake = new FakeEngine(SCENARIOS.empty, NOW);
 
-    const added = await fake.jobAdd({ inputs: links(10_000) });
+    const added = await fake.jobAdd({ inputs: links(5) });
 
-    expect(added.addedCount).toBe(10_000);
-    expect(added.ids).toHaveLength(10_000);
-    expect(added.jobs.map((job) => job.id)).toEqual(added.ids?.slice(0, 1_000));
+    expect(added.addedCount).toBe(5);
+    expect(added.ids).toHaveLength(5);
+    expect(added.jobs.map((job) => job.id)).toEqual(added.ids);
+  });
+
+  it("lists at most so many views, in as many bytes as the engine counts, brackets and commas too", async () => {
+    const fake = new FakeEngine(SCENARIOS.empty, NOW);
+    const { jobs } = await fake.jobAdd({ inputs: links(3) });
+    const [first, second] = jobs.map((job) => new TextEncoder().encode(JSON.stringify(job)).length);
+    const both = 2 + (first ?? 0) + 1 + (second ?? 0);
+
+    expect(listed(jobs, { entries: 2, bytes: Number.MAX_SAFE_INTEGER })).toHaveLength(2);
+    expect(listed(jobs.slice(0, 2), { entries: 3, bytes: both })).toHaveLength(2);
+    expect(listed(jobs.slice(0, 2), { entries: 3, bytes: both - 1 })).toHaveLength(1);
   });
 
   it("refuses more inputs than one call takes, and adds nothing", async () => {
