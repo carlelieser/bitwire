@@ -27,9 +27,8 @@ function engine(fail?: string, existing?: JobView) {
         return Promise.reject(new EngineError({ code: -32603, message: `${method} failed`, data: { kind: "internal" } }));
       }
       const answers: Record<string, unknown> = {
-        "job.checkDuplicates": { duplicates: [existing === undefined ? { kind: "fresh" } : { kind: "existing", job: existing.id, state: existing.state }] },
         "queue.list": { queues: [queue("q1", true), queue("q2")] },
-        "job.add": { jobs: [job("j1", "big.iso")] },
+        "job.add": { jobs: existing === undefined ? [job("j1", "big.iso")] : [] },
         "job.remove": { removedCount: 1, ids: ["j1"], trashedCount: 0, skippedCount: 0 },
       };
       return Promise.resolve(answers[method]);
@@ -100,13 +99,13 @@ describe("routing a paste or a drop", () => {
     expect(calls).toEqual([]);
   });
 
-  it("opens the dialog for a link that is already a job, which only the dialog can ask about", async () => {
+  it("opens the dialog for a link that is already a job, through the add's own answer and with no check of its own", async () => {
     const { route, calls, session } = setup({ existing: job("j0", "big.iso") });
 
     await route(LINK);
 
     expect(session.initial()).toBe(LINK);
-    expect(calls.some(([method]) => method === "job.add")).toBe(false);
+    expect(calls.map(([method]) => method)).toEqual(["queue.list", "job.add"]);
   });
 
   it("opens the dialog when the engine refuses, so the reason shows", async () => {

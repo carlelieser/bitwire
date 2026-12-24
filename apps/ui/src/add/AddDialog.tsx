@@ -7,7 +7,7 @@ import { useCategories } from "../categories/context";
 import type { LiveCategories } from "../categories/list";
 import { Button, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
 import { isComposingKey } from "../components/composition";
-import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
+import type { EngineApi, QueueView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { SizeBase } from "../jobs/format";
 import { useAvailablePlugins } from "../plugins/context";
@@ -21,6 +21,7 @@ import { MAX_PREVIEW_ROWS, previewQuestion } from "./nameClash";
 import { type AddForm, createAddForm, type PluginRows } from "./form";
 import { isToAdd } from "./model";
 import { addNotice } from "./notices";
+import type { AddedJobs, Limits } from "./submit";
 import { PerRow } from "./PerRow";
 import { createAddPlugins } from "./pluginForms";
 import { RowPluginSections, SharedPluginSections } from "./PluginSections";
@@ -48,16 +49,18 @@ export interface AddDialogProps {
   sizeBase: SizeBase;
   isMac: boolean;
   onClose: () => void;
-  /** The jobs made, and what the add has to say of the rows it left out or whose options no job took. */
-  onAdded: (jobs: JobView[], notice: string | undefined) => void;
+  /** The jobs made, by id and as the views read back, and what the add has to say of its rows. */
+  onAdded: (added: AddedJobs, notice: string | undefined) => void;
   chooseFolder: (current: string) => Promise<string | null>;
+  /** How much one call and one read carry: the engine's own, unless a test sets smaller. */
+  limits?: Limits | undefined;
 }
 
 export function AddDialog(props: AddDialogProps) {
   const plugins = useAvailablePlugins();
   // The queue is read once the dialog is drawn, after the queues are made, which keeps the engine's calls in their order without plugins.
   const pluginsFor = plugins === undefined ? undefined : (rows: PluginRows) => createAddPlugins({ plugins, ...rows, queue: () => queues.selected()?.id });
-  const form = createAddForm(props.api, props.initial, pluginsFor);
+  const form = createAddForm(props.api, props.initial, { pluginsFor, limits: props.limits, transport: props.transport });
   const queues = createQueues(props.api, localStorage, props.queue);
   const categories = useCategories();
   const checked = createMemo(() => form.tally.changes("toAdd"));
@@ -80,7 +83,7 @@ export function AddDialog(props: AddDialogProps) {
     }
     const added = await form.send(isPaused, queues.chosen);
     if (added !== undefined) {
-      props.onAdded(added.jobs, addNotice(added));
+      props.onAdded({ ids: added.ids, jobs: added.jobs }, addNotice(added));
     }
   };
   const footer = <Footer canSubmit={form.canSubmit()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;
@@ -142,6 +145,7 @@ function AddBody(props: AddBodyProps) {
       <Show when={form.count() > 0}>
         <EntryList form={form} sizeBase={props.sizeBase} names={props.names} />
       </Show>
+      <DuplicateAlert isRefused={form.duplicates.isRefused()} />
       <PerRow entry={amongSeveral()}>
         {(entry) => <EntryDetail form={form} entry={entry()} destination={destination} names={props.names} categories={categories} state={props.advanced} fallback={props.fallback()} hasPlugins={form.plugins.rowSections(entry()).length > 0} plugins={<RowPluginSections plugins={form.plugins} entry={entry()} />} />}
       </PerRow>
@@ -154,10 +158,21 @@ function AddBody(props: AddBodyProps) {
       <Show when={alone()}>{(entry) => <EntryCategory form={form} entry={entry()} categories={categories} />}</Show>
       <Show when={alone()}>{(entry) => <EntryChecksum form={form} entry={entry()} />}</Show>
       <PerRow entry={alone()}>{(entry) => <RowPluginSections plugins={form.plugins} entry={entry()} />}</PerRow>
-      <SharedPluginSections plugins={form.plugins} />
+      <SharedPluginSections plugins={form.plugins} isSplit={form.isSplit} />
       <PerRow entry={alone()}>{(entry) => <EntryAdvanced form={form} entry={entry()} state={props.advanced} fallback={props.fallback()} />}</PerRow>
       <ShortageAlert {...props} />
     </div>
+  );
+}
+
+/** What the dialog says when the engine refused the check for duplicates: a link that is already a download may be added again. */
+export const DUPLICATE_CHECK_REFUSED = "Bitwire couldn't check these links against your downloads, so one you already have may be added again.";
+
+function DuplicateAlert(props: { isRefused: boolean }) {
+  return (
+    <Show when={props.isRefused}>
+      <InlineAlert severity="info">{DUPLICATE_CHECK_REFUSED}</InlineAlert>
+    </Show>
   );
 }
 

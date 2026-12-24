@@ -2,12 +2,13 @@
 
 import { batch, createSignal, onCleanup, untrack } from "solid-js";
 
+import { BROWSER_SCHEDULER } from "../engine/scheduler";
 import { AUTOMATIC } from "../category/match";
 import type { EngineApi } from "../engine/rpc.gen";
 import { blankDraft, hasWholeSignIn, type RequestDraft } from "../request/model";
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
-import { checking, type DuplicateChoice, type Entry, isAwaitingSignIn, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
-import { createDuplicateCheck } from "./duplicates";
+import { checking, type DuplicateChoice, type Entry, isAwaitingSignIn, isLinkTooLong, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
+import { createDuplicateCheck, type DuplicateCheckDeps } from "./duplicates";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 import { createRowStore, type RowReader, type RowStore } from "./rows";
 
@@ -16,7 +17,13 @@ const PROBED_OPTIONS: readonly (keyof RequestDraft)[] = ["headers", "cookies", "
 
 /** What a person does to one row. */
 function entryEdits(update: Update) {
-  const toggle = (input: string) => update(input, (entry) => ({ ...entry, isChecked: !entry.isChecked, isHeldBack: false }));
+  /** Checking a row again lets it be sent again, unless its link is too long; a link can't be edited in its row. */
+  const toggle = (input: string) =>
+    update(input, (entry) => {
+      const { sizeRefusal, ...rest } = entry;
+      const kept = isLinkTooLong(input) ? { sizeRefusal } : {};
+      return { ...rest, ...kept, isChecked: !entry.isChecked, isHeldBack: false };
+    });
   const choose = (input: string, choice: DuplicateChoice) =>
     update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
   /** Overwrite replaces the file of the typed name, so a cleared name lets go of it. */
@@ -29,6 +36,8 @@ function entryEdits(update: Update) {
       return category === AUTOMATIC ? { ...rest, isOverwriting: false } : { ...rest, category, isOverwriting: false };
     });
   const refuseCategory = (input: string, categoryRefusal: string) => update(input, (entry) => ({ ...entry, categoryRefusal }));
+  /** A row whose call was too large to send: unchecked, saying so, so the other rows can be sent. */
+  const refuseSize = (input: string, sizeRefusal: string) => update(input, (entry) => ({ ...entry, isChecked: false, sizeRefusal }));
   const setChecksum = (input: string, checksum: string) => update(input, (entry) => ({ ...entry, checksum }));
   const usePublished = (input: string) =>
     update(input, (entry) => {
@@ -39,7 +48,7 @@ function entryEdits(update: Update) {
     update(input, (entry) => ({ ...entry, request: { ...entry.request, ...change }, ...("signIn" in change ? { isSignInProbed: false } : {}) }));
   /** An edited option's old refusal no longer stands. */
   const edited = (input: string, field: OptionField) => update(input, (entry) => ({ ...entry, refusals: withoutRefusal(entry.refusals, field) }));
-  return { toggle, choose, setName, setOverwrite, setCategory, refuseCategory, setChecksum, usePublished, setRequest, edited };
+  return { toggle, choose, setName, setOverwrite, setCategory, refuseCategory, refuseSize, setChecksum, usePublished, setRequest, edited };
 }
 
 /** What the dialog does to the list as a whole. */
@@ -72,14 +81,14 @@ export function createSelection(rows: RowReader) {
 }
 
 /** Entries parsed from the text, each probed once; editing re-parses after a pause. */
-export function createEntries(api: EngineApi, initial: string) {
+export function createEntries(api: EngineApi, initial: string, around: Pick<DuplicateCheckDeps, "scheduler" | "transport"> = { scheduler: BROWSER_SCHEDULER }) {
   const [text, setText] = createSignal(initial);
   const rows = createRowStore();
   const [rejected, setRejected] = createSignal<string[]>([]);
   const update: Update = rows.update;
   const peek = (input: string) => untrack(() => rows.row(input));
   const { probe, probeNew, reprobe, cancel, show } = createProber(api, peek, update);
-  const duplicates = createDuplicateCheck(api, rows);
+  const duplicates = createDuplicateCheck({ api, rows, ...around });
   /** Each line once, in a set, so a paste of thousands of links costs work in proportion to them. */
   const parseRows = () =>
     batch(() => {
@@ -89,7 +98,7 @@ export function createEntries(api: EngineApi, initial: string) {
       [...known].filter((input) => !kept.has(input)).forEach(cancel);
       rows.replace(parsed.inputs, checking);
       setRejected(parsed.rejected);
-      parsed.inputs.filter((input) => !known.has(input)).forEach(probeNew);
+      parsed.inputs.filter((input) => !known.has(input) && !isLinkTooLong(input)).forEach(probeNew);
     });
   const parse = () => {
     parseRows();
@@ -107,6 +116,13 @@ export function createEntries(api: EngineApi, initial: string) {
   const append = (more: string) => {
     clearTimeout(timer);
     setText(`${text().trimEnd()}\n${more}`);
+    parse();
+  };
+  /** Takes rows out of the dialog, as an add that sent them does. */
+  const drop = (inputs: readonly string[]) => {
+    const gone = new Set(inputs);
+    clearTimeout(timer);
+    setText(text().split(/\r?\n/).filter((line) => !gone.has(line.trim())).join("\n"));
     parse();
   };
   const edits = entryEdits(update);
@@ -142,5 +158,5 @@ export function createEntries(api: EngineApi, initial: string) {
   const retry = (input: string) => probe(input, true);
   /** The rows drawn in the list and the one selected, whose probes go before the other rows still waiting. */
   const showing = show;
-  return { text, edit, append, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, duplicatesFailure: duplicates.failure, probe, retry, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
+  return { text, edit, append, drop, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, duplicates, probe, retry, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
 }

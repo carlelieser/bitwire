@@ -38,6 +38,8 @@ has decided yet.
 | Send tracker announces through the configured proxy (HTTP(S) announces as HTTP jobs do; UDP announces through SOCKS5 `UDP ASSOCIATE`, or skipped behind an HTTP proxy); until then they go direct | Proxies (F-2.5), its last slice | MVP |
 | Tell a metered connection from the system, so seeding pauses on one (F-2.10); until then `NetEnvPort::is_metered` is false on every system and seeding never pauses for it | Network awareness (F-2.12), which reads metered state on Windows, macOS, and NetworkManager | v1 |
 | Set libtorrent's `port_filter` from A-3's blocked-port table (`bw_core::net::BLOCKED_PORTS`) for DHT, PEX, LSD and magnet `x.pe` peers (A-93); only a tracker's peers are held to the table now | The torrent adapter's session, before the torrent gate (A-89) lifts | Before the torrent gate lifts |
+| Pass an add's plugin values to plugins: `request-context.answers` from `RequestContext::answers_for` for the resolver a job's probe selects, and `step-input.options` from `step_options_for`; they are stored with the job until then | The engine running resolvers and post-processing steps for jobs (PLUGINS §5.2, §5.3) | v0.2 |
+| Check an add's plugin values against each plugin's description (PLUGINS §7.5 "What the engine checks") and judge the add's rules on its facts `mime`, `suggestedName`, and `size` (FEATURES F-3.6); the add takes and bounds them today | Plugin descriptions in the engine, and rules on facts at the add | v0.2 |
 | Portable mode (F-7.2): read `portable.flag` beside the program to put every folder in `<binary dir>/data` (ARCHITECTURE §8.2); until then the flag changes nothing, as secrets would still go to the OS keychain | The file vault (`credentials.backend = "vault"`, ARCHITECTURE §12.3) | v1 |
 | Proxies (F-2.5): system proxy and PAC through the OS, manual HTTP, HTTPS, and SOCKS5 with remote DNS, proxy sign-in, the bypass list, and Settings → Proxies | Proxies | MVP |
 | The OS origin marker (F-4.2, NFR-S6): quarantine with `kMDItemWhereFroms` on macOS, `Zone.Identifier` on Windows; private downloads keep the flag without the link | Origin marker | MVP |
@@ -49,6 +51,7 @@ has decided yet.
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 | `job.input` error 1105 (A-94) | Its follow-up PR | Unscheduled |
+| `job.list {ids}` answers under A-29's listing rule (at most 1,000 views and 4 MiB, the rest as `unlisted`); until then the UI reads full views 250 ids at a time (A-130), after which it goes back to 1,000 and reads the `unlisted` ones | The engine follow-up for A-130 | Unscheduled |
 | log `skippedCount` for logAfter gaps: dense entry seq as cursor, exact count, UI words from the PO (A-94) | Its follow-up PR; the UI words from the product owner | Unscheduled |
 
 Job data the API doesn't report, which the detail pane needs:
@@ -75,6 +78,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
+| The add dialog after a lost reply (FEATURES "Add dialog"): send each row's add key, and send the call's rows again with the same keys, so a resend never adds a job twice; until then the alert says the connection closed and Download may add the call's rows again | The dialog's follow-up; the engine takes add keys since #226 (A-37) | v0.1 |
+| The add dialog's name lines, "Path too long" and kept-folder notes past the first 500 rows (P-40): rows past one `job.previewNames` show none, and a path too long there is refused at Download on its row | `job.previewNames` asked page by page over a whole Download, with each page numbered after the rows before it | v0.1 |
 | Welcome flow (FEATURES F-5.1): not built; until it is, the first launch opens on the main window | MVP build | MVP |
 | Crash reports (FEATURES F-7.3): not built; until they are, Bitwire saves none | MVP build | MVP |
 | Private jobs (FEATURES F-7.3, `--private`): not built; until they are, every job keeps its history | MVP build | MVP |
@@ -89,7 +94,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | --- | --- | --- |
 | General: open at login | Welcome flow (launch at login) | MVP |
 | Appearance: Language, shown once Bitwire has a second language | Translations | v1 |
-| Downloads: history retention; only **When a file already exists**, **Look for published checksums** and **Clear completed** are there | History retention | With each feature |
 | Advanced: diagnostics, experimental flags | Their features | With each feature |
 | Sections for Proxies, Browser integration, Privacy, and Plugins | Their features | With each feature |
 
@@ -114,6 +118,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; a tray library with drop events | v0.2 |
+| The "Same link as an earlier row" line, and asking about checked rows only (FEATURES §5 "Add dialog", the duplicate status) | Add dialog, after #248 | MVP |
+| The dialog's retry of a `job.checkDuplicates` the engine refused for one row (it asks again without that row, three times at most; `add/duplicateAsk.ts`), deleted once the engine answers each row for itself (A-129) | The engine's per-row answer to `job.checkDuplicates` | MVP |
 
 ### Detail pane
 

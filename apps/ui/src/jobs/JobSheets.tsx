@@ -4,7 +4,8 @@ import { Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
 import type { createAddSession } from "../add/session";
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { AddedJobs } from "../add/submit";
+import type { EngineApi } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { EditSheet } from "../edit/EditSheet";
 import type { Shell } from "../shell";
@@ -20,7 +21,7 @@ export interface JobSheetsProps {
   dialogs: ReturnType<typeof createDialogs>;
   adder: ReturnType<typeof createAddSession>;
   queueNames: () => ReadonlyMap<string, string>;
-  onAdded: (jobs: JobView[], notice: string | undefined) => void;
+  onAdded: (added: AddedJobs, notice: string | undefined) => void;
   sizeBase: SizeBase;
   isMac: boolean;
 }

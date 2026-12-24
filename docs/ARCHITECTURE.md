@@ -1485,7 +1485,7 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON; a save rewrites the keys this version reads, through the SQL function `bw_kept_options`, and keeps every other key, so a newer version's options outlive a save by an older one), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock: the last place handed out is the engine mark `history.completions`, written in the batch that completes the job, so a removed job's place is never handed out again; a mark the store cannot read goes on from the highest place a job holds or the clock belief's marks and readings name, which the engine log reports, and only then can the place of a removed newest job above all of those be handed out again) and when it started to age in the history (`ages_from`, set as it completes while the engine trusts the time through a hold of that run, otherwise by the first hold whose reading was first watched or followed after it completed, never earlier than `history.highest` or than its own `completed_at`, and `NULL` until then; `ageing_at`, the believed time that ageing started, before its own `completed_at` is applied, written with `ages_from` and read only to rebuild `history.highest` (a scan, as only store damage needs it); rows from before schema v22 are placed in the order they were stored and left `NULL`, so they start ageing at the first hold; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read; two partial indexes over complete jobs, on the order and on the age, serve the retention pass, which reads only a job's id, order, and age, and only of the jobs past the policy, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, category, time added, size, name, checksum, and `jobs_by_position` from schema v2), so a page is read from its cursor on; the input has one too (`jobs_by_input`, schema v19), which the duplicate check of an add reads, and `job.counts` reads the indexes of the stored state (`jobs_by_stored_state`, schema v19, as an index of the generated `state_rank` cannot cover a read), queue, and category; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
+| `jobs`          | Job rows, state, options (JSON; a save rewrites the keys this version reads, through the SQL function `bw_kept_options`, and keeps every other key, so a newer version's options outlive a save by an older one), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock: the last place handed out is the engine mark `history.completions`, written in the batch that completes the job, so a removed job's place is never handed out again; a mark the store cannot read goes on from the highest place a job holds or the clock belief's marks and readings name, which the engine log reports, and only then can the place of a removed newest job above all of those be handed out again) and when it started to age in the history (`ages_from`, set as it completes while the engine trusts the time through a hold of that run, otherwise by the first hold whose reading was first watched or followed after it completed, never earlier than `history.highest` or than its own `completed_at`, and `NULL` until then; `ageing_at`, the believed time that ageing started, before its own `completed_at` is applied, written with `ages_from` and read only to rebuild `history.highest` (a scan, as only store damage needs it); rows from before schema v22 are placed in the order they were stored and left `NULL`, so they start ageing at the first hold; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read; two partial indexes over complete jobs, on the order and on the age, serve the retention pass, which reads only a job's id, order, and age, and only of the jobs past the policy, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, category, time added, size, name, checksum, and `jobs_by_position` from schema v2), so a page is read from its cursor on; the input has one too (`jobs_by_input`, schema v19), which the duplicate check of an add reads, and from schema v25 the add key (`add_key`, the key of the `job.add` row that added the job, with `add_fingerprint`, the SHA-256 of that row's canonical form, §9.2), under the partial unique index `jobs_by_add_key` where the key is not null; only the add's own write sets them, so no later save of the job changes them, and they go with the row; and `job.counts` reads the indexes of the stored state (`jobs_by_stored_state`, schema v19, as an index of the generated `state_rank` cannot cover a read), queue, and category; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again. A `job.list` with `ids` reads the named rows by id and tests each query word against `bw_search_words` of the row, the words the index holds, as FTS5 merges a prefix term's whole doclist even for one rowid |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
@@ -1664,6 +1664,28 @@ JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 a connection **MUST** be `api.hello { token, client, versions }`; the engine
 answers with the selected API version (currently `1`), its own version, and
 the connection's scope, or fails with `version_unsupported`.
+Every object a method's params hold (`job.add`'s `options` and entries,
+the request options, and every other object schema in
+`api/bitwire-rpc.json`'s params, which bw-rpc's `openrpc` test checks)
+refuses a field the engine does not know (`invalid_params`, `data.path`
+naming it where it was given, such as `options.startAt` or
+`options.credentials.zz`, and a message that gives the reason only), so a
+client can add a field to an object and never have an engine that predates
+it act as if it were absent; a method's top-level params do not refuse one
+yet. The API version changes only when a field is removed, renamed, or
+changes meaning.
+`job.add` takes the plugin values PLUGINS §7.5 defines: an entry's
+`answers` and `stepOptions`, the call's `options.stepOptions`, each a map
+from `plugin:<id>/<name>` to field values, and an entry's facts `mime`,
+`suggestedName`, and `size`. A map names at most 64 extensions and holds
+at most 32 KiB of keys and values; an extension's values hold at most 64
+fields; a string at most 1,024 bytes; a list or a map value at most 64
+items. A key that is not an extension id, or a value past a bound, is
+`invalid_params` with `data.path` at the map, the extension, or the field
+(`inputs[0].answers["plugin:<id>/<name>"]["<field id>"]`) and no
+`data.field`. The values are stored sealed with each job's request
+context, the call's with every job of the call, and are never logged,
+shown, or sent to a site; a resolver reads only the answers keyed by it.
 
 | Namespace  | Methods                                                                                      | Scope     | Since |
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
@@ -1849,7 +1871,7 @@ Conventions:
   absent on a machine with none.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
-  `{ input, name?, checksum?, options? }` for the options only its own job
+  `{ input, name?, checksum?, options?, key? }` for the options only its own job
   takes, and, from v0.2, the plugin values of its row: `answers`
   `{ "plugin:<id>/<name>": values }` for the resolver `job.probe` named for
   its input and `stepOptions` (same shape) for its plugin post-processors
@@ -1871,6 +1893,17 @@ Conventions:
   `job.remove` takes
   `deleteData`: `true` trashes finished files and deletes partial data, `false`
   keeps both, and by default only partial data is deleted.
+- `job.add`'s shared `options.start` says how every job of the call
+  begins: `queued` (the default) or `paused`. A paused add stores its jobs
+  `paused` (reason `user`) in the same write that adds them, logging
+  `added` then `paused`, so its view, its `job.added`, and the job are
+  paused from the first, and no job of it starts however soon its queue
+  has a slot; it is resumed as any paused job. The add dialog's **Add
+  paused** sends it, never a `job.pause` after the add (FEATURES "Add
+  dialog").
+  **Start at…** (v0.2) is a third value of the same option,
+  `{ "at": <Unix seconds> }`, set through the same place in the add, so a
+  job of it never runs before its time either.
 - `job.add`'s shared `options` also take the request options (F-2.6):
   `headers` (`[{ name, value }]`, in order, a name may repeat), `cookies`
   (the `Cookie` header's value), `userAgent` (replaces Bitwire's),
@@ -1914,7 +1947,7 @@ Conventions:
   that `onDuplicate: "skip"` leaves out, or that repeats one of the same
   call, takes no options: the existing job keeps its own, the result lists
   the input in `requestOptionsNotApplied`, and nothing is sealed for it, so an add
-  that adds nothing makes no key. `maxConnections` (1 to 32, the range of
+  that adds nothing makes no sealing key. `maxConnections` (1 to 32, the range of
   `connections.per_job`) replaces `connections.per_job` for the job; the
   per-host and total caps still bound it ([§7.2](#72-segmentation)).
   `downloadLimit` (1,000 to 100,000,000,000 bytes per second, as a
@@ -1930,7 +1963,7 @@ Conventions:
   for `maxConnections`, no limit of its own for `downloadLimit`); a field
   left out keeps the shared one. The result is checked by the same rules and limits
   as the shared options, and the whole call stays atomic: one refused entry
-  adds nothing, seals nothing, and makes no key. Shared cookies and
+  adds nothing, seals nothing, and makes no sealing key. Shared cookies and
   headers reach one origin only, as above. `requestOptionsNotApplied`
   lists, by index in `inputs`, the inputs left out as duplicates whose
   options, shared or their own, no job took.
@@ -1943,16 +1976,65 @@ Conventions:
   secrets' single origin; (3) each row's own options, in row order: its
   request options, the secrets it may not send to its input, its
   plugin `answers`, then its `stepOptions`, its checksums, `overwrite`
-  without a name; (4) the engine's check of each
-  row, in row order: its name, its input (`unsupported_locator` with
-  `data.path` `inputs[N]`, or `inputs[N].input` for an entry), its
-  category, its queue (`not_found`); (5) duplicates under
+  without a name, its key's form; (4) the keys: one an earlier row gave,
+  then, in row order, one a job holds for another row; (5) the engine's
+  check of each row the keys left to add, in row order: its name, its
+  input (`unsupported_locator` with `data.path` `inputs[N]`, or
+  `inputs[N].input` for an entry), its category, its queue
+  (`not_found`); (6) duplicates under
   `onDuplicate: "error"`. So a row's checksum or `overwrite` is refused
   before any row's unsupported input.
+- A row may carry `key`, 128 random bits as text. The engine stores it
+  with the job and a fingerprint of the row; a row whose key a job holds
+  is answered with that job, as the same add, when its input is the same,
+  and refused (`invalid_params`, `data.field: "key"`) when it is not. A
+  key is free again once its job is forgotten.
+  - A key is 32 hex digits, in either case, held in lowercase. Anything
+    else, and a key an earlier row of the same call gave, is
+    `invalid_params` with `data.field: "key"` and `data.path`
+    `inputs[N].key`, and nothing is added.
+  - A row answered as the same add adds nothing and is listed in
+    `sameAdd` as `{ index, id }`, not in `ids` or `addedCount`. It is
+    answered before duplicates are settled, so `onDuplicate` never
+    applies to it. Repeats within the call are found over every row, the
+    same-add rows among them, so a call sent again gives each row the
+    answer it got the first time: a row whose input an earlier row has
+    is left out as that row's repeat, never refused for its key.
+    `replace` never takes a job the same call added or answered as the
+    same add: a row whose input that job has is skipped for it, listed
+    in `skipped`.
+  - The fingerprint (`add_fingerprint`, §8.1) is the SHA-256 of the row
+    as the engine read it: its shared options applied and its link's
+    login moved to its credentials. It is written as compact JSON with
+    keys sorted and the fields the row does not give left out: `input`,
+    `directory`, `queue`, `name`, `category`, `conflict`,
+    `maxConnections`, `downloadLimit`, `checksums` (each
+    `origin:algorithm:hex`, in order), and `request`. `request` holds
+    `headers` and `answers` by name alone, `cookies` and `referrer` as
+    `true` when given, `userAgent`, and `credentials` by its scheme with
+    `allowUnencrypted` (secret values count by name, not value), and,
+    when the row sends plugin values, `plugin`: `answers` and
+    `stepOptions`, each extension's field ids, sorted, without their
+    values. Header
+    names are case-folded, as a sorted multiset: their order and case do
+    not count, but a name given twice counts twice. Folders count as the
+    system's bytes, never as text, so two folders the system tells apart
+    never match: `u:` and the bytes in hex on Unix, `w:` and the UTF-16
+    code units' little-endian bytes in hex on Windows. No secret value
+    enters it, so the database never
+    holds even a hash of one; a row sent again with only a secret
+    changed is answered as the same add. The form is part of the stored
+    format: a change to it keeps a fingerprint stored in the old form
+    matching its row.
+  - `job.update` leaves the fingerprint as the add stored it, so a row
+    sent again still matches. The key goes with its job's row:
+    `job.remove` frees it too, and `job.restore` brings the job back
+    without it.
 - `notAdded` lists the other inputs that added no job, as
   `{ index, reason }`: reason `file_exists` for an entry with its own
   `name` and policy `skip` whose name a file already has
-  ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
+  ([§7.5](#75-disk-io)). Such an input seals nothing and makes no sealing
+  key.
 - `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
   `invalid_params` with `data.maxRows` `10000`, refused before anything
   else, so nothing is added. The whole call is one message, at most 16
@@ -1964,8 +2046,8 @@ Conventions:
   `addedCount`, `ids` (every added job's id, in the order of `inputs`,
   about 30 bytes each), and `jobs`, the views of the first added jobs;
   `skipped` and `skippedCount` say the same of the jobs `onDuplicate:
-  "skip"` left in place, and `requestOptionsNotApplied` and `notAdded`
-  hold indices. So the largest result is under 9 MiB, and a client that
+  "skip"` left in place, and `requestOptionsNotApplied`, `notAdded`,
+  and `sameAdd` hold indices, `sameAdd` each with the job's id. So the largest result is under 9 MiB, and a client that
   needs the views past the listed ones reads them by id (`job.list` with
   `ids`) or from `job.added`. The fields are new in API version 1 and
   each has a default: an older client ignores them and, reading `jobs`
@@ -2086,13 +2168,13 @@ Conventions:
   worst case of every field at once from these constants, with the link
   and folder far past their bounds as a job stored before them may hold,
   and asserts each row but two: the listing row, which the listing's own
-  tests assert (`add_bounds` and `command_bounds` in bw-rpc's), and `job.progress`, whose
+  tests assert (`add_bounds`, `command_bounds` and `list_bounds` in bw-rpc's), and `job.progress`, whose
   entries hold no text:
 
   | Reply or event | What it holds | Bound |
   | --- | --- | --- |
   | a job's view: `job.get`, `job.update`, `job.refreshSource`, each listed view, `job.added`, `job.updated`, `job.state` | the texts above, escaped at most six bytes a byte; 16 checksums; `cut`, at most every text's name once | `MAX_VIEW_BYTES` (1,280 KiB) |
-  | `job.add`'s and a command's `jobs` | views by the listing rule | `MAX_LISTED_BYTES` (4 MiB) of views, plus `ids`: at most 100,000 (`MAX_LISTED_IDS`), or for `job.add` its rows, at most 10,000 |
+  | a `job.list` page, `job.add`'s and a command's `jobs` | views by the listing rule | `MAX_LISTED_BYTES` (4 MiB) of views, plus `ids`: at most 100,000 (`MAX_LISTED_IDS`), or for `job.add` its rows, at most 10,000 |
   | `job.get` `include: ["request"]` | the request options (64 KiB in all); `lastResponse`: at most 64 headers, names 128 bytes, values 256 bytes, `answeredBy` an origin | under 600 KiB escaped |
   | `include: ["segments"]` | `complete` and `failed`, at most 4,096 ranges each (`MAX_SHOWN_RANGES`); past it both are read in cells of `cellBytes`, a power of two of 64 KiB blocks | 2 × 4,096 pairs of numbers, under 360 KiB |
   | `include: ["connections"]` | one per open connection, each holding one of the job's connection permits, so at most 32 (`connections.per_job`, `MAX_CONNECTIONS_PER_JOB`); `host` an origin | under 64 KiB |
@@ -2104,6 +2186,17 @@ Conventions:
   So `job.get` with every include is under 4 MiB, well within a frame. The stored job is unchanged, so the engine still
   downloads the whole link; `cut` lets a client say a text is cut
   rather than show it as whole.
+- A `job.list` page of jobs follows the listing rule too: it ends before
+  the view that would pass 4 MiB, or `limit`, whichever comes first, and
+  gives `nextCursor`, so a page of many long links holds fewer jobs and the
+  next page follows on. The engine reads such a page again for as many jobs
+  as fitted, so its cursor is the one the store gives and no job is skipped
+  or read twice; a page cut short costs one more read, and a page whose jobs
+  changed in between is measured again, each read asking for fewer. A page
+  holds at least one job, which a view's bound lets a message hold. A page
+  of ids alone (`fields: "ids"`) is never cut for its bytes: 1,000 ids are
+  under 30 KB. So a client reads every job by following `nextCursor` until
+  it is absent, never by counting a page's jobs against `limit`.
 - `job.restore` answers by the same rule: `jobs`, the views of the first
   jobs it brought back, `restoredCount`, how many, and `ids`, the ids of
   the first 100,000, in the order they were removed; `filesNotRestored`
@@ -2116,14 +2209,17 @@ Conventions:
   version 1 and read as `0`, `[]`, and `0` from an engine that sends
   none, which lists every restored job in `jobs` and every id in
   `filesNotRestored`.
-- A client that adds paused pauses every job of the add by its `ids`,
-  never by the views listed in `jobs`.
 - No message the engine writes passes the frame limit. A reply that would
-  (a `job.list` page of 1,000 jobs whose stored views are 16 KB each, say)
-  is answered with `internal` and the reason in its place, and the
-  connection stays; a notification that would is replaced by
-  `events.resync` (§9.4). The engine closes a connection that sends a
-  larger message, as it cannot tell the call's id.
+  is answered with `internal`, `data.reason` `reply_too_large`, and
+  `data.size` `{ bytes, maxBytes }` in its place, and the connection stays;
+  as a page ends by its bytes, no read the engine answers is that large,
+  and the client that sees it asks for less. A notification that would is
+  replaced by `events.resync` (§9.4). The engine closes a connection that
+  sends a larger message, as it cannot tell the call's id, so a client
+  refuses such a call before sending it: `bw-rpc-client` answers it with
+  `ClientError::TooLarge`, the shell passes that to the window as the
+  `tooLarge` call failure with the call's size and the limit, and the
+  connection stays.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored. Its probe takes a connection under the host's and the
@@ -2183,12 +2279,15 @@ Conventions:
   server about one input and takes no folder, while the answer here depends
   on the folder, the category, the policy, the other jobs, and the rows
   before it, and none on a server. It takes `inputs[]`, each
-  `{ input, name?, suggestedName?, mime?, category?, conflict? }`, and shared
+  `{ input, name?, suggestedName?, mime?, category?, conflict?, key? }`,
+  and shared
   `options` `{ directory?, queue?, conflict?, category? }`, which `job.add`
   reads as it reads its own. `name` is the typed name, which the add takes
   as chosen; a row without one is judged by `suggestedName`, the name
   `job.probe` found, as the job is after its probe, and with neither the
-  answer is `unnamed`. `mime` is the media type `job.probe` reported: with
+  answer is `unnamed`. `key` is the row's `job.add` key, accepted so a
+  client sends one row to both, and never read or refused here: `sameAdd`
+  comes from `job.add` alone. `mime` is the media type `job.probe` reported: with
   category sorting on, a job's plan places its file by it once the name has
   no extension a category knows, and the preview places the row so.
   `conflict: "overwrite"` is refused for a row without
@@ -2521,7 +2620,12 @@ Conventions:
   8 ms over 1,000,000 (the run above).
 - `job.list` with `ids` also serves the totals of a selection: its jobs
   carry state, `totalBytes`, and `completedBytes` (FEATURES §5 "Two or more
-  jobs selected"), and 1,000 ids is a call's bound.
+  jobs selected"), and 1,000 ids is a call's bound. A read by ids pages as
+  any list does: its page ends by the listing rule, a set `nextCursor`
+  means more of the named jobs follow, and the client asks again with the
+  same `ids` and that cursor. An id that is in no page of the read names no
+  job (one removed, say); the read does not list the ids it left out, as
+  the cursor already says whether any are still to come.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { method?, lastResponse?, userAgent?,
   referrerOrigin?, headerNames, cookies? { count, names }, credentials?
@@ -2578,7 +2682,10 @@ refusals apart by `code` and `data`, never by the message;
 `api/bitwire-rpc.json` describes the error under `x-error`. An
 `invalid_params` message says where the params went wrong
 (`` `options.headers[0].value` is not valid``) and names a missing field,
-but never quotes a value, as params may hold cookies and tokens.
+but never quotes a value, as params may hold cookies and tokens. An
+`internal` error (`-32603`) carries `data.reason` when a client can do
+better than say so: `reply_too_large`, with `data.size`, for a reply past
+the frame limit (§9.2).
 
 | Code | Kind                  | Meaning                                              |
 | ---- | --------------------- | ---------------------------------------------------- |
@@ -3190,7 +3297,7 @@ stay pure Rust.
 | Model (views)    | `bw-app::views` order, selection and consistency              | Seeded model test against an independent recompute; every interleaving of writes with snapshot rounds for small lists; a wire replica compared with `job.list`; a mutation table in the PR |
 | API contract     | OpenRPC schema vs. server vs. generated TS client             | Schema snapshot + generated client tests  |
 | E2E (web, extension) | Front-end flows against the web build, extension capture | Playwright against the web build with a real engine (all OSes); Playwright + `web-ext` for the extension |
-| E2E (desktop)        | The real desktop app and engine, shell flows included | In a VM per platform reverted to a clean snapshot each run (ADR-0014): W3C WebDriver (`tauri-driver` on Windows and Linux; on macOS an embedded server under the non-default `qa-webdriver` feature, never in a release build), OS-level steps by input the hypervisor sends, screenshots from the guest framebuffer; steps wait on stated conditions with bounds. arm64 guests only; x64 is not run |
+| E2E (desktop)        | The real desktop app and engine, shell flows included | In a VM per platform reverted to a clean snapshot each run (ADR-0014): W3C WebDriver (`tauri-driver` on Windows and Linux; on macOS an embedded server under the non-default `qa-webdriver` feature, started by the app's `--qa-webdriver-port <port>` argument and listening on 127.0.0.1 only, never in a release build), OS-level steps by input the hypervisor sends, screenshots from the guest framebuffer; steps wait on stated conditions with bounds. arm64 guests only; x64 is not run |
 | Performance      | Throughput, CPU, RSS, cold start; tracked per commit          | `xtask bench` on dedicated runners; 5% regression gate |
 
 ## 15. Build and release

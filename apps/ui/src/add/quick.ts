@@ -23,10 +23,6 @@ export interface QuickAdd {
 
 /** The new job; `undefined` when the link is already a job, which only the dialog can ask about. */
 export async function quickAdd(deps: QuickAdd, input: string): Promise<JobView | undefined> {
-  const { duplicates } = await deps.api.jobCheckDuplicates({ inputs: [input] });
-  if (duplicates[0]?.kind !== "fresh") {
-    return undefined;
-  }
   const { queues } = await deps.api.queueList();
   const queue = pickQueue(queues, deps.storage.getItem(QUEUE_KEY));
   const options = queue === undefined ? {} : { queue: queue.id };

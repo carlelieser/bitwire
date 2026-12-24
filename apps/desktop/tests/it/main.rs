@@ -15,6 +15,8 @@ mod link_pace;
 mod link_start;
 mod notify;
 mod opened;
+#[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
+mod qa_webdriver;
 mod session_calls;
 mod set_aside;
 mod settings_page;

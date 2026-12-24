@@ -134,6 +134,11 @@ pub fn state_error(error: rusqlite::Error) -> StateError {
         {
             StateErrorKind::MissingParent
         }
+        rusqlite::Error::SqliteFailure(failure, _)
+            if failure.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE =>
+        {
+            StateErrorKind::Taken
+        }
         rusqlite::Error::FromSqlConversionFailure(..) | rusqlite::Error::InvalidColumnType(..) => {
             StateErrorKind::Corrupt
         }

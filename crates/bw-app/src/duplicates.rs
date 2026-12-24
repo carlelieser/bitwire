@@ -27,7 +27,7 @@ pub enum Duplicate {
 
 /// For each of `inputs`, the position of the first row with the same
 /// input when that is an earlier row.
-fn earlier_rows<'a>(inputs: impl IntoIterator<Item = &'a Locator>) -> Vec<Option<usize>> {
+pub(crate) fn earlier_rows<'a>(inputs: impl IntoIterator<Item = &'a Locator>) -> Vec<Option<usize>> {
     let mut first: HashMap<&Locator, usize> = HashMap::new();
     let rows = inputs.into_iter().enumerate();
     rows.map(|(position, input)| {
@@ -60,6 +60,29 @@ impl Engine {
             .collect())
     }
 
+    /// Removes every job that has the input of one of `records`, but for a
+    /// row whose input a job in `answered` has: that row is left out and
+    /// skipped for it. Returns the jobs skipped for.
+    async fn replace_existing(
+        &self,
+        records: &mut Vec<JobRecord>,
+        existing: &HashMap<Locator, Vec<JobRecord>>,
+        answered: &HashSet<JobId>,
+    ) -> Result<Vec<JobRecord>, AppError> {
+        let held = |record: &JobRecord| {
+            let jobs = existing.get(&record.input)?;
+            jobs.iter().find(|job| answered.contains(&job.id)).cloned()
+        };
+        let skipped: Vec<JobRecord> = records.iter().filter_map(held).collect();
+        records.retain(|record| held(record).is_none());
+        let replaced = records.iter().filter_map(|record| existing.get(&record.input));
+        let replaced: Vec<JobId> = replaced.flatten().map(|job| job.id).collect();
+        for id in replaced {
+            self.remove_for_good(id).await?;
+        }
+        Ok(skipped)
+    }
+
     /// The jobs that have each of `inputs`, in the store's order.
     async fn jobs_with_inputs(
         &self,
@@ -76,11 +99,14 @@ impl Engine {
     }
 
     /// Drops repeats within `records`, then refuses, skips, or replaces
-    /// those an existing job has; returns the jobs skipped for.
+    /// those an existing job has; returns the jobs skipped for. `replace`
+    /// never takes a job in `answered`, which the same call answers as the
+    /// same add: a row with its input is skipped for it.
     pub(crate) async fn settle_duplicates(
         &self,
         records: &mut Vec<JobRecord>,
         on_duplicate: OnDuplicate,
+        answered: &HashSet<JobId>,
     ) -> Result<Vec<JobRecord>, AppError> {
         let mut earlier = earlier_rows(records.iter().map(|record| &record.input)).into_iter();
         records.retain(|_| earlier.next().is_some_and(|row| row.is_none()));
@@ -95,13 +121,7 @@ impl Engine {
                 records.retain(|record| !existing.contains_key(&record.input));
                 Ok(skipped)
             }
-            (OnDuplicate::Replace, Some(_)) => {
-                let replaced: Vec<JobId> = matches.flatten().map(|job| job.id).collect();
-                for id in replaced {
-                    self.remove_for_good(id).await?;
-                }
-                Ok(Vec::new())
-            }
+            (OnDuplicate::Replace, Some(_)) => self.replace_existing(records, &existing, answered).await,
             _ => Ok(Vec::new()),
         }
     }

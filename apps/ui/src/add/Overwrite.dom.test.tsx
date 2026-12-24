@@ -12,7 +12,7 @@ async function open(initial = LINK) {
   const { api, calls, transport } = await fakeApi("file-conflicts");
   const added: { jobs: JobView[]; notice: string | undefined }[] = [];
   render(() => (
-    <AddDialog api={api} transport={transport} isStandalone={false} initial={initial} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={(jobs, notice) => added.push({ jobs, notice })} chooseFolder={async () => null} />
+    <AddDialog api={api} transport={transport} isStandalone={false} initial={initial} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={({ jobs }, notice) => added.push({ jobs, notice })} chooseFolder={async () => null} />
   ));
   await settleReads();
   return { user: person(), calls, added };
