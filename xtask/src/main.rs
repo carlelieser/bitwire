@@ -96,11 +96,10 @@ fn run_check_test_time() -> Result<(), Failure> {
     Ok(())
 }
 
-/// Fails when a release build would turn on the desktop shell's
-/// `qa-webdriver` feature (ADR-0014).
+/// Fails when a release build would turn on a QA-only feature (ADR-0014).
 fn run_check_release_features() -> Result<(), Failure> {
-    let findings =
-        release_features::check(&repo_root()).map_err(|error| format!("check-release-features: {error}"))?;
+    let findings = release_features::check(&repo_root(), release_features::QA_FEATURES)
+        .map_err(|error| format!("check-release-features: {error}"))?;
     for finding in &findings {
         eprintln!("check-release-features: {finding}");
     }
