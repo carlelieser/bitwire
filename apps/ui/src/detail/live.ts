@@ -3,6 +3,8 @@
 
 import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
+import type { LoadReport } from "../engine/loadFailures";
+import { ReadOrder } from "../engine/readOrder";
 import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { viewState } from "../jobs/format";
@@ -38,10 +40,20 @@ export function createDetail(api: EngineApi, job: Accessor<JobView>, period: Acc
 }
 
 /** The queues, the default first, read again whenever one changes; `null` until the first read. */
-export function createQueues(api: EngineApi, transport: EngineTransport, onFailure: (error: unknown) => void) {
+export function createQueues(api: EngineApi, transport: EngineTransport, report: LoadReport) {
   const [queues, setQueues] = createSignal<readonly QueueView[] | null>(null);
+  const order = new ReadOrder();
   const load = () => {
-    api.queueList().then((result) => setQueues(result.queues), onFailure);
+    const mine = order.begin();
+    api.queueList().then(
+      (result) => {
+        if (order.answers(mine)) {
+          setQueues(result.queues);
+          report.recovered();
+        }
+      },
+      (error: unknown) => order.fails(mine) && report.failed(error),
+    );
   };
   onCleanup(transport.listen((notification) => notification.method === "queue.changed" && load()));
   load();

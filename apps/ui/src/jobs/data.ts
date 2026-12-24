@@ -40,16 +40,16 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   const onApplied = (listener: AppliedListener) => (listeners.add(listener), () => void listeners.delete(listener));
   onCleanup(() => sync.stop());
   void sync.start(transport).then(() => setLoaded(true));
-  const queues = createQueues(api, transport, failures.report("queues").failed);
+  const queues = createQueues(api, transport, failures.report("queues"));
   const queueNames = createMemo(() => new Map((queues() ?? []).map((queue) => [queue.id, queue.name])));
-  const liveCategories = createLiveCategories(api, transport, failures.report("categories").failed);
+  const liveCategories = createLiveCategories(api, transport, failures.report("categories"));
   const categoryLabels = createMemo(() => categoryNames(liveCategories().items));
   const counts = createLiveCounts(api, transport, link, failures.report("counts"));
   const viewCount = () => {
     const current = counts();
     return current === null ? undefined : countOf(current, sidebar.view());
   };
-  const hasHadJobs = createHistory(api, () => (counts()?.all ?? 0) > 0, failures.report("history").failed);
+  const hasHadJobs = createHistory(api, () => (counts()?.all ?? 0) > 0, failures.report("history"));
   createEffect(() => sidebar.setQueues(queues()));
   createEffect(() => {
     const live = liveCategories();

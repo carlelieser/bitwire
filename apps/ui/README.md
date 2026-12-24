@@ -96,6 +96,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `counts-retry` | The first three reads of the sidebar's counts fail: no numbers show at first, and they arrive at the third retry, 7 s in (retries at 1, 2 and 4 s) |
+| `load-retry` | The first reads of what the list loads fail: the downloads and the queues once, the categories twice, the download history three times, the counts four times. The banner names one failure at a time, and each goes when a read of what it names answers (retries at 1, 2 and 4 s); the queues' goes when a queue changes (`bitwirePreview.engine.queueCreate({ name: "Nightly" })`) |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer`, `start-failed-policy` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update; the fourth says the organization's managed policy cannot be applied and to contact an administrator, with only **Restart engine** |
 | `limit-custom` | The engine's download limit is 3 MB/s, which is no preset: the status bar says so and the speed limit window starts from it |
