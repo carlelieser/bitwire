@@ -203,6 +203,10 @@ async fn a_job_paused_and_resumed_at_once_is_told_both_changes_in_a_chain() {
     let told = pairs(&told_after(&mut slow, &mut adder, &id).await);
 
     let pair = |from: &str, to: &str| (from.to_owned(), to.to_owned());
-    assert_eq!(told, [pair("queued", "paused"), pair("paused", "queued")], "told {told:?}");
+    assert_eq!(
+        told,
+        [pair("queued", "paused"), pair("paused", "queued")],
+        "told {told:?}"
+    );
     assert_chain(&told);
 }
