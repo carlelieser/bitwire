@@ -36,6 +36,7 @@ pub fn landed(
     for record in &landed.added {
         came_back(oracle, record)?;
     }
+    super::owed::check_listed(oracle)?;
     changed(oracle, &landed);
     Ok(())
 }

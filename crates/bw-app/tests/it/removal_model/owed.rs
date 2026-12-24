@@ -62,6 +62,16 @@ impl Owed {
     }
 }
 
+/// A job on the list owes no file work: a restore clears what its job
+/// owed in the transaction that brings it back.
+pub fn check_listed(oracle: &Oracle) -> Result<(), String> {
+    let listed = oracle.owed.rows.iter().find(|(job, _)| oracle.rows.has(**job));
+    match listed {
+        Some((job, work)) => Err(format!("{job} is on the list and still owes {work:?}")),
+        None => Ok(()),
+    }
+}
+
 /// A job a transaction took with work its calls agree on owes it, in that
 /// transaction, on that path.
 pub fn check_took(oracle: &Oracle, one: &Taken) -> Result<(), String> {

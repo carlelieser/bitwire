@@ -106,7 +106,13 @@ impl Scene<'_> {
             let removal = Removal { data: bw_app::Data::Delete, expect: None };
             return Some(Step::Remove { ids: vec![job], removal, into: None, hold: None });
         }
-        let name = &self.oracle.taken.iter().rev().find(|one| one.id() == job)?.record.name;
+        let one = self.oracle.taken.iter().rev().find(|one| one.id() == job)?;
+        // Undo brings it back while it still owes the work the store kept.
+        if let Some(undo) = one.undo.filter(|_| is_held(one) && draw.chance(1, 3)) {
+            let (hold, is_untrash_refused) = (None, false);
+            return Some(Step::Restore { undo, hold, is_untrash_refused });
+        }
+        let name = &one.record.name;
         let again = self.listed(|other| other.name == *name);
         match (again.first(), draw.chance(1, 2)) {
             (None, _) if self.oracle.taken.last().is_some_and(|one| one.id() != job) => Some(Step::Crash),
