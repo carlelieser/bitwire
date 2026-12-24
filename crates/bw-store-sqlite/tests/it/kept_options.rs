@@ -165,7 +165,10 @@ async fn an_unknown_key_outlives_a_save_that_changes_another_option() {
         ..job(JOB, QUEUE)
     };
 
-    store.commit(vec![StateWrite::put_job(changed)]).await.expect("save");
+    store
+        .commit(vec![StateWrite::put_job(changed)])
+        .await
+        .expect("save");
 
     let saved = options(&path);
     assert_eq!(saved["later"], serde_json::json!({"a": [1, null]}), "{saved}");
