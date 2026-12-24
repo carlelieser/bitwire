@@ -140,14 +140,17 @@ impl fmt::Display for AppError {
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
-            Self::ConnectionsInUse(ConnectionLimit::Host) => {
-                formatter.write_str("every connection the host's limit allows stayed in use")
-            }
-            Self::ConnectionsInUse(ConnectionLimit::Global) => {
-                formatter.write_str("every connection the global limit allows stayed in use")
-            }
+            Self::ConnectionsInUse(limit) => formatter.write_str(in_use(*limit)),
             Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
         }
+    }
+}
+
+/// Why a probe found no connection free under `limit`.
+fn in_use(limit: ConnectionLimit) -> &'static str {
+    match limit {
+        ConnectionLimit::Host => "every connection the host's limit allows stayed in use",
+        ConnectionLimit::Global => "every connection the global limit allows stayed in use",
     }
 }
 
