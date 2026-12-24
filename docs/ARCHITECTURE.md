@@ -2816,32 +2816,48 @@ deltas rather than full snapshots:
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
 - Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
   settings, and standalone add windows go through one activator. A request
-  from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the app's own
-  menu), gives the window focus with Tauri's `set_focus`. From outside, on
-  Linux, it calls GTK's `present` on the window, after `set_startup_id` with
+  from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the command
+  palette, the macOS app menu), gives the window focus with Tauri's
+  `set_focus` and asks for nothing. From outside, on Linux, it calls GTK's
+  `present` on the window, on the main thread, after `set_startup_id` with
   the activation token of the input that asked when there is one; GTK turns
   that into an `xdg-activation` request on Wayland and into startup
-  notification on X11. A second start reads
-  `XDG_ACTIVATION_TOKEN`, else `DESKTOP_STARTUP_ID`, once. The
-  single-instance plugin passes on only the arguments and the working
-  folder, so the new process makes the plugin's own `ExecuteCallback` call
-  on the session bus itself, with `--activation-token=<token>` added to its
-  arguments; if that call fails, the plugin's own check follows, without the
-  token. The running instance takes that argument out before anything reads
-  the arguments, so it is never logged or taken as a link. A request from
-  outside the app with no token (the tray, whose StatusNotifierItem calls
-  reach the shell through `tray-icon` without one; a notification; a start
-  without one) also sets the window's urgency hint, which the window's
-  gaining focus clears. On macOS and Windows the window takes focus and asks
-  for nothing. Each attempt writes one line to the shell's stderr,
-  `bitwire: debug window.raise` followed by `window` (its label), `trigger`
-  (`second_instance`, `tray`, `menu` for the command palette, `shortcut`,
-  `notification`, or `dock`), `token` (whether one came, never its value),
-  `active` (each open window's label and whether it is active),
-  `urgency_hint` and `transient_for` (the parent's label, `other`, or
-  `none`; both `unknown` where only GTK can tell), and `outcome` (`ok` or
-  `failed`, of the present or focus call). It names no path, link, or
-  token.
+  notification on X11. The packages' desktop entry carries
+  `StartupNotify=true` (`linux/bitwire.desktop`, the deb's and rpm's
+  `desktopTemplate`; the AppImage takes the deb's), without which the
+  launcher gives no token. Each start reads `XDG_ACTIVATION_TOKEN`, else
+  `DESKTOP_STARTUP_ID`, first thing in `run` while the process has one
+  thread, and removes both from its environment, so nothing it starts (the
+  engine, a browser) inherits a spent token; GTK keeps its own copy of
+  `DESKTOP_STARTUP_ID` from before `main`. A token is 1 to 1,024 printable
+  ASCII characters; anything else counts as none. The single-instance
+  plugin passes on only the arguments and the working folder, so a second
+  start with a token makes the plugin's own `ExecuteCallback` call on the
+  session bus itself (tauri-plugin-single-instance, pinned to the version
+  whose name and path it copies), with `--activation-token=<token>` added
+  to its arguments; if that call fails or is not answered in 2 s, the
+  plugin's own call follows, without the token. The running instance takes
+  that argument out before anything reads the arguments, so it is never
+  logged or taken as a link, and passes every other argument on unchanged
+  and in order. A request from outside the app with no token (the tray,
+  whose StatusNotifierItem calls reach the shell through `tray-icon`
+  without one; a notification; a start without one) also asks for
+  attention: each time it clears the window's urgency hint and sets it
+  again, so the desktop announces it again, unless the window already has
+  focus. A window raised with a token that has not taken focus 500 ms later
+  asks for attention the same way. Gaining focus clears the hint. GTK 3.24
+  sets the hint on X11 only; on Wayland mutter shows its own "is ready"
+  notice for a refused activation. On macOS and Windows the window takes
+  focus and asks for nothing. Each attempt writes one line to the shell's
+  stderr, `bitwire: debug window.raise` followed by `window` (its label),
+  `trigger` (`second_instance`, `tray`, `menu` for the command palette and
+  the macOS app menu, `shortcut`, `notification`, or `dock`), `token`
+  (whether one came, never its value), `active` (each open window's label
+  and whether it is active), `has_urgency_hint` (whether the attempt asked
+  for attention), `transient_for` (the parent's label, `other`, or `none`;
+  `unknown` where only GTK can tell, `error` where asking GTK failed), and
+  `outcome` (`ok` or `failed`, of the present or focus call). It names no
+  path, link, or token.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
 - Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
