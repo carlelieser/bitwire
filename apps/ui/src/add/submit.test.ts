@@ -26,18 +26,20 @@ const adds = (calls: Call[]) => calls.filter(([method]) => method === "job.add")
 const methods = (calls: Call[]) => calls.map(([method]) => method);
 const sizeOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
-/** The engine refusing the `nth` `job.add` (from 0) as it does a row's option, naming `inputs[row]`. */
-function refusingAdd(nth: number, row: number): Intercept {
+/** The engine refusing the `nth` `job.add` (from 0) with `data`. */
+function refusingAddWith(nth: number, data: object): Intercept {
   let seen = 0;
   return (method) => {
     if (method !== "job.add") {
       return undefined;
     }
     seen += 1;
-    const data = { kind: "invalid_input", field: "userAgent", path: `inputs[${row}].options.userAgent` };
     return seen - 1 === nth ? new EngineError({ code: 1104, message: "the engine's own words", data: data as never }) : undefined;
   };
 }
+
+/** The engine refusing the `nth` `job.add` (from 0) as it does a row's option, naming `inputs[row]`. */
+const refusingAdd = (nth: number, row: number) => refusingAddWith(nth, { kind: "invalid_input", field: "userAgent", path: `inputs[${row}].options.userAgent` });
 
 /** Every `job.add` answers with no views, as when they are past what an answer lists. */
 const unlisted: Reply = ([method], reply) => (method === "job.add" ? { ...(reply as object), jobs: [] } : reply);
@@ -197,6 +199,19 @@ describe("a refused later call", () => {
     expect(refused?.inputs).toEqual(rows.slice(3, 6));
     expect(form.entries().map((entry) => entry.input)).toEqual(rows.slice(3));
     expect(form.entries().filter((entry) => entry.status.kind === "refused").map((entry) => [entry.input, Object.keys(entry.refusals)])).toEqual([[rows[4], ["userAgent"]]]);
+  });
+
+  it("holds the row a later call's path refusal names refused, in the window's words", async () => {
+    const tooLong = { kind: "invalid_input", field: "directory", path: "inputs[1]", size: { bytes: 40_000, maxBytes: 32_767 } };
+    const { api } = await fakeApi("empty", refusingAddWith(1, tooLong));
+    const rows = links(7);
+    const form = createRoot(() => createAddForm(api, rows.join("\n"), { findJob: () => undefined, limits: SMALL }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(await form.send(false, async () => undefined)).toBeUndefined();
+
+    expect(form.entries().filter((entry) => form.paths.isRefused(entry)).map((entry) => entry.input)).toEqual([rows[4]]);
+    expect(form.failure()).toBeNull();
   });
 
   it("adds nothing twice when added again", async () => {
