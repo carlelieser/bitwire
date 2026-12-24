@@ -5,9 +5,13 @@ mod config_change;
 mod config_round_trip;
 mod config_show;
 mod console;
+#[cfg(unix)]
+mod control;
 mod detach;
 mod global_options;
 mod inherit;
+#[cfg(unix)]
+mod limit;
 mod location;
 #[cfg(unix)]
 mod ls;
@@ -15,6 +19,8 @@ mod process;
 mod real_engine;
 #[cfg(unix)]
 mod reference;
+#[cfg(unix)]
+mod rm;
 #[cfg(unix)]
 mod show;
 mod start;

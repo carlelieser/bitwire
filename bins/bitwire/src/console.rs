@@ -1,20 +1,26 @@
 //! Where results and errors go: results to stdout, errors to stderr.
 
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 
 use crate::failure::Failure;
 
-/// What a command prints: its result on stdout, and a line on stderr that
-/// says what an empty result means.
+/// What a command prints: its result on stdout, the `error:` lines of the
+/// inputs that failed, and a line on stderr that says what an empty result
+/// means or how many inputs went through. `code` is the exit status.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Printed {
     pub out: String,
+    pub errors: Vec<String>,
     pub notice: Option<String>,
+    pub code: u8,
 }
 
 impl From<String> for Printed {
     fn from(out: String) -> Self {
-        Self { out, notice: None }
+        Self {
+            out,
+            ..Self::default()
+        }
     }
 }
 
@@ -63,6 +69,7 @@ pub struct Console<'a> {
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
     terminal: Terminal,
+    answers: Option<&'a mut dyn BufRead>,
 }
 
 impl<'a> Console<'a> {
@@ -72,7 +79,34 @@ impl<'a> Console<'a> {
             out,
             err,
             terminal: Terminal::default(),
+            answers: None,
         }
+    }
+
+    /// A console on a terminal: `answers` is what the person types.
+    #[must_use]
+    pub fn with_answers(self, answers: &'a mut dyn BufRead) -> Self {
+        Self {
+            answers: Some(answers),
+            ..self
+        }
+    }
+
+    /// A person is there to answer a question.
+    pub fn can_ask(&self) -> bool {
+        self.answers.is_some()
+    }
+
+    /// Asks `question` on stderr; only `y` and `yes`, in either case, say
+    /// yes, and a closed input says no.
+    pub fn ask(&mut self, question: &str) -> io::Result<bool> {
+        write!(self.err, "{question} [y/N] ")?;
+        self.err.flush()?;
+        let mut line = String::new();
+        if let Some(answers) = self.answers.as_mut() {
+            answers.read_line(&mut line)?;
+        }
+        Ok(matches!(line.trim().to_lowercase().as_str(), "y" | "yes"))
     }
 
     #[must_use]
@@ -105,6 +139,11 @@ impl<'a> Console<'a> {
         if let Some(hint) = &failure.hint {
             let _ = writeln!(self.err, "hint: {hint}");
         }
+    }
+
+    /// An `error:` line of an input that failed, which does not end the run.
+    pub fn error(&mut self, message: &str) {
+        let _ = writeln!(self.err, "error: {message}");
     }
 
     /// A line of `-v` detail, on stderr.

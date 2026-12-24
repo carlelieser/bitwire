@@ -4,6 +4,10 @@
 use std::sync::Arc;
 
 #[cfg(unix)]
+pub mod changes;
+#[cfg(unix)]
+pub mod changing;
+#[cfg(unix)]
 pub mod fake;
 pub mod launcher;
 #[cfg(unix)]
@@ -187,9 +191,23 @@ pub async fn run_on<C: Connect>(
     terminal: Terminal,
     connector: impl FnOnce(&GlobalArgs) -> C,
 ) -> Ran {
+    run_answering(args, (terminal, None), connector).await
+}
+
+/// A run whose stdout is `terminal`, and whose person types `answers` when
+/// there are some.
+pub async fn run_answering<C: Connect>(
+    args: &[&str],
+    (terminal, answers): (Terminal, Option<&str>),
+    connector: impl FnOnce(&GlobalArgs) -> C,
+) -> Ran {
     let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut typed = std::io::Cursor::new(answers.unwrap_or_default().to_owned());
     let code = {
         let mut console = Console::new(&mut out, &mut err).with_terminal(terminal);
+        if answers.is_some() {
+            console = console.with_answers(&mut typed);
+        }
         let args = std::iter::once("bitwire")
             .chain(args.iter().copied())
             .map(Into::into);

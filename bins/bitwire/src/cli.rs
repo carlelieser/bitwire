@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 
 use crate::state::StateName;
 
@@ -56,6 +56,32 @@ pub enum Command {
     /// Show one download in detail
     #[command(after_help = "Examples:\n  bitwire show 01HF8Q2K\n  bitwire show 01HF8Q2K --log")]
     Show(ShowArgs),
+    /// Pause downloads
+    #[command(after_help = "Examples:\n  bitwire pause 01HF8Q2K\n  bitwire pause 01HF8Q2K 01HG0A1B")]
+    Pause(JobsArgs),
+    /// Queue paused downloads again
+    #[command(after_help = "Examples:\n  bitwire resume 01HF8Q2K\n  bitwire resume 01HF8Q2K 01HG0A1B")]
+    Resume(JobsArgs),
+    /// Queue failed downloads again
+    #[command(after_help = "Examples:\n  bitwire retry 01HF8Q2K\n  bitwire retry 01HF8Q2K 01HG0A1B")]
+    Retry(JobsArgs),
+    /// Remove downloads from the list
+    #[command(
+        long_about = "Remove downloads from the list.\n\nFinished files stay where they are, or go to the Trash with --trash. A download that is not finished needs --cancel, which also deletes its partial data. Asks first on a terminal; elsewhere it needs --yes.",
+        after_help = "Examples:\n  bitwire rm 01HF8Q2K --trash\n  bitwire rm 01HF8Q2K 01HG0A1B --cancel --yes"
+    )]
+    Rm(RmArgs),
+    /// Move downloads to another queue or place in their queue
+    #[command(
+        after_help = "Examples:\n  bitwire mv 01HF8Q2K --queue night\n  bitwire mv 01HF8Q2K --before 01HG0A1B"
+    )]
+    Mv(MvArgs),
+    /// Show or set the download speed limit
+    #[command(
+        long_about = "Show or set the download speed limit.\n\nWith no speed, prints the limits. A speed is a number with an optional unit per second: K, M, G (decimal) or Ki, Mi, Gi (binary), such as 5M or 512Ki. off removes the limit.",
+        after_help = "Examples:\n  bitwire limit 5M\n  bitwire limit off --queue night"
+    )]
+    Limit(LimitArgs),
     /// Read and change the engine's settings
     Config {
         #[command(subcommand)]
@@ -120,4 +146,57 @@ pub struct ShowArgs {
     /// Print the whole log, not its last 20 lines
     #[arg(long)]
     pub log: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct JobsArgs {
+    /// Downloads, each by its id or 4 to 26 characters of its start
+    #[arg(required = true, value_name = "JOB")]
+    pub jobs: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct RmArgs {
+    /// Downloads, each by its id or 4 to 26 characters of its start
+    #[arg(required = true, value_name = "JOB")]
+    pub jobs: Vec<String>,
+    /// Also remove downloads that are not finished, deleting their partial data
+    #[arg(long)]
+    pub cancel: bool,
+    /// Move finished files to the Trash instead of keeping them
+    #[arg(long)]
+    pub trash: bool,
+    /// Do not ask first
+    #[arg(short, long)]
+    pub yes: bool,
+}
+
+#[derive(Debug, Args)]
+#[command(group(ArgGroup::new("place").required(true).multiple(true).args(["queue", "before", "first", "last"])))]
+pub struct MvArgs {
+    /// Downloads, each by its id or 4 to 26 characters of its start
+    #[arg(required = true, value_name = "JOB")]
+    pub jobs: Vec<String>,
+    /// Move them to this queue, by name
+    #[arg(long, value_name = "NAME")]
+    pub queue: Option<String>,
+    /// Put them just before this download
+    #[arg(long, value_name = "JOB", conflicts_with_all = ["first", "last"])]
+    pub before: Option<String>,
+    /// Put them first in their queue
+    #[arg(long, conflicts_with = "last")]
+    pub first: bool,
+    /// Put them last in their queue
+    #[arg(long)]
+    pub last: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct LimitArgs {
+    /// A speed per second, such as 5M or 512Ki, or off
+    #[arg(value_name = "RATE", allow_hyphen_values = true)]
+    pub rate: Option<String>,
+    /// Show or set this queue's limit, by name
+    #[arg(long, value_name = "NAME")]
+    pub queue: Option<String>,
 }

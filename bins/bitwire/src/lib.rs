@@ -4,10 +4,13 @@
 mod cli;
 mod clock;
 mod config;
+mod confirm;
 mod connect;
 mod console;
 pub mod exit;
 mod failure;
+mod jobs;
+mod limit;
 mod ls;
 mod output;
 mod prefix;
@@ -31,7 +34,7 @@ pub use failure::Failure;
 
 use cli::{Cli, Color, Command};
 use console::Printed;
-use output::Output;
+use output::{Ctx, Output};
 use table::Layout;
 
 /// Runs one command line and returns the exit status; results go to
@@ -48,17 +51,16 @@ pub async fn run<C: Connect>(
     };
     let connector = connector(&cli.global);
     let output = output_of(&cli.global, console.terminal());
-    let outcome = execute(&cli, output, &connector).await;
+    let outcome = execute(&cli, Ctx::new(output, &connector), console).await;
     for line in connector.detail() {
         console.note(&line);
     }
     let shown = match outcome {
-        Ok(_) if cli.global.quiet => Ok(()),
-        Ok(printed) => show_printed(console, &printed),
+        Ok(printed) => show_printed(console, &printed, cli.global.quiet),
         Err(failure) => Err(failure),
     };
     match shown {
-        Ok(()) => exit::SUCCESS,
+        Ok(code) => code,
         Err(failure) => {
             console.failure(&failure);
             failure.code
@@ -66,23 +68,36 @@ pub async fn run<C: Connect>(
     }
 }
 
-fn show_printed(console: &mut Console<'_>, printed: &Printed) -> Result<(), Failure> {
-    console
-        .result(&printed.out)
-        .map_err(|error| Failure::unwritten(&error))?;
-    if let Some(notice) = &printed.notice {
+/// Writes what a command printed and gives its exit status; `-q` keeps
+/// only the `error:` lines.
+fn show_printed(console: &mut Console<'_>, printed: &Printed, is_quiet: bool) -> Result<u8, Failure> {
+    if !is_quiet {
+        console
+            .result(&printed.out)
+            .map_err(|error| Failure::unwritten(&error))?;
+    }
+    for message in &printed.errors {
+        console.error(message);
+    }
+    if let Some(notice) = printed.notice.as_ref().filter(|_| !is_quiet) {
         console.notice(notice);
     }
-    Ok(())
+    Ok(printed.code)
 }
 
-async fn execute(cli: &Cli, output: Output, connector: &impl Connect) -> Result<Printed, Failure> {
+async fn execute(cli: &Cli, ctx: Ctx<'_, impl Connect>, console: &mut Console<'_>) -> Result<Printed, Failure> {
     match &cli.command {
-        Command::Config { command } => config::run(command, cli.global.json, connector)
+        Command::Config { command } => config::run(command, cli.global.json, ctx.connector)
             .await
             .map(Printed::from),
-        Command::Ls(args) => ls::run(args, output, connector).await,
-        Command::Show(args) => show::run(args, output, connector).await,
+        Command::Ls(args) => ls::run(args, ctx.output, ctx.connector).await,
+        Command::Show(args) => show::run(args, ctx.output, ctx.connector).await,
+        Command::Pause(args) => jobs::control::run(jobs::PAUSE, args, ctx).await,
+        Command::Resume(args) => jobs::control::run(jobs::RESUME, args, ctx).await,
+        Command::Retry(args) => jobs::control::run(jobs::RETRY, args, ctx).await,
+        Command::Rm(args) => jobs::rm::run(args, ctx, console).await,
+        Command::Mv(args) => jobs::mv::run(args, ctx).await,
+        Command::Limit(args) => limit::run(args, ctx).await,
     }
 }
 

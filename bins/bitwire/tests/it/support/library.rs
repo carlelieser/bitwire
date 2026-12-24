@@ -14,6 +14,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
 use serde_json::{Value, json};
 
+use super::changes;
 use super::fake::{serve, welcome};
 
 pub fn default_queue() -> String {
@@ -85,16 +86,19 @@ fn answer(request: &Request, jobs: &[JobView], page: usize) -> Result<Value, Rpc
         "job.list" => Ok(list(&request.params, jobs, page)),
         "job.get" => get(&request.params, jobs),
         "queue.list" => Ok(queues()),
-        other => Err(RpcError::new(
-            ErrorKind::Internal,
-            format!("the fake has no {other}"),
-        )),
+        "job.pause" | "job.resume" | "job.retry" | "job.move" => {
+            Ok(changes::change(&request.method, &request.params, jobs))
+        }
+        "job.remove" => Ok(changes::remove(&request.params, jobs)),
+        other => changes::other(other, &request.params),
     }
 }
 
 fn queues() -> Value {
     let queue = |id: String, name: &str, is_default: bool| json!({ "id": id, "name": name, "maxActive": 3, "isPaused": false, "isDefault": is_default });
-    json!({ "queues": [queue(default_queue(), "Default", true), queue(night_queue(), "night", false)] })
+    let mut night = queue(night_queue(), "night", false);
+    night["downloadLimit"] = json!(1_048_576);
+    json!({ "queues": [queue(default_queue(), "Default", true), night] })
 }
 
 fn get(params: &Value, jobs: &[JobView]) -> Result<Value, RpcError> {
@@ -173,7 +177,16 @@ impl Held {
         self.bitwire_on(args, bitwire::Terminal::default()).await
     }
 
+    /// Runs `bitwire` on a terminal where the person types `answers`.
+    pub async fn bitwire_asked(&self, args: &[&str], answers: &str) -> super::Ran {
+        self.run(args, bitwire::Terminal::default(), Some(answers)).await
+    }
+
     pub async fn bitwire_on(&self, args: &[&str], terminal: bitwire::Terminal) -> super::Ran {
+        self.run(args, terminal, None).await
+    }
+
+    async fn run(&self, args: &[&str], terminal: bitwire::Terminal, answers: Option<&str>) -> super::Ran {
         let data = self.dir.path().join("data");
         let data = data.to_str().expect("UTF-8");
         let args: Vec<&str> = args
@@ -181,6 +194,6 @@ impl Held {
             .copied()
             .chain(["--no-spawn", "--data-dir", data])
             .collect();
-        super::run_on(&args, terminal, bitwire::LocalEngine::new).await
+        super::run_answering(&args, (terminal, answers), bitwire::LocalEngine::new).await
     }
 }
