@@ -19,7 +19,7 @@ function failureIn(name: "start-failed" | "start-failed-config" | "start-failed-
   if (connection.kind !== "refused") {
     throw new Error(`${name} refuses the start`);
   }
-  return { kind: "failed", cause: connection.cause, reason: connection.reason };
+  return { kind: "failed", cause: connection.cause, reason: "reason" in connection ? connection.reason : undefined };
 }
 
 /** The text a person sees, but for values, which keep their own words. */
