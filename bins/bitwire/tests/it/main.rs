@@ -10,6 +10,7 @@ mod control;
 mod detach;
 #[cfg(unix)]
 mod exit_codes;
+mod exit_mapping;
 mod global_options;
 mod inherit;
 #[cfg(unix)]
