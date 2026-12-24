@@ -764,7 +764,211 @@ User-editable.
   states given, date is the time added, size is the total size, and a job
   of unknown size is outside any size bound. Category is one category's
   jobs, by its id (F-3.3); an id that names no category is refused.
-- Retention: keep forever / N days / N items; "clear completed" action.
+- Retention (`history.retention`): `forever`, `<N>d` (1 to 36500 days), or
+  `<N> items` (1 to 1000000; `1 item` too), in any case; it reads back in
+  that form, `1 item` for one. A refused value carries `data.field`
+  `history.retention` and the rule it broke in `data.rule`, for a client
+  to word: `notARetention` (none of the forms), `notACount` (the count is
+  not a whole number), or `tooLarge` / `tooSmall` with the `range` it may
+  keep (`unit` `days` or `items`, `min`, `max`). `history.countExpired
+  { retention }` answers `{ count, pending? }`, removing none, by the same
+  selection the pass acts on now, after writing the ageing starts a hold
+  owes as the pass does first: `count`, how many finished downloads
+  that value would remove now (for days while a wall clock reading is
+  watched, by the lower bound below); and while one is watched, for days,
+  `pending { count, remainingSeconds }`: `count`, how many it would remove
+  in all were the watched wall clock's current reading the time, and
+  `remainingSeconds`, the engine's running time still to watch it. The
+  count is an estimate of what goes when the watch ends: the engine then
+  believes the reading it first watched plus the running time watched
+  (below), which is the current reading plus `remainingSeconds` less the
+  time the engine was off since it first watched, so more or fewer may go
+  then. Items never carry `pending`. Settings asks before a value that
+  removes downloads now or once the clock is confirmed (Confirmation
+  dialogs). Only `Complete` jobs age: a failed job stays
+  until the person retries or removes it, and a job that is not finished is
+  never touched. Days count from when the job started to age (`ages_from`),
+  which is set only by a hold (below) or, while the engine trusts the time
+  through a hold, as the job completes. A hold owes every complete job not
+  yet ageing whose place in the completion order was handed out before
+  the hold's reading was first watched or followed an ageing start: the
+  time the hold believes, `history.highest` (the highest trusted time the
+  engine ever believed), or the job's own completion time, whichever is
+  latest. A job that completes later, as while a watch is under way, waits
+  for the next hold: a watch resumed across a long shutdown believes its
+  first reading plus the running time watched, which can be far before a
+  download that finished late in it. What a hold owes is kept in
+  `history.ageing` (the time and the last place it covers) until it is
+  written, so a stop or a crash in between leaves it to the next start's
+  pass. A hold that believes a time more than 2 minutes behind
+  `history.highest`, as one of a clock that restored a stale time at boot
+  does, owes nothing: a job it would owe may have completed long after
+  `history.highest`, in a run that ended while a reading was watched, so
+  it waits for a hold not behind it. A job that completes while a hold
+  not behind `history.highest` by more than 2 minutes, whose wall clock
+  reading was within 2 minutes of the time it believes, and not of a watch
+  a start went on with from `history.pending` (that believes a time behind
+  the real one by the time the engine was off, which a clock that stood
+  still meanwhile reads in step with), was reached in this run, no reading
+  is watched, and the wall clock is in step with the
+  trusted time starts to age at once: at the wall clock, never later than
+  the trusted time nor earlier than `history.highest` or its own
+  completion time; at a time more than 2 minutes behind
+  `history.highest` it waits for a hold. So a clock that read 2020 for a
+  while and was then set right never makes the downloads of that while
+  look old, and after a genuine backward correction the jobs that complete
+  until the trusted time is back at `history.highest` wait for the first
+  hold not behind it, in that run or, if it ends first, a later one, and
+  start to age at `history.highest`: a delay of the correction's size and
+  up to the hour of running time that hold comes within, never a
+  deletion. A job is out when it started to age more than N days
+  ago. Items keep the N most recently completed by the order jobs
+  completed in, which only moves forward whatever the clock reads: a
+  job's place is handed out as it completes, in the same write, and never
+  again, even once the newest job is removed, unless the store cannot
+  read `history.completions`: the order then goes on after the highest
+  place a job holds or the clock marks name, which the engine log
+  reports, so a removed newest job's place above those can be handed out
+  again. The completion time shown
+  stays the wall clock's. History from before the upgrade that keeps
+  this order takes its place in it in the order its jobs were stored,
+  never by the completion time a wall clock wrote then, and starts ageing
+  at the first hold, which stamps each job with the time it owes, so it
+  is removed no sooner than its completion time would have it. The pass
+  stamps them under any policy, `forever` included, 10,000 to a write
+  under the jobs lock, and a stop ends it between writes; the next
+  start's pass stamps the rest. A first start on a date in the past that
+  is held (an hour offline on a flat clock battery) so never makes that
+  history look old once the clock is right. One on a date in the future
+  that is held removes nothing: the history from before the upgrade ages
+  from that date, the clock set right reads behind `history.highest`, and
+  the downloads that complete then wait, and start to age at
+  `history.highest`, so the cost is a delay of the error's size.
+  The engine applies the policy as it starts, every 15 minutes, and when the
+  setting changes, and removes the jobs it has run out for the way a
+  person's removal from history does: `job.removed` is sent for each, the
+  sealed request context, search words, and log go, and the file on disk is
+  never touched. Such a removal cannot be undone. Jobs go 100 at a time with
+  a second between batches, so a long history does not hold the engine; a
+  change of the setting ends the pass under way before its next job and
+  starts another. Jobs go in the order they started to age, and one that
+  is gone by the time the pass reaches it is skipped. A job the store
+  fails to remove is skipped too and tried again at each pass, so it never
+  holds back the rest; the engine's log reports it with its id once as it
+  starts failing, and again only after it was removed or left the jobs
+  past the policy in between.
+  The pass is not work for idle exit (ARCHITECTURE §2): it never keeps the
+  engine running, and a stop, idle exit's included, waits for the job it
+  is removing and ends the pass there; the jobs left go at the next
+  start's pass. A person's removal and the pass never both remove a job: whichever
+  reaches it first removes it, and the other finds it gone, so a person's
+  removal of a job the pass removed fails as an unknown job and offers no
+  Undo. Undo of a person's removal brings a complete job back as if it had
+  just completed: last in the completion order, and ageing as a job that
+  completes then does, at once or from a later hold, so the next pass does
+  not take it straight out again,
+  and a pass under way does not either: the pass removes a job only while it
+  still holds the place in the order and the ageing start the pass listed it
+  with, checked under the jobs lock through the removal.
+- The history ages by the time the engine trusts, never by the wall clock
+  alone. While the engine runs, the trusted time moves with the time that
+  passes on a clock that keeps counting while the machine sleeps
+  (`CLOCK_BOOTTIME` on Linux, `mach_continuous_time` on macOS, the
+  interrupt time on Windows). At each pass, a wall clock within 2 minutes
+  of the trusted time plus the time that passed is in step: the history
+  ages by it, or by the trusted time plus the time that passed where that
+  is earlier, and the trusted time moves only at a hold (below), so a
+  clock that gains a little at each pass never carries it ahead.
+  A wall clock behind that is followed down at once, since ageing by an
+  earlier time removes less, and is aged by as in step again as soon as
+  it is back in step; one that keeps step with itself behind it for an hour was put
+  right, and becomes the trusted time. A wall clock ahead of it by more
+  than 2 minutes is watched before it is believed, as one that jumped
+  while the engine ran is. The first reading of each run is watched
+  whatever it reads, since the time the engine was off is not known: a
+  clock that stood still while it was off, as one that restores at boot
+  the time it last saved does, reads in step with the time last believed. The engine
+  keeps the watched reading in `history.pending` (the reading first
+  watched, the wall time it is next expected at, the running time
+  watched so far, and the last place in the completion order handed out
+  as it was first read), so the next start goes on watching it. While the engine
+  runs, each pass adds the running time since the last while the wall
+  clock stays within 2 minutes of the reading plus the time that passed;
+  across a shutdown only "not behind it" can be checked, so at a start the
+  wall clock must not read more than 2 minutes behind the time the reading
+  is next expected at, nor behind the last run's floor (below). Until a run has added running time to the watch, a
+  wall clock off the reading it resumed from, as when the network steps a
+  clock that a dual-boot machine kept in local time, is checked again the
+  same way and goes on from its new reading with the time watched before;
+  once the run has added time, it must keep step, except that a wall
+  clock stepped back from it while still more than 2 minutes ahead of the
+  lower bound (below), as the network steps a clock that read ahead at the
+  start, is watched from its new reading from nothing, keeping the place
+  in the completion order the watch began at: no running time before the
+  step was watched on the reading stepped to. A clock ahead at every start
+  and set right early in each run so is held only in a run that keeps step
+  for an hour after it was set right; until then the history ages by the
+  lower bound, which falls behind the real time by the time the engine was
+  off since the last hold, and the downloads of those runs start to age at
+  that hold: late by up to all of that time, never early. A wall clock that reads behind the reading
+  beyond that drops it, as one that starts before it syncs or on a
+  firmware date does, and the next reading ahead is watched from nothing. The
+  last run's floor is the latest of the watched reading's next expected
+  time, the trusted time as that run ended, and the last wall clock
+  reading the engine acted on, kept in `history.read`: every reading the
+  engine takes and acts on, at a pass, a mark, a stop, a completion, an
+  Undo, or a count, is written there in the same write as what it stamps,
+  the count's before it acts, so a crash never leaves a reading acted on
+  unstored. A run's first reading more than 2 minutes behind that floor
+  drops any watch stored and is watched, but no running time is added to
+  it while the wall clock keeps step with it in that run, and a stop
+  stores none of it: a clock whose error began at such a start, as a
+  firmware date at every start, is never believed in that run and removes
+  nothing by its reading. Once the wall clock leaves it, as when the
+  network sets it, the new reading is taken as any other. The next start,
+  if not behind the floor that run left, watches its own first reading
+  from nothing, so a download of the run behind waits for the hold an
+  hour into it: the cost is lateness of up to the rest of that run, the
+  time off after it, and that hour, never a deletion. A clock stuck N
+  days ahead across restarts is so believed an hour into the first run
+  that does not start behind the last, and removes by its reading from
+  then: a download that aged on a right clock goes up to N days early,
+  as a clock wrong at every start that keeps step can. Once a reading
+  has kept step for an hour of running time in all, over as many runs as
+  that takes, the engine believes the reading it first watched plus the
+  running time watched since, or what the reading it goes on from expects
+  where that is earlier, never what the wall clock reads at the time:
+  a start can be checked only for not being behind the last run, so a start
+  that reads a year ahead must not inherit the time watched before it. A
+  wall clock still more than 2 minutes ahead of that belief is watched
+  anew, from its reading then. Each of these is a hold: a watched reading
+  kept for an hour, a wall clock followed down for an hour, and a wall
+  clock in step with the trusted time followed from one reading of a run
+  for an hour, which believes that reading plus the running time since,
+  or the wall clock where that is earlier, and is then followed anew from
+  the wall clock: each such hold gains the trusted time at most the 2
+  minutes the reading may lead it by, so a clock that gains r seconds an
+  hour carries it ahead by at most the lesser of r and 2 minutes an hour
+  while it stays in step. A reading followed down or
+  in step is not stored, so its hour passes within one run. While a
+  reading is watched, days age by the lower bound, the time last believed
+  plus the running time since, which is never later than the real time,
+  so the history ages by less, never more; items go by the completion
+  order and are never held. A first start with no `history.seen` watches
+  its first reading the same way and stores it, as does one whose
+  `history.seen` or `history.pending` cannot be read, which the engine log
+  reports; neither is read as the wall clock. A start whose `history.read`
+  cannot be read, which the log reports too, is taken as one behind the
+  last reading, since reading none would lower its floor: it resumes no
+  stored watch, its run never believes the clock it starts with, and the
+  next start watches its own first reading for an hour. `history.seen` keeps the
+  trusted time after each pass. Every stop, idle exit's included, takes in
+  the wall clock as passes do, after the pass under way, so a run's running
+  time counts to its end; and while a reading is watched the engine stores
+  the belief every minute between passes (a write of these marks, not a
+  pass), so a crash loses at most the minute since. A mark that has the
+  reading believed runs a pass at once.
+- "Clear completed" action.
 - The 100 ms bound holds up to 100,000 jobs, the history size search
   supports. A filter that keeps 2,000 jobs or fewer reads its own index
   and sorts what it keeps. One that keeps more walks the order's index,
@@ -794,7 +998,7 @@ User-editable.
   that word reads only those jobs and tests the word on each, about
   0.6 ms over 100k jobs and over 1M, and a list of ids carries no total
   (store benchmark, release build, macOS, one run on 2026-12-22).
-- **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
+- **Accept:** search over 100k history rows returns in < 100 ms; no download is removed before it is due by the real time unless a wrong wall clock whose error did not begin at a start more than 2 minutes behind the last reading the engine acted on kept step for a full hour of running time: a clock wrong at every start that then keeps step for that hour cannot be told from a right one, so it is believed and retention removes by its reading: one ahead early by at most its error while it is in force, and once the wall clock is followed down from it nothing it lets go is early; one behind only a download that started to age at a time that clock read while the download was listed, never before `history.highest`, early by at most how far that time is before the download completed; once the wall clock reads right again in a run and stays right for the rest of it, every download listed starts to age, while that run lasts, within 3 hours 15 minutes the machine is awake after the later of its completion and the moment the clock was right again plus the largest error ahead of any wrong wall clock that kept step for an hour before, and goes at the first pass after its days and 2 minutes from then; that moment is the run's first reading or the reading that set the clock right, never a first reading more than 2 minutes behind the last reading the engine acted on nor a later reading of that run that keeps its error: such a run never believes the clock it starts with, even a right one, so for a clock right from such a start the bound counts from the first reading of the next run that does not start behind, a delay of up to the rest of that run and the time off after it, never a deletion; while the engine runs, in a run that does not start more than 2 minutes behind the last reading the engine acted on, and the wall clock keeps step with the trusted time, a download that completes once the run has held a reading in step with the clock (an hour into a run that starts with no watch stored, at most two into one that goes on with a stored watch) ages at once and is gone at the first pass after it is due, within 15 minutes, and one that completed earlier in the run starts to age at the hold of the clock followed in step after that, at most three hours into the run, and goes at the first pass after it is due by that start: on a machine left running from a start with no watch stored, a download at the first pass, 15 minutes in, goes 2 hours after it was due, and one 75 minutes in 15 minutes after; after a forward jump, a first start, or a start after a shutdown, rows past the policy by the lower bound are gone at the next pass and the rest once the reading has kept step for an hour of running time in all, across restarts none of which starts behind the last reading the engine acted on; for a person who runs Bitwire a little each day, a watch cycle is the real time the sessions take to run the hour a reading is watched for, and a download goes less than three watch cycles after it was due by the real time (the cycle it completed in, the next, whose hold starts it ageing, and the one whose hold finds it due), a job already ageing less than two: at 20 minutes a day under `7d` a reading is held every third session, and a download that completes as the first session starts goes in the fifteenth, 7 days and 20 minutes after it was due; at 13 minutes a day holds come in the fifth, tenth, fourteenth, and nineteenth sessions, and such a download goes in the nineteenth, 11 days and 6 minutes after it was due; `<N> items` goes by the completion order at every pass, the first after a restart included; a wall clock wrong at a start and set right in that run before it kept step for an hour, or reset at every start to a firmware date behind the last reading the engine acted on, is never believed and removes nothing by its reading.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
 
@@ -2178,7 +2382,7 @@ policy), with the note of who fixes it after it. Changing the value to
 Overwrite asks first (Confirmation dialogs); a value fixed to it asks nothing,
 since nothing changes.
 | Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
-| Keep history | Select: Forever, Days…, Items… (number field for the last two) | Forever | `history.retention` |
+| Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs) | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
 
 **Connections**
@@ -2868,6 +3072,7 @@ is deleted.
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
+| Keep history, to a value that removes downloads now or once the clock is confirmed | "Keep history for {value}?" ({value} as the setting reads back: "30 days", "1 day", "500 downloads", "1 download") | "{n} downloads will be removed from history. The files stay."; one: "1 download will be removed from history. The file stays."; while the engine watches the clock (`pending`), a second sentence: "{p} more will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running."; one: "1 more will be…"; with none now: "No downloads are removed now. {p} will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running. The files stay." ({n} is `count` and {p} is `pending.count` less `count`, from `history.countExpired` for the new value; {m} is `pending.remainingSeconds` in whole minutes, rounded up; none now and none pending: the value is set at once, with no dialog) | — | **Keep** / **Remove** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
 | Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
@@ -2905,7 +3110,8 @@ After confirming:
 - It brings back every job the toast counts, with its id, state, queue, and
   place in the queue. A job that was running queues again; one whose queue
   was deleted meanwhile joins the Default queue. Until the removal is final,
-  no new or renamed download takes a removed job's file name.
+  no new or renamed download takes a removed job's file name. A finished
+  job comes back as just completed for the history's retention (F-3.4).
 - The rows come back unselected, and the selection stays as it is: the
   person may have selected other rows since.
 - Files moved to the Trash go back to the names they had, on every
@@ -3514,7 +3720,10 @@ CLI never has a list of limits of its own.
   `true` or `false`, text that is not JSON) is refused before the engine
   sees it, with the reason as the hint. A value the engine refuses is worded
   from the refusal's typed data: a speed limit by `data.rule` (the range,
-  the most presets, a size per second); a choice, number, size, or duration
+  the most presets, a size per second); `history.retention` by
+  `data.rule` too (`expected from 1 to 36500 days`, `expected forever, a
+  number of days such as 30d, or a number of downloads such as 500 items`);
+  a choice, number, size, or duration
   by `data.allowed` (`expected one of …`, `expected a whole number from 1
   to 32`, `expected a size from 256KiB to 16MiB`, `expected a duration from
   100ms to 1h`), with sizes, speeds, and durations in units, never bytes;

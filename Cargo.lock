@@ -877,7 +877,9 @@ dependencies = [
  "async-trait",
  "bw-core",
  "bw-testkit",
+ "rustix",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
