@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::support::view_jobs::{Jobs, id, job, lettered, open};
 use crate::support::view_selecting::{
-    Pick, name_order, counts, ids, ids_of, in_states, queued_by_name, range, select,
+    Pick, counts, ids, ids_of, in_states, name_order, queued_by_name, range, select,
 };
 
 const CASES: &str = include_str!("../../../../api/selection-totals-cases.json");

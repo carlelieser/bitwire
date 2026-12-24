@@ -103,7 +103,12 @@ impl Model {
             self.count("window brings rows in");
         }
         let reply = (moved.offset, moved.ids, moved.entered);
-        assert_eq!(reply, (landed, ids, entered), "seed {}: the window reply", self.seed);
+        assert_eq!(
+            reply,
+            (landed, ids, entered),
+            "seed {}: the window reply",
+            self.seed
+        );
     }
 
     /// A new job, of a random name, state, size, place, and transfer.
