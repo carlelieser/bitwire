@@ -1,0 +1,97 @@
+// What changing **Keep history** does: a value that would remove no download
+// is set at once, any other asks first, from `history.countExpired`, and a
+// value the engine refuses stays in the field with the reason.
+
+import { createEffect, createMemo, createSignal, on } from "solid-js";
+
+import { reasonOf } from "../engine/errors";
+import type { EngineApi } from "../engine/rpc.gen";
+import type { EngineSettingsStore, Outcome } from "./engine";
+import { type KeepUnit, keptOf, keptValue, RETENTION_KEY, retentionRefusal } from "./retention";
+import { removalOf, type Removal } from "./removal";
+
+/** A change waiting for the person's answer. */
+export interface Asked {
+  value: string;
+  removal: Removal;
+}
+
+export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineApi, "historyCountExpired">) {
+  const [picked, setPicked] = createSignal<KeepUnit>();
+  const [typed, setTyped] = createSignal<string>();
+  const [problem, setProblem] = createSignal<string>();
+  const [asked, setAsked] = createSignal<Asked>();
+  let isBusy = false;
+  const value = createMemo(() => engine.view()?.[RETENTION_KEY] ?? "forever");
+  const kept = () => keptOf(value());
+  const clear = () => {
+    setPicked(undefined);
+    setTyped(undefined);
+    setProblem(undefined);
+    setAsked(undefined);
+  };
+  createEffect(on([value, engine.resets], clear, { defer: true }));
+  const apply = async (next: string): Outcome => {
+    const refusal = await engine.patch({ [RETENTION_KEY]: next });
+    if (refusal === undefined) {
+      clear();
+    }
+    return refusal;
+  };
+  const decide = async (next: string): Outcome => {
+    if (next === "forever") {
+      return apply(next);
+    }
+    try {
+      const removal = removalOf(await api.historyCountExpired({ retention: next }));
+      if (removal === undefined) {
+        return apply(next);
+      }
+      // Enter committed the number, and its keypress would still press the dialog's focused safe button if the dialog opened now.
+      setTimeout(() => setAsked({ value: next, removal }), 0);
+      return undefined;
+    } catch (error) {
+      return retentionRefusal(error) ?? reasonOf(error);
+    }
+  };
+  const request = async (next: string) => {
+    if (isBusy || asked() !== undefined) {
+      return;
+    }
+    isBusy = true;
+    setProblem(await decide(next).finally(() => (isBusy = false)));
+  };
+  return {
+    unit: () => picked() ?? kept().unit,
+    text: () => typed() ?? kept().count,
+    problem,
+    asked,
+    edit: setTyped,
+    /** A number committed: sent when it is a change and not just left as it stands. */
+    commit: (text: string) => {
+      const unit = picked() ?? kept().unit;
+      const next = keptValue(unit, text);
+      if (unit === "forever" || text.trim() === "") {
+        return;
+      }
+      setTyped(text);
+      void (next === value() ? clear() : request(next));
+    },
+    /** A unit chosen: applied at once when a number is there to go with it; otherwise it waits for one, which this says by returning `true`. */
+    choose: (unit: KeepUnit): boolean => {
+      setProblem(undefined);
+      if (unit === "forever" || kept().count !== "") {
+        void request(keptValue(unit, kept().count));
+        return false;
+      }
+      setPicked(unit);
+      setTyped("");
+      return true;
+    },
+    /** The safe button, Esc, or any other way of closing the question. */
+    keep: clear,
+    confirm: async (next: string) => setProblem(await apply(next)),
+  };
+}
+
+export type KeepHistory = ReturnType<typeof createKeepHistory>;

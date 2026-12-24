@@ -29,12 +29,23 @@ function checkIds(ids: readonly string[] | undefined): void {
   }
 }
 
+/** The shortest and longest `idPrefix`, as the engine's. */
+const ID_PREFIX = /^[0-9A-HJKMNP-TV-Z]{4,26}$/i;
+
+/** An `idPrefix` that is not 4 to 26 characters of a job id is refused, as the engine refuses it. */
+function checkIdPrefix(prefix: string | undefined): void {
+  if (prefix !== undefined && !ID_PREFIX.test(prefix)) {
+    throw refused({ kind: "invalid_params", field: "idPrefix" }, "idPrefix must be 4 to 26 characters of 0-9 and A-Z without I, L, O, and U");
+  }
+}
+
 /** The query's words; a query past a limit, `states` naming none, or a malformed `ids`, is refused. */
 export function queryWords(params: JobListParams): string[] | undefined {
   if (params.states?.length === 0) {
     throw refused({ kind: "invalid_params" }, "states must name at least one state");
   }
   checkIds(params.ids);
+  checkIdPrefix(params.idPrefix);
   if (params.query === undefined) {
     return undefined;
   }
@@ -67,7 +78,8 @@ export function isListed(entry: JobView, params: JobListParams, wanted: string[]
   const isSized = isInRange(entry.totalBytes, params.minSize, params.maxSize);
   const hasEveryWord = wanted === undefined || hasWords(entry, wanted);
   const isNamed = params.ids === undefined || params.ids.includes(entry.id);
-  const isFiltered = isInState && isInQueue && isInCategory && isNamed;
+  const hasPrefix = params.idPrefix === undefined || entry.id.toUpperCase().startsWith(params.idPrefix.toUpperCase());
+  const isFiltered = isInState && isInQueue && isInCategory && isNamed && hasPrefix;
   const isInRanges = isAdded && isSized;
   return isFiltered && isInRanges && hasEveryWord;
 }
