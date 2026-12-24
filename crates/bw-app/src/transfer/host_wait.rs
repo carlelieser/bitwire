@@ -42,9 +42,7 @@ impl Attempt<'_> {
             self.until_stopped(clock.sleep(delay)).await?;
         }
         if is_waiting {
-            jobs.apply(self.id, Event::WaitEnded, "host quiet")
-                .await
-                .map_err(|_| Halt::Gone)?;
+            self.start_again(Event::WaitEnded, "host quiet").await?;
         }
         Ok(())
     }

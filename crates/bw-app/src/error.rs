@@ -66,6 +66,8 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
+    /// The engine is stopping, so the work did not begin.
+    Stopping,
     /// `job.probe` sent nothing: every connection this limit allows stayed
     /// in use for as long as it waits.
     ConnectionsInUse(ConnectionLimit),
@@ -128,6 +130,7 @@ impl fmt::Display for AppError {
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
+            Self::Stopping => formatter.write_str("the engine is stopping"),
             Self::ConnectionsInUse(ConnectionLimit::Host) => {
                 formatter.write_str("every connection the host's limit allows stayed in use")
             }

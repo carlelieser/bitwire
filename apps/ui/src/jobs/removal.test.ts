@@ -65,17 +65,17 @@ describe("removalRequests", () => {
 
   it("sends each kind with its own choice", () => {
     expect(removalRequests(mixed, new Set(["data"]))).toEqual([
-      { isFinished: false, params: { ids: ["b"], deleteData: true } },
-      { isFinished: true, params: { ids: ["a"], deleteData: false } },
+      { isFinished: false, params: { ids: ["b"], deleteData: true, expect: "unfinished" } },
+      { isFinished: true, params: { ids: ["a"], deleteData: false, expect: "finished" } },
     ]);
     expect(removalRequests(mixed, new Set(["trash"]))).toEqual([
-      { isFinished: false, params: { ids: ["b"], deleteData: false } },
-      { isFinished: true, params: { ids: ["a"], deleteData: true } },
+      { isFinished: false, params: { ids: ["b"], deleteData: false, expect: "unfinished" } },
+      { isFinished: true, params: { ids: ["a"], deleteData: true, expect: "finished" } },
     ]);
   });
 
   it("sends nothing for a kind with no jobs", () => {
-    expect(removalRequests(planRemoval([row("a", "complete")]), new Set())).toEqual([{ isFinished: true, params: { ids: ["a"], deleteData: false } }]);
+    expect(removalRequests(planRemoval([row("a", "complete")]), new Set())).toEqual([{ isFinished: true, params: { ids: ["a"], deleteData: false, expect: "finished" } }]);
   });
 });
 

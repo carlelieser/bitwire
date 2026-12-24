@@ -114,10 +114,7 @@ async fn undo_brings_the_context_back_with_its_job() {
 
     let removed = fixture.engine.remove(id, Data::Keep).await.expect("remove");
     assert_eq!(stored(&fixture, id).await, None, "the context left with its job");
-    let removal = fixture
-        .engine
-        .keep_for_undo(removed.into_iter().collect())
-        .expect("kept for undo");
+    let removal = removed.expect("kept for undo");
     fixture.engine.restore(removal).await.expect("restore");
 
     assert_eq!(stored(&fixture, id).await, Some(before));
