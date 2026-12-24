@@ -37,6 +37,7 @@ has decided yet.
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 | Torrents on main: the adapter's part store meeting the store contract; until then `job.add` refuses torrent and magnet inputs | Store-contract PR after #188 | v0.3 |
 | A torrent's finished files are compared at join and rechecked before serving (A-93 f11) | The seeding PR | v0.3 |
+| A folder inside a torrent's folder marked at its rows (P-36 per-row marks): each row it applies to reads "Folder refused" with "See Folder", and a row whose own folder it is opens its Advanced section | Follow-up after #200 | v0.3 |
 | Send tracker announces through the configured proxy (HTTP(S) announces as HTTP jobs do; UDP announces through SOCKS5 `UDP ASSOCIATE`, or skipped behind an HTTP proxy); until then they go direct | Proxies (F-2.5), its last slice | MVP |
 | Tell a metered connection from the system, so seeding pauses on one (F-2.10); until then `NetEnvPort::is_metered` is false on every system and seeding never pauses for it | Network awareness (F-2.12), which reads metered state on Windows, macOS, and NetworkManager | v1 |
 | Set libtorrent's `port_filter` from A-3's blocked-port table (`bw_core::net::BLOCKED_PORTS`) for DHT, PEX, LSD and magnet `x.pe` peers (A-93); only a tracker's peers are held to the table now | The torrent adapter's session, before the torrent gate (A-89) lifts | Before the torrent gate lifts |
