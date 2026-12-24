@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { buildLabel, renderReport, type RunIdentity } from "./report.ts";
+
+const IDENTITY: RunIdentity = {
+  mainCommit: "abcdef12",
+  platform: "linux",
+  osVersion: "Ubuntu 26.04.1",
+  snapshot: "qa-base",
+  harnessCommit: "12345678",
+  build: "/Users/someone/Projects/bitwire-qa/builds/abcdef12/linux-arm64",
+  startedAt: "2026-12-24T0000",
+  beside: "nothing",
+};
+
+describe("a report never carries the host's folders", () => {
+  it("prints the build from its builds folder on", () => {
+    expect(renderReport(IDENTITY, [])).toContain("- Build: builds/abcdef12/linux-arm64\n");
+  });
+
+  it("holds no absolute host path", () => {
+    const report = renderReport({ ...IDENTITY, build: "C:\\Users\\someone\\qa\\builds\\abcdef12\\windows-arm64" }, []);
+    expect(renderReport(IDENTITY, []) + report).not.toMatch(/\/Users\/|\/home\/(?!qa\/)|[A-Za-z]:\\/);
+  });
+
+  it("keeps the last two folders of a build kept elsewhere", () => {
+    expect(buildLabel("/srv/out/abcdef12/linux-arm64/")).toBe("abcdef12/linux-arm64");
+  });
+});

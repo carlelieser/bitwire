@@ -8,6 +8,7 @@ mod add;
 mod bandwidth;
 mod bulk;
 mod caps;
+mod capture;
 mod category;
 mod checkpoint;
 mod claims;
@@ -59,6 +60,7 @@ mod space;
 mod startup;
 mod stored_file;
 mod transfer;
+mod tuning;
 mod unbound;
 mod undo;
 mod untouched;
@@ -77,9 +79,10 @@ use bw_core::ports::{
 
 pub use add::{AddJob, Added, Batch, NewJob, PreviewRow, RowAnswer};
 pub use bulk::{BATCH, Bulk, Refused, Skip, Skipped};
+pub use capture::BrowserConnection;
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
-pub use effective::{ProxyKeys, Settings, Tuning};
+pub use effective::{ProxyKeys, Settings};
 pub use engine::Engine;
 pub use error::AppError;
 pub use jobs::Placement;
@@ -94,6 +97,7 @@ pub use remove_many::RemovedJobs;
 pub use request::{RequestChange, check_connections};
 pub use retention::Pace;
 pub use settings::{ConfigFile, Layers, refusal_of};
+pub use tuning::Tuning;
 pub use undo::Restored;
 
 /// The adapters the engine runs on, chosen by the composition root.

@@ -9,6 +9,10 @@ type Browser = Awaited<ReturnType<typeof remote>>;
 
 const DRIVER_PORT = 4444;
 const DRIVER_PID_FILE = "/tmp/qa-tauri-driver.pid";
+/** The app's own stderr in the guest, which tauri-driver's child inherits (the shell's `window.raise` lines go there). */
+export const APP_STDERR = "/tmp/qa-app.stderr";
+/** Extra `NAME=value` words for the app's environment, when a scenario wrote this file in the guest before the first launch (only QA-APP-16, in scenarios/childEnvironment.ts). The words are split on whitespace, so a value may hold no space or quote. */
+export const APP_ENV_FILE = "/tmp/qa-app-env";
 const SESSION_ENV = "WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus";
 
 /** The real app window under WebDriver: tauri-driver in the guest, reached through an SSH forward (ADR-0014). */
@@ -25,7 +29,7 @@ export class AppSession implements WindowView {
 
   /** Starts the app the way the harness always does: tauri-driver launches the installed binary. */
   static async launch(config: HarnessConfig, guest: Guest): Promise<AppSession> {
-    const command = `sh -c 'echo $$ > ${DRIVER_PID_FILE}; exec env ${SESSION_ENV} ~/.cargo/bin/tauri-driver --port ${DRIVER_PORT}'`;
+    const command = `sh -c 'echo $$ > ${DRIVER_PID_FILE}; exec env ${SESSION_ENV} $(cat ${APP_ENV_FILE} 2>/dev/null) ~/.cargo/bin/tauri-driver --port ${DRIVER_PORT} 2>> ${APP_STDERR}'`;
     const driver = guest.tunnel(command, { local: config.vm.webdriverPort, remote: DRIVER_PORT });
     const browser = await waitFor("tauri-driver session opens", 60_000, () =>
       remote({

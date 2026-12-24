@@ -692,7 +692,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host" | "proxy.manual.host" | "proxy.manual.port";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -718,7 +718,7 @@ export interface ExtensionView {
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable" | "proxy_refused" | "proxy";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
 
 /**
  * A field's value, as the add dialog sends it: `string`, `text`, `url`,
@@ -1010,6 +1010,12 @@ export interface JobView {
    */
   id: string;
   /**
+   * Only from `job.list` with `fields: "withPrefix"`: how many leading
+   * characters of `id` tell the job apart from every other job, in any
+   * state and in the history.
+   */
+  idPrefixLength?: number;
+  /**
    * The URL, magnet link, or file the job was added with.
    */
   input: string;
@@ -1136,7 +1142,7 @@ export interface LimitsEvent {
 /**
  * What `job.list` answers with besides its cursor and total.
  */
-export type ListFields = "ids";
+export type ListFields = "ids" | "withPrefix";
 
 export interface ListResult {
   /**
@@ -1594,16 +1600,6 @@ export interface ProgressEvent {
   jobs: JobProgress[];
   seq: number;
 }
-
-/**
- * How the engine talks to a manual proxy (`proxy.manual.type`).
- */
-export type ProxyKind = "http" | "https" | "socks5";
-
-/**
- * Where the engine takes its proxy from (`proxy.mode`).
- */
-export type ProxyMode = "system" | "manual" | "none";
 
 /**
  * A checksum published next to a download.
@@ -2114,32 +2110,6 @@ export interface SettingsView {
    * The managed policy, when the machine has one.
    */
   policy?: PolicyView;
-  /**
-   * What goes direct, in canonical form and in order: hosts, `*.domain`
-   * or `.domain`, addresses, and CIDR ranges.
-   */
-  "proxy.bypass": string[];
-  /**
-   * The manual proxy's host name or IP address; absent until set.
-   */
-  "proxy.manual.host"?: string;
-  /**
-   * The manual proxy's port; absent until set.
-   */
-  "proxy.manual.port"?: number;
-  "proxy.manual.type": ProxyKind;
-  /**
-   * The user name the manual proxy signs in with; absent until set.
-   */
-  "proxy.manual.user"?: string;
-  /**
-   * Where connections take their proxy from.
-   */
-  "proxy.mode": ProxyMode;
-  /**
-   * Whether a SOCKS5 proxy looks up the names of targets.
-   */
-  "proxy.remote_dns": boolean;
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -2170,6 +2140,10 @@ export interface SettingsView {
    * Whether the desktop app looks for updates by itself.
    */
   "update.check": boolean;
+  /**
+   * The welcome flow last finished or skipped; 0 until one is.
+   */
+  "welcome.version": number;
 }
 
 /**
@@ -2284,7 +2258,8 @@ export interface JobListParams {
   cursor?: string;
   /**
    * `ids` to answer with the page's job ids instead of its jobs, paged
-   * by the same cursor.
+   * by the same cursor; `withPrefix` to answer with its jobs, each with
+   * `idPrefixLength`.
    */
   fields?: ListFields;
   /**
@@ -2735,25 +2710,6 @@ export interface SettingsPatchParams {
    */
   "limits.presets"?: string[];
   "plugins.allow_sideload"?: boolean;
-  /**
-   * At most 256 entries; the whole list, replacing the one in effect.
-   */
-  "proxy.bypass"?: string[];
-  /**
-   * At most 253 bytes, or an IP address; `null` unsets it.
-   */
-  "proxy.manual.host"?: string | null;
-  /**
-   * 1 to 65535; `null` unsets it.
-   */
-  "proxy.manual.port"?: number | null;
-  "proxy.manual.type"?: ProxyKind;
-  /**
-   * At most 256 bytes; `null` unsets it.
-   */
-  "proxy.manual.user"?: string | null;
-  "proxy.mode"?: ProxyMode;
-  "proxy.remote_dns"?: boolean;
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
@@ -2769,6 +2725,10 @@ export interface SettingsPatchParams {
   "tls.insecure_hosts"?: string[];
   "update.channel"?: UpdateChannel;
   "update.check"?: boolean;
+  /**
+   * The welcome flow last finished or skipped.
+   */
+  "welcome.version"?: number;
 }
 
 /**
@@ -2776,7 +2736,7 @@ export interface SettingsPatchParams {
  */
 export interface SettingsResetParams {
   /**
-   * The keys to reset, such as `connections.per_job`; every one but the categories when absent.
+   * The keys to reset, such as `connections.per_job`; every one but the categories and `welcome.version` when absent.
    */
   keys?: string[];
 }
@@ -3102,7 +3062,7 @@ export class EngineApi {
   }
 
   /**
-   * Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has no value, never `null`.
+   * Every engine setting in effect.
    */
   settingsGet(): Promise<SettingsView> {
     return this.caller.call("settings.get") as Promise<SettingsView>;
@@ -3116,7 +3076,7 @@ export class EngineApi {
   }
 
   /**
-   * Puts the given settings back to the defaults; with no keys, every setting but the categories.
+   * Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;

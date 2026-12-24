@@ -70,6 +70,8 @@ pub struct ListSort {
 pub enum ListFields {
     /// Only the ids of the page's jobs, in its order.
     Ids,
+    /// The page's jobs, each with `idPrefixLength`.
+    WithPrefix,
 }
 
 /// What `job.list` sorts by (FEATURES §5 "Sorting and order").
@@ -116,7 +118,8 @@ pub struct ListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort: Option<ListSort>,
     /// `ids` to answer with the page's job ids instead of its jobs, paged
-    /// by the same cursor.
+    /// by the same cursor; `withPrefix` to answer with its jobs, each with
+    /// `idPrefixLength`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fields: Option<ListFields>,
     /// Only these jobs, by id; 1 to 1,000 of them. An id of no job, as of

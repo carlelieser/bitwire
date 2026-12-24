@@ -151,6 +151,5 @@ decided.
 ## Still to do
 
 - Publishing the packages and feeds to GitHub releases from the workflow.
-- Staged rollout of stable releases (10%, 50%, 100%).
 - SBOM (CycloneDX), SLSA provenance, and `THIRD_PARTY_LICENSES` in each package.
 - musl and FreeBSD builds of the engine and CLI.

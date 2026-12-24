@@ -6,7 +6,11 @@ import { loadConfig } from "./config.ts";
 import { FIXTURES } from "./fixtures/catalog.ts";
 import { fixtureDigest } from "./fixtures/content.ts";
 import { FixtureServer } from "./fixtures/server.ts";
+import { LoadGate } from "./hypervisor/load.ts";
+import type { Hypervisor } from "./hypervisor/hypervisor.ts";
 import { QemuHypervisor } from "./hypervisor/qemu.ts";
+import { TartHypervisor } from "./hypervisor/tart.ts";
+import { SharedGuests } from "./run/guests.ts";
 import { renderReport, type RunIdentity } from "./run/report.ts";
 import type { ScenarioResult } from "./run/result.ts";
 import { runScenario } from "./run/runner.ts";
@@ -40,9 +44,16 @@ await writeFile(join(runDir, "fixtures.sha256"), table);
 const committed = await readFile(new URL("../../fixtures/fixtures.sha256", import.meta.url), "utf8");
 if (committed !== table) throw new Error("preflight: generated fixtures differ from qa/fixtures/fixtures.sha256");
 
+// A-107 suspends A-99's second guest: every run takes vm.lock and waits up to 2 h for any other guest to end.
+const guests = SharedGuests.forVm(config.vm.dir);
+const isAlone = true;
+await (isAlone ? guests.enterAlone(runDir, 2 * 60 * 60_000) : guests.enter(runDir));
+await guests.observe();
 const fixtures = new FixtureServer(join(runDir, "fixture-requests.jsonl"));
 await fixtures.listen(config.fixturePort);
-const hypervisor = new QemuHypervisor(config.vm, config.fixturePort);
+const load = new LoadGate(join(runDir, "host-load.log"));
+// macOS guests run under tart (A-134); Linux, and Windows when it has a guest, under QEMU.
+const hypervisor: Hypervisor = config.vm.platform === "macos" ? new TartHypervisor(config.vm, load) : new QemuHypervisor(config.vm, config.fixturePort, load);
 if (values.soak) {
   const setup = { config, hypervisor, fixtures, runDir, buildDir: values.build };
   const tier = values.tier === "v1.0" ? "v1.0" : "v0.1";
@@ -50,7 +61,9 @@ if (values.soak) {
     ? await runLongSoak(setup, { hours: Number(values.hours), tier })
     : await runShortSoak(setup, { sessions: Number(values.sessions), tier });
   await fixtures.close();
-  console.log(summary);
+  await guests.observe();
+  await guests.leave(isAlone);
+  console.log(`${summary}\nRan beside: ${guests.beside()}`);
   process.exit(0);
 }
 const chosen = SCENARIOS.filter((scenario) => !values.only || values.only.includes(scenario.id));
@@ -59,8 +72,10 @@ for (const scenario of chosen) {
   console.log(`running ${scenario.id}`);
   results.push(await runScenario({ config, hypervisor, fixtures, runDir, buildDir: values.build }, scenario));
   await writeFile(join(runDir, "results.json"), JSON.stringify(results, null, 2));
+  await guests.observe();
 }
 await fixtures.close();
+await guests.leave(isAlone);
 
 const identity: RunIdentity = {
   mainCommit: config.mainCommit,
@@ -70,6 +85,7 @@ const identity: RunIdentity = {
   harnessCommit: execFileSync("git", ["rev-parse", "--short=8", "HEAD"]).toString().trim(),
   build: values.build,
   startedAt,
+  beside: guests.beside(),
 };
 await writeFile(join(runDir, "report.md"), renderReport(identity, results));
 console.log(`report: ${join(runDir, "report.md")}`);

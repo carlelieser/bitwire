@@ -18,6 +18,7 @@ const MAX_USER_BYTES: usize = 256;
 pub(super) const MODE: Key = Key {
     name: "proxy.mode",
     kind: Kind::Text,
+    kept_by_reset_all: false,
     set: |settings, value| {
         settings.proxy.mode = choice(value)?;
         Ok(())
@@ -27,6 +28,7 @@ pub(super) const MODE: Key = Key {
 pub(super) const KIND: Key = Key {
     name: "proxy.manual.type",
     kind: Kind::Text,
+    kept_by_reset_all: false,
     set: |settings, value| {
         settings.proxy.kind = choice(value)?;
         Ok(())
@@ -36,6 +38,7 @@ pub(super) const KIND: Key = Key {
 pub(super) const HOST: Key = Key {
     name: "proxy.manual.host",
     kind: Kind::Text,
+    kept_by_reset_all: false,
     set: |settings, value| {
         settings.proxy.host = host(value)?;
         Ok(())
@@ -45,6 +48,7 @@ pub(super) const HOST: Key = Key {
 pub(super) const PORT: Key = Key {
     name: "proxy.manual.port",
     kind: Kind::Number,
+    kept_by_reset_all: false,
     set: |settings, value| {
         settings.proxy.port = port(value)?;
         Ok(())
@@ -54,6 +58,7 @@ pub(super) const PORT: Key = Key {
 pub(super) const REMOTE_DNS: Key = Key {
     name: "proxy.remote_dns",
     kind: Kind::Switch,
+    kept_by_reset_all: false,
     set: |settings, value| {
         settings.proxy.remote_dns = value.as_bool().ok_or("must be true or false")?;
         Ok(())
@@ -63,6 +68,7 @@ pub(super) const REMOTE_DNS: Key = Key {
 pub(super) const USER: Key = Key {
     name: "proxy.manual.user",
     kind: Kind::Text,
+    kept_by_reset_all: false,
     set: |settings, value| {
         settings.proxy.user = user(value)?;
         Ok(())
@@ -72,6 +78,7 @@ pub(super) const USER: Key = Key {
 pub(super) const BYPASS: Key = Key {
     name: "proxy.bypass",
     kind: Kind::List,
+    kept_by_reset_all: false,
     set: |settings, value| {
         settings.proxy.bypass = bypass(value)?;
         Ok(())

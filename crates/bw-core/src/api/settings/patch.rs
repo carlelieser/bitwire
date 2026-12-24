@@ -196,4 +196,7 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub allow_sideload: Option<bool>,
+    /// The welcome flow last finished or skipped.
+    #[serde(rename = "welcome.version", default, skip_serializing_if = "Option::is_none")]
+    pub welcome_version: Option<u32>,
 }

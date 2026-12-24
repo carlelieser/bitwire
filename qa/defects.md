@@ -10,9 +10,16 @@ leave their check unscored until ruled.
 
 | Id | Severity | Platforms seen | Run · check | Summary | Status |
 | --- | --- | --- | --- | --- | --- |
-| QA-D1 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 1.1 | No welcome flow: the first launch opens straight on the main window | PM: MVP feature to build |
-| QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | Privacy settings (usage statistics, crash reports) do not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code | PM: MVP feature to build |
-| QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Sent to lead |
+| QA-D1 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 1.1 | No welcome flow: the first launch opens straight on the main window | NOT BUILT under P-68 (#244 carries the clause); tracked as issue #256 |
+| QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | The crash reports setting (`telemetry.crash_reports`) does not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code. Usage statistics are out of scope: F-7.3 says Bitwire collects none and shows no switch | PM: MVP feature to build |
+| QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Issue #255 |
+| QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | Closed: #225 merged the F-5.2 status clause; under P-42 its checks score NOT BUILT |
+| QA-DB1 | S3 | Linux | 2026-12-24T1241 · QA-SET-00 1.1 | Settings lists Categories between Downloads and Connections; FEATURES lists it after Limits | Fixed in #238: QA-SET-00 3/3 on main 60c83a1c (run 2026-12-24T1407) |
+| QA-DB2 | S3 | Linux | 2026-12-24T1303 · QA-SET-03 2.1 | The Remove category dialog says a finished download's file "moves to the folder of the category it gets"; it stays, which P-52 rules is right, so the sentence is wrong | Fixed in #237: QA-SET-03 5/5 on main 60c83a1c (run 2026-12-24T1407) |
+| QA-DB3 | S3 | Linux (GNOME Wayland) | 2026-12-24T1421 · QA-SET-43 3.1 (also T1245, T1249, T1313) | With the main window in front, a click on its title bar followed at once by `Ctrl+,` leaves an open Settings window behind; in the other sequences tried it comes forward | Open: carlelieser/bitwire#261. #251 covers the triggers from outside the app; this in-app case is NOT BUILT until slice 2 once #251 merges (P-67) |
+| QA-DB5 | S3 | Linux | 2026-12-24T1757 on main ff4e8056 · QA-LSU-02 2.2 | With several downloads selected the detail pane offers only Pause, Resume, Retry and Re-download, not every applicable action; above 1,000 selected it shows neither the capped actions disabled nor "Select at most 1,000 downloads for these."; its heading is the bare count ("1001 selected"). FEATURES §F-5.1: "buttons for every applicable action", "the multi-selection pane shows the same line under its actions" (P-74) | Open: carlelieser/bitwire#299 |
+| QA-DB6 | S3 | Linux | 2026-12-24T2023 (first seen T1941) on main ff4e8056 · QA-PAL-01 1.4 | With 9 results the command palette shows 6 whole rows and a 7th cut by the list's edge, with nothing showing there is more; P-76 rules up to 8 whole result rows, headings not counted, ending on a whole row with a shadow | Open: carlelieser/bitwire#307 |
+| QA-DB7 | S3 | Linux | 2026-12-24T2023 (first seen T2000) on main ff4e8056 · QA-PAL-03 1.2 | After typing `sma` in the command palette the Downloads group arrives above the command rows and the highlight stays on the second row, so `Enter` opens the Disk images view and not the download listed first; P-96 rules the first row that can be chosen is highlighted | Open: carlelieser/bitwire#377 |
 
 ### QA-D1: no welcome flow on first launch
 
@@ -29,16 +36,35 @@ leave their check unscored until ruled.
 
 ### QA-D2: privacy controls missing
 
-- Doc: FEATURES §F-7.3 Privacy controls (MVP, current) and §F-5.1 Welcome flow
-  step 5: "Separate toggles for usage statistics and crash reports … Both off".
+- Doc: FEATURES §F-7.3 Privacy controls (MVP): "**Crash reports** are an
+  opt-in, off by default (`telemetry.crash_reports`)." The same section says
+  "Bitwire collects no usage statistics and shows no switch for them", so no
+  usage statistics key is expected (the earlier wording of §F-5.1 step 5 asked
+  for one).
 - Reproduce: fresh profile; start the app; read the engine's settings
   (`settings.get`) or open Settings → Privacy.
-- Expected: `telemetry.usage` and `telemetry.crash_reports`, both off.
-- Observed: neither key in `settings.get` (other defaults present:
+- Expected: `telemetry.crash_reports`, off. Lead B's PR #245 registers it.
+- Observed: no `telemetry.crash_reports` in `settings.get` (other defaults present:
   `storage.default_dir` = the Downloads folder, `storage.sort_by_category` =
   false); no `telemetry` setting anywhere in `crates/`, `apps/desktop` or
   `apps/ui` at a3b39064.
 - Evidence: `QA-WEL-01` check 2.2 in `report.md`; `guest-state.tgz`.
+
+### QA-D4: the CLI's job commands do not exist
+
+- Doc: FEATURES §F-5.2 CLI (MVP, current), Commands table: `add`, `ls`,
+  `pause`, `resume`, `rm`, `limit` and the others. FEATURES has no status
+  clause for them and `docs/TODO.md` has no line, so a FAIL by criteria §2.
+  ROADMAP places "CLI, completions" in phase 4.
+- Reproduce: Linux build of main 4e95327a; `bitwire add --help` (or `ls`,
+  `pause`, `resume`, `rm`, `limit`).
+- Expected: each command exists; `bitwire add <url>` prints `Added <id>
+  <name>  <size> → <folder>`.
+- Observed: `error: unrecognized subcommand 'add'`, the usage line, exit 2,
+  for each of the six. `config show|get|set|reset` work, and so does
+  `--no-spawn` with no engine (exit 3, the two documented lines).
+- Evidence: `QA-CLI-01/commands.txt` and the report's check 2.1.
+
 
 ### QA-D3: disabled Download with no reason given
 
@@ -53,6 +79,64 @@ leave their check unscored until ruled.
 - Evidence: run 2026-12-24T0623, `QA-ADD-03/step2-duplicate.{frame,window}.png`
   and `.text.txt`.
 
+### QA-DB1: Settings sections in another order than documented
+
+- Doc: FEATURES §F-5.1 table, Settings: "General, appearance, notifications,
+  downloads, connections, limits, proxies, browser integration, categories,
+  privacy, plugins (v0.2+), advanced".
+- Observed (main 216b7b73, Linux): General, Appearance, Notifications,
+  Downloads, Categories, Connections, Limits, Advanced. Categories comes
+  before Connections and Limits; the docs put it after them.
+- Steps: launch, `Ctrl+,`, read the section list.
+- Evidence: run 2026-12-24T1241 (QA B), `QA-SET-00/step1-settings.{frame,window}.png`
+  and `.text.txt`.
+- Either the list or the sentence is to change; nothing else depends on it.
+
+### QA-DB2: the Remove category dialog promises a move that does not happen
+
+- Doc: P-52 (QA-QB5), the text FEATURES §F-5.1 Confirmation dialogs takes for
+  Remove category: "A file already saved stays where it is; if it hasn't
+  started and sorting put it in this folder, it goes to the folder of the
+  category it gets." FEATURES §F-3.3: "A finished job takes a new category,
+  and no other change."
+- Observed (main 216b7b73): the dialog reads "…and if sorting put it in its
+  folder, it moves to the folder of the category it gets." After **Remove**
+  the job's category is `other` and `/home/qa/Bins/small.bin` is where it
+  was. The engine is right; the sentence is not. Nothing is lost.
+- Steps: sorting on; add a category "Raw data" (bin, `/home/qa/Bins`);
+  download `small.bin`; **Remove** on Raw data; **Remove**.
+- Severity S3 by criteria §4: wording that misstates what happened.
+- Evidence: run 2026-12-24T1257, `QA-SET-03/step2-remove-dialog.*` and
+  `step3-removed.*`. Run 2026-12-24T1303 scored the changed scenario: 2.1 FAIL on
+  the sentence, 3.1 PASS with the file left in place.
+
+### QA-DB3: an open Settings window is not always brought forward
+
+- Doc: P-52 (QA-QB4), to be FEATURES §F-5.1 Settings, Window: "opening it
+  while it is open brings it to the front with focus, by the system's
+  activation request where focus is guarded (Wayland's `xdg-activation`), and
+  asks for attention if even that is refused."
+- Observed (main 60c83a1c and 216b7b73; Ubuntu 26.04.1, GNOME Shell 50.1 on
+  Wayland, libgtk-3-0t64 3.24.52, WebKitGTK 2.52.6): Settings is open behind
+  the main window, which is in front and has the focus. A real click on the
+  main window's title bar followed at once by `Ctrl+,` changes nothing:
+  Settings stays behind and the main window keeps the focus.
+- Steps: `Ctrl+,`; add a download in the main window; click the main
+  window's title bar, then inside its list; click the title bar again and
+  press `Ctrl+,` straight after.
+- It comes forward in every other sequence tried: `Ctrl+,` with no click
+  after the add dialog closes (QA-SET-43 1.1), after a click on the title bar
+  and in the list (2.1), and from an empty main window just raised by a
+  title-bar click (QA-SET-40 1.2). How long after the title-bar click the key
+  must come for it to fail is not measured.
+- Evidence: run 2026-12-24T1421, `QA-SET-43/step3-after-title-bar-and-shortcut.*`;
+  runs T1245, T1249 and T1313 (`failure.frame.png`,
+  `step1-settings-raised.frame.png`) are the same sequence on 216b7b73. Each
+  web view's focus before and after the key is in the report. GNOME Shell
+  refuses its window list to a script, and the urgency hint and transient
+  parent cannot be read from outside: those wait for the build with the
+  shell's `window.raise` log line. Tray and menu triggers are not exercised.
+
 ## Open questions
 
 | Id | To | Run · check | Question | Status |
@@ -60,6 +144,15 @@ leave their check unscored until ruled.
 | QA-Q1 | Product | 2026-12-24T0558 · QA-RTY-01 1.1 | With `retry.max_attempts` 2, FEATURES §F-2.3 says the source gets "at most" 3 requests. A segmented job had 8 connections failing at once; the server saw 9 requests after the failure began, while the engine logged exactly 2 job retries before Failed. Do the limit and the request count apply per job or per connection? | Ruled in P-32 |
 | QA-Q2 | Product | 2026-12-24T0558 · QA-ADD-03 2.1 | The duplicate row reads "Already in downloads (completed)". FEATURES gives "Already in downloads ({state})" without saying how `{state}` is written: the sidebar's name ("Completed") or the lower-case word? | Ruled in P-32 |
 | QA-Q3 | Product | 2026-12-24T0558 · QA-ADD-03 step 3 | With every row set to **Skip**, **Download** is disabled, so the dialog can only be closed. The docs are silent; is that the intended behaviour? (Scored as Esc for now.) | Ruled in P-32 |
+| QA-QB1 | Architect | — · QA-CRH-02 | How can QA make the engine and the desktop shell crash on purpose, and what proves that nothing was sent? | Ruled in A-100 |
+| QA-QB2 | Product | 2026-12-24T1229 · QA-SET-40 2.6, 3.1 | Settings → Limits has no "Yield to other apps" and `settings.get` no `limits.auto`, while F-2.12, which it belongs to, is `v1`. MVP or v1? | Ruled in P-51: v1, left out until built (#232) |
+| QA-QB3 | Product | 2026-12-24T1235 · QA-ADP-01 | F-6.1 said adapters are "Visible to users only as a list under Settings → Advanced → Adapters"; main has no such list. MVP, or drop the sentence? | Ruled in P-51: no list; sentence rewritten (#232) |
+| QA-QB4 | Product | 2026-12-24T1245, T1249 · QA-SET-03 setup | With Settings open behind the main window, `Ctrl+,` in the main window brings nothing forward on GNOME Wayland. FEATURES says only "single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu". Should it come to the front? | Ruled in P-52: yes, on every platform; QA-DB3 |
+| QA-QB5 | Product | 2026-12-24T1257 · QA-SET-03 3.1 | Removing a category with a finished download that sorting put in its folder: the dialog says the file "moves to the folder of the category it gets"; the job's category changes and the file stays. F-3.3 Folder reads as if a named file never moves. Which is intended? | Ruled in P-52: the file stays, the dialog\'s sentence changes; QA-DB2 |
+| QA-QB6 | Architect (asked by Lead B) | 2026-12-24T1720 on main ca1d9324, T1646 on #251's 64e8aca0 · QA-APP-12, QA-APP-13 | On Linux a link or file path given to `bitwire-desktop` as an argument opens no add dialog, on a first start or a second one, with the window in front or behind. FEATURES F-1.3 names only drops onto the window, the macOS menu-bar icon and the Dock icon; the shell reads no arguments. Should an argument reach the add flow on Linux and Windows? (Was QA-DB4, S2, withdrawn: `--open` is not a documented argument and no document promises this.) | Ruled in P-70: specified in F-1.3 (MVP) on every system, not built; carlelieser/bitwire#286 (`enhancement`), ranked by the PM |
+| QA-QB7 | Product | 2026-12-24T1757 on main ff4e8056 · QA-LSU-02 2.2 | With 1,001 downloads selected (none failed), the detail pane reads "1001 selected" and offers one button, **Pause**; it shows no "Select at most 1,000 downloads for these." line, while the context menu for the same selection lists Open, Reveal, Copy URL and Edit… disabled with that line. FEATURES says the pane has "buttons for every applicable action" and "shows the same line under its actions". The pane only ever offers Pause, Resume, Retry and Re-download. Should it offer the others (and so the line), or should the two sentences be narrowed? Scored FAIL S3 until ruled. | Ruled in P-74: FEATURES is right, main is wrong; now defect QA-DB5 |
+| QA-QB8 | Product | 2026-12-24T1941 on main ff4e8056 · QA-PAL-01 1.4 | With 9 results under one heading, the command palette shows 6 whole rows and a 7th cut through by the list's lower edge. FEATURES §F-5.1 Command palette, Form, says "search field and up to 8 visible result rows": must 8 rows be wholly visible when there are 8 or more, and may a row be cut off? | Ruled in P-76: up to 8 whole rows, headings not counted, never a cut row; now defect QA-DB6 |
+| QA-QB9 | Product | 2026-12-24T2023 (first seen T2000) on main ff4e8056 · QA-PAL-03 2.1 | With three downloads, typing `sma` in the command palette lists small.bin first (Downloads), then "Go to Disk images" and "Density: Compact"; the highlight is on the second row, so `Enter` opens the Disk images view and does not select the download. FEATURES says "`Enter` runs and closes" and heads the input table "Top result", and does not say which row is highlighted after typing: is it the first row whenever the query changes or results arrive? | Ruled in P-96: the first row that can be chosen is highlighted after each change of the query, also when a group arrives later; now defect QA-DB7 |
 
 ## Not defects (checked against the docs)
 
@@ -78,3 +171,19 @@ leave their check unscored until ruled.
 - After a confirmation dialog closes, focus goes to the page body rather than
   back to the row, so a second `Delete` does nothing until the row is clicked.
   To be checked against DESIGN's focus rules by a keyboard scenario.
+- In run 2026-12-24T1057 (QA-INT-01 step 2), `Shift+F10` meant for the job
+  list's header opened the web view's own menu (**Back**, **Forward**,
+  **Stop**, **Reload**) at the window's top left instead of the header
+  menu; the next run passed. The harness did not then confirm the header
+  title had the focus, and now does. Whether the web view's own menu should
+  ever show is a question for product if it is seen again.
+- (QA B) In run 2026-12-24T1227, one framebuffer frame taken as Settings
+  opened showed both windows blank; every later frame was drawn. Seen once.
+- (QA B) Just after a download completes, its row and the detail pane show a
+  pause-shaped button (runs 2026-12-24T1245 to T1313, `failure.frame.png`);
+  moments later it is the folder button (run T1407). To be checked against
+  FEATURES §F-5.1 Job list by a list scenario before it is reported.
+- (from QA B) Settings windows on GNOME Wayland: product ruled both in
+  P-52; `Ctrl+,` not raising an open Settings window is defect QA-DB3 (QA
+  B's list). A WebDriver closeWindow on Settings is not used by the
+  harness; real `Alt+F4` closes it.
