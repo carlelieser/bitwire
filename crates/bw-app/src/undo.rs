@@ -1,20 +1,17 @@
 //! Undo for `job.remove` (FEATURES §5.1 "Confirmation dialogs"). The engine
 //! keeps removed jobs in memory, never on disk, for `undo_window` on its
-//! clock; the removal is final once the window closes or the engine stops,
-//! so a crash leaves nothing to recover.
+//! clock; the removal is final once the window closes or the engine stops.
+//! A crash before a batch's file work ends leaves its files where they
+//! were, with no job (ARCHITECTURE §9.2).
 
-use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::sync::Arc;
 
-use bw_core::ids::{JobId, QueueId, RemovalId};
-use bw_core::job::State;
+use bw_core::ids::{JobId, RemovalId};
 use bw_core::log::LoggedEntry;
 use bw_core::path::TargetPath;
-use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite, Trashed};
-use bw_core::scheduler::holds_slot;
+use bw_core::ports::{JobBelongings, JobRecord, ResourceRecord, StateWrite, Trashed};
 
-use crate::{AppError, Engine, category, fresh, jobs};
+use crate::{AppError, Engine, fresh};
 
 /// A removed job as Undo brings it back.
 #[derive(Debug)]
@@ -30,186 +27,127 @@ pub struct Removed {
     pub(crate) target: TargetPath,
     /// How its file left for the Trash, when it did.
     pub(crate) trashed: Option<Trashed>,
+    /// Its batch has dealt with its data, so a restore may take it.
+    pub(crate) is_settled: bool,
+}
+
+impl Removed {
+    /// The job and what the store kept beside it, to be put back as it
+    /// was, its file at `target`.
+    pub(crate) fn of(job: JobRecord, belongings: JobBelongings, target: TargetPath) -> Self {
+        let id = job.id;
+        let maps = belongings.segment_maps.into_iter();
+        let mut stored: Vec<StateWrite> = maps
+            .map(|(resource, map)| StateWrite::PutSegmentMap { resource, map })
+            .collect();
+        if let Some(sealed) = belongings.request_context {
+            stored.push(StateWrite::PutRequestContext { job: id, sealed });
+        }
+        if let Some(response) = belongings.last_response {
+            stored.push(StateWrite::PutLastResponse { job: id, response });
+        }
+        Self {
+            job,
+            resources: belongings.resources,
+            stored,
+            log: belongings.log,
+            target,
+            trashed: None,
+            is_settled: false,
+        }
+    }
 }
 
 /// What [`Engine::restore`] brought back.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Restored {
     pub jobs: Vec<JobRecord>,
     /// The restored jobs whose files did not come back: a file has the name
     /// now, so the file stays in the Trash, or the Trash no longer holds it.
     pub files_not_restored: Vec<JobId>,
+    /// How many jobs the removal still holds, which a later call with the
+    /// same id brings back; none unless `failure` stopped it.
+    pub remaining: usize,
+    /// What refused the batch that did not come back.
+    pub failure: Option<AppError>,
 }
 
-/// Removals whose undo window is open.
-#[derive(Debug, Default)]
-pub(crate) struct Removals {
-    open: Mutex<HashMap<RemovalId, Held>>,
+/// One use of a removal (ARCHITECTURE §9.2): while any lasts, the
+/// removal stays open whatever its window, and when the last ends its
+/// window starts again, however that use ends.
+pub(crate) struct UndoUse {
+    engine: Engine,
+    pub id: RemovalId,
+    is_ended: bool,
 }
 
-#[derive(Debug)]
-pub(crate) struct Held {
-    until: Instant,
-    jobs: Vec<Removed>,
-}
-
-impl Removals {
-    fn hold(&self, id: RemovalId, held: Held) {
-        self.lock().insert(id, held);
-    }
-
-    /// Removal `id`, while its window is open at `now`.
-    fn take(&self, id: RemovalId, now: Instant) -> Option<Held> {
-        let mut open = self.lock();
-        close_by(&mut open, now);
-        open.remove(&id)
-    }
-
-    /// Forgets every removal whose window closed by `now`.
-    fn close(&self, now: Instant) {
-        close_by(&mut self.lock(), now);
-    }
-
-    /// The names removed jobs keep while Undo can bring them back.
-    pub fn held_targets(&self, now: Instant) -> Vec<TargetPath> {
-        let mut open = self.lock();
-        close_by(&mut open, now);
-        let jobs = open.values().flat_map(|held| &held.jobs);
-        jobs.map(|removed| removed.target.clone()).collect()
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<RemovalId, Held>> {
-        self.open.lock().expect("removals lock")
+impl Drop for UndoUse {
+    fn drop(&mut self) {
+        if !self.is_ended {
+            self.end();
+        }
     }
 }
 
-fn close_by(open: &mut HashMap<RemovalId, Held>, now: Instant) {
-    open.retain(|_, held| now < held.until);
+impl UndoUse {
+    /// Ends this use; the id when Undo can bring any of its jobs back.
+    pub fn finish(mut self) -> Option<RemovalId> {
+        let has_jobs = self.engine.core.shared.removals.can_restore(self.id);
+        self.end();
+        has_jobs.then_some(self.id)
+    }
+
+    fn end(&mut self) {
+        self.is_ended = true;
+        self.engine.release_undo(self.id);
+    }
 }
 
 impl Engine {
-    /// Keeps `removed` for [`Engine::restore`] until the undo window closes;
-    /// `None` when there is nothing to keep.
-    pub fn keep_for_undo(&self, removed: Vec<Removed>) -> Option<RemovalId> {
-        if removed.is_empty() {
-            return None;
+    /// A new removal for Undo to bring back; with `is_final`, as for
+    /// forgotten jobs, it only holds their names until their files are
+    /// dealt with.
+    pub(crate) fn open_undo(&self, is_final: bool) -> UndoUse {
+        let id = fresh::id(&*self.core.shared.jobs.clock, RemovalId::from_parts);
+        self.core.shared.removals.open(id, is_final);
+        self.undo_use(id)
+    }
+
+    /// A use of removal `id` while it is open.
+    pub(crate) fn use_undo(&self, id: RemovalId) -> Result<UndoUse, AppError> {
+        let shared = &self.core.shared;
+        if !shared.removals.use_open(id, shared.jobs.clock.now()) {
+            return Err(AppError::UnknownRemoval(id));
         }
+        Ok(self.undo_use(id))
+    }
+
+    fn undo_use(&self, id: RemovalId) -> UndoUse {
+        UndoUse {
+            engine: self.clone(),
+            id,
+            is_ended: false,
+        }
+    }
+
+    /// Ends a use of `id`; when it was the last, starts its window on the
+    /// engine's clock.
+    fn release_undo(&self, id: RemovalId) {
         let shared = &self.core.shared;
         let clock = Arc::clone(&shared.jobs.clock);
         let window = shared.settings.get().undo_window;
-        let id = fresh::id(&*clock, RemovalId::from_parts);
-        let until = clock.now() + window;
-        shared.removals.hold(id, Held { until, jobs: removed });
+        if !shared.removals.release(id, clock.now() + window) {
+            return;
+        }
         let core = Arc::downgrade(&self.core);
-        tokio::spawn(async move {
-            clock.sleep(window).await;
-            if let Some(core) = core.upgrade() {
-                core.shared.removals.close(clock.now());
-            }
-        });
-        Some(id)
-    }
-
-    /// Brings back the jobs of removal `id` where they were in their queues,
-    /// then their files from the Trash. A job that was running queues again;
-    /// one whose queue is gone joins the default queue.
-    pub async fn restore(&self, id: RemovalId) -> Result<Restored, AppError> {
-        let shared = &self.core.shared;
-        let now = shared.jobs.clock.now();
-        let held = shared
-            .removals
-            .take(id, now)
-            .ok_or(AppError::UnknownRemoval(id))?;
-        let jobs = match self.put_back(&held.jobs).await {
-            Ok(jobs) => jobs,
-            Err(error) => {
-                shared.removals.hold(id, held);
-                return Err(error);
-            }
-        };
-        self.core.kick();
-        let mut files_not_restored = Vec::new();
-        for removed in &held.jobs {
-            if !self.untrash(removed).await {
-                files_not_restored.push(removed.job.id);
-            }
-        }
-        Ok(Restored {
-            jobs,
-            files_not_restored,
-        })
-    }
-
-    /// Stores the removed jobs again, in one batch, and announces them. A
-    /// job whose category is gone takes the one the rules give it, under
-    /// the jobs lock, as when it is added.
-    async fn put_back(&self, removed: &[Removed]) -> Result<Vec<JobRecord>, AppError> {
-        let shared = &self.core.shared;
-        let jobs = &shared.jobs;
-        let queues: HashSet<QueueId> = jobs.state.queues().await?.iter().map(|queue| queue.id).collect();
-        let held = jobs.hold().await;
-        let settings = shared.settings.get();
-        let mut returned: Vec<JobRecord> = removed
-            .iter()
-            .map(|one| {
-                let mut job = returning(&one.job, &queues, self.default_queue);
-                category::keep_known(&mut job, &settings);
-                job
-            })
-            .collect();
-        // A finished job comes back as if it had just completed, so the
-        // retention pass does not take it straight out again.
-        let placed = jobs.place_as_completed(&mut returned).await?;
-        let writes = removed
-            .iter()
-            .zip(&returned)
-            .flat_map(|(one, job)| writes(one, job));
-        held.commit(writes.chain(placed).collect()).await?;
-        drop(held);
-        for job in &returned {
-            let added = DomainEvent::JobAdded {
-                job: job.id,
-                queue: job.queue,
-            };
-            jobs.events.publish(added);
-        }
-        Ok(returned)
-    }
-
-    /// Whether the job's file is out of the Trash, or never went there.
-    async fn untrash(&self, removed: &Removed) -> bool {
-        let storage = &self.core.shared.storage;
-        match &removed.trashed {
-            None => true,
-            Some(Trashed::Final) => false,
-            Some(Trashed::Restorable(trashed)) => storage.restore(trashed, &removed.target).await.is_ok(),
+        // A call dropped as the runtime shuts down leaves no timer to run.
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                clock.sleep(window).await;
+                if let Some(core) = core.upgrade() {
+                    core.shared.removals.close(clock.now());
+                }
+            });
         }
     }
-}
-
-/// The job as it comes back: in a queue that exists, and queued again if
-/// its removal stopped it mid-run.
-fn returning(job: &JobRecord, queues: &HashSet<QueueId>, default_queue: QueueId) -> JobRecord {
-    let mut job = job.clone();
-    if !queues.contains(&job.queue) {
-        job.queue = default_queue;
-    }
-    if holds_slot(job.state) {
-        job.state = State::Queued;
-        job.started_at = None;
-        job.retry_at = None;
-    }
-    job
-}
-
-fn writes(removed: &Removed, job: &JobRecord) -> Vec<StateWrite> {
-    // The removal deleted the job's checksums with it.
-    let mut writes = jobs::stored(job, &[]);
-    writes.extend(removed.resources.iter().cloned().map(StateWrite::PutResource));
-    writes.extend(removed.stored.iter().cloned());
-    writes.push(StateWrite::PutLog {
-        job: job.id,
-        entries: removed.log.clone(),
-    });
-    writes
 }

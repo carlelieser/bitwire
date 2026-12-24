@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{JobState, JobView};
 use crate::api::commands::Edge;
 use crate::api::request::RequestParams;
-use crate::api::select::Selection;
+use crate::api::select::{Selection, Skips};
 use crate::ports::Probe;
 use crate::sidecar::Published;
 use crate::text_bounds::{JobText, cut_owned};
@@ -52,6 +52,8 @@ pub struct JobsResult {
     /// one while `changedCount` is no more.
     #[serde(default)]
     pub ids: Vec<String>,
+    #[serde(flatten)]
+    pub skips: Skips,
 }
 
 /// `job.list`'s order: by `by`, then by id, both in `direction`.

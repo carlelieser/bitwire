@@ -1,6 +1,7 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+mod bulk;
 mod caps;
 mod categories;
 mod category_claims;
@@ -57,6 +58,7 @@ mod limits_unused;
 mod live;
 mod log;
 mod log_order;
+mod missing_part;
 mod name_cases;
 mod name_clashes;
 mod name_preview;
@@ -75,10 +77,19 @@ mod quiet_release;
 mod race;
 mod read_timeout;
 mod refresh_order;
+mod removal_model;
 mod remove;
+mod remove_kept;
+mod remove_marked;
+mod remove_placing;
+mod remove_races;
+mod remove_slots;
+mod remove_stop;
 mod replace;
 mod request_context;
 mod request_update;
+mod restore_batches;
+mod restore_whole;
 mod resume;
 mod retention;
 mod retention_ageing_start;

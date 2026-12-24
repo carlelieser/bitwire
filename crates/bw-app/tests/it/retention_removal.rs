@@ -47,7 +47,7 @@ async fn a_removal_the_pass_got_to_first_finds_the_job_gone() {
 async fn removed_and_back(history: &History, id: JobId) -> JobRecord {
     let engine = &history.fixture.engine;
     let removed = engine.remove(id, Data::KeepFinished).await.expect("remove");
-    let undo = engine.keep_for_undo(removed.into_iter().collect()).expect("undo");
+    let undo = removed.expect("undo");
     let restored = engine.restore(undo).await.expect("restore");
     restored.jobs.into_iter().next().expect("back")
 }
@@ -109,7 +109,7 @@ async fn a_job_back_by_undo_while_the_pass_runs_is_not_the_one_it_listed() {
         .await
         .expect("remove");
     let removed = engine.remove(back.id, Data::KeepFinished).await.expect("remove");
-    let undo = engine.keep_for_undo(removed.into_iter().collect()).expect("undo");
+    let undo = removed.expect("undo");
     engine.restore(undo).await.expect("restore");
     gated.release();
     history.finished_pass(at).await;

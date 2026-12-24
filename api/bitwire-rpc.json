@@ -2104,10 +2104,41 @@
               "$ref": "#/components/schemas/JobView"
             },
             "type": "array"
+          },
+          "skipped": {
+            "description": "The first 1,000 it skipped.",
+            "items": {
+              "$ref": "#/components/schemas/SkippedJob"
+            },
+            "type": "array"
+          },
+          "skippedCount": {
+            "default": 0,
+            "description": "How many it skipped.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "jobs"
+        ],
+        "type": "object"
+      },
+      "KeptData": {
+        "description": "A removed job whose data the disk would not let go.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/StorageErrorKind",
+            "description": "Why the disk refused."
+          }
+        },
+        "required": [
+          "id",
+          "storage"
         ],
         "type": "object"
       },
@@ -3372,6 +3403,26 @@
         ],
         "type": "object"
       },
+      "RefusedBy": {
+        "description": "What refused the batch of a `failed` job.",
+        "oneOf": [
+          {
+            "const": "store",
+            "description": "The state store.",
+            "type": "string"
+          },
+          {
+            "const": "disk",
+            "description": "The disk.",
+            "type": "string"
+          },
+          {
+            "const": "engine",
+            "description": "The engine, as when it is stopping.",
+            "type": "string"
+          }
+        ]
+      },
       "RefusedRule": {
         "anyOf": [
           {
@@ -3404,12 +3455,57 @@
         ]
       },
       "RemoveResult": {
+        "description": "The jobs named in `ids` that a command left as they were. A command\ngiven a `filter` passes over such jobs and lists none.",
         "properties": {
-          "removed": {
+          "dataKept": {
+            "description": "Removed jobs whose file would not go to the Trash, or whose part\nwould not be deleted: the data stays where it was, and `undo`\nbrings the job back. The first 1,000.",
+            "items": {
+              "$ref": "#/components/schemas/KeptData"
+            },
+            "type": "array"
+          },
+          "dataKeptCount": {
+            "default": 0,
+            "description": "How many removed jobs kept their data so.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ids": {
+            "default": [],
+            "description": "The ids of the first 100,000 removed jobs, in order; every one\nwhile `removedCount` is no more.",
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "removedCount": {
+            "default": 0,
+            "description": "How many jobs were removed.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "The first 1,000 it skipped.",
+            "items": {
+              "$ref": "#/components/schemas/SkippedJob"
+            },
+            "type": "array"
+          },
+          "skippedCount": {
+            "default": 0,
+            "description": "How many it skipped.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "trashedCount": {
+            "default": 0,
+            "description": "How many of their files went to the Trash.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           },
           "undo": {
             "description": "For `job.restore`, which can bring the removed jobs back for 60 s\nand until the engine stops. Absent when none can come back: jobs\nwhose unfinished data was deleted, and every forgotten job.",
@@ -3419,9 +3515,6 @@
             ]
           }
         },
-        "required": [
-          "removed"
-        ],
         "type": "object"
       },
       "RequestHeader": {
@@ -3609,6 +3702,17 @@
       "RestoreResult": {
         "description": "What `job.restore` answers. Its size does not grow with the jobs past\nwhat it lists ([`listing`](crate::api::listing)).",
         "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RpcError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the batch that did not come back failed, as a refused call\nsays it; absent when every job came back."
+          },
           "filesNotRestored": {
             "description": "Ids of the first 100,000 restored jobs whose files did not come\nback: a file has the name now, so the file stays in the Trash, or\nthe Trash no longer holds it.",
             "items": {
@@ -3637,6 +3741,13 @@
               "$ref": "#/components/schemas/JobView"
             },
             "type": "array"
+          },
+          "remainingCount": {
+            "default": 0,
+            "description": "How many jobs did not come back because a batch failed (`error`\nsays why); the same `undo` brings them back while its window is\nopen, and they keep their names until then.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           },
           "restoredCount": {
             "default": 0,
@@ -4111,6 +4222,57 @@
         ],
         "type": "object"
       },
+      "SkipReason": {
+        "description": "Why a command left a job named in `ids` as it was.",
+        "oneOf": [
+          {
+            "const": "gone",
+            "description": "No such job, or it was removed before the command reached it.",
+            "type": "string"
+          },
+          {
+            "const": "not_allowed",
+            "description": "The command does not apply to the job in its state.",
+            "type": "string"
+          },
+          {
+            "const": "state_changed",
+            "description": "The job is no longer in the state group the call's `expect` names.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "The batch that held the job failed, and the job is as it was;\n`refused` says what refused it.",
+            "type": "string"
+          }
+        ]
+      },
+      "SkippedJob": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SkipReason"
+          },
+          "refused": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefusedBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `failed` only."
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
       "SortDirection": {
         "enum": [
           "ascending",
@@ -4169,6 +4331,20 @@
           "count"
         ],
         "type": "object"
+      },
+      "StateGroup": {
+        "oneOf": [
+          {
+            "const": "finished",
+            "description": "Complete.",
+            "type": "string"
+          },
+          {
+            "const": "unfinished",
+            "description": "In any other state.",
+            "type": "string"
+          }
+        ]
       },
       "StorageErrorKind": {
         "description": "What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.",
@@ -4718,7 +4894,7 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
@@ -4761,7 +4937,7 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
@@ -4797,6 +4973,21 @@
           }
         },
         {
+          "name": "expect",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StateGroup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The state group the person confirmed every job in. A job in the\nother group by the time it is removed stays, skipped as\n`state_changed`, so `deleteData` never trashes a file nobody was\nasked about. Without it, each job is removed as it is then."
+          }
+        },
+        {
           "name": "filter",
           "required": false,
           "schema": {
@@ -4815,12 +5006,23 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
             "type": [
               "array",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "undo",
+          "required": false,
+          "schema": {
+            "description": "`undo` from an earlier `job.remove` whose window is still open: the\njobs this call removes join it, so one Undo brings back what a\nclient removed in several calls, and its 60 s window starts again\nwhen this call ends. One whose window closed is `not_found`, and nothing\nchanges.",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -5076,7 +5278,7 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
@@ -5157,7 +5359,7 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
@@ -5211,7 +5413,7 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },

@@ -10,8 +10,8 @@ use bw_core::api::commands::{
 };
 use bw_core::api::job::{JobLogView, JobView};
 use bw_core::api::listing::Listing;
-use bw_core::api::remove::RemoveResult;
 use bw_core::api::request::RequestView;
+use bw_core::api::select::Skips;
 use bw_core::ids::JobId;
 use bw_core::segment::{self, ShownBound};
 use bw_core::text_bounds::{self, JobText};
@@ -19,10 +19,10 @@ use serde_json::Value;
 
 use crate::errors::{app_error, invalid_params};
 use crate::jobs::{folder, job_id, job_view, locator, user_checksum};
-use crate::listed::jobs_result;
+use crate::listed::{jobs_result, removed_result};
 use crate::queues::queue_id;
 use crate::request::{app_error_within, refused, request_change};
-use crate::select::Selected;
+use crate::select::{Selected, skips};
 use crate::{Outcome, parse, reply};
 
 pub async fn get(engine: &Engine, params: Value) -> Outcome {
@@ -120,16 +120,15 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
     reply(&job_view(engine, &job))
 }
 
-/// Checks every id first; then retries each, stopping at the first a
-/// retry does not apply to.
 pub async fn retry(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let params: RetryParams = parse(params)?;
     let selected = Selected::find(engine, &params.jobs).await?;
-    let mut changed = Vec::new();
-    for id in &selected.ids {
-        changed.extend(selected.outcome(engine.retry(*id, params.is_restart).await)?);
-    }
-    jobs_result(engine, &changed, listing)
+    let retried = engine
+        .retry_jobs(&selected.ids, params.is_restart)
+        .await
+        .map_err(app_error)?;
+    let skips = selected.skips(&retried.skipped);
+    jobs_result(engine, (&retried.done, skips), listing)
 }
 
 pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
@@ -142,22 +141,20 @@ pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
     reply(&job_view(engine, &job))
 }
 
-pub async fn forget(engine: &Engine, params: Value) -> Outcome {
+pub async fn forget(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let selected = Selected::find(engine, &parse(params)?).await?;
-    let mut removed = Vec::new();
-    for id in &selected.ids {
-        let done = selected.outcome(engine.forget(*id).await)?;
-        removed.extend(done.map(|()| id.to_string()));
-    }
-    reply(&RemoveResult { removed, undo: None })
+    let forgotten = engine.forget_jobs(&selected.ids).await.map_err(app_error)?;
+    reply(&removed_result(&selected, &forgotten, listing))
 }
 
 pub async fn pause_all(engine: &Engine, listing: Listing) -> Outcome {
-    jobs_result(engine, &engine.pause_all().await.map_err(app_error)?, listing)
+    let paused = engine.pause_all().await.map_err(app_error)?;
+    jobs_result(engine, (&paused.done, skips(&paused.skipped)), listing)
 }
 
 pub async fn resume_all(engine: &Engine, listing: Listing) -> Outcome {
-    jobs_result(engine, &engine.resume_all().await.map_err(app_error)?, listing)
+    let resumed = engine.resume_all().await.map_err(app_error)?;
+    jobs_result(engine, (&resumed, Skips::default()), listing)
 }
 
 fn wire_count(count: usize) -> u32 {

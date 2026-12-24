@@ -33,7 +33,7 @@ use bytes::Bytes;
 
 use crate::io::{storage_error, unknown_part};
 use crate::noreplace::Mover;
-use crate::part::{open_part, part_path, read_range};
+use crate::part::{open_part, part_path, part_size, read_range};
 use crate::trash::Trash;
 use crate::writer::{Pool, Queue};
 
@@ -242,6 +242,11 @@ impl StoragePort for FsStorage {
             claim::is_held(&file).map_err(|error| storage_error("exists", &file, &error))
         })
         .await
+    }
+
+    async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
+        let part = part_path(target.as_path());
+        blocking("part_size", move || part_size(&part)).await
     }
 
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
