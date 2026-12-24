@@ -71,16 +71,25 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
             params![key, value],
         ),
         StateWrite::DeleteSetting(key) => transaction.execute("DELETE FROM settings WHERE key = ?1", params![key]),
+        StateWrite::PutAddKey { job, key, fingerprint } => crate::add_keys::put(transaction, job, &key, fingerprint),
         StateWrite::PutRemovalWork(row) => crate::removal_work::put(transaction, &row),
         StateWrite::DeleteRemovalWork(job) => crate::removal_work::delete(transaction, job),
         StateWrite::RefuseRemovalWork(job) => crate::removal_work::refuse(transaction, job),
-        StateWrite::PutHostProfile { host, profile } => transaction.execute(
-            "INSERT INTO host_profiles (host, profile, updated_at) VALUES (?1, ?2, ?3)
-             ON CONFLICT (host) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at",
-            params![host, encode_profile(&profile), profile.updated_at.0],
-        ),
+        StateWrite::PutHostProfile { host, profile } => put_host_profile(transaction, &host, &profile),
     }
     .map(|_| ())
+}
+
+fn put_host_profile(
+    transaction: &Transaction<'_>,
+    host: &str,
+    profile: &HostProfile,
+) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO host_profiles (host, profile, updated_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT (host) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at",
+        params![host, encode_profile(profile), profile.updated_at.0],
+    )
 }
 
 fn put_queue(transaction: &Transaction<'_>, queue: &QueueRecord) -> rusqlite::Result<usize> {
