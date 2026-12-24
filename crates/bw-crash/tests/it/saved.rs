@@ -12,7 +12,9 @@ fn the_eleventh_report_removes_the_oldest() {
     let reports = Reports::in_data_dir(dir.path());
 
     for second in 1..=11 {
-        reports.keep(&report_of(Process::Engine), Timestamp(second)).expect("kept");
+        reports
+            .keep(&report_of(Process::Engine), Timestamp(second))
+            .expect("kept");
     }
 
     let saved = reports.list().expect("list");
@@ -30,7 +32,9 @@ fn a_report_is_named_by_its_time_and_process_and_listed_newest_first() {
     std::fs::write(dir.path().join("crashes/notes.txt"), "not a report").expect("write");
 
     for second in [1_766_590_212, 1_766_590_300] {
-        reports.keep(&report_of(Process::Engine), Timestamp(second)).expect("kept");
+        reports
+            .keep(&report_of(Process::Engine), Timestamp(second))
+            .expect("kept");
     }
 
     let saved = reports.list().expect("list");
@@ -61,7 +65,8 @@ fn of_two_reports_of_one_process_in_one_second_the_first_is_kept() {
     reports.keep(&second, Timestamp(5)).expect("left out");
 
     let saved = reports.list().expect("list");
-    let kept: bw_crash::Report = serde_json::from_str(&reports.text(&saved[0]).expect("read")).expect("a report");
+    let kept: bw_crash::Report =
+        serde_json::from_str(&reports.text(&saved[0]).expect("read")).expect("a report");
     assert_eq!((saved.len(), kept), (1, first));
 }
 
@@ -74,7 +79,9 @@ fn a_report_half_written_before_is_removed_by_the_next_one() {
     std::fs::write(folder.join("5-desktop.json.partial"), "{\"vers").expect("write");
     let reports = Reports::in_data_dir(dir.path());
 
-    reports.keep(&report_of(Process::Engine), Timestamp(10)).expect("kept");
+    reports
+        .keep(&report_of(Process::Engine), Timestamp(10))
+        .expect("kept");
 
     assert_eq!(
         names_in(&folder),
@@ -103,9 +110,12 @@ fn the_folder_and_its_reports_are_the_owners_alone() {
     let dir = tempfile::tempdir().expect("temp dir");
     let reports = Reports::in_data_dir(dir.path());
 
-    reports.keep(&report_of(Process::Engine), Timestamp(1)).expect("kept");
+    reports
+        .keep(&report_of(Process::Engine), Timestamp(1))
+        .expect("kept");
 
-    let mode = |path: &std::path::Path| std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
+    let mode =
+        |path: &std::path::Path| std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
     assert_eq!(mode(&dir.path().join("crashes")), 0o700);
     assert_eq!(mode(&dir.path().join("crashes/1-engine.json")), 0o600);
 }

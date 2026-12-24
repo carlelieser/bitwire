@@ -29,6 +29,7 @@ fn only_a_relative_path_of_plain_names_is_kept() {
 #[cfg(windows)]
 #[test]
 fn a_windows_build_writes_its_path_with_slashes() {
-    let written = Location::in_source("crates\\bw-crash\\tests\\it\\support.rs", 3).map(|location| location.file);
+    let written =
+        Location::in_source("crates\\bw-crash\\tests\\it\\support.rs", 3).map(|location| location.file);
     assert_eq!(written.as_deref(), Some("crates/bw-crash/tests/it/support.rs"));
 }

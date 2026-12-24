@@ -36,7 +36,10 @@ async fn crash_reports_are_off_by_default_and_usage_statistics_are_no_setting() 
     assert_eq!(view.get("telemetry.usage"), None);
     assert_eq!(view["sources"].get("telemetry.usage"), None);
     assert!(!*fixture.engine.crash_reports().borrow());
-    let reset = fixture.engine.reset_settings(Some(vec!["telemetry.usage".to_owned()])).await;
+    let reset = fixture
+        .engine
+        .reset_settings(Some(vec!["telemetry.usage".to_owned()]))
+        .await;
     assert!(reset.is_err(), "not a setting: {reset:?}");
 }
 

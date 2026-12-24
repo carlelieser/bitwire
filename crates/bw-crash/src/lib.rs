@@ -98,6 +98,9 @@ impl Hook {
     /// here panics, so the lock is never poisoned by a panic it holds.
     fn is_first_from(&self, place: Option<&std::panic::Location<'_>>) -> bool {
         let place = place.map(|place| (place.file().to_owned(), place.line(), place.column()));
-        self.seen.lock().unwrap_or_else(PoisonError::into_inner).insert(place)
+        self.seen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(place)
     }
 }
