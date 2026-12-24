@@ -17,6 +17,7 @@ leave their check unscored until ruled.
 | QA-DB1 | S3 | Linux | 2026-12-24T1241 · QA-SET-00 1.1 | Settings lists Categories between Downloads and Connections; FEATURES lists it after Limits | Fixed in #238: QA-SET-00 3/3 on main 60c83a1c (run 2026-12-24T1407) |
 | QA-DB2 | S3 | Linux | 2026-12-24T1303 · QA-SET-03 2.1 | The Remove category dialog says a finished download's file "moves to the folder of the category it gets"; it stays, which P-52 rules is right, so the sentence is wrong | Fixed in #237: QA-SET-03 5/5 on main 60c83a1c (run 2026-12-24T1407) |
 | QA-DB3 | S3 | Linux (GNOME Wayland) | 2026-12-24T1421 · QA-SET-43 3.1 (also T1245, T1249, T1313) | With the main window in front, a click on its title bar followed at once by `Ctrl+,` leaves an open Settings window behind; in the other sequences tried it comes forward | Lead B: `fix/linux-window-activation` (A-114); narrowed steps sent |
+| QA-DB4 | S2 | Linux (GNOME Wayland) | 2026-12-24T1639 on main ca1d9324 · QA-APP-12 1.1 (also T1634 on #251's 64e8aca0) | A second start of `bitwire-desktop --open <link>` while Bitwire runs behind another window reaches no add dialog: the app keeps one window with no dialog, in front or behind, and the link is never fetched. | Architect, 2026-12-24 (through Lead B): "`--open <link>` must reach the add flow whether the window is in front or behind" | Open (QA B). Not ruled out: the same with Bitwire in front; the link form; `--open` on a first start |
 
 ### QA-D1: no welcome flow on first launch
 

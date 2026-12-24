@@ -5,6 +5,8 @@ import { waitFor } from "../../run/wait.ts";
 export const SESSION = "WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus";
 /** Where the start script notes, per start, whether the launcher handed it each token variable (never the value). */
 export const LAUNCH_NOTES = "/tmp/qa-launch-env.txt";
+/** A point on the main window's title bar that Files does not cover (1440 × 900 framebuffer). */
+export const TITLE_BAR_POINT = { x: 200, y: 49 };
 export const LAUNCH_STDERR = "/tmp/qa-launcher.stderr";
 
 /**
