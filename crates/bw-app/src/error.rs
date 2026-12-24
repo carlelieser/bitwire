@@ -145,14 +145,17 @@ impl fmt::Display for AppError {
             Self::Plugin(refusal) => write!(formatter, "{refusal}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
             Self::Stopping => formatter.write_str("the engine is stopping"),
-            Self::ConnectionsInUse(ConnectionLimit::Host) => {
-                formatter.write_str("every connection the host's limit allows stayed in use")
-            }
-            Self::ConnectionsInUse(ConnectionLimit::Global) => {
-                formatter.write_str("every connection the global limit allows stayed in use")
-            }
+            Self::ConnectionsInUse(limit) => formatter.write_str(in_use_reason(*limit)),
             Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
         }
+    }
+}
+
+/// Why every connection `limit` allows stayed in use.
+fn in_use_reason(limit: ConnectionLimit) -> &'static str {
+    match limit {
+        ConnectionLimit::Host => "every connection the host's limit allows stayed in use",
+        ConnectionLimit::Global => "every connection the global limit allows stayed in use",
     }
 }
 
