@@ -4,6 +4,7 @@
 use std::sync::atomic::Ordering;
 
 use async_trait::async_trait;
+use bw_core::add_key::{AddKey, HeldKey};
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
@@ -159,6 +160,10 @@ impl StatePort for GatedState {
 
     async fn job_counts(&self) -> Result<JobCounts, StateError> {
         self.inner.job_counts().await
+    }
+
+    async fn held_keys(&self, keys: &[AddKey]) -> Result<Vec<HeldKey>, StateError> {
+        self.inner.held_keys(keys).await
     }
 
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {

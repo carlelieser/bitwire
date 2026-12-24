@@ -5,6 +5,7 @@ use super::records::{
     SealedContext,
 };
 use super::{FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork, StateError};
+use crate::add_key::{AddKey, Fingerprint, HeldKey};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::locator::Locator;
@@ -100,6 +101,10 @@ pub trait StatePort: Send + Sync {
     /// their checksums.
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError>;
 
+    /// The keys of `keys` a job holds, each with its job and fingerprint,
+    /// in no set order.
+    async fn held_keys(&self, keys: &[AddKey]) -> Result<Vec<HeldKey>, StateError>;
+
     /// The log of a job that exists, oldest first; with `after`, only
     /// entries after that `seq`.
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError>;
@@ -164,6 +169,14 @@ pub enum StateWrite {
     /// Removes a job with its resources, segment maps, request context,
     /// last response, torrent, and log; not the file work its removal owes.
     DeleteJob(JobId),
+    /// Gives a job the add key of the row that added it, and that row's
+    /// fingerprint. The job must exist and no other job may hold the key;
+    /// the key goes with the job, and no later `PutJob` changes it.
+    PutAddKey {
+        job: JobId,
+        key: AddKey,
+        fingerprint: Fingerprint,
+    },
     /// Inserts or replaces the file work a removal owes a job.
     PutRemovalWork(RemovalWork),
     /// Removes the file work owed a job, if any is.
