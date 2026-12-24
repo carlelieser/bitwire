@@ -14,15 +14,14 @@ use std::path::PathBuf;
 use bw_core::add_key::AddKey;
 use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::checksum::Checksum;
-use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
+use bw_core::ports::{DomainEvent, JobRecord, SealedContext};
 use bw_core::request::RequestContext;
 
-use crate::{AppError, Engine, category, fresh, history, jobs, log};
+use crate::{AppError, Engine, category};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
