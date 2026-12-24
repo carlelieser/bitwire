@@ -17,6 +17,7 @@ mod gate;
 mod inspect;
 mod journal;
 mod meeting;
+mod moves;
 mod rules;
 mod setup;
 mod trash_bin;
@@ -205,38 +206,11 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError> {
-        let mut state = self.lock();
-        let (from, to) = (from.as_path(), to.as_path());
-        let is_open = state
-            .parts
-            .values()
-            .any(|part| !part.is_unlinked && (part.target == from || part.target == to));
-        let is_taken = state.closed.contains_key(to) || state.files.contains_key(to);
-        if is_open || is_taken {
-            return Err(error(StorageErrorKind::AlreadyExists, "relocate", Some(to)));
-        }
-        if let Some(data) = state.closed.remove(from) {
-            state.closed.insert(to.to_owned(), data);
-        }
-        Ok(())
+        self.lock().relocate(from.as_path(), to.as_path())
     }
 
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError> {
-        let mut state = self.lock();
-        state.refuse_finished(&part, "discard")?;
-        let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("discard"))?;
-        let refused = state.fail_if_asked("discard", &part.target);
-        state.note("discard", &part.target, &refused);
-        // A part the disk says is not there is gone, as it is on a real disk.
-        let is_kept = refused
-            .as_ref()
-            .is_err_and(|error| error.kind != StorageErrorKind::NotFound);
-        if is_kept {
-            state.closed.insert(part.target, part.data);
-        } else {
-            state.unlink(&part.target);
-        }
-        refused
+        self.lock().discard(part)
     }
 
     async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
