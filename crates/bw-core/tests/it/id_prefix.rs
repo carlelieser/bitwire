@@ -1,4 +1,4 @@
-use bw_core::id_prefix::IdPrefix;
+use bw_core::id_prefix::{IdPrefix, distinguishing_length};
 use bw_core::ids::JobId;
 
 #[test]
@@ -51,4 +51,22 @@ fn a_prefix_matches_the_ids_that_start_with_it() {
             .matches(&id)
     );
     assert!(!IdPrefix::parse("7ZZZ").expect("prefix").matches(&id));
+}
+
+const MIDDLE: &str = "01BX5ZZKBKACTAV9WEVGEMMVR2";
+
+#[test]
+fn a_length_is_one_more_than_the_longest_prefix_shared_with_a_neighbour() {
+    let before = Some("01BX5ZZKBKACTAV9WEVGEMMVR1");
+    let after = Some("01BX5ZZKBKACTAV9WEVGEMMVY0");
+
+    assert_eq!(distinguishing_length(MIDDLE, [before, after]), 26);
+    assert_eq!(distinguishing_length(MIDDLE, [Some("01D39ZY06FGSCTVN4T2V9PKHFZ"), None]), 3);
+    assert_eq!(distinguishing_length(MIDDLE, [None, Some("01BX5Z0000000000000000000")]), 7);
+}
+
+#[test]
+fn an_id_without_neighbours_needs_one_character() {
+    assert_eq!(distinguishing_length(MIDDLE, [None, None]), 1);
+    assert_eq!(distinguishing_length(MIDDLE, [Some("7ZZZZZZZZZZZZZZZZZZZZZZZZZ"), None]), 1);
 }

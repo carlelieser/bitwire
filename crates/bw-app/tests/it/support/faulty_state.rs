@@ -206,6 +206,10 @@ impl StatePort for FaultyState {
         self.inner.list_job_ids(query).await
     }
 
+    async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError> {
+        self.inner.id_prefix_lengths(ids).await
+    }
+
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
         self.inner.count_jobs(filter).await
     }

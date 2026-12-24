@@ -15,6 +15,15 @@ const ID_LEN: usize = 26;
 /// The shortest prefix `job.list` takes.
 pub const MIN_ID_PREFIX: usize = 4;
 
+/// How many leading characters of `id` tell it apart from the ids
+/// before and after it in the primary key's order: one more than the
+/// longer of its common prefixes with them. Those two neighbours are the
+/// closest ids in either direction, so no other id shares a longer one.
+pub fn distinguishing_length(id: &str, neighbours: [Option<&str>; 2]) -> usize {
+    let shared = |other: &str| id.chars().zip(other.chars()).take_while(|(left, right)| left == right).count();
+    neighbours.into_iter().flatten().map(shared).max().unwrap_or(0) + 1
+}
+
 /// A prefix of 4 to 26 characters of a job id, in upper case.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdPrefix(String);

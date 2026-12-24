@@ -29,7 +29,7 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
         .as_deref()
         .map(|text| cursor::decode(text, order))
         .transpose()?;
-    let is_ids_only = params.fields == Some(ListFields::Ids);
+    let fields = params.fields;
     let filter = job_match(engine, params).await?;
     let query = JobQuery {
         filter,
@@ -37,19 +37,26 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
         after,
         limit,
     };
-    let page = if is_ids_only {
-        ids_page(engine, &query).await?
-    } else {
-        jobs_page(engine, &query).await?
+    let page = match fields {
+        Some(ListFields::Ids) => ids_page(engine, &query).await?,
+        fields => jobs_page(engine, &query, fields == Some(ListFields::WithPrefix)).await?,
     };
     reply(&page)
 }
 
 /// The page of `query` as jobs.
-async fn jobs_page(engine: &Engine, query: &JobQuery) -> Result<ListResult, RpcError> {
+async fn jobs_page(engine: &Engine, query: &JobQuery, has_prefix: bool) -> Result<ListResult, RpcError> {
     let page = engine.list_jobs(query).await.map_err(app_error)?;
+    let mut jobs: Vec<_> = page.items.iter().map(|job| job_view(engine, job)).collect();
+    if has_prefix {
+        let ids: Vec<JobId> = page.items.iter().map(|job| job.id).collect();
+        let lengths = engine.id_prefix_lengths(&ids).await.map_err(app_error)?;
+        for (job, length) in jobs.iter_mut().zip(lengths) {
+            job.id_prefix_length = u32::try_from(length).ok();
+        }
+    }
     Ok(ListResult {
-        jobs: page.items.iter().map(|job| job_view(engine, job)).collect(),
+        jobs,
         ids: None,
         next_cursor: next_cursor(page.next.as_ref(), query),
         total: page.total,

@@ -89,6 +89,13 @@ pub trait StatePort: Send + Sync {
     /// sorted at, without reading the jobs.
     async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError>;
 
+    /// For each of `ids`, how many leading characters tell that job apart
+    /// from every other job (see
+    /// [`distinguishing_length`](crate::id_prefix::distinguishing_length)),
+    /// read from its two neighbours in the primary key's order, never
+    /// walked; an id of no job gets its length as if it were stored.
+    async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError>;
+
     /// How many jobs `filter` matches in all.
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError>;
 

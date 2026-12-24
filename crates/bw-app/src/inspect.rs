@@ -39,6 +39,12 @@ impl Engine {
         Ok(self.core.shared.jobs.state.list_job_ids(query).await?)
     }
 
+    /// For each of `ids`, how many leading characters tell that job apart
+    /// from every other job.
+    pub async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, AppError> {
+        Ok(self.core.shared.jobs.state.id_prefix_lengths(ids).await?)
+    }
+
     /// How many jobs there are in all, in each state, queue, and category,
     /// read together (FEATURES §5 "Sidebar").
     pub async fn job_counts(&self) -> Result<JobCounts, AppError> {
