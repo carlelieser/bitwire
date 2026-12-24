@@ -148,7 +148,8 @@ async fn removed_without_files(listing: Listing) -> (Peer, Vec<Value>, Value) {
     for url in &urls {
         peer.serve(url, b"twelve bytes");
     }
-    peer.ok("events.subscribe", json!({ "kinds": ["job.state"] })).await;
+    peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
+        .await;
     let added = peer.ok("job.add", json!({ "inputs": urls })).await;
     let ids: Vec<Value> = added["jobs"]
         .as_array()
