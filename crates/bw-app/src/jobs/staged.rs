@@ -3,6 +3,7 @@
 
 use bw_core::api::job::JobErrorView;
 use bw_core::checksum::Checksum;
+use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
 use bw_core::trusted_time::Reading;
@@ -33,6 +34,12 @@ impl Staged {
 
     fn is_newly_complete(&self) -> bool {
         self.previous != State::Complete && self.job.state == State::Complete
+    }
+
+    /// A private download that has just completed, whose row its batch
+    /// deletes (FEATURES F-7.3).
+    fn is_private_end(&self) -> bool {
+        self.is_newly_complete() && self.job.is_private_download
     }
 }
 
@@ -76,8 +83,9 @@ impl Jobs {
     }
 
     /// Stores the staged changes in one batch, with the completion order's
-    /// places for the jobs that have just completed, and publishes each
-    /// change of state; stores none when the batch fails.
+    /// places for the jobs that have just completed and the deletion of the
+    /// private ones, and publishes each change of state, then each private
+    /// job's removal; stores none when the batch fails.
     pub(super) async fn store(
         &self,
         mut staged: Vec<Staged>,
@@ -93,6 +101,11 @@ impl Jobs {
         let mut writes = Vec::new();
         let mut waiting = Vec::with_capacity(staged.len());
         let mut changed = Vec::with_capacity(staged.len());
+        let ended: Vec<JobId> = staged
+            .iter()
+            .filter(|one| one.is_private_end())
+            .map(|one| one.job.id)
+            .collect();
         for one in staged {
             writes.extend(one.extra);
             writes.extend(stored(&one.job, &one.before));
@@ -101,11 +114,16 @@ impl Jobs {
             changed.push((one.job, one.previous));
         }
         writes.extend(placed);
+        writes.extend(ended.iter().copied().map(StateWrite::DeleteJob));
         if let Err(error) = self.state.commit(writes).await {
             waiting.into_iter().for_each(Waiting::restore);
             return Err(error.into());
         }
-        Ok(self.publish_changes(changed, now))
+        let jobs = self.publish_changes(changed, now);
+        for job in ended {
+            self.events.publish(DomainEvent::JobRemoved { job });
+        }
+        Ok(jobs)
     }
 
     /// Gives the staged jobs that have just completed, in order, their
@@ -117,7 +135,7 @@ impl Jobs {
     ) -> Result<Vec<StateWrite>, AppError> {
         let mut completed: Vec<JobRecord> = staged
             .iter()
-            .filter(|one| one.is_newly_complete())
+            .filter(|one| one.is_newly_complete() && !one.job.is_private_download)
             .map(|one| one.job.clone())
             .collect();
         let placed = self.place_completed_at(&mut completed, now).await?;

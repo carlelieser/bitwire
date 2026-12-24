@@ -1,6 +1,7 @@
 //! What the engine does once as it starts: find or create the default queue,
-//! queue again the jobs a previous run left mid-transfer, and hand back to
-//! the rules the jobs whose category is gone.
+//! delete the private downloads a previous run left complete, queue again
+//! the jobs it left mid-transfer, and hand back to the rules the jobs whose
+//! category is gone.
 
 use bw_core::ids::QueueId;
 use bw_core::job::State;
@@ -35,6 +36,18 @@ pub(crate) async fn default_queue(jobs: &Jobs) -> Result<QueueId, AppError> {
     let id = queue.id;
     jobs.commit(vec![StateWrite::PutQueue(queue), setting]).await?;
     Ok(id)
+}
+
+/// Deletes every private download a previous run left complete, as its
+/// end's own batch would have (FEATURES F-7.3); before any read is served.
+pub(crate) async fn sweep_finished_private(jobs: &Jobs) -> Result<(), AppError> {
+    let stored = jobs.state.jobs(None).await?.into_iter();
+    let finished = stored.filter(|job| job.is_private_download && job.state == State::Complete);
+    let writes: Vec<StateWrite> = finished.map(|job| StateWrite::DeleteJob(job.id)).collect();
+    if writes.is_empty() {
+        return Ok(());
+    }
+    jobs.commit(writes).await
 }
 
 /// Work in flight ended with the previous process; such jobs queue again

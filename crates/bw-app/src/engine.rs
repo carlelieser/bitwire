@@ -25,7 +25,7 @@ use crate::jobs::Jobs;
 use crate::owed_work::{OwedAtStart, finish_owed_work};
 use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
-use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
+use crate::startup::{default_queue, regain_unknown, requeue_interrupted, sweep_finished_private};
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, retention, schedule};
 
@@ -159,6 +159,7 @@ impl Engine {
         let jobs = Arc::new(Jobs::new(ports.state, ports.events, ports.clock));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
+        sweep_finished_private(&jobs).await?;
         let started = finish_owed_work(&jobs, &*ports.storage, &settings.get()).await?;
         requeue_interrupted(&jobs).await?;
         regain_unknown(&jobs, &settings.get()).await?;
