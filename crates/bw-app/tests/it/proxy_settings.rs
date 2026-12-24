@@ -4,9 +4,10 @@
 //! included.
 
 use std::net::Ipv4Addr;
+use std::time::Duration;
 
-use crate::support::{Fixture, GatedProtocol, URL};
-use bw_app::{AddJob, AppError};
+use crate::support::{self, BLOCK, Fixture, GatedProtocol, Setup, URL};
+use bw_app::{AddJob, AppError, Settings};
 use bw_core::api::settings::{SettingLayer, SettingsPatch};
 use bw_core::locator::Locator;
 use bw_core::proxy::{ManualProxy, ProxyKind, ProxyMode, ProxyUse};
@@ -171,11 +172,28 @@ async fn a_bad_host_port_user_or_bypass_is_refused() {
     assert_eq!(reasons[5], "proxy.bypass has more than 256 entries");
 }
 
+/// Two connections that split down to single blocks, the second slow, so
+/// the first finishes and takes half of the second's range: a new request
+/// of the same running transfer.
+fn splitting_around_a_slow_connection() -> (Setup, GatedProtocol) {
+    let setup = Setup {
+        settings: Settings {
+            connections_per_job: 2,
+            min_segment: BLOCK,
+            ..support::settings()
+        },
+        ..Setup::default()
+    };
+    let protocol = GatedProtocol::held().slowing_first_at(2 * BLOCK, Duration::from_millis(100));
+    (setup, protocol)
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_running_download_takes_a_changed_proxy_on_its_next_connection() {
-    let fixture = Fixture::start(GatedProtocol::held().failing_streams_of(URL)).await;
+    let (setup, protocol) = splitting_around_a_slow_connection();
+    let fixture = Fixture::start_with(setup, protocol).await;
     add(&fixture).await;
-    let first = fixture.protocol.requested(2).await;
+    let first = fixture.protocol.requested(3).await;
     let none = SettingsPatch {
         proxy_mode: Some(ProxyMode::None),
         ..SettingsPatch::default()
@@ -183,8 +201,16 @@ async fn a_running_download_takes_a_changed_proxy_on_its_next_connection() {
 
     fixture.engine.patch_settings(&none).await.expect("patch");
     fixture.protocol.release();
-    let later = fixture.protocol.requested(3).await;
+    let later = fixture.protocol.requested(4).await;
 
-    assert_eq!(used(&first), [ProxyUse::System, ProxyUse::System]);
-    assert_eq!(used(&later[2..3]), [ProxyUse::None]);
+    assert_eq!(
+        used(&first),
+        [ProxyUse::System, ProxyUse::System, ProxyUse::System]
+    );
+    let opens = fixture.protocol.opens();
+    assert!(
+        opens[2].start > 2 * BLOCK && opens[2].end == 4 * BLOCK,
+        "{opens:?}: half of the slow range"
+    );
+    assert_eq!(used(&later[3..4]), [ProxyUse::None]);
 }
