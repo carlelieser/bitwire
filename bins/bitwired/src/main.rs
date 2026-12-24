@@ -17,9 +17,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use bw_core::own_path::OwnPath;
-use bw_core::paths;
-use bw_engine::{Engine, EngineConfig};
+use bw_core::own_path::OwnLine;
+use bw_engine::{Engine, EngineConfig, Listening, OldConfig};
 use bw_rpc_client::location;
 use warnings::write_warnings;
 
@@ -84,17 +83,6 @@ fn config_from_args() -> Result<EngineConfig, String> {
     Ok(config)
 }
 
-/// A `config.toml` left in the data folder is not read once the settings
-/// folder is another; it is neither moved nor deleted.
-fn old_config_notice(config: &EngineConfig) -> Option<String> {
-    let old = config.own_data().derived(paths::config_file);
-    let is_unread = config.config_dir != config.data_dir && old.full().is_file();
-    is_unread.then(|| {
-        let current = OwnPath::config(&config.location(), &config.home).derived(paths::config_file);
-        format!("notice: {old} is not read; settings come from {current}")
-    })
-}
-
 /// How long exit waits for work left on blocking threads, such as a
 /// plugin still compiling, which cannot be cancelled (PLUGINS §8.1).
 /// Tokio's runtime waits for such work without end when dropped; past
@@ -122,22 +110,30 @@ async fn serve() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let notice = old_config_notice(&config);
-    let endpoint = OwnPath::endpoint(&config.location(), &config.home);
+    let notice = OldConfig::of(&config);
+    let listening = Listening::of(&config);
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => {
+            // stderr is the person's own terminal, so every line here writes
+            // each own path in full (A-123). The log file's copy of a line is
+            // its `Display` (`StartError`, `OldConfig`, `Listening`), which
+            // writes the home folder as `~`; never `terminal()` or `refused()`.
             write_line(format_args!("{}", error.refused().line()));
-            say(format_args!("{error}"));
-            notice.iter().for_each(|notice| say(format_args!("{notice}")));
+            say(format_args!("{}", error.terminal()));
+            notice
+                .iter()
+                .for_each(|notice| say(format_args!("{}", notice.terminal())));
             return ExitCode::from(error.exit_code());
         }
     };
-    notice.iter().for_each(|notice| say(format_args!("{notice}")));
+    notice
+        .iter()
+        .for_each(|notice| say(format_args!("{}", notice.terminal())));
     for notice in engine.policy_notices() {
         say(format_args!("warning: {notice}"));
     }
-    say(format_args!("listening on {endpoint}"));
+    say(format_args!("{}", listening.terminal()));
     tokio::spawn(write_warnings(engine.warnings(), |line| {
         say(format_args!("warning: {line}"));
     }));

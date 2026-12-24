@@ -10,6 +10,7 @@ use std::time::Duration;
 use bitwire::{Deadlines, Exited, Launch, Launched, LocalEngine, Start};
 use bw_core::exit;
 use bw_core::location::Location;
+use bw_core::own_path::OwnLine;
 use bw_engine::{Engine, EngineConfig, NoPolicy};
 use bw_rpc_client::start::{Pace, StartError};
 use tokio::sync::{Barrier, watch};
@@ -173,7 +174,7 @@ impl InProcess {
     async fn refused(&self, error: &bw_engine::StartError) -> Ended {
         let ended = Exited {
             code: Some(i32::from(error.exit_code())),
-            said: format!("bitwired: {error}\n"),
+            said: format!("bitwired: {}\n", error.terminal()),
         };
         self.refusals.lock().expect("refusals").push(ended.clone());
         if error.exit_code() == exit::ALREADY_RUNNING {
@@ -245,7 +246,7 @@ impl Launch for &HeldOnce {
         drop(holder);
         Ok(Box::new(Ended(Exited {
             code: Some(i32::from(error.exit_code())),
-            said: format!("bitwired: {error}\n"),
+            said: format!("bitwired: {}\n", error.terminal()),
         })))
     }
 }

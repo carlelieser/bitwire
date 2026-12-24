@@ -100,7 +100,7 @@ fn meaning(refusal: Option<Refusal>) -> &'static str {
     match refusal {
         Some(Refusal::AlreadyRunning) => "another engine holds its data folder",
         Some(Refusal::NewerDatabase) => "its data was written by a newer Bitwire",
-        Some(Refusal::InvalidSettings) => "it refused its settings",
+        Some(Refusal::InvalidSettings | Refusal::InvalidConfigFile) => "it refused its settings",
         Some(Refusal::InvalidPolicy) => "the managed policy can't be applied",
         Some(Refusal::Unknown) => "it refused to start",
         None => "it stopped",
@@ -110,7 +110,9 @@ fn meaning(refusal: Option<Refusal>) -> &'static str {
 fn fix(refusal: Option<Refusal>) -> Option<&'static str> {
     match refusal? {
         Refusal::NewerDatabase => Some("update Bitwire."),
-        Refusal::InvalidSettings => Some("correct the setting it names, then run the command again."),
+        Refusal::InvalidSettings | Refusal::InvalidConfigFile => {
+            Some("correct the setting it names, then run the command again.")
+        }
         Refusal::InvalidPolicy => Some("ask your administrator to fix the managed policy."),
         Refusal::AlreadyRunning | Refusal::Unknown => None,
     }

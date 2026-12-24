@@ -2,6 +2,7 @@
 //! `config.toml`, stored settings, `BITWIRE_*` variables, flags, then the
 //! managed policy.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
@@ -19,11 +20,14 @@ use super::values::{invalid, refused_value};
 use crate::{AppError, Settings};
 
 /// `config.toml` as read: its values by dotted key, such as
-/// `connections.per_job`.
+/// `connections.per_job`, and where each key is written.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ConfigFile {
     pub path: PathBuf,
     pub values: Map<String, Value>,
+    /// The line and column, from 1, of each dotted key; a refusal of its
+    /// value names them, never the value.
+    pub positions: BTreeMap<String, (usize, usize)>,
 }
 
 /// What the composition root read for the layers over the defaults.
@@ -40,7 +44,11 @@ pub struct Layers {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Origin {
-    File(PathBuf),
+    /// The file, and where in it the entry's key is written.
+    File {
+        path: PathBuf,
+        at: Option<(usize, usize)>,
+    },
     Environment(String),
     Flag,
     Policy(String),
@@ -49,7 +57,7 @@ pub(super) enum Origin {
 impl Origin {
     pub(super) fn source(&self) -> SettingSource {
         let layer = match self {
-            Self::File(_) => SettingLayer::File,
+            Self::File { .. } => SettingLayer::File,
             Self::Environment(_) => SettingLayer::Environment,
             Self::Flag => SettingLayer::Flag,
             Self::Policy(_) => SettingLayer::Policy,
@@ -64,7 +72,7 @@ impl Origin {
 impl fmt::Display for Origin {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::File(path) => write!(formatter, "{}", path.display()),
+            Self::File { path, .. } => write!(formatter, "{}", path.display()),
             Self::Environment(name) => write!(formatter, "{name}"),
             Self::Flag => write!(formatter, "--set"),
             Self::Policy(origin) => write!(formatter, "{origin}"),

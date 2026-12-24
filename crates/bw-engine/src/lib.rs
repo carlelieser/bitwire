@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 pub use bw_adapter_os::{NoPolicy, OsPolicy, TomlPolicy};
 use bw_core::location::{self, Location, Surroundings};
-use bw_core::own_path::{Home, OwnPath};
+use bw_core::own_path::{Home, OwnPath, Roots};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::PolicyPort;
 use bw_rpc::{Bounds, Listener, ServerConfig};
@@ -27,9 +27,10 @@ use bw_store_sqlite::SqliteStore;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
+pub use self::notices::{Listening, OldConfig};
 use self::plugins::Plugins;
-pub use self::start_error::StartError;
 use self::start_error::io_error;
+pub use self::start_error::{ConfigFileRefusal, StartError};
 
 /// Where an engine keeps its files and listens.
 #[derive(Clone)]
@@ -94,9 +95,9 @@ impl EngineConfig {
         }
     }
 
-    /// The data folder as the logs write it.
-    pub fn own_data(&self) -> OwnPath {
-        OwnPath::data(&self.location(), &self.home)
+    /// The engine's own roots, the only paths its lines name (A-123).
+    pub fn roots(&self) -> Roots {
+        Roots::new(&self.location(), self.home.clone())
     }
 
     /// An engine with everything in `data_dir`, its endpoint included, as
@@ -128,20 +129,20 @@ pub struct Engine {
 impl Engine {
     pub async fn start(config: EngineConfig) -> Result<Self, StartError> {
         let data_dir = &config.data_dir;
-        let own = config.own_data();
+        let roots = config.roots();
+        let own = roots.data();
         create_private_dir(data_dir).map_err(io_error("create", own.clone()))?;
         let lock = lock_data_dir(&own)?;
         let layers = layers::read(&config)?;
         let database = paths::database(data_dir);
         let store = tokio::task::spawn_blocking(move || SqliteStore::open(&database))
             .await
-            .map_err(|error| io_error("open", own.derived(paths::database))(io::Error::other(error)))?
+            .map_err(|error| io_error("open", own.join(paths::DATABASE))(io::Error::other(error)))?
             .map_err(StartError::State)?;
         let (app, events, lifecycle) = wiring::app(store, config.download_dir.clone(), layers).await?;
-        let token = token::rotate(data_dir).map_err(io_error("write", own.derived(paths::token)))?;
-        let endpoint = OwnPath::endpoint(&config.location(), &config.home);
-        let listener = Listener::bind(&config.endpoint).map_err(io_error("listen on", endpoint))?;
-        let record = own.derived(paths::endpoint_record);
+        let token = token::rotate(data_dir).map_err(io_error("write", own.join(paths::TOKEN)))?;
+        let listener = Listener::bind(&config.endpoint).map_err(io_error("listen on", roots.endpoint()))?;
+        let record = own.join(paths::ENDPOINT_RECORD);
         token::record_endpoint(record.full(), &config.endpoint).map_err(io_error("write", record))?;
         let shutdown = watch::Sender::new(false);
         let server_config = Arc::new(ServerConfig {
@@ -205,7 +206,7 @@ impl Engine {
 }
 
 fn lock_data_dir(data_dir: &OwnPath) -> Result<File, StartError> {
-    let path = data_dir.derived(paths::lock);
+    let path = data_dir.join(paths::LOCK);
     let file = File::options()
         .create(true)
         .truncate(false)

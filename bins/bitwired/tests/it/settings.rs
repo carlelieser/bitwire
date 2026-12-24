@@ -93,7 +93,7 @@ async fn a_config_file_that_is_not_toml_refuses_the_start_and_names_the_file() {
     let refused = bw_core::exit::Refused::read(&stderr)
         .0
         .expect("a marked refusal first");
-    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidSettings));
+    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidConfigFile));
     assert!(
         refused.reason.starts_with(&path.display().to_string()),
         "{}",
@@ -159,7 +159,7 @@ fn refusal_naming(key: &str) -> (bw_core::exit::Refused, std::path::PathBuf) {
 fn a_long_reason_leaves_the_marked_line_whole_and_first() {
     let (refused, path) = refusal_naming(&"k".repeat(20_000));
 
-    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidSettings));
+    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidConfigFile));
     assert!(
         refused.reason.starts_with(&path.display().to_string()),
         "{}",
@@ -174,7 +174,7 @@ fn a_reason_that_holds_a_marked_line_is_not_taken_for_the_refusal() {
 
     let (refused, _) = refusal_naming(forged);
 
-    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidSettings));
+    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidConfigFile));
     assert!(
         refused.reason.contains("x\nbitwired: refused: "),
         "{}",

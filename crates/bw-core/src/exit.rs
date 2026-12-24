@@ -30,6 +30,10 @@ pub enum Refusal {
     AlreadyRunning,
     NewerDatabase,
     InvalidSettings,
+    /// `config.toml` holds the value refused, or is not TOML, so setting it
+    /// aside lets the engine start. It ends with [`INVALID_SETTINGS`], so
+    /// only the marked line tells it from [`Refusal::InvalidSettings`].
+    InvalidConfigFile,
     InvalidPolicy,
     /// A kind a newer `bitwired` writes that this version does not know.
     #[serde(other)]

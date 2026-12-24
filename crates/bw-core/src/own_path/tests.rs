@@ -1,77 +1,149 @@
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, PathBuf};
 
-use super::{Home, OwnPath};
+use super::{Form, Home, Roots, Style, in_home};
 use crate::location::Location;
 use crate::paths::{self, Endpoint};
 
-fn data_at(path: &str) -> Location {
-    Location {
-        data: PathBuf::from(path),
-        config: PathBuf::from(path),
-        endpoint: Endpoint::Socket(Path::new(path).join("engine.sock")),
+/// The comparison is a pure function of the style, so every style is
+/// tested on every platform (A-123 R5).
+mod comparison {
+    use super::*;
+
+    #[test]
+    fn a_folder_in_home_is_written_from_a_tilde() {
+        assert_eq!(
+            in_home("/home/al/x", "/home/al", Style::Linux).as_deref(),
+            Some("~/x")
+        );
+    }
+
+    #[test]
+    fn the_home_folder_itself_is_a_tilde() {
+        assert_eq!(
+            in_home("/home/al", "/home/al/", Style::Linux).as_deref(),
+            Some("~")
+        );
+    }
+
+    #[test]
+    fn a_folder_outside_home_is_not_rewritten() {
+        assert_eq!(in_home("/srv/bitwire", "/home/al", Style::Linux), None);
+    }
+
+    #[test]
+    fn a_home_that_is_a_prefix_only_by_letters_is_not_rewritten() {
+        assert_eq!(in_home("/home/alice/x", "/home/al", Style::Linux), None);
+        assert_eq!(in_home(r"C:\Users\alice\x", r"C:\Users\al", Style::Windows), None);
+    }
+
+    #[test]
+    fn a_relative_path_is_not_in_an_absolute_home() {
+        assert_eq!(in_home("home/al/x", "/home/al", Style::Linux), None);
+        assert_eq!(in_home(r"Users\al\x", r"C:\Users\al", Style::Windows), None);
+    }
+
+    #[test]
+    fn a_root_is_no_home() {
+        assert_eq!(in_home("/x", "/", Style::Linux), None);
+        assert_eq!(in_home(r"\x", "\\", Style::Windows), None);
+    }
+
+    #[test]
+    fn linux_tells_cases_apart() {
+        assert_eq!(in_home("/home/Al/x", "/home/al", Style::Linux), None);
+    }
+
+    #[test]
+    fn macos_matches_any_case() {
+        assert_eq!(
+            in_home("/Users/AL/x", "/Users/al", Style::MacOs).as_deref(),
+            Some("~/x")
+        );
+    }
+
+    #[test]
+    fn a_windows_profile_is_written_as_its_variable() {
+        let shown = in_home(r"C:\Users\al\Bitwire\data", r"C:\Users\al", Style::Windows);
+        assert_eq!(shown.as_deref(), Some(r"%USERPROFILE%\Bitwire\data"));
+    }
+
+    #[test]
+    fn windows_matches_any_case_and_either_separator() {
+        let shown = in_home("c:/users/AL/x", r"C:\Users\al", Style::Windows);
+        assert_eq!(shown.as_deref(), Some(r"%USERPROFILE%\x"));
+    }
+
+    #[test]
+    fn a_unc_profile_matches_only_a_unc_path() {
+        let home = r"\\server\share\Users\al";
+        let shown = in_home(r"\\server\share\Users\al\x", home, Style::Windows);
+        assert_eq!(shown.as_deref(), Some(r"%USERPROFILE%\x"));
+        assert_eq!(in_home(r"\server\share\Users\al\x", home, Style::Windows), None);
+    }
+
+    #[test]
+    fn another_drive_is_not_the_profile() {
+        assert_eq!(in_home(r"D:\Users\al\x", r"C:\Users\al", Style::Windows), None);
     }
 }
 
-fn shown(home: &str, data: &str) -> String {
-    let home = Home::new(Some(PathBuf::from(home)));
-    OwnPath::data(&data_at(data), &home).to_string()
+/// An absolute home on this platform, and roots in it.
+fn in_temp_home() -> (PathBuf, Roots) {
+    let home = std::env::temp_dir().join("h0me-of-al");
+    let data = home.join("x");
+    let location = Location {
+        data: data.clone(),
+        config: home.join("config"),
+        endpoint: Endpoint::Socket(data.join("engine.sock")),
+    };
+    (home.clone(), Roots::new(&location, Home::new(Some(home))))
 }
 
-#[cfg(unix)]
-#[test]
-fn a_folder_in_home_is_written_from_a_tilde() {
-    assert_eq!(shown("/home/al", "/home/al/x"), "~/x");
+fn mark() -> &'static str {
+    Style::HOST.mark()
 }
 
-#[cfg(unix)]
 #[test]
-fn the_home_folder_itself_is_a_tilde() {
-    assert_eq!(shown("/home/al", "/home/al"), "~");
+fn an_own_path_is_logged_from_the_home_mark_and_shown_in_full() {
+    let (home, roots) = in_temp_home();
+    let database = roots.data().join(paths::DATABASE);
+
+    let logged = format!("{mark}{MAIN_SEPARATOR}x{MAIN_SEPARATOR}bitwire.db", mark = mark());
+    assert_eq!(database.to_string(), logged);
+    assert_eq!(database.shown(Form::Logged).to_string(), logged);
+    assert_eq!(database.full(), home.join("x").join("bitwire.db"));
+    let full = home.join("x").join("bitwire.db").display().to_string();
+    assert_eq!(database.shown(Form::Full).to_string(), full);
+    let endpoint = format!(
+        "{mark}{MAIN_SEPARATOR}x{MAIN_SEPARATOR}engine.sock",
+        mark = mark()
+    );
+    assert_eq!(roots.endpoint().to_string(), endpoint);
 }
 
-#[cfg(unix)]
 #[test]
-fn a_folder_outside_home_is_written_as_it_is() {
-    assert_eq!(shown("/home/al", "/srv/bitwire"), "/srv/bitwire");
-}
+fn debug_names_no_home_either() {
+    let (home, roots) = in_temp_home();
+    let home_text = home.display().to_string();
 
-#[cfg(unix)]
-#[test]
-fn a_home_that_is_a_prefix_only_by_letters_is_not_rewritten() {
-    assert_eq!(shown("/home/al", "/home/alice/x"), "/home/alice/x");
-}
-
-#[cfg(windows)]
-#[test]
-fn a_folder_in_home_is_written_from_the_profile_variable() {
-    assert_eq!(shown(r"C:\Users\al", r"C:\Users\al\x"), r"%USERPROFILE%\x");
-}
-
-#[cfg(windows)]
-#[test]
-fn a_profile_that_is_a_prefix_only_by_letters_is_not_rewritten() {
-    assert_eq!(shown(r"C:\Users\al", r"C:\Users\alice\x"), r"C:\Users\alice\x");
-}
-
-#[cfg(unix)]
-#[test]
-fn a_derived_path_and_the_endpoint_keep_the_rewrite_and_full_keeps_the_path() {
-    let home = Home::new(Some(PathBuf::from("/home/al")));
-    let location = data_at("/home/al/x");
-    let database = OwnPath::data(&location, &home).derived(paths::database);
-
-    assert_eq!(database.to_string(), "~/x/bitwire.db");
-    assert_eq!(database.full(), Path::new("/home/al/x/bitwire.db"));
-    assert_eq!(OwnPath::endpoint(&location, &home).to_string(), "~/x/engine.sock");
+    for debugged in [
+        format!("{:?}", roots.data()),
+        format!("{roots:?}"),
+        format!("{:?}", Home::new(Some(home))),
+    ] {
+        assert!(!debugged.contains(&home_text), "{debugged}");
+    }
 }
 
 #[test]
 fn without_a_home_every_path_is_written_as_it_is() {
-    let location = data_at("relative/x");
-    let home = Home::new(Some(PathBuf::from("relative")));
+    let data = PathBuf::from("relative").join("x");
+    let location = Location {
+        data: data.clone(),
+        config: data.clone(),
+        endpoint: Endpoint::Socket(data.join("engine.sock")),
+    };
+    let roots = Roots::new(&location, Home::new(Some(PathBuf::from("relative"))));
 
-    assert_eq!(
-        OwnPath::data(&location, &home).to_string(),
-        Path::new("relative/x").display().to_string()
-    );
+    assert_eq!(roots.data().to_string(), data.display().to_string());
 }

@@ -1,6 +1,74 @@
-//! What the engine says at start about the settings it left out.
+//! What the engine says at start: where it listens, a `config.toml` it
+//! does not read, and the settings it left out. A line that names an own
+//! folder goes two ways (A-123): its `Display` is the log's copy, with the
+//! home folder as `~`, and [`OwnLine::terminal`] is stderr's, in full.
+
+use std::fmt;
 
 use bw_core::api::settings::{IgnoredReason, IgnoredSetting, PolicyView, SettingLayer};
+use bw_core::own_path::{Form, OwnLine, OwnPath};
+use bw_core::paths;
+
+use crate::EngineConfig;
+
+/// Where the engine listens: `listening on <endpoint>`.
+pub struct Listening(OwnPath);
+
+impl Listening {
+    pub fn of(config: &EngineConfig) -> Self {
+        Self(config.roots().endpoint())
+    }
+}
+
+impl OwnLine for Listening {
+    fn write_line(&self, formatter: &mut fmt::Formatter<'_>, form: Form) -> fmt::Result {
+        write!(formatter, "listening on {}", self.0.shown(form))
+    }
+}
+
+/// The log's copy.
+impl fmt::Display for Listening {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_line(formatter, Form::Logged)
+    }
+}
+
+/// A `config.toml` left in the data folder, which is not read once the
+/// settings folder is another; it is neither moved nor deleted.
+pub struct OldConfig {
+    old: OwnPath,
+    current: OwnPath,
+}
+
+impl OldConfig {
+    /// The notice, when `config` leaves such a file unread.
+    pub fn of(config: &EngineConfig) -> Option<Self> {
+        let roots = config.roots();
+        let old = roots.data().join(paths::CONFIG_FILE);
+        let is_unread = config.config_dir != config.data_dir && old.full().is_file();
+        is_unread.then(|| Self {
+            old,
+            current: roots.config().join(paths::CONFIG_FILE),
+        })
+    }
+}
+
+impl OwnLine for OldConfig {
+    fn write_line(&self, formatter: &mut fmt::Formatter<'_>, form: Form) -> fmt::Result {
+        let (old, current) = (self.old.shown(form), self.current.shown(form));
+        write!(
+            formatter,
+            "notice: {old} is not read; settings come from {current}"
+        )
+    }
+}
+
+/// The log's copy.
+impl fmt::Display for OldConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_line(formatter, Form::Logged)
+    }
+}
 
 /// One line per entry the managed policy names that is not in effect.
 pub fn policy_notices(policy: &PolicyView) -> Vec<String> {

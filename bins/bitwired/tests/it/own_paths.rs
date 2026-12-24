@@ -1,6 +1,7 @@
-//! What `bitwired` says on stderr, its log, names its own folders with the
-//! home folder written as `~`, so the account name never appears
-//! (FEATURES F-7.3). The home folder is a temporary one, given as `HOME`.
+//! How `bitwired` names its own folders on stderr: in full, as stderr is
+//! the person's own terminal (A-123). The log's copy, with the home folder
+//! as `~`, is tested in bw-engine's `start_lines`. The home folder is a
+//! temporary one, given as `HOME`.
 
 #![cfg(unix)]
 
@@ -16,17 +17,13 @@ fn in_home(home: &Path) -> (EngineConfig, Command) {
     let mut config = support::config_in(home);
     config.config_dir = home.join("config");
     let mut command = command(&config);
-    command.env("HOME", home);
+    // The socket is then in the data folder on every Unix.
+    command.env("HOME", home).env_remove("XDG_RUNTIME_DIR");
     (config, command)
 }
 
-fn assert_home_unnamed(said: &str, home: &Path) {
-    let home = home.display().to_string();
-    assert!(!said.contains(&home), "stderr names the home folder: {said}");
-}
-
 #[test]
-fn the_startup_lines_write_the_home_folder_as_a_tilde() {
+fn the_startup_lines_write_each_own_folder_in_full() {
     let home = tempfile::tempdir().expect("temp dir");
     let (config, mut command) = in_home(home.path());
     std::fs::create_dir_all(&config.data_dir).expect("data folder");
@@ -39,18 +36,23 @@ fn the_startup_lines_write_the_home_folder_as_a_tilde() {
     let mut stderr = daemon.child.stderr.take().expect("stderr");
     stderr.read_to_string(&mut said).expect("read stderr");
 
-    assert!(
-        said.contains("notice: ~/data/config.toml is not read; settings come from ~/config/config.toml"),
-        "{said}"
+    let old = config.data_dir.join("config.toml");
+    let current = config.config_dir.join("config.toml");
+    let notice = format!(
+        "notice: {} is not read; settings come from {}",
+        old.display(),
+        current.display()
     );
-    assert!(said.contains("listening on ~/"), "{said}");
-    assert_home_unnamed(&said, home.path());
+    assert!(said.contains(&notice), "{said}");
+    let listening = format!("listening on {}", config.data_dir.display());
+    assert!(said.contains(&listening), "{said}");
+    assert!(!said.contains("~"), "{said}");
 }
 
 #[test]
-fn a_refused_start_writes_the_home_folder_as_a_tilde() {
+fn a_refused_start_writes_the_data_folder_in_full() {
     let home = tempfile::tempdir().expect("temp dir");
-    let (_, mut first) = in_home(home.path());
+    let (config, mut first) = in_home(home.path());
     let _daemon = Daemon::start(&mut first);
     let (_, mut second) = in_home(home.path());
 
@@ -58,6 +60,8 @@ fn a_refused_start_writes_the_home_folder_as_a_tilde() {
     let (status, said) = exit(&mut child);
 
     assert_eq!(status, Some(3));
-    assert!(said.contains("already running with ~/data"), "{said}");
-    assert_home_unnamed(&said, home.path());
+    let full = format!("already running with {}", config.data_dir.display());
+    let (refused, besides) = said.split_once('\n').expect("the refusal and the line after it");
+    assert!(refused.contains(&full), "{said}");
+    assert!(besides.contains(&full), "{said}");
 }

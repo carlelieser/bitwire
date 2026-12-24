@@ -87,7 +87,7 @@ pub use bulk::{BATCH, Bulk, Refused, Skip, Skipped};
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use engine::Engine;
-pub use error::AppError;
+pub use error::{AppError, ConfigRefusal};
 pub use jobs::Placement;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use owed_work::OwedAtStart;

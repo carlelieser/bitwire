@@ -2860,10 +2860,8 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 - `tracing` spans per job and per connection; logs rotated in `<data_dir>/logs`
   (default 5 × 10 MB). Secrets and cookies are redacted by type, not by regex.
-  The engine log may quote an engine mark's stored text and the times
-  beside it, as none is a secret; stored text is cut to its first 64
-  bytes and escaped. The RPC error-text rule (§9.3) is for RPC errors,
-  not the log.
+  In the log file a mark is named by its key, never its text. The RPC
+  error-text rule (§9.3) is for RPC errors, not the log.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Prometheus endpoint (`/metrics`) in remote mode.
 - Engine and library code never prints: its stderr may be a pipe whose
@@ -3018,9 +3016,19 @@ is the empty list.
 `bw_core::exit` status, and the first line it writes on stderr is the
 marked one, `bitwired: refused: {"kind": …, "reason": …}`: the kind
 (`already_running`, `newer_database`, `invalid_settings`,
-`invalid_policy`, or none) and the reason only, such as the file or
-variable and the rule it breaks. Its own `bitwired: <reason>` line and
-its notices, such as a `config.toml` it does not read, come after. The
+`invalid_config_file`, `invalid_policy`, or none) and the reason only,
+such as the file or variable and the rule it breaks. `invalid_config_file`
+is a `config.toml` that holds the value refused or is not TOML, so setting
+it aside lets the engine start; it ends with `invalid_settings`' status. A
+file that is not TOML is named by its line and column and the parser's
+message, never its text; a value it holds that is refused is named by its
+key, the line and column of the key, and the rule, never the value, which
+is the person's (a list's entry by its place in the list). Its own `bitwired: <reason>` line and
+its notices, such as a `config.toml` it does not read, come after. Both
+the marked line and its own write each path in full, as stderr is the
+person's own terminal; the log's copy of the refusal writes the home
+folder as `~` (FEATURES F-7.3). A client tells the refusal by its kind
+and never reads a path out of the reason. The
 line is JSON, so a line break in the reason is escaped and the reason
 never starts a line of its own; a reason longer than 1,024 characters is
 cut there and ends with `…`, so the line stays within the 8 KiB of

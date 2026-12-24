@@ -25,7 +25,8 @@ fn other_refusals_keep_their_codes() {
 
     assert_eq!(corrupt.exit_code(), 1);
     assert_eq!(
-        StartError::AlreadyRunning(EngineConfig::for_data_dir(PathBuf::from("data")).own_data()).exit_code(),
+        StartError::AlreadyRunning(EngineConfig::for_data_dir(PathBuf::from("data")).roots().data())
+            .exit_code(),
         exit::ALREADY_RUNNING
     );
     assert_eq!(
