@@ -96,6 +96,7 @@ mod settings_reset;
 mod settings_sources;
 mod single_stream;
 mod stalled;
+mod start_warnings;
 mod stop;
 mod support;
 mod tuning;
