@@ -112,11 +112,18 @@ async fn a_link_that_stays_beneath_is_followed(storage: &dyn StoragePort, sandbo
 
 async fn a_link_at_the_part_is_refused(storage: &dyn StoragePort, sandbox: &Sandbox<'_>) {
     let pointed = sandbox.outside.join("pointed.bin");
-    (sandbox.link)(&sandbox.root.join("last.bin.bwpart"), &pointed);
+    (sandbox.link)(&sandbox.root.join("out.bin.bwpart"), &pointed);
+    (sandbox.link)(&sandbox.root.join("in.bin.bwpart"), Path::new("pointed.bin"));
 
-    let file = Beneath::new(sandbox.root, "last.bin");
-    let opened = storage.prepare_beneath(&file, Some(4), Preallocate::Auto).await;
+    for name in ["out.bin", "in.bin"] {
+        let file = Beneath::new(sandbox.root, name);
+        let opened = storage.prepare_beneath(&file, Some(4), Preallocate::Auto).await;
 
-    assert!(opened.is_err(), "the part opened through a link at its name");
+        assert!(
+            opened.is_err(),
+            "the part of {name} opened through a link at its name"
+        );
+    }
     assert_untouched(storage, sandbox.outside, "pointed.bin").await;
+    assert_untouched(storage, sandbox.root, "pointed.bin").await;
 }
