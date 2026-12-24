@@ -546,6 +546,8 @@ segmented FTP where the server allows parallel sessions.
 | Shared budget            | Uses the same queues and bandwidth hierarchy as HTTP         |
 | Binding                  | Optional bind to a network interface (e.g. VPN) with kill switch |
 
+Torrents are decided as this section says, but not yet: until the part store's contract is met (see [TODO](TODO.md)), Bitwire refuses a torrent or magnet link ("Torrents aren't available in this build yet.") and shows no torrent controls.
+
 - No DHT, tracker, or peer traffic occurs unless a torrent job is active or seeding.
 - No port mapping: Bitwire asks no router to forward a port (no UPnP, no
   NAT-PMP); a person who wants incoming connections through a router
@@ -619,8 +621,18 @@ Details the table leaves open.
 - **One input per torrent.** A torrent job's input is its magnet link with
   only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
   added from a file or from a link, so one torrent added twice is a
-  duplicate (F-1.1). The trackers and peers it was given with are kept
-  with the job.
+  duplicate (F-1.1), and so is a link of either hash of a hybrid
+  already added with both, or the other way round: both hashes are of one
+  info dictionary, so two links that share one name one torrent. The
+  trackers and peers it was given with are kept with the job. The job is
+  named after the torrent, else the link's `dn`, else its hash in hex,
+  and numbered like any job's name; its files go below that name. A
+  duplicate is settled as F-1.1 settles any, and the existing job stays
+  as it is: nothing of the new input is merged into it, neither a hash it
+  adds (a hybrid `.torrent` added after a v1 link of it), nor trackers,
+  peers, or web seeds. A link that takes one hash from each of two
+  torrents other jobs have is refused whatever the add does with
+  duplicates, so no add skips for, or replaces, both.
 - **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
   or **High**; at least one file must download. A magnet link's `so`
   selects its files at Normal and skips the rest.
@@ -634,13 +646,40 @@ Details the table leaves open.
   (`torrent.seed_time`, none), whichever comes first; time held on a
   metered network does not count. A ratio limit is at most 100; a job's
   own larger one is kept as 100.
+- **A job's files.** Under **Skip**, a torrent job whose folder (or
+  single file) or any selected file already has its place fails with
+  `file_exists` before it fetches a byte. The part store stays as long as
+  the job does, finished or not, since the pieces it completes are seeded
+  from it; removing the job removes it.
+- **Moving and renaming.** A torrent job's folder and name change as any
+  job's do (F-3.2 **Edit**): saving pauses it, moves every file it placed,
+  its parts, and its part store, keeps its verified pieces, and resumes
+  it; its name is the first part of every file's path, so a rename renames
+  a multi-file torrent's folder or a single-file torrent's file. Files
+  already finished or seeding move too, and seeding goes on from the new
+  place. This is not built yet: until it is, saving a new folder or name
+  for a torrent job is refused, and the job stays where it is.
+- **No peers.** A torrent job never fails for lack of peers and never uses
+  an attempt for it, a magnet link waiting for its metadata included.
+  After `torrent.stalled_after` (30 minutes by default, 1 minute to 24
+  hours) with no data from any peer, it leaves its queue's running count
+  and shows as `Waiting` for peers with no retry time, so the jobs behind
+  it can start, but not yet: until that is built, a torrent with no peers
+  stays `Downloading` and keeps its place in its queue. It keeps
+  announcing, using the DHT, and holding its peers, but asks for no
+  pieces. When a peer can send it a piece it lacks, it is queued again
+  and starts in its place in the queue's order.
 - **Trackers and web seeds.** The engine announces to trackers itself
   and hands the peers they return to the swarm; the swarm library makes
-  no request of its own (ADR-0007). Trackers have a stricter reach rule
+  no request of its own (ADR-0007): libtorrent is built with its own
+  hashing and peer encryption and without OpenSSL, so it could not make
+  an HTTPS request if it tried. Trackers have a stricter reach rule
   than HTTP jobs (below: public addresses only) and ignore
   `tls.insecure_hosts`, so their certificates are always checked; they
-  go through the proxy as HTTP jobs do once F-2.5 exists. Web seeds are kept with
-  the job but not used yet. A tracker or web seed URL that holds a user
+  go through the proxy as HTTP jobs do once F-2.5 exists. Web seeds are
+  kept with the job but not used yet: they are to be fetched by the
+  engine's HTTP adapter under the same rules, and no part of the engine
+  fetches them until that is built. A tracker or web seed URL that holds a user
   name or password is left out, since no sign-in goes with it. A private
   torrent (BEP 27), whether read from a file or fetched from peers, gets
   peers from its trackers only, never from DHT, PEX, or LSD. The next
@@ -679,6 +718,33 @@ Details the table leaves open.
   announces its v2 hash cut to 20 bytes, and a hybrid announces both
   hashes. A magnet link whose metadata has not arrived announces 16 KiB
   left, so trackers count it as downloading.
+- **When the engine announces.** A torrent announces only while its job's
+  session is joined: `started` as it joins, then again at the tracker's
+  interval, never sooner than its minimum interval, and within the
+  bounds above (5 minutes to an hour); `completed` once
+  every selected file is complete; and `stopped` as the session leaves
+  (pause, removal, failure, or the engine stopping), sent only to trackers
+  that answered during the session and given at most 5 s on the engine's
+  clock in all, so a dead tracker never holds a pause or a shutdown.
+  Trackers follow their BEP 12 tiers in the order the torrent lists them
+  (they are not shuffled, so announces are reproducible): the first tier's
+  trackers are asked in turn, the next tier only once each failed, and a
+  tracker that answers moves to the front of its tier. Each round
+  announces every hash the torrent has. A tracker that fails waits 30 s
+  before it is asked again, twice as long after each further failure in a
+  row, up to 1 hour; a failure never fails the job, and a torrent whose
+  trackers all fail keeps its swarm and its queue slot. One announce of a
+  torrent is in flight at a time, at most 8 over the engine, each given at
+  most 4 minutes. The port announced is the one the swarm listens on;
+  while it listens on none nothing is announced (never port 0), looked at
+  again every minute. Announces ask for 50 peers (`stopped` for none) and
+  report the bytes sent and received since the session joined. The peer
+  id is `-BW0000-` and 12 random characters, new each time the engine
+  starts; the key is random for each torrent, the same across its
+  announces in one run of the engine. Neither comes from the computer or
+  the person. A client sees each tracker by its origin, its tier, and
+  what it last said while the job runs: its peer, seeder, and leecher
+  counts and warning, or its failure's kind and reason, cleaned as below.
 - **Where a torrent may reach.** Trackers must be on the public internet:
   an address in a block the one table refuses ("Peer addresses", below:
   this computer, a private, shared (CGNAT), or link-local network, a
@@ -2482,7 +2548,7 @@ Linux shows neither; no standard interface covers them.
 
 | Property | Value |
 | --- | --- |
-| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu |
+| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu; opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused. The same holds for the main window and the standalone add window. On Linux this is built when the window is opened by starting Bitwire again (from the app launcher or a terminal), from the tray, or by clicking a Bitwire notification, each asking for attention where the desktop gives no way to come to the front; but not yet from inside Bitwire: until it is, a menu item or shortcut such as `Ctrl+,` may leave an open window behind the others, without asking for attention, on desktops that guard focus (GNOME and other Wayland desktops). |
 | Layout | Section list on the left (200 pt) with a search field filtering settings; section content on the right |
 | Saving | Every change applies immediately; no Save button. Text and number fields apply on blur or `Enter` |
 | Invalid value | Field message, error, under the field; the previous value stays |
@@ -3900,6 +3966,7 @@ by the name `/Volumes` lists.
 | Name clash under Skip with the server's name, or under Fail | Row status, warning | Second line under the name | "Will stop at once: a file has this name" | — | — |
 | A folder has the name under Overwrite | Row status, warning | Second line under the name | "Can't replace: a folder has this name" | — | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder", or for a row whose category's folder is too long (`folderKept`), "The {category} category's folder path would be too long, so this saves to {folder}." (info; Download stays enabled) | — | — |
+| A magnet line or a local `.torrent` file while torrents are not available, found by the dialog or listed in the engine's `data.inputs` (`detail: torrents_unavailable`) | Row status, error | Status column; "Torrents aren't available in this build yet." on the second line | "Not available" | — | The row is unchecked and can't be checked; Download is disabled when no other row is checked |
 | A given folder too long once the name is in it (`job.previewNames` row `error`, or `job.add` `invalid_input` naming the row) | Row status, error; field message, error, under the Folder field the folder came from | Status column, "The folder and name together are too long. Choose a shorter folder or name." on the second line | "Path too long" | — | Row stays checked; Download disabled until the folder or name is edited |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |

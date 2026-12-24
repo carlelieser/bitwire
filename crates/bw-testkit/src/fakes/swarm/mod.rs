@@ -11,6 +11,7 @@ mod store;
 
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -126,6 +127,8 @@ pub(crate) fn lock(records: &Records) -> MutexGuard<'_, Shared> {
 pub struct FakeSwarm {
     torrents: Mutex<Vec<Arc<Seeded>>>,
     records: Records,
+    /// Whether the swarm listens on no port.
+    is_deaf: AtomicBool,
     clock: Arc<dyn ClockPort>,
 }
 
@@ -140,12 +143,21 @@ impl FakeSwarm {
     /// An address the fake's peers answer at, to give `add_peers`.
     pub const PEER: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 6881);
 
+    /// The port the fake listens on, unless told to stop.
+    pub const LISTEN_PORT: u16 = 51_413;
+
+    /// Makes the fake listen on no port, or on [`FakeSwarm::LISTEN_PORT`] again.
+    pub fn set_listening(&self, is_listening: bool) {
+        self.is_deaf.store(!is_listening, Ordering::SeqCst);
+    }
+
     /// Sessions that send `Stats` each second of `clock` when they have
     /// nothing else to report.
     pub fn with_clock(clock: Arc<dyn ClockPort>) -> Self {
         Self {
             torrents: Mutex::default(),
             records: Records::default(),
+            is_deaf: AtomicBool::new(false),
             clock,
         }
     }
@@ -228,6 +240,11 @@ impl SwarmPort for FakeSwarm {
             clock: Arc::clone(&self.clock),
         };
         Ok(Box::new(FakeSession::new(job, context)))
+    }
+
+    fn listen_port(&self) -> Option<u16> {
+        let is_listening = !self.is_deaf.load(Ordering::SeqCst);
+        is_listening.then_some(Self::LISTEN_PORT)
     }
 }
 

@@ -18,6 +18,7 @@ import { type AddPlugins, NO_PLUGINS } from "./pluginForms";
 import { callShare, isSplit as isCallSplit } from "./callSize";
 import type { Batch } from "./pluginRows";
 import { type Added, AddFailure, DEFAULT_LIMITS, type Limits, submit } from "./submit";
+import { torrentRows } from "./torrentGate";
 
 /** What the dialog's plugin sections are made over: its rows, the one shown, and probing one again. */
 export interface PluginRows {
@@ -34,6 +35,12 @@ function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals 
   return (error: unknown) => {
     if (plugins.refuse(error)) {
       setFailure(null);
+      return;
+    }
+    const torrents = torrentRows(error);
+    if (torrents !== undefined) {
+      setFailure(null);
+      torrents.forEach(list.markUnavailable);
       return;
     }
     const refusal = addRefusal(error);

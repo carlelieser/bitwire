@@ -1,5 +1,6 @@
 // What the address asks the preview to show, and the storage that goes with it.
 
+import { availableLocales } from "../i18n";
 import { DENSITIES, THEMES, type ClientSettings } from "../settings/client";
 import { SCENARIO_NAMES, type ScenarioName } from "./scenario";
 
@@ -19,6 +20,8 @@ export interface PreviewQuery {
   isSkippingAdd: boolean;
   /** What the standalone add window starts with. */
   text: string;
+  /** The text's language: en-US, or a test locale. */
+  locale: string;
 }
 
 function choice<Value extends string>(params: URLSearchParams, name: string, allowed: readonly Value[], fallback: Value): Value {
@@ -45,6 +48,7 @@ export function parseQuery(search: string): PreviewQuery {
     isAddOpen: params.get("add") === "1",
     isSkippingAdd: params.get("skip") === "1",
     text: params.get("text") ?? "",
+    locale: choice(params, "locale", availableLocales(), "en-US"),
   };
 }
 
@@ -59,6 +63,6 @@ export function seedStorage(storage: Pick<Storage, "clear" | "setItem">, query: 
 
 /** The address of a preview page, carrying the choices that stay the same across windows. */
 export function previewHref(query: PreviewQuery, window: PreviewWindow): string {
-  const params = new URLSearchParams({ window, scenario: query.scenario, theme: query.theme, density: query.density });
+  const params = new URLSearchParams({ window, scenario: query.scenario, theme: query.theme, density: query.density, locale: query.locale });
   return `?${params.toString()}`;
 }

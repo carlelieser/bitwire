@@ -8,7 +8,9 @@ use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
 use bw_core::request_rules;
+use bw_core::torrent::InfoHashes;
 
+use crate::torrent::{TorrentRefusal, hashes_of, is_same_input};
 use crate::{AppError, Engine};
 
 /// What an add that does not repeat inputs (`OnDuplicate::Skip`, `Replace`,
@@ -26,15 +28,51 @@ pub enum Duplicate {
 }
 
 /// For each of `inputs`, the position of the first row with the same
-/// input when that is an earlier row.
+/// input when that is an earlier row; torrents are the same when their
+/// magnet links share a hash.
 pub(crate) fn earlier_rows<'a>(inputs: impl IntoIterator<Item = &'a Locator>) -> Vec<Option<usize>> {
     let mut first: HashMap<&Locator, usize> = HashMap::new();
+    let mut torrents = SeenTorrents::default();
     let rows = inputs.into_iter().enumerate();
-    rows.map(|(position, input)| {
-        let earlier = *first.entry(input).or_insert(position);
-        (earlier != position).then_some(earlier)
+    rows.map(|(position, input)| match hashes_of(input) {
+        Some(hashes) => torrents.earlier(hashes, position),
+        None => {
+            let earlier = *first.entry(input).or_insert(position);
+            (earlier != position).then_some(earlier)
+        }
     })
     .collect()
+}
+
+/// The first row of each hash an add's torrents have.
+#[derive(Default)]
+struct SeenTorrents {
+    v1: HashMap<[u8; 20], usize>,
+    v2: HashMap<[u8; 32], usize>,
+}
+
+impl SeenTorrents {
+    /// The first earlier row that shares a hash with `hashes`; otherwise
+    /// `position` becomes the first row of each of its hashes.
+    fn earlier(&mut self, hashes: InfoHashes, position: usize) -> Option<usize> {
+        let by_v1 = hashes.v1().and_then(|hash| self.v1.get(&hash).copied());
+        let by_v2 = hashes.v2().and_then(|hash| self.v2.get(&hash).copied());
+        let earlier = by_v1.into_iter().chain(by_v2).min();
+        if earlier.is_none() {
+            self.v1.extend(hashes.v1().map(|hash| (hash, position)));
+            self.v2.extend(hashes.v2().map(|hash| (hash, position)));
+        }
+        earlier
+    }
+}
+
+/// Whether two of `jobs`, all found for one input, are of different
+/// torrents: their links share no hash, as a link that took one hash from
+/// each of two torrents finds both.
+fn are_two_torrents(jobs: &[JobRecord]) -> bool {
+    let hashes: Vec<InfoHashes> = jobs.iter().filter_map(|job| hashes_of(&job.input)).collect();
+    let is_apart = |one: &InfoHashes| hashes.iter().any(|other| !one.shares_a_hash(other));
+    hashes.iter().any(is_apart)
 }
 
 impl Engine {
@@ -83,17 +121,37 @@ impl Engine {
         Ok(skipped)
     }
 
-    /// The jobs that have each of `inputs`, in the store's order.
+    /// The jobs that have each of `inputs`, in the store's order. A
+    /// torrent's are found by the store's index of hashes, as a magnet link
+    /// of one of its hashes is not the input of a job added with both; a
+    /// link whose hashes find jobs of two torrents is refused, so no add
+    /// skips for or replaces both.
     async fn jobs_with_inputs(
         &self,
         inputs: &[Locator],
     ) -> Result<HashMap<Locator, Vec<JobRecord>>, AppError> {
-        let wanted: HashSet<&Locator> = inputs.iter().collect();
+        let state = &self.core.shared.jobs.state;
+        let (torrents, others): (Vec<&Locator>, Vec<&Locator>) =
+            inputs.iter().partition(|input| hashes_of(input).is_some());
+        let wanted: HashSet<&Locator> = others.iter().copied().collect();
+        let others: Vec<Locator> = others.into_iter().cloned().collect();
         let mut existing: HashMap<Locator, Vec<JobRecord>> = HashMap::new();
-        for job in self.core.shared.jobs.state.jobs_with_inputs(inputs).await? {
+        for job in state.jobs_with_inputs(&others).await? {
             if wanted.contains(&job.input) {
                 existing.entry(job.input.clone()).or_default().push(job);
             }
+        }
+        if torrents.is_empty() {
+            return Ok(existing);
+        }
+        let hashes: Vec<InfoHashes> = torrents.iter().filter_map(|input| hashes_of(input)).collect();
+        for job in state.jobs_sharing_hashes(&hashes).await? {
+            for input in torrents.iter().filter(|input| is_same_input(input, &job.input)) {
+                existing.entry((*input).clone()).or_default().push(job.clone());
+            }
+        }
+        if existing.values().any(|jobs| are_two_torrents(jobs)) {
+            return Err(AppError::Torrent(TorrentRefusal::TwoTorrents));
         }
         Ok(existing)
     }
