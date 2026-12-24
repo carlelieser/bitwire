@@ -15,6 +15,7 @@ pub mod counts;
 pub mod credentials;
 pub mod events;
 pub mod find;
+pub mod history;
 pub mod hosts;
 pub mod log;
 mod plugin_kv;
