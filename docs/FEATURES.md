@@ -989,20 +989,23 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 Shown on first launch, before the main window's content. Every step has a
 default and a **Skip**; **Skip setup** on any step applies the defaults for
 the remaining steps. Re-runnable from Settings → General.
+It shows on the first launch with a new data folder; a data folder that already holds downloads or changed settings when this version first opens it counts as set up. Run again, it starts from the current values and changes only what is changed in it. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
 
 | Step | Contents                                                                 | Default                      |
 | ---- | ------------------------------------------------------------------------ | ---------------------------- |
 | 1. Welcome | Product name, one-line description, **Get started**                | —                            |
 | 2. Download folder | Folder picker; option to sort into category subfolders (F-3.3) | OS Downloads folder; sorting off |
-| 3. Browser integration | Detected browsers, each with an install link to its extension store page and a status (installed, not installed, needs repair) | Nothing installed |
+| 3. Browser integration | Detected browsers, each with an install link to its extension store page and a status (installed, not installed, needs repair); a browser is listed only when its extension can be installed (in its store, or from Bitwire) | Nothing installed |
 | 4. Startup | **Launch at login** toggle; explains that the engine keeps scheduled and active downloads running while the window is closed | Off |
-| 5. Privacy | Separate toggles for usage statistics and crash reports, each with a plain-language description and a link to what is sent (F-7.3) | Both off |
+| 5. Privacy | **Keep crash reports** switch, with a plain description of what a report holds and that nothing is sent (F-7.3) | Off |
 
 Finishing lands on the **All** view with its first-run empty state.
 
 - **Accept:** each step is completable by keyboard alone; choosing **Skip
   setup** on step 1 leaves every setting at the defaults above; the flow does
   not appear on the second launch.
+
+This flow is not built yet: until it is, the first launch opens on the main window.
 
 #### Sidebar
 
@@ -1112,9 +1115,6 @@ bar and, when blocking, as a banner above the job list:
 | Start failed                    | Full-window error: cause in one sentence (database locked by another process, migration failed, data directory not writable, …), **Restart engine**, **View log**, **Copy diagnostics**, and the cause's action below | No automatic retry |
 | Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…" with **Restart engine**; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures within 60 s, show **Start failed** |
 | Reconnected                     | Banner clears; status bar shows connected                                           | Jobs resume per F-2.2 |
-
-With crash reports enabled, an engine crash offers the report preview
-(F-7.3) after reconnecting.
 
 **Restart engine** runs, in order: `engine.shutdown`; after 5 s, SIGTERM
 (Windows: `TerminateProcess`) to the process holding `engine.lock`; after 5
@@ -2267,10 +2267,7 @@ when something fixes that list.
 
 **Privacy**
 
-| Setting | Control | Default | Key |
-| --- | --- | --- | --- |
-| Share usage statistics | Switch, "What's sent" link | Off | `telemetry.usage` |
-| Send crash reports | Switch, "What's sent" link | Off | `telemetry.crash_reports` |
+Bitwire sends no usage statistics and no crash reports (F-7.3).
 
 **Plugins** (v0.2; Browse v0.3)
 
@@ -3589,11 +3586,11 @@ binary. Credentials use the file vault; no browser integration is registered.
 
 ### F-7.3 Privacy controls — `MVP` · FR-D1
 
-- Usage statistics and crash reporting are separate opt-ins, off by default;
-  crash reports are previewed before sending.
+- **Crash reports** are an opt-in, off by default (`telemetry.crash_reports`). With them on, a crash saves a report on this computer, at most 10 kept, holding Bitwire's version, the system, and where in Bitwire it failed, and never a message, a path, a link, a file name, or anything about a download. The next launch shows the report exactly as saved, with **Save report…** and a link to report the problem. Nothing is sent anywhere. This is not built yet: until it is, Bitwire saves no crash report.
+- Bitwire collects no usage statistics and shows no switch for them while it has nowhere to send them. Should it gain a destination, sending statistics or crash reports becomes its own opt-in, off by default, with what is sent shown in plain words and a crash report shown in full before it goes.
 - "Forget job" removes its history row, request context, and audit events.
-  Log files identify jobs by id and host only.
-- Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker.
+  The engine's and the app's log files identify a job by its id and host only, never its link's path, its name, or a file's name; a job's own log, shown in its Log tab, is the job's and is removed with it.
+- Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker. This is not built yet: until it is, `--private` is not an option, and every job keeps its history.
 - **Accept:** after forgetting a job, its URL and filename appear nowhere in the database or logs; NFR-S7 verification passes.
 
 ---
