@@ -1,7 +1,7 @@
 //! The hosts that skip the proxy (`proxy.bypass`, P-47): an exact host,
 //! `*.domain` or `.domain` for that domain and every name under it, on a
 //! label boundary, an IP address, or a CIDR range. A trailing dot is
-//! dropped, and an IPv4-mapped IPv6 range is kept as the IPv4 range.
+//! dropped, and an IPv4-mapped IPv6 address or range is kept as IPv4.
 //! Loopback always goes direct, listed or not.
 
 use std::fmt;
@@ -102,7 +102,7 @@ fn matches<S: AsRef<str>>(entry: &Entry, target: &Host<S>) -> bool {
     match (entry, name_of(target), address_of(target)) {
         (Entry::Host(host), Some(name), _) => name == host,
         (Entry::Domain(domain), Some(name), _) => is_under(name, domain),
-        (Entry::Address(listed), _, Some(address)) => listed.to_canonical() == address,
+        (Entry::Address(listed), _, Some(address)) => *listed == address,
         (Entry::Range(network, length), _, Some(address)) => in_range(address, *network, *length),
         _ => false,
     }
@@ -150,7 +150,7 @@ fn entry(text: &str) -> Result<(String, Entry), InvalidBypass> {
         let range = cidr(network, length).ok_or_else(|| invalid("is not an address range"))?;
         return Ok((format!("{}/{}", range.0, range.1), Entry::Range(range.0, range.1)));
     }
-    if let Some(address) = bare_address(text) {
+    if let Some(address) = bare_address(text).map(|address| address.to_canonical()) {
         return Ok((address.to_string(), Entry::Address(address)));
     }
     let (prefix, rest) = match text.strip_prefix("*.") {
