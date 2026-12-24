@@ -84,10 +84,7 @@ impl Data {
                 self.has_job(job).map(|()| self.log.append(job, entry))?
             }
             StateWrite::PutLog { job, entries } => self.has_job(job).map(|()| self.log.put(job, entries))?,
-            StateWrite::PutResource(resource) => {
-                self.has_job(resource.job)?;
-                put(&mut self.resources, resource.clone(), |r| r.id == resource.id);
-            }
+            StateWrite::PutResource(resource) => self.put_resource(resource)?,
             StateWrite::PutSegmentMap { resource, map } => self.put_map(resource, map)?,
             StateWrite::PutSetting { key, value } => {
                 self.settings.insert(key, value);
@@ -105,6 +102,12 @@ impl Data {
                 self.hosts.insert(host, profile);
             }
         }
+        Ok(())
+    }
+
+    fn put_resource(&mut self, resource: ResourceRecord) -> Result<(), StateError> {
+        self.has_job(resource.job)?;
+        put(&mut self.resources, resource.clone(), |r| r.id == resource.id);
         Ok(())
     }
 

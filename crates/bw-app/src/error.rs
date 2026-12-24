@@ -145,10 +145,7 @@ impl fmt::Display for AppError {
             }
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
-            Self::Setting(refusal) => {
-                let reason = crate::settings::allowed_reason(&refusal.allowed);
-                write!(formatter, "{} {reason}", refusal.key)
-            }
+            Self::Setting(refusal) => write_setting(formatter, refusal),
             Self::NameTaken(name) => {
                 write!(formatter, "a file named {name} already exists in this folder")
             }
@@ -164,6 +161,12 @@ impl fmt::Display for AppError {
             Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
         }
     }
+}
+
+/// A setting refused, by its key and what it allows.
+fn write_setting(formatter: &mut fmt::Formatter<'_>, refusal: &SettingRefusal) -> fmt::Result {
+    let reason = crate::settings::allowed_reason(&refusal.allowed);
+    write!(formatter, "{} {reason}", refusal.key)
 }
 
 /// Why a probe found no connection free under `limit`.
