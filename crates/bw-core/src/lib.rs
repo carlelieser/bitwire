@@ -23,6 +23,7 @@ pub mod path;
 pub mod paths;
 pub mod plugin;
 pub mod ports;
+pub mod proxy;
 pub mod request;
 pub mod request_rules;
 pub mod response;

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
+use crate::proxy::{ProxyKind, ProxyMode};
 
 mod categories;
 mod patch;
@@ -188,6 +189,39 @@ pub struct SettingsView {
     /// addresses in canonical form, sorted.
     #[serde(rename = "tls.insecure_hosts")]
     pub insecure_hosts: Vec<String>,
+    /// Where connections take their proxy from.
+    #[serde(rename = "proxy.mode")]
+    pub proxy_mode: ProxyMode,
+    #[serde(rename = "proxy.manual.kind")]
+    pub proxy_kind: ProxyKind,
+    /// The manual proxy's host name or IP address; absent until set.
+    #[serde(
+        rename = "proxy.manual.host",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub proxy_host: Option<String>,
+    /// The manual proxy's port; absent until set.
+    #[serde(
+        rename = "proxy.manual.port",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub proxy_port: Option<u16>,
+    /// Whether a SOCKS5 proxy looks up the names of targets.
+    #[serde(rename = "proxy.manual.remote_dns")]
+    pub proxy_remote_dns: bool,
+    /// The user name the manual proxy signs in with; absent until set.
+    #[serde(
+        rename = "proxy.manual.user",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub proxy_user: Option<String>,
+    /// What goes direct, in canonical form and in order: hosts, `*.domain`
+    /// or `.domain`, addresses, and CIDR ranges.
+    #[serde(rename = "proxy.bypass")]
+    pub proxy_bypass: Vec<String>,
     /// The engine's download limit per second, such as `"5MB"`; absent is
     /// unlimited.
     #[serde(rename = "limits.download", default, skip_serializing_if = "Option::is_none")]

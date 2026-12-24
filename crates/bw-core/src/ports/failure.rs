@@ -58,10 +58,13 @@ pub enum FailureDetail {
     /// A proxy asked for a sign-in (`407`); proxies sign in with their own
     /// settings (F-2.5), never with the job's credentials.
     ProxySignInNeeded,
+    /// The proxy could not be reached: refused, not found, or silent
+    /// (F-2.5).
+    ProxyUnreachable,
 }
 
 impl FailureDetail {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::UnresolvedHost,
         Self::UntrustedCertificate,
         Self::CredentialsUnavailable,
@@ -73,6 +76,7 @@ impl FailureDetail {
         Self::SignInNotSent,
         Self::SignInRejected,
         Self::ProxySignInNeeded,
+        Self::ProxyUnreachable,
     ];
 
     /// The wire name used by the RPC API.
@@ -89,6 +93,7 @@ impl FailureDetail {
             Self::SignInNotSent => "sign_in_not_sent",
             Self::SignInRejected => "sign_in_rejected",
             Self::ProxySignInNeeded => "proxy_sign_in_needed",
+            Self::ProxyUnreachable => "proxy_unreachable",
         }
     }
 

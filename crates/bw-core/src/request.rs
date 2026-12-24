@@ -12,6 +12,7 @@ use zeroize::Zeroize;
 use crate::ids::{ResourceId, SourceId};
 use crate::insecure_hosts::InsecureHosts;
 use crate::locator::Locator;
+use crate::proxy::ProxySettings;
 use crate::validator::Validator;
 
 /// A value that must never reach logs. `Debug` prints a placeholder, so
@@ -226,6 +227,9 @@ pub struct RequestOptions {
     /// Hosts whose certificate chain and name are not checked. Each hop of
     /// a redirect is matched on its own host.
     pub insecure_hosts: InsecureHosts,
+    /// The proxy each new connection goes through, unless its host
+    /// bypasses it.
+    pub proxy: ProxySettings,
 }
 
 /// A byte range to open from one source.
