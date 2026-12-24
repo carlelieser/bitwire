@@ -49,7 +49,10 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
 
 /// Every method, in the order the OpenRPC document lists them.
 pub fn all() -> impl Iterator<Item = &'static Method> {
-    API_METHODS.iter().chain(METHODS.iter()).chain(PLUGIN_METHODS.iter())
+    API_METHODS
+        .iter()
+        .chain(METHODS.iter())
+        .chain(PLUGIN_METHODS.iter())
 }
 
 pub fn find(name: &str) -> Option<&'static Method> {
