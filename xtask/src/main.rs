@@ -6,7 +6,7 @@ use std::process::{Command, ExitCode, Stdio};
 
 use xtask::bench::{self, Results};
 use xtask::vendor::{self, Origin, Outcome};
-use xtask::{bridge_symbols, feed, msi, release_features, release_git, test_time, version};
+use xtask::{bridge_symbols, feed, msi, own_paths, release_features, release_git, test_time, version};
 
 mod fuzzing;
 
@@ -77,8 +77,14 @@ fn run_check_layers(args: &[String]) -> Result<(), Failure> {
     for violation in &violations {
         eprintln!("check-layers: {violation}");
     }
-    if !violations.is_empty() {
-        return Err(format!("check-layers: {} violation(s)", violations.len()).into());
+    let root = manifest.parent().map_or_else(repo_root, Path::to_path_buf);
+    let opened = own_paths::check(&root).map_err(|error| format!("check-layers: {error}"))?;
+    for finding in &opened {
+        eprintln!("check-layers: {finding}");
+    }
+    let count = violations.len() + opened.len();
+    if count > 0 {
+        return Err(format!("check-layers: {count} violation(s)").into());
     }
     println!("check-layers: ok");
     Ok(())
