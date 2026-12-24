@@ -58,14 +58,24 @@ async fn run(seed: u64, coverage: &mut Coverage) -> Arrived {
     model.arrived()
 }
 
-/// Runs each of `seeds` within [`LONGEST`], adding what it covered to
-/// `coverage`; returns what [`run`] returns, by seed.
-fn run_all(seeds: impl IntoIterator<Item = u64>, coverage: &mut Coverage) -> Vec<Arrived> {
-    seeds.into_iter().map(|seed| run_alone(seed, coverage)).collect()
+/// Runs each of `seeds` twice, adding what the first run covered to
+/// `coverage`, and expects the second to replay the first: a seed decides
+/// its run, so the server sees the same requests in the same order at the
+/// same times, and a seed that failed fails again.
+fn replay_all(seeds: impl IntoIterator<Item = u64>, coverage: &mut Coverage) {
+    for seed in seeds {
+        let first = run_alone(seed, coverage);
+        let again = run_alone(seed, &mut Coverage::default());
+        assert!(
+            first == again,
+            "seed {seed} did not replay: {first:?}, then {again:?}"
+        );
+    }
 }
 
 /// Runs `seed` on a runtime of its own, with time paused, so no task left
-/// from an earlier seed's engine takes turns in its run.
+/// from an earlier seed's engine takes turns in its run, within
+/// [`LONGEST`]; returns what [`run`] returns.
 fn run_alone(seed: u64, coverage: &mut Coverage) -> Arrived {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
@@ -85,24 +95,15 @@ const SWEPT: [u64; 3] = [2038, 2409, 2784];
 
 #[test]
 fn the_seeds_a_sweep_failed_on_break_nothing() {
-    run_all(SWEPT, &mut Coverage::default());
+    replay_all(SWEPT, &mut Coverage::default());
 }
 
-/// A seed decides its run: the same seed sends the same requests, in the
-/// same order, at the same times, so a seed that failed fails again.
-#[test]
-fn a_seed_replays_the_same_requests() {
-    let first = run_all(SWEPT, &mut Coverage::default());
-    let again = run_all(SWEPT, &mut Coverage::default());
-    for ((seed, first), again) in SWEPT.iter().zip(first).zip(again) {
-        assert_eq!(first, again, "seed {seed}");
-    }
-}
-
+/// Each seed runs twice: a run that an order the test does not control
+/// could change fails here (see [`replay_all`]).
 #[test]
 fn no_order_of_steps_breaks_a_limit_a_quiet_period_or_a_turn() {
     let mut coverage = Coverage::default();
-    run_all(SEEDS, &mut coverage);
+    replay_all(SEEDS, &mut coverage);
     let counts = coverage.counts();
     assert!(counts.iter().all(|count| *count >= AT_LEAST), "{coverage:?}");
 }
@@ -111,5 +112,8 @@ fn no_order_of_steps_breaks_a_limit_a_quiet_period_or_a_turn() {
 #[test]
 #[ignore = "a sweep of 2,000 seeds, run on demand"]
 fn a_sweep_of_other_seeds_breaks_nothing() {
-    run_all(SWEPT_SEEDS, &mut Coverage::default());
+    let mut coverage = Coverage::default();
+    for seed in SWEPT_SEEDS {
+        run_alone(seed, &mut coverage);
+    }
 }
