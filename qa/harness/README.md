@@ -39,6 +39,26 @@ the VM folder, its start script and snapshot, the SSH and WebDriver ports, the
 guest user and key, and where runs go; see [src/config.ts](src/config.ts).
 Evidence goes to `<runsDir>/<date>-<platform>-<commit>/`, outside git.
 
+## One guest at a time, gated on the host's CPU and memory (A-99, A-107, A-112)
+
+A-107 suspends A-99's second guest. Every run waits up to 2 h to take
+`bitwire-qa/vm.lock` (made with mkdir, with an `owner` file) and for any
+other QA guest's run to end; a running guest leaves a marker named after
+its VM folder in `bitwire-qa/vm-run/` (a marker whose process is gone is
+ignored). A run refuses to start below 40 GB free (A-51).
+
+A-112 replaces the load-average gate, which misreads on macOS. Each guest
+start waits, up to 2 h, until the host's CPU in use is at most 50 % (100 −
+idle on the second "CPU usage" line of `top -l 2 -s 5 -n 0`) and
+`memory_pressure` reports at least 10 % free; `start.sh` gives the guest 4
+vCPUs and 8 GB. While the guest runs the CPU is sampled each minute, and
+after 5 minutes above 90 % the guest is stopped (the scenario's remaining
+checks are then BLOCKED). Each start, held start, overload stop and stop is
+logged with the CPU and memory figures in the run's `host-load.log`. Every
+report says which guest ran beside it, or "alone". A build in a guest
+takes `vm.lock` by hand, starts under the same CPU and memory rule, and
+logs the figures at start and stop.
+
 ## Release soak
 
 The release soak ([../soak.md](../soak.md)) runs from the same command:
