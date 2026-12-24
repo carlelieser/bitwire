@@ -20,9 +20,19 @@ step that fails blocks the checks after it, naming the step.
 
 ## Running
 
+The harness is its own pnpm project with its own lockfile
+([pnpm-workspace.yaml](pnpm-workspace.yaml)), apart from the product workspace
+at the repository root. Install and run it from this folder:
+
 ```bash
-pnpm --filter @bitwire/qa-harness qa --config <harness.json> --build <dir with bitwire-desktop, bitwired, bitwire> --os "<guest OS>"
+pnpm install
 ```
+
+```bash
+pnpm qa --config <harness.json> --build <dir with bitwire-desktop, bitwired, bitwire> --os "<guest OS>"
+```
+
+`pnpm check` type-checks it and `pnpm test` runs its tests.
 
 `--only <scenario id>` runs one scenario (repeatable). The config file names
 the VM folder, its start script and snapshot, the SSH and WebDriver ports, the
