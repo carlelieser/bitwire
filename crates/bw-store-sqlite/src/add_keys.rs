@@ -47,10 +47,19 @@ fn decode(row: &Row<'_>) -> rusqlite::Result<HeldKey> {
     let job: JobId = job
         .parse()
         .map_err(|_| corrupt(Column::new("jobs", "id", 1), None, "it is not a job id"))?;
-    let key = AddKey::parse(&key)
-        .ok_or_else(|| corrupt(Column::new("jobs", "add_key", 0), Some(job), "it is not an add key"))?;
+    let key = AddKey::parse(&key).ok_or_else(|| {
+        corrupt(
+            Column::new("jobs", "add_key", 0),
+            Some(job),
+            "it is not an add key",
+        )
+    })?;
     let fingerprint = fingerprint.try_into().map_err(|_: Vec<u8>| {
-        corrupt(Column::new("jobs", "add_fingerprint", 2), Some(job), "it is not a fingerprint")
+        corrupt(
+            Column::new("jobs", "add_fingerprint", 2),
+            Some(job),
+            "it is not a fingerprint",
+        )
     })?;
     Ok(HeldKey {
         key,
