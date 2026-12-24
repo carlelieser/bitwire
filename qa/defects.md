@@ -159,3 +159,9 @@ leave their check unscored until ruled.
 - (QA B) A completed row shows a pause-shaped button at its right edge (runs
   2026-12-24T1245 to T1257, `failure.frame.png`); to be checked against
   FEATURES §F-5.1 Job list by a list scenario before it is reported.
+- (from QA B) On GNOME Wayland, `Ctrl+,` does not bring an open Settings
+  window to the front from behind the main window, and closing Settings
+  with WebDriver's closeWindow leaves the app unable to open it again; a
+  real `Alt+F4` closes it cleanly. Harness facts for now; to be scored
+  against DESIGN or FEATURES by a Settings scenario before either is
+  reported.
