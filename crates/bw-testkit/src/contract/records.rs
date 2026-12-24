@@ -1,6 +1,8 @@
 //! `StatePort` job records: every field and every state reads back exactly,
 //! and jobs list in position order.
 
+use bw_core::bounded::{Label, Message};
+use bw_core::category::FolderKept;
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::path::ConflictPolicy;
@@ -17,6 +19,7 @@ pub async fn run(state: &dyn StatePort) {
     a_shortfall_reads_back(state).await;
     a_retry_time_reads_back(state).await;
     a_conflict_policy_reads_back(state).await;
+    a_kept_folder_reads_back(state).await;
 }
 
 async fn records_read_back_exactly(state: &dyn StatePort) {
@@ -104,9 +107,9 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
-    failed.error_message = Some("request to example.com failed: reset".to_owned());
+    failed.error_message = Some(Message::cut("request to example.com failed: reset"));
     failed.error_detail = Some(FailureDetail::CredentialsUnavailable);
-    failed.mime = Some("application/zip".to_owned());
+    failed.mime = Some(Label::cut("application/zip"));
     failed.has_ranges = Some(false);
     failed.started_at = Some(Timestamp(1_700_000_500));
     failed.elapsed_seconds = 75;
@@ -135,7 +138,7 @@ async fn a_shortfall_reads_back(state: &dyn StatePort) {
             resume_step: None,
         };
         paused.disk_full = Some(DiskFull {
-            volume: "Backup".to_owned(),
+            volume: Label::cut("Backup"),
             needed_bytes,
         });
         commit(state, vec![StateWrite::put_job(paused.clone())]).await;
@@ -181,4 +184,15 @@ async fn a_conflict_policy_reads_back(state: &dyn StatePort) {
         );
         commit(state, vec![StateWrite::DeleteJob(record.id)]).await;
     }
+}
+
+async fn a_kept_folder_reads_back(state: &dyn StatePort) {
+    let mut kept = job(37, MAIN, "kept.pdf", "https://example.com/kept.pdf");
+    kept.folder_kept = Some(FolderKept::too_long("documents"));
+    commit(state, vec![StateWrite::put_job(kept.clone())]).await;
+
+    let stored = state.job(kept.id).await.expect("job");
+
+    assert_eq!(stored, Some(kept.clone()), "a kept folder did not read back");
+    commit(state, vec![StateWrite::DeleteJob(kept.id)]).await;
 }

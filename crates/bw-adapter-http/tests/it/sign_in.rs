@@ -4,6 +4,7 @@
 //! and never retries. Each test's requests run one after another on one
 //! task, so the server sees them in the order they are sent.
 
+use bw_core::bounded::OriginText;
 use bw_core::job::JobErrorKind;
 use bw_core::ports::ProtocolPort;
 use bw_core::ports::{AuthChallenge, AuthScheme, FailureDetail, Retry};
@@ -90,7 +91,7 @@ async fn a_missing_sign_in_says_how_the_server_asked() {
     assert_eq!(failure.kind, JobErrorKind::AuthRequired);
     assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
     let challenge = AuthChallenge {
-        origin: signed.server.url("/").origin().ascii_serialization(),
+        origin: OriginText::cut(signed.server.url("/").origin().ascii_serialization()),
         schemes: vec![AuthScheme::Digest, AuthScheme::Basic],
         realm: Some("files@example.test".to_owned()),
     };

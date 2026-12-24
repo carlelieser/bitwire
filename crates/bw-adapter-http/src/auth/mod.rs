@@ -14,6 +14,7 @@ use http::{HeaderMap, HeaderValue, StatusCode};
 use url::Url;
 use zeroize::Zeroizing;
 
+use bw_core::bounded::OriginText;
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, AuthChallenge, AuthScheme, FailureDetail, Retry};
 use bw_core::request::{Credentials, Login};
@@ -136,7 +137,7 @@ fn offered(url: &Url, challenges: &[Challenge]) -> AuthChallenge {
     }
     let realm = challenges.iter().find_map(|challenge| challenge.param("realm"));
     AuthChallenge {
-        origin: url.origin().ascii_serialization(),
+        origin: OriginText::cut(url.origin().ascii_serialization()),
         schemes,
         realm: realm.and_then(AuthChallenge::shown_realm),
     }

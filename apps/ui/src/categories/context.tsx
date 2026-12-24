@@ -6,7 +6,7 @@ import { FALLBACK_CATEGORIES, type LiveCategories } from "./list";
 
 const Categories = createContext<Accessor<LiveCategories>>(() => FALLBACK_CATEGORIES);
 
-/** Provides the window's live list to the add dialog and the job editor. */
+/** Provides the window's live list to the add dialog, the job editor, and the detail pane. */
 export const CategoriesProvider = Categories.Provider;
 
 /** The window's live list; the built-in categories, not yet read, where none is provided. */

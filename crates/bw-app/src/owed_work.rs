@@ -168,7 +168,7 @@ async fn listed(jobs: &Jobs, settings: &Settings) -> Result<Listed, AppError> {
     let all = jobs.state.jobs(None).await?;
     let targets = all.iter().filter_map(|job| {
         let mut placed = job.clone();
-        category::place(&mut placed, settings);
+        category::place_or_keep(&mut placed, settings);
         let folder = placed.directory.as_ref().unwrap_or(&settings.default_dir);
         TargetPath::new(folder.join(&placed.name)).ok()
     });

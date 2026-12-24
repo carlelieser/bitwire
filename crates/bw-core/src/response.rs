@@ -7,6 +7,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::bounded::OriginText;
+
 /// Most distinct header names kept; the lines of the rest are counted in
 /// `omittedHeaders`.
 pub const MAX_HEADERS: usize = 64;
@@ -48,9 +50,10 @@ pub struct ProbeResponse {
     pub omitted_headers: u32,
     /// The origin (`https://cdn.example.net`) of the site that answered, when
     /// redirects ended on another site than the link's. Never a path, a
-    /// query, or a login, which can carry a secret.
+    /// query, or a login, which can carry a secret. Within an origin's bound,
+    /// so one stored before the bounds is cut as it is read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub answered_by: Option<String>,
+    pub answered_by: Option<OriginText>,
 }
 
 /// One response header: its name, and its value unless it may be secret.
@@ -116,7 +119,7 @@ impl ProbeResponse {
     pub fn answered_from(self, link: &Url, answered: &Url) -> Self {
         let is_other = answered.origin() != link.origin();
         Self {
-            answered_by: is_other.then(|| answered.origin().ascii_serialization()),
+            answered_by: is_other.then(|| OriginText::cut(answered.origin().ascii_serialization())),
             ..self
         }
     }

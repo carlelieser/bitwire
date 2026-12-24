@@ -902,7 +902,11 @@ User-editable.
   category's folder; until the file is first named after the probe, the
   folder follows the category, so a file the probe shows to be a PDF goes
   to Documents. A folder the person chose, at add or in `job.update`, is
-  never replaced.
+  never replaced. When the category's folder would make the job's path
+  longer than a folder may be, the job stays in the folder it has, and the
+  job says so: its details show, at its folder, that it stayed there
+  because the category's folder path would be too long, and the add
+  dialog's folder source says the same when it can know it before the add.
 - **Earlier jobs.** Jobs stored before categories existed get theirs from
   the built-in rules, by name and stored media type, when the engine opens
   the database.
@@ -1851,7 +1855,7 @@ the code and data.
 | Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
 | Speed | Shown | "12.4 MB/s" | Blank when not downloading |
 | ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
-| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`) | — |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`) | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
@@ -2031,6 +2035,7 @@ are not updated until scrolled into view.
    | `file_exists`, `detail: conflict_fail` or none | "A file in the folder already has this name, so the download stopped. Move that file or rename this download with Edit…, then retry." | **Retry** |
    | `file_exists`, `detail: folder_in_the_way` | "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry." | **Retry** |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
+   | `internal` | "This download failed because of a problem in Bitwire, not in its source. Retry it; if it fails again, remove it and add it again. Please report the problem, with the file from Settings → Advanced → Export diagnostics." | **Retry** |
    | Any other | The engine's error message | **Retry** |
 
    A download added with Overwrite (`conflict: overwrite` in `job.get`'s view,
@@ -2093,6 +2098,9 @@ are not updated until scrolled into view.
    for batch, Done, or Failed with reason.
 5. **Details**: Folder (path, **Reveal**), URL (**Copy**), Queue, Category,
    Added, Completed, Type (MIME), Resumable (Yes or No, from range support).
+   With `folderKept`, an info line under the folder: "Saved here: the
+   {category} category's folder path would be too long." ({category} the
+   category's label, else its id)
 6. **Plugin panels** (v0.2): one section per plugin `jobPanels` entry whose
    `when` holds, titled with the panel label, as label/value rows.
 
@@ -2174,7 +2182,7 @@ out are in ARCHITECTURE §8.1; each reads:
 | `verified` | "Matches its {algorithms} checksum" |
 | `checksum_mismatch` | "Doesn't match its {algorithm} checksum. Downloading again." |
 | `completed` | "Completed" |
-| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}"; with `detail`, "Failed: keychain unavailable" (`credentials_unavailable`), "Failed: saved cookies unreadable" (`credentials_unreadable`), or a sign-in's detail, worded as the State column words it |
+| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}"; with `internal`, "Failed: a problem in Bitwire ({message})", or "Failed: a problem in Bitwire" without a message; with `detail`, "Failed: keychain unavailable" (`credentials_unavailable`), "Failed: saved cookies unreadable" (`credentials_unreadable`), or a sign-in's detail, worded as the State column words it |
 | `stopped` | "Bitwire quit. Queued again at the next start." |
 | `interrupted` | "Bitwire stopped while this was running. Queued again." |
 | `retried` | "Retried" |
@@ -3807,7 +3815,7 @@ by the name `/Volumes` lists.
 | Server asked to wait (probe answered `host_busy`: the host is quiet after a `Retry-After` until `retryAt`) | Row status, info | Status column; "Until {time}; the download starts then" on the second line, {time} as the Log tab's `host_busy` entry shows it | "Server asked to wait" | **Retry** in the row | Enabled; the row stays checked, and the download starts after that time |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
-| Rows that keep Download disabled (options or a category refused, options not valid, a checksum not recognized, a plugin's values refused or not valid) | Inline alert, error | Below the list | "{n} rows need a change before Download."; one: "1 row needs a change before Download." | **Show next**: selects the next such row after the selected one (round to the first), scrolls it into view, and moves focus to its checkbox, however far outside the drawn rows it is | Disabled |
+| Rows that keep Download disabled (options or a category refused, options not valid, a checksum not recognized, a plugin's values refused or not valid, a path too long) | Inline alert, error | Below the list | "{n} rows need a change before Download."; one: "1 row needs a change before Download." | **Show next**: selects the next such row after the selected one (round to the first), scrolls it into view, and moves focus to its checkbox, however far outside the drawn rows it is | Disabled |
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job (the engine decides, `job.checkDuplicates`: links are compared as it stores them, without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})", {state} the State column's name for the job's state in lowercase, without its detail ("completed", "paused") | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
@@ -3820,7 +3828,8 @@ by the name `/Volumes` lists.
 | Name clash under Skip, with a name typed | Row status, warning | Second line under the name | "Won't be added: a file has this name" | — | Row stays checked |
 | Name clash under Skip with the server's name, or under Fail | Row status, warning | Second line under the name | "Will stop at once: a file has this name" | — | — |
 | A folder has the name under Overwrite | Row status, warning | Second line under the name | "Can't replace: a folder has this name" | — | — |
-| Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |
+| Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder", or for a row whose category's folder is too long (`folderKept`), "The {category} category's folder path would be too long, so this saves to {folder}." (info; Download stays enabled) | — | — |
+| A given folder too long once the name is in it (`job.previewNames` row `error`, or `job.add` `invalid_input` naming the row) | Row status, error; field message, error, under the Folder field the folder came from | Status column, "The folder and name together are too long. Choose a shorter folder or name." on the second line | "Path too long" | — | Row stays checked; Download disabled until the folder or name is edited |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
@@ -3878,6 +3887,7 @@ bitwire config set connections.per_job 12
   `engine restart`), `integrate`, and from
   v0.2 `rule`, `plugin` (including `plugin action` and `plugin run`), and
   `job answer`; plus `completions`.
+- Of these, only `config` is built yet (see [TODO](TODO.md)): until the others are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
 - Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch, `130` interrupted.
 - Shell completions for bash, zsh, fish, PowerShell.
 

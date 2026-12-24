@@ -12,6 +12,7 @@ import { entryOptions } from "../request/model";
 import { linkWithoutLogin } from "../request/signIn";
 import { type NameState, previewOf } from "./namePreview";
 import { clashLine, isReplaceRuledOut } from "./nameClash";
+import { PATH_TOO_LONG, PATH_TOO_LONG_REASON } from "./pathRefusal";
 import type { PluginBlocker } from "./pluginForms";
 import { PluginNotes } from "./PluginSections";
 import { busyWords } from "./busyWords";
@@ -58,11 +59,11 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
       <span class="add-entry-name" title={linkWithoutLogin(props.entry.input)}>
         {name()}
       </span>
-      <Show when={!isUnanswered(props.entry)}>
+      <Show when={!isUnanswered(props.entry) && !props.form.paths.isRefused(props.entry)}>
         <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
-      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} onRetry={retry} />
+      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} isPathRefused={props.form.paths.isRefused(props.entry)} onRetry={retry} />
       <Show when={props.form.count() > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
@@ -92,7 +93,7 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
   );
 }
 
-/** A row the probe told nothing: its status takes the size's and type's room. */
+/** A row the probe told nothing: its status takes the size's and type's room, as a path too long's does for its sentence. */
 function isUnanswered(entry: Entry): boolean {
   return entry.status.kind === "failed" || entry.status.kind === "busy";
 }
@@ -105,14 +106,20 @@ function RetryButton(props: { onRetry: () => void }) {
   );
 }
 
-function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; onRetry: () => void }) {
+function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; isPathRefused: boolean; onRetry: () => void }) {
   return (
-    <span class="add-entry-status" classList={{ "is-unanswered": isUnanswered(props.entry) }} role="status">
+    <span class="add-entry-status" classList={{ "is-unanswered": isUnanswered(props.entry) || props.isPathRefused, "is-wrapping": props.isPathRefused }} role="status">
       <Switch>
         <Match when={props.entry.categoryRefusal !== undefined}>
           <span class="failed">
             Category refused
             <span class="failed-reason">See Category</span>
+          </span>
+        </Match>
+        <Match when={props.isPathRefused}>
+          <span class="failed">
+            {PATH_TOO_LONG}
+            <span class="failed-reason">{PATH_TOO_LONG_REASON}</span>
           </span>
         </Match>
         <Match when={props.entry.status.kind === "checking"}>

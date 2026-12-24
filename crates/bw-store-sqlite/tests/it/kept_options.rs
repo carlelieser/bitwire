@@ -6,6 +6,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use bw_core::bounded::Label;
+use bw_core::category::FolderKept;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{JobRecord, StatePort, StateWrite};
@@ -77,6 +79,8 @@ fn fully_set() -> JobRecord {
         download_limit: Some(64_000),
         conflict: ConflictPolicy::Overwrite.into(),
         is_file_replaced: true,
+        folder_kept: Some(FolderKept::too_long("documents")),
+        mime: Some(cut_mime()),
         seeding: Some(Seeding::Active),
         swarm: SwarmOptions {
             seed_ratio: SeedLimit::At(Ratio::from_thousandths(2_000)),
@@ -88,6 +92,13 @@ fn fully_set() -> JobRecord {
     }
 }
 
+/// A type the server gave longer than its bound, so stored as cut.
+fn cut_mime() -> Label {
+    let mut mime = Label::cut("application/x-iso9660-image");
+    mime.mark(true);
+    mime
+}
+
 #[tokio::test]
 async fn every_key_written_goes_once_the_record_clears_it() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -97,7 +108,7 @@ async fn every_key_written_goes_once_the_record_clears_it() {
     let written = options(&path);
     assert_eq!(
         written.as_object().map(serde_json::Map::len),
-        Some(10),
+        Some(12),
         "{written}"
     );
 

@@ -5,7 +5,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use bw_core::checksum::ChecksumScope;
+use bw_core::checksum::{ChecksumScope, with_pieces};
 use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, ByteStream, JobRecord, Retry, VerifyPort};
@@ -13,7 +13,7 @@ use bytes::Bytes;
 
 use super::Fetch;
 use super::content_check::{ContentCheck, Mismatch};
-use super::range_checks::{Verdict, piece, with_pieces};
+use super::range_checks::{Verdict, piece};
 use super::received::Received;
 use super::segment::Segment;
 use crate::actor::Halt;

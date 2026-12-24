@@ -1,6 +1,7 @@
 //! What `job.add` would do to a row's name, asked before the add.
 
 use bw_core::api::names::NamePreview;
+use bw_core::category::FolderKept;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{JobRecord, Probe};
 
@@ -20,11 +21,37 @@ pub struct PreviewRow {
     pub media_type: Option<String>,
 }
 
+/// What an add would do to one row: the name its file takes, or the
+/// refusal the add would give the row; and, when category sorting would
+/// keep the row's folder, why (P-40).
+#[derive(Debug)]
+pub struct RowAnswer {
+    pub name: Result<NamePreview, AppError>,
+    pub folder_kept: Option<FolderKept>,
+}
+
+/// A plain answer: the row is named `name`, and sorting keeps no folder.
+impl PartialEq<NamePreview> for RowAnswer {
+    fn eq(&self, name: &NamePreview) -> bool {
+        self.folder_kept.is_none() && self.name.as_ref().is_ok_and(|own| own == name)
+    }
+}
+
+impl From<NamePreview> for RowAnswer {
+    fn from(name: NamePreview) -> Self {
+        Self {
+            name: Ok(name),
+            folder_kept: None,
+        }
+    }
+}
+
 /// A row once the add has named it, before its probe.
 enum Named {
-    /// What the preview says without a probe: no name to try, a name the
-    /// add refuses, or a row the add leaves out, which holds nothing.
-    Answered(NamePreview),
+    /// What the preview says without a probe: no name to try, a name or a
+    /// path the add refuses, or a row the add leaves out, which holds
+    /// nothing.
+    Answered(RowAnswer),
     Added {
         record: Box<JobRecord>,
         settled: Settled,
@@ -40,7 +67,7 @@ impl Engine {
     /// The add names every row in order, by its chosen name or its link's;
     /// each plan then names its file again from its probe around the other
     /// rows' names, which this takes to happen in row order.
-    pub async fn preview_names(&self, rows: Vec<PreviewRow>) -> Result<Vec<NamePreview>, AppError> {
+    pub async fn preview_names(&self, rows: Vec<PreviewRow>) -> Result<Vec<RowAnswer>, AppError> {
         let shared = &self.core.shared;
         let mut claims = shared.all_claims().await?;
         let mut named = Vec::with_capacity(rows.len());
@@ -61,15 +88,19 @@ impl Engine {
         if let Some(typed) = &row.job.name
             && valid_name(typed).is_err()
         {
-            return Ok(Named::Answered(NamePreview::InvalidName));
+            return Ok(Named::Answered(NamePreview::InvalidName.into()));
         }
         let mut job = row.job;
         let torrent = crate::torrent::magnet_row(&mut job)?;
         let suggested = torrent.as_ref().map(|torrent| torrent.name.as_str());
-        let (mut record, _) = self.record(job, suggested).await?;
+        let mut record = match self.record(job, suggested).await {
+            Ok((record, _)) => record,
+            Err(error @ AppError::PathTooLong { .. }) => return Ok(Named::refused(error)),
+            Err(error) => return Err(error),
+        };
         let shared = &self.core.shared;
         if shared.is_left_out(&record, is_chosen).await? {
-            return Ok(Named::Answered(NamePreview::LeftOut));
+            return Ok(Named::Answered(NamePreview::LeftOut.into()));
         }
         let settled = shared.settle_name(claims, &record).await?;
         record.name = file_name(&settled);
@@ -89,6 +120,24 @@ impl Engine {
     }
 }
 
+impl Named {
+    /// The row of an add that refuses it with `error`.
+    fn refused(error: AppError) -> Self {
+        Self::Answered(RowAnswer {
+            name: Err(error),
+            folder_kept: None,
+        })
+    }
+}
+
+/// `name`, with why category sorting keeps `job`'s folder, if it does.
+fn kept(name: NamePreview, job: &JobRecord) -> RowAnswer {
+    RowAnswer {
+        name: Ok(name),
+        folder_kept: job.folder_kept.clone(),
+    }
+}
+
 /// The name a settled target gives its file.
 fn file_name(settled: &Settled) -> String {
     let name = settled.free.as_path().file_name().unwrap_or_default();
@@ -98,10 +147,14 @@ fn file_name(settled: &Settled) -> String {
 impl Shared {
     /// What the row's job ends up named once its plan has named the file,
     /// giving up the claim it had from the add for the one its plan makes.
-    async fn name_after_probe(&self, row: Named, claims: &mut Claims) -> Result<NamePreview, AppError> {
+    async fn name_after_probe(&self, row: Named, claims: &mut Claims) -> Result<RowAnswer, AppError> {
         let (record, settled, is_chosen, probe) = match row {
             Named::Answered(answer) => return Ok(answer),
-            Named::Added { probe: None, .. } => return Ok(NamePreview::Unnamed),
+            Named::Added {
+                probe: None, record, ..
+            } => {
+                return Ok(kept(NamePreview::Unnamed, &record));
+            }
             Named::Added {
                 record,
                 settled,
@@ -111,13 +164,15 @@ impl Shared {
         };
         let stored = is_chosen.then_some(record.name.as_str());
         let Some(wanted) = name_to_settle(&record, stored, &probe) else {
-            return self.name_outcome(&record, &settled).await;
+            let name = self.name_outcome(&record, &settled).await?;
+            return Ok(kept(name, &record));
         };
         claims.release(&settled.free);
         let mut placed = self.placed(&record, &wanted, &probe);
         placed.name = wanted;
         let settled = self.settle_name(claims, &placed).await?;
-        self.name_outcome(&placed, &settled).await
+        let name = self.name_outcome(&placed, &settled).await?;
+        Ok(kept(name, &placed))
     }
 
     /// What the add does to `record`, whose name settled as `settled`.

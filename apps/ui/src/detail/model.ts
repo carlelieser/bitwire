@@ -39,6 +39,10 @@ const FAILED: Partial<Record<string, Problem>> = {
   file_exists: NAME_CLASH,
   checksum_mismatch: { text: "The file doesn't match its checksum.", action: { label: "Re-download", does: "restart" } },
   remote_changed: { text: "The file changed on the server.", action: { label: "Re-download", does: "restart" } },
+  internal: {
+    text: "This download failed because of a problem in Bitwire, not in its source. Retry it; if it fails again, remove it and add it again. Please report the problem, with the file from Settings → Advanced → Export diagnostics.",
+    action: RETRY,
+  },
 };
 
 /** Failures worded from their detail, whatever their kind. */
