@@ -5,7 +5,7 @@ import { createSignal } from "solid-js";
 import { CATEGORY_REFUSED } from "../category/refusal";
 import type { EngineApi } from "../engine/rpc.gen";
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
-import type { EngineTransport } from "../engine/transport";
+import type { DuplicateTransport } from "./duplicates";
 import { addRefusal } from "./addRefusal";
 import { createEntries, createSelection } from "./entries";
 import { createFolderField } from "./folderField";
@@ -58,7 +58,7 @@ function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals 
 export interface AddFormOptions {
   pluginsFor?: PluginsFor | undefined;
   /** Tells of the engine's return, which runs the duplicate check at once. */
-  transport?: Pick<EngineTransport, "listen"> | undefined;
+  transport?: DuplicateTransport | undefined;
   /** When the duplicate check is asked again; the browser's unless a test moves it. */
   scheduler?: Scheduler | undefined;
   limits?: Limits | undefined;

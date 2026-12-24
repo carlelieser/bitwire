@@ -1,6 +1,7 @@
+import { createEffect, createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { away, existing, fresh, gatedEngine, openForm, refusal, refusalAt } from "../testing/duplicateEngine";
+import { away, fresh, gatedEngine, openForm, refusal, refusalAt } from "../testing/duplicateEngine";
 import { MAX_DUPLICATE_ROWS } from "./duplicateAsk";
 import { PROBE_DELAY_MS } from "./prober";
 
@@ -71,152 +72,127 @@ describe("two checks in flight that both fail", () => {
     expect(asked).toHaveLength(3);
   });
 
-  it("take the alert and one timer when one was refused and the other found the engine away", async () => {
+  it.each([
+    ["away first", [0, 1]],
+    ["refused first", [1, 0]],
+  ])("take the alert and one timer when one was refused and the other found the engine away: %s", async (_name, order) => {
     const { form, asked, scheduler } = await twoOut();
 
-    asked[0]?.refuse(away());
-    asked[1]?.refuse(refusal());
-    await settle();
+    for (const call of order) {
+      asked[call]?.refuse(call === 0 ? away() : refusal());
+      await settle();
+    }
 
     expect(form.duplicates.isRefused()).toBe(true);
     expect(scheduler.pending).toBe(1);
     expect(asked).toHaveLength(2);
   });
 
-  it("take the alert away at once when the engine goes away after a refusal, and not 30 s later", async () => {
-    const { form, asked, scheduler } = open(LINK);
+  it("is shown no more when the engine goes away while the retry waits 30 s, and its timer goes", async () => {
+    const { form, asked, scheduler, heard } = open(LINK);
+    await settle();
+    for (const wait of [1000, 2000, 4000, 8000, 16000]) {
+      asked[asked.length - 1]?.refuse(refusal());
+      await settle();
+      scheduler.advance(wait);
+    }
+    asked[asked.length - 1]?.refuse(refusal());
+    await settle();
+    expect(form.duplicates.isRefused()).toBe(true);
+    expect(scheduler.pending).toBe(1);
+    const calls = asked.length;
+
+    heard.change({ kind: "stopped" });
+
+    expect(form.duplicates.isRefused()).toBe(false);
+    expect(scheduler.pending).toBe(0);
+    scheduler.advance(120_000);
+    expect(asked).toHaveLength(calls);
+    heard.say("events.resync");
+    expect(asked).toHaveLength(calls + 1);
+  });
+
+  it("is not touched by the engine connecting", async () => {
+    const { form, asked, scheduler, heard } = open(LINK);
     await settle();
     asked[0]?.refuse(refusal());
     await settle();
-    expect(form.duplicates.isRefused()).toBe(true);
 
-    scheduler.advance(1000);
-    asked[1]?.refuse(away());
+    heard.change({ kind: "connected", info: { engine: "x", apiVersion: 1, dataDir: "/" } });
+
+    expect(form.duplicates.isRefused()).toBe(true);
+    expect(scheduler.pending).toBe(1);
+  });
+});
+
+describe("a refusal and the rows it concerned", () => {
+  it("raises no alert when a newer check answered every row meanwhile", async () => {
+    const { form, asked, scheduler } = await twoOut();
+
+    asked[0]?.refuse(refusal());
+    await settle();
+    form.append("https://files.example/c.iso");
+    await settle();
+    asked[1]?.answer([fresh]);
+    await settle();
+    asked[2]?.answer([fresh, fresh]);
     await settle();
 
     expect(form.duplicates.isRefused()).toBe(false);
     expect(scheduler.pending).toBe(0);
-  });
-});
-
-describe("a check still out when the dialog closes", () => {
-  it.each([
-    ["refused", (call: { refuse: (error: Error) => void }) => call.refuse(refusal())],
-    ["found the engine away", (call: { refuse: (error: Error) => void }) => call.refuse(away())],
-  ])("starts nothing when it is %s", async (_name, end) => {
-    const { asked, scheduler, dispose } = open(LINK);
-    await settle();
-
-    dispose();
-    end(asked[0] as { refuse: (error: Error) => void });
-    await settle();
-    expect(scheduler.pending).toBe(0);
-    scheduler.advance(120_000);
-    await settle();
-
-    expect(scheduler.pending).toBe(0);
-    expect(asked).toHaveLength(1);
+    expect(asked).toHaveLength(3);
   });
 
-  it("touches no row and starts nothing when it answers", async () => {
-    const { form, asked, scheduler, dispose } = open(LINK);
-    await settle();
-
-    dispose();
-    asked[0]?.answer([existing("j1")]);
-    await settle();
-    scheduler.advance(120_000);
-
-    expect(form.row(LINK)?.duplicate).toBeUndefined();
-    expect(asked).toHaveLength(1);
-  });
-
-  it("starts nothing when one of two refused checks ends after the close", async () => {
-    const { asked, scheduler, dispose } = await twoOut();
+  it("raises no alert for a row that was deleted meanwhile", async () => {
+    const { form, asked, scheduler } = await twoOut();
 
     asked[0]?.refuse(refusal());
     await settle();
-    dispose();
-    asked[1]?.refuse(refusal());
-    await settle();
-    expect(scheduler.pending).toBe(0);
-    scheduler.advance(120_000);
-
-    expect(asked).toHaveLength(2);
-    expect(scheduler.pending).toBe(0);
-  });
-});
-
-describe("a check still out while the add is sent", () => {
-  it("sets no timer and asks nothing when it is refused, however many are out", async () => {
-    const { form, asked, scheduler } = await twoOut();
-
-    form.duplicates.pause();
-    asked[0]?.refuse(refusal());
-    await settle();
-    asked[1]?.refuse(refusal());
-    await settle();
-    expect(scheduler.pending).toBe(0);
-    scheduler.advance(120_000);
-
-    expect(asked).toHaveLength(2);
-    expect(scheduler.pending).toBe(0);
-  });
-
-  it("asks nothing when the older of two checks fails after the newer one answered", async () => {
-    const { form, asked, scheduler } = await twoOut();
-
-    form.duplicates.pause();
+    form.edit(OTHER);
+    await vi.advanceTimersByTimeAsync(PROBE_DELAY_MS);
     asked[1]?.answer([fresh]);
     await settle();
-    asked[0]?.refuse(refusal());
-    await settle();
-    scheduler.advance(120_000);
 
+    expect(form.duplicates.isRefused()).toBe(false);
+    expect(scheduler.pending).toBe(0);
     expect(asked).toHaveLength(2);
   });
 
-  it("asks again at once when the add did not go through", async () => {
-    const { form, asked } = await twoOut();
-    form.duplicates.pause();
+  it("keeps the alert, without raising it again, when a row change brings no new link while a retry is out", async () => {
+    const { form, asked, scheduler } = open(`${LINK}\n${OTHER}`);
+    await settle();
     asked[0]?.refuse(refusal());
-    asked[1]?.refuse(refusal());
     await settle();
-
-    form.duplicates.resume();
-
-    expect(asked).toHaveLength(3);
-    expect(asked[2]?.params.inputs).toEqual([LINK, OTHER]);
-  });
-});
-
-describe("a check of more than 500 rows, when its first call ends", () => {
-  const links = Array.from({ length: MAX_DUPLICATE_ROWS + 1 }, (_, index) => `https://files.example/f${index}.iso`);
-  const answers = links.slice(0, MAX_DUPLICATE_ROWS).map(() => fresh);
-
-  it("asks no second call after the dialog closed", async () => {
-    const { asked, dispose } = open(links.join("\n"));
-    await settle();
-
-    dispose();
-    asked[0]?.answer(answers);
-    await settle();
-
-    expect(asked).toHaveLength(1);
-  });
-
-  it("asks no second call while the add is sent, and asks it when the add did not go through", async () => {
-    const { form, asked } = open(links.join("\n"));
-    await settle();
-
-    form.duplicates.pause();
-    asked[0]?.answer(answers);
-    await settle();
-    expect(asked).toHaveLength(1);
-
-    form.duplicates.resume();
+    expect(form.duplicates.isRefused()).toBe(true);
+    scheduler.advance(1000);
     expect(asked).toHaveLength(2);
-    expect(asked[1]?.params.inputs).toEqual([links[MAX_DUPLICATE_ROWS]]);
+    const seen: boolean[] = [];
+    const stop = createRoot((dispose) => (createEffect(() => seen.push(form.duplicates.isRefused())), dispose));
+
+    form.edit(LINK);
+    await vi.advanceTimersByTimeAsync(PROBE_DELAY_MS);
+
+    expect(seen).toEqual([true]);
+    stop();
+  });
+
+  it("does not ask again, on the timer, the links one call of a check gave up on", async () => {
+    const links = Array.from({ length: MAX_DUPLICATE_ROWS + 1 }, (_, index) => `https://files.example/f${index}.iso`);
+    const { asked, scheduler } = open(links.join("\n"));
+    await settle();
+    for (const call of [0, 1, 2, 3]) {
+      asked[call]?.refuse(refusalAt("inputs[0]"));
+      await settle();
+    }
+    asked[4]?.refuse(refusal());
+    await settle();
+    expect(asked[4]?.params.inputs).toEqual([links[MAX_DUPLICATE_ROWS]]);
+    expect(scheduler.pending).toBe(1);
+
+    scheduler.advance(1000);
+
+    expect(asked).toHaveLength(6);
+    expect(asked[5]?.params.inputs).toEqual([links[MAX_DUPLICATE_ROWS]]);
   });
 });
 

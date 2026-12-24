@@ -16,12 +16,15 @@ import { createBackoff } from "./duplicateBackoff";
 import { isLinkTooLong } from "./model";
 import type { RowStore } from "./rows";
 
+/** What the check hears the engine through; a transport that cannot say it went away leaves its alert to the next ask. */
+export type DuplicateTransport = Pick<EngineTransport, "listen"> & Partial<Pick<EngineTransport, "watch">>;
+
 export interface DuplicateCheckDeps {
   api: EngineApi;
   rows: RowStore;
   scheduler: Scheduler;
-  /** Tells of the engine's return, which asks at once. */
-  transport?: Pick<EngineTransport, "listen"> | undefined;
+  /** Tells of the engine's return, which asks at once, and of its going away, which takes the alert away. */
+  transport?: DuplicateTransport | undefined;
 }
 
 /** What one ask was for: its links, its ticket, and those of them answered. */
@@ -30,7 +33,6 @@ interface Ask {
   ticket: number;
   answered: Set<string>;
 }
-
 
 /** Whether the call never reached the engine, or its connection closed: nothing refused it. */
 function isAway(error: unknown): boolean {
@@ -97,6 +99,12 @@ class DuplicateCheck {
     this.askFresh();
   }
 
+  /** The engine went away: no alert beside that, and no timer; its return asks again. */
+  goneAway(): void {
+    this.backoff.stop();
+    this.refused[1](false);
+  }
+
   dispose(): void {
     this.isClosed = true;
     this.backoff.stop();
@@ -115,6 +123,11 @@ class DuplicateCheck {
     }
   }
 
+  /** Whether a present row that can be asked about has no ask holding it: one a refusal left without an answer. */
+  private isAnyOpen(): boolean {
+    return untrack(this.deps.rows.order).some((input) => !this.tickets.has(input) && !isLinkTooLong(input));
+  }
+
   private async ask(inputs: readonly string[]): Promise<void> {
     this.inFlight += 1;
     this.lastTicket += 1;
@@ -128,7 +141,7 @@ class DuplicateCheck {
       this.release(asked);
       this.inFlight -= 1;
       if (this.inFlight === 0 && !this.isClosed) {
-        this.settle(this.isRefusedSince);
+        this.settle(this.isRefusedSince && this.isAnyOpen());
         this.isRefusedSince = false;
       }
     }
@@ -136,7 +149,7 @@ class DuplicateCheck {
 
   private async askAll(asked: Ask): Promise<void> {
     for (const chunk of chunked(asked.inputs)) {
-      const result = await askChunk(this.deps.api, chunk);
+      const result = await askChunk(this.deps.api, chunk, () => !this.isClosed && !this.isPaused);
       result.answered.forEach(([input, answer]) => (asked.answered.add(input), this.show(input, asked.ticket, answer)));
       result.left.forEach((input) => asked.answered.add(input));
       result.capped.forEach((input) => (asked.answered.add(input), this.capped.add(input)));
@@ -179,8 +192,10 @@ class DuplicateCheck {
 export function createDuplicateCheck(deps: DuplicateCheckDeps) {
   const check = new DuplicateCheck(deps);
   const unlisten = deps.transport?.listen((notification) => notification.method === "events.resync" && check.askNow());
+  const unwatch = deps.transport?.watch?.((change) => change.kind !== "connected" && check.goneAway());
   onCleanup(() => {
     unlisten?.();
+    unwatch?.();
     check.dispose();
   });
   return check;

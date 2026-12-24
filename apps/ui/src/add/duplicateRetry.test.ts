@@ -223,10 +223,10 @@ describe("a duplicate check while the engine is away", () => {
     expect(asked).toHaveLength(1);
   });
 
-  it("stops listening when the dialog closes", async () => {
+  it("stops listening and watching when the dialog closes", async () => {
     const { dispose, heard } = open(LINK);
     await settle();
-    expect(heard.count()).toBe(1);
+    expect(heard.count()).toBe(2);
 
     dispose();
 

@@ -41,8 +41,12 @@ export function chunked(inputs: readonly string[]): string[][] {
   return chunks;
 }
 
-/** Asks about `chunk`; a refusal that names no row of it, or none by an index, is thrown. */
-export async function askChunk(api: EngineApi, chunk: readonly string[]): Promise<ChunkAnswer> {
+/**
+ * Asks about `chunk`; a refusal that names no row of it, or none by an index, is thrown.
+ * `canGoOn` is asked before each call after the first: when it says no, the rows
+ * still unasked come back in neither list, to be asked later.
+ */
+export async function askChunk(api: EngineApi, chunk: readonly string[], canGoOn: () => boolean): Promise<ChunkAnswer> {
   let rows = chunk;
   const left: string[] = [];
   for (let retries = 0; ; retries += 1) {
@@ -59,6 +63,9 @@ export async function askChunk(api: EngineApi, chunk: readonly string[]): Promis
       rows = rows.filter((_, index) => index !== refused);
       if (rows.length === 0 || retries >= MAX_REFUSED_RETRIES) {
         return { answered: [], left, capped: [...rows] };
+      }
+      if (!canGoOn()) {
+        return { answered: [], left, capped: [] };
       }
     }
   }

@@ -8,7 +8,7 @@ import type { LiveCategories } from "../categories/list";
 import { Button, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
-import type { EngineTransport } from "../engine/transport";
+import type { DuplicateTransport } from "./duplicates";
 import type { SizeBase } from "../jobs/format";
 import { useAvailablePlugins } from "../plugins/context";
 import { createDefaultConnections } from "../request/defaults";
@@ -37,7 +37,7 @@ import "./add.css";
 export interface AddDialogProps {
   api: EngineApi;
   /** The engine's events, after which the dialog asks again what the names become. */
-  transport: Pick<EngineTransport, "listen">;
+  transport: DuplicateTransport;
   /** Text to start with, such as a pasted URL. */
   initial: string;
   /** The queue to start with, as when adding from a queue's empty view. */

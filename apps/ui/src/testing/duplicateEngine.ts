@@ -6,7 +6,7 @@ import { createRoot } from "solid-js";
 
 import { EngineError, LinkError } from "../engine/errors";
 import { type AddResult, type CheckDuplicatesResult, type DuplicateRow, EngineApi, type JobAddParams, type JobCheckDuplicatesParams } from "../engine/rpc.gen";
-import type { EngineNotification, EngineTransport } from "../engine/transport";
+import type { EngineChange, EngineNotification, EngineTransport } from "../engine/transport";
 import { type AddFormOptions, createAddForm } from "../add/form";
 import { ManualScheduler } from "./manualScheduler";
 
@@ -68,10 +68,17 @@ export function gatedEngine() {
 /** A transport that says what the engine says, when a test tells it to. */
 export function talkingTransport() {
   const listeners = new Set<(notification: EngineNotification) => void>();
-  const transport: Pick<EngineTransport, "listen"> = {
+  const watchers = new Set<(change: EngineChange) => void>();
+  const transport: Pick<EngineTransport, "listen" | "watch"> = {
     listen: (listener) => (listeners.add(listener), () => void listeners.delete(listener)),
+    watch: (watcher) => (watchers.add(watcher), () => void watchers.delete(watcher)),
   };
-  return { transport, say: (method: string) => listeners.forEach((listener) => listener({ method, params: {} })), count: () => listeners.size };
+  return {
+    transport,
+    say: (method: string) => listeners.forEach((listener) => listener({ method, params: {} })),
+    change: (change: EngineChange) => watchers.forEach((watcher) => watcher(change)),
+    count: () => listeners.size + watchers.size,
+  };
 }
 
 /** The dialog's form over `api`, its checks timed by a scheduler the test moves. */
