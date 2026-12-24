@@ -203,5 +203,7 @@ fn writes(removed: &Removed, job: &JobRecord) -> Vec<StateWrite> {
         job: job.id,
         entries: removed.log.clone(),
     });
+    // A job back owes no file work, whatever its batch left owed.
+    writes.push(StateWrite::DeleteRemovalWork(job.id));
     writes
 }

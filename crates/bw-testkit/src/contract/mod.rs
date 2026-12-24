@@ -26,6 +26,7 @@ pub mod plugins;
 pub mod protocol;
 pub mod queues;
 pub mod records;
+pub mod removal_work;
 pub mod resolver;
 pub mod responses;
 pub mod search;

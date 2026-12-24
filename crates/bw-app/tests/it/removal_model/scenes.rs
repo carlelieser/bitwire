@@ -36,7 +36,8 @@ impl Scene<'_> {
             11 => self.past_stop_bound(draw),
             12 => self.remove_running(draw),
             13 => self.stop_untrashing(),
-            _ => self.stop_halting(draw),
+            14 => self.stop_halting(draw),
+            _ => self.clear_refused(draw),
         }
     }
 
@@ -87,6 +88,56 @@ impl Scene<'_> {
         let running = self.listed(|job| spec::holds_slot(job.state));
         draw.pick(&running)
             .map(|job| Step::Refuse(Refusal::RemovalOf(*job)))
+    }
+
+    /// A finished job removed to the Trash while the store refuses to
+    /// clear what it owed, its name taken again by a new job, which a
+    /// removal that keeps its file may take in turn, then a crash: the
+    /// start must leave both the listed file and the kept one.
+    fn clear_refused(&self, draw: &mut Draw) -> Option<Step> {
+        let refusal = *self.world.store.refusal.lock().expect("refusal");
+        let Some(Refusal::ClearOnly(job)) = refusal else {
+            let done = self.listed(|job| job.state == State::Complete);
+            let known = done.into_iter().filter(|id| self.world.link_of(*id).is_some());
+            let job = draw.pick(&known.collect::<Vec<_>>()).copied()?;
+            return Some(Step::Refuse(Refusal::ClearOnly(job)));
+        };
+        if self.oracle.rows.has(job) {
+            return Some(removing(job, bw_app::Data::Delete));
+        }
+        let one = self.oracle.taken.iter().rev().find(|one| one.id() == job)?;
+        // Undo brings it back while it still owes the work the store kept.
+        if let Some(undo) = one.undo.filter(|_| is_held(one) && draw.chance(1, 3)) {
+            let (hold, is_untrash_refused) = (None, false);
+            return Some(Step::Restore {
+                undo,
+                hold,
+                is_untrash_refused,
+            });
+        }
+        self.name_taken_again(job, &one.record.name, draw)
+    }
+
+    /// A new job on the name `job` had, finished, then removed with its
+    /// file kept, or a crash.
+    fn name_taken_again(&self, job: JobId, name: &str, draw: &mut Draw) -> Option<Step> {
+        let again = self.listed(|other| other.name == name);
+        // A job added again under a new id has no link of its own to finish.
+        let is_finishable = |other: JobId| self.world.link_of(other).is_some();
+        match (again.first(), draw.chance(1, 2)) {
+            (None, _) if self.oracle.taken.last().is_some_and(|one| one.id() != job) => Some(Step::Crash),
+            (None, _) => Some(Step::AddAgain(job)),
+            (Some(other), _)
+                if self.oracle.rows.get(*other)?.state != State::Complete && is_finishable(*other) =>
+            {
+                Some(Step::Finish {
+                    job: *other,
+                    hold: None,
+                })
+            }
+            (Some(other), true) => Some(removing(*other, bw_app::Data::Keep)),
+            (Some(_), false) => Some(Step::Crash),
+        }
     }
 
     /// The listed jobs `is_wanted` picks, in a fixed order.
@@ -221,5 +272,16 @@ impl Scene<'_> {
             .collect();
         queued.sort_unstable();
         queued.into_iter().map(|(_, id)| id).collect()
+    }
+}
+
+/// A removal of `job` alone, with `data`, held nowhere.
+fn removing(job: JobId, data: bw_app::Data) -> Step {
+    let removal = Removal { data, expect: None };
+    Step::Remove {
+        ids: vec![job],
+        removal,
+        into: None,
+        hold: None,
     }
 }

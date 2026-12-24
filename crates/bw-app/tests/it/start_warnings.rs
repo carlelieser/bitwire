@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use crate::support::faulty_state::FaultyState;
-use crate::support::{Fixture, GatedProtocol, Setup, URL};
+use crate::support::owed::{owe_trash, start_again};
+use crate::support::{Fixture, GatedProtocol, Setup, URL, folder};
 use bw_app::AddJob;
 use bw_core::ids::JobId;
 use bw_core::job::State;
@@ -89,4 +90,21 @@ async fn lines_past_the_kept_count_reach_the_first_caller_as_a_lag() {
         assert!(warnings.try_recv().is_ok(), "a kept line");
     }
     assert!(matches!(warnings.try_recv(), Err(TryRecvError::Empty)));
+}
+
+/// The start's line on owed removal work is sent outside `Jobs`, before
+/// the host can ask (A-66, A-84).
+#[tokio::test(start_paused = true)]
+async fn the_line_a_start_writes_on_owed_work_reaches_the_first_caller() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let file = folder().join("stuck.bin");
+    fixture.storage.put_file(&file, b"stuck");
+    owe_trash(&fixture, 1, file).await;
+    fixture.storage.fail_next("trash");
+    let again = start_again(&fixture).await;
+
+    let mut warnings = again.engine.warnings();
+
+    let line = warnings.try_recv().expect("the start's line");
+    assert_eq!(Some(line), again.engine.owed_at_start().warning());
 }
