@@ -39,9 +39,10 @@ function mountPalette(findDownloads: Actions["findDownloads"], isAway = false) {
     checkForUpdates: none,
   };
   const [isDimmed, setDimmed] = createSignal(isAway);
-  const context = (): PaletteContext => ({ isDimmed: isDimmed(), isMac: true, selection: [], queueNames: new Map(), categoryNames: new Map(), counts: null, settings: DEFAULTS, speedLimit: { current: null, presets: [] }, actions });
+  const [limit, setLimit] = createSignal<number | null>(null);
+  const context = (): PaletteContext => ({ isDimmed: isDimmed(), isMac: true, selection: [], queueNames: new Map(), categoryNames: new Map(), counts: null, settings: DEFAULTS, speedLimit: { current: limit(), presets: [] }, actions });
   render(() => <PaletteHost context={context} />);
-  return { calls, setDimmed };
+  return { calls, setDimmed, setLimit };
 }
 
 const options = () => screen.queryAllByRole("option").map((option) => option.textContent);
@@ -119,6 +120,22 @@ describe("the palette's downloads read", () => {
     await user.keyboard("b");
 
     expect(options()).not.toContain("u-old.iso");
+  });
+
+  it("is not read again when something else in the window changes", async () => {
+    const { reads, findDownloads } = pendingReads();
+    const { setLimit } = mountPalette(findDownloads);
+    const user = await openPalette();
+    await user.keyboard("ub");
+    await pause();
+    reads[0]?.answer([job("j1", "ub.iso")]);
+    await settleReads();
+
+    setLimit(1_000_000);
+    await vi.advanceTimersByTimeAsync(SEARCH_MAX_WAIT_MS);
+
+    expect(reads).toHaveLength(1);
+    expect(options()).toContain("ub.iso");
   });
 
   it("reads nothing for an empty query", async () => {

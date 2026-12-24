@@ -51,7 +51,7 @@ export function Palette(props: PaletteProps) {
 
 function PaletteBody(props: PaletteProps) {
   const [query, setQuery] = createSignal("");
-  const isAway = () => props.sources().downloadsAway !== undefined;
+  const isAway = createMemo(() => props.sources().downloadsAway !== undefined);
   const downloads = createDownloads(query, (text) => untrack(props.sources).findDownloads(text), isAway);
   const items = createMemo(() => results(query(), props.sources(), props.recent(), downloads()));
   const rows = createMemo(() => withHeadings(items()));
