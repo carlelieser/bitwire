@@ -1,0 +1,81 @@
+import { screen, within } from "@solidjs/testing-library";
+import { describe, expect, it } from "vitest";
+
+import { EngineError } from "../engine/errors";
+import type { ErrorData } from "../engine/rpc.gen";
+import { asked, enter, field, flush, kept, open, pick } from "../testing/keepHistorySession";
+
+const REFUSAL: ErrorData = { kind: "invalid_input", field: "history.retention", rule: { name: "notARetention" } } as unknown as ErrorData;
+
+async function question() {
+  const session = await open("history-retention");
+  await pick(session, "Days…");
+  await enter(session, "Days to keep", "30");
+  return session;
+}
+
+const remove = () => screen.getByRole("button", { name: "Remove from history" }) as HTMLButtonElement;
+
+describe("confirming the Keep history question", () => {
+  it("keeps the dialog open, with the engine's refusal in it and the typed number, when the change is refused", async () => {
+    const session = await question();
+    session.patch.mockRejectedValueOnce(new EngineError({ code: 1104, message: "Refused.", data: REFUSAL }));
+
+    await session.user.click(remove());
+    await flush();
+
+    const dialog = within(asked() as HTMLElement);
+    expect(dialog.getByText("Enter a number of days or downloads, or choose Forever.")).toBeTruthy();
+    expect(field("Days to keep").value).toBe("30");
+    expect(remove().disabled).toBe(false);
+    expect(await kept(session.engine)).toBe("forever");
+  });
+
+  it("keeps the dialog open, with the reason in it and the typed number, when the call fails", async () => {
+    const session = await question();
+    session.patch.mockRejectedValueOnce(new Error("The engine left while the question was open."));
+
+    await session.user.click(remove());
+    await flush();
+
+    expect(within(asked() as HTMLElement).getByText("The engine left while the question was open.")).toBeTruthy();
+    expect(field("Days to keep").value).toBe("30");
+  });
+
+  it("turns the Remove button off while the answer is awaited, with the dialog and the number still there", async () => {
+    const session = await question();
+    let answer: () => void = () => undefined;
+    session.patch.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({} as never))));
+
+    await session.user.click(remove());
+
+    expect(asked()).not.toBeNull();
+    expect(remove().disabled).toBe(true);
+    expect(field("Days to keep").value).toBe("30");
+    answer();
+  });
+
+  it("closes once the engine has taken the value, leaving the focus on the number field", async () => {
+    const session = await question();
+
+    await session.user.click(remove());
+    await flush();
+
+    expect(asked()).toBeNull();
+    expect(await kept(session.engine)).toBe("30d");
+    expect(document.activeElement).toBe(field("Days to keep"));
+  });
+
+  it("ends the question without a change when the safe button is pressed after a refusal", async () => {
+    const session = await question();
+    session.patch.mockRejectedValueOnce(new Error("The engine left."));
+    await session.user.click(remove());
+    await flush();
+
+    await session.user.click(screen.getByRole("button", { name: "Keep current setting" }));
+    await flush();
+
+    expect(asked()).toBeNull();
+    expect(await kept(session.engine)).toBe("forever");
+  });
+});

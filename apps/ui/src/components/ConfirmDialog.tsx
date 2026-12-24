@@ -5,6 +5,7 @@ import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { InlineAlert } from "./InlineAlert";
 import { AttributedTitle } from "./PluginSource";
+import { rememberOpener } from "./sheetFocus";
 
 /** An option the person sets before confirming. */
 export interface ConfirmCheck {
@@ -73,6 +74,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     event.preventDefault();
     content?.querySelector<HTMLButtonElement>(".bw-confirm-buttons button")?.focus();
   };
+  const returnFocus = rememberOpener();
   const options = createChecked(props.checks ?? []);
   const isMissing = () => props.requires !== undefined && !options.checked().has(props.requires);
   const confirm = () => {
@@ -86,7 +88,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       <AlertDialog.Portal>
         <AlertDialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position bw-confirm-position">
-          <AlertDialog.Content ref={content} class="bw-sheet bw-confirm" onOpenAutoFocus={focusSafeButton}>
+          <AlertDialog.Content ref={content} class="bw-sheet bw-confirm" onOpenAutoFocus={focusSafeButton} onCloseAutoFocus={returnFocus}>
             <AlertDialog.Title class="bw-confirm-title">
               <AttributedTitle fromPlugin={props.fromPlugin}>{props.title}</AttributedTitle>
             </AlertDialog.Title>

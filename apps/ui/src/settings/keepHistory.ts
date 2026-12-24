@@ -21,6 +21,8 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
   const [typed, setTyped] = createSignal<string>();
   const [problem, setProblem] = createSignal<string>();
   const [asked, setAsked] = createSignal<Asked>();
+  const [askedProblem, setAskedProblem] = createSignal<string>();
+  const [isConfirming, setConfirming] = createSignal(false);
   let isBusy = false;
   const value = createMemo(() => engine.view()?.[RETENTION_KEY] ?? "forever");
   const kept = () => keptOf(value());
@@ -29,6 +31,7 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     setTyped(undefined);
     setProblem(undefined);
     setAsked(undefined);
+    setAskedProblem(undefined);
   };
   createEffect(on([value, engine.resets], clear, { defer: true }));
   const apply = async (next: string): Outcome => {
@@ -66,6 +69,9 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     text: () => typed() ?? kept().count,
     problem,
     asked,
+    /** Why the answered question's change was not made, shown in its dialog. */
+    askedProblem,
+    isConfirming,
     edit: setTyped,
     /** A number committed: sent when it is a change and not just left as it stands. */
     commit: (text: string) => {
@@ -90,7 +96,13 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     },
     /** The safe button, Esc, or any other way of closing the question. */
     keep: clear,
-    confirm: async (next: string) => setProblem(await apply(next)),
+    /** Sent while the question stays open: it closes when the engine has taken the value, and shows the refusal when not. */
+    confirm: async (next: string) => {
+      setConfirming(true);
+      const refusal = await apply(next);
+      setConfirming(false);
+      setAskedProblem(refusal);
+    },
   };
 }
 
