@@ -3,6 +3,7 @@
 //! the process's surroundings. The engine, the desktop shell, and the CLI
 //! all decide here, so for one environment they agree.
 
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::paths::{self, Endpoint};
@@ -30,7 +31,7 @@ pub struct Surroundings {
 /// from the folder settings, so the engine's roots (`own_path::Roots`)
 /// are always these folders: whatever is passed as the data or config
 /// folder is an own folder, by definition (A-150).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Location {
     data: PathBuf,
     /// Where `config.toml` is read from.
@@ -51,6 +52,15 @@ impl Location {
 
     pub fn endpoint(&self) -> &Endpoint {
         &self.endpoint
+    }
+}
+
+/// Names no folder: the folders can name the account, and a pipe's or a
+/// runtime socket's name is a hash of the data folder's path. `Roots`
+/// writes them as the log does.
+impl fmt::Debug for Location {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Location(..)")
     }
 }
 

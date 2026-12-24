@@ -19,9 +19,11 @@ use super::policy::PolicyLayer;
 use super::values::{invalid, refused_value};
 use crate::{AppError, Settings};
 
+mod debug;
+
 /// `config.toml` as read: its values by dotted key, such as
 /// `connections.per_job`, and where each key is written.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct ConfigFile {
     pub path: PathBuf,
     pub values: Map<String, Value>,
@@ -31,7 +33,7 @@ pub struct ConfigFile {
 }
 
 /// What the composition root read for the layers over the defaults.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Layers {
     pub file: Option<ConfigFile>,
     /// Variables by name; those that name no setting are left alone.
@@ -42,7 +44,7 @@ pub struct Layers {
     pub policy: Option<ManagedPolicy>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) enum Origin {
     /// The file, and where in it the entry's key is written.
     File {

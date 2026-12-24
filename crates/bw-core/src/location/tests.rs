@@ -107,3 +107,19 @@ fn an_endpoint_record_reads_back_as_the_endpoint() {
     assert_eq!(Endpoint::from_record("socket "), None);
     assert_eq!(Endpoint::from_record("rpc.sock"), None);
 }
+
+#[test]
+fn a_debug_of_a_location_names_no_folder() {
+    let socket = Endpoint::Socket("/run/user/1000/bitwire/rpc-0123456789abcdef.sock".into());
+    let surroundings = Surroundings {
+        config_dir: Some("/home/S3NT1NEL/settings".into()),
+        listening: Some(socket),
+        ..per_user()
+    };
+
+    let location = locate(&surroundings, Some(Path::new("/home/S3NT1NEL/data")));
+    let debugged = format!("{location:?}");
+
+    assert!(!debugged.contains("S3NT1NEL"), "{debugged}");
+    assert!(!debugged.contains("0123456789abcdef"), "{debugged}");
+}
