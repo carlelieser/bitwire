@@ -601,7 +601,15 @@ pub struct SwarmJob {
     file, then flushes its folder (fsync on the directory, as finalize
     does), and only then the record claims it and the core joins with it.
     A crash between any two steps leaves no store, an empty one, or one
-    with an empty header.
+    with an empty header. `StoragePort::create_part` does the four steps
+    as one call and fails with `AlreadyExists` where a part is there. The
+    store's path is the job's own, so the record claims a store by its
+    path: before it joins, the attempt reads the store it created or
+    adopted as the session will (`SwarmJob::store_slots`), so a store
+    missing or torn while a piece in it is verified fails the job
+    `internal` before the swarm sees it. A store shorter than a header
+    gets the empty header written over its start; nothing past ten bytes
+    is there to truncate.
   - *A leftover store.* The store's path is the job's own, so a file
     there that the record does not claim is this job's, left by a crash
     between creation and the claim. `create_new` stays the first attempt;
@@ -2003,6 +2011,14 @@ Conventions:
   `{ index, reason }`: reason `file_exists` for an entry with its own
   `name` and policy `skip` whose name a file already has
   ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
+- Until the part store meets its contract (FEATURES F-2.10), `job.add`
+  refuses a call holding a magnet link or a `.torrent` file input as a
+  whole, after the call's and the rows' own options and before the
+  engine's checks: `invalid_input` with `data.detail`
+  `torrents_unavailable` and `data.inputs`, the index of every such
+  input, rising. A link that serves a torrent is only known after its
+  probe, so it downloads as a plain file. The store-contract PR removes
+  the gate.
 - `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
   `invalid_params` with `data.maxRows` `10000`, refused before anything
   else, so nothing is added. The whole call is one message, at most 16

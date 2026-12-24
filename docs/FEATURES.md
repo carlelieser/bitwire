@@ -527,6 +527,8 @@ segmented FTP where the server allows parallel sessions.
 | Shared budget            | Uses the same queues and bandwidth hierarchy as HTTP         |
 | Binding                  | Optional bind to a network interface (e.g. VPN) with kill switch |
 
+Torrents are decided as this section says, but not yet: until the part store's contract is met (see [TODO](TODO.md)), Bitwire refuses a torrent or magnet link ("Torrents aren't available in this build yet.") and shows no torrent controls.
+
 - No DHT, tracker, or peer traffic occurs unless a torrent job is active or seeding.
 - No port mapping: Bitwire asks no router to forward a port (no UPnP, no
   NAT-PMP); a person who wants incoming connections through a router
@@ -3833,6 +3835,7 @@ by the name `/Volumes` lists.
 | Name clash under Skip with the server's name, or under Fail | Row status, warning | Second line under the name | "Will stop at once: a file has this name" | — | — |
 | A folder has the name under Overwrite | Row status, warning | Second line under the name | "Can't replace: a folder has this name" | — | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder", or for a row whose category's folder is too long (`folderKept`), "The {category} category's folder path would be too long, so this saves to {folder}." (info; Download stays enabled) | — | — |
+| A magnet line or a local `.torrent` file while torrents are not available, found by the dialog or listed in the engine's `data.inputs` (`detail: torrents_unavailable`) | Row status, error | Status column; "Torrents aren't available in this build yet." on the second line | "Not available" | — | The row is unchecked and can't be checked; Download is disabled when no other row is checked |
 | A given folder too long once the name is in it (`job.previewNames` row `error`, or `job.add` `invalid_input` naming the row) | Row status, error; field message, error, under the Folder field the folder came from | Status column, "The folder and name together are too long. Choose a shorter folder or name." on the second line | "Path too long" | — | Row stays checked; Download disabled until the folder or name is edited |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |

@@ -6,7 +6,7 @@ import { AUTOMATIC } from "../category/match";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { blankDraft, hasWholeSignIn, type RequestDraft } from "../request/model";
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
-import { checking, type DuplicateChoice, type Entry, isAwaitingSignIn, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
+import { checking, type DuplicateChoice, type Entry, isAwaitingSignIn, isTorrentInput, parseInputs, probed, publishedChecksum, refusedStatus, type Status, unavailable } from "./model";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 import { createRowStore, type RowReader, type RowStore } from "./rows";
 
@@ -18,7 +18,7 @@ const PROBED_OPTIONS: readonly (keyof RequestDraft)[] = ["headers", "cookies", "
 
 /** What a person does to one row. */
 function entryEdits(update: Update) {
-  const toggle = (input: string) => update(input, (entry) => ({ ...entry, isChecked: !entry.isChecked, isHeldBack: false }));
+  const toggle = (input: string) => update(input, (entry) => (entry.status.kind === "unavailable" ? entry : { ...entry, isChecked: !entry.isChecked, isHeldBack: false }));
   const choose = (input: string, choice: DuplicateChoice) =>
     update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
   /** Overwrite replaces the file of the typed name, so a cleared name lets go of it. */
@@ -90,7 +90,7 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
       [...known].filter((input) => !kept.has(input)).forEach(cancel);
       rows.replace(parsed.inputs, (input) => checking(input, findJob(input)));
       setRejected(parsed.rejected);
-      parsed.inputs.filter((input) => !known.has(input)).forEach(probeNew);
+      parsed.inputs.filter((input) => !known.has(input) && !isTorrentInput(input)).forEach(probeNew);
     });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const edit = (next: string) => {
@@ -137,7 +137,9 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
   };
   /** The row's **Retry** or **Sign in**: probes again, with its sign-in when one is typed. */
   const retry = (input: string) => probe(input, true);
+  /** The engine refused the row as a torrent this build does not add; it is marked as the dialog marks those it finds. */
+  const markUnavailable = (input: string) => update(input, unavailable);
   /** The rows drawn in the list and the one selected, whose probes go before the other rows still waiting. */
   const showing = show;
-  return { text, edit, append, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, probe, retry, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
+  return { text, edit, append, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, probe, retry, markUnavailable, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
 }
