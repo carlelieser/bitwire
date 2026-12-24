@@ -13,6 +13,7 @@ pub mod held_reads;
 pub mod history;
 pub mod hosted;
 pub mod idle;
+pub mod journal;
 pub mod limited;
 pub mod names;
 pub mod owed;
