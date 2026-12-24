@@ -8,14 +8,21 @@ use crate::codec::{
     corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile, encode_queue_policy,
     encode_validator, from_sql_int, parsed, to_sql_int,
 };
+use crate::wal::OwedTruncation;
 use crate::{checksums, jobs, log, responses, torrents};
 
-/// Applies `writes` in one transaction. One that deletes a sealed request
-/// context, alone, with its job, or to put another in its place, also
-/// empties the WAL, whose older frames still hold it.
-pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
+/// Applies `writes` in one transaction. One that erases what the WAL's
+/// older frames still hold owes `owed` the WAL's truncation: a sealed
+/// request context it deletes, alone, with its job, or to put another in
+/// its place, or a private download's row (FEATURES F-7.3), whose search
+/// words it also merges out of the index.
+pub fn commit(
+    connection: &mut Connection,
+    writes: Vec<StateWrite>,
+    owed: &OwedTruncation,
+) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
-    let mut erased = 0;
+    let (mut erased, mut private) = (0, 0);
     for write in writes {
         if let StateWrite::DeleteJob(id)
         | StateWrite::DeleteRequestContext(id)
@@ -23,13 +30,40 @@ pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite:
         {
             erased += delete_request_context(&transaction, *id)?;
         }
-        apply(&transaction, write)?;
+        private += match write {
+            StateWrite::DeleteJob(id) => delete_job(&transaction, id)?,
+            write => apply(&transaction, write).map(|()| 0)?,
+        };
+    }
+    if private > 0 {
+        merge_search_index(&transaction)?;
     }
     transaction.commit()?;
-    if erased > 0 {
-        truncate_wal(connection)?;
+    if erased + private > 0 {
+        owed.owe();
     }
     Ok(())
+}
+
+/// Merges the search index into one segment, which drops the words of the
+/// rows deleted from it: a contentless index (`contentless_delete`) only
+/// marks a deleted row, and FTS5's `secure-delete` leaves its words until
+/// such a merge.
+pub fn merge_search_index(connection: &Connection) -> rusqlite::Result<()> {
+    connection
+        .execute("INSERT INTO jobs_fts (jobs_fts) VALUES ('optimize')", [])
+        .map(drop)
+}
+
+/// Deletes the job and every row keyed by it; 1 when it was a private
+/// download.
+fn delete_job(transaction: &Transaction<'_>, id: JobId) -> rusqlite::Result<usize> {
+    let mut statement =
+        transaction.prepare_cached("DELETE FROM jobs WHERE id = ?1 RETURNING private_download")?;
+    let markers = statement.query_map([id.to_string()], |row| row.get::<_, i64>(0))?;
+    markers
+        .map(|marker| marker.map(|value| usize::from(value != 0)))
+        .sum()
 }
 
 /// Copies the WAL into the database and empties it.
@@ -52,7 +86,7 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::DeleteRequestContext(_) => Ok(0),
         StateWrite::PutLastResponse { job, response } => responses::put(transaction, job, &response),
         StateWrite::DeleteLastResponse(job) => responses::delete(transaction, job),
-        StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
+        StateWrite::DeleteJob(id) => delete_job(transaction, id),
         StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
         StateWrite::PutTorrent { job, torrent } => torrents::put(transaction, job, &torrent),

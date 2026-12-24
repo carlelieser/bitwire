@@ -1,6 +1,7 @@
 //! Forward-only migrations, run in one transaction at startup
-//! (ARCHITECTURE §8.1). Before migrating an existing database, a copy is
-//! written to `<db>.pre-<schema>`; the two newest copies are kept.
+//! (ARCHITECTURE §8.1). Before migrating an existing database, a copy
+//! scrubbed of private downloads is written to `<db>.pre-<schema>`; the two
+//! newest copies are kept.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use bw_core::ports::{StateError, StateErrorKind};
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::codec::state_error;
+use crate::scrub;
 
 mod embedded {
     refinery::embed_migrations!("migrations");
@@ -118,12 +120,13 @@ pub fn backup_path(path: &Path, schema: u32) -> PathBuf {
     path.with_file_name(format!("{name}.pre-{schema}"))
 }
 
+/// Writes the backup of `schema`, scrubbed of private downloads, before
+/// the database at `path` migrates away from it.
 pub(crate) fn back_up(connection: &Connection, path: &Path, schema: u32) -> Result<(), StateError> {
-    let target = backup_path(path, schema);
-    let _ = fs::remove_file(&target);
-    connection
-        .execute("VACUUM INTO ?1", [target.to_string_lossy()])
-        .map_err(state_error)?;
+    let copy = scrub::copy_path(path, schema);
+    scrub::write_copy(connection, &copy)?;
+    scrub::scrub(&copy)?;
+    scrub::seal(&copy, &backup_path(path, schema))?;
     prune_backups(path);
     Ok(())
 }

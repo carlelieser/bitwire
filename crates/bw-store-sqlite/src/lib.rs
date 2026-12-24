@@ -32,6 +32,7 @@ mod scrub_tests;
 mod search_index;
 mod swarm_options;
 mod torrents;
+mod wal;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -58,11 +59,14 @@ pub use migrate::{current_schema, latest_schema};
 #[derive(Clone, Debug)]
 pub struct SqliteStore {
     connection: Arc<Mutex<Connection>>,
+    /// The WAL's truncation a commit owes, tried after every call.
+    owed: Arc<wal::OwedTruncation>,
 }
 
 impl SqliteStore {
     /// Opens or creates the database at `path` and migrates it.
     pub fn open(path: &Path) -> Result<Self, StateError> {
+        scrub::remove_leftovers(path)?;
         let connection = Connection::open(path).map_err(codec::state_error)?;
         Self::configure(connection, Some(path))
     }
@@ -91,6 +95,7 @@ impl SqliteStore {
         queries::truncate_wal(&connection).map_err(codec::state_error)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
+            owed: Arc::default(),
         })
     }
 
@@ -103,12 +108,14 @@ impl SqliteStore {
         &self,
         work: impl FnOnce(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<T, StateError> {
-        let connection = Arc::clone(&self.connection);
+        let (connection, owed) = (Arc::clone(&self.connection), Arc::clone(&self.owed));
         let joined = tokio::task::spawn_blocking(move || {
             let mut connection = connection
                 .lock()
                 .map_err(|_| StateError::new(StateErrorKind::Io, "connection lock poisoned"))?;
-            work(&mut connection).map_err(codec::state_error)
+            let done = work(&mut connection).map_err(codec::state_error)?;
+            owed.settle(&connection).map_err(codec::state_error)?;
+            Ok(done)
         })
         .await;
         joined.map_err(|error| StateError::new(StateErrorKind::Io, format!("store task failed: {error}")))?
@@ -118,7 +125,8 @@ impl SqliteStore {
 #[async_trait]
 impl StatePort for SqliteStore {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
-        self.run(move |connection| queries::commit(connection, writes))
+        let owed = Arc::clone(&self.owed);
+        self.run(move |connection| queries::commit(connection, writes, &owed))
             .await
     }
 
