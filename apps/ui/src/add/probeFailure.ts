@@ -53,13 +53,13 @@ export function isSignInNeeded(error: unknown): boolean {
   return engineData(error)?.error?.kind === "auth_required";
 }
 
-/** Why the engine sent no probe (`connections_busy`, `host_quiet`); `undefined` for any other failure. */
+/** Why the engine sent no probe (`connections_in_use`, `host_busy`); `undefined` for any other failure. */
 export function busyOf(error: unknown): Busy | undefined {
-  const kind = engineData(error)?.kind;
-  if (kind === "connections_busy") {
-    return "connections";
+  const data = engineData(error);
+  if (data?.kind === "connections_in_use" && data.limit !== undefined) {
+    return { kind: "connections", limit: data.limit };
   }
-  return kind === "host_quiet" ? "quiet" : undefined;
+  return data?.kind === "host_busy" && data.retryAt !== undefined ? { kind: "quiet", retryAt: data.retryAt } : undefined;
 }
 
 /** The second line of a failed row. */

@@ -132,8 +132,7 @@
 }
 
 .add-entry-status .failed,
-.add-entry-status .busy,
-.add-entry-status .in-use {
+.add-entry-status .info {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -141,12 +140,8 @@
   color: var(--danger);
 }
 
-.add-entry-status .busy {
-  color: var(--warning);
-}
-
-/* Bitwire's own limit held the probe back: info, not a failure. */
-.add-entry-status .in-use {
+/* The engine sent no probe: info, not a failure. */
+.add-entry-status .info {
   color: var(--accent-ink);
 }
 

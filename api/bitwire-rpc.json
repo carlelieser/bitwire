@@ -314,7 +314,7 @@
             "type": "string"
           },
           "realm": {
-            "description": "The server's name for what it protects: its own text, to show as it\nis and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]\ncharacters, without control characters; absent when it gave none.",
+            "description": "The server's name for what it protects: its own text, to show as it\nis and never to act on. Cleaned by the rule for untrusted text\n(ARCHITECTURE §12.3) and cut to [`AuthChallenge::MAX_REALM_CHARS`]\ncharacters ([`AuthChallenge::shown_realm`]); absent when it gave none.",
             "type": [
               "string",
               "null"
@@ -545,6 +545,14 @@
             "type": "string"
           }
         ]
+      },
+      "ConnectionLimit": {
+        "description": "A connection limit (FEATURES F-2.1): the host's, or the global one.",
+        "enum": [
+          "host",
+          "global"
+        ],
+        "type": "string"
       },
       "ConnectionStatus": {
         "description": "Where a connection is in its life.",
@@ -992,6 +1000,17 @@
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
           },
+          "limit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionLimit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`connections_in_use`: the connection limit still full."
+          },
           "locked": {
             "anyOf": [
               {
@@ -1029,6 +1048,14 @@
               }
             ],
             "description": "`invalid_params`: the limit a refused `job.list` query went past."
+          },
+          "retryAt": {
+            "description": "`host_busy`: when the host's quiet period ends, in Unix seconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "rule": {
             "anyOf": [
@@ -1181,8 +1208,8 @@
           "capability_denied",
           "busy",
           "superseded",
-          "connections_busy",
-          "host_quiet"
+          "connections_in_use",
+          "host_busy"
         ],
         "type": "string"
       },

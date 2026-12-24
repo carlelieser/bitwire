@@ -14,7 +14,8 @@ import { type NameState, previewOf } from "./namePreview";
 import { clashLine, isReplaceRuledOut } from "./nameClash";
 import type { PluginBlocker } from "./pluginForms";
 import { PluginNotes } from "./PluginSections";
-import { blocksAdding, type Busy, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
+import { busyWords } from "./busyWords";
+import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
   { value: "skip", label: "Skip" },
@@ -44,9 +45,15 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
   const clash = () => clashLine(preview());
   const extension = () => name().match(/(\.[^.]+)$/)?.[1] ?? "";
   const tabIndex = () => (props.place.isTabStop ? 0 : -1);
+  let checkbox: HTMLInputElement | undefined;
+  /** Retry's button gives way to "Checking…", so focus stays in the row, on its checkbox. */
+  const retry = () => {
+    checkbox?.focus();
+    props.form.retry(props.entry.input);
+  };
   return (
     <div ref={(element) => props.place.attach(element)} class="add-entry" role="listitem" aria-posinset={props.place.position} aria-setsize={props.place.size} aria-current={props.form.count() > 1 && props.place.isSelected} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
-      <input type="checkbox" tabIndex={tabIndex()} checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
+      <input ref={checkbox} type="checkbox" tabIndex={tabIndex()} checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
       <FileIcon extension={extension()} />
       <span class="add-entry-name" title={linkWithoutLogin(props.entry.input)}>
         {name()}
@@ -55,7 +62,7 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
         <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
-      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} onRetry={() => props.form.retry(props.entry.input)} />
+      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} onRetry={retry} />
       <Show when={props.form.count() > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
@@ -89,12 +96,6 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
 function isUnanswered(entry: Entry): boolean {
   return entry.status.kind === "failed" || entry.status.kind === "busy";
 }
-
-/** How a row reads when the engine sent no probe (FEATURES §5 "Add dialog": Server's connections in use, Host busy): info when Bitwire's own limit held it, a warning when the server asked to wait. */
-const BUSY: Readonly<Record<Busy, { tone: string; title: string; reason: string }>> = {
-  connections: { tone: "in-use", title: "Connections in use", reason: "By other downloads; details come when it starts" },
-  quiet: { tone: "busy", title: "Host busy", reason: "The server asked to wait" },
-};
 
 function RetryButton(props: { onRetry: () => void }) {
   return (
@@ -157,15 +158,18 @@ function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; o
           )}
         </Match>
         <Match when={props.entry.status.kind === "busy" ? props.entry.status : undefined}>
-          {(busy) => (
-            <>
-              <span class={BUSY[busy().why].tone}>
-                {BUSY[busy().why].title}
-                <span class="failed-reason">{BUSY[busy().why].reason}</span>
-              </span>
-              <RetryButton onRetry={props.onRetry} />
-            </>
-          )}
+          {(busy) => {
+            const words = () => busyWords(busy().why, Date.now() / 1000);
+            return (
+              <>
+                <span class="info">
+                  {words().title}
+                  <span class="failed-reason">{words().reason}</span>
+                </span>
+                <RetryButton onRetry={props.onRetry} />
+              </>
+            );
+          }}
         </Match>
       </Switch>
     </span>

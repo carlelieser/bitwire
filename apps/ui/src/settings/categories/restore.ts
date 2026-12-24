@@ -6,7 +6,7 @@ import { DEFAULT_BUILTIN } from "../../categories/list";
 import { engineData } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { SettingsView } from "../../engine/rpc.gen";
-import { folderKey } from "./rules";
+import { folderKey } from "../../category/folderKey";
 
 const LIST = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
 const USER_NAME = /^categories\.user\[(\d+)\]\.name$/;

@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bw_core::ids::JobId;
-use bw_core::ports::{AdapterFailure, Retry};
+use bw_core::ports::{AdapterFailure, ClockPort, Retry};
+use tokio::sync::watch;
 
 use crate::retry::Backoff;
 
@@ -17,6 +18,9 @@ pub(crate) struct QuietHosts {
     ends: Mutex<HashMap<String, Instant>>,
     /// Jobs whose next attempt ignores the quiet period: the user retried them.
     waived: Mutex<HashSet<JobId>>,
+    /// Bumped as a reply quiets a host, so a request waiting for a place
+    /// there looks again.
+    changes: watch::Sender<u64>,
 }
 
 impl QuietHosts {
@@ -37,6 +41,8 @@ impl QuietHosts {
         ends.retain(|_, until| now < *until);
         let until = ends.entry(host.to_owned()).or_insert(end);
         *until = (*until).max(end);
+        drop(ends);
+        self.changes.send_modify(|count| *count += 1);
     }
 
     /// When `host`'s quiet period ends, while one is in force at `now`.
@@ -72,5 +78,17 @@ impl HostQuiet {
 
     pub fn until(&self, now: Instant) -> Option<Instant> {
         self.hosts.until(&self.host, now)
+    }
+
+    /// Returns, with its end, once a quiet period is in force: at once if
+    /// one is now, else as a reply quiets the host.
+    pub async fn quieted(&self, clock: &dyn ClockPort) -> Instant {
+        let mut changes = self.hosts.changes.subscribe();
+        loop {
+            if let Some(until) = self.until(clock.now()) {
+                return until;
+            }
+            changes.changed().await.expect("the hosts keep their sender");
+        }
     }
 }

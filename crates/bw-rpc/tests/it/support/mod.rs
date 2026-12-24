@@ -17,7 +17,7 @@ use tokio::sync::broadcast;
 
 mod example;
 
-pub use example::{BAD, Example, HANGING, MOVED, SLOW, UNSIZED};
+pub use example::{BAD, Example, HANGING, MOVED, QUIETING, SLOW, UNSIZED};
 
 pub const TOKEN: &str = "0123456789abcdef";
 pub const URL: &str = "https://example.com/file.bin";
