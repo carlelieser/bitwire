@@ -265,14 +265,22 @@ fn is_store_held(world: &World) -> bool {
     world.gates.held().into_iter().any(is_store_gate)
 }
 
-/// Whether a disk call a transfer makes on its listed job's part waits at
-/// a gate; the Trash's calls are a removal's or a restore's.
+/// Whether a disk call a transfer makes on its job's part waits at a gate;
+/// the Trash's calls are a removal's or a restore's. A job taken off the
+/// list while its transfer's call waits keeps that transfer, which a stop
+/// waits for (main fault 5), unless the call is the removal's own work.
 pub fn is_part_held(oracle: &Oracle) -> bool {
     let is_transfers = |name: &str| !matches!(name, "trash" | "restore");
-    oracle.rows.jobs.values().any(|job| {
-        let part = oracle.rows.part(job.id).map(|part| spec::path_in(job, part));
-        let is_held =
-            |(name, path): &(&str, std::path::PathBuf)| is_transfers(name) && part.as_ref() == Some(path);
-        oracle.held_parts.iter().any(is_held)
-    })
+    let listed = oracle.rows.jobs.values().filter_map(|job| {
+        let part = oracle.rows.part(job.id)?;
+        Some(spec::path_in(job, part))
+    });
+    let taken = oracle
+        .taken
+        .iter()
+        .filter(|one| !one.is_in_flight && !one.is_ended)
+        .filter_map(super::taken::Taken::part_path);
+    let parts: Vec<std::path::PathBuf> = listed.chain(taken).collect();
+    let is_held = |(name, path): &(&str, std::path::PathBuf)| is_transfers(name) && parts.contains(path);
+    oracle.held_parts.iter().any(is_held)
 }
