@@ -28,10 +28,15 @@ async function runApp14(context: ScenarioContext): Promise<boolean> {
   const shots = await context.evidence.step("step1-banner");
   const before = (await raiseLines(context)).length;
   await context.hypervisor.click(BANNER);
+  // GNOME's attention notice lasts a few seconds, so the screen is pictured twice before the 5 s bound.
+  for (const delayMs of [1_000, 1_500]) {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    shots.push(...(await context.evidence.step(`step1-after-${delayMs}`)));
+  }
   const hasFocus = await waitFor("the main window has the keyboard focus", 5_000, async () => ((await app.browser.execute(() => document.hasFocus())) ? true : undefined)).catch(() => false);
   shots.push(...(await context.evidence.step("step1-after-click", app)));
   const line = (await raiseLines(context)).slice(before).at(-1) ?? "";
-  const observed = `the banner was clicked with the real pointer at ${BANNER.x},${BANNER.y} (see step1-banner for what was there)\nmain window took the keyboard focus within 5 s: ${hasFocus}\nraise line: ${line || "(none written)"}`;
+  const observed = `the banner was clicked with the real pointer at ${BANNER.x},${BANNER.y} (see step1-banner for what was there)\nmain window took the keyboard focus within 5 s: ${hasFocus}\nGNOME's attention notice is judged from the pictures taken 1 s and 2.5 s after the click\nraise line: ${line || "(none written)"}`;
   const isMet = raiseField(line, "trigger") === "notification" && (hasFocus || raiseField(line, "outcome") === "ok");
   context.record.verify(APP14.click, { isMet, observed, evidence: shots });
   return isMet;
