@@ -2,33 +2,9 @@
 //! answered with the job it added, a key sent with another row is refused
 //! naming `key`, and a forgotten job's key adds anew.
 
+use crate::support::keyed::{KEY, OTHER, OTHER_KEY, answer, job_count, keyed, refusal};
 use crate::support::{Peer, URL};
-use serde_json::{Value, json};
-
-const KEY: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
-const OTHER_KEY: &str = "00112233445566778899AABBCCDDEEFF";
-const OTHER: &str = "https://example.com/other.bin";
-
-fn keyed(input: &str, key: &str) -> Value {
-    json!({ "input": input, "key": key, "options": { "maxConnections": 4 } })
-}
-
-/// The result of an add, or `null` when it was refused, so a refusal
-/// fails the assertion that reads it.
-async fn answer(peer: &mut Peer, params: Value) -> Value {
-    peer.call("job.add", params).await.result.unwrap_or_default()
-}
-
-/// The data of a call's refusal, if it was refused.
-async fn refusal(peer: &mut Peer, params: Value) -> Option<Value> {
-    peer.call("job.add", params).await.error.map(|error| error.data)
-}
-
-async fn job_count(peer: &mut Peer) -> Option<usize> {
-    peer.ok("job.list", json!({})).await["jobs"]
-        .as_array()
-        .map(Vec::len)
-}
+use serde_json::json;
 
 #[tokio::test(start_paused = true)]
 async fn a_row_sent_again_is_answered_with_its_job_and_adds_nothing() {
