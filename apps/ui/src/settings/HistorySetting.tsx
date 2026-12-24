@@ -32,8 +32,10 @@ function Count(props: { history: KeepHistory; unit: Exclude<KeepUnit, "forever">
       disabled={!props.isEditable}
       isInvalid={props.describedBy !== undefined}
       describedBy={props.describedBy}
+      isStepDeferred={true}
       onInput={props.history.edit}
       onCommit={props.history.commit}
+      onCancel={props.history.keep}
     />
   );
 }

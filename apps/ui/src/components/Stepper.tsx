@@ -18,9 +18,13 @@ export interface StepperProps {
   disabled?: boolean;
   isInvalid: boolean;
   describedBy?: string;
+  /** Arrow keys and buttons only change the text, as typing does, and Enter or leaving the field commits it. */
+  isStepDeferred?: boolean;
   onInput: (text: string) => void;
-  /** Enter, leaving the field, a button, or an arrow key. */
+  /** Enter, leaving the field, a button, or an arrow key (unless `isStepDeferred`). */
   onCommit: (text: string) => void;
+  /** Esc in the field. */
+  onCancel?: () => void;
 }
 
 /** A number, typed or stepped: one at a time unless `step` says otherwise. */
@@ -28,7 +32,7 @@ export function Stepper(props: StepperProps) {
   const step = (by: number) => {
     const next = Number((props.value + by * (props.step ?? 1)).toPrecision(12));
     if (next >= props.min && next <= props.max) {
-      props.onCommit(String(next));
+      (props.isStepDeferred === true ? props.onInput : props.onCommit)(String(next));
     }
   };
   const onKeyDown = (event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
@@ -37,6 +41,8 @@ export function Stepper(props: StepperProps) {
     }
     if (event.key === "Enter") {
       props.onCommit(event.currentTarget.value);
+    } else if (event.key === "Escape" && props.onCancel !== undefined) {
+      props.onCancel();
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
       step(event.key === "ArrowUp" ? 1 : -1);
