@@ -150,3 +150,4 @@ mod view_cases;
 mod view_live;
 mod view_model;
 mod view_order;
+mod view_window;
