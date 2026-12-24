@@ -6,6 +6,8 @@ export interface SplitButtonProps {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  /** The id of the text that says why the button is disabled. */
+  describedBy?: string | undefined;
   /** Other ways to do the same thing, in the menu beside the button. */
   alternatives: { label: string; onSelect: () => void }[];
 }
@@ -14,7 +16,7 @@ export interface SplitButtonProps {
 export function SplitButton(props: SplitButtonProps) {
   return (
     <div class="bw-split-button">
-      <button type="button" class="bw-button" data-variant="primary" disabled={props.disabled} onClick={() => props.onClick()}>
+      <button type="button" class="bw-button" data-variant="primary" disabled={props.disabled} aria-describedby={props.describedBy} onClick={() => props.onClick()}>
         {props.label}
       </button>
       <DropdownMenu>

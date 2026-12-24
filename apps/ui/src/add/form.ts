@@ -64,6 +64,9 @@ export interface AddFormOptions {
   limits?: Limits | undefined;
 }
 
+/** Why no checked row adds anything. */
+export type NothingToAdd = "skipped" | "unchecked";
+
 /** What sending the rows works with. */
 interface Sender {
   list: ReturnType<typeof createEntries>;
@@ -123,18 +126,25 @@ export function createAddForm(api: EngineApi, initial: string, options: AddFormO
   const [isSubmitting, setSubmitting] = createSignal(false);
   const paths = createPathRefusals(field.folder);
   const isBlocked = (entry: Entry) => blocksAdding(entry) || paths.isRefused(entry) || plugins.blocker(entry) !== undefined;
-  const contribution = (entry: Entry) => ({ toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, pathRefused: paths.isRefused(entry) ? 1 : 0, ...sizeShare(entry) });
+  const contribution = (entry: Entry) => ({ checked: entry.isChecked ? 1 : 0, toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, pathRefused: paths.isRefused(entry) ? 1 : 0, ...sizeShare(entry) });
   const tally = createTally(list, contribution);
   const limits = options.limits ?? DEFAULT_LIMITS;
   // Only plugins' batch steps care how many calls a Download makes, so without plugins no row's bytes are counted.
   const calls = pluginsFor === undefined ? undefined : createTally(list, (entry) => callShare(entry, plugins.fieldsOf));
   const isSplit = (batch: Batch) => calls !== undefined && isCallSplit(calls, batch, limits);
-  const isReady = () => tally.amount("toAdd") > 0 && tally.amount("blocked") === 0 && !plugins.blocksShared();
+  /** Why no checked row adds anything: each is a skipped duplicate, or none is checked. Download is disabled while it holds. */
+  const nothingToAdd = (): NothingToAdd | undefined => {
+    if (tally.amount("toAdd") > 0) {
+      return undefined;
+    }
+    return tally.amount("checked") > 0 ? "skipped" : "unchecked";
+  };
+  const isReady = () => nothingToAdd() === undefined && tally.amount("blocked") === 0 && !plugins.blocksShared();
   const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
   const send = createSend(api, { list, plugins, paths, folder: field.folder, limits, setFailure, setSubmitting });
   /** The next row after `after` that keeps Download disabled. */
   const nextBlocked = (after: string | undefined) => nextWhere(list, after, isBlocked);
-  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, paths, tally, isSplit, nextBlocked, count: () => list.order().length };
+  return { ...list, ...selection, ...field, failure, canSubmit, nothingToAdd, send, plugins, paths, tally, isSplit, nextBlocked, count: () => list.order().length };
 }
 
 export type AddForm = ReturnType<typeof createAddForm>;
