@@ -1,5 +1,5 @@
 //! A torrent job's torrent and progress, kept apart from its row so that
-//! reading jobs never loads them (schema v21).
+//! reading jobs never loads them (schema v23).
 
 use std::sync::Arc;
 use std::time::Duration;

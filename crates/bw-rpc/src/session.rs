@@ -16,10 +16,12 @@ use crate::{
 };
 
 mod apart;
+mod probes;
 #[cfg(test)]
 mod scope_tests;
 
 use apart::{APART, Apart};
+use probes::{PROBE, Probes};
 
 /// One connection's state: unauthenticated until `api.hello` succeeds.
 pub struct Session {
@@ -29,12 +31,14 @@ pub struct Session {
     subscriptions: HashMap<u64, JoinHandle<()>>,
     next_subscription: u64,
     apart: Apart,
+    probes: Probes,
 }
 
 impl Session {
     pub fn new(config: Arc<ServerConfig>, outbound: mpsc::Sender<Vec<u8>>) -> Self {
         Self {
             apart: Apart::new(Arc::clone(&config), outbound.clone()),
+            probes: Probes::new(Arc::clone(&config), outbound.clone()),
             config,
             scope: None,
             outbound,
@@ -59,6 +63,10 @@ impl Session {
                 ));
             }
         };
+        if self.is_apart(&request) && request.method == PROBE {
+            self.probes.answer(request).await;
+            return None;
+        }
         if self.is_apart(&request) {
             return self.apart.answer(request);
         }
@@ -70,7 +78,8 @@ impl Session {
     /// answered apart; anything else is refused or answered in turn.
     fn is_apart(&self, request: &Request) -> bool {
         let is_call = request.id.is_some() && request.jsonrpc == "2.0";
-        let method = catalog::find(&request.method).filter(|method| APART.contains(&method.name));
+        let is_apart = |name: &str| APART.contains(&name) || name == PROBE;
+        let method = catalog::find(&request.method).filter(|method| is_apart(method.name));
         let is_allowed = self
             .scope
             .zip(method)
@@ -146,6 +155,7 @@ impl Session {
             "settings.get" => settings::get(engine),
             "settings.patch" => settings::patch(engine, params).await,
             "settings.reset" => settings::reset(engine, params).await,
+            "history.countExpired" => settings::count_expired(engine, params).await,
             "events.subscribe" => self.subscribe(params),
             "events.unsubscribe" => self.unsubscribe(params),
             _ => Err(RpcError::new(

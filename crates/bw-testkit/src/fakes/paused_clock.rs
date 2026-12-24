@@ -1,4 +1,5 @@
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -10,6 +11,12 @@ use super::Changes;
 
 const START_WALL: i64 = 1_700_000_000;
 
+/// Reads at one paused instant past which a task is taken never to wait.
+/// Paused time stands still while any task runs, so a task that never
+/// waits, as two that keep waking each other do, would hang its test; the
+/// clock ends the test's process instead, so it fails.
+const SPINNING_READS: u64 = 20_000_000;
+
 /// Tokio's clock, for tests that run with time paused: it moves only when
 /// every task waits, straight to the next timer. Reports each sleep that
 /// ends, so a test waiting on the engine looks again whenever one of the
@@ -20,6 +27,10 @@ pub struct PausedClock {
     /// A wall time that moves only when set, when there is one.
     set_wall: Option<AtomicI64>,
     woke: Changes,
+    /// How often the clock was read.
+    reads: AtomicU64,
+    /// The paused instant of the latest read, and the reads at it.
+    standing: Mutex<(tokio::time::Instant, u64)>,
 }
 
 impl Default for PausedClock {
@@ -28,6 +39,8 @@ impl Default for PausedClock {
             origin: tokio::time::Instant::now(),
             set_wall: None,
             woke: Changes::default(),
+            reads: AtomicU64::new(0),
+            standing: Mutex::new((tokio::time::Instant::now(), 0)),
         }
     }
 }
@@ -52,9 +65,33 @@ impl PausedClock {
         self.woke.subscribe()
     }
 
+    /// How often the engine read the time: a count that keeps rising
+    /// while every task should wait shows a task that never does.
+    pub fn reads(&self) -> u64 {
+        self.reads.load(Ordering::SeqCst)
+    }
+
     /// Reports a sleep that a clock wrapping this one ended.
     pub fn report_wake(&self) {
         self.woke.report();
+    }
+
+    /// Counts a read at `now`, ending the process once a task looks never
+    /// to wait (see [`SPINNING_READS`]).
+    fn count_read(&self, now: tokio::time::Instant) {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let mut standing = self.standing.lock().expect("clock lock");
+        *standing = if standing.0 == now {
+            (now, standing.1 + 1)
+        } else {
+            (now, 1)
+        };
+        if standing.1 > SPINNING_READS {
+            eprintln!(
+                "the clock was read {SPINNING_READS} times while paused time stood still: a task never waits"
+            );
+            std::process::abort();
+        }
     }
 
     fn elapsed(&self) -> Duration {
@@ -65,7 +102,9 @@ impl PausedClock {
 #[async_trait]
 impl ClockPort for PausedClock {
     fn now(&self) -> Instant {
-        tokio::time::Instant::now().into_std()
+        let now = tokio::time::Instant::now();
+        self.count_read(now);
+        now.into_std()
     }
 
     fn wall(&self) -> Timestamp {
@@ -74,6 +113,10 @@ impl ClockPort for PausedClock {
         }
         let seconds = i64::try_from(self.elapsed().as_secs()).expect("fits");
         Timestamp(START_WALL + seconds)
+    }
+
+    fn since_boot(&self) -> Duration {
+        self.elapsed()
     }
 
     async fn sleep(&self, duration: Duration) {

@@ -1,17 +1,16 @@
 //! What an attempt fetches from: the adapter, the source, and the job's
 //! request context and connection limit, read once per attempt.
 
-use std::sync::Arc;
-
-use bw_core::ports::{JobRecord, ProtocolPort};
+use bw_core::ports::JobRecord;
 use bw_core::request::{RequestContext, SourceRef};
 
 use super::Attempt;
 use crate::actor::Halt;
+use crate::gateway::Gateway;
 use crate::halt::{app_failure, no_adapter, state_failure};
 
 pub(super) struct Remote {
-    pub protocol: Arc<dyn ProtocolPort>,
+    pub protocol: Gateway,
     pub source: SourceRef,
     pub context: RequestContext,
     /// The job's own connection limit, if it has one.

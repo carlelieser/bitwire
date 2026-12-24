@@ -1,12 +1,12 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::error_field::ErrorField;
 use crate::api::settings::SettingLocked;
-use crate::category::CategoryField;
 use crate::job::JobErrorKind;
-use crate::limit_rules::{LimitField, LimitRule};
+use crate::limit_rules::LimitRule;
 use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
-use crate::request_rules::RequestField;
+use crate::retention::RetentionRule;
 use crate::search::QueryLimit;
 use crate::setting_rules::AllowedValues;
 
@@ -33,10 +33,12 @@ pub enum ErrorKind {
     CapabilityDenied,
     Busy,
     Superseded,
+    ConnectionsInUse,
+    HostBusy,
 }
 
 impl ErrorKind {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::ParseError,
         Self::InvalidRequest,
         Self::MethodNotFound,
@@ -55,6 +57,8 @@ impl ErrorKind {
         Self::CapabilityDenied,
         Self::Busy,
         Self::Superseded,
+        Self::ConnectionsInUse,
+        Self::HostBusy,
     ];
 
     pub fn code(self) -> i64 {
@@ -89,6 +93,8 @@ impl ErrorKind {
             Self::CapabilityDenied => (1402, "capability_denied"),
             Self::Busy => (1501, "busy"),
             Self::Superseded => (1502, "superseded"),
+            Self::ConnectionsInUse => (1503, "connections_in_use"),
+            Self::HostBusy => (1504, "host_busy"),
         }
     }
 }
@@ -121,9 +127,10 @@ pub struct ErrorData {
     /// `categories.user[2].name`, or a setting's key; never the value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    /// `invalid_input`: the rule the refused speed limit broke.
+    /// `invalid_input`: the rule the refused speed limit or
+    /// `history.retention` broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rule: Option<LimitRule>,
+    pub rule: Option<RefusedRule>,
     /// `invalid_params`: the limit a refused `job.list` query went past.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query_limit: Option<QueryLimit>,
@@ -138,105 +145,20 @@ pub struct ErrorData {
     /// `job.checkDuplicates` takes, when `inputs` held more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
+    /// `connections_in_use`: the connection limit still full.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<ConnectionLimit>,
+    /// `host_busy`: when the host's quiet period ends, in Unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<i64>,
 }
 
-/// The parameter a refusal is about (`data.field`), by the name the caller
-/// gave it. Each value is named on its own, so fields of other methods and
-/// settings join the list as they are, whatever their spelling.
+/// A connection limit (FEATURES F-2.1): the host's, or the global one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub enum ErrorField {
-    /// `engine.setLimits`'s `download`.
-    #[serde(rename = "download")]
-    Download,
-    /// A queue's `downloadLimit` in `queue.create` or `queue.update`, or a
-    /// job's in `job.add` or `job.update`.
-    #[serde(rename = "downloadLimit")]
-    DownloadLimit,
-    /// The setting `limits.download`.
-    #[serde(rename = "limits.download")]
-    LimitsDownload,
-    /// The setting `limits.presets`.
-    #[serde(rename = "limits.presets")]
-    LimitsPresets,
-    /// `job.add`'s `options.headers`.
-    #[serde(rename = "headers")]
-    Headers,
-    /// `job.add`'s `options.cookies`.
-    #[serde(rename = "cookies")]
-    Cookies,
-    /// `job.add`'s `options.userAgent`.
-    #[serde(rename = "userAgent")]
-    UserAgent,
-    /// `job.add`'s `options.referrer`.
-    #[serde(rename = "referrer")]
-    Referrer,
-    /// `job.add`'s and `job.update`'s `maxConnections`.
-    #[serde(rename = "maxConnections")]
-    MaxConnections,
-    /// `job.add`'s and `job.update`'s `conflict`.
-    #[serde(rename = "conflict")]
-    Conflict,
-    /// `job.add`'s, `job.update`'s, and `job.probe`'s `credentials`.
-    #[serde(rename = "credentials")]
-    Credentials,
-    /// A plugin's answers a job holds, named by `job.refreshSource`'s
-    /// refusal.
-    #[serde(rename = "answers")]
-    Answers,
-    /// `job.list`'s `query`.
-    #[serde(rename = "query")]
-    Query,
-    /// A job's `category` in `job.add`, `job.update`, or `job.list`.
-    #[serde(rename = "category")]
-    Category,
-    /// The setting `categories.builtin`.
-    #[serde(rename = "categories.builtin")]
-    CategoriesBuiltin,
-    /// The setting `categories.user`.
-    #[serde(rename = "categories.user")]
-    CategoriesUser,
-    /// `job.list`'s `cursor`: malformed, or from a list in another order.
-    #[serde(rename = "cursor")]
-    Cursor,
-    /// `job.list`'s `ids`: empty, past its bound, or not job ids.
-    #[serde(rename = "ids")]
-    Ids,
-}
-
-impl From<CategoryField> for ErrorField {
-    fn from(field: CategoryField) -> Self {
-        match field {
-            CategoryField::Category => Self::Category,
-            CategoryField::Builtin => Self::CategoriesBuiltin,
-            CategoryField::User => Self::CategoriesUser,
-        }
-    }
-}
-
-impl From<RequestField> for ErrorField {
-    fn from(field: RequestField) -> Self {
-        match field {
-            RequestField::Headers => Self::Headers,
-            RequestField::Cookies => Self::Cookies,
-            RequestField::UserAgent => Self::UserAgent,
-            RequestField::Referrer => Self::Referrer,
-            RequestField::MaxConnections => Self::MaxConnections,
-            RequestField::Conflict => Self::Conflict,
-            RequestField::Credentials => Self::Credentials,
-            RequestField::Answers => Self::Answers,
-        }
-    }
-}
-
-impl From<LimitField> for ErrorField {
-    fn from(field: LimitField) -> Self {
-        match field {
-            LimitField::Download => Self::Download,
-            LimitField::DownloadLimit => Self::DownloadLimit,
-            LimitField::LimitsDownload => Self::LimitsDownload,
-            LimitField::LimitsPresets => Self::LimitsPresets,
-        }
-    }
+#[serde(rename_all = "lowercase")]
+pub enum ConnectionLimit {
+    Host,
+    Global,
 }
 
 impl ErrorData {
@@ -254,6 +176,8 @@ impl ErrorData {
             locked: None,
             allowed: None,
             max_rows: None,
+            limit: None,
+            retry_at: None,
         }
     }
 }
@@ -272,4 +196,24 @@ pub struct ErrorCause {
     /// How the server asked for a sign-in, for `auth_required`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub challenge: Option<AuthChallenge>,
+}
+
+/// The rule a refused value broke (`data.rule`), told apart by its `name`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum RefusedRule {
+    Limit(LimitRule),
+    Retention(RetentionRule),
+}
+
+impl From<LimitRule> for RefusedRule {
+    fn from(rule: LimitRule) -> Self {
+        Self::Limit(rule)
+    }
+}
+
+impl From<RetentionRule> for RefusedRule {
+    fn from(rule: RetentionRule) -> Self {
+        Self::Retention(rule)
+    }
 }

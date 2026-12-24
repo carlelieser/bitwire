@@ -61,7 +61,7 @@ impl Attempt<'_> {
             Some(host) => hosts::learned_connections(self.shared, host).await,
             None => None,
         };
-        let caps = self.shared.caps.for_host(server.as_deref());
+        let caps = self.shared.caps.for_job(&remote.source, self.id);
         Limits {
             start: learned.unwrap_or(max).min(max),
             max,
@@ -76,6 +76,7 @@ impl Attempt<'_> {
             backoff: Backoff::from(&*settings),
             clock: Arc::clone(&self.shared.jobs.clock),
             net_env: Arc::clone(&self.shared.net_env),
+            random: Arc::clone(&self.shared.random),
             pace,
         }
     }

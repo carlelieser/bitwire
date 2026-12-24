@@ -1,6 +1,7 @@
 //! The system clock, with Tokio timers. The engine has the same clock in a
 //! runtime crate, which the shell is not allowed to depend on.
 
+use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
@@ -20,6 +21,13 @@ impl ClockPort for TokioClock {
     fn wall(&self) -> Timestamp {
         let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         Timestamp(i64::try_from(since_epoch.as_secs()).unwrap_or(i64::MAX))
+    }
+
+    /// Monotonic time since the first read: the shell never judges the
+    /// wall clock by it, so time asleep need not count.
+    fn since_boot(&self) -> Duration {
+        static ORIGIN: OnceLock<Instant> = OnceLock::new();
+        ORIGIN.get_or_init(Instant::now).elapsed()
     }
 
     async fn sleep(&self, duration: Duration) {
