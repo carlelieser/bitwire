@@ -10,6 +10,7 @@ mod insecure_redirects;
 mod invalid_headers;
 mod probe_response;
 mod proxies;
+mod proxy_blame;
 mod proxy_changes;
 mod proxy_failures;
 mod proxy_tunnels;
