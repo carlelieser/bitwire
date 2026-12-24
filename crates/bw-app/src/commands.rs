@@ -126,6 +126,7 @@ impl Engine {
             let reason = "the new link must not hold a user name or password; give them as credentials";
             return Err(AppError::InvalidInput(reason.to_owned()));
         }
+        AppError::check_target(input)?;
         if self.core.shared.protocol_for_input(input).is_none() {
             return Err(AppError::unsupported(input));
         }

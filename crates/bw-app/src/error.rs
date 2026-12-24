@@ -8,6 +8,7 @@ use bw_core::category::CategoryRefusal;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
+use bw_core::locator::{Locator, LocatorRule};
 use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StorageError};
 use bw_core::proxy::ProxyField;
@@ -83,6 +84,8 @@ pub enum AppError {
     Unsupported {
         input: String,
         row: Option<usize>,
+        /// The rule the link broke when a protocol would take its form.
+        rule: Option<LocatorRule>,
     },
     /// A probe reached the source and failed.
     Adapter(AdapterFailure),
@@ -158,6 +161,11 @@ impl fmt::Display for AppError {
                 write!(formatter, "a file named {name} already exists in this folder")
             }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
+            Self::Unsupported {
+                input,
+                rule: Some(LocatorRule::UnspecifiedAddress),
+                ..
+            } => write!(formatter, "{input} names an unspecified address, not a host"),
             Self::Unsupported { input, .. } => write!(formatter, "no adapter downloads {input}"),
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
@@ -193,16 +201,31 @@ impl AppError {
         Self::Unsupported {
             input: input.to_string(),
             row: None,
+            rule: None,
         }
+    }
+
+    /// Refuses a link whose host is an unspecified address, which names
+    /// no host to download from (A-141).
+    pub(crate) fn check_target(input: &Locator) -> Result<(), Self> {
+        if !input.names_unspecified_address() {
+            return Ok(());
+        }
+        Err(Self::Unsupported {
+            input: input.to_string(),
+            row: None,
+            rule: Some(LocatorRule::UnspecifiedAddress),
+        })
     }
 
     /// The refusal of the add at `row`, which names the row when it is an
     /// input no protocol takes or a file path too long.
     pub(crate) fn at_row(self, row: usize) -> Self {
         match self {
-            Self::Unsupported { input, .. } => Self::Unsupported {
+            Self::Unsupported { input, rule, .. } => Self::Unsupported {
                 input,
                 row: Some(row),
+                rule,
             },
             Self::PathTooLong { refusal, .. } => Self::PathTooLong {
                 refusal,

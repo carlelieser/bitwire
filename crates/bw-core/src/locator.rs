@@ -1,9 +1,12 @@
 //! What a job or source points at.
 
 use std::fmt;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-use url::Url;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use url::{Host, Url};
 
 /// A URL, a magnet link, or a local `.torrent`/`.metalink`/`.nzb` file.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -80,7 +83,32 @@ impl fmt::Display for Locator {
 
 const INFO_HASH_PREFIXES: [&str; 2] = ["urn:btih:", "urn:btmh:"];
 
+/// Why a link is refused before any protocol is asked (`data.rule` of
+/// `unsupported_locator`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "name", rename_all = "camelCase")]
+pub enum LocatorRule {
+    /// Its host is `0.0.0.0` or `::`, which names no host: direct it
+    /// reaches this machine, and through a proxy the proxy's (A-141).
+    UnspecifiedAddress,
+}
+
+/// Whether `url`'s host is an unspecified address: `0.0.0.0`, `::`, or
+/// `::ffff:0.0.0.0`.
+pub fn names_unspecified_address(url: &Url) -> bool {
+    match url.host() {
+        Some(Host::Ipv4(address)) => address.is_unspecified(),
+        Some(Host::Ipv6(address)) => IpAddr::V6(address).to_canonical().is_unspecified(),
+        _ => false,
+    }
+}
+
 impl Locator {
+    /// Whether the input is a URL whose host is an unspecified address.
+    pub fn names_unspecified_address(&self) -> bool {
+        matches!(self, Self::Url(url) if names_unspecified_address(url))
+    }
+
     /// Whether the input is a URL holding a user name or password.
     pub fn has_login(&self) -> bool {
         matches!(self, Self::Url(url) if has_login(url))

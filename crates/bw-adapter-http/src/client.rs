@@ -14,6 +14,7 @@ use rustls::pki_types::CertificateDer;
 use rustls_platform_verifier::Verifier;
 use url::Url;
 
+use bw_core::locator::names_unspecified_address;
 use bw_core::ports::AdapterFailure;
 use bw_core::response::ProbeResponse;
 use bw_core::text_bounds;
@@ -81,7 +82,8 @@ pub(crate) struct Fetched {
 /// Sends `plan`, following up to ten redirects, each waiting for its
 /// response as long as `patience` allows and signing in when its server
 /// asks and may have the job's credentials. Each hop checks the
-/// certificate unless its own host is listed as insecure.
+/// certificate unless its own host is listed as insecure, and a hop to an
+/// unspecified address is refused before it connects (A-141).
 pub(crate) async fn fetch(
     client: &HttpClient,
     plan: &RequestPlan<'_>,
@@ -95,6 +97,9 @@ pub(crate) async fn fetch(
     let mut url = plan.url.clone();
     for _ in 0..=MAX_REDIRECTS {
         text_bounds::check_host(&url).map_err(|_| failure::host_too_long())?;
+        if names_unspecified_address(&url) {
+            return Err(failure::unspecified_address(&url));
+        }
         let response = exchange.send_signed(&url).await?;
         match redirect_target(&url, &response) {
             Some(next) => url = next,

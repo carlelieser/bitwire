@@ -137,6 +137,16 @@ fn engine_cases() -> Vec<Case> {
             unsupported_at("inputs[0]"),
         ),
         Case::new(
+            "an unspecified address, which names no host",
+            json!({ "inputs": [URL, "http://0.0.0.0/file.bin"] }),
+            json!({
+                "kind": "unsupported_locator",
+                "path": "inputs[1]",
+                "rule": { "name": "unspecifiedAddress" },
+            }),
+        )
+        .saying("0.0.0.0"),
+        Case::new(
             "the input before a queue that is gone",
             json!({ "inputs": [MAGNET], "options": { "queue": GONE_QUEUE } }),
             unsupported_at("inputs[0]"),

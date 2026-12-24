@@ -226,3 +226,24 @@ async fn a_redirect_to_a_host_no_name_can_be_fails_without_a_lookup() {
     assert_eq!(failure.retry, Retry::Fatal);
     assert!(!failure.message.contains(&host[..63]), "{}", failure.message);
 }
+
+#[tokio::test]
+async fn a_redirect_to_an_unspecified_address_fails_before_connecting() {
+    let server = serving().await;
+    let closed = tokio::net::TcpListener::bind("[::1]:0").await.expect("bind");
+    let port = closed.local_addr().expect("address").port();
+    drop(closed);
+    server.redirect("/go", Redirect::new(302, format!("http://[::]:{port}{PATH}")));
+
+    let failure = read(ranged(server.url("/go"), 0..36, None))
+        .await
+        .expect_err("the redirect is refused");
+
+    assert_eq!(failure.kind, JobErrorKind::Network);
+    assert_eq!(failure.retry, Retry::Fatal);
+    assert!(
+        failure.message.contains("is an unspecified address"),
+        "{}",
+        failure.message
+    );
+}

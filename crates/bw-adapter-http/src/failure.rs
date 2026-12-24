@@ -115,6 +115,16 @@ pub(crate) fn host_too_long() -> AdapterFailure {
     .with_detail(FailureDetail::UnresolvedHost)
 }
 
+/// A hop to `0.0.0.0` or `::`, which names no host: direct it would
+/// reach this machine, and through a proxy the proxy's.
+pub(crate) fn unspecified_address(url: &Url) -> AdapterFailure {
+    AdapterFailure::new(
+        JobErrorKind::Network,
+        Retry::Fatal,
+        format!("{} is an unspecified address, not a host to download from", host(url)),
+    )
+}
+
 pub(crate) fn too_many_redirects(url: &Url) -> AdapterFailure {
     AdapterFailure::new(
         JobErrorKind::HttpStatus,

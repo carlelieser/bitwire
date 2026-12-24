@@ -115,6 +115,7 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.rule = Some(refusal.rule.into());
         }
         AppError::Proxy { field, .. } => data.field = Some((*field).into()),
+        AppError::Unsupported { rule: Some(rule), .. } => data.rule = Some((*rule).into()),
         AppError::Retention(rule) => {
             data.field = Some(ErrorField::HistoryRetention);
             data.rule = Some((*rule).into());

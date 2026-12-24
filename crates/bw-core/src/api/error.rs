@@ -5,6 +5,7 @@ use super::error_field::ErrorField;
 use crate::api::settings::SettingLocked;
 use crate::job::JobErrorKind;
 use crate::limit_rules::LimitRule;
+use crate::locator::LocatorRule;
 use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
 use crate::retention::RetentionRule;
 use crate::search::QueryLimit;
@@ -255,11 +256,18 @@ pub struct ErrorCause {
 pub enum RefusedRule {
     Limit(LimitRule),
     Retention(RetentionRule),
+    Locator(LocatorRule),
 }
 
 impl From<LimitRule> for RefusedRule {
     fn from(rule: LimitRule) -> Self {
         Self::Limit(rule)
+    }
+}
+
+impl From<LocatorRule> for RefusedRule {
+    fn from(rule: LocatorRule) -> Self {
+        Self::Locator(rule)
     }
 }
 
