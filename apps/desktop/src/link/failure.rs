@@ -66,6 +66,10 @@ impl Spawned {
 
     /// The failure of an engine that ended with `status` before it listened.
     pub fn failure(mut self, status: ExitStatus, folders: &Folders) -> Failure {
+        let said = self.process.said();
+        if let Some(cause) = data_folder(status.code(), &said, folders) {
+            return cause.into();
+        }
         if status.code() == Some(i32::from(exit::NEWER_DATABASE)) {
             return Failure {
                 cause: NEWER_DATA.to_owned(),
@@ -77,7 +81,7 @@ impl Spawned {
         if !is_policy && !is_settings {
             return format!("The engine stopped while starting ({status}).").into();
         }
-        let (refused, _) = Refused::read(&self.process.said());
+        let (refused, _) = Refused::read(&said);
         if is_policy {
             return policy_failure(refused, status);
         }
@@ -86,6 +90,15 @@ impl Spawned {
             None => format!("The engine refused your settings and ended ({status}).").into(),
         }
     }
+}
+
+/// A refused data folder, in the Product owner's words, naming the folder
+/// this shell asked for, as the engine's stderr does not (P-83).
+fn data_folder(code: Option<i32>, said: &str, folders: &Folders) -> Option<String> {
+    let refusal = code.and_then(exit::Refusal::of_status)?;
+    let (refused, _) = Refused::read(said);
+    let reason = refused.as_ref().map_or("", |refused| refused.reason.as_str());
+    refusal.data_folder_sentence(&folders.data, reason)
 }
 
 /// What the window says when the managed policy cannot be applied; the
@@ -112,5 +125,31 @@ fn refusal(refused: &Refused, folders: &Folders) -> Failure {
     Failure {
         cause: format!("Your settings are invalid: {}", refused.reason),
         reason,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    #[test]
+    fn a_refused_data_folder_names_the_folder_this_shell_asked_for() {
+        let folders = Folders::in_data(PathBuf::from("/home/me/.local/share/bitwire"));
+        let said = "bitwired: refused: {\"kind\":\"data_folder_foreign\",\"reason\":\"it belongs to another user of this computer\"}\n";
+
+        let cause = data_folder(Some(i32::from(exit::DATA_FOLDER_FOREIGN)), said, &folders);
+
+        assert_eq!(
+            cause.as_deref(),
+            Some(
+                "Bitwire can't use its data folder, /home/me/.local/share/bitwire, because it belongs to another user of this computer."
+            )
+        );
+        assert_eq!(
+            data_folder(Some(i32::from(exit::INVALID_POLICY)), said, &folders),
+            None
+        );
     }
 }

@@ -2,6 +2,8 @@
 //! without reading what it printed, and the line it prints first for a
 //! client to read the refusal by.
 
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
 
 /// What starts the line [`Refused`] is written on.
@@ -22,6 +24,13 @@ pub const INVALID_SETTINGS: u8 = 78;
 /// (ARCHITECTURE §12.4). Not a `sysexits.h` code; it follows `EX_CONFIG`, as
 /// the person to act is an administrator, not the user.
 pub const INVALID_POLICY: u8 = 79;
+/// The data folder, or the link its path ends in, belongs to another user
+/// (ARCHITECTURE §9.1). Not a `sysexits.h` code, as are the two after it.
+pub const DATA_FOLDER_FOREIGN: u8 = 80;
+/// The data folder could not be read or made private to the user.
+pub const DATA_FOLDER_NOT_PRIVATE: u8 = 81;
+/// The data folder's drive keeps no owner or access settings.
+pub const DATA_FOLDER_UNKEPT: u8 = 82;
 
 /// A refused start, told by its exit status alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +40,9 @@ pub enum Refusal {
     NewerDatabase,
     InvalidSettings,
     InvalidPolicy,
+    DataFolderForeign,
+    DataFolderNotPrivate,
+    DataFolderUnkept,
     /// A kind a newer `bitwired` writes that this version does not know.
     #[serde(other)]
     Unknown,
@@ -45,8 +57,39 @@ impl Refusal {
             NEWER_DATABASE => Some(Self::NewerDatabase),
             INVALID_SETTINGS => Some(Self::InvalidSettings),
             INVALID_POLICY => Some(Self::InvalidPolicy),
+            DATA_FOLDER_FOREIGN => Some(Self::DataFolderForeign),
+            DATA_FOLDER_NOT_PRIVATE => Some(Self::DataFolderNotPrivate),
+            DATA_FOLDER_UNKEPT => Some(Self::DataFolderUnkept),
             _ => None,
         }
+    }
+
+    /// What a person reads for a refused data folder, in the Product
+    /// owner's words (P-83): `path` is the folder the client asked for,
+    /// which the engine's stderr does not name, and `reason` the marked
+    /// reason. None for any other refusal.
+    pub fn data_folder_sentence(self, path: &Path, reason: &str) -> Option<String> {
+        let path = path.display();
+        Some(match self {
+            Self::DataFolderForeign => {
+                format!(
+                    "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer."
+                )
+            }
+            Self::DataFolderNotPrivate => format!(
+                "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}."
+            ),
+            Self::DataFolderUnkept => format!(
+                "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive."
+            ),
+            Self::AlreadyRunning
+            | Self::NewerDatabase
+            | Self::InvalidSettings
+            | Self::InvalidPolicy
+            | Self::Unknown => {
+                return None;
+            }
+        })
     }
 }
 
@@ -103,8 +146,51 @@ mod tests {
         assert_eq!(Refusal::of_status(65), Some(Refusal::NewerDatabase));
         assert_eq!(Refusal::of_status(78), Some(Refusal::InvalidSettings));
         assert_eq!(Refusal::of_status(79), Some(Refusal::InvalidPolicy));
+        assert_eq!(Refusal::of_status(80), Some(Refusal::DataFolderForeign));
+        assert_eq!(Refusal::of_status(81), Some(Refusal::DataFolderNotPrivate));
+        assert_eq!(Refusal::of_status(82), Some(Refusal::DataFolderUnkept));
         assert_eq!(Refusal::of_status(1), None);
         assert_eq!(Refusal::of_status(-1), None);
+    }
+
+    #[test]
+    fn a_refused_data_folder_is_worded_with_the_folder_the_client_asked_for() {
+        let path = Path::new("/home/me/.local/share/bitwire");
+        let sentence =
+            |refusal: Refusal| refusal.data_folder_sentence(path, "Permission denied (os error 13)");
+
+        let table = [
+            (
+                Refusal::DataFolderForeign,
+                "Bitwire can't use its data folder, /home/me/.local/share/bitwire, because it belongs to another user of this computer.",
+            ),
+            (
+                Refusal::DataFolderNotPrivate,
+                "Bitwire didn't start because it couldn't make its data folder, /home/me/.local/share/bitwire, private to your account: Permission denied (os error 13).",
+            ),
+            (
+                Refusal::DataFolderUnkept,
+                "Bitwire didn't start because its data folder, /home/me/.local/share/bitwire, is on a drive that can't keep it private to your account. Choose a folder on another drive.",
+            ),
+        ];
+        for (refusal, expected) in table {
+            assert_eq!(sentence(refusal).as_deref(), Some(expected), "{refusal:?}");
+        }
+        assert_eq!(sentence(Refusal::InvalidSettings), None);
+    }
+
+    #[test]
+    fn a_data_folder_refusal_is_marked_by_its_code() {
+        let refused = Refused {
+            kind: Some(Refusal::DataFolderUnkept),
+            reason: String::new(),
+        };
+
+        assert!(
+            refused.line().contains("\"kind\":\"data_folder_unkept\""),
+            "{}",
+            refused.line()
+        );
     }
 
     fn settings(reason: &str) -> Refused {

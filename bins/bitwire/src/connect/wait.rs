@@ -83,7 +83,7 @@ impl<L: Launch> LocalEngine<L> {
                 };
                 self.note(said_besides(&exited));
                 if !start::is_started_again(exited.code) {
-                    return Err(Failure::ended(&exited));
+                    return Err(Failure::ended(&exited, &at.data));
                 }
                 Ok(Started::Paused)
             }

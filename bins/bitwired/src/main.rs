@@ -12,7 +12,7 @@
 //! writes `bw_core::exit::Refused`'s marked line first, which clients read,
 //! then the refusal and its notices for a person.
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -128,12 +128,7 @@ async fn serve() -> ExitCode {
     let notice = old_config_notice(&config);
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
-        Err(error) => {
-            write_line(format_args!("{}", error.refused().line()));
-            say(format_args!("{error}"));
-            notice.iter().for_each(|notice| say(format_args!("{notice}")));
-            return ExitCode::from(error.exit_code());
-        }
+        Err(error) => return refused(&error, notice.as_deref()),
     };
     notice.iter().for_each(|notice| say(format_args!("{notice}")));
     if let Some(notice) = engine.data_folder_notice() {
@@ -156,6 +151,18 @@ async fn serve() -> ExitCode {
     }
     engine.shutdown().await;
     ExitCode::SUCCESS
+}
+
+/// The refusal: the marked line, then the engine's own words, which name
+/// a path only when stderr is a terminal, then the notice.
+fn refused(error: &bw_engine::StartError, notice: Option<&str>) -> ExitCode {
+    write_line(format_args!("{}", error.refused().line()));
+    say(format_args!(
+        "{}",
+        error.for_stderr(std::io::stderr().is_terminal())
+    ));
+    notice.iter().for_each(|notice| say(format_args!("{notice}")));
+    ExitCode::from(error.exit_code())
 }
 
 /// One line on stderr. Nobody may be reading it any more, as when the

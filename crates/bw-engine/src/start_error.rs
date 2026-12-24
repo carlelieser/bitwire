@@ -7,13 +7,14 @@ use std::path::{Path, PathBuf};
 use bw_core::exit;
 use bw_core::ports::{StateError, StateErrorKind};
 
-use crate::data_folder::{self, FolderRefusal};
+use crate::data_folder::FolderRefusal;
 
 #[derive(Debug)]
 pub enum StartError {
     /// Another engine holds the data folder's lock.
     AlreadyRunning(PathBuf),
-    /// The data folder is another user's, or cannot be kept owner-only.
+    /// The data folder is another user's, or cannot be kept owner-only;
+    /// `path` is the one asked for, shown only to a person.
     DataFolder {
         path: PathBuf,
         refusal: FolderRefusal,
@@ -42,9 +43,7 @@ impl std::fmt::Display for StartError {
                 "another engine is already running with {}",
                 dir.display()
             ),
-            Self::DataFolder { path, refusal } => {
-                formatter.write_str(&data_folder::refusal_text(path, refusal))
-            }
+            Self::DataFolder { refusal, .. } => formatter.write_str(&refusal.role_text()),
             Self::Io { action, path, source } => {
                 write!(formatter, "could not {action} {}: {source}", path.display())
             }
@@ -63,6 +62,7 @@ impl StartError {
             Self::AlreadyRunning(_) => exit::ALREADY_RUNNING,
             Self::Settings(_) => exit::INVALID_SETTINGS,
             Self::Policy(_) => exit::INVALID_POLICY,
+            Self::DataFolder { refusal, .. } => refusal.exit_code(),
             Self::State(error) if error.kind == StateErrorKind::NewerSchema => exit::NEWER_DATABASE,
             _ => 1,
         }
@@ -73,11 +73,25 @@ impl StartError {
     pub fn refused(&self) -> exit::Refused {
         let reason = match self {
             Self::Settings(reason) | Self::Policy(reason) => reason.clone(),
+            Self::DataFolder { refusal, .. } => refusal.reason(),
             other => other.to_string(),
         };
         exit::Refused {
             kind: exit::Refusal::of_status(i32::from(self.exit_code())),
             reason,
+        }
+    }
+}
+
+impl StartError {
+    /// The refusal as `bitwired` says it on stderr. A data folder's names
+    /// the folder only when stderr is a terminal, a person who started
+    /// `bitwired` themselves; collected by a service manager it is a log,
+    /// so it names the folder by its role (A-76).
+    pub fn for_stderr(&self, is_terminal: bool) -> String {
+        match self {
+            Self::DataFolder { path, refusal } if is_terminal => refusal.sentence(path),
+            other => other.to_string(),
         }
     }
 }

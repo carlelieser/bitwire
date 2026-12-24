@@ -1,7 +1,7 @@
 //! Fail closed (NFR-S3, ARCHITECTURE §9.1): an engine that cannot make its
 //! data folder, token or endpoint record owner-only does not start, and
 //! leaves nothing after the step that failed; one open to others is made
-//! owner-only, and a refused one is worded as the Product owner gave it.
+//! owner-only, and another user's stops the start by its code.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -43,6 +43,7 @@ async fn a_token_that_cannot_be_made_stops_the_start_before_it_listens() {
 
     let failed = failed_step(Engine::start(config(&data_dir)).await);
 
+    let data_dir = std::fs::canonicalize(&data_dir).expect("the folder's real path");
     assert_eq!(failed, Ok(("write", paths::token(&data_dir))));
     assert!(
         !paths::endpoint_record(&data_dir).exists(),
@@ -59,6 +60,7 @@ async fn an_endpoint_record_that_cannot_be_made_stops_the_start() {
 
     let failed = failed_step(Engine::start(config(&data_dir)).await);
 
+    let record = paths::endpoint_record(&std::fs::canonicalize(&data_dir).expect("the folder's real path"));
     assert_eq!(failed, Ok(("write", record)));
 }
 
@@ -106,29 +108,32 @@ async fn an_owner_only_data_folder_is_left_as_it_is_and_nothing_is_logged() {
     assert_eq!(notice, None);
 }
 
-#[test]
-fn a_refused_data_folder_is_worded_with_its_path() {
-    let refused = |refusal| {
-        StartError::DataFolder {
-            path: std::path::PathBuf::from("/home/me/.local/share/bitwire"),
-            refusal,
-        }
-        .to_string()
-    };
-    let denied = std::io::Error::from_raw_os_error(13);
+#[cfg(unix)]
+#[tokio::test]
+#[allow(clippy::print_stderr, reason = "a skipped test says so, and why")]
+async fn another_users_data_folder_stops_the_start_by_its_code() {
+    use std::os::unix::fs::MetadataExt;
+    let made = tempfile::tempfile().expect("a file of this process's");
+    if made.metadata().expect("its metadata").uid() == 0 {
+        eprintln!("skipped: run as root, every folder is this user's");
+        return;
+    }
+    let usr = Path::new("/usr");
 
-    assert_eq!(
-        refused(FolderRefusal::ForeignOwner),
-        "Bitwire can't use its data folder, /home/me/.local/share/bitwire, because it belongs to another user of this computer."
+    let started = Engine::start(config(usr)).await;
+
+    let Err(error) = started else {
+        panic!("started in another user's folder");
+    };
+    assert!(
+        matches!(
+            &error,
+            StartError::DataFolder {
+                refusal: FolderRefusal::ForeignOwner,
+                ..
+            }
+        ),
+        "{error}"
     );
-    assert_eq!(
-        refused(FolderRefusal::NotPrivate(std::io::Error::from_raw_os_error(13))),
-        format!(
-            "Bitwire didn't start because it couldn't make its data folder, /home/me/.local/share/bitwire, private to your account: {denied}."
-        )
-    );
-    assert_eq!(
-        refused(FolderRefusal::NotKept),
-        "Bitwire didn't start because its data folder, /home/me/.local/share/bitwire, is on a drive that can't keep it private to your account. Choose a folder on another drive."
-    );
+    assert_eq!(error.exit_code(), bw_core::exit::DATA_FOLDER_FOREIGN);
 }

@@ -153,6 +153,22 @@ async fn an_engine_that_refuses_its_settings_ends_the_wait_with_its_marked_reaso
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_refused_data_folder_is_the_product_owners_sentence_naming_the_folder() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = dir.path().join("data");
+    let said = "bitwired: refused: {\"kind\":\"data_folder_not_private\",\"reason\":\"Permission denied (os error 13)\"}\n\
+                bitwired: the data folder is refused (data_folder_not_private): Permission denied (os error 13)\n";
+
+    let ran = get_paused(&data, start(ended(81, said), 10)).await;
+
+    let sentence = format!(
+        "error: Bitwire didn't start because it couldn't make its data folder, {}, private to your account: Permission denied (os error 13).\n",
+        data.display()
+    );
+    assert_eq!((ran.code, ran.err), (3, sentence));
+}
+
+#[tokio::test(start_paused = true)]
 async fn what_else_the_engine_said_is_shown_with_verbose() {
     let dir = tempfile::tempdir().expect("temp dir");
     let refusing = start(ended(78, &refused_settings()), 10);

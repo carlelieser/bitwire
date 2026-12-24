@@ -58,13 +58,19 @@ impl Failure {
     }
 
     /// The engine this run started ended before it listened: worded from
-    /// the refusal it marked, else from its exit status.
-    pub(super) fn ended(exited: &Exited) -> Self {
+    /// the refusal it marked, else from its exit status. A refused data
+    /// folder is the Product owner's sentence, naming `data`, the folder
+    /// this run asked for, as the engine's stderr does not.
+    pub(super) fn ended(exited: &Exited, data: &Path) -> Self {
         let (marked, _) = Refused::read(&exited.said);
         let refusal = match &marked {
             Some(refused) => refused.kind,
             None => exited.code.and_then(Refusal::of_status),
         };
+        let reason = marked.as_ref().map_or("", |refused| refused.reason.as_str());
+        if let Some(sentence) = refusal.and_then(|refusal| refusal.data_folder_sentence(data, reason)) {
+            return Self::new(exit::ENGINE_UNAVAILABLE, sentence);
+        }
         let reason = match marked {
             Some(refused) => format!("{}: {}", meaning(refusal), refused.reason),
             None => format!("{} ({})", meaning(refusal), status(exited.code)),
@@ -102,6 +108,9 @@ fn meaning(refusal: Option<Refusal>) -> &'static str {
         Some(Refusal::NewerDatabase) => "its data was written by a newer Bitwire",
         Some(Refusal::InvalidSettings) => "it refused its settings",
         Some(Refusal::InvalidPolicy) => "the managed policy can't be applied",
+        Some(Refusal::DataFolderForeign | Refusal::DataFolderNotPrivate | Refusal::DataFolderUnkept) => {
+            "it refused its data folder"
+        }
         Some(Refusal::Unknown) => "it refused to start",
         None => "it stopped",
     }
@@ -112,7 +121,11 @@ fn fix(refusal: Option<Refusal>) -> Option<&'static str> {
         Refusal::NewerDatabase => Some("update Bitwire."),
         Refusal::InvalidSettings => Some("correct the setting it names, then run the command again."),
         Refusal::InvalidPolicy => Some("ask your administrator to fix the managed policy."),
-        Refusal::AlreadyRunning | Refusal::Unknown => None,
+        Refusal::AlreadyRunning
+        | Refusal::DataFolderForeign
+        | Refusal::DataFolderNotPrivate
+        | Refusal::DataFolderUnkept
+        | Refusal::Unknown => None,
     }
 }
 
