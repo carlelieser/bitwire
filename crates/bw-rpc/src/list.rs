@@ -6,13 +6,16 @@
 
 use bw_app::Engine;
 use bw_core::api::job::{
-    JobView, DEFAULT_PAGE, ListFields, ListParams, ListResult, ListSort, MAX_IDS, MAX_PAGE, SortDirection, SortField,
+    DEFAULT_PAGE, JobView, ListFields, ListParams, ListResult, ListSort, MAX_IDS, MAX_PAGE, SortDirection,
+    SortField,
 };
 use bw_core::api::listing::Listing;
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::id_prefix::IdPrefix;
 use bw_core::ids::JobId;
-use bw_core::ports::{Direction, JobCursor, JobRecord, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, TimeRange};
+use bw_core::ports::{
+    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, TimeRange,
+};
 use bw_core::search::{QueryLimit, SearchText};
 use bw_core::time::Timestamp;
 use serde_json::Value;
