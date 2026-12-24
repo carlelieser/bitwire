@@ -1,7 +1,7 @@
 import { within } from "@solidjs/testing-library";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { asked, enter, open, pick } from "../testing/keepHistorySession";
+import { asked, enter, field, open, pick } from "../testing/keepHistorySession";
 
 describe("the Keep history confirmation's question", () => {
   const title = () => within(asked() as HTMLElement).getByRole("heading").textContent;
@@ -58,5 +58,18 @@ describe("the Keep history confirmation while the engine watches the clock", () 
     await enter(session, "Days to keep", "400");
 
     expect(within(asked() as HTMLElement).getByText("No downloads are removed now. 3 will be removed once Bitwire has confirmed this computer's clock, after about 20 minutes of running. The files stay.")).toBeTruthy();
+  });
+
+  it("opens only when the scheduler lets it, so the Enter that asked it cannot answer it", async () => {
+    const session = await open("history-retention");
+    await pick(session, "Days…");
+
+    await session.user.type(field("Days to keep"), "30{Enter}");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.scheduler.pending).toBe(1);
+    expect(asked()).toBeNull();
+
+    session.scheduler.advance(0);
+    expect(asked()).not.toBeNull();
   });
 });

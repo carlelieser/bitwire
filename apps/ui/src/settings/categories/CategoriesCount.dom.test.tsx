@@ -67,7 +67,7 @@ describe("Settings Categories: counting the downloads before a removal", () => {
     await flush();
 
     expect(held.calls).toEqual([{ category: "fonts", limit: 1000 }]);
-    expect(within(screen.getByRole("alertdialog")).getByText(/^More than 1,000 downloads in it will go to the category their names give them\. /)).toBeTruthy();
+    expect(within(screen.getByRole("alertdialog")).getByText("More than 1,000 downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten. Files already saved stay where they are; those not yet started that sorting put in its folder go to the folder of the category they get.")).toBeTruthy();
   });
 
   it("gives an exact count when the first page is all there is", async () => {

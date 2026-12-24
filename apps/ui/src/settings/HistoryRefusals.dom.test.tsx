@@ -23,6 +23,19 @@ describe("a refused Keep history value", () => {
     expect(field(name).value).toBe(text);
   });
 
+  it("shows the reason under the row, and sends nothing, when reading the count fails for another cause", async () => {
+    const session = await open("history-retention");
+    await pick(session, "Days…");
+    session.count.mockRejectedValueOnce(new Error("The engine is away."));
+
+    await enter(session, "Days to keep", "30");
+
+    expect(screen.getByText("The engine is away.")).toBeTruthy();
+    expect(asked()).toBeNull();
+    expect(session.patch).not.toHaveBeenCalled();
+    expect(field("Days to keep").value).toBe("30");
+  });
+
   it("is shown for a value that would remove nothing too, when the engine refuses the change itself", async () => {
     const session = await open("history-retention");
     await pick(session, "Days…");
