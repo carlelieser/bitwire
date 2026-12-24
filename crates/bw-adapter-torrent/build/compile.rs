@@ -120,12 +120,19 @@ pub fn run() {
 
 /// The bridge, warnings as errors: it is Bitwire's own code.
 fn compile_bridge(manifest: &Path, target: &Target, vendor: &Path) {
-    let mut build = cxx_build::bridge(manifest.join("src/ffi.rs"));
+    // Relative to the manifest, which is the build script's folder, so the
+    // generated header is `bw-adapter-torrent/src/ffi.rs.h`.
+    let mut build = cxx_build::bridge("src/ffi.rs");
     configure(&mut build, target, vendor);
     build
         .include(manifest.join("cpp"))
         .warnings(true)
         .warnings_into_errors(true);
+    // The test-only accessors (A-79), on the C++ side of the bridge as cxx
+    // keeps them on its own.
+    if std::env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some() {
+        build.define("BITWIRE_TEST_SUPPORT", None);
+    }
     // The folder, so that a change to a header or a new file rebuilds too.
     println!("cargo::rerun-if-changed={}", manifest.join("cpp").display());
     build.files(cpp_files(&manifest.join("cpp")));

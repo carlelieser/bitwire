@@ -724,6 +724,7 @@ dependencies = [
 name = "bw-adapter-torrent"
 version = "0.1.0-dev"
 dependencies = [
+ "bw-adapter-torrent",
  "bw-core",
  "bw-testkit",
  "bytes",

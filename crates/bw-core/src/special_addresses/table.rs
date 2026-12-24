@@ -188,13 +188,24 @@ pub const EMBEDDING_IPV4: &[SpecialBlock] = &[
 ];
 
 /// Refused though not Globally Reachable False in the special-purpose
-/// registries: 6to4 is deprecated (RFC 7526, A-79), and multicast is
-/// never a peer or tracker (A-6).
+/// registries: 6to4, IPv4-compatible and site-local addresses are
+/// deprecated (RFC 7526, RFC 4291, RFC 3879; A-79), and multicast is never
+/// a peer or tracker (A-6).
 pub const ALSO_REFUSED: &[SpecialBlock] = &[
     block(
         v6([0x2002, 0, 0, 0, 0, 0, 0, 0], 16),
         "6to4",
         "RFC 3056; RFC 7526",
+    ),
+    block(
+        v6([0, 0, 0, 0, 0, 0, 0, 0], 96),
+        "IPv4-Compatible IPv6 Address",
+        "RFC 4291, Section 2.5.5.1",
+    ),
+    block(
+        v6([0xfec0, 0, 0, 0, 0, 0, 0, 0], 10),
+        "Site-Local Unicast",
+        "RFC 3879",
     ),
     block(v4([224, 0, 0, 0], 4), "Multicast", "RFC 5771"),
     block(

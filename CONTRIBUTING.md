@@ -89,6 +89,16 @@ cargo nextest run -p bw-adapter-torrent --features libtorrent --locked --no-fail
 It needs a C++17 compiler and nothing else from the system: no Boost
 library, no OpenSSL ([ADR-0007](docs/adr/0007-bittorrent-libtorrent-rasterbar.md)).
 
+The crate's own tests also turn on its `test-support` feature (a
+dev-dependency on itself), which compiles a few `test_` reads of
+libtorrent's state on both sides of the bridge. A release build must hold
+none of them; check one with:
+
+```sh
+cargo build --release -p bw-adapter-torrent --features libtorrent --locked
+cargo xtask check-bridge-symbols
+```
+
 No crate has doc examples to run, so every library sets `doctest = false`.
 A crate that gains one removes that line, and
 `cargo test --workspace --doc --locked` then runs as well.
