@@ -9,6 +9,23 @@ this. If no scenario can show the change, extend the fake engine under
 `apps/ui/src/preview/`. [apps/ui/README.md](apps/ui/README.md) explains the
 scenarios.
 
+## The browser extension
+
+`apps/extension` holds the browser extension, one TypeScript code base with a
+manifest per browser (Chromium MV3 and Firefox MV3). Run these in that
+folder:
+
+| Command | What it does |
+| --- | --- |
+| `pnpm check` | Type-check |
+| `pnpm test` | Unit tests |
+| `pnpm build` | Type-check, then write `dist/chromium` and `dist/firefox`, each a folder the browser loads unpacked |
+
+Load `dist/chromium` from `chrome://extensions` (Developer mode, Load
+unpacked) or `dist/firefox` from `about:debugging` (This Firefox, Load
+Temporary Add-on, `manifest.json`). `extension-ids.toml` lists the ids the
+extension is known by.
+
 ## Running the desktop app
 
 Build the engine once, then start the app with the engine and data folder
