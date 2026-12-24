@@ -43,6 +43,10 @@ impl ClockPort for FakeClock {
         Timestamp(self.start_wall.0.saturating_add(seconds))
     }
 
+    fn since_boot(&self) -> Duration {
+        self.elapsed()
+    }
+
     async fn sleep(&self, duration: Duration) {
         self.advance(duration);
     }

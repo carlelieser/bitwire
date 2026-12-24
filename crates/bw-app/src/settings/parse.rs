@@ -7,6 +7,7 @@ use std::time::Duration;
 use bw_core::category::CategoryRefusal;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule, MAX_PRESETS, checked_rate};
+use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::{AllowedValues, choices};
 use bw_core::text_bounds::{self, JobText};
 use bw_core::units::{format_duration, format_size, parse_duration, parse_size};
@@ -24,6 +25,13 @@ pub(crate) enum Refusal {
     Allowed(AllowedValues),
     Limit(LimitRefusal),
     Category(CategoryRefusal),
+    Retention(RetentionRule),
+}
+
+impl From<RetentionRule> for Refusal {
+    fn from(rule: RetentionRule) -> Self {
+        Self::Retention(rule)
+    }
 }
 
 impl From<Reason> for Refusal {
@@ -45,6 +53,7 @@ impl std::fmt::Display for Refusal {
             Self::Allowed(allowed) => formatter.write_str(&allowed_reason(allowed)),
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Category(refusal) => write!(formatter, "{refusal}"),
+            Self::Retention(rule) => write!(formatter, "{rule}"),
         }
     }
 }

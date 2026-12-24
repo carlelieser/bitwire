@@ -171,8 +171,9 @@ export interface AuthChallenge {
   origin: string;
   /**
    * The server's name for what it protects: its own text, to show as it
-   * is and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]
-   * characters, without control characters; absent when it gave none.
+   * is and never to act on. Cleaned by the rule for untrusted text
+   * (ARCHITECTURE §12.3) and cut to [`AuthChallenge::MAX_REALM_CHARS`]
+   * characters ([`AuthChallenge::shown_realm`]); absent when it gave none.
    */
   realm?: string;
   /**
@@ -271,6 +272,11 @@ export interface ChecksumView {
 export type ConflictPolicy = "rename" | "overwrite" | "skip" | "fail";
 
 /**
+ * A connection limit (FEATURES F-2.1): the host's, or the global one.
+ */
+export type ConnectionLimit = "host" | "global";
+
+/**
  * Where a connection is in its life.
  */
 export type ConnectionStatus = "downloading" | "connecting" | "stalled" | "retrying";
@@ -312,6 +318,27 @@ export interface CookiesView {
    * The pairs' names, in order; a pair without a name is counted only.
    */
   names: string[];
+}
+
+export interface CountExpiredResult {
+  /**
+   * The finished downloads the value would remove from the history now.
+   */
+  count: number;
+  /**
+   * While the engine watches a wall clock reading it does not believe
+   * yet (FEATURES F-3.4): what the value would remove once it does.
+   */
+  pending?: PendingExpiry;
+}
+
+/**
+ * The counts a policy of a unit may keep, from `min` to `max`.
+ */
+export interface CountRange {
+  max: number;
+  min: number;
+  unit: RetentionUnit;
 }
 
 /**
@@ -489,6 +516,10 @@ export interface ErrorData {
    */
   kind: ErrorKind;
   /**
+   * `connections_in_use`: the connection limit still full.
+   */
+  limit?: ConnectionLimit;
+  /**
    * `invalid_input`: the setting a layer above the stored ones fixes.
    */
   locked?: SettingLocked;
@@ -509,9 +540,14 @@ export interface ErrorData {
    */
   queryLimit?: QueryLimit;
   /**
-   * `invalid_input`: the rule the refused speed limit broke.
+   * `host_busy`: when the host's quiet period ends, in Unix seconds.
    */
-  rule?: LimitRule;
+  retryAt?: number;
+  /**
+   * `invalid_input`: the rule the refused speed limit or
+   * `history.retention` broke.
+   */
+  rule?: RefusedRule;
   /**
    * `invalid_input` of a link or folder longer than a job's may be
    * (ARCHITECTURE §9.2): how long it was, and the most it may be.
@@ -532,13 +568,13 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "input" | "directory";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "input" | "directory";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
  * Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
  */
-export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy" | "superseded";
+export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy" | "superseded" | "connections_in_use" | "host_busy";
 
 /**
  * What went wrong, beyond the kind, for a client to word the failure
@@ -1086,6 +1122,30 @@ export interface OptionsChange {
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
 
 /**
+ * What a `history.retention` value would remove by the wall clock reading
+ * the engine watches, which it believes once it has watched it long
+ * enough.
+ */
+export interface PendingExpiry {
+  /**
+   * The finished downloads the value would remove in all were the wall
+   * clock's current reading the time, those of `count` among them. It
+   * is an estimate of what goes when the watch ends: the engine then
+   * believes the reading it first watched plus the running time watched,
+   * which is this reading plus the running time still to watch less
+   * the time the engine was off since it first watched, so more or
+   * fewer may go.
+   */
+  count: number;
+  /**
+   * The engine's running time still to watch the reading for, in
+   * whole seconds rounded up; the time the engine is not running does
+   * not count.
+   */
+  remainingSeconds: number;
+}
+
+/**
  * The managed policy in effect (ARCHITECTURE §12.4), absent when the
  * machine has none.
  */
@@ -1272,6 +1332,11 @@ export interface QueueView {
 }
 
 /**
+ * The rule a refused value broke (`data.rule`), told apart by its `name`.
+ */
+export type RefusedRule = LimitRule | RetentionRule;
+
+/**
  * What to do when the stored bytes cannot be confirmed against the source
  * (`resume.on_remote_change`, ARCHITECTURE §7.3).
  */
@@ -1396,14 +1461,35 @@ export interface ResponseHeader {
   value?: string;
 }
 
+/**
+ * What `job.restore` answers. Its size does not grow with the jobs past
+ * what it lists ([`listing`](crate::api::listing)).
+ */
 export interface RestoreResult {
   /**
-   * Ids of restored jobs whose files did not come back: a file has the
-   * name now, so the file stays in the Trash, or the Trash no longer holds
-   * it.
+   * Ids of the first 100,000 restored jobs whose files did not come
+   * back: a file has the name now, so the file stays in the Trash, or
+   * the Trash no longer holds it.
    */
   filesNotRestored: string[];
+  /**
+   * How many restored jobs' files did not come back.
+   */
+  filesNotRestoredCount?: number;
+  /**
+   * The ids of the first 100,000 restored jobs, in the same order; every
+   * one while `restoredCount` is no more.
+   */
+  ids?: string[];
+  /**
+   * The first restored jobs, in the order they were removed: at most 1,000,
+   * and fewer when their views would pass 4 MiB.
+   */
   jobs: JobView[];
+  /**
+   * How many jobs came back.
+   */
+  restoredCount?: number;
 }
 
 /**
@@ -1412,6 +1498,26 @@ export interface RestoreResult {
 export interface ResyncEvent {
   seq: number;
 }
+
+/**
+ * The rule a refused `history.retention` broke, so a client can word it.
+ */
+export type RetentionRule = {
+  name: "notARetention";
+} | {
+  name: "notACount";
+} | {
+  name: "tooLarge";
+  range: CountRange;
+} | {
+  name: "tooSmall";
+  range: CountRange;
+};
+
+/**
+ * What a policy counts.
+ */
+export type RetentionUnit = "days" | "items";
 
 /**
  * A refused call. `data` is kept as sent, so a client passes on what a
@@ -1523,6 +1629,11 @@ export interface SettingsView {
    * exits, such as `"10m"`, or `"never"`.
    */
   "engine.idle_exit": string;
+  /**
+   * How long finished downloads stay in the history: `"forever"`,
+   * `"30d"`, or `"500 items"`.
+   */
+  "history.retention": string;
   /**
    * The engine's download limit per second, such as `"5MB"`; absent is
    * unlimited.
@@ -2060,6 +2171,11 @@ export interface SettingsPatchParams {
    */
   "engine.idle_exit"?: string;
   /**
+   * `"forever"`, `"<N>d"` for 1 to 36500 days, or `"<N> items"` for 1 to
+   * 1000000 of the newest finished downloads.
+   */
+  "history.retention"?: string;
+  /**
    * 1KB to 100GB per second, or `null` for unlimited.
    */
   "limits.download"?: string | null;
@@ -2093,6 +2209,13 @@ export interface SettingsResetParams {
    * The keys to reset, such as `connections.per_job`; every one but the categories when absent.
    */
   keys?: string[];
+}
+
+/**
+ * `history.countExpired` params.
+ */
+export interface HistoryCountExpiredParams {
+  retention: string;
 }
 
 /**
@@ -2356,6 +2479,13 @@ export class EngineApi {
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;
+  }
+
+  /**
+   * How many finished downloads a history.retention value would remove now; removes none.
+   */
+  historyCountExpired(params: HistoryCountExpiredParams): Promise<CountExpiredResult> {
+    return this.caller.call("history.countExpired", params) as Promise<CountExpiredResult>;
   }
 
   /**

@@ -3,6 +3,7 @@
 
 import type { JobRemoveParams, JobRestoreParams, RemoveResult, RestoreResult } from "../engine/rpc.gen";
 import type { FakeJobs } from "./fakeJobs";
+import { type Listing, restoreResult } from "./fakeListing";
 import type { Taken } from "./fakeJobTypes";
 import { refused } from "./refusals";
 
@@ -21,6 +22,7 @@ export class FakeUndo {
   constructor(
     private readonly jobs: FakeJobs,
     private readonly plan: UndoPlan,
+    private readonly listing: Listing,
   ) {}
 
   /** As the engine: a job whose unfinished data was deleted cannot come back. */
@@ -44,6 +46,7 @@ export class FakeUndo {
     this.held.delete(undo);
     const jobs = this.jobs.putBack(held.taken);
     const isGone = held.isTrashed && this.plan === "filesGone";
-    return { jobs, filesNotRestored: isGone ? jobs.filter((entry) => entry.state === "complete").map((entry) => entry.id) : [] };
+    const missing = isGone ? jobs.filter((entry) => entry.state === "complete").map((entry) => entry.id) : [];
+    return { ...restoreResult(jobs, this.listing), filesNotRestored: missing.slice(0, this.listing.maxIds), filesNotRestoredCount: missing.length };
   }
 }

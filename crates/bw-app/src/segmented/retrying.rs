@@ -43,7 +43,7 @@ impl Connections {
             return Err(halt);
         }
         let retries = self.retries_after(link, failure);
-        let Some(delay) = self.backoff.delay(failure, retries) else {
+        let Some(delay) = self.backoff.delay(failure, retries, &*self.random) else {
             return Err(standing(halt));
         };
         let due = now + delay;

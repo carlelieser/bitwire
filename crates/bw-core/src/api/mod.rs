@@ -9,10 +9,12 @@ pub mod duplicates;
 pub mod engine;
 mod envelope;
 mod error;
+mod error_field;
 pub mod events;
 mod frame;
 pub mod fs;
 mod hello;
+pub mod history;
 pub mod job;
 pub mod listing;
 pub mod names;
@@ -23,7 +25,8 @@ pub mod select;
 pub mod settings;
 
 pub use envelope::{Id, Request, Response, RpcError};
-pub use error::{ErrorCause, ErrorData, ErrorField, ErrorKind, SizeExceeded};
+pub use error::{ConnectionLimit, ErrorCause, ErrorData, ErrorKind, RefusedRule, SizeExceeded};
+pub use error_field::ErrorField;
 pub use frame::{FrameError, MAX_FRAME_LEN, frame_header, frame_len};
 pub use hello::{
     API_VERSION, ClientInfo, HelloParams, HelloResult, SUPPORTED_VERSIONS, Scope, select_version,

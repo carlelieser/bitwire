@@ -32,7 +32,10 @@ export class AddFailure extends Error {
 
 /** What an add did: the jobs it made, the rows whose options no job took, and the rows it left out. */
 export interface Added {
+  /** The views the engine listed of the jobs it made: the first of them, not every one past the listing bound. */
   jobs: JobView[];
+  /** How many jobs the add made. */
+  addedCount: number;
   /** Rows left out as duplicates that carried options: the job they match keeps its own. */
   notApplied: Entry[];
   /** Rows the engine added no job for, each with the reason it gave. */
@@ -57,13 +60,16 @@ function callOptions(submission: Submission): AddOptions {
  * Adds the jobs: every row in one call, each with its own options, so they
  * are added together or not at all. Rows that treat a duplicate differently
  * cannot share a call, since `onDuplicate` belongs to the call; each call is
- * a batch of its own, so its batch steps' options go with it. Pauses the
- * jobs first when asked. An input that became a job since the dialog looked
- * is left out, like any other duplicate nobody chose to repeat. A refused
+ * a batch of its own, so its batch steps' options go with it. Pauses every
+ * job it added when asked, by the ids the engine gives of them all. An input
+ * that became a job since the dialog looked is left out, like any other
+ * duplicate nobody chose to repeat. A refused
  * call throws an `AddFailure` naming its rows.
  */
 export async function submit(api: EngineApi, submission: Submission): Promise<Added> {
   const jobs: JobView[] = [];
+  const ids: string[] = [];
+  let addedCount = 0;
   const notApplied: Entry[] = [];
   const notAdded: NotAddedRow[] = [];
   for (const onDuplicate of DUPLICATE_ORDER) {
@@ -76,15 +82,16 @@ export async function submit(api: EngineApi, submission: Submission): Promise<Ad
       const options: AddOptions = { ...callOptions(submission), ...submission.callFields?.(onDuplicate) };
       const result = await api.jobAdd({ inputs, options, onDuplicate });
       jobs.push(...result.jobs);
+      ids.push(...(result.ids ?? result.jobs.map((job) => job.id)));
+      addedCount += result.addedCount ?? result.jobs.length;
       notApplied.push(...(result.requestOptionsNotApplied ?? []).flatMap((index) => rows[index] ?? []));
       notAdded.push(...(result.notAdded ?? []).flatMap(({ index, reason }) => (rows[index] === undefined ? [] : [{ entry: rows[index], reason }])));
     } catch (error: unknown) {
       throw new AddFailure(error, rows);
     }
   }
-  if (!submission.isPaused || jobs.length === 0) {
-    return { jobs, notApplied, notAdded };
+  if (submission.isPaused && ids.length > 0) {
+    await api.jobPause({ ids });
   }
-  const paused = await api.jobPause({ ids: jobs.map((job) => job.id) });
-  return { jobs: paused.jobs, notApplied, notAdded };
+  return { jobs, addedCount, notApplied, notAdded };
 }

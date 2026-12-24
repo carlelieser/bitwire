@@ -18,7 +18,7 @@ use tokio::sync::broadcast;
 
 mod example;
 
-pub use example::{BAD, Example, HANGING, MOVED, SLOW, UNSIZED};
+pub use example::{BAD, Example, HANGING, MOVED, QUIETING, SLOW, UNSIZED};
 
 pub const TOKEN: &str = "0123456789abcdef";
 pub const URL: &str = "https://example.com/file.bin";
@@ -54,6 +54,8 @@ pub struct Peer {
     pub credentials: Arc<MemoryCredentials>,
     /// What `engine.shutdown` sets.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
+    /// The engine the server serves, to reach without a connection.
+    pub engine: Engine,
 }
 
 pub fn folder() -> PathBuf {
@@ -98,6 +100,7 @@ pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Se
         net_env: Arc::new(bw_testkit::fakes::FakeNetEnv::default()),
         verifiers: vec![Arc::new(bw_testkit::fakes::FnvVerifier::default())],
         credentials,
+        random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
     };
     let engine = Engine::start(ports, Settings::new(folder()), setup.layers)
         .await
@@ -138,6 +141,7 @@ impl Peer {
         let credentials = Arc::clone(&setup.credentials);
         let config = boot(protocol.clone(), storage.clone(), setup).await;
         let shutdown = config.shutdown.subscribe();
+        let engine = config.engine.clone();
         let (client, server) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve_connection(server, config));
         Self {
@@ -148,6 +152,7 @@ impl Peer {
             storage,
             credentials,
             shutdown,
+            engine,
         }
     }
 
