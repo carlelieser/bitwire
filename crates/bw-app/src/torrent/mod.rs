@@ -9,5 +9,5 @@ mod same;
 pub use add::{NewTorrent, TorrentSource};
 pub(crate) use add::{TorrentRow, magnet_row};
 pub use refusal::TorrentRefusal;
-pub(crate) use run::{TorrentData, data_of};
+pub(crate) use run::{TorrentData, data_of, store_bound};
 pub(crate) use same::{hashes_of, is_same_input};

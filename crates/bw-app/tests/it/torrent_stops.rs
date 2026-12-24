@@ -56,8 +56,11 @@ async fn the_room_counts_the_part_store_the_selection_may_grow() {
     let job = fixture.add_new(new).await;
     let paused = fixture.wait_for(job.id, |job| is_paused(job.state)).await;
 
-    // The selected 40,000 bytes fit; with the store's bound they do not.
-    assert!(40_000 + bound > 50_000, "the bound is {bound}");
+    // The selected 40,000 bytes fit; with the store's bound they do not,
+    // and the gap shown counts the bound (A-126).
+    let gap = (40_000 + bound).checked_sub(50_000);
+    assert!(gap.is_some(), "the bound is {bound}");
+    assert_eq!(paused.disk_full.and_then(|full| full.needed_bytes), gap);
     assert!(matches!(
         paused.state,
         State::Paused {

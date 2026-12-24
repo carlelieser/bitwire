@@ -11,13 +11,15 @@ mod tally;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use bw_core::ids::JobId;
 use bw_core::job::JobErrorKind;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, SwarmPort};
-use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, Selection, TorrentRecord};
+use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, Selection, StoredMetainfo, TorrentRecord};
 
 use super::add::fresh_progress;
 use crate::actor::Halt;
+use crate::engine::Shared;
 use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
@@ -110,7 +112,7 @@ impl Attempt<'_> {
     /// on disk yet, with the most the part store may grow to; nothing
     /// else, such as a magnet link's `xl`, counts.
     async fn check_room(&self, job: &Job, tally: &Tally) -> Result<(), Halt> {
-        let store = PartStoreLayout::of(&tally.torrent).bound(&tally.torrent, &tally.priorities);
+        let store = store_room(&tally.torrent, &tally.priorities);
         let needed = tally.selected_bytes().saturating_sub(tally.completed_bytes()) + store;
         let space = crate::space::nearest(self.shared.storage.as_ref(), &job.folder).await;
         match space {
@@ -171,6 +173,27 @@ impl Attempt<'_> {
             other => other,
         }
     }
+}
+
+/// The most the part store of torrent job `id` may grow to under its
+/// selection, which the room it needs counts; 0 for any other job and for
+/// a torrent whose metadata is not known.
+pub(crate) async fn store_bound(shared: &Shared, id: JobId) -> u64 {
+    let Ok(Some(torrent)) = shared.jobs.state.torrent(id).await else {
+        return 0;
+    };
+    let Some(Ok(metainfo)) = torrent.metainfo.as_ref().map(StoredMetainfo::parse) else {
+        return 0;
+    };
+    store_room(&metainfo, &priorities_of(&torrent, &metainfo))
+}
+
+/// The room the part store may take under `priorities`: its bound, or
+/// nothing when no piece needs a slot, as then no store is made.
+fn store_room(torrent: &Metainfo, priorities: &[FilePriority]) -> u64 {
+    let layout = PartStoreLayout::of(torrent);
+    let bound = layout.bound(torrent, priorities);
+    if bound > layout.header_len() { bound } else { 0 }
 }
 
 /// The job's file priorities as stored with its torrent; every file at
