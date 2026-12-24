@@ -10,9 +10,11 @@ use bw_core::ports::JobRecord;
 use crate::engine::Shared;
 use crate::{AppError, Engine, category};
 
+mod placed;
 mod set;
 
-pub(crate) use set::{Claim, Claims, claims_at, is_torrent, part_store_of, placed_at};
+pub(crate) use placed::{finished_files, placed_at, selected_files, torrent_folder};
+pub(crate) use set::{Claim, Claims, claims_at, is_torrent, part_store_of};
 
 /// The refusal for a name that is already in the folder.
 pub(crate) fn taken(target: &TargetPath) -> AppError {
@@ -164,25 +166,12 @@ impl Shared {
         target: &TargetPath,
         folding: NameFolding,
     ) -> Result<bool, AppError> {
+        let is_at = |file: &TargetPath| folding.is_same(file.as_path(), target.as_path());
         if !is_torrent(job) {
-            let file = self.target(job, &job.name)?;
-            return Ok(folding.is_same(file.as_path(), target.as_path()));
+            return Ok(is_at(&self.target(job, &job.name)?));
         }
-        let Some(torrent) = self.jobs.state.torrent(job.id).await? else {
-            return Ok(false);
-        };
-        let settings = self.settings.get();
-        let folder = job.directory.as_ref().unwrap_or(&settings.default_dir);
-        let selected = torrent.placed.iter().zip(&torrent.priorities);
-        for (placed, priority) in selected {
-            if !priority.is_selected() || placed.is_empty() {
-                continue;
-            }
-            if folding.is_same(placed_at(folder, placed)?.as_path(), target.as_path()) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        let files = finished_files(self, job).await?.unwrap_or_default();
+        Ok(files.iter().any(is_at))
     }
 
     /// The targets of every job that holds its name, except job `except`,

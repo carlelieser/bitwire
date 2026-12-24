@@ -73,7 +73,7 @@ impl Engine {
             shared.claimed_target(&job).await?
         };
         let is_trashed = is_complete && data == Data::Delete && !job.is_file_replaced;
-        let torrent_files = crate::torrent::finished_files(shared, &job).await?;
+        let torrent_files = crate::claims::finished_files(shared, &job).await?;
         let (trashed, files) = match torrent_files {
             Some(files) if is_trashed => (None, self.trash_files(files).await?),
             None if is_trashed => (self.trash_file(&target).await?, Vec::new()),

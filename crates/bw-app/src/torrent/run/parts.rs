@@ -10,7 +10,7 @@ use bw_core::ports::{JobRecord, Preallocate, StateError, StateErrorKind, Storage
 use bw_core::torrent::{FilePriority, Layout, Metainfo, PartStoreLayout, TorrentFile};
 
 use crate::AppError;
-use crate::claims::{part_store_of, placed_at};
+use crate::claims::{finished_files, part_store_of, placed_at, torrent_folder};
 use crate::engine::Shared;
 
 /// Where each file of `torrent` goes below the job's folder, its first
@@ -165,7 +165,7 @@ pub(crate) async fn discard_stored(shared: &Shared, job: &JobRecord) -> Result<(
     let Some(mut targets) = finished_files(shared, job).await? else {
         return Ok(());
     };
-    targets.push(store_target(&folder_of(shared, job), job)?);
+    targets.push(store_target(&torrent_folder(job, &shared.settings.get()), job)?);
     discard_parts(shared.storage.as_ref(), targets).await
 }
 
@@ -174,7 +174,7 @@ pub(crate) async fn discard_store(shared: &Shared, job: &JobRecord) -> Result<()
     if shared.jobs.state.torrent(job.id).await?.is_none() {
         return Ok(());
     }
-    let store = store_target(&folder_of(shared, job), job)?;
+    let store = store_target(&torrent_folder(job, &shared.settings.get()), job)?;
     discard_parts(shared.storage.as_ref(), vec![store]).await
 }
 
@@ -195,34 +195,4 @@ async fn discard_parts(storage: &dyn StoragePort, targets: Vec<TargetPath>) -> R
         storage.discard(part).await.map_err(AppError::Storage)?;
     }
     Ok(())
-}
-
-fn folder_of(shared: &Shared, job: &JobRecord) -> std::path::PathBuf {
-    job.directory
-        .clone()
-        .unwrap_or_else(|| shared.settings.get().default_dir.clone())
-}
-
-/// Where a complete torrent job's files are, one per selected file; `None`
-/// for a job that is not a torrent's.
-pub(crate) async fn finished_files(
-    shared: &Shared,
-    job: &JobRecord,
-) -> Result<Option<Vec<TargetPath>>, AppError> {
-    let state = &shared.jobs.state;
-    let Some(torrent) = state.torrent(job.id).await? else {
-        return Ok(None);
-    };
-    let folder = job
-        .directory
-        .clone()
-        .unwrap_or_else(|| shared.settings.get().default_dir.clone());
-    let selected = torrent.placed.iter().zip(torrent.priorities.iter().copied());
-    let mut files = Vec::new();
-    for (placed, priority) in selected {
-        if priority.is_selected() && !placed.is_empty() {
-            files.push(placed_at(&folder, placed)?);
-        }
-    }
-    Ok(Some(files))
 }

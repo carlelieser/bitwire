@@ -112,12 +112,3 @@ fn files_overlap(held: &TargetPath, target: &TargetPath, folding: NameFolding) -
 fn is_within(path: &Path, root: &Path, folding: NameFolding) -> bool {
     path.ancestors().any(|ancestor| folding.is_same(ancestor, root))
 }
-
-/// The target of a torrent's file placed at `placed`, a `/`-joined path
-/// below `folder`.
-pub(crate) fn placed_at(folder: &Path, placed: &str) -> Result<TargetPath, AppError> {
-    let path = placed
-        .split('/')
-        .fold(folder.to_path_buf(), |path, part| path.join(part));
-    TargetPath::new(path).map_err(AppError::from)
-}

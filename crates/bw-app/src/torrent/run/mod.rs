@@ -18,11 +18,11 @@ use bw_core::torrent::{FilePriority, Metainfo, Selection, TorrentRecord};
 use super::add::fresh_progress;
 use crate::actor::{Halt, Stop};
 use crate::category;
-use crate::claims::placed_at;
+use crate::claims::{placed_at, torrent_folder};
 use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
-pub(crate) use parts::{discard_store, discard_stored, finished_files};
+pub(crate) use parts::{discard_store, discard_stored};
 use tally::Tally;
 
 /// What one attempt works on.
@@ -63,11 +63,7 @@ impl Attempt<'_> {
     }
 
     fn folder_of(&self, record: &JobRecord) -> PathBuf {
-        let settings = self.shared.settings.get();
-        record
-            .directory
-            .clone()
-            .unwrap_or_else(|| settings.default_dir.clone())
+        torrent_folder(record, &self.shared.settings.get())
     }
 
     /// Places the files below the job's folder once, keeping where they
