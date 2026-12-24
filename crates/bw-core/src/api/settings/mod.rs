@@ -21,7 +21,9 @@ pub use categories::CategorySetting;
 /// job's own `maxConnections`).
 pub const MAX_CONNECTIONS_PER_JOB: u16 = 32;
 pub use patch::SettingsPatch;
-pub use text::{ABSENT_WHEN_UNLIMITED, ABSENT_WHEN_UNSET, KindRefusal, SETTING_KINDS, SettingKind, kind_of};
+pub use text::{
+    ABSENT_WHEN_UNLIMITED, KEYS_WITHOUT_DEFAULT, KindRefusal, SETTING_KINDS, SettingKind, kind_of,
+};
 
 /// Which releases the desktop app offers (`update.channel`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -192,8 +194,8 @@ pub struct SettingsView {
     /// Where connections take their proxy from.
     #[serde(rename = "proxy.mode")]
     pub proxy_mode: ProxyMode,
-    #[serde(rename = "proxy.manual.kind")]
-    pub proxy_kind: ProxyKind,
+    #[serde(rename = "proxy.manual.type")]
+    pub proxy_type: ProxyKind,
     /// The manual proxy's host name or IP address; absent until set.
     #[serde(
         rename = "proxy.manual.host",
@@ -209,7 +211,7 @@ pub struct SettingsView {
     )]
     pub proxy_port: Option<u16>,
     /// Whether a SOCKS5 proxy looks up the names of targets.
-    #[serde(rename = "proxy.manual.remote_dns")]
+    #[serde(rename = "proxy.remote_dns")]
     pub proxy_remote_dns: bool,
     /// The user name the manual proxy signs in with; absent until set.
     #[serde(

@@ -1,7 +1,8 @@
 //! `settings.get`'s answer, by key.
 
 use bw_core::api::settings::{
-    ABSENT_WHEN_UNSET, PolicyView, SETTING_KINDS, SettingLayer, SettingSource, SettingSources, SettingsView,
+    KEYS_WITHOUT_DEFAULT, PolicyView, SETTING_KINDS, SettingLayer, SettingSource, SettingSources,
+    SettingsView,
 };
 use serde_json::{Map, Value};
 
@@ -27,7 +28,7 @@ impl Settings {
             if values.contains_key(*key) {
                 continue;
             }
-            if !ABSENT_WHEN_UNSET.contains(key) {
+            if !KEYS_WITHOUT_DEFAULT.contains(key) {
                 let message = format!("the engine's settings have no {key}");
                 return Err(Failure::new(exit::FAILURE, message));
             }

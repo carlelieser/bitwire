@@ -40,7 +40,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         update_channel: settings.update_channel,
         insecure_hosts: settings.insecure_hosts.names().map(str::to_owned).collect(),
         proxy_mode: settings.proxy.mode,
-        proxy_kind: settings.proxy.kind,
+        proxy_type: settings.proxy.kind,
         proxy_host: settings.proxy.host.as_ref().map(ToString::to_string),
         proxy_port: settings.proxy.port,
         proxy_remote_dns: settings.proxy.remote_dns,

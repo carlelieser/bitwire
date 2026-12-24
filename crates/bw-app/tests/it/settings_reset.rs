@@ -71,7 +71,7 @@ fn every_key() -> SettingsPatch {
         update_channel: Some(UpdateChannel::Beta),
         insecure_hosts: Some(vec!["nas.local".to_owned()]),
         proxy_mode: Some(ProxyMode::Manual),
-        proxy_kind: Some(ProxyKind::Socks5),
+        proxy_type: Some(ProxyKind::Socks5),
         proxy_host: Some(Some("proxy.example".to_owned())),
         proxy_port: Some(Some(1080)),
         proxy_remote_dns: Some(false),

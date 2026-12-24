@@ -17,7 +17,7 @@ use url::Host;
 fn manual() -> SettingsPatch {
     SettingsPatch {
         proxy_mode: Some(ProxyMode::Manual),
-        proxy_kind: Some(ProxyKind::Socks5),
+        proxy_type: Some(ProxyKind::Socks5),
         proxy_host: Some(Some("10.0.0.1".to_owned())),
         proxy_port: Some(Some(1080)),
         ..SettingsPatch::default()
@@ -56,7 +56,7 @@ async fn the_proxy_follows_the_system_by_default_with_remote_dns_on() {
     let view = fixture.engine.settings();
 
     assert_eq!(view.proxy_mode, ProxyMode::System);
-    assert_eq!(view.proxy_kind, ProxyKind::Http);
+    assert_eq!(view.proxy_type, ProxyKind::Http);
     assert_eq!(
         (view.proxy_host, view.proxy_port, view.proxy_user),
         (None, None, None)

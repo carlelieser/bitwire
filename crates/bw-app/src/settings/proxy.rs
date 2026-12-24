@@ -25,7 +25,7 @@ pub(super) const MODE: Key = Key {
 };
 
 pub(super) const KIND: Key = Key {
-    name: "proxy.manual.kind",
+    name: "proxy.manual.type",
     kind: Kind::Text,
     set: |settings, value| {
         settings.proxy.kind = choice(value)?;
@@ -52,7 +52,7 @@ pub(super) const PORT: Key = Key {
 };
 
 pub(super) const REMOTE_DNS: Key = Key {
-    name: "proxy.manual.remote_dns",
+    name: "proxy.remote_dns",
     kind: Kind::Switch,
     set: |settings, value| {
         settings.proxy.remote_dns = value.as_bool().ok_or("must be true or false")?;

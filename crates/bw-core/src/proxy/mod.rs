@@ -27,7 +27,7 @@ pub enum ProxyMode {
     None,
 }
 
-/// How the engine talks to a manual proxy (`proxy.manual.kind`).
+/// How the engine talks to a manual proxy (`proxy.manual.type`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ProxyKind {

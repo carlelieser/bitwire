@@ -43,10 +43,10 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("update.channel", SettingKind::Text),
     ("tls.insecure_hosts", SettingKind::List),
     ("proxy.mode", SettingKind::Text),
-    ("proxy.manual.kind", SettingKind::Text),
+    ("proxy.manual.type", SettingKind::Text),
     ("proxy.manual.host", SettingKind::Text),
     ("proxy.manual.port", SettingKind::Number),
-    ("proxy.manual.remote_dns", SettingKind::Switch),
+    ("proxy.remote_dns", SettingKind::Switch),
     ("proxy.manual.user", SettingKind::Text),
     ("proxy.bypass", SettingKind::List),
     ("limits.download", SettingKind::Text),
@@ -58,8 +58,9 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
 /// The key `settings.get` leaves out when there is no download limit.
 pub const ABSENT_WHEN_UNLIMITED: &str = "limits.download";
 
-/// The keys `settings.get` leaves out while they have no value.
-pub const ABSENT_WHEN_UNSET: [&str; 4] = [
+/// The keys without a default: `settings.get` leaves each out while it has
+/// no value, and never writes it as `null`.
+pub const KEYS_WITHOUT_DEFAULT: [&str; 4] = [
     ABSENT_WHEN_UNLIMITED,
     "proxy.manual.host",
     "proxy.manual.port",

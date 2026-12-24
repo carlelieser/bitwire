@@ -137,11 +137,11 @@ pub struct SettingsPatch {
     #[serde(rename = "proxy.mode", default, skip_serializing_if = "Option::is_none")]
     pub proxy_mode: Option<ProxyMode>,
     #[serde(
-        rename = "proxy.manual.kind",
+        rename = "proxy.manual.type",
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    pub proxy_kind: Option<ProxyKind>,
+    pub proxy_type: Option<ProxyKind>,
     /// At most 253 bytes, or an IP address; `null` unsets it.
     #[serde(
         rename = "proxy.manual.host",
@@ -160,11 +160,7 @@ pub struct SettingsPatch {
     )]
     #[schemars(extend("x-clearable" = true))]
     pub proxy_port: Option<Option<u16>>,
-    #[serde(
-        rename = "proxy.manual.remote_dns",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "proxy.remote_dns", default, skip_serializing_if = "Option::is_none")]
     pub proxy_remote_dns: Option<bool>,
     /// At most 256 bytes; `null` unsets it.
     #[serde(
