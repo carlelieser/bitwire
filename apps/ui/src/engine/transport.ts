@@ -41,3 +41,11 @@ export interface EngineTransport {
   /** Delivers every engine notification from now on; returns a stop function. */
   listen(listener: (notification: EngineNotification) => void): () => void;
 }
+
+/**
+ * The engine sends nothing to a connection it has just accepted, so a reader that kept state across a
+ * reconnect is told with a synthetic `events.resync`, on the path it already has (A-130).
+ */
+export function resyncOnReconnect(watch: EngineTransport["watch"], listener: (notification: EngineNotification) => void): () => void {
+  return watch((change) => change.kind === "connected" && listener({ method: "events.resync", params: {} }));
+}
