@@ -119,7 +119,7 @@ open the platform to plugins (sideloaded; registry follows in v0.3).
   to 20 handlers never delays `job.progress` events.
 - Every gap scenario in F-6.2's acceptance criteria passes, and each of the
   seven v0.2 extension kinds has a template in `bitwire-plugin new`.
-- Two external developers ship a working plugin using only the public docs.
+- Two developers outside the project, given only the v0.2 build, the SDK, and `docs/plugins/`, each ship a working plugin of a kind they choose, doing something no guide does, packed and used on a second computer, without help; every place either got stuck is fixed before this is judged.
 - Rules dry-run matches the executed rule in 100% of test fixtures.
 - F-1.5, F-2.8, F-3.5, F-3.7, and F-4.4 acceptance criteria pass.
 - The libtorrent spike links statically and passes a loopback transfer on all

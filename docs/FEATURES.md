@@ -179,7 +179,7 @@ menu-bar icon, or the Dock icon. Windows and Linux tray icons accept no drops.
 
 - A drag that can be added dims the window with the label "Drop links to add
   them". A drop is a link, selected text, or a text file (`.txt`, `.text`,
-  `.list`, `.urls`, up to 1 MiB) with one entry per line. The dialog opens with
+  `.list`, `.urls`, and from v0.2 the import formats of F-1.5, up to 16 MiB) with one entry per line. The import formats and the 16 MiB are not built yet: until they are, only those four kinds are read, up to 1 MiB, and a file of another kind gets the toast below. The dialog opens with
   them, or adds them to the dialog that is open. A file of another kind gets
   a toast, "Bitwire can't add {name}. Drop links, or a text file of links.",
   until its adapter exists; the web view can't pass the engine a file's path.
@@ -304,8 +304,9 @@ dialog for links) goes through the native host's `open` message, never a
 
 ### F-1.5 Batch and pattern add — `v0.2` · FR-A4
 
-- Patterns: `img[001-250].jpg`, `{a,b,c}.zip`, step syntax `[0-100:5]`.
-- Import: `.csv` (url, filename, dir, checksum), Metalink 4 (RFC 5854), aria2 input files.
+- **Patterns.** A link holding unencoded `[` `]` (outside an IPv6 host) or `{` `}` is a pattern, wherever links are typed, pasted, or dropped, and in `bitwire add`: `[1-10]`, `[001-250]` (the first number's width kept), `[0-100:5]` (a step), `[10-1]` (down), `[a-z]` (letters), `{a,b,c}` (a list); several combine, the rightmost changing fastest. The add dialog shows a pattern as one row, "{pattern} · {n} links", whose disclosure lists its links; a wrong pattern says "Enter a range such as [1-10] or [001-250:5]." or "Each item between { and } needs some text.", and one making more than 100,000 links says "This pattern makes {n} links; Bitwire adds at most 100,000 at once. Narrow the range."; neither can be checked. A literal bracket is written encoded (`%5B`).
+- **Import.** The add dialog's **Import file…**, the palette's **Import links…**, macOS **File → Import Links…** (`⇧⌘O`), a drop, or `bitwire add -i <file>` reads, by content and up to 16 MiB: text (a link or pattern per line; blank and `#` lines skipped), CSV (comma, semicolon, or tab; an optional header naming `url`, `filename`, `dir`, `checksum` in any order, else that order; other columns ignored and named; a relative `dir` inside the dialog's folder, an absolute one the row's own), Metalink 4 (one download per `<file>`, its URLs as sources and its hashes as checksum; Metalink 3 is refused), and aria2 input files (one download per line, tab-separated links as sources; `out`, `dir`, `checksum`, `header`, `referer`, `user-agent` applied, others named as ignored). The rows open in the add dialog's list, "Add {n} downloads from {file}", each editable before **Download**; a line that can't be added shows unchecked as "Line {n}: {reason}" and the rest still add. Rows are probed as they come into view, 8 at a time, and the dialog holds at most 100,000.
+- Patterns and import are not built yet: until they are, every line is one link, the add dialog has no **Import file…**, the palette no **Import links…**, the File menu no **Import Links…**, and `bitwire add` has no `-i`.
 - **Batch.** The jobs one `job.add` call adds are one batch: a pasted list,
   an import, and a pattern's expansion are each one call while they fit in
   one, and several calls, so several batches, when they don't. A `batch`-scope
@@ -511,6 +512,11 @@ HTTP/2 on QUIC failure. Can be disabled globally.
 - Sources from Metalink files, Metalink/HTTP `Link: rel=duplicate` headers (RFC 6249), user-added mirrors, or resolver plugins.
 - Segments are assigned across sources by measured speed; failing sources are demoted.
 - All sources must agree on size; digests are verified per chunk where available.
+- The person adds a mirror with **Add mirror…** on the Sources tab, the add dialog's **Mirrors** field (Advanced, one link per line), or `--mirror`; one the engine finds serving another size is refused: "{host} serves a file of {size}, not {size}, so it isn't a copy of this file."
+- A source that sends a piece failing its digest is Unhealthy · Sent damaged data until the download is resumed, and the piece comes from another; one failing 3 times in a row is Unhealthy · Too many errors and is tried again after 5 minutes; one whose size differs from the download's is Not used · Serves a different file, and one whose own file changes between requests is Not used · This source's file changed. Without per-piece digests a final checksum failure is handled as for one source, and the Sources tab says "Bitwire couldn't tell which source sent damaged data."
+- Cookies, sign-ins, and headers given for a host go only to that host; a mirror elsewhere that asks for a sign-in is Not used · Needs a sign-in. A plain HTTP mirror is used only when a checksum or per-piece digests can check it.
+- **Use mirrors the server suggests** (Settings → Connections, `mirrors.from_server`, on) decides whether `Link: rel=duplicate` adds sources; Metalink files and the person's own mirrors are always used.
+- Adding a mirror, the source statuses above, and the setting are not built yet: until they are, the Sources tab has no **Add mirror…** or **Disable**, the add dialog has no **Mirrors** field, Settings → Connections has no **Use mirrors the server suggests**, and `bitwire add` has no `--mirror`.
 - **Accept:** 3 mirrors where one serves corrupted bytes: file completes correct, bad mirror is marked unhealthy.
 
 ### F-2.9 FTP / FTPS / SFTP — `v0.3` · FR-T7
@@ -1157,9 +1163,11 @@ User-editable.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
 
-- Weekly time windows per queue ("night queue runs 01:00–07:00"), in the engine's local time.
-- Bandwidth schedule (different global limit by time of day).
-- One-off "start at" per job.
+- **Queue hours.** A queue runs **Any time** or **At set hours**: up to 14 periods of days and a from–to time in this computer's local time, a "to" before "from" running into the next day. Outside them it starts nothing; within 1 s of a period ending its running downloads return to waiting with their progress; when one begins it starts waiting downloads in list order. A held download reads "Waiting for {queue}'s hours · starts {day} {time}"; the queue shows a clock icon with its next start or its end. A person's pause stays; **Start now** runs a held download at once, outside the hours and the queue's count.
+- **Limit by time of day.** Settings → Limits lists up to 14 periods, each with a speed or no limit; outside them **Limit download speed** applies. A limit changed from the tray, status bar, or palette during a period holds until that period ends; the status bar then reads "{speed} until {time}". Queue and download limits still apply, the tightest winning (F-2.4).
+- **Start at.** A download may start **At…** a date and time (the add dialog's **Download** menu, **Start at…**, and the job editor's **Start** field); until then it reads "Waiting · Starts {day} {time}", and then joins its queue. **Now** or **Start now** clears it.
+- Hours follow the wall clock: a start in a skipped hour begins at the next minute that exists, a period over a repeated hour stays open through both, a changed time zone applies at once, and an engine started inside a period starts the queue. Bitwire doesn't wake the computer for them.
+- The scheduler is not built yet: until it is, a queue runs at any time, Settings → Limits has one speed limit with no times of day, and a download starts when it is added, with no start time.
 - **Accept:** under a fake clock, a queue starts no job outside its window and pauses its active jobs within 1 s of the window closing.
 
 ### F-3.6 Rules engine — `v0.2` · FR-O5
@@ -1184,13 +1192,20 @@ post        = ["scan", "notify"]
 - **Facts from the job.** When the job's own first response gives a type, size, or name that differs from the advice (or that the advice left out), the engine judges the rules again with the true facts (the typed name still wins over the response's), once, before any post-processing starts; the pipeline is final from then. Only the step pipeline is planned again: the directory, filename template, queue, limits, headers, and proxy a rule applied at add stay as added, since the job already sits in its queue and folder, its name is settled through that template, and its first request went out with those limits, headers, and proxy.
 - A step in `post` may carry options (`{ step = "plugin:<id>/<name>", options = { … } }`); options an add sends for the step replace them key by key (PLUGINS §7.5 "The add dialog"). The add's `stepOptions` are stored with the job keyed by step and laid over whichever steps are in the final pipeline; values for a step not in it are dropped at that point, not at add, and the job's detail shows nothing for dropped values.
 - Apply: directory, filename template, queue, limits, headers, proxy, post-processing steps.
-- First match wins; rules are ordered; a dry-run panel shows which rule an add with the given facts matches (`rule.test`).
+- First match wins; rules are ordered; rules are listed, ordered, built, and tested in Settings → Rules (F-5.1): **Test rules** takes a link and the facts an add would have (name, type, size, where it was added from, category, queue) and answers, as the person types, "Matches {rule}: {actions}." or "No rule matches; your settings apply." (`rule.test`, `job.planSteps`), adding nothing; the rule sheet's **Test this rule** tests the rule as edited against the saved list. A row in the add dialog, and a job's Overview, show "Rule: {name}" for the rule that matched. This is not built yet: until it is, Settings has no Rules section, no rule can be tested there, and neither the add dialog nor a job's Overview names a rule.
 - **Accept:** `rule.test` names the same rule that is applied to the job, for every fixture; `job.planSteps` answers the steps the add plans for the same inputs, and a job whose first response differs from its advice runs the pipeline the true facts give, with the options sent for the steps that remain (`planFacts` in `api/plugin-ui-cases.json`).
 
 ### F-3.7 Filename templates — `v0.2` · FR-O5
 
-`{name}`, `{ext}`, `{host}`, `{date:%Y-%m-%d}`, `{category}`, `{queue}`,
-`{counter}`. Template output passes through the filename sanitizer.
+A template turns a download's name (F-4.2) into a path inside its folder; `/` makes subfolders on every system, and a template never picks the folder itself (F-3.3). It is set in Settings → Downloads (**Name files**, `storage.name_template`, empty for the plain name), per category (**File names**), or by a rule (F-3.6); a typed name takes none, then the add's own template, a rule's, the category's, and Settings' apply in that order.
+
+Placeholders: `{name}` (without its last extension), `{ext}` (without the dot; when empty the dot before it goes too), `{host}` (the added link's, lowercase, no port or leading `www.`), `{date}` or `{date:FORMAT}` (when added, local time; `%Y %m %d %H %M %S`), `{category}`, `{queue}`, `{counter}` or `{counter:N}` (from 1 per template, never reused, padded to N digits); `{{` and `}}` write a brace.
+
+A template is applied when the file is first named: every part passes the sanitizer, a value's `/` never makes a folder, an empty part is dropped with its `/`, an empty result falls back to `{name}.{ext}`, the conflict policy applies to the final path, and missing folders are made. A changed template never renames a named file. For a download of many files it names the top folder or single file.
+
+Each template field shows "Example: {path}" and an **Insert ▾** menu of placeholders, and refuses, under the field and from the engine alike: an unknown placeholder ("Bitwire doesn't know {placeholder}. Use {name}, {ext}, {host}, {date}, {category}, {queue}, or {counter}."), another date code ("Use only %Y, %m, %d, %H, %M, and %S in {date:…}."), a `.` or `..` folder or a leading `/` or drive ("A template names files inside the download folder, so it can't contain . or .. as a folder or start with /."), an unclosed brace ("Close the brace after {start}."), and more than 512 characters ("Use at most 512 characters.").
+
+This is not built yet: until it is, a download is named as F-4.2 says, Settings → Downloads has no **Name files** row, and the category sheet has no **File names** field.
 
 - **Accept:** `{host}/{date:%Y}/{name}.{ext}` produces the expected relative path; a template producing `..` is rejected.
 
@@ -4128,6 +4143,8 @@ react to engine events, run scheduled tasks, and contribute settings,
 columns, detail panels, actions, add-dialog fields, and sign-in flows.
 Details in [PLUGINS.md](PLUGINS.md).
 
+Settings → Plugins lists Bitwire's own plugins under "From Bitwire", each with its description and **Install**, which shows its permissions as any plugin's does. A plugin's downloads have the source `feed` and their Overview says "Added by {plugin}"; a plugin item that failed its last check or send marks the plugin "Needs attention". This is not built yet: until it is, Settings → Plugins has no "From Bitwire" list, and Bitwire releases none of its own plugins (PLUGINS §13).
+
 - A plugin that requires a capability this version of Bitwire does not provide cannot be installed; the install says it needs a newer version of Bitwire and names what it needs. A capability it asked for that this version does not provide shows as unavailable, and once an update provides it, it is granted only when the person approves it.
 - **Accept:** the plugin fault-injection suite passes (NFR-R5, NFR-S4); a plugin's declarative settings render in the desktop app and through `bitwire plugin config`; an event handler receives `job.completed` for a finished job and nothing for a private one; a scheduled task runs on its interval and adds a job with `engine.jobs = "write"` but is denied `pause-job`; a host typed into a `url` field is reachable and a private address that was not is refused; a 4 GiB file uploads through `http` with a 64 MiB memory limit; a `batch` step runs once for a 5-job batch; a context action's `copy-text` effect reaches the clipboard.
 
@@ -4163,7 +4180,7 @@ binary. Credentials use the file vault; no browser integration is registered.
 - Bitwire collects no usage statistics and shows no switch for them while it has nowhere to send them. Should it gain a destination, sending statistics or crash reports becomes its own opt-in, off by default, with what is sent shown in plain words and a crash report shown in full before it goes.
 - "Forget job" removes its history row, request context, and audit events.
   The engine's and the app's log files identify a job by its id and host only, never its link's path, its name, or a file's name; a job's own log, shown in its Log tab, is the job's and is removed with it.
-- Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker. This is not built yet: until it is, `--private` is not an option, and every job keeps its history.
+- Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker. A filename template's `{counter}` still advances for a private download, which records that a file was named, never which. This is not built yet: until it is, `--private` is not an option, and every job keeps its history.
 - **Accept:** after forgetting a job, its URL and filename appear nowhere in the database or logs; NFR-S7 verification passes.
 
 ---
