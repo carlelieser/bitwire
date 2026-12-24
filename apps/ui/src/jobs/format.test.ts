@@ -70,6 +70,7 @@ describe("state text", () => {
 
   it("marks failures in danger with what went wrong", () => {
     expect(stateText({ state: "failed", error: { kind: "link_expired" } })).toEqual({ label: "Failed · link expired", tone: "danger" });
+    expect(stateText({ state: "failed", error: { kind: "internal" } })).toEqual({ label: "Failed · problem in Bitwire", tone: "danger" });
   });
 
   it("words a failure by its detail before its kind", () => {

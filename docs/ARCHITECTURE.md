@@ -504,8 +504,9 @@ pub trait SwarmPort: Send + Sync {
 
 #[async_trait]
 pub trait SwarmSession: Send {
-    async fn next_event(&mut self) -> SwarmEvent;   // Metadata(Bytes), PieceVerified, PieceFailed,
-                                                    // Stats, Finished, Failed, StorageFailed
+    async fn next_event(&mut self) -> SwarmEvent;   // Metadata(Bytes), PieceVerified, Durable,
+                                                    // PieceFailed, Stats, Finished, Failed,
+                                                    // StorageFailed
     fn set_rates(&self, down: Option<u64>, up: Option<u64>);
     fn set_file_priorities(&self, priorities: &[FilePriority]);
     fn add_peers(&self, peers: &[SocketAddr]);       // at most MAX_ADDED_PEERS (200) a call
@@ -547,22 +548,121 @@ pub struct SwarmJob {
   names); the core then leaves, lays the files out, and joins again. A
   skipped file selected later has no part, so the core joins again to
   give it one; other priority changes go through `set_file_priorities`.
-- **Part store.** A piece can hold bytes of a skipped file and of a
-  selected one. The session then writes the skipped file's bytes into the
-  part store, one part the core prepares in the job's folder and gives as
-  a handle (never a path); `bw_core::torrent::PartStoreLayout` says where
-  each byte goes: one slot of a piece's length for each piece two or more
-  written files share, in piece order, a byte at its offset in the piece.
-  The layout depends on the torrent alone. So `have` always means that
-  every byte of the piece is on disk, in its file's part or in the store
-  (padding aside), and the piece can be seeded. When a skipped file is
-  selected, the core prepares its part and moves into it the store's
-  bytes for its verified pieces (`PartStoreLayout::spans_of_file`) before
-  joining again; removing the job discards the store. A torrent whose
-  files all start on a piece (v2, a padded hybrid) never uses it.
+- **Part store.** Pieces shared with files not selected take slots in
+  the part store as they are first written; its header names each slot
+  before any of the slot's bytes are written. It is never preallocated,
+  and the free-space check counts its bound, the shared pieces of the
+  selection at the piece length. A piece can hold bytes of a skipped file
+  and of a selected one. The session then writes the skipped file's bytes
+  into the part store, one part the core prepares in the job's folder and
+  gives as a handle (never a path). `bw_core::torrent::SlotTable` says
+  where each byte goes: after the header's room
+  (`PartStoreLayout::header_len`, ten bytes and four per shared piece),
+  slots of a piece's length; a piece two or more written files share
+  takes the next slot when it is first written there, a byte at its
+  offset in the piece.
+  - *Header.* Little-endian throughout: the mark `BWPS`; the version, a
+    u16, = 1; the count of named slots, a u32; then `count` entries of a
+    u32 piece index each, entry *i* the piece slot *i* holds, in slot
+    order. Slots are named in order, so the named slots are the lowest
+    `count`, and the count is the commit point. On load the store is
+    damaged unless the mark matches, the version is 1, the store's size
+    (not the bytes read) is at least `10 + 4 × count` and the entries fit
+    the header's room (a count above the room's capacity is damage), and
+    the indexes are distinct and each a piece two written files share (so
+    below the torrent's piece count). Bytes past the counted entries are a
+    torn append of an entry not yet counted: they are ignored, and the next
+    entry is written over them at `10 + 4 × count`. The file is not cut
+    back there, as slots follow the header's room.
+  - *Join.* The session reads the header before its first slot
+    (`SwarmJob::store_slots`), from the store's size (`StoragePort::size`)
+    and its bytes `0..min(size, room)`, the room being
+    `PartStoreLayout::header_len`: a healthy store is often shorter than
+    the room, and a read past its end fails on disk. The rule, whole:
+    - no valid header (the store is absent, has size 0, or holds fewer
+      than ten bytes, as a creation cut short): new only if no piece of the
+      job is verified, and the session then writes the empty header and
+      flushes it before any slot; with a piece verified, `internal`;
+    - ten bytes or more with a wrong mark (zeros too), an unknown version,
+      or entries failing the checks above: damage, `internal`, whatever
+      the record holds;
+    - every verified piece with bytes of a file that has no part must have
+      a named slot that starts before the store's end, else `internal`;
+    - a slot named for a piece that is not verified is kept: a crash
+      between the name's flush and `Durable` leaves one, and the piece is
+      fetched again into it;
+    - a size or read that fails is `storage` (`StorageFailed`).
+
+    Damage fails the session with `Failed`, kind `internal`, never
+    retried, and the store is never read in part, guessed at, or
+    rewritten.
+  - *Creation.* The core creates a store exclusively (`create_new`),
+    writes the empty header (`SlotTable::new(..).header()`), flushes the
+    file, then flushes its folder (fsync on the directory, as finalize
+    does), and only then the record claims it and the core joins with it.
+    A crash between any two steps leaves no store, an empty one, or one
+    with an empty header.
+  - *A leftover store.* The store's path is the job's own, so a file
+    there that the record does not claim is this job's, left by a crash
+    between creation and the claim. `create_new` stays the first attempt;
+    "exists" leads to adopting the file, never to a failure, and the file
+    is never deleted. If the record holds no verified piece, the core
+    resets it (truncates it to 0, writes the empty header, flushes the
+    file, fsyncs the folder), then the record claims it. If the record
+    holds verified pieces but claims no store, the record contradicts
+    itself: `internal`.
+  - *Naming.* §7.5's order, per slot, when its piece is first written:
+    the slot is taken (`SlotTable::take`); its entry is written and
+    flushed; the count is raised to take it in, written and flushed; only
+    then does any byte of the piece enter the slot. Namings are
+    serialized, one at a time and in slot order, taking and naming
+    together, even with pieces in flight in parallel: an entry is written
+    only while its slot is the next to count, and the count rises by one,
+    written only once that entry and every lower one are flushed. So the
+    count never covers an entry that is not on disk, and never falls.
+    Within a session a slot is named once, and the contract checks the
+    order per session; a
+    slot named in an earlier session is written again when its piece is
+    fetched again (*Join*). So no byte lands in a slot the header does not
+    name: after a crash a slot is either counted or holds none of its
+    piece's bytes, and one not counted is taken again. A piece that hashed
+    wrong keeps its slot and is fetched into it again.
+  - *Verified apart from naming.* `Durable` for a piece needs only its
+    own slot named and its own bytes flushed, never anything of another
+    slot, so a stalled piece holds its slot and blocks no other. A piece
+    that stops being wanted keeps its named slot; after a reopen it is a
+    named slot of a piece not verified, kept, and fetched into again if
+    wanted. The cost: one named slot, a piece's length, per piece ever
+    started, kept until the job ends. So `have` always means that every
+    byte of the piece is on disk, in its file's part or in the store
+    (padding aside), and the piece can be seeded.
+  - *Bound.* `PartStoreLayout::bound`: the header and one slot per piece a
+    selected file shares with a written file that is not. Slots are never
+    given back, so it bounds the store's growth under a selection, not its
+    size after the selection changed or after pieces stopped being wanted.
+  - When a skipped file is selected, the core prepares its part and moves
+    into it the store's bytes for its verified pieces
+    (`SlotTable::spans_of_file`, from the header as read) before joining
+    again; a file that had a part keeps it. Removing the job discards the
+    store. A torrent whose files all start on a piece (v2, a padded
+    hybrid) never uses it.
+- **Durable.** A piece is recorded verified only once its bytes are
+  durable (A-90). `PieceVerified` says a piece hashed right and is
+  written; the session then flushes every part holding its bytes and,
+  only once that flush has returned, sends `Durable { pieces }`, which the
+  core alone records from (`SwarmEvent::durable_pieces`). A piece is
+  reported durable only after it was reported verified in the same
+  session, and never once it failed there; a piece of `have` is not
+  reported again. The contract reads the storage's log when the event
+  arrives, so an event sent before its flush returns is a fault even when
+  the log happens to show the flush. A crash between the hash and that flush
+  costs a fetch, never a piece recorded whose bytes are gone; the part
+  store's check at join is the second line. The libtorrent adapter sends
+  it after `flush_cache` and its `cache_flushed_alert`, then an fsync of
+  the files written.
 - **Session rules.** `next_event` is cancel-safe: dropping its future
-  loses nothing. `Metadata`, `PieceVerified`, `Finished`, and
-  `StorageFailed` are never dropped; `Stats` may be merged. `set_rates`
+  loses nothing. `Metadata`, `PieceVerified`, `Durable`,
+  `Finished`, and `StorageFailed` are never dropped; `Stats` may be merged. `set_rates`
   with `Some(0)` moves no payload in that direction (`None` is
   unlimited). Dropping a session without `leave` stops all of its traffic
   and lets go of the storage before the drop returns. A private torrent's
@@ -2516,7 +2616,10 @@ A failed job carries `error { kind, message, detail?, challenge?, source_id? }` 
 `remote_changed`, `no_source`, `checksum_mismatch`, `storage`,
 `signature_invalid`, `post_process`, `archive_password`,
 `archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`,
-`file_exists` (a file has the job's name under `skip` or `fail`).
+`file_exists` (a file has the job's name under `skip` or `fail`),
+`internal` (Bitwire itself failed: a bug, or damage to its own records,
+such as a swarm job the core built that does not fit its torrent; never
+retried, and never what a plugin reports).
 `detail` says what the failure was beyond its kind, when the engine could
 tell: `unresolved_host`, `untrusted_certificate`, for `file_exists` the
 policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder

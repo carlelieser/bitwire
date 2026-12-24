@@ -100,6 +100,10 @@ impl StoragePort for HeldReads {
         self.inner.flush(part).await
     }
 
+    async fn size(&self, part: &PartHandle) -> Result<u64, StorageError> {
+        self.inner.size(part).await
+    }
+
     async fn close(&self, part: PartHandle) -> Result<(), StorageError> {
         self.released.fetch_add(1, Ordering::SeqCst);
         self.inner.close(part).await
