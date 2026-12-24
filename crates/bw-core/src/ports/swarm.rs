@@ -113,8 +113,10 @@ pub struct SwarmJob {
     /// takes the next slot when first written, and the slot is named
     /// ([`SlotTable::take`](crate::torrent::SlotTable::take)), each write
     /// flushed, before any byte of the piece enters it; so a piece in
-    /// flight never waits on another. `None` only when every written file
-    /// has a part.
+    /// flight never waits on another. Namings are serialized, one at a
+    /// time and in slot order: the count rises by one, and is written only
+    /// once the entry it takes in, and every lower one, is flushed. `None`
+    /// only when every written file has a part.
     pub part_store: Option<PartHandle>,
     pub priorities: Vec<FilePriority>,
     /// The pieces verified before this session: every byte of each is on

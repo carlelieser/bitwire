@@ -18,13 +18,15 @@ pub enum StoreSlots {
 }
 
 impl SwarmJob {
-    /// The slots of the part store whose first bytes, up to the header's
-    /// room, are `head`, and which holds `size` bytes. A store that does
-    /// not fit is damage to Bitwire's own records, refused as `internal`
-    /// and never retried: a damaged header, a store shorter than a
-    /// header's prefix while a piece is verified, or no named slot within
-    /// the store for a verified piece that has bytes of a file without a
-    /// part. A named slot of a piece not verified is kept.
+    /// The slots of the part store that holds `size` bytes, from `head`,
+    /// its bytes `0..min(size, room)` where the room is
+    /// `PartStoreLayout::header_len`: a read past the store's end fails
+    /// on disk, and the header's length is checked against `size`. A
+    /// store that does not fit is damage to Bitwire's own records, refused
+    /// as `internal` and never retried: a damaged header, a store shorter
+    /// than a header's prefix while a piece is verified, or no named slot
+    /// within the store for a verified piece that has bytes of a file
+    /// without a part. A named slot of a piece not verified is kept.
     pub fn store_slots(
         &self,
         torrent: &Metainfo,

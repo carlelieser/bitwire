@@ -57,6 +57,13 @@ pub struct Script {
     /// verified: the fault of a broken adapter, which the contract suite
     /// must refuse.
     pub reports_durable_first: bool,
+    /// A session reports each piece failed right after it reports it
+    /// verified: a fault the contract suite must refuse.
+    pub fails_after_verified: bool,
+    /// A session writes none of a piece's bytes that go to the part store,
+    /// yet reports the piece verified and durable: a fault the contract
+    /// suite must refuse.
+    pub skips_store_writes: bool,
 }
 
 /// When a session names a part store slot. Only `InOrder` keeps §7.5's
@@ -71,6 +78,9 @@ pub enum SlotNaming {
     MidSlot,
     /// In order, then again once every byte is written.
     Twice,
+    /// The count first, before the entry it takes in, then the entry and
+    /// the count again in order.
+    CountAhead,
 }
 
 pub(crate) struct Seeded {

@@ -4,8 +4,8 @@
 //! header does not name.
 
 use bw_core::path::PartHandle;
-use bw_core::ports::{StorageError, StoreSlots, SwarmEvent};
-use bw_core::torrent::{Metainfo, Naming, PartStoreLayout};
+use bw_core::ports::{StorageError, StoragePort, StoreSlots, SwarmEvent};
+use bw_core::torrent::{HeaderWrite, Metainfo, Naming, PartStoreLayout};
 use bytes::Bytes;
 
 use super::SlotNaming;
@@ -49,12 +49,11 @@ impl FakeSession {
             return Ok(());
         };
         let storage = &self.context.storage;
-        let entry = Bytes::copy_from_slice(&naming.entry.bytes);
-        storage.write_at(&store, naming.entry.offset, entry).await?;
-        storage.flush(&store).await?;
-        let count = Bytes::copy_from_slice(&naming.count.bytes);
-        storage.write_at(&store, naming.count.offset, count).await?;
-        storage.flush(&store).await
+        if self.slot_naming() == SlotNaming::CountAhead {
+            write_flushed(storage.as_ref(), store, &naming.count).await?;
+        }
+        write_flushed(storage.as_ref(), store, &naming.entry).await?;
+        write_flushed(storage.as_ref(), store, &naming.count).await
     }
 
     /// The writes naming `piece`'s slot, kept with the fetch so a fault
@@ -104,4 +103,14 @@ impl FakeSession {
     pub(super) fn slot_naming(&self) -> SlotNaming {
         self.context.seeded.script.naming
     }
+}
+
+async fn write_flushed(
+    storage: &dyn StoragePort,
+    store: PartHandle,
+    write: &HeaderWrite,
+) -> Result<(), StorageError> {
+    let bytes = Bytes::copy_from_slice(&write.bytes);
+    storage.write_at(&store, write.offset, bytes).await?;
+    storage.flush(&store).await
 }

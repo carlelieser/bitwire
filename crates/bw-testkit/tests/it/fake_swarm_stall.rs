@@ -1,6 +1,8 @@
-//! A slot is named when its piece is first written (A-92): a stored piece
-//! whose peers stall holds its named slot and blocks no other, so the
-//! next stored piece is named, verified, and made durable while it waits.
+//! A torrent with two stored pieces. A slot is named when its piece is
+//! first written (A-92): a stored piece whose peers stall holds its named
+//! slot and blocks no other, so the next stored piece is named, verified,
+//! and made durable while it waits. And bytes past the counted entries
+//! are written over by the next entry, never read.
 
 use std::sync::Arc;
 
@@ -40,8 +42,9 @@ async fn new_store(storage: &dyn StoragePort, torrent: &Metainfo) -> PartHandle 
     store
 }
 
-/// The torrent of three files, seeded so that piece 1's peers stall.
-fn seed_stalling(swarm: &FakeSwarm) -> Arc<Metainfo> {
+/// The torrent of three files, seeded so that the peers of `stalls`
+/// stall.
+fn seed(swarm: &FakeSwarm, stalls: Vec<u32>) -> Arc<Metainfo> {
     let [a, b, c] = <[Vec<u8>; 3]>::try_from(contents()).expect("three files");
     let builder = TorrentBuilder::new("t", Version::V1)
         .piece_length(PIECE)
@@ -49,7 +52,7 @@ fn seed_stalling(swarm: &FakeSwarm) -> Arc<Metainfo> {
         .file(&["b"], b)
         .file(&["c"], c);
     let script = Script {
-        stalls: vec![1],
+        stalls,
         ..Script::default()
     };
     swarm.seed(&builder.build(), &contents(), script)
@@ -58,7 +61,7 @@ fn seed_stalling(swarm: &FakeSwarm) -> Arc<Metainfo> {
 #[test]
 fn a_stalled_piece_holds_its_slot_and_the_next_stored_piece_goes_durable() {
     let swarm = FakeSwarm::default();
-    let torrent = seed_stalling(&swarm);
+    let torrent = seed(&swarm, vec![1]);
     let storage = WatchedStorage::new(storage() as Arc<dyn StoragePort>);
     let checked = async {
         let parts = prepare(storage.as_ref(), &torrent, &PRIORITIES).await;
@@ -76,15 +79,54 @@ fn a_stalled_piece_holds_its_slot_and_the_next_stored_piece_goes_durable() {
             seen => seen == durable,
         });
         assert!(is_durable, "piece 2 waits on piece 1");
-        let size = storage.size(&store).await.expect("the store's size");
-        let head = storage.read_at(&store, 0..size.min(layout.header_len())).await;
-        let slots = SlotTable::read(layout.clone(), &head.expect("read the header"), size);
-        let slots = slots.expect("a header that fits").expect("a header");
+        let slots = slots(storage.as_ref(), store, &layout).await;
         let start = layout.header_len();
         assert_eq!(
             (slots.slot(1), slots.slot(2)),
             (Some(start), Some(start + PIECE)),
             "each slot named when its piece was first written"
+        );
+    };
+    checked.now_or_never().expect("the fake never waits");
+}
+
+async fn slots(storage: &dyn StoragePort, store: PartHandle, layout: &PartStoreLayout) -> SlotTable {
+    let size = storage.size(&store).await.expect("the store's size");
+    let head = storage.read_at(&store, 0..size.min(layout.header_len())).await;
+    let slots = SlotTable::read(layout.clone(), &head.expect("read the header"), size);
+    slots.expect("a header that fits").expect("a header")
+}
+
+#[test]
+fn a_stale_entry_past_the_count_is_written_over_by_the_next_slot_s() {
+    let swarm = FakeSwarm::default();
+    let torrent = seed(&swarm, Vec::new());
+    let storage = WatchedStorage::new(storage() as Arc<dyn StoragePort>);
+    let checked = async {
+        let parts = prepare(storage.as_ref(), &torrent, &PRIORITIES).await;
+        let store = new_store(storage.as_ref(), &torrent).await;
+        let layout = PartStoreLayout::of(&torrent);
+        let mut counted = SlotTable::new(layout.clone());
+        counted.take(1);
+        let mut header = counted.header();
+        header.extend([1, 0, 0, 0]);
+        let written = storage.write_at(&store, 0, Bytes::from(header)).await;
+        written.expect("count piece 1's slot, with a stale entry for it after");
+        storage.flush(&store).await.expect("flush the header");
+        let job = SwarmJob {
+            part_store: Some(store),
+            ..job(&torrent, &parts, PRIORITIES.to_vec())
+        };
+        let shared = Arc::clone(&storage) as Arc<dyn StoragePort>;
+        let mut session = swarm.join(job, shared).await.expect("join");
+        let is_finished = (0..100).any(|_| event(session.as_mut()) == SwarmEvent::Finished);
+        assert!(is_finished, "the session finishes");
+        let slots = slots(storage.as_ref(), store, &layout).await;
+        let start = layout.header_len();
+        assert_eq!(
+            (slots.taken(), slots.slot(1), slots.slot(2)),
+            (2, Some(start), Some(start + PIECE)),
+            "piece 2's entry written over the stale one"
         );
     };
     checked.now_or_never().expect("the fake never waits");

@@ -63,10 +63,10 @@ fn bytes_past_the_counted_entries_are_not_read_and_the_next_entry_lands_on_them(
     let mut counted = SlotTable::new(layout.clone());
     counted.take(3);
     let mut torn = counted.header();
-    torn.extend([4, 0]);
+    torn.extend([4, 0, 0, 0, 6, 0]);
     let read = read(&layout, &torn, torn.len() as u64);
     let mut read = read
-        .expect("two bytes of an entry not counted")
+        .expect("an entry and two bytes of another, not counted")
         .expect("a header");
     assert_eq!(read, counted, "the counted entry alone");
     let naming = read.take(4).and_then(|taken| taken.naming).expect("a slot named");
@@ -75,6 +75,34 @@ fn bytes_past_the_counted_entries_are_not_read_and_the_next_entry_lands_on_them(
         (14, 2u32.to_le_bytes()),
         "the next entry, right after the counted one"
     );
+}
+
+#[test]
+fn a_count_past_the_store_s_size_is_refused_whatever_bytes_were_read() {
+    let layout = PartStoreLayout::of(&five_shared());
+    let mut one = SlotTable::new(layout.clone());
+    one.take(3);
+    let mut head = one.header();
+    head[6] = 2;
+    head.resize(layout.header_len() as usize, 0);
+    assert_eq!(
+        read(&layout, &head, 14),
+        Err(DamagedHeader::Length),
+        "a count of 2 in a store of 14 bytes, read padded to the room"
+    );
+}
+
+/// A header naming every shared piece and one more, as long as its count
+/// says, so only the room's bound refuses it.
+fn past_the_room(layout: &PartStoreLayout) -> Vec<u8> {
+    let mut table = SlotTable::new(layout.clone());
+    for piece in [1, 2, 3, 4, 6] {
+        table.take(piece);
+    }
+    let mut header = table.header();
+    header[6] = 6;
+    header.extend([5, 0, 0, 0]);
+    header
 }
 
 /// A header naming pieces 4 and 1, with one edit per check it must fail:
@@ -99,6 +127,7 @@ fn damaged(layout: &PartStoreLayout) -> Vec<(&'static str, Vec<u8>, u64, Damaged
         ("the next version", edit(4, &[2, 0]), LARGE, Version(2)),
         ("cut short", short, LARGE, Length),
         ("more slots than room", edit(6, &[6, 0, 0, 0]), LARGE, Length),
+        ("more entries than room", past_the_room(layout), LARGE, Length),
         (
             "a piece past the last",
             edit(14, &[99, 0, 0, 0]),

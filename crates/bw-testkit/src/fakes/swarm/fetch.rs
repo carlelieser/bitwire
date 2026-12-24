@@ -205,6 +205,9 @@ impl FakeSession {
         let (part, offset) = self
             .place_of(torrent, u64::from(piece), span)
             .expect("a held piece has a place for every byte");
+        if self.context.seeded.script.skips_store_writes && Some(part) == self.job.part_store {
+            return Ok(());
+        }
         let range = usize::try_from(span.range.start).expect("in memory")
             ..usize::try_from(span.range.end).expect("in memory");
         let mut data = self.context.seeded.files[span.file][range].to_vec();
@@ -232,10 +235,18 @@ impl FakeSession {
     }
 
     /// `event`, or first the `Durable` that follows it, as a broken
-    /// adapter the script makes reports a piece durable before verified.
+    /// adapter the script makes reports a piece durable before verified;
+    /// or `event` followed by its piece failing, as another reports.
     async fn report(&mut self, torrent: &Metainfo, event: SwarmEvent) -> SwarmEvent {
-        let is_early = self.context.seeded.script.reports_durable_first;
-        if !is_early || !matches!(event, SwarmEvent::PieceVerified(_)) {
+        let SwarmEvent::PieceVerified(piece) = event else {
+            return event;
+        };
+        let script = &self.context.seeded.script;
+        if script.fails_after_verified {
+            self.pending = Some(SwarmEvent::PieceFailed(piece));
+            return event;
+        }
+        if !script.reports_durable_first {
             return event;
         }
         let Some(durable) = self.make_durable(torrent).await else {

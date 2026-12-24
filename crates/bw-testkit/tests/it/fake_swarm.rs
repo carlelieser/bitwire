@@ -72,6 +72,36 @@ fn the_contract_refuses_a_swarm_that_reports_a_piece_durable_before_verifying_it
 }
 
 #[test]
+#[should_panic(expected = "count was raised before slot")]
+fn the_contract_refuses_a_swarm_that_writes_a_count_before_its_entry() {
+    let script = Script {
+        naming: SlotNaming::CountAhead,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
+}
+
+#[test]
+#[should_panic(expected = "failed after it was verified")]
+fn the_contract_refuses_a_swarm_that_fails_a_piece_after_verifying_it() {
+    let script = Script {
+        fails_after_verified: true,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
+}
+
+#[test]
+#[should_panic(expected = "was reported durable before its bytes were written")]
+fn the_contract_refuses_a_swarm_that_reports_unwritten_bytes_durable() {
+    let script = Script {
+        skips_store_writes: true,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
+}
+
+#[test]
 fn a_corrupt_piece_fails_once_then_verifies() {
     let script = Script {
         corrupt: vec![1],

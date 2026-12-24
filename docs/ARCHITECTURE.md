@@ -565,8 +565,9 @@ pub struct SwarmJob {
     u32 piece index each, entry *i* the piece slot *i* holds, in slot
     order. Slots are named in order, so the named slots are the lowest
     `count`, and the count is the commit point. On load the store is
-    damaged unless the mark matches, the version is 1, the store holds at
-    least `10 + 4 × count` bytes and the entries fit the header's room, and
+    damaged unless the mark matches, the version is 1, the store's size
+    (not the bytes read) is at least `10 + 4 × count` and the entries fit
+    the header's room (a count above the room's capacity is damage), and
     the indexes are distinct and each a piece two written files share (so
     below the torrent's piece count). Bytes past the counted entries are a
     torn append of an entry not yet counted: they are ignored, and the next
@@ -574,7 +575,9 @@ pub struct SwarmJob {
     back there, as slots follow the header's room.
   - *Join.* The session reads the header before its first slot
     (`SwarmJob::store_slots`), from the store's size (`StoragePort::size`)
-    and its first bytes up to the header's room. The rule, whole:
+    and its bytes `0..min(size, room)`, the room being
+    `PartStoreLayout::header_len`: a healthy store is often shorter than
+    the room, and a read past its end fails on disk. The rule, whole:
     - no valid header (the store is absent, has size 0, or holds fewer
       than ten bytes, as a creation cut short): new only if no piece of the
       job is verified, and the session then writes the empty header and
@@ -610,8 +613,14 @@ pub struct SwarmJob {
   - *Naming.* §7.5's order, per slot, when its piece is first written:
     the slot is taken (`SlotTable::take`); its entry is written and
     flushed; the count is raised to take it in, written and flushed; only
-    then does any byte of the piece enter the slot. Within a session a
-    slot is named once, and the contract checks the order per session; a
+    then does any byte of the piece enter the slot. Namings are
+    serialized, one at a time and in slot order, taking and naming
+    together, even with pieces in flight in parallel: an entry is written
+    only while its slot is the next to count, and the count rises by one,
+    written only once that entry and every lower one are flushed. So the
+    count never covers an entry that is not on disk, and never falls.
+    Within a session a slot is named once, and the contract checks the
+    order per session; a
     slot named in an earlier session is written again when its piece is
     fetched again (*Join*). So no byte lands in a slot the header does not
     name: after a crash a slot is either counted or holds none of its

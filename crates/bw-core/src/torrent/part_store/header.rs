@@ -13,11 +13,12 @@ pub(super) const COUNT_AT: u64 = 6;
 /// The bytes of one entry.
 pub(super) const HEADER_ENTRY: u64 = 4;
 
-/// The pieces `head`, the store's first bytes up to the header's room,
-/// names, slot by slot, in a store of `size` bytes; `None` when it holds
-/// fewer bytes than the prefix, as a store whose creation was cut short.
-/// Bytes past the counted entries are an entry not yet counted, and are
-/// not read.
+/// The pieces `head`, the store's first `min(size, room)` bytes, names,
+/// slot by slot, in a store of `size` bytes; `None` when it holds fewer
+/// bytes than the prefix, as a store whose creation was cut short. The
+/// store must hold `10 + 4 × count` bytes by its size, whatever `head`
+/// holds past them. Bytes past the counted entries are an entry not yet
+/// counted, and are not read.
 pub(super) fn parse(
     layout: &PartStoreLayout,
     head: &[u8],
@@ -36,7 +37,7 @@ pub(super) fn parse(
     }
     let count = u64::from(read_u32(&prefix[6..]));
     let end = HEADER_PREFIX + HEADER_ENTRY * count;
-    if end > layout.header_len() {
+    if end > layout.header_len() || end > size {
         return Err(DamagedHeader::Length);
     }
     let entries = head
