@@ -41,7 +41,7 @@ async function open() {
   };
   let form: AddForm | undefined;
   render(() => {
-    form = createAddForm(api, "", () => undefined, () => plugins);
+    form = createAddForm(api, "", { findJob: () => undefined, pluginsFor: () => plugins });
     return <EntryList form={form} sizeBase={1000} />;
   });
   await settleReads();

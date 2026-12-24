@@ -75,7 +75,7 @@ use bw_core::ports::{
     VerifyPort,
 };
 
-pub use add::{AddJob, Added, NewJob, PreviewRow, RowAnswer};
+pub use add::{AddJob, Added, Batch, NewJob, PreviewRow, RowAnswer};
 pub use bulk::{BATCH, Bulk, Refused, Skip, Skipped};
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
