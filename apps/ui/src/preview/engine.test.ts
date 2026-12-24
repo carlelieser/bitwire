@@ -192,7 +192,7 @@ describe("undo", () => {
 
     const restored = await engine.jobRestore({ undo: removed.undo ?? "" });
 
-    expect(restored.filesNotRestored).toEqual(removed.removed);
+    expect(restored.filesNotRestored).toEqual(removed.ids);
   });
 
   it("refuses an undo that comes too late as the engine does", async () => {
@@ -209,6 +209,16 @@ describe("undo", () => {
     const running = await find("ubuntu-26.04-desktop-amd64.iso");
 
     expect((await engine.jobRemove({ ids: [running?.id ?? ""] })).undo).toBeUndefined();
+  });
+
+  it("keeps a cancelled download's partial data when the disk refuses it, and brings the download back", async () => {
+    const engine = new FakeEngine(SCENARIOS["data-kept"], NOW);
+    const running = (await engine.jobList()).jobs.find((entry) => entry.name === "ubuntu-26.04-desktop-amd64.iso");
+    const removed = await engine.jobRemove({ ids: [running?.id ?? ""] });
+
+    expect(removed.dataKept).toEqual([{ id: running?.id, storage: "permission_denied" }]);
+    const restored = await engine.jobRestore({ undo: removed.undo ?? "" });
+    expect(restored.jobs.map((entry) => entry.id)).toEqual([running?.id]);
   });
 });
 

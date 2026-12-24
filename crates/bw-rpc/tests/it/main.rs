@@ -3,6 +3,7 @@
 
 mod add_bounds;
 mod add_refusals;
+mod bulk;
 mod categories;
 mod checksums;
 mod command_bounds;

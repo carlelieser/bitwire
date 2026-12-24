@@ -45,8 +45,8 @@ pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use random::RandomPort;
 pub use records::{
-    Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord,
-    SealedContext,
+    Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord,
+    ResourceRecord, SealedContext,
 };
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{StatePort, StateWrite};
