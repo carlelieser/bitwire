@@ -43,6 +43,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         limit_presets: settings.limit_presets.iter().copied().map(format_rate).collect(),
         idle_exit: idle_exit_text(settings.idle_exit),
         allow_sideload: settings.allow_sideload,
+        welcome_version: settings.welcome_version,
         sources,
         policy: None,
     }

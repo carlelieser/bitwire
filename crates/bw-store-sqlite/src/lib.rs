@@ -15,6 +15,7 @@ pub mod history;
 mod jobs;
 mod kept_options;
 mod log;
+mod marks;
 mod migrate;
 mod option_keys;
 mod plugin_kv;
@@ -48,6 +49,7 @@ use bw_core::time::Timestamp;
 use bw_core::torrent::{InfoHashes, TorrentProgress, TorrentRecord};
 use rusqlite::Connection;
 
+pub use marks::{ENGINE_MARKS, ENGINE_MARKS_AT_V26};
 pub use migrate::{current_schema, latest_schema};
 
 /// The engine's state database.
