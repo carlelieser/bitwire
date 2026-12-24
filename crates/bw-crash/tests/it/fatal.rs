@@ -1,6 +1,6 @@
 //! A panic off the main path writes a report too, not known to be fatal; a
 //! place that panics again writes one such report in a run; and a crash's
-//! report is never left out (A-125).
+//! report is left out by no limit, nor written over (A-125).
 
 use crate::support::{fatal_by_time, installed, on_thread, panic_with, previous_calls, the_report};
 
@@ -82,7 +82,7 @@ fn a_crash_from_a_place_that_wrote_a_report_before_writes_one_all_the_same() {
 }
 
 #[test]
-fn a_crash_in_the_second_of_an_earlier_report_takes_its_place() {
+fn a_crash_in_the_second_of_an_earlier_report_is_written_beside_it() {
     let dir = tempfile::tempdir().expect("temp dir");
     let (reports, switch, clock) = installed(dir.path());
     switch.set(true);
@@ -94,7 +94,7 @@ fn a_crash_in_the_second_of_an_earlier_report_takes_its_place() {
         panic!("main's, in the same second");
     });
 
-    assert_eq!(fatal_by_time(&reports), [(1, true)]);
+    assert_eq!(fatal_by_time(&reports), [(1, false), (1, true)]);
 }
 
 #[test]

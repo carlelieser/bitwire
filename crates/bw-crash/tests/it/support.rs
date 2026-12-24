@@ -87,6 +87,20 @@ pub fn report_of(process: Process) -> Report {
     }
 }
 
+/// The name of this process's report of `seconds` that took name
+/// `counter`.
+pub fn ours(seconds: i64, counter: u64) -> String {
+    format!("{seconds}-{}-{counter}.json", std::process::id())
+}
+
+/// Puts in `folder` a report another run wrote at `seconds`, as process 1,
+/// which no test is.
+pub fn from_an_earlier_run(folder: &Path, seconds: i64) {
+    std::fs::create_dir_all(folder).expect("folder");
+    let text = serde_json::to_string(&report_of(Process::Engine)).expect("JSON");
+    std::fs::write(folder.join(format!("{seconds}-1-0.json")), text).expect("write");
+}
+
 /// The names in `folder`, sorted.
 pub fn names_in(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(folder)
@@ -103,7 +117,7 @@ pub fn names_in(folder: &Path) -> Vec<String> {
     names
 }
 
-/// Each report saved, newest first: its second and whether it is fatal.
+/// Each report saved, as listed: its second and whether it is fatal.
 pub fn fatal_by_time(reports: &Reports) -> Vec<(i64, bool)> {
     let saved = reports.list().expect("list the reports");
     saved
