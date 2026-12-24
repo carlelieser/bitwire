@@ -7,8 +7,8 @@ import { commandRunner } from "./failure";
 
 function engineThat(answer: () => Promise<unknown>): EngineApi {
   const transport: EngineTransport = {
-    connect: () => Promise.resolve({ engine: "0", apiVersion: 1, dataDir: "/data" }),
-    restart: () => Promise.resolve({ engine: "0", apiVersion: 1, dataDir: "/data" }),
+    connect: () => Promise.resolve({ engine: "0", apiVersion: 1, dataDir: "/data", methods: [] }),
+    restart: () => Promise.resolve({ engine: "0", apiVersion: 1, dataDir: "/data", methods: [] }),
     watch: () => () => undefined,
     listen: () => () => undefined,
     call: answer,

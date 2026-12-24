@@ -15,6 +15,7 @@ import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs } from "./manyJobs";
 import { retentionScenarios } from "./retentionScenarios";
 import { pluginJobs } from "./pluginJobs";
+import { FULL_PLUGIN_METHODS, MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { signInJobs } from "./signInJobs";
 import { BUSY_TICK_MS, busySearchJobs, filterSearchJobs, searchJobs } from "./searchJobs";
 import { requestJobs, requestTabJobs } from "./requestJobs";
@@ -67,6 +68,10 @@ export interface Scenario {
   retiredCategories?: readonly string[];
   /** The engine has plugins: the preview's fake ones (`pluginList.ts`); without, none, as the engine has today. */
   hasPlugins?: boolean;
+  /** The plugin methods the engine lists in `api.hello` (`pluginMethods.ts`); main's when absent. */
+  pluginMethods?: readonly string[];
+  /** The settings window reaches the plugins through the engine's `plugin.*` methods and the real gateway, over the preview's plugins. */
+  hasEnginePlugins?: boolean;
   /** What the add dialog starts with when the address gives no `text`. */
   addText?: () => string;
   /** How long the engine takes to answer a probe; at once when absent. */
@@ -291,6 +296,27 @@ export const SCENARIOS = {
       "Plugins: GitHub Releases (settings in groups, an option source whose first answer fails, a sign-in that finishes after 3 s, columns, a Release panel, actions with every effect, one opening a javascript: link the client refuses), ntfy (every other field type; its test button fails once; a topic of `taken` is refused; an update waits), Mirror Finder (asks a question of `paused-needs-input.bin`; its saved settings are an older version's: a region no longer offered, and a relay whose user name and password the engine took out), Media Info (turned off, which pauses `paused-downloader-off.bin`), a plugin whose text is markup, one whose description is refused, a faulted one with an update that adds a high-risk permission (Update to 0.5.0… opens its approval), and a blocked one. Install from file… offers in turn a package from a verified publisher, an unsigned one, and one with high-risk permissions under a hostile name; each opens the install review, and a link a plugin opens asks first, naming its host. In the add dialog a `/releases/` link shows GitHub Releases' fields (its assets follow the platform and the link's version) and, unless its category is Documents, its signature check, with ntfy's summary once for each call's rows; a `release-updated` link is refused for Linux; `mediainfo` names Media Info, which the engine turned on after the list was read, so the row says it is off; `hostile` names the markup plugin; `refused-panel` names the one whose description is refused.",
     jobs: pluginJobs,
     hasPlugins: true,
+  },
+  "plugins-engine": {
+    ...EVERYTHING,
+    description:
+      "Settings → Plugins through the engine's `plugin.*` methods and the real gateway, over the preview's plugins, with the engine listing every plugin method: each plugin's page has Settings, Permissions, Activity, and About, **Run now** on its task, and **Update** where one is on offer.",
+    hasEnginePlugins: true,
+    pluginMethods: FULL_PLUGIN_METHODS,
+  },
+  "plugins-engine-main": {
+    ...EVERYTHING,
+    description:
+      "As `plugins-engine`, with the engine listing the plugin methods main has: the list, switches, Permissions, Activity, **Install from file…**, and **Uninstall…** work; there is no Settings tab, no **Update**, and no **Run now**.",
+    hasEnginePlugins: true,
+    pluginMethods: MAIN_PLUGIN_METHODS,
+  },
+  "plugins-engine-readonly": {
+    ...EVERYTHING,
+    description:
+      "As `plugins-engine-main`, with the engine listing neither `plugin.grant` nor `plugin.revoke`: a plugin's Permissions tab shows each permission's state with no buttons, and says the engine can't change them.",
+    hasEnginePlugins: true,
+    pluginMethods: MAIN_PLUGIN_METHODS.filter((method) => method !== "plugin.grant" && method !== "plugin.revoke"),
   },
 } satisfies Record<string, Scenario>;
 
