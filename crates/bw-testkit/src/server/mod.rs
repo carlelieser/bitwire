@@ -15,6 +15,7 @@ mod digest;
 mod fault;
 mod redirect;
 mod respond;
+mod serve;
 mod sign_in;
 mod tls;
 mod wire;

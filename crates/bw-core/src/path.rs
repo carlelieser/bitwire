@@ -104,6 +104,14 @@ pub struct NameFolding {
 }
 
 impl NameFolding {
+    /// The coarsest folding, for names whose volume is not known (a
+    /// category's default folder): case and normalization both ignored, so
+    /// it joins every pair NTFS or APFS holds as one.
+    pub const STRICTEST: Self = Self {
+        is_case_insensitive: true,
+        is_normalization_insensitive: true,
+    };
+
     /// The form of `name` that every name the volume holds as the same one
     /// shares. Ignoring case, it is at least as coarse as both NTFS, which
     /// upper-cases each character alone (`ı` and `i` are both `I`), and
