@@ -11,8 +11,8 @@ use crate::job::State;
 use crate::locator::Locator;
 use crate::log::LoggedEntry;
 use crate::ports::{AuthChallenge, FailureDetail, JobConflict};
-use crate::text_bounds::{CutTexts, JobText};
 use crate::response::ProbeResponse;
+use crate::text_bounds::{CutTexts, JobText};
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
