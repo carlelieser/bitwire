@@ -152,10 +152,25 @@ fn params_refused(path: &str, cause: &str) -> RpcError {
     if !cause.starts_with("unknown field `") {
         return RpcError::new(ErrorKind::InvalidParams, invalid_params(path, cause));
     }
-    let message = format!("`{path}` is not a field this engine takes");
     let mut data = ErrorData::of(ErrorKind::InvalidParams);
-    data.path = Some(path.to_owned());
-    RpcError::with_data(data, message)
+    data.path = Some(unknown_field_path(path, cause));
+    RpcError::with_data(data, "this engine does not take this field")
+}
+
+/// The path to the unknown field `cause` names. Serde's path stops before
+/// it inside an internally tagged enum, which is read whole first, so the
+/// field is added there.
+fn unknown_field_path(path: &str, cause: &str) -> String {
+    let field = cause
+        .strip_prefix("unknown field `")
+        .and_then(|rest| rest.split_once('`'))
+        .map(|(field, _)| field);
+    match field {
+        Some(field) if !path.ends_with(&format!(".{field}")) && path != field => {
+            format!("{path}.{field}")
+        }
+        _ => path.to_owned(),
+    }
 }
 
 /// What a refusal of params says: where they went wrong, and which field

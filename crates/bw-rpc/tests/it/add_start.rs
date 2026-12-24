@@ -92,3 +92,29 @@ async fn an_option_this_engine_does_not_know_is_refused_where_it_was_given() {
     );
     assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(0));
 }
+
+/// Unknown fields inside nested options, where a parser other than the
+/// schema's could take them: an internally tagged enum and an entry's own
+/// options. Each is refused at its path.
+#[tokio::test(start_paused = true)]
+async fn an_unknown_field_inside_credentials_or_an_entrys_options_is_refused_where_it_is() {
+    let mut peer = Peer::ready().await;
+    let credentials = json!({ "scheme": "bearer", "token": "abc", "zz": 1 });
+    let cases = [
+        (
+            json!({ "inputs": [URL], "options": { "credentials": credentials } }),
+            "options.credentials.zz",
+        ),
+        (
+            json!({ "inputs": [{ "input": URL, "options": { "zz": 1 } }] }),
+            "inputs[0].options.zz",
+        ),
+    ];
+
+    for (params, path) in cases {
+        let error = peer.call("job.add", params).await.error.expect("refused");
+
+        assert_eq!(error.data, json!({ "kind": "invalid_params", "path": path }));
+    }
+    assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(0));
+}
