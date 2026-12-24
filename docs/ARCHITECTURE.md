@@ -145,7 +145,9 @@ Dependency rule: arrows point **down to `bw-core`** only. Adapters depend on
 `bw-core` and receives adapters as trait objects at startup. `bw-rpc` depends
 on `bw-app`. The composition root (`bw-engine`) is the only library crate that
 depends on every adapter; the `bitwired` binary, the CLI's `--standalone`
-mode, and the mobile shells embed it. `cargo-deny` and a
+mode, and the mobile shells embed it. One adapter is the executables' own:
+`bw-integrate`, Bitwire's place in the OS outside its folders (the login
+item), which the desktop shell and the CLI use directly. `cargo-deny` and a
 `cargo xtask check-layers` lint enforce this.
 
 ## 4. Repository layout
@@ -169,6 +171,7 @@ bitwire/
 │   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename
 │   ├── bw-adapter-digest/    VerifyPort: MD5, SHA-1, SHA-256, SHA-512, BLAKE3
 │   ├── bw-adapter-os/        CredentialPort, NotifyPort, PowerPort, NetEnvPort per OS
+│   ├── bw-integrate/         the OS login item per system, for the shell and the CLI
 │   ├── bw-plugin-host/       Wasmtime host, WIT bindings, capability broker (v0.2)
 │   └── bw-testkit/           fake ports, fault-injecting HTTP server, fixtures
 ├── bins/
@@ -2895,6 +2898,50 @@ deltas rather than full snapshots:
   change nothing. A second start with `--hidden` leaves the window as it is:
   the running instance takes the argument out, as it does the token, so it
   is never taken as a link or file.
+- Launch at login (FEATURES F-5.1 *Startup*): the system's own login item,
+  with no setting and no copy, so a change made in the system's settings
+  shows. The windows read it through the shell's `launch_at_login` command
+  and change it through `set_launch_at_login { isOn }`; both answer the
+  state read back from the system: `off`, `on`, or `requiresApproval`.
+  `bw-integrate` builds each system's item over a small port (the autostart
+  files, the registry values, the service), so its rules are tested on
+  every system; the system calls under the ports are thin. A refusal writes
+  nothing and is typed: `{ kind }` with `appImageUnknown`,
+  `unwritablePath`, `unavailable`, or `failed` with its `operation`
+  (`read`, `write`, `remove`, `findProgram`) and the system's `reason`. The
+  window words it.
+  - Linux: an XDG autostart entry, `bitwire.desktop` in
+    `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart` when that is unset,
+    empty, or relative), written under a hidden name and renamed over the
+    old one. Its `Exec` is the program, quoted as one argument by the
+    Desktop Entry rules, then `--hidden`. Run from an AppImage (the package
+    type the bundler marks in the program, or a program under
+    `<temp>/.mount_*`), it names `$APPIMAGE`, never the program in the
+    mount, which is gone once it is unmounted. With `$APPIMAGE` unset,
+    empty, or relative, turning it on is refused with `appImageUnknown`.
+    `$APPIMAGE` alone makes no AppImage, since a program an AppImage starts
+    inherits it. An entry a desktop turned off (`Hidden=true`,
+    `X-GNOME-Autostart-enabled=false`) reads `off`. deb and rpm leave the
+    entry on removal: one naming a missing program does nothing.
+  - Windows: the value named for the product (`Bitwire`) under
+    `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding
+    `"<program>" --hidden`. Task Manager's Startup apps page turns an item
+    off with a value of the same name under
+    `…\Explorer\StartupApproved\Run` whose first byte is odd; that reads
+    `off`, and turning the item on or off here removes that value. The NSIS
+    uninstaller removes the `Run` value unless it runs for an update, and
+    the MSI removes it on removal but not in an upgrade
+    (`windows/login_item.wxs`, a deferred `reg.exe delete` run as the
+    user).
+  - macOS: `SMAppService.mainApp` (macOS 13 and later, NFR-C1), which macOS
+    removes with the app. `requiresApproval` means the person must allow
+    the item in System Settings → General → Login Items. Registering an
+    item already registered, or removing one that is not, is no failure. A
+    program outside an app bundle has no item (`unavailable`), and nothing
+    is registered for it. The service starts the main app with no
+    arguments, so this item carries no `--hidden`. Not yet: these rules
+    are built, but the shell does not call the service until its binding
+    is added, and answers `unavailable`.
 - Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
   settings, and standalone add windows go through one activator. A request
   from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the command
@@ -3274,6 +3321,7 @@ and where each value comes from.
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
 | Unicode properties | `icu_properties` 2.4 with its compiled data (Unicode 18.0.0) | General_Category, Canonical_Combining_Class, Joining_Type, Extended_Pictographic, and Grapheme_Cluster_Break for the rule for invisible characters (§12.3), from the Unicode Consortium's ICU4X, already built in through `idna`; `api/text-rule.json` carries each of them to the front end, which uses none of its JavaScript engine's own `\p{…}` classes for the rule, so both read one Unicode version |
 | OS notifications | `objc2-user-notifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
+| Login item     | An XDG autostart entry (Linux), `windows-registry` 0.6 (Windows), `SMAppService.mainApp` (macOS) | Each system's own item, written by Bitwire with no plugin: `tauri-plugin-autostart`'s macOS mechanisms are a LaunchAgent or AppleScript, and its Linux fallback names the program inside an AppImage's mount |
 | Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `x11rb` with XFixes, `wl-clipboard-rs` on data-control, and GTK (Linux) | A change signal from the system on each: the change counts of macOS and Windows, XFixes selection events, data-control `selection` events, and GTK's owner-change while focused where the compositor has no data-control; the `NSPasteboard` detect methods before a macOS read |
 
 **OS notifications after Bitwire quits.** A notification stays in the
