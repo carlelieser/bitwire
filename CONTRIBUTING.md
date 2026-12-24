@@ -65,6 +65,11 @@ stop (`apps/desktop/tests/stop`).
 A test that runs its own binary as a child names itself with
 `bw_testkit::executable::test_name(module_path!(), ...)`.
 
+The plugin host's tests build a resolver plugin for `wasm32-wasip2`
+(`crates/bw-plugin-host/fixtures/resolver`) into `target/plugin-fixture`.
+The first run fetches that crate's dependencies (`wit-bindgen`) from
+crates.io, so it needs the network once; later runs use the cache.
+
 ### The libtorrent feature
 
 `bw-adapter-torrent` compiles libtorrent and its C++ bridge only with its

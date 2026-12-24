@@ -32,7 +32,7 @@ async fn a_download_rate_of_zero_fetches_nothing(suite: &Suite<'_>) {
     assert!(trial.storage.writes().is_empty(), "wrote at a download rate of 0");
     session.set_rates(None, None);
     let verified = fetch_all(session.as_mut(), suite.piece_count()).await;
-    session.leave().await;
+    session.leave().await.expect("leave");
     assert!(
         verified.is_full(),
         "a session freed from a rate of 0 did not finish"
@@ -46,8 +46,8 @@ async fn a_full_disk_stops_the_session(suite: &Suite<'_>) {
     let mut session = trial
         .join(trial.job(&parts, None, PieceSet::empty(suite.piece_count())))
         .await;
-    let event = next(session.as_mut()).await;
-    session.leave().await;
+    let event = next(session.as_mut(), "StorageFailed").await;
+    session.leave().await.expect("leave");
     let SwarmEvent::StorageFailed(error) = event else {
         panic!("not a storage failure: {event:?}");
     };
@@ -71,7 +71,7 @@ async fn a_dropped_event_loses_nothing(suite: &Suite<'_>) {
     }
     trial.storage.release();
     let verified = fetch_all(session.as_mut(), suite.piece_count()).await;
-    session.leave().await;
+    session.leave().await.expect("leave");
     assert!(verified.is_full(), "a dropped next_event lost a piece");
 }
 
@@ -80,8 +80,8 @@ async fn nothing_is_left_after_leave_or_drop(suite: &Suite<'_>) {
     let parts = trial.parts(&[]).await;
     let empty = PieceSet::empty(suite.piece_count());
     let mut session = trial.join(trial.job(&parts, None, empty.clone())).await;
-    next(session.as_mut()).await;
-    session.leave().await;
+    next(session.as_mut(), "a piece").await;
+    session.leave().await.expect("leave");
     assert_eq!(Arc::strong_count(&trial.storage), 1, "storage held after leave");
     let session = trial.join(trial.job(&parts, None, empty)).await;
     drop(session);

@@ -6,10 +6,13 @@ pub mod feed;
 mod layers;
 mod library_time;
 mod metadata;
+pub mod msi;
 pub mod paused_sockets;
+pub mod release_git;
 mod settling;
 pub mod test_time;
 pub mod vendor;
+pub mod version;
 
 use std::path::Path;
 

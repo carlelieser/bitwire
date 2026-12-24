@@ -82,6 +82,7 @@ pub fn job(torrent: &Arc<Metainfo>, parts: &[Option<PartHandle>], priorities: Ve
         have: PieceSet::empty(u32::try_from(torrent.piece_count()).expect("few pieces")),
         down: None,
         up: None,
+        is_discovery_allowed: true,
     }
 }
 

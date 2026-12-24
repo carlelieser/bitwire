@@ -505,7 +505,8 @@ pub trait SwarmSession: Send {
     fn set_rates(&self, down: Option<u64>, up: Option<u64>);
     fn set_file_priorities(&self, priorities: &[FilePriority]);
     fn add_peers(&self, peers: &[SocketAddr]);       // at most MAX_ADDED_PEERS (200) a call
-    async fn leave(self: Box<Self>);
+    fn allow_discovery(&self);                       // DHT, PEX, LSD from now on, unless private
+    async fn leave(self: Box<Self>) -> Result<(), StorageError>;
 }
 
 pub struct SwarmJob {
@@ -518,6 +519,7 @@ pub struct SwarmJob {
     pub have: PieceSet,                     // BEP 3 bitfield of pieces wholly on disk
     pub down: Option<u64>,
     pub up: Option<u64>,
+    pub is_discovery_allowed: bool,         // DHT, PEX, LSD from the join
 }
 ```
 
@@ -562,6 +564,23 @@ pub struct SwarmJob {
   and lets go of the storage before the drop returns. A private torrent's
   session (BEP 27) never uses DHT, PEX, or LSD and connects only to peers
   given through `add_peers`.
+- **Stats.** An active session sends `Stats` at least once a second on
+  its clock, even when nothing changed.
+- **Before metadata.** A magnet link with trackers joins with only them
+  and its `x.pe` peers; the core allows DHT, PEX and LSD
+  (`allow_discovery`) once every tracker has answered its first announce
+  without a usable peer, or 60 s after the job started, whichever is
+  first, and at once when metadata shows the torrent is not private. A
+  magnet link with no tracker may use them from the start. A session
+  whose torrent is private never uses DHT, PEX or LSD; when a `Metadata`
+  shows it is, the session stops them at once and closes connections to
+  peers found through them.
+- **Join and leave.** `join` refuses, with a `ProtocolError` that is never
+  retried (`SwarmJob::check`), a job whose parts or priorities are not one
+  per file of its torrent or whose torrent does not carry its
+  `info_hashes`. `leave` returns the `StorageError` of a flush that
+  failed; the core then fails the job, and the stored bitfield stays the
+  one of the last flush that succeeded.
 - **Failures.** `Failed` carries a `ProtocolError` with its retry advice,
   as `ProtocolPort` does; `StorageFailed` carries the `StorageError` the
   session hit writing or reading a part, so `NoSpace` pauses the job with
@@ -569,15 +588,18 @@ pub struct SwarmJob {
 - **Tests.** `bw_testkit::contract::swarm` is the suite every `SwarmPort`
   passes, through the port alone and with every wait bounded by a count of
   events; the fixture gives the swarm's peers and a `Leecher` that asks
-  sessions for pieces. `bw_testkit::fakes::FakeSwarm` passes it with
+  sessions for pieces. A wait that sees 30 `Stats` without its event
+  fails and names the event. `bw_testkit::fakes::FakeSwarm` passes it with
   scripted swarms (corrupt pieces, failures, uploads, lying metadata) that
-  move one step per event.
+  move one step per event, its quiet sessions' `Stats` following its
+  clock, and checks a seeded torrent's contents against its piece hashes.
 
 - **Storage.** The torrent adapter implements libtorrent's `disk_interface`
   on top of `StoragePort`, so every byte is written and read through the core.
-- **Progress.** `PieceVerified` ranges are merged into the same `SegmentMap`;
-  the piece hashes are the resource's checksums, so `Verifying` only confirms
-  the map is full.
+- **Progress.** A swarm job's progress is its piece bitfield (`PieceSet`,
+  `SwarmJob::have`): each `PieceVerified` sets its piece, and the piece
+  hashes are the resource's checksums, so `Verifying` only confirms the
+  bitfield is full.
 - **Bandwidth.** The swarm owns its own pacing. The core recomputes the job's
   share of its download and upload buckets every second and applies it with
   `set_rates` ([§7.4](#74-bandwidth-control)).
@@ -613,7 +635,9 @@ on a volume that ignores case the key upper-cases each character alone,
 as NTFS does through its `$UpCase` table, then applies full Unicode case
 folding, as APFS does, so it is at least as coarse as either (`ς` and
 `σ`, `ß` and `ss`, `ı` and `i` are one name); on one that ignores
-normalization it compares the composed form. Windows may also give a
+normalization it compares the composed form. A category's default folder,
+whose volume is not known, compares by the strictest folding
+(`NameFolding::STRICTEST`, both at once). Windows may also give a
 long name an 8.3 short name (`REPORT~1.PDF`) that opens the same file,
 and no other volume does; rather than learn those names, the sanitizer
 never lets a name take that shape (§12.3), so a new name never opens an
@@ -809,6 +833,55 @@ idle conn D arrives → split the largest remaining range at its midpoint,
 A "connection" is one concurrent range request. Over HTTP/2 and HTTP/3 the
 adapter multiplexes requests on one transport connection and opens another
 only when adaptive probing shows it raises throughput.
+
+Every request the engine sends through a protocol adapter, for a job or
+for `job.probe`, counts as a connection under `connections.per_host` and
+`connections.global`: a job's probe, its range requests and their retries,
+a sidecar checksum lookup
+([FEATURES F-4.1](FEATURES.md#f-41-checksum-verification--mvp--fr-i1-fr-i2)),
+and `job.probe`'s probe. A request counts against the host of the link it
+was sent for, wherever a redirect takes it. Requests the engine does not
+send through an adapter for a job have bounds of their own and do not
+count: the BitTorrent slice's tracker announces and peer connections,
+which its swarm bounds ([§6.3](#63-swarmport)), and the requests plugins
+send over `bitwire:plugin/http`, which the plugin host bounds by its
+instance limits ([PLUGINS §3.2](PLUGINS.md#32-limits)).
+
+The engine reaches its protocol adapters, built-in or plugin, only through
+one gateway, which sends a probe or opens a range only under a permit: a
+place under both caps, granted for one source. The request goes to the
+permit's source, so a permit counts for one host, and the gateway borrows
+the permit for as long as the request or its response lasts, so one
+permit backs one request at a time. A reply with `Retry-After` quiets the
+host before the gateway hands the permit back, so no request waiting for
+that place sends before the quiet period is in force. Quiet periods are
+kept in memory and end with the engine; a restart starts every host free
+to send (FEATURES F-2.3). A request waits for its place first come,
+first served, behind every request, of any job or `job.probe`, that
+asked before it, so no job on a host waits for ever while others start.
+It waits for the host's cap and then the global one; every request takes
+its places in that order, so the two caps cannot hold each other up. A
+job's probe lets go of its place as the probe returns, before the job
+plans its ranges, so it never waits on its own connections, which then
+queue like any other request. A pause, stop, or removal while a job's
+request waits for its place ends the wait at once.
+
+While a job wants a place under a cap and holds none there (it waits in
+line for one, or its probe returned and its first range has not opened),
+no other job that holds a place there takes another, and one granted a
+place while it does gives the place back, unless enough places stand free
+for every such job. Each job keeps what it holds; the next place to come
+free, at the latest when another job's range ends, goes to the job
+without. A place counts for its job only once the request holds both:
+one held while the request waits for the other cap holds no job back. A
+lowered limit retires places as they come back, and a request holding
+the host's place while it waits for a global one gives its host place up
+as retired once the global one comes, then asks for both again, behind
+every request waiting by then; so no request is sent past a lowered
+limit, and those open go on. A job counts
+in the speed limiter's shares ([§7.4](#74-bandwidth-control)) from the
+start of its attempt, before its probe waits, so the jobs under a limit
+trim to make room for it.
 
 ### 7.3 Resume and validation
 
@@ -1309,8 +1382,8 @@ implementations where available.
 | `request_ctx`   | Encrypted request contexts                            |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
-| `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, and settings (JSON). Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
-| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it |
+| `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
+| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
@@ -1354,7 +1427,13 @@ job, though none is written yet.
   never its path, query, fragment, or credentials. A failure's message is
   the reason alone and names no file-system path: a failure on disk is
   `error: storage` with `storage { kind, file? }`, the storage error kind
-  and the file's name without its folder.
+  and the file's name without its folder. A plugin's log line is also
+  shown by the one rule for text someone else chose (`bw_core::text::shown`,
+  PLUGINS §7.5: Cc, Cf, Zl and Zp left out, ends trimmed), so it cannot
+  start a forged line or reorder one. Redacting a plugin's log
+  lines the same way is best effort and not a security boundary: a
+  plugin can write a secret it holds in any form, so a plugin's log is
+  shown only to someone who may read that plugin's data (PLUGINS §3.2).
 - **Stored shape.** `data` holds the entry's kind and fields as JSON in
   the shape `job.get` sends, so that shape is a stored format: a kind or
   field is never renamed or removed and keeps its meaning, a field added
@@ -2037,7 +2116,8 @@ asked: not their link's, or `http` without `allowUnencrypted`),
 `proxy_sign_in_needed` (a `407`), and `challenge { origin, schemes,
 realm? }` says how the server asked: the origin that asked, `basic`,
 `digest`, `bearer` in its order, and its realm as text to show, at most
-128 characters. The job stores both with
+128 characters, cleaned by the rule for invisible characters (§12.3)
+before and after that cut (`AuthChallenge::shown_realm`). The job stores both with
 its failure.
 
 ### 9.4 Events
@@ -2252,7 +2332,10 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 - Engine and library code never prints: its stderr may be a pipe whose
   reader, the `bitwire` that started it, has ended. What it must say goes
   to `Engine::warnings()`, which the process running the engine writes
-  without failing (`bitwired` drops a line nobody reads). The workspace
+  without failing (`bitwired` drops a line nobody reads). The first
+  receiver of the engine's warnings holds every line since the engine was
+  created, so a warning a start writes is never lost before the host reads
+  it. The workspace
   lints deny `clippy::print_stdout`, `clippy::print_stderr`, and
   `clippy::dbg_macro` in every crate, binaries included, outside test
   functions and `#[cfg(test)]` code (`clippy.toml`); the binaries write
@@ -2264,7 +2347,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 | Threat                                  | Mitigation                                                                 |
 | --------------------------------------- | -------------------------------------------------------------------------- |
-| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and invisible formatting characters (category Cf), trailing dots/spaces; prefix Windows device names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) with `_`; turn the `~` of a name shaped like a Windows 8.3 short name (`REPORT~1.PDF`) into `_`, so it never opens the long-named file that short name stands for; NFC-normalize; cap at 255 bytes |
+| Malicious filename (`../../.bashrc`)    | Sanitizer: the invisible characters of the text rule below, then separators, are stripped; the name is NFC-normalized; reserved names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) and 8.3 short-name forms (`REPORT~1.PDF`: one to six characters of any script, `~` and digits, an extension of at most three) are tested on that form, a reserved name getting a `_` before it and a short-name form a `_` for its `~`, so it never opens the long-named file that short name stands for; trailing dots and spaces go; it is cut to 255 bytes at a character edge; and the rule runs again on its result until nothing changes, at most 8 times, past which the name is `download` |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
 | Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
@@ -2278,6 +2361,36 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |
 | Command injection via `exec` steps      | Placeholders are passed as separate arguments; no shell is invoked         |
 | Executable payloads                     | OS origin marker applied (NFR-S6); optional scanner hand-off (FR-I5)       |
+
+**Invisible characters.** One rule, `bw_core::text::invisible`, removes
+every character of Unicode categories Cc, Cf, Zl, and Zp from untrusted
+text before it is shown and from every file name Bitwire chooses, with
+three exceptions where a character joins what is around it.
+- U+200C ZERO WIDTH NON-JOINER is kept where RFC 5892 Appendix A.1 allows
+  it: after a character of Canonical_Combining_Class 9, or between
+  joining letters by A.1's Joining_Type pattern.
+- U+200D ZERO WIDTH JOINER is kept after a character of
+  Canonical_Combining_Class 9 (RFC 5892 A.2), or inside an emoji ZWJ
+  sequence as UAX #29 rule GB11 joins one.
+- Tag characters U+E0020–U+E007F are kept inside a well-formed emoji tag
+  sequence on U+1F3F4, alone or followed by U+FE0F (UTS #51 ED-14a), its
+  tags shaped as a subdivision id: two lowercase letters or three digits,
+  then one to four lowercase letters or digits, ended by U+E007F CANCEL
+  TAG, so no other run of tags survives.
+
+The rule reads the text as given, before NFC. A cut, of shown text to its
+length or of a name to 255 bytes, that parts a joiner or a tag from what it
+joins leaves that character out too.
+
+The engine and the front end apply the same rule. Its tables (General
+Category Cc, Cf, Zl, Zp; Canonical_Combining_Class 9; Joining_Type;
+Extended_Pictographic; Grapheme_Cluster_Break=Extend) come from
+`icu_properties` (§13 records its version and Unicode's); a blessed
+engine test writes them to `api/text-rule.json`, from which the front
+end builds every class it uses, and both run the cases in
+`api/plugin-ui-cases.json`. Applying the rule twice changes nothing.
+Names already stored are not changed, and placed files are never
+renamed for it.
 
 **Insecure hosts.** An entry of `tls.insecure_hosts` is one exact host name
 or IP address, matched without regard to case and on any port; it does not
@@ -2440,6 +2553,7 @@ and where each value comes from.
 | Desktop        | Tauri 2, SolidJS, Vite               | Small binaries, native webview, fast UI      |
 | UI components  | Kobalte, TanStack Virtual            | Accessible, actively maintained Solid primitives; virtualized lists (ADR-0012) |
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
+| Unicode properties | `icu_properties` 2.4 with its compiled data (Unicode 18.0.0) | General_Category, Canonical_Combining_Class, Joining_Type, Extended_Pictographic, and Grapheme_Cluster_Break for the rule for invisible characters (§12.3), from the Unicode Consortium's ICU4X, already built in through `idna`; `api/text-rule.json` carries each of them to the front end, which uses none of its JavaScript engine's own `\p{…}` classes for the rule, so both read one Unicode version |
 | OS notifications | `objc2-user-notifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
 | Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `x11rb` with XFixes, `wl-clipboard-rs` on data-control, and GTK (Linux) | A change signal from the system on each: the change counts of macOS and Windows, XFixes selection events, data-control `selection` events, and GTK's owner-change while focused where the compositor has no data-control; the `NSPasteboard` detect methods before a macOS read |
 
@@ -2569,8 +2683,8 @@ negotiation.
 **Rollback.** Reinstalling the previous release is the rollback path; the
 database is restored from the pre-migration backup
 ([§8.1](#81-engine-state-sqlite)). The `stable` channel is rolled out in
-stages (10%, 50%, 100% over 72 h) and halted when crash-free sessions drop
-below the SPEC §8 target.
+stages (10%, 50%, 100% over 72 h); a release candidate whose soak misses a
+SPEC §8 target is not released.
 
 ## 16. Architecture decision records
 

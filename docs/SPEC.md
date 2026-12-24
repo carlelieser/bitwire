@@ -302,15 +302,20 @@ The MVP ships when all of the following hold on all three desktop platforms:
 
 | Metric                                                  | v0.1 target | v1.0 target | Source                              |
 | ------------------------------------------------------- | ----------- | ----------- | ----------------------------------- |
-| Downloads completing without manual retry               | ≥ 97%       | ≥ 99%       | Opt-in usage statistics             |
+| Downloads completing without manual retry               | ≥ 97%       | ≥ 99%       | Release soak and QA scenario runs (count stated) |
 | Median speed vs. Chrome on the same file (≥ 100 MB)     | ≥ 2×        | ≥ 3×        | Public benchmark suite, 20 hosts    |
-| Crash-free sessions                                     | ≥ 99.5%     | ≥ 99.9%     | Opt-in crash reports                |
+| Crash-free QA sessions                                  | ≥ 99.5%     | ≥ 99.9%     | Release soak (≥ 1,000 sessions and a 24 h run per platform) and QA scenario runs, count stated |
 | Published third-party plugins                           | —           | ≥ 25        | Registry index                      |
 | p95 issue first-response time                           | ≤ 3 days    | ≤ 2 days    | Issue tracker                       |
 
-Opt-in usage statistics are anonymous daily counters (jobs completed, failed,
-retried; adapter ids). They never contain URLs, hosts, filenames, or
-identifiers.
+Bitwire sends nothing about the people who use it. These metrics come from
+runs the project makes itself: every release candidate is soaked on each
+platform (at least 1,000 scripted sessions and one 24-hour session) and run
+through QA's scenarios, and each result states how many sessions or downloads
+it counts. A session is not crash-free when a Bitwire process ends without
+being asked to, or the next start reports an interrupted run. Crash reports
+people choose to attach on the issue page are counted per release, as a
+signal, not a rate.
 
 ## 9. Constraints
 

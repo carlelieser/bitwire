@@ -34,7 +34,7 @@ impl Connection<'_> {
     /// and its digests match.
     pub async fn copy(
         &self,
-        mut stream: Box<dyn ByteStream>,
+        stream: &mut dyn ByteStream,
         mut position: u64,
         mut check: Option<ContentCheck>,
     ) -> Result<(), Halt> {

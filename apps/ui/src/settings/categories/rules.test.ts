@@ -48,7 +48,7 @@ describe("a name", () => {
     expect(nameProblem("a".repeat(65), [])).toBe("Use 1 to 64 characters.");
   });
 
-  it.each(["a/b", "a\\b", "bad.", "bad. ", "a\u0007b", "CON", "nul.txt", "COM3", "lpt9 ", ".", ".."])("is refused when %j cannot be a folder's name", (name) => {
+  it.each(["a/b", "a\\b", "bad.", "bad. ", "a\u0007b", "CON", "nul.txt", "COM3", "lpt9 ", "COM0", "LPT\u00b2", "CONIN$", "conout$.log", "REPORT~1", ".", ".."])("is refused when %j cannot be a folder's name", (name) => {
     expect(nameProblem(name, [])).toMatch(/^This can't be a folder's name/);
   });
 
