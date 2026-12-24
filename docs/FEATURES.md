@@ -3740,7 +3740,8 @@ question at a time: a change while one is open waits, only the newest
 waiting question is asked once the answer comes, and an answer to a
 question that changes have overtaken is dropped. One question carries at
 most the first 500 rows to be added, the most the engine takes; rows past
-them show no line. A row shows nothing while its question is open, so a
+them show no line, no "Path too long", and no kept-folder note, so such a
+row's path is refused at Download, on its row (TODO). A row shows nothing while its question is open, so a
 line never describes an earlier name. The line itself is not announced; a
 polite live region reads the edited row's line, with the row's name, once
 its answer comes. The answer is
