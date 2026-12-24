@@ -1,22 +1,35 @@
-//! Discovery (A-42): a torrent not allowed DHT, PEX and LSD dials no peer
-//! that a peer exchange names, until the core allows them. The absence is
-//! watched only once the torrent has dialled a peer it was given.
+//! Discovery (A-42): a torrent not allowed DHT, PEX and LSD joins with
+//! libtorrent's flags for them off, and dials no peer that a peer exchange
+//! names, until the core allows them; a private torrent never has them.
+//! The absence of a dial is watched only once the torrent has dialled a
+//! peer it was given.
 
 use std::net::SocketAddr;
 
-use bw_adapter_torrent::session::{Alert, Session, Settings, TorrentId};
+use bw_adapter_torrent::session::{Alert, Discovery, Session, Settings, TorrentId};
+use bw_core::torrent::Metainfo;
 use bw_core::torrent::bencode::{self, Value};
 use bw_core::torrent::limits::DECODE;
-use bw_testkit::torrent::Version;
+use bw_testkit::torrent::{TorrentBuilder, Version};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::support::session::{Side, clock, tick, torrent, within_ticks};
+use crate::support::session::{PIECE, Side, clock, contents, tick, torrent, within_ticks};
 
 /// Ticks a peer named by exchange is watched for a dial.
 const WATCHED_TICKS: u32 = 30;
 /// BEP 10's extended message, and its handshake.
 const EXTENDED: u8 = 20;
+const OFF: Discovery = Discovery {
+    is_dht: false,
+    is_pex: false,
+    is_lsd: false,
+};
+const ON: Discovery = Discovery {
+    is_dht: true,
+    is_pex: true,
+    is_lsd: true,
+};
 
 /// A raw peer of a session's torrent that speaks BEP 11 peer exchange.
 struct Exchanger {
@@ -127,5 +140,47 @@ async fn a_torrent_takes_peers_from_an_exchange_only_once_allowed() {
 
     within_ticks("dial", named.accept()).await.expect("dialled");
     drop(exchanger);
+    session.shutdown().await;
+}
+
+/// `metainfo`'s torrent, added to a new session not allowed discovery.
+async fn joined(metainfo: Metainfo) -> (Session, TorrentId) {
+    let mut leeching = Side::new(metainfo, "/leech", false).await;
+    leeching.is_discovery_allowed = false;
+    let session = Session::start(&Settings::loopback(), clock())
+        .await
+        .expect("starts");
+    let id = leeching.add(&session, &[]).await;
+    (session, id)
+}
+
+#[tokio::test]
+async fn a_torrent_joins_with_discovery_off_until_allowed() {
+    let (session, id) = joined(torrent(Version::V1)).await;
+
+    let at_join = session.discovery(id).await;
+    session.allow_discovery(id).expect("allowed");
+    let allowed = session.discovery(id).await;
+
+    assert_eq!(at_join, Ok(OFF));
+    assert_eq!(allowed, Ok(ON));
+    session.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_private_torrent_keeps_discovery_off_when_allowed() {
+    let [first, second] = contents();
+    let bytes = TorrentBuilder::new("t", Version::V1)
+        .piece_length(PIECE)
+        .file(&["a"], first)
+        .file(&["b"], second)
+        .private()
+        .build();
+    let private = Metainfo::parse(&bytes).expect("parses");
+    let (session, id) = joined(private).await;
+
+    session.allow_discovery(id).expect("allowed");
+
+    assert_eq!(session.discovery(id).await, Ok(OFF));
     session.shutdown().await;
 }

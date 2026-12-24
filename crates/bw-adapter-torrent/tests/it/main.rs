@@ -5,6 +5,8 @@
 #[cfg(feature = "libtorrent")]
 mod adding;
 #[cfg(feature = "libtorrent")]
+mod address_filter;
+#[cfg(feature = "libtorrent")]
 mod addresses;
 #[cfg(feature = "libtorrent")]
 mod alerts;
