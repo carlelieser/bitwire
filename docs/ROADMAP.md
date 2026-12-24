@@ -89,8 +89,9 @@ stands on the adapter architecture. Scope is fixed by [SPEC §7](SPEC.md#7-minim
 3. NFR-R2 corruption test passes; NFR-R3, R4, S1–S3, S5–S7, C1, and C4
    verifications pass.
 4. Fuzzers (headers, sanitizer) run 24 h with no crash.
-5. Public beta with ≥ 200 users; no open P0/P1 bugs.
+5. Public beta with ≥ 200 users; no open P0/P1 bugs (a `bug` issue at QA severity S1 or S2 counts as P0/P1).
 6. Extension approved on Chrome Web Store, Edge Add-ons, and AMO.
+7. The public benchmark suite (SPEC §8) meets its v0.1 target: the median ratio to Chrome is at least 2.0 and no source's ratio is below 0.95.
 
 ---
 
@@ -106,8 +107,8 @@ open the platform to plugins (sideloaded; registry follows in v0.3).
 | Transfer      | F-2.8 mirrors and multi-source                                              |
 | Integrity     | F-4.4 post-processing pipeline (move, extract incl. RAR, exec, notify, scan, plugin)  |
 | Plugins       | F-6.2: `bw-plugin-host`, WIT `bitwire:plugin@1.0.0-rc.1` (resolver, request-signer, post-processor with scopes, notifier, event-handler, scheduled, ui with effects and sign-in, lifecycle with migrate/shutdown/uninstall; engine, http streaming bodies, exec spawn, progress, net imports), capability broker (incl. `url`-field host grants and private-address checks), declarative UI renderer, `bitwire-plugin` CLI, Rust + TS SDKs |
-| First-party   | `bitwire.github-releases`, `bitwire.ntfy`, `bitwire.webhook`, `bitwire.feeds`, distributed as signed release assets until the registry ships |
-| De-risking    | libtorrent build and `cxx` bridge spike on every target (ADR-0007)          |
+| First-party   | `bitwire.github-releases`, `bitwire.ntfy`, `bitwire.webhook`, `bitwire.feeds`, bundled with the app until the registry ships |
+| De-risking    | libtorrent build and `cxx` bridge spike on macOS arm64 and x64 and Linux arm64 (ADR-0007) |
 
 **Exit criteria**
 
@@ -118,11 +119,10 @@ open the platform to plugins (sideloaded; registry follows in v0.3).
   to 20 handlers never delays `job.progress` events.
 - Every gap scenario in F-6.2's acceptance criteria passes, and each of the
   seven v0.2 extension kinds has a template in `bitwire-plugin new`.
-- Two external developers ship a working plugin using only the public docs.
+- Two fresh agents with no knowledge of the project, given only the v0.2 build, the SDK, and `docs/plugins/` (no source, no other docs), each ship a working plugin of a kind they choose, doing something no guide does, packed and used on a second computer (a QA guest), without help; every place either got stuck or reached outside `docs/plugins/` is fixed before this is judged.
 - Rules dry-run matches the executed rule in 100% of test fixtures.
 - F-1.5, F-2.8, F-3.5, F-3.7, and F-4.4 acceptance criteria pass.
-- The libtorrent spike links statically and passes a loopback transfer on all
-  six desktop targets.
+- The libtorrent spike links statically and passes a loopback transfer on macOS arm64, macOS x64 (under Rosetta), and Linux arm64 (in a VM); Linux x64 and Windows x64 and arm64 are not run, and this criterion makes no claim for them.
 
 ---
 
