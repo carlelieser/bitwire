@@ -12,7 +12,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
@@ -48,7 +47,6 @@ const MARKS: &[&str] = &[
 
 /// One run of the engine over the database in `data`.
 struct Run {
-    clock: Arc<ManualClock>,
     events: Arc<RecordingSink>,
     engine: Engine,
     warnings: broadcast::Receiver<String>,
@@ -64,7 +62,7 @@ impl Run {
             state: Arc::new(store),
             storage: Arc::new(FsStorage::new()),
             protocols: vec![Arc::new(HttpProtocol::new(clock.clone()).expect("client builds"))],
-            clock: clock.clone(),
+            clock,
             events: events.clone(),
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: Vec::new(),
@@ -77,7 +75,6 @@ impl Run {
             .expect("engine starts");
         let warnings = engine.warnings();
         Self {
-            clock,
             events,
             engine,
             warnings,
@@ -305,7 +302,6 @@ async fn nothing_of_a_job_or_the_home_folder_reaches_the_log() {
     let answered = leaky_jobs(&first, &scene).await;
     refusals(&first, &scene).await;
     refuse_settings_writes(&scene);
-    first.clock.advance(Duration::from_secs(3_600));
     let first_lines = first.stopped().await;
     let job = answered.to_string();
     damage(&scene, &job);
