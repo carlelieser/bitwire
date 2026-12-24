@@ -4,7 +4,7 @@
 use std::fmt;
 
 use bw_core::api::settings::{SettingLayer, variable_of};
-use bw_core::api::{ErrorData, ErrorKind, RpcError};
+use bw_core::api::{ErrorData, ErrorKind, MAX_FRAME_LEN, RpcError};
 use bw_rpc_client::ClientError;
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +19,9 @@ pub enum CallFailure {
     Closed { cause: String },
     /// The engine's reply was not valid for the call.
     BadReply { cause: String },
+    /// The call is larger than one message holds; it was not sent, and the
+    /// connection stays.
+    TooLarge { bytes: u64, limit: u64 },
 }
 
 impl CallFailure {
@@ -36,6 +39,10 @@ impl From<ClientError> for CallFailure {
                 cause: error.to_string(),
             },
             ClientError::Protocol(cause) => Self::BadReply { cause },
+            ClientError::TooLarge { len } => Self::TooLarge {
+                bytes: u64::try_from(len).unwrap_or(u64::MAX),
+                limit: MAX_FRAME_LEN as u64,
+            },
         }
     }
 }
@@ -53,8 +60,19 @@ impl fmt::Display for CallFailure {
             Self::NotConnected => write!(formatter, "Bitwire isn't connected to the engine."),
             Self::Closed { cause } => write!(formatter, "The engine connection closed: {cause}."),
             Self::BadReply { cause } => write!(formatter, "The engine's reply made no sense: {cause}."),
+            Self::TooLarge { bytes, limit } => write!(
+                formatter,
+                "This is too much to send to the engine at once: {}, more than the {} it takes.",
+                mebibytes(*bytes),
+                mebibytes(*limit)
+            ),
         }
     }
+}
+
+/// `bytes` in MiB to one decimal, as the window writes them.
+fn mebibytes(bytes: u64) -> String {
+    format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
 }
 
 /// The window's words for a refused change of a setting a variable, a flag,

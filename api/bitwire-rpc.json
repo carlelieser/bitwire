@@ -5,6 +5,16 @@
         "additionalProperties": false,
         "description": "An input with the options only its own job takes.",
         "properties": {
+          "answers": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FieldValue"
+              },
+              "type": "object"
+            },
+            "description": "The add dialog's answers for the resolver `job.probe` named, keyed\n`plugin:<id>/<name>` (PLUGINS §7.5). Stored sealed; only that\nresolver reads them, and answers for another reach no plugin.",
+            "type": "object"
+          },
           "category": {
             "description": "Its category's id, in place of the shared one.",
             "type": [
@@ -24,6 +34,13 @@
           },
           "key": {
             "description": "128 random bits as 32 hex digits, new for each row. A job that holds\nit answers the row as the same add, when the row is the one that\nadded it, and refuses it with `data.field: \"key\"` when it is not.\nFree again once its job is forgotten.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime": {
+            "description": "The media type its probe found: advice the rules are judged on\n(FEATURES F-3.6 \"Facts at the add\").",
             "type": [
               "string",
               "null"
@@ -53,6 +70,32 @@
               "string",
               "null"
             ]
+          },
+          "size": {
+            "description": "The size its probe found, in bytes, as advice like `mime`.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stepOptions": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FieldValue"
+              },
+              "type": "object"
+            },
+            "description": "Options for its `resource` and `job` steps, by step, laid over the\noptions its rule's step carries. Stored sealed.",
+            "type": "object"
+          },
+          "suggestedName": {
+            "description": "The name its probe found, as advice like `mime`.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -72,6 +115,7 @@
         "description": "One input of `job.add`: the input alone, or with options of its own.\nAn entry is read field by field, so a refusal names the path inside it."
       },
       "AddOptions": {
+        "additionalProperties": false,
         "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted; no result reports a header or cookie value. Cookies\nand headers go only to each input's own origin (scheme, host, and port).",
         "properties": {
           "category": {
@@ -165,6 +209,20 @@
             ],
             "description": "An `http` or `https` URL sent as `Referer`, without its fragment.\nIt can name a private page, so it is a secret like the cookies."
           },
+          "start": {
+            "$ref": "#/components/schemas/AddStart",
+            "description": "How every job of the call begins; `queued` when absent."
+          },
+          "stepOptions": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FieldValue"
+              },
+              "type": "object"
+            },
+            "description": "Options for the call's `batch` steps, by step (PLUGINS §5.3): one\nset for the batch, kept sealed by every job of the call.",
+            "type": "object"
+          },
           "userAgent": {
             "description": "Replaces Bitwire's own `User-Agent`.",
             "type": [
@@ -242,6 +300,21 @@
           "jobs"
         ],
         "type": "object"
+      },
+      "AddStart": {
+        "description": "How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are\nstored in this state in the add's own write, so a job added paused never\nstarts, however soon its queue has a slot. From v0.2, **Start at…**\nadds a value here, `{ \"at\": seconds }`, by the same seam.",
+        "oneOf": [
+          {
+            "const": "queued",
+            "description": "Queued: its queue starts it when it has a slot.",
+            "type": "string"
+          },
+          {
+            "const": "paused",
+            "description": "Paused by the person, until resumed.",
+            "type": "string"
+          }
+        ]
       },
       "AllowedValues": {
         "description": "The values a setting takes: its choices, or its kind with its range.",
@@ -940,6 +1013,7 @@
         "description": "How to sign in, sent only once the server asks and only to the input's\nown origin. To an `http` input only with `allowUnencrypted`, as anyone\non the way could read them.",
         "oneOf": [
           {
+            "additionalProperties": false,
             "description": "Sent with HTTP Digest or Basic, as the server asks; Digest when it offers both.",
             "properties": {
               "allowUnencrypted": {
@@ -966,6 +1040,7 @@
             "type": "object"
           },
           {
+            "additionalProperties": false,
             "description": "Sent as `Authorization: Bearer`.",
             "properties": {
               "allowUnencrypted": {
@@ -1328,6 +1403,17 @@
             ],
             "description": "`invalid_params`: the limit a refused `job.list` query went past."
           },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InternalReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`internal`: what went wrong, when a client can act on it."
+          },
           "retryAt": {
             "description": "`host_busy`: when the host's quiet period ends, in Unix seconds.",
             "format": "int64",
@@ -1356,7 +1442,7 @@
                 "type": "null"
               }
             ],
-            "description": "`invalid_input` of a link or folder longer than a job's may be\n(ARCHITECTURE §9.2): how long it was, and the most it may be."
+            "description": "`invalid_input` of a link or folder longer than a job's may be\n(ARCHITECTURE §9.2), and `internal` of a reply too large for a\nmessage: how long it was, and the most it may be."
           },
           "storage": {
             "anyOf": [
@@ -1632,6 +1718,32 @@
           }
         ]
       },
+      "FieldValue": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        ],
+        "description": "A field's value, as the add dialog sends it: `string`, `text`, `url`,\nand `select` a string, `number` a number, `bool` a boolean, `list` and\n`multiselect` a list of strings, `map` an object of strings."
+      },
       "FolderKept": {
         "description": "The job stayed in its folder: `category`'s folder, which is not kept,\nwas the one too long.",
         "properties": {
@@ -1783,6 +1895,16 @@
           {
             "const": "log",
             "description": "The job's stored events, oldest first.",
+            "type": "string"
+          }
+        ]
+      },
+      "InternalReason": {
+        "description": "Why a call failed as `internal`, when a client can do better than say so.",
+        "oneOf": [
+          {
+            "const": "reply_too_large",
+            "description": "The reply would pass the frame limit (`data.size`); a smaller page,\nor fewer ids, fits (ARCHITECTURE §9.2).",
             "type": "string"
           }
         ]
@@ -2576,7 +2698,7 @@
             "type": "array"
           },
           "nextCursor": {
-            "description": "Absent on the last page.",
+            "description": "Absent on the last page; present whenever more follow, however\nmany jobs this page holds.",
             "type": [
               "string",
               "null"
@@ -4061,6 +4183,7 @@
         "type": "string"
       },
       "RequestParams": {
+        "additionalProperties": false,
         "description": "Cookies, headers, user agent, referrer, and credentials for a request.\nThey are stored encrypted; cookies, headers, and credentials go only to\nthe input's own origin (scheme, host, and port).",
         "properties": {
           "cookies": {
@@ -5405,7 +5528,7 @@
           "name": "limit",
           "required": false,
           "schema": {
-            "description": "1 to 1,000; defaults to 100.",
+            "description": "1 to 1,000; defaults to 100. A page of jobs may hold fewer, when\ntheir views would pass the listing's bytes, and still give\n`nextCursor` (ARCHITECTURE §9.2).",
             "format": "uint32",
             "minimum": 0,
             "type": [
