@@ -1969,7 +1969,11 @@ Conventions:
     selected jobs that no longer match (`outside`, shown before the
     members), and the selection.
   - `anchor`, a job id, opens the window at that job.
-  - `view.window { view, offset, count }` moves the window.
+  - `view.window { view, offset, count }` moves the window. A change
+    still pending is sent first, against the window it was made in. It
+    answers `{ version, offset, ids, jobs }`: the window's ids, and the
+    jobs of the rows that were not in the window before; the version is
+    unchanged.
   - `view.update { view, query }` changes the query, keeps the selection,
     and puts the selected jobs that no longer match into `outside`; with a sort by a live value it takes each member's value
     again, even when the query is unchanged, and the view is sent anew
@@ -1981,7 +1985,14 @@ Conventions:
     matchCount, outsideCount, totalBytes?, completedBytes, states[] }`.
   - A sort by a live value keeps the value each member had when the view
     opened or its query changed, and a job that comes to match sorts
-    before them.
+    before them. A live value is taken from the job and the engine's
+    latest measurement of it: progress in parts per million of a known
+    size, capped at the whole (a known size of 0 is 0 until the job
+    completes and the whole once it has); speed in bytes per second;
+    ETA as the bytes left over the speed, in whole seconds rounded
+    down; and connections as a count. A progress that cannot be known
+    (no size), or an ETA that cannot (no size, nothing left, or no
+    speed), sorts last in either direction.
   - A connection holds at most 4 views and the engine 32; one more is
     `busy`. A view and its selection end with the connection.
   - Mutating job methods take `selection: { view }` beside `ids` and
@@ -2193,7 +2204,10 @@ deltas rather than full snapshots:
     is its version.
   - `ops` are `insert { at, id }`, `remove { at }`, and `move { from, to }`,
     each against the list as the previous op left it. `jobs` are the jobs
-    that entered the window or changed in it.
+    that entered the window, and those in it before and after that
+    changed, moved or not; a change that moved nothing but changed rows
+    in the window is sent with no `ops`, and a change that touched
+    nothing shown is not sent.
   - Changes are sent at most every 100 ms on the engine clock. More than
     1,000 ops, a full outbound queue that would need more, or the actor's
     own lag on the event channel sends `view.reset` instead, so no change
@@ -2377,6 +2391,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
 | Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
+| Torrent peer or tracker on a non-public address | One table in bw-core (`special_addresses`) holds every block of IANA's IPv4 and IPv6 Special-Purpose Address Registries whose Globally Reachable is False, as of the dates in its doc comment and rechecked at each release ([RELEASING](RELEASING.md)), plus 6to4 `2002::/16` (deprecated, RFC 7526) and multicast; an IPv4 address in `::ffff:0:0/96` or `64:ff9b::/96` is judged as IPv4; the peer filter and the tracker address check read that table, never a list of their own |
 | Plugin-driven UI abuse                  | Effects (open URL, clipboard, forms) only after a user gesture; `open-url` limited to `http(s)`; sign-in callback is a single-use loopback listener |
 | Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, which the sealed row records (a row that records none sends them nowhere and is erased when opened), including its own redirects; a redirect to any other origin is followed without them, and a new link on another origin is refused while they are saved; deleted with job |
 | Credential leakage                      | As cookies, and sent only after the origin asks (`401`); sent only while the sealed row's origin is the origin of the job's link, and then to that origin (over `http` only with `allowUnencrypted`) or, from an `http` link, to `https` on the same host with both on their scheme's default port, the one hop outside the bound origin they may reach; over `http` only with `allowUnencrypted`; never to a proxy; a link's user name and password leave the stored link; no result, event, log entry, or error holds one |
@@ -2656,10 +2671,11 @@ A portable run must therefore skip it, which leaves its toasts answerable
 only on the screen as an elevated run's are, or undo it when it quits; the
 icon would then live in the portable folder.
 
-The `torrent` cargo feature pulls in libtorrent and Boost's headers, and
-no OpenSSL: the engine announces to trackers itself over its own HTTPS
-stack, and the adapter never passes libtorrent a tracker or a web seed
-(ADR-0007, addendum). Builds without it stay pure Rust.
+`bw-adapter-torrent`'s `libtorrent` cargo feature compiles the vendored
+libtorrent with Boost's headers and no OpenSSL: the engine announces to
+trackers itself over its own HTTPS stack, and the adapter never passes
+libtorrent a tracker or a web seed (ADR-0007 addendum). Builds without it
+stay pure Rust.
 
 ## 14. Testing strategy
 
