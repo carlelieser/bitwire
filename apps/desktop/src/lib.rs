@@ -14,6 +14,7 @@ pub mod job_file;
 pub mod left_over;
 pub mod limit_window;
 pub mod link;
+mod logged;
 pub mod notify;
 pub mod opened;
 pub mod session;
@@ -156,8 +157,8 @@ fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
         RunEvent::Reopen { .. } => window::show(app),
         RunEvent::Opened { urls } => {
             let dropped = opened::text(urls, opened::read_list);
-            if let Err(error) = add::open(app, &dropped) {
-                eprintln!("bitwire: can't open the add dialog: {error}");
+            if add::open(app, &dropped).is_err() {
+                logged::said("can't open the add dialog");
             }
         }
         _ => {}

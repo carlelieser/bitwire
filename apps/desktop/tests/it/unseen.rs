@@ -104,7 +104,7 @@ fn a_corrupt_file_starts_empty_is_reported_and_is_rewritten() {
     let opened = Store::open(path_in(&folder));
 
     assert!(opened.ids.is_empty());
-    assert!(opened.problem.expect("reported").contains(FILE_NAME));
+    assert_eq!(opened.problem, Some(std::io::ErrorKind::InvalidData));
     assert!(Store::open(path_in(&folder)).problem.is_none());
 }
 

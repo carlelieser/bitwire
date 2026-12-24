@@ -63,8 +63,8 @@ async fn close_all(bus: &Connection, shown: Vec<(u32, String)>) {
                 &(server_id,),
             )
             .await;
-        if let Err(error) = closed {
-            eprintln!("bitwire: can't close a notification as Bitwire quits: {error}");
+        if closed.is_err() {
+            crate::logged::said("can't close a notification as Bitwire quits");
         }
     }
 }

@@ -23,6 +23,7 @@ use bw_core::api::job::JobView;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::{Notify, watch};
 
+use crate::logged::{self, Why};
 use crate::{link, session, window};
 pub use act::{choose, on_menu};
 use face::{Engine, Face, Link, face};
@@ -68,7 +69,7 @@ impl Known {
     fn remember_unseen(&mut self) {
         let Some(store) = &mut self.store else { return };
         if let Err(error) = store.save_if_changed(self.jobs.unseen_ids()) {
-            eprintln!("bitwire: can't remember the unseen failures: {error}");
+            logged::failed("can't remember the unseen failures", Why::from(&error));
         }
     }
 }
@@ -162,8 +163,8 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
     tauri::async_runtime::spawn(async move {
         loop {
             let (face, shows_speed) = look(&app);
-            if let Err(error) = shown.update(&app, &face, shows_speed) {
-                eprintln!("bitwire: can't update the tray icon: {error}");
+            if shown.update(&app, &face, shows_speed).is_err() {
+                logged::said("can't update the tray icon");
             }
             tokio::time::sleep(REFRESH).await;
             // Running out of time is the signal to write the times anew.
@@ -176,8 +177,11 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
 fn restore_unseen(tray: &Tray) {
     let Some(data_dir) = link::data_dir() else { return };
     let opened = unseen::Store::open(data_dir.join(unseen::FILE_NAME));
-    if let Some(problem) = &opened.problem {
-        eprintln!("bitwire: the unseen failures start empty: {problem}");
+    if let Some(kind) = opened.problem {
+        logged::failed(
+            "the unseen failures start empty, as their file can't be read",
+            Why::Io(kind),
+        );
     }
     let mut known = tray.known();
     known.jobs.restore_unseen(opened.ids);
@@ -197,28 +201,37 @@ fn unix_now() -> i64 {
 /// Follows the engine's jobs, on connections of its own so that it never
 /// holds up the windows. Ends when the task is aborted.
 pub async fn follow<R: Runtime>(app: AppHandle<R>, data_dir: PathBuf) {
-    while let Err(cause) = follow_once(&app, &data_dir).await {
-        eprintln!("bitwire: the tray can't follow the downloads: {cause}");
+    while let Err(why) = follow_once(&app, &data_dir).await {
+        logged::failed("the tray can't follow the downloads", why);
         tokio::time::sleep(RETRY).await;
     }
 }
 
+// Which step failed: the errors are text for a person, which can name a job.
+const UPDATES_UNOPENED: Why = Why::Said("its updates did not open");
+const JOBS_UNREAD: Why = Why::Said("the downloads did not load");
+const SETTINGS_UNREAD: Why = Why::Said("the settings did not load");
+
 /// Returns once the engine closes the connection.
-async fn follow_once<R: Runtime>(app: &AppHandle<R>, data_dir: &std::path::Path) -> Result<(), String> {
+async fn follow_once<R: Runtime>(app: &AppHandle<R>, data_dir: &std::path::Path) -> Result<(), Why> {
     let tray = app.state::<Tray>();
     // Listening first, so nothing that happens during the load is missed.
-    let mut events = link::open_events(data_dir).await?;
-    let loaded = link::all_jobs(data_dir).await?;
+    let mut events = link::open_events(data_dir).await.map_err(|_| UPDATES_UNOPENED)?;
+    let loaded = link::all_jobs(data_dir).await.map_err(|_| JOBS_UNREAD)?;
     tray.change(|known| known.jobs.load(loaded));
-    tray.set_limits(Limits::of(&session::settings(app).await?));
+    tray.set_limits(Limits::of(
+        &session::settings(app).await.map_err(|_| SETTINGS_UNREAD)?,
+    ));
     while let Ok(event) = events.notification().await {
         tray.follow_limits(&event);
         let mut applied = Applied::Done;
         tray.change(|known| applied = known.jobs.apply(&event));
         if applied == Applied::Reload {
-            let loaded = link::all_jobs(data_dir).await?;
+            let loaded = link::all_jobs(data_dir).await.map_err(|_| JOBS_UNREAD)?;
             tray.change(|known| known.jobs.load(loaded));
-            tray.set_limits(Limits::of(&session::settings(app).await?));
+            tray.set_limits(Limits::of(
+                &session::settings(app).await.map_err(|_| SETTINGS_UNREAD)?,
+            ));
         }
     }
     Ok(())

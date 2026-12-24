@@ -33,8 +33,8 @@ pub struct Store {
 pub struct Opened {
     pub store: Store,
     pub ids: HashSet<String>,
-    /// Set when the file existed but could not be used; it was started anew.
-    pub problem: Option<String>,
+    /// Why the file, which existed, could not be used; it was started anew.
+    pub problem: Option<io::ErrorKind>,
 }
 
 impl Store {
@@ -65,18 +65,17 @@ impl Store {
     }
 }
 
-/// Writes an empty file over the unusable one; says what happened.
-fn start_anew(path: &Path, unreadable: &io::Error) -> String {
-    let problem = format!("{} can't be read: {unreadable}", path.display());
-    match write(path, &HashSet::new()) {
-        Ok(()) => problem,
-        Err(error) => format!("{problem}; it could not be rewritten: {error}"),
-    }
+/// Writes an empty file over the unusable one; returns why it was unusable.
+fn start_anew(path: &Path, unreadable: &io::Error) -> io::ErrorKind {
+    // One that cannot be written is met again at the next start, and said again.
+    drop(write(path, &HashSet::new()));
+    unreadable.kind()
 }
 
 fn read(path: &Path) -> io::Result<HashSet<String>> {
     let text = fs::read_to_string(path)?;
-    let contents: Contents = serde_json::from_str(&text).map_err(io::Error::other)?;
+    let contents: Contents =
+        serde_json::from_str(&text).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     Ok(contents.job_ids.into_iter().collect())
 }
 
