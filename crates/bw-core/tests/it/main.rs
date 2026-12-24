@@ -31,6 +31,7 @@ mod secret_origins;
 mod segments;
 mod sidebar_groups;
 mod sidecar;
+mod special_addresses;
 mod support;
 mod swarm_job;
 mod text_rule;
