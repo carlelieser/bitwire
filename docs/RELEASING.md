@@ -46,6 +46,15 @@ release's, and show a single install left. If it shows two, the template's
 Run **Release** from the Actions tab (or `gh workflow run release.yml`). The
 packages are uploaded as workflow artifacts. Nothing is published.
 
+## Before each release
+
+- [ ] Compare IANA's [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry)
+  and [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry)
+  Special-Purpose Address Registries with the table in
+  `crates/bw-core/src/special_addresses/table.rs` and the copy of the
+  registry's rows in its test. If a registry changed, update both and the
+  dates in the table's doc comment.
+
 ## Signing
 
 Signing turns on per platform when its secrets exist. Without them the build
