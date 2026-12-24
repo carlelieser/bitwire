@@ -11,7 +11,7 @@ leave their check unscored until ruled.
 | Id | Severity | Platforms seen | Run · check | Summary | Status |
 | --- | --- | --- | --- | --- | --- |
 | QA-D1 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 1.1 | No welcome flow: the first launch opens straight on the main window | PM: MVP feature to build |
-| QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | Privacy settings (usage statistics, crash reports) do not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code | PM: MVP feature to build |
+| QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | The crash reports setting (`telemetry.crash_reports`) does not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code. Usage statistics are out of scope: F-7.3 says Bitwire collects none and shows no switch | PM: MVP feature to build |
 | QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Sent to lead |
 | QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | P-42: closes when the F-5.2 status clause merges; its checks then score NOT BUILT |
 
@@ -30,12 +30,15 @@ leave their check unscored until ruled.
 
 ### QA-D2: privacy controls missing
 
-- Doc: FEATURES §F-7.3 Privacy controls (MVP, current) and §F-5.1 Welcome flow
-  step 5: "Separate toggles for usage statistics and crash reports … Both off".
+- Doc: FEATURES §F-7.3 Privacy controls (MVP): "**Crash reports** are an
+  opt-in, off by default (`telemetry.crash_reports`)." The same section says
+  "Bitwire collects no usage statistics and shows no switch for them", so no
+  usage statistics key is expected (the earlier wording of §F-5.1 step 5 asked
+  for one).
 - Reproduce: fresh profile; start the app; read the engine's settings
   (`settings.get`) or open Settings → Privacy.
-- Expected: `telemetry.usage` and `telemetry.crash_reports`, both off.
-- Observed: neither key in `settings.get` (other defaults present:
+- Expected: `telemetry.crash_reports`, off. Lead B's PR #245 registers it.
+- Observed: no `telemetry.crash_reports` in `settings.get` (other defaults present:
   `storage.default_dir` = the Downloads folder, `storage.sort_by_category` =
   false); no `telemetry` setting anywhere in `crates/`, `apps/desktop` or
   `apps/ui` at a3b39064.
