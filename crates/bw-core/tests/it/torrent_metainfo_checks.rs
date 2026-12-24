@@ -71,9 +71,9 @@ fn v2_info(entries: &[u8]) -> Vec<u8> {
 #[test]
 fn a_v2_file_tree_out_of_order_is_refused() {
     let sorted = v2_info(&[leaf("a"), leaf("b")].concat());
-    assert!(Metainfo::from_info(&sorted).is_ok());
+    assert!(Metainfo::from_stored_info(&sorted).is_ok());
     let unsorted = v2_info(&[leaf("b"), leaf("a")].concat());
-    let refused = Metainfo::from_info(&unsorted).expect_err("refused");
+    let refused = Metainfo::from_stored_info(&unsorted).expect_err("refused");
     assert_eq!(refused.kind, MetainfoErrorKind::InvalidFileTree);
 }
 
@@ -95,11 +95,11 @@ fn deep(files: usize, name_bytes: usize) -> Vec<u8> {
 #[test]
 fn paths_too_long_in_all_are_refused_though_the_tree_names_each_folder_once() {
     let fits = limits::MAX_PATH_BYTES / (51 * 255);
-    Metainfo::from_info(&deep(fits, 255)).expect("within the bounds");
-    let refused = Metainfo::from_info(&deep(fits + 1, 255)).expect_err("refused");
+    Metainfo::from_stored_info(&deep(fits, 255)).expect("within the bounds");
+    let refused = Metainfo::from_stored_info(&deep(fits + 1, 255)).expect_err("refused");
     assert_eq!(refused.kind, MetainfoErrorKind::PathsTooLong);
     let many = limits::MAX_PATH_COMPONENTS / 51 + 1;
-    let refused = Metainfo::from_info(&deep(many, 6)).expect_err("refused");
+    let refused = Metainfo::from_stored_info(&deep(many, 6)).expect_err("refused");
     assert_eq!(refused.kind, MetainfoErrorKind::PathsTooLong);
 }
 
@@ -171,4 +171,19 @@ fn a_padding_file_keeps_its_piece_space_and_is_never_written() {
     assert_eq!((files[1].offset, files[1].size), (20_000, 100));
     assert_eq!(torrent.total_size(), 100);
     assert_eq!(torrent.piece_count(), 20_100_u64.div_ceil(16 * 1024));
+}
+
+#[test]
+fn a_v2_file_sixty_four_folders_deep_parses() {
+    let mut entries = leaf("f");
+    for depth in (0..limits::MAX_PATH_DEPTH).rev() {
+        entries = [format!("2:{depth:02}d").as_bytes(), &entries, b"e"].concat();
+    }
+    let torrent = [b"d4:info".as_slice(), &v2_info(&entries), b"e"].concat();
+    let parsed = Metainfo::parse(&torrent).expect("within the depth bounds");
+    assert_eq!(
+        parsed.path(0).len(),
+        limits::MAX_PATH_DEPTH + 2,
+        "t, 64 folders, f"
+    );
 }

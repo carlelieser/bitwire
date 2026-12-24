@@ -314,7 +314,7 @@
             "type": "string"
           },
           "realm": {
-            "description": "The server's name for what it protects: its own text, to show as it\nis and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]\ncharacters, without control characters; absent when it gave none.",
+            "description": "The server's name for what it protects: its own text, to show as it\nis and never to act on. Cleaned by the rule for untrusted text\n(ARCHITECTURE §12.3) and cut to [`AuthChallenge::MAX_REALM_CHARS`]\ncharacters ([`AuthChallenge::shown_realm`]); absent when it gave none.",
             "type": [
               "string",
               "null"
@@ -641,6 +641,55 @@
         "required": [
           "count",
           "names"
+        ],
+        "type": "object"
+      },
+      "CountExpiredResult": {
+        "properties": {
+          "count": {
+            "description": "The finished downloads the value would remove from the history now.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingExpiry"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While the engine watches a wall clock reading it does not believe\nyet (FEATURES F-3.4): what the value would remove once it does."
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "type": "object"
+      },
+      "CountRange": {
+        "description": "The counts a policy of a unit may keep, from `min` to `max`.",
+        "properties": {
+          "max": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/RetentionUnit"
+          }
+        },
+        "required": [
+          "unit",
+          "min",
+          "max"
         ],
         "type": "object"
       },
@@ -1033,13 +1082,13 @@
           "rule": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/LimitRule"
+                "$ref": "#/components/schemas/RefusedRule"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the rule the refused speed limit broke."
+            "description": "`invalid_input`: the rule the refused speed limit or\n`history.retention` broke."
           },
           "storage": {
             "anyOf": [
@@ -1086,6 +1135,11 @@
           {
             "const": "limits.presets",
             "description": "The setting `limits.presets`.",
+            "type": "string"
+          },
+          {
+            "const": "history.retention",
+            "description": "The setting `history.retention`.",
             "type": "string"
           },
           {
@@ -2693,6 +2747,28 @@
           }
         ]
       },
+      "PendingExpiry": {
+        "description": "What a `history.retention` value would remove by the wall clock reading\nthe engine watches, which it believes once it has watched it long\nenough.",
+        "properties": {
+          "count": {
+            "description": "The finished downloads the value would remove in all were the wall\nclock's current reading the time, those of `count` among them. It\nis an estimate of what goes when the watch ends: the engine then\nbelieves the reading it first watched plus the running time watched,\nwhich is this reading plus the running time still to watch less\nthe time the engine was off since it first watched, so more or\nfewer may go.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "remainingSeconds": {
+            "description": "The engine's running time still to watch the reading for, in\nwhole seconds rounded up; the time the engine is not running does\nnot count.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "remainingSeconds"
+        ],
+        "type": "object"
+      },
       "PolicyView": {
         "description": "The managed policy in effect (ARCHITECTURE §12.4), absent when the\nmachine has none.",
         "properties": {
@@ -3091,6 +3167,17 @@
         ],
         "type": "object"
       },
+      "RefusedRule": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/LimitRule"
+          },
+          {
+            "$ref": "#/components/schemas/RetentionRule"
+          }
+        ],
+        "description": "The rule a refused value broke (`data.rule`), told apart by its `name`."
+      },
       "RemoteChange": {
         "description": "What to do when the stored bytes cannot be confirmed against the source\n(`resume.on_remote_change`, ARCHITECTURE §7.3).",
         "oneOf": [
@@ -3350,6 +3437,79 @@
         ],
         "type": "object"
       },
+      "RetentionRule": {
+        "description": "The rule a refused `history.retention` broke, so a client can word it.",
+        "oneOf": [
+          {
+            "description": "Not `forever`, a number of days, or a number of items.",
+            "properties": {
+              "name": {
+                "const": "notARetention",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The count is not a whole number.",
+            "properties": {
+              "name": {
+                "const": "notACount",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The count is above the range.",
+            "properties": {
+              "name": {
+                "const": "tooLarge",
+                "type": "string"
+              },
+              "range": {
+                "$ref": "#/components/schemas/CountRange"
+              }
+            },
+            "required": [
+              "name",
+              "range"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The count is below the range.",
+            "properties": {
+              "name": {
+                "const": "tooSmall",
+                "type": "string"
+              },
+              "range": {
+                "$ref": "#/components/schemas/CountRange"
+              }
+            },
+            "required": [
+              "name",
+              "range"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RetentionUnit": {
+        "description": "What a policy counts.",
+        "enum": [
+          "days",
+          "items"
+        ],
+        "type": "string"
+      },
       "RpcError": {
         "description": "A refused call. `data` is kept as sent, so a client passes on what a\nnewer engine adds; the engine always sends an [`ErrorData`].",
         "properties": {
@@ -3580,6 +3740,10 @@
             "description": "How long the engine runs with no client and no work before it\nexits, such as `\"10m\"`, or `\"never\"`.",
             "type": "string"
           },
+          "history.retention": {
+            "description": "How long finished downloads stay in the history: `\"forever\"`,\n`\"30d\"`, or `\"500 items\"`.",
+            "type": "string"
+          },
           "limits.download": {
             "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
             "type": [
@@ -3678,6 +3842,7 @@
           "categories.builtin",
           "categories.user",
           "checksum.sidecar_discovery",
+          "history.retention",
           "clipboard.enabled",
           "clipboard.extensions",
           "update.check",
@@ -5278,6 +5443,17 @@
           }
         },
         {
+          "name": "history.retention",
+          "required": false,
+          "schema": {
+            "description": "`\"forever\"`, `\"<N>d\"` for 1 to 36500 days, or `\"<N> items\"` for 1 to\n1000000 of the newest finished downloads.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "limits.download",
           "required": false,
           "schema": {
@@ -5482,6 +5658,27 @@
       },
       "summary": "Puts the given settings back to the defaults; with no keys, every setting but the categories.",
       "x-scope": "admin"
+    },
+    {
+      "name": "history.countExpired",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "retention",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CountExpiredResult"
+        }
+      },
+      "summary": "How many finished downloads a history.retention value would remove now; removes none.",
+      "x-scope": "read"
     },
     {
       "name": "events.subscribe",

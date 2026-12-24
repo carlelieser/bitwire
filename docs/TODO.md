@@ -62,8 +62,12 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
+| Welcome flow (FEATURES F-5.1): not built; until it is, the first launch opens on the main window | MVP build | MVP |
+| Crash reports (FEATURES F-7.3): not built; until they are, Bitwire saves none | MVP build | MVP |
+| Private jobs (FEATURES F-7.3, `--private`): not built; until they are, every job keeps its history | MVP build | MVP |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
+| Plugin host work taken from a call's fuel inside each import (A-78), so a call spends no more than its fuel | Its PR, right after #149 | v0.1 |
 | Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
 
 ### Settings window
@@ -86,9 +90,10 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Publish packages and feeds from the release workflow; they are uploaded as workflow artifacts | The real signing key | Phase 5 |
-| Staged rollout of stable releases (10%, 50%, 100% over 72 h), with a halt on crashes | Crash reports | Unscheduled |
+| Staged rollout of stable releases (10%, 50%, 100% over 72 h), halted when crashes rise | A crash rate from people's machines, so a telemetry destination (none, by the PM's decision) | Unscheduled |
 | `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
 | Release notes in the update UI: the feed (ARCHITECTURE §15, RELEASING) has no notes field, and FEATURES does not say where notes show or whether they are plain text or Markdown | A feed field and those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
+| Public benchmark suite (SPEC §8, 20 hosts): not in the repository; bench/ holds baselines only | A benchmark suite and its 20 hosts | Unscheduled |
 
 ### Add dialog
 
@@ -136,6 +141,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 - [ ] The `libtorrent` feature's C++ on Windows and Linux: libtorrent and the bridge were compiled, linked, and tested on macOS (arm64, Apple clang) only; the MSVC flags, the Windows definitions and system libraries, and a GCC or Clang build on Linux were written from libtorrent's CMake build and never compiled
 - [ ] The libtorrent session against other clients: transfers were tested only between two of its own sessions on 127.0.0.1; no Transmission or qBittorrent peer was run, as neither is installed where it was built
 - [ ] The libtorrent session in a real swarm: no public torrent, DHT, LSD, or peer behind NAT was used; every test joins a swarm of local sessions with discovery off
+- [ ] The sleep-counting clocks behind the history's trusted time (FEATURES F-3.4) on Linux and Windows: `CLOCK_BOOTTIME` and `QueryInterruptTime` in `bw-runtime` were type-checked and linted (`clippy -p bw-runtime --lib --target x86_64-unknown-linux-gnu` and `--target x86_64-pc-windows-msvc`) on macOS and never run; no run on either system read them or checked that they keep counting while the machine sleeps. On macOS `mach_continuous_time` is read by the runtime tests, which do not put the machine to sleep
 
 ## Needs the maintainer
 

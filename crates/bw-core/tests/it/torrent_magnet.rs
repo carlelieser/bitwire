@@ -61,8 +61,10 @@ fn refuses_links_that_name_no_torrent_or_two() {
 fn the_display_name_is_cleaned_as_a_file_name_is() {
     let link = magnet(&format!("xt=urn:btih:{HEX}&dn=..%2F..%2Fevil%E2%80%AE.exe")).expect("parses");
     assert_eq!(link.display_name.as_deref(), Some(".._.._evil.exe"));
-    let dots = magnet(&format!("xt=urn:btih:{HEX}&dn=..")).expect("parses");
-    assert_eq!(dots.display_name, None);
+    for nothing in ["..", "...", "%E2%80%AE", "%E2%80%8B"] {
+        let link = magnet(&format!("xt=urn:btih:{HEX}&dn={nothing}")).expect("parses");
+        assert_eq!(link.display_name, None, "{nothing:?}");
+    }
 }
 
 #[test]
@@ -145,4 +147,14 @@ fn debug_output_names_urls_by_origin_and_only_counts_peers() {
         assert!(!shown.contains(hidden), "{hidden} in {shown}");
     }
     assert!(shown.contains("peers: 1"), "{shown}");
+}
+
+/// The peer rule (blocked ports, ports below 1024, local addresses) is
+/// applied where peers are used, so a link keeps every literal peer.
+#[test]
+fn literal_peers_are_kept_as_given() {
+    let query = format!("xt=urn:btih:{HEX}&x.pe=127.0.0.1%3A1&x.pe=192.168.1.2%3A6667&x.pe=10.0.0.1%3A0");
+    let link = magnet(&query).expect("parses");
+    let peers: Vec<String> = link.peers.iter().map(ToString::to_string).collect();
+    assert_eq!(peers, ["127.0.0.1:1", "192.168.1.2:6667", "10.0.0.1:0"]);
 }
