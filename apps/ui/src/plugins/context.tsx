@@ -8,7 +8,7 @@ import { createContext, createSignal, type JSX, onCleanup, Show, useContext } fr
 import { toasts } from "../components";
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import { type ContributionsState, type PluginEntry, PluginContributions } from "./contributions";
-import { engineGateway } from "./engineGateway";
+import { noGateway } from "./engineGateway";
 import type { PluginGateway } from "./gateway";
 import { PluginHost } from "./PluginHost";
 import { PluginRunner, type WindowPorts } from "./runner";
@@ -25,7 +25,7 @@ export interface Plugins {
   entries: () => readonly PluginEntry[];
 }
 
-const NONE = engineGateway();
+const NONE = noGateway();
 
 /** A window with no shell of its own opens nothing. */
 const NO_PORTS: WindowPorts = { openWebLink: () => Promise.reject(new Error("This window can't open links")) };

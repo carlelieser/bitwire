@@ -775,6 +775,23 @@
         ],
         "type": "object"
       },
+      "ClientInfo": {
+        "additionalProperties": true,
+        "description": "Ignores fields it does not know, so a client of any version reaches negotiation.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "type": "object"
+      },
       "ConflictPolicy": {
         "description": "What a job does when a file already has its name (`storage.conflict`,\nFEATURES F-4.2). Two jobs never share a name under any policy.",
         "oneOf": [
@@ -1816,6 +1833,39 @@
         "required": [
           "id",
           "count"
+        ],
+        "type": "object"
+      },
+      "HelloResult": {
+        "description": "`api.hello` result.",
+        "properties": {
+          "engine": {
+            "description": "The engine's own version.",
+            "type": "string"
+          },
+          "methods": {
+            "description": "The sorted names of every method the engine serves on this\nconnection's scope, taken from the router's own table; at most 256.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 256,
+            "type": "array"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "version": {
+            "description": "The selected API version.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "engine",
+          "scope",
+          "methods"
         ],
         "type": "object"
       },
@@ -4702,6 +4752,16 @@
         ],
         "type": "object"
       },
+      "Scope": {
+        "description": "What a connection may call (ARCHITECTURE §9.1).",
+        "enum": [
+          "capture",
+          "read",
+          "control",
+          "admin"
+        ],
+        "type": "string"
+      },
       "Secret": {
         "description": "A secret: stored encrypted, never logged or reported back.",
         "type": "string"
@@ -5269,6 +5329,47 @@
     "version": "1"
   },
   "methods": [
+    {
+      "name": "api.hello",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "client",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ClientInfo"
+          }
+        },
+        {
+          "name": "token",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "versions",
+          "required": true,
+          "schema": {
+            "description": "API versions the client speaks.",
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/HelloResult"
+        }
+      },
+      "summary": "Opens the session: checks the token, selects the API version, and lists the methods this connection's scope may call.",
+      "x-scope": "capture"
+    },
     {
       "name": "engine.status",
       "paramStructure": "by-name",
