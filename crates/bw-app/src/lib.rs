@@ -51,6 +51,7 @@ mod unbound;
 mod undo;
 mod untouched;
 mod verify;
+mod version;
 mod written;
 
 use std::path::PathBuf;

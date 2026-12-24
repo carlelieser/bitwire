@@ -6,11 +6,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::retry::Backoff;
+use crate::version::Version;
 use bw_core::ids::JobId;
 use bw_core::ports::{AdapterFailure, ClockPort, Retry};
-use tokio::sync::watch;
-
-use crate::retry::Backoff;
 
 /// When each host's quiet period ends. A period is forgotten once over.
 #[derive(Default)]
@@ -20,7 +19,7 @@ pub(crate) struct QuietHosts {
     waived: Mutex<HashSet<JobId>>,
     /// Bumped as a reply quiets a host, so a request waiting for a place
     /// there looks again.
-    changes: watch::Sender<u64>,
+    changes: Version,
 }
 
 impl QuietHosts {
@@ -42,7 +41,7 @@ impl QuietHosts {
         let until = ends.entry(host.to_owned()).or_insert(end);
         *until = (*until).max(end);
         drop(ends);
-        self.changes.send_modify(|count| *count += 1);
+        self.changes.bump();
     }
 
     /// When `host`'s quiet period ends, while one is in force at `now`.
@@ -88,7 +87,7 @@ impl HostQuiet {
             if let Some(until) = self.until(clock.now()) {
                 return until;
             }
-            changes.changed().await.expect("the hosts keep their sender");
+            changes.changed().await;
         }
     }
 }
