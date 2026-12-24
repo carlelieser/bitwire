@@ -559,6 +559,11 @@ export interface ErrorData {
    */
   capability?: CapabilityName;
   /**
+   * `invalid_input`: which refusal it is, where the code alone does not
+   * say; front ends match it and word it themselves.
+   */
+  detail?: RefusalDetail;
+  /**
    * A probe that reached the source and failed.
    */
   error?: ErrorCause;
@@ -566,6 +571,11 @@ export interface ErrorData {
    * `invalid_input` and `invalid_params`: the parameter that was refused.
    */
   field?: ErrorField;
+  /**
+   * `invalid_input` with `detail` `torrents_unavailable`: the index of
+   * every magnet or `.torrent` input in the call, rising.
+   */
+  inputs?: number[];
   /**
    * `duplicate`: the job that already has the input.
    */
@@ -1592,6 +1602,11 @@ export interface QueueView {
   maxActive: number;
   name: string;
 }
+
+/**
+ * Which `invalid_input` refusal it is, beyond the code.
+ */
+export type RefusalDetail = "torrents_unavailable";
 
 /**
  * What refused the batch of a `failed` job.

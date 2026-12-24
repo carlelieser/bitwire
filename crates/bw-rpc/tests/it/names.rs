@@ -6,7 +6,9 @@ use bw_core::api::{Id, Request};
 use bw_testkit::fakes::MemoryStorage;
 use serde_json::json;
 
-const MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+/// An input no protocol of the test engine takes, and not a torrent, which
+/// the torrent gate refuses before the engine looks (A-89).
+const UNSUPPORTED: &str = "gopher://nowhere.invalid/file.bin";
 
 #[tokio::test(start_paused = true)]
 async fn each_row_is_answered_with_typed_data_and_nothing_is_added() {
@@ -103,10 +105,10 @@ async fn more_rows_than_one_call_takes_are_refused_with_the_most_it_takes() {
 async fn an_input_no_protocol_takes_or_a_gone_queue_is_refused_as_job_add_refuses_it() {
     let mut peer = Peer::ready().await;
     let gone = "01HF8Q2K0000000000000000QQ";
-    let unsupported = json!([{ "input": URL }, { "input": MAGNET }]);
+    let unsupported = json!([{ "input": URL }, { "input": UNSUPPORTED }]);
     let cases = [
         (
-            json!({ "inputs": [URL, MAGNET] }),
+            json!({ "inputs": [URL, UNSUPPORTED] }),
             json!({ "inputs": unsupported }),
             json!({ "kind": "unsupported_locator", "path": "inputs[1]" }),
             json!({ "kind": "unsupported_locator", "path": "inputs[1].input" }),

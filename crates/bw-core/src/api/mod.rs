@@ -26,7 +26,9 @@ pub mod select;
 pub mod settings;
 
 pub use envelope::{Id, Request, Response, RpcError};
-pub use error::{ConnectionLimit, ErrorCause, ErrorData, ErrorKind, RefusedRule, SizeExceeded};
+pub use error::{
+    ConnectionLimit, ErrorCause, ErrorData, ErrorKind, RefusalDetail, RefusedRule, SizeExceeded,
+};
 pub use error_field::ErrorField;
 pub use frame::{FrameError, MAX_FRAME_LEN, frame_header, frame_len};
 pub use hello::{
