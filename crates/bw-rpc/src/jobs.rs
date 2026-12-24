@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-use bw_app::{AppError, Bulk, Data, Engine, Group, Removal};
+use bw_app::{AppError, Data, Engine, Group, Removal};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{JobView, ProbeParams, ProbeResult, PublishedChecksum};
-use bw_core::api::remove::{KeptData, RemoveParams, RemoveResult, RestoreParams, RestoreResult, StateGroup};
-use bw_core::api::select::MAX_LISTED;
+use bw_core::api::listing::{Listing, MAX_LISTED};
+use bw_core::api::remove::{KeptData, RemoveParams, RemoveResult, RestoreParams, StateGroup};
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::{JobId, RemovalId};
@@ -17,10 +17,10 @@ use bw_core::request_rules;
 use bw_core::scheduler::holds_slot;
 use serde_json::Value;
 
-use crate::commands::{first_ids, jobs_result};
 use crate::errors::{app_error, invalid_params};
+use crate::listed::{count, jobs_result, removed_result, restore_result};
 use crate::request::{app_error_within, refused, request_context};
-use crate::select::{Selected, count};
+use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
 /// Where a call's shared options are in its params.
@@ -63,19 +63,21 @@ pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     })
 }
 
-pub async fn pause(engine: &Engine, params: Value) -> Outcome {
+pub async fn pause(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let selected = Selected::find(engine, &parse(params)?).await?;
     let paused = engine.pause_jobs(&selected.ids).await.map_err(app_error)?;
-    jobs_result(engine, &paused.done, selected.skips(&paused.skipped))
+    let skips = selected.skips(&paused.skipped);
+    jobs_result(engine, (&paused.done, skips), listing)
 }
 
-pub async fn resume(engine: &Engine, params: Value) -> Outcome {
+pub async fn resume(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let selected = Selected::find(engine, &parse(params)?).await?;
     let resumed = engine.resume_jobs(&selected.ids).await.map_err(app_error)?;
-    jobs_result(engine, &resumed.done, selected.skips(&resumed.skipped))
+    let skips = selected.skips(&resumed.skipped);
+    jobs_result(engine, (&resumed.done, skips), listing)
 }
 
-pub async fn remove(engine: &Engine, params: Value) -> Outcome {
+pub async fn remove(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let params: RemoveParams = parse(params)?;
     let data = match params.delete_data {
         None => Data::KeepFinished,
@@ -103,39 +105,15 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
             })
             .collect(),
         data_kept_count: count(removed.data_kept.len()),
-        ..removed_result(&selected, &removed.jobs)
+        ..removed_result(&selected, &removed.jobs, listing)
     })
 }
 
-/// How many jobs a removal took off the list, the ids of the first, and
-/// the jobs it skipped.
-pub fn removed_result(selected: &Selected, removed: &Bulk<JobId>) -> RemoveResult {
-    RemoveResult {
-        removed_count: count(removed.done.len()),
-        ids: first_ids(removed.done.iter().copied()),
-        trashed_count: 0,
-        skips: selected.skips(&removed.skipped),
-        data_kept: Vec::new(),
-        data_kept_count: 0,
-        undo: None,
-    }
-}
-
-pub async fn restore(engine: &Engine, params: Value) -> Outcome {
+pub async fn restore(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let params: RestoreParams = parse(params)?;
     let removal = undo_id(&params.undo)?;
     let restored = engine.restore(removal).await.map_err(app_error)?;
-    let jobs = restored.jobs.iter().take(MAX_LISTED);
-    let not_restored = restored.files_not_restored.iter().take(MAX_LISTED);
-    reply(&RestoreResult {
-        jobs: jobs.map(|job| job_view(engine, job)).collect(),
-        changed_count: count(restored.jobs.len()),
-        ids: first_ids(restored.jobs.iter().map(|job| job.id)),
-        files_not_restored: not_restored.map(ToString::to_string).collect(),
-        files_not_restored_count: count(restored.files_not_restored.len()),
-        remaining_count: count(restored.remaining),
-        error: restored.failure.map(app_error),
-    })
+    restore_result(engine, &restored, listing)
 }
 
 fn undo_id(text: &str) -> Result<RemovalId, RpcError> {

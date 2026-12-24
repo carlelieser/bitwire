@@ -1708,15 +1708,17 @@ Conventions:
   nobody was asked about; without `expect` each job is removed as it is
   then. A client that removes finished and unfinished jobs with different
   choices sends one call for each, each with its `expect`.
-- A bulk result lists the first entries of each kind, at most 1,000,
-  with a count of them all beside each list, and the ids of the first
-  100,000 jobs it changed (`MAX_LISTED_IDS`), in order: `jobs`, the views
-  of the first changed jobs, `changedCount`, how many changed, and `ids`.
+- A bulk result lists the first entries of each kind by the listing rule
+  (below), with a count of them all beside each list, and the ids of the
+  first 100,000 jobs it changed (`MAX_LISTED_IDS`), in order: `jobs`, the
+  views of the first changed jobs, `changedCount`, how many changed, and
+  `ids`; `skipped` lists the first 1,000 jobs it skipped, with
+  `skippedCount`.
   `job.remove` and `job.forget` answer with `removedCount` and `ids` for
   the jobs they took off the list, and `job.remove` also says
   `trashedCount`, the files that went to the Trash; `job.restore` answers
-  with `jobs`, `changedCount`, and `ids` for the jobs that came back, and
-  lists the first 1,000 `filesNotRestored` with `filesNotRestoredCount`.
+  with `jobs`, `restoredCount`, and `ids` for the jobs that came back, and
+  lists the first `filesNotRestored` with `filesNotRestoredCount`.
   The events carry every change (`job.state`, `job.updated`,
   `job.removed`, `job.added`), so a client that changed more than 1,000
   jobs learns each from them, or from `events.resync` and `job.list`
@@ -1847,6 +1849,72 @@ Conventions:
   `{ index, reason }`: reason `file_exists` for an entry with its own
   `name` and policy `skip` whose name a file already has
   ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
+- `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
+  `invalid_params` with `data.maxRows` `10000`, refused before anything
+  else, so nothing is added. The whole call is one message, at most 16
+  MiB, which 10,000 links of about 1.6 KB fill; a client with more inputs,
+  or longer ones, splits them over several calls, each a batch of its own
+  (F-1.5). The 10,000 allow the largest batch F-1.5 names, a 1,000-entry
+  import, ten times over.
+- `job.add`'s result does not grow with the jobs past what it lists:
+  `addedCount`, `ids` (every added job's id, in the order of `inputs`,
+  about 30 bytes each), and `jobs`, the views of the first added jobs;
+  `skipped` and `skippedCount` say the same of the jobs `onDuplicate:
+  "skip"` left in place, and `requestOptionsNotApplied` and `notAdded`
+  hold indices. So the largest result is under 9 MiB, and a client that
+  needs the views past the listed ones reads them by id (`job.list` with
+  `ids`) or from `job.added`. The fields are new in API version 1 and
+  each has a default: an older client ignores them and, reading `jobs`
+  alone, sees at most the first 1,000 jobs of a larger add; an older
+  engine sends none of them, and a client then reads `jobs` as every
+  added job.
+- **Listing.** Every result that lists what a call added, changed, or
+  left out follows one rule (`api::listing`): the first entries, at most
+  1,000 (`MAX_LISTED`) and at most 4 MiB of them as JSON
+  (`MAX_LISTED_BYTES`), each encoded once, with a count of them all
+  beside the list. A list stops before the entry that would pass either
+  bound, so a few very long links list fewer than 1,000. Beside the views
+  a result gives the ids of the first 100,000 (`MAX_LISTED_IDS`), about 29
+  bytes each, in the same order: every id of an add, which takes at most
+  10,000 inputs. So the largest listing result is under 8 MiB. The names
+  say what an entry is: `jobs` lists job views, and an add's `skipped`
+  lists the views of the existing jobs it left in place. `job.remove` and
+  `job.forget` follow this rule: `ids` lists the first 100,000 jobs they
+  took off the list beside `removedCount`. A command on many jobs lists
+  the first 1,000 jobs it skipped in `skipped`, each an id and a reason,
+  beside `skippedCount`.
+- The commands that change many jobs, `job.pause`, `job.resume`,
+  `job.retry`, `job.move`, `engine.pauseAll`, and `engine.resumeAll`,
+  answer by the same rule: `jobs`, the views of the first jobs they
+  changed, `changedCount`, how many they changed, and `ids`, the ids of the
+  first 100,000 of them, all in the order they changed, with the jobs they
+  skipped beside. So pausing 25,000
+  jobs answers with the first views and their count rather than a reply
+  past the frame limit after every job was paused; a client learns each
+  change from `job.state` and `job.updated`, or reads the jobs again after
+  `events.resync`. `changedCount` and `ids` are new in API version 1 and
+  read as `0` and `[]` from an engine that sends neither, which lists
+  every changed job in `jobs`.
+- `job.restore` answers by the same rule: `jobs`, the views of the first
+  jobs it brought back, `restoredCount`, how many, and `ids`, the ids of
+  the first 100,000, in the order they were removed; `filesNotRestored`
+  holds the ids of the jobs whose files did not come back, listed like
+  the views by the entry and byte bounds (`MAX_LISTED`,
+  `MAX_LISTED_BYTES`), and `filesNotRestoredCount` says how many. So
+  undoing the removal of 25,000 jobs answers within a message, under
+  10 MiB at most.
+  `restoredCount`, `ids`, and `filesNotRestoredCount` are new in API
+  version 1 and read as `0`, `[]`, and `0` from an engine that sends
+  none, which lists every restored job in `jobs` and every id in
+  `filesNotRestored`.
+- A client that adds paused pauses every job of the add by its `ids`,
+  never by the views listed in `jobs`.
+- No message the engine writes passes the frame limit. A reply that would
+  (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
+  is answered with `internal` and the reason in its place, and the
+  connection stays; a notification that would is replaced by
+  `events.resync` (§9.4). The engine closes a connection that sends a
+  larger message, as it cannot tell the call's id.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored. Its probe takes a connection under the host's and the
@@ -2378,7 +2446,13 @@ deltas rather than full snapshots:
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`; a view is kept current by its own
-  `view.reset` instead and needs no re-fetch.
+  `view.reset` instead and needs no re-fetch. So a burst, such as
+  the 10,000 `job.added` of one `job.add`, holds at most those 1,024
+  events and the connection's 256 waiting messages for a subscriber that
+  is not reading; its feed then sends `events.resync` and goes on with the
+  1,024 it still holds. The window's list reads its view again on
+  `events.resync`. A notification too large for one message is sent as
+  `events.resync` too.
 - The Rust client (`bw-rpc-client`) reads replies and notifications on one
   task and queues at most 1,024 notifications. Once the queue is full it
   stops reading the connection until the consumer takes one, so a stalled

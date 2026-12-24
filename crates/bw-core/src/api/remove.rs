@@ -90,24 +90,26 @@ pub struct RestoreParams {
     pub undo: String,
 }
 
+/// What `job.restore` answers. Its size does not grow with the jobs past
+/// what it lists ([`listing`](crate::api::listing)).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreResult {
-    /// The first restored jobs, in order: at most 1,000; each is announced
-    /// with `job.added`.
+    /// The first restored jobs, in the order they were removed: at most 1,000,
+    /// and fewer when their views would pass 4 MiB.
     pub jobs: Vec<JobView>,
     /// How many jobs came back.
     #[serde(default)]
-    pub changed_count: u64,
+    pub restored_count: u64,
     /// The ids of the first 100,000 restored jobs, in the same order; every
-    /// one while `changedCount` is no more.
+    /// one while `restoredCount` is no more.
     #[serde(default)]
     pub ids: Vec<String>,
-    /// Ids of restored jobs whose files did not come back: a file has the
-    /// name now, so the file stays in the Trash, or the Trash no longer holds
-    /// it. The first 1,000.
+    /// Ids of the first 100,000 restored jobs whose files did not come
+    /// back: a file has the name now, so the file stays in the Trash, or
+    /// the Trash no longer holds it.
     pub files_not_restored: Vec<String>,
-    /// How many files did not come back.
+    /// How many restored jobs' files did not come back.
     #[serde(default)]
     pub files_not_restored_count: u64,
     /// How many jobs did not come back because a batch failed (`error`

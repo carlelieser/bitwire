@@ -10,18 +10,19 @@ use bw_core::api::commands::{
     ConnectionStatus, ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView,
     UpdateParams,
 };
-use bw_core::api::job::{JobLogView, JobView, JobsResult};
+use bw_core::api::job::{JobLogView, JobView};
+use bw_core::api::listing::Listing;
 use bw_core::api::request::RequestView;
-use bw_core::api::select::{MAX_LISTED, MAX_LISTED_IDS, Skips};
+use bw_core::api::select::Skips;
 use bw_core::ids::JobId;
-use bw_core::ports::JobRecord;
 use serde_json::Value;
 
 use crate::errors::{app_error, invalid_params};
-use crate::jobs::{job_id, job_view, locator, removed_result, user_checksum};
+use crate::jobs::{job_id, job_view, locator, user_checksum};
+use crate::listed::{jobs_result, removed_result};
 use crate::queues::queue_id;
 use crate::request::{app_error_within, refused, request_change};
-use crate::select::{Selected, count, skips};
+use crate::select::{Selected, skips};
 use crate::{Outcome, parse, reply};
 
 pub async fn get(engine: &Engine, params: Value) -> Outcome {
@@ -108,14 +109,15 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
     reply(&job_view(engine, &job))
 }
 
-pub async fn retry(engine: &Engine, params: Value) -> Outcome {
+pub async fn retry(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let params: RetryParams = parse(params)?;
     let selected = Selected::find(engine, &params.jobs).await?;
     let retried = engine
         .retry_jobs(&selected.ids, params.is_restart)
         .await
         .map_err(app_error)?;
-    jobs_result(engine, &retried.done, selected.skips(&retried.skipped))
+    let skips = selected.skips(&retried.skipped);
+    jobs_result(engine, (&retried.done, skips), listing)
 }
 
 pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
@@ -128,40 +130,20 @@ pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
     reply(&job_view(engine, &job))
 }
 
-pub async fn forget(engine: &Engine, params: Value) -> Outcome {
+pub async fn forget(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let selected = Selected::find(engine, &parse(params)?).await?;
     let forgotten = engine.forget_jobs(&selected.ids).await.map_err(app_error)?;
-    reply(&removed_result(&selected, &forgotten))
+    reply(&removed_result(&selected, &forgotten, listing))
 }
 
-pub async fn pause_all(engine: &Engine) -> Outcome {
+pub async fn pause_all(engine: &Engine, listing: Listing) -> Outcome {
     let paused = engine.pause_all().await.map_err(app_error)?;
-    jobs_result(engine, &paused.done, skips(&paused.skipped))
+    jobs_result(engine, (&paused.done, skips(&paused.skipped)), listing)
 }
 
-pub async fn resume_all(engine: &Engine) -> Outcome {
+pub async fn resume_all(engine: &Engine, listing: Listing) -> Outcome {
     let resumed = engine.resume_all().await.map_err(app_error)?;
-    jobs_result(engine, &resumed, Skips::default())
-}
-
-/// The first [`MAX_LISTED`] changed jobs, their count, the ids of the
-/// first [`MAX_LISTED_IDS`], and the jobs the command skipped.
-pub fn jobs_result(engine: &Engine, jobs: &[JobRecord], skips: Skips) -> Outcome {
-    let listed = jobs.iter().take(MAX_LISTED);
-    reply(&JobsResult {
-        jobs: listed.map(|job| job_view(engine, job)).collect(),
-        changed_count: count(jobs.len()),
-        ids: first_ids(jobs.iter().map(|job| job.id)),
-        skips,
-    })
-}
-
-/// The first [`MAX_LISTED_IDS`] of `ids`, in order, as the wire has them.
-pub fn first_ids(ids: impl IntoIterator<Item = JobId>) -> Vec<String> {
-    ids.into_iter()
-        .take(MAX_LISTED_IDS)
-        .map(|id| id.to_string())
-        .collect()
+    jobs_result(engine, (&resumed, Skips::default()), listing)
 }
 
 fn wire_count(count: usize) -> u32 {

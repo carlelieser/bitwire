@@ -2,8 +2,9 @@
 // dialogs"), going the way the scenario says.
 
 import type { JobRemoveParams, JobRestoreParams, RemoveResult, RestoreResult } from "../engine/rpc.gen";
-import { isInGroup, LISTED, LISTED_IDS, removeResult, type SkipOf } from "./fakeBulk";
+import { isInGroup, LISTED, removeResult, type SkipOf, skipsOf } from "./fakeBulk";
 import type { FakeJobs } from "./fakeJobs";
+import { type Listing, restoreResult } from "./fakeListing";
 import type { Taken } from "./fakeJobTypes";
 import { refused } from "./refusals";
 
@@ -22,6 +23,7 @@ export class FakeUndo {
   constructor(
     private readonly jobs: FakeJobs,
     private readonly plan: UndoPlan,
+    private readonly listing: Listing,
   ) {}
 
   /** As the engine: a job outside the group `expect` names stays, judged by its group and not its exact state; one whose unfinished data was deleted cannot come back; `undo` adds the jobs to an earlier removal. */
@@ -41,7 +43,7 @@ export class FakeUndo {
     const isTrashed = params.deleteData === true && !isRefused;
     const trashedCount = isTrashed ? taken.filter(({ entry }) => entry.state === "complete" && entry.fileReplaced !== true).length : 0;
     const stayed = isRefused ? taken.filter(({ entry }) => hasDataToDeal(entry.state, params.deleteData)) : [];
-    const result = { ...removeResult(params, removed, skipOf), trashedCount, ...keptResult(stayed) };
+    const result = { ...removeResult(removed, skipsOf(params, skipOf), this.listing), trashedCount, ...keptResult(stayed) };
     const kept = taken.filter(({ entry }) => entry.state === "complete" || params.deleteData === false || isRefused);
     if (into !== undefined && params.undo !== undefined) {
       into.taken = into.taken.concat(kept);
@@ -64,9 +66,8 @@ export class FakeUndo {
     this.held.delete(undo);
     const jobs = this.jobs.putBack(held.taken);
     const isGone = held.isTrashed && this.plan === "filesGone";
-    const filesNotRestored = isGone ? jobs.filter((entry) => entry.state === "complete").map((entry) => entry.id) : [];
-    const ids = jobs.slice(0, LISTED_IDS).map((entry) => entry.id);
-    return { jobs: jobs.slice(0, LISTED), changedCount: jobs.length, ids, filesNotRestored: filesNotRestored.slice(0, LISTED), filesNotRestoredCount: filesNotRestored.length, remainingCount: 0 };
+    const missing = isGone ? jobs.filter((entry) => entry.state === "complete").map((entry) => entry.id) : [];
+    return { ...restoreResult(jobs, this.listing), filesNotRestored: missing.slice(0, this.listing.maxIds), filesNotRestoredCount: missing.length, remainingCount: 0 };
   }
 }
 

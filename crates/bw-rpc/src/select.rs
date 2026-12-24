@@ -4,15 +4,15 @@ use std::collections::HashSet;
 
 use bw_app::{Engine, Refused, Skip, Skipped};
 use bw_core::api::job::JobState;
-use bw_core::api::select::{
-    JobFilter, MAX_COMMAND_IDS, MAX_LISTED, RefusedBy, Selection, SkipReason, SkippedJob, Skips,
-};
+use bw_core::api::listing::MAX_LISTED;
+use bw_core::api::select::{JobFilter, MAX_COMMAND_IDS, RefusedBy, Selection, SkipReason, SkippedJob, Skips};
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::JobRecord;
 
 use crate::errors::{app_error, invalid_params};
 use crate::jobs::job_id;
+use crate::listed::count;
 use crate::queues::queue_id;
 use crate::request::app_error_within;
 
@@ -60,11 +60,6 @@ pub fn skips(skipped: &[Skipped]) -> Skips {
         skipped_count: count(skipped.len()),
         skipped: listed.collect(),
     }
-}
-
-/// A count as the wire carries it.
-pub fn count(count: usize) -> u64 {
-    u64::try_from(count).unwrap_or(u64::MAX)
 }
 
 fn reason(skip: Skip) -> SkipReason {
