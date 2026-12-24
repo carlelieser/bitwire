@@ -43,7 +43,8 @@ Positive:
 Negative / costs:
 
 - A C++ toolchain is required to build the feature.
-- The `torrent` feature pulls in Boost and OpenSSL (for HTTPS trackers).
+- The `torrent` feature pulls in Boost's headers; it needs no OpenSSL (see
+  the addendum).
 - C++ code weakens memory safety and build reproducibility. The roadmap
   mitigates this by confining it to one feature-gated crate, vendoring and
   pinning sources, and fuzzing the FFI boundary (the fuzz targets include the
@@ -54,6 +55,77 @@ Negative / costs:
   without blocking v0.4.
 
 Engine builds without the `torrent` feature stay pure Rust.
+
+## Addendum: how the sources are vendored and built
+
+Decided before the adapter is built; it replaces the Decision's "pulls in
+Boost and OpenSSL" consequence. What follows is the design the adapter is
+to follow: none of the files, commands, or checks it names exists yet.
+
+**Pinned sources.** Two release archives from their official upstreams,
+each to be checked against a SHA-256 recorded in the repository
+(`crates/bw-adapter-torrent/vendor/sources.toml`, added with the adapter)
+before a byte of it is unpacked:
+
+| Source | Archive | Bytes | SHA-256 | License |
+| --- | --- | --- | --- | --- |
+| libtorrent-rasterbar 2.0.16 | `github.com/arvidn/libtorrent/releases/download/v2.0.16/libtorrent-rasterbar-2.0.16.tar.gz` | 4,797,821 | `8463b8d786141c3923dbf54ab34e5c3312af9913b591239cb0e30f66ead34b9b` | BSD-3-Clause |
+| Boost 1.93.0, headers | `github.com/boostorg/boost/releases/download/boost-1.93.0/boost-1.93.0-b2-nodocs.tar.gz` | 75,910,393 | `cf649f7bb8113fcafbe5741727e70b39101c231247d20155a180de6c8f4ddb1d` | BSL-1.0 |
+
+The libtorrent sum is the one GitHub records for the release asset; the
+Boost sum matches the `.sha256` file Boost publishes beside its archive.
+2.0.x is the maintained stable series; 2.1 changes the disk interface the
+adapter implements, so moving to it is a decision of its own.
+
+**Headers only from Boost.** libtorrent 2.0 uses Asio, System,
+Multiprecision, Multi-Index, Optional, Variant, CRC, Pool, Intrusive, and
+their dependencies, all header-only since Boost 1.69: no Boost library is
+built or linked. Only the archive's `boost/` folder and its license are
+unpacked (189 MB on disk, never in the repository).
+
+**No OpenSSL.** libtorrent is built without TLS. It hashes with the
+system's library where there is one (CommonCrypto on macOS, CryptoAPI on
+Windows) and with its built-in SHA-1 and SHA-256 elsewhere; peer
+encryption (MSE/PE) uses its built-in RC4 and Boost.Multiprecision's
+Diffie-Hellman. libtorrent can still make HTTP requests of its own (to
+trackers, web seeds, and a router's UPnP service), so the adapter gives it
+nothing to make them to: it never passes libtorrent a tracker or a web
+seed (`SwarmJob` carries neither, ADR-0004), and it turns UPnP and NAT-PMP
+off (FEATURES F-2.10). Trackers are announced by the engine in Rust, over
+HTTP(S) through the request rules, proxy settings, and TLS stack every
+HTTP job uses, and over UDP (BEP 15) under the same private-network rules;
+the peers they return reach libtorrent through `add_peers`. Web seeds
+(BEP 19) are not fetched, as libtorrent would fetch them outside those
+rules. DHT, PEX, and LSD stay in libtorrent, off for a private torrent.
+
+**Fetched once, built offline.** Neither archive is in the repository:
+together they unpack to about 210 MB, which every clone would carry for a
+feature most builds leave off, and Boost has no single repository a
+submodule could pin. An xtask command, `vendor-torrent`, is to download both
+archives over HTTPS, check their sums, and unpack them into
+`.vendor/torrent/` (to be ignored by git), refusing links and any entry that
+would land outside that folder; with `--from <folder>` it takes archives
+already on disk, so a packager or a cache supplies them without a network.
+The build script never touches the network: it compiles from that folder
+(or `BITWIRE_TORRENT_VENDOR`) only when the sums recorded there are the
+pinned ones, and otherwise fails naming the command to run. Nothing in
+either archive is run: the sources are compiled by the `cc` crate from a
+file list and definitions kept in the adapter, never by their own build
+files.
+
+**Feature-gated twice.** `bw-adapter-torrent` is a workspace member, so its
+Rust (the tracker client, the storage bridge, the settings map) builds and
+is tested by the ordinary workspace run like any crate. Its C++ and the
+`cxx` bridge build only with its `libtorrent` feature, which `bw-engine`'s
+`torrent` feature turns on: the default build compiles no C++. The
+feature's checks are a second, explicit run of the adapter's tests with
+`--features libtorrent`. The `cc` crate compiles through sccache when the
+build runs under it, so a warm feature build reuses the C++ objects.
+
+**Notices.** cargo-deny sees only crates, so these two are listed by hand:
+a package built with the feature carries libtorrent's `COPYING` and
+Boost's `LICENSE_1_0.txt` in `THIRD_PARTY_LICENSES` (ARCHITECTURE §15).
+Both licenses are compatible with MIT distribution (SPEC §9).
 
 ## Alternatives considered
 

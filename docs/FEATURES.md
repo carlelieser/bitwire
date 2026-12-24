@@ -520,6 +520,82 @@ segmented FTP where the server allows parallel sessions.
 | Binding                  | Optional bind to a network interface (e.g. VPN) with kill switch |
 
 - No DHT, tracker, or peer traffic occurs unless a torrent job is active or seeding.
+- No port mapping: Bitwire asks no router to forward a port (no UPnP, no
+  NAT-PMP); a person who wants incoming connections through a router
+  forwards the listen port there.
+
+Details the table leaves open.
+
+- **Untrusted metadata.** A `.torrent` file, and the info dictionary peers
+  send for a magnet link, is at most 10,000,000 bytes; a larger one, or a
+  peer announcing one, is refused before it is read. Bencode is read
+  strictly: nesting of at most 100, at most 3,000,000 values (libtorrent's
+  own defaults), and no form with a second spelling (a leading zero, `-0`,
+  a key twice in one dictionary).
+  A torrent has at most 500,000 files, 64 folders above any file,
+  3,000,000 path components and 32 MiB of path names over all its files
+  (each file's path counted whole, though a v2 file tree names a folder
+  once), and 2,097,152 pieces of a power-of-two size from 16 KiB to 512 MiB; a hybrid
+  whose v1 and v2 file lists disagree, and a v2 piece layer that does not
+  hash to its file's root, are refused. Each refusal names its reason, and
+  the file it is about.
+- **Where files go.** A torrent's files go in a folder named after it
+  inside the job's folder; a single-file torrent is that one file. Each
+  path component is cleaned as a server's file name is (NFR-S5); `/`, `\`,
+  `<`, `>`, `:`, `"`, `|`, `?`, and `*` become `_` on every platform, so a
+  layout is the same everywhere and never names an NTFS stream; `.`, `..`,
+  and empty components are left out, and a path left with none is refused.
+  Names are compared as a volume that ignores case and Unicode form would:
+  a later file whose name an earlier file or folder has, or a folder whose
+  name a file has, is numbered as **Rename** numbers (`name (1).ext`), and
+  folders whose names differ only so are one folder. Padding files are
+  never written, and neither are symlinks (BEP 47), which could lead out
+  of the job's folder.
+- **Magnet links.** A magnet link of at most 64 KiB names one torrent by
+  one v1 hash (`urn:btih:`, hex or base32), one v2 hash (`urn:btmh:`), or
+  both; two different hashes of one version are refused. `dn` is cleaned
+  as a file name is; `tr` keeps `http`, `https`, and `udp` trackers and
+  `ws` `http` and `https` URLs, each at most 2,048 bytes, without repeats,
+  256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
+  given as an IP address and port, since a host name would be looked up
+  before the job runs; `so` (BEP 53) selects files by index and range:
+  only a link's first `so` is read, it keeps at most 256 indices and
+  ranges, kept as ranges however many files they cover, and one that is
+  not indices and ranges within 500,000 files selects nothing, so every
+  file downloads.
+- **One input per torrent.** A torrent job's input is its magnet link with
+  only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
+  added from a file or from a link, so one torrent added twice is a
+  duplicate (F-1.1). The trackers and peers it was given with are kept
+  with the job.
+- **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
+  or **High**; at least one file must download. A magnet link's `so`
+  selects its files at Normal and skips the rest.
+  A skipped file's bytes in a piece it shares with a downloading file are
+  kept in the job's part store, not written into the skipped file, so the
+  piece can be seeded; selecting the file later moves them into it.
+- **Share ratio.** Uploaded bytes over downloaded bytes, or over the size
+  of the selected files for a job that downloaded nothing (its files were
+  already on disk). A job seeds until its ratio reaches the limit
+  (`torrent.seed_ratio`, 1.0) or it has seeded for the time limit
+  (`torrent.seed_time`, none), whichever comes first; time held on a
+  metered network does not count.
+- **Trackers and web seeds.** The engine announces to trackers itself,
+  through the same proxy, TLS, and private-network rules as HTTP jobs
+  (F-2.5, F-2.6), and hands the peers they return to the swarm; the swarm
+  library makes no request of its own (ADR-0007). Web seeds are kept with
+  the job but not used yet. A tracker or web seed URL that holds a user
+  name or password is left out, since no sign-in goes with it. A private
+  torrent (BEP 27), whether read from a file or fetched from peers, gets
+  peers from its trackers only, never from DHT, PEX, or LSD.
+- **Metadata from peers.** The info dictionary peers send for a magnet
+  link is hashed as sent and compared with every hash the link names
+  before it is decoded; one that lacks a hash the link names (a v1-only
+  dictionary for a hybrid link) is refused.
+- **Logs.** A tracker's URL is logged as its origin alone, since a private
+  tracker's path or query holds the user's passkey; peer addresses are
+  never logged.
+
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the
   combined HTTP + torrent rate stays within ±5%; with the bound interface

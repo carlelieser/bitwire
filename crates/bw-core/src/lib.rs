@@ -29,5 +29,6 @@ pub mod setting_rules;
 pub mod sidecar;
 pub mod text;
 pub mod time;
+pub mod torrent;
 pub mod units;
 pub mod validator;

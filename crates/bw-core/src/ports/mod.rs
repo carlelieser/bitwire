@@ -2,8 +2,8 @@
 //!
 //! Ports are used as trait objects, so async methods go through
 //! `async_trait`. Further ports (`NotifyPort`, `PowerPort`,
-//! `RequestSignerPort`, `PostProcessPort`, `SwarmPort`) are added with
-//! their first adapters.
+//! `RequestSignerPort`, `PostProcessPort`) are added with their first
+//! adapters.
 
 mod clock;
 mod conflict;
@@ -20,6 +20,7 @@ mod resolver;
 mod state;
 mod state_error;
 mod storage;
+mod swarm;
 mod verify;
 
 pub use clock::ClockPort;
@@ -48,4 +49,5 @@ pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
     FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,
 };
+pub use swarm::{MAX_ADDED_PEERS, SwarmEvent, SwarmJob, SwarmPort, SwarmSession, SwarmStats};
 pub use verify::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
