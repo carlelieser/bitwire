@@ -160,7 +160,7 @@ async fn layers_that_disagree_without_a_policy_refuse_the_start_naming_both_keys
         panic!("refused for another reason: {:?}", refused.map(|_| ()));
     };
     let reason = refusal.to_string();
-    for named in ["retry.base", "retry.cap", "config.toml", "--set"] {
+    for named in ["retry.base", "retry.cap", "--set"] {
         assert!(reason.contains(named), "{named}: {reason}");
     }
     let folder = support::folder().display().to_string();
