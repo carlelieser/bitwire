@@ -58,7 +58,7 @@ export function HistorySetting(props: { engine: EngineSettingsStore; api: Pick<E
         </Show>
       </div>
       <Show when={history.asked()} keyed>
-        {(asked) => <ConfirmDialog title={removalTitle(asked.value)} body={removalBody(asked.removal)} keep="Keep" confirm="Remove" onClose={history.keep} onConfirm={() => void history.confirm(asked.value)} />}
+        {(asked) => <ConfirmDialog title={removalTitle(asked.value)} body={removalBody(asked.removal)} keep="Keep current setting" confirm="Remove from history" onClose={history.keep} onConfirm={() => void history.confirm(asked.value)} />}
       </Show>
     </Row>
   );

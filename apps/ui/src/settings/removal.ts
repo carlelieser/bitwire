@@ -2,7 +2,7 @@
 // "Confirmation dialogs"), from the counts `history.countExpired` answers.
 
 import type { CountExpiredResult } from "../engine/rpc.gen";
-import { keptLabel } from "./retention";
+import { keptOf } from "./retention";
 
 const SECOND_SENTENCE = "once Bitwire has confirmed this computer's clock";
 
@@ -22,8 +22,13 @@ export function removalOf(counted: CountExpiredResult): Removal | undefined {
   return { now: counted.count, later, minutes: Math.ceil((counted.pending?.remainingSeconds ?? 0) / 60) };
 }
 
+/** What the setting removes, as the question: "Remove downloads older than 30 days from history?". */
 export function removalTitle(value: string): string {
-  return `Keep history for ${keptLabel(value)}?`;
+  const { unit, count } = keptOf(value);
+  if (unit === "days") {
+    return `Remove downloads older than ${count === "1" ? "1 day" : `${Number(count).toLocaleString()} days`} from history?`;
+  }
+  return `Remove all but the last ${count === "1" ? "download" : `${Number(count).toLocaleString()} downloads`} from history?`;
 }
 
 function minutesOf(count: number): string {

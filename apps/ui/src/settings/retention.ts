@@ -50,16 +50,9 @@ export function keptValue(unit: KeepUnit, count: string): string {
   return `${text} ${text === "1" ? "item" : "items"}`;
 }
 
-/** The value as a person reads it: "30 days", "1 day", "500 downloads", "1 download". */
-export function keptLabel(value: string): string {
-  const { unit, count } = keptOf(value);
-  const noun = unit === "days" ? "day" : "download";
-  return unit === "forever" ? "forever" : `${count} ${noun}${count === "1" ? "" : "s"}`;
-}
-
 function rangeProblem(range: CountRange): string {
   const noun = range.unit === "days" ? "days" : "downloads";
-  return `Enter a number of ${noun} from ${range.min.toLocaleString("en-US")} to ${range.max.toLocaleString("en-US")}.`;
+  return `Enter a number of ${noun} from ${range.min.toLocaleString()} to ${range.max.toLocaleString()}.`;
 }
 
 function ruleProblem(rule: RetentionRule): string {

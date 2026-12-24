@@ -120,7 +120,7 @@ describe("the Keep history setting", () => {
     await pick(session, "Days…");
     await enter(session, "Days to keep", "30");
 
-    await session.user.click(screen.getByRole("button", { name: "Keep" }));
+    await session.user.click(screen.getByRole("button", { name: "Keep current setting" }));
     await flush();
 
     expect(asked()).toBeNull();
@@ -148,7 +148,7 @@ describe("the Keep history setting", () => {
     await pick(session, "Days…");
     await enter(session, "Days to keep", "30");
 
-    await session.user.click(screen.getByRole("button", { name: "Remove" }));
+    await session.user.click(screen.getByRole("button", { name: "Remove from history" }));
     await flush();
 
     expect(await kept(session.engine)).toBe("30d");
@@ -161,7 +161,7 @@ describe("the Keep history setting", () => {
     const session = await open("history-retention");
     await pick(session, "Days…");
     await enter(session, "Days to keep", "30");
-    expect(document.activeElement?.textContent).toBe("Keep");
+    expect(document.activeElement?.textContent).toBe("Keep current setting");
 
     await session.user.keyboard("{Enter}");
     await flush();
@@ -197,6 +197,44 @@ describe("the Keep history setting", () => {
     expect(await kept(session.engine)).toBe("forever");
     expect(session.count).not.toHaveBeenCalled();
     expect(asked()).toBeNull();
+  });
+});
+
+describe("the Keep history confirmation's question", () => {
+  const title = () => within(asked() as HTMLElement).getByRole("heading").textContent;
+
+  it.each([
+    ["Days…", "Days to keep", "30", "Remove downloads older than 30 days from history?"],
+    ["Days…", "Days to keep", "1", "Remove downloads older than 1 day from history?"],
+    ["Items…", "Downloads to keep", "5", "Remove all but the last 5 downloads from history?"],
+    ["Items…", "Downloads to keep", "1", "Remove all but the last download from history?"],
+  ] as const)("names what %s %s %s removes", async (choice, name, text, expected) => {
+    const session = await open("history-retention");
+    await pick(session, choice);
+
+    await enter(session, name, text);
+
+    expect(title()).toBe(expected);
+  });
+
+  it("is the same when only removals still to come are asked about", async () => {
+    const session = await open("history-retention-clock");
+    await pick(session, "Days…");
+
+    await enter(session, "Days to keep", "401");
+
+    expect(title()).toBe("Remove downloads older than 401 days from history?");
+  });
+
+  it("offers Keep current setting, which is focused, and Remove from history", async () => {
+    const session = await open("history-retention");
+    await pick(session, "Days…");
+
+    await enter(session, "Days to keep", "30");
+
+    const buttons = within(asked() as HTMLElement).getAllByRole("button").map((button) => button.textContent);
+    expect(buttons).toEqual(["Keep current setting", "Remove from history"]);
+    expect(document.activeElement?.textContent).toBe("Keep current setting");
   });
 });
 
