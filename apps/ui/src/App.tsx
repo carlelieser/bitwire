@@ -59,7 +59,7 @@ function createSettingsShortcut(shell: Shell) {
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "," && (isMac ? event.metaKey : event.ctrlKey)) {
       event.preventDefault();
-      void shell.openSettings();
+      void shell.openSettings(undefined, "shortcut");
     }
   };
   document.addEventListener("keydown", onKey);
