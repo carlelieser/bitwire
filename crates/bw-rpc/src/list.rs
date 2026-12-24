@@ -7,6 +7,7 @@ use bw_core::api::job::{
     DEFAULT_PAGE, ListFields, ListParams, ListResult, ListSort, MAX_IDS, MAX_PAGE, SortDirection, SortField,
 };
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::id_prefix::IdPrefix;
 use bw_core::ids::JobId;
 use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, TimeRange};
 use bw_core::search::{QueryLimit, SearchText};
@@ -111,6 +112,7 @@ async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcE
         .map(job_ids)
         .transpose()?
         .unwrap_or_default();
+    let id_prefix = params.id_prefix.as_deref().map(id_prefix).transpose()?;
     let queue = params.queue.as_deref().map(queue_id).transpose()?;
     if let Some(queue) = queue {
         engine.queue(queue).await.map_err(app_error)?;
@@ -132,6 +134,16 @@ async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcE
         },
         category: params.category,
         ids,
+        id_prefix,
+    })
+}
+
+/// 4 to 26 characters of a job id, in either case.
+fn id_prefix(text: &str) -> Result<IdPrefix, RpcError> {
+    IdPrefix::parse(text).map_err(|refused| {
+        let mut data = ErrorData::of(ErrorKind::InvalidParams);
+        data.field = Some(ErrorField::IdPrefix);
+        RpcError::with_data(data, refused.to_string())
     })
 }
 
