@@ -746,6 +746,7 @@ dependencies = [
  "async-trait",
  "bw-testkit",
  "bytes",
+ "data-encoding",
  "icu_casemap",
  "icu_properties",
  "idna",
@@ -757,6 +758,8 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "sha1",
+ "sha2 0.11.3",
  "ulid",
  "unicase",
  "unicode-normalization",
@@ -857,7 +860,9 @@ dependencies = [
  "async-trait",
  "bw-core",
  "bw-testkit",
+ "rustix",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -896,6 +901,7 @@ dependencies = [
  "rcgen",
  "rustls",
  "serde_json",
+ "sha1",
  "sha2 0.11.3",
  "time",
  "tokio",

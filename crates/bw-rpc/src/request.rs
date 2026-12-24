@@ -62,7 +62,7 @@ pub fn refused(refusal: RequestRefusal) -> RpcError {
 pub fn limit_refused(refusal: LimitRefusal, path: String) -> RpcError {
     let mut data = ErrorData::of(ErrorKind::InvalidInput);
     data.field = Some(refusal.field.into());
-    data.rule = Some(refusal.rule);
+    data.rule = Some(refusal.rule.into());
     data.path = Some(path);
     RpcError::with_data(data, refusal.to_string())
 }

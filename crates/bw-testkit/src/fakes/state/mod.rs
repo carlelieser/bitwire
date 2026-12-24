@@ -1,3 +1,5 @@
+//! [`MemoryState`]: engine state in memory, read as the SQLite store reads it.
+
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -6,13 +8,15 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    FoundJobs, HostProfile, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCounts, JobCursor, JobMatch, JobPage,
+    JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort,
+    StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 use tokio::sync::watch;
 
-use super::{Changes, job_match};
+use super::{Changes, history, job_match};
 
 mod data;
 
@@ -101,6 +105,31 @@ impl StatePort for MemoryState {
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
         self.read(|data| data.settings.get(key).cloned())
+    }
+
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
+        self.read(|data| history::history(&data.jobs, cut))
+    }
+
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
+        let counted = self.read(|data| history::history(&data.jobs, cut).len())?;
+        Ok(u64::try_from(counted).unwrap_or(u64::MAX))
+    }
+
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
+        self.read(|data| data.jobs.iter().filter_map(|job| job.completion).max())
+    }
+
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError> {
+        self.read(|data| history::latest_ageing_start(&data.jobs))
+    }
+
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError> {
+        let mut data = self.data.lock().expect("state lock");
+        let started = history::start_ageing(&mut data.jobs, ageing, limit);
+        drop(data);
+        self.commits.report();
+        Ok(started)
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {

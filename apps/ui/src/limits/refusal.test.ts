@@ -25,4 +25,10 @@ describe("limitRefusal", () => {
     expect(limitRefusal(refused({ kind: "busy", field: "download", rule: RANGE }, "busy"))).toBeUndefined();
     expect(limitRefusal(new Error("closed"))).toBeUndefined();
   });
+
+  it("leaves another setting's rule, such as the history's, to its own wording", () => {
+    const range = { unit: "days", min: 1, max: 36_500 } as const;
+    const retention = { kind: "invalid_input", field: "history.retention", rule: { name: "tooLarge", range } } as const;
+    expect(limitRefusal(refused(retention, "too large"))).toBeUndefined();
+  });
 });
