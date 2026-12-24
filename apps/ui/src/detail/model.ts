@@ -57,6 +57,7 @@ const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
   conflict_skip: { text: `${NAME_HELD}, so the download was skipped. ${FIX_NAME}`, action: RETRY },
   conflict_fail: NAME_CLASH,
   folder_in_the_way: { text: "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry.", action: RETRY },
+  file_in_the_way: { text: "A file in the download's folder has this torrent's folder name, and a download never replaces a file it didn't place. Move or rename that file, then retry.", action: RETRY },
   credentials_unavailable: { text: "Bitwire couldn't reach the system keychain. Unlock it, then retry.", action: RETRY },
   credentials_unreadable: { text: "This download's saved cookies and headers can't be read." },
   sign_in_not_sent: NOT_SENT,

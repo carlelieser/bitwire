@@ -50,7 +50,7 @@ describe("problem", () => {
   });
 
   it("words each name clash from its detail, not from the message, and offers Retry, which checks the name again", () => {
-    const failed = (detail?: "conflict_skip" | "conflict_fail" | "folder_in_the_way") =>
+    const failed = (detail?: "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way") =>
       problem({ state: "failed", error: { kind: "file_exists", message: "an engine message", ...(detail === undefined ? {} : { detail }) } }, 1000);
     const retry = { label: "Retry", does: "retry" };
 
@@ -59,6 +59,10 @@ describe("problem", () => {
     expect(failed()?.text).toBe(failed("conflict_fail")?.text);
     expect(failed("folder_in_the_way")).toEqual({
       text: "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry.",
+      action: retry,
+    });
+    expect(failed("file_in_the_way")).toEqual({
+      text: "A file in the download's folder has this torrent's folder name, and a download never replaces a file it didn't place. Move or rename that file, then retry.",
       action: retry,
     });
   });
