@@ -29,6 +29,7 @@ export const FAILING: Readonly<Record<string, { source: string; text: string }>>
   andChild: { source: 'export const A = (props: { on: boolean }) => <p>{props.on && "Running"}</p>;', text: "Running" },
   orChild: { source: 'export const A = (props: { name: string }) => <p>{props.name || "Untitled"}</p>;', text: "Untitled" },
   nullishChild: { source: 'export const A = (props: { name?: string }) => <p>{props.name ?? "Untitled"}</p>;', text: "Untitled" },
+  leftOfChoice: { source: 'export const A = (props: { name: string }) => <p>{"Untitled" || props.name}</p>;', text: "Untitled" },
 };
 
 /** Files with nothing the check reports. */
@@ -44,5 +45,6 @@ export const IGNORED: Readonly<Record<string, string>> = {
   chosenClassNames: 'export const A = (props: { on: boolean }) => <p class={props.on ? "busy" : "idle"} data-state={props.on && "on"} />;',
   comparisonsInChildren: 'export const A = (props: { kind: string }) => <p>{props.kind === "running" ? message("jobs-running") : null}</p>;',
   stringsPassedToCalls: 'export const A = (shell: Shell) => { shell.notifyAdded([], "2 links were not added."); return <p />; };',
+  spacingChildren: 'export const A = (props: { a: string; b: string }) => <p>{props.a}{" "}{props.b}{"\u00a0"}</p>;',
   stringsElsewhere: 'export const A = () => { const kind = "running"; return <p data-kind={kind} />; };',
 };

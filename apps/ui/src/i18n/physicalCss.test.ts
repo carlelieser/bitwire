@@ -34,6 +34,9 @@ const PHYSICAL = [
   "transform: scale(2) translateX(-100%)",
 ];
 
+/** Physical, but not seen yet (`apps/ui/README.md`, *What the checks see*): recorded so a wider check moves them to PHYSICAL. */
+const NOT_SEEN_YET = ["border-width: 1px 2px 3px 4px", "border-radius: 1px 2px 3px 4px", "transform: translate(4px, 0)", "transform: translate3d(4px, 0, 0)", "translate: 4px 0"];
+
 const LOGICAL = [
   "margin-inline-start: 4px",
   "padding-inline-end: 2px",
@@ -52,7 +55,6 @@ const LOGICAL = [
   "padding: 1px 2px 3px 2px",
   "inset: 0 auto 0 auto",
   "padding: 0 calc(1px + 2px) 0 calc(1px + 2px)",
-  "border-width: 1px 2px 3px 4px",
   "transform: translateX(0)",
   "transform: translateX(-0px) translateY(4px)",
   "transform: rotate(90deg)",
@@ -61,6 +63,10 @@ const LOGICAL = [
 describe("physical left and right in a stylesheet", () => {
   it.each(PHYSICAL)("are found in %s", (declaration) => {
     expect(findPhysical(`.a {\n  ${declaration};\n}\n`, "a.css")).toEqual([{ line: 2, declaration }]);
+  });
+
+  it.each(NOT_SEEN_YET)("do not see yet %s", (declaration) => {
+    expect(findPhysical(`.a { ${declaration}; }`, "a.css")).toEqual([]);
   });
 
   it.each(LOGICAL)("leave alone %s", (declaration) => {
