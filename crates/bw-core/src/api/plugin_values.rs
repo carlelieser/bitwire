@@ -11,18 +11,34 @@ use serde::{Deserialize, Serialize};
 use crate::plugin::{FieldPairs, is_extension_key};
 use crate::request::Secret;
 
-/// The most extensions one map names.
-pub const MAX_EXTENSIONS: usize = 64;
 /// The most fields one extension's values hold.
 pub const MAX_FIELDS: usize = 64;
-/// The most bytes a string holds: a value, a list item, a map's key or
-/// value, or a field id.
-pub const MAX_STRING_BYTES: usize = 1_024;
+/// The most characters, counted as Unicode scalar values, a string holds:
+/// a value, a list item, or a map value's key or value.
+pub const MAX_VALUE_CHARS: usize = 4_096;
 /// The most items a list holds, and entries a map value holds.
-pub const MAX_LIST_ITEMS: usize = 64;
-/// The most bytes of keys and values one map holds, so a call's values,
-/// which every job of the call keeps, stay small.
-pub const MAX_VALUES_BYTES: usize = 32 * 1024;
+pub const MAX_ITEMS: usize = 1_000;
+/// The most bytes a field id holds.
+pub const MAX_FIELD_ID_BYTES: usize = 1_024;
+
+/// Which map of values an add gives, each with its own bound on keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ValuesMap {
+    /// An entry's `answers`: the one resolver its dialog asked.
+    Answers,
+    /// An entry's or the call's `stepOptions`.
+    StepOptions,
+}
+
+impl ValuesMap {
+    /// The most extensions the map names.
+    pub fn max_extensions(self) -> usize {
+        match self {
+            Self::Answers => 1,
+            Self::StepOptions => 16,
+        }
+    }
+}
 
 /// Values by extension, `plugin:<id>/<name>`, sorted by code point.
 pub type ExtensionValues = BTreeMap<String, FieldValues>;
@@ -54,27 +70,26 @@ impl FieldValue {
     }
 
     fn is_within(&self) -> bool {
-        let fits = |text: &String| text.len() <= MAX_STRING_BYTES;
+        let fits = |text: &String| text.chars().count() <= MAX_VALUE_CHARS;
         match self {
             Self::Text(text) => fits(text),
             Self::Number(_) | Self::Bool(_) => true,
-            Self::List(items) => items.len() <= MAX_LIST_ITEMS && items.iter().all(fits),
+            Self::List(items) => items.len() <= MAX_ITEMS && items.iter().all(fits),
             Self::Map(entries) => {
-                entries.len() <= MAX_LIST_ITEMS && entries.iter().all(|(key, value)| fits(key) && fits(value))
+                entries.len() <= MAX_ITEMS && entries.iter().all(|(key, value)| fits(key) && fits(value))
             }
         }
     }
 }
 
-/// Where `values`, given at `at` (such as `inputs[0].answers`), break the
-/// grammar or a bound: at the map for its keys, its count, or its bytes;
+/// Where `values`, given at `at` (such as `inputs[0].answers`) as `map`,
+/// break the grammar or a bound: at the map for its keys or their count;
 /// at an extension's values for their count or a field id; at a field for
 /// its value. Taken in sorted order, so the first refusal is the same
 /// however the client ordered the map.
-pub fn refused_at(values: &ExtensionValues, at: &str) -> Option<String> {
-    let is_map_refused = values.len() > MAX_EXTENSIONS
-        || !values.keys().all(|key| is_extension_key(key))
-        || byte_len(values) > MAX_VALUES_BYTES;
+pub fn refused_at(values: &ExtensionValues, map: ValuesMap, at: &str) -> Option<String> {
+    let is_map_refused =
+        values.len() > map.max_extensions() || !values.keys().all(|key| is_extension_key(key));
     if is_map_refused {
         return Some(at.to_owned());
     }
@@ -90,20 +105,7 @@ pub fn refused_at(values: &ExtensionValues, at: &str) -> Option<String> {
 
 /// A field id a path can name: within the bound, with no quote or bracket.
 fn is_field_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= MAX_STRING_BYTES && !id.contains(['"', '[', ']'])
-}
-
-fn byte_len(values: &ExtensionValues) -> usize {
-    values
-        .iter()
-        .map(|(key, fields)| {
-            let field_bytes: usize = fields
-                .iter()
-                .map(|(id, value)| id.len() + value.wit_text().len())
-                .sum();
-            key.len() + field_bytes
-        })
-        .sum()
+    !id.is_empty() && id.len() <= MAX_FIELD_ID_BYTES && !id.contains(['"', '[', ']'])
 }
 
 /// The values as they are stored: by extension, each a field's WIT text,

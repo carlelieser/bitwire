@@ -208,6 +208,13 @@ its name or `all-features` in:
 A config made while a workflow runs, or a repository variable, is out of
 its sight.
 
+`cargo xtask check-bundled-binaries` fails when the release bundle leaves
+out a binary: each of `BUNDLED` in `xtask/src/bundled_binaries.rs` must be
+in the Release workflow's build line and staging loop (whose copy must name
+the file `$bin-$triple$exe`) and in `externalBin` of
+`apps/desktop/tauri.release.conf.json`. Comment lines do not count. Keep
+`BUNDLED` in step with ARCHITECTURE §15 by hand.
+
 ## Dependencies
 
 A dev-only tool (an npm devDependency or a CLI used only to build or test) may carry MPL-2.0 or another weak copyleft licence when nothing of it ships in a release. Anything that ships follows deny.toml's list.
@@ -222,6 +229,7 @@ cargo fmt --all --check
 cargo xtask check-layers
 cargo xtask check-test-time
 cargo xtask check-release-features
+cargo xtask check-bundled-binaries
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo nextest run --workspace --locked --no-fail-fast
 ```
