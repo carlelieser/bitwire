@@ -902,6 +902,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bw-private"
+version = "0.1.0-dev"
+dependencies = [
+ "rustix",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "bw-rpc"
 version = "0.1.0-dev"
 dependencies = [

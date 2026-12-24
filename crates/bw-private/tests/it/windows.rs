@@ -1,0 +1,185 @@
+//! Windows access lists, read back from what was made: exactly the user
+//! and SYSTEM, protected from the folder above.
+#![allow(unsafe_code, reason = "reading an access list back has no safe wrapper")]
+
+use std::ffi::c_void;
+use std::io::ErrorKind;
+use std::os::windows::ffi::OsStrExt;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::path::Path;
+use std::ptr::null_mut;
+
+use bw_private::{
+    Object, create_dir_private, create_file_private, current_user_sid, owner_only_entries, pipe_security,
+};
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, INVALID_HANDLE_VALUE, LocalFree, WIN32_ERROR};
+use windows_sys::Win32::Security::Authorization::{
+    ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, GetSecurityInfo,
+    SDDL_REVISION_1, SE_FILE_OBJECT, SE_KERNEL_OBJECT,
+};
+use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_INBOUND;
+use windows_sys::Win32::System::Pipes::{CreateNamedPipeW, PIPE_TYPE_BYTE};
+use windows_sys::core::PWSTR;
+
+fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
+    text.encode_wide().chain([0]).collect()
+}
+
+/// The access list as SDDL, split into its flags (`P` for protected) and
+/// its entries.
+struct Read {
+    flags: String,
+    entries: String,
+}
+
+fn read_back(status: WIN32_ERROR, descriptor: PSECURITY_DESCRIPTOR) -> Read {
+    assert_eq!(status, ERROR_SUCCESS, "read the security descriptor");
+    let mut text: PWSTR = null_mut();
+    // SAFETY: the descriptor is the one the system just returned; one
+    // pointer is written to `text`, and no length is asked for.
+    let is_converted = unsafe {
+        ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            descriptor,
+            SDDL_REVISION_1,
+            DACL_SECURITY_INFORMATION,
+            &mut text,
+            null_mut(),
+        )
+    } != 0;
+    assert!(is_converted, "as SDDL: {}", std::io::Error::last_os_error());
+    // SAFETY: `text` is the NUL-terminated string just allocated; it is read
+    // to its NUL, then it and the descriptor are freed once each.
+    let sddl = unsafe {
+        let mut length = 0;
+        while *text.add(length) != 0 {
+            length += 1;
+        }
+        let sddl = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+        LocalFree(text.cast::<c_void>());
+        LocalFree(descriptor);
+        sddl
+    };
+    split(&sddl)
+}
+
+fn split(sddl: &str) -> Read {
+    let list = sddl.strip_prefix("D:").expect("a DACL");
+    let (flags, entries) = list.split_at(list.find('(').expect("entries"));
+    Read {
+        flags: flags.to_owned(),
+        entries: entries.to_owned(),
+    }
+}
+
+fn access_list(path: &Path) -> Read {
+    let name = wide(path.as_os_str());
+    let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+    // SAFETY: the name is NUL-terminated and outlives the call; only the
+    // descriptor is asked for, and `read_back` frees it.
+    let status = unsafe {
+        GetNamedSecurityInfoW(
+            name.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            &mut descriptor,
+        )
+    };
+    read_back(status, descriptor)
+}
+
+fn assert_owner_only(read: &Read, object: Object) {
+    let expected = split(&owner_only_entries(&current_user_sid().expect("the user's SID")).sddl(object));
+    assert!(read.flags.contains('P'), "not protected: {}", read.flags);
+    assert_eq!(read.entries, expected.entries);
+}
+
+#[test]
+fn a_new_folder_has_exactly_the_user_and_system() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data");
+
+    create_dir_private(&path).expect("make the folder");
+
+    assert_owner_only(&access_list(&path), Object::Folder);
+}
+
+#[test]
+fn a_file_made_in_the_folder_inherits_only_its_entries() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data");
+    create_dir_private(&path).expect("make the folder");
+
+    std::fs::write(path.join("bitwire.db"), "").expect("a file in it");
+
+    let sid = current_user_sid().expect("the user's SID");
+    let read = access_list(&path.join("bitwire.db"));
+    assert_eq!(read.entries, format!("(A;ID;FA;;;{})(A;ID;FA;;;SY)", sid.as_str()));
+}
+
+#[test]
+fn a_new_file_has_exactly_the_user_and_system() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("rpc.token");
+
+    drop(create_file_private(&path).expect("make the file"));
+
+    assert_owner_only(&access_list(&path), Object::File);
+}
+
+#[test]
+fn a_file_already_there_is_refused() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("rpc.token");
+    std::fs::write(&path, "earlier").expect("an earlier file");
+
+    let made = create_file_private(&path);
+
+    assert_eq!(made.map(drop).map_err(|error| error.kind()), Err(ErrorKind::AlreadyExists));
+    assert_eq!(std::fs::read(&path).expect("read"), b"earlier");
+}
+
+#[test]
+fn a_pipe_made_with_pipe_security_has_exactly_the_user_and_system() {
+    let mut security = pipe_security().expect("the pipe's attributes");
+    let name = wide(format!(r"\\.\pipe\bw-private-test-{}", std::process::id()).as_ref());
+
+    // SAFETY: the name is NUL-terminated, and the attributes live in
+    // `security` past the call.
+    let handle = unsafe {
+        CreateNamedPipeW(
+            name.as_ptr(),
+            PIPE_ACCESS_INBOUND,
+            PIPE_TYPE_BYTE,
+            1,
+            0,
+            0,
+            0,
+            security.as_mut_ptr().cast::<SECURITY_ATTRIBUTES>(),
+        )
+    };
+    assert_ne!(handle, INVALID_HANDLE_VALUE, "make the pipe: {}", std::io::Error::last_os_error());
+    // SAFETY: CreateNamedPipeW returned an open handle nothing else owns.
+    let pipe = unsafe { OwnedHandle::from_raw_handle(handle) };
+    let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+    // SAFETY: the handle is open; only the descriptor is asked for, and
+    // `read_back` frees it.
+    let status = unsafe {
+        GetSecurityInfo(
+            pipe.as_raw_handle(),
+            SE_KERNEL_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            &mut descriptor,
+        )
+    };
+
+    assert_owner_only(&read_back(status, descriptor), Object::Pipe);
+}
