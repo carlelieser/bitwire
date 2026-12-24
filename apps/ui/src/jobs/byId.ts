@@ -28,14 +28,27 @@ function refuseOverCap(ids: readonly string[]): void {
   }
 }
 
+/** The jobs of one run of ids, following each page's cursor: a page may end early for its bytes (ARCHITECTURE §9.2). */
+async function readRun(api: Pick<EngineApi, "jobList">, run: string[]): Promise<JobView[]> {
+  const jobs: JobView[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await api.jobList(cursor === undefined ? { ids: run, limit: READ_RUN } : { ids: run, limit: READ_RUN, cursor });
+    jobs.push(...page.jobs);
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+  return jobs;
+}
+
 /** The jobs of `ids` that still exist, in the order asked; one that is gone is left out. */
 export async function readJobsById(api: Pick<EngineApi, "jobList">, ids: readonly string[]): Promise<JobView[]> {
   refuseOverCap(ids);
   const found = new Map<string, JobView>();
   for (let start = 0; start < ids.length; start += READ_RUN) {
     const run = ids.slice(start, start + READ_RUN);
-    const { jobs } = await api.jobList({ ids: run, limit: READ_RUN });
-    jobs.forEach((job) => found.set(job.id, job));
+    for (const job of await readRun(api, run)) {
+      found.set(job.id, job);
+    }
   }
   return ids.flatMap((id) => found.get(id) ?? []);
 }
