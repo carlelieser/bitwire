@@ -113,10 +113,21 @@ fn row_job(row: &Row<'_>) -> Option<JobId> {
     parsed(row, ID, |text| text.parse().ok()).ok()
 }
 
+/// `column` of this job's row as `parse` reads it; one that does not
+/// parse names the job, where its id reads (A-76).
+fn job_parsed<T>(
+    row: &Row<'_>,
+    column: Column,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> rusqlite::Result<T> {
+    let text: String = row.get(column.index)?;
+    parse(&text).ok_or_else(|| corrupt(column, row_job(row), "it does not parse"))
+}
+
 /// The job a row holds, its texts marked cut as its options record.
 pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     let mut job = stored_job(row)?;
-    job.mark_cut(&parsed(row, OPTIONS, decode_cut)?);
+    job.mark_cut(&job_parsed(row, OPTIONS, decode_cut)?);
     Ok(job)
 }
 
@@ -125,15 +136,15 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
 fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
         id: parsed(row, ID, |text| text.parse().ok())?,
-        queue: parsed(row, QUEUE, |text| text.parse().ok())?,
+        queue: job_parsed(row, QUEUE, |text| text.parse().ok())?,
         name: row.get(2)?,
-        input: parsed(row, INPUT, |text| Locator::parse(text).ok())?,
-        state: parsed(row, STATE, decode_state)?,
+        input: job_parsed(row, INPUT, |text| Locator::parse(text).ok())?,
+        state: job_parsed(row, STATE, decode_state)?,
         error_message: row.get::<_, Option<String>>(11)?.map(Message::cut),
         error_detail: error_detail(row)?,
         error_challenge: error_challenge(row)?,
         disk_full: disk_full(row)?,
-        directory: parsed(row, OPTIONS, decode_directory)?,
+        directory: job_parsed(row, OPTIONS, decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
         completed_bytes: from_sql_int(row.get(6)?),
         mime: row.get::<_, Option<String>>(12)?.map(Label::cut),
@@ -149,19 +160,19 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         position: row.get(10)?,
         checksums: Vec::new(),
         mismatch_restarts: row.get(19)?,
-        max_connections: parsed(row, OPTIONS, decode_max_connections)?,
-        download_limit: parsed(row, OPTIONS, decode_download_limit)?,
+        max_connections: job_parsed(row, OPTIONS, decode_max_connections)?,
+        download_limit: job_parsed(row, OPTIONS, decode_download_limit)?,
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
-        is_file_replaced: parsed(row, OPTIONS, decode_file_replaced)?,
-        conflict: parsed(row, OPTIONS, decode_conflict)?,
+        is_file_replaced: job_parsed(row, OPTIONS, decode_file_replaced)?,
+        conflict: job_parsed(row, OPTIONS, decode_conflict)?,
         context_revision: row.get(23)?,
         category: category(row)?,
         is_category_chosen: row.get(25)?,
         is_folder_by_category: row.get(26)?,
-        folder_kept: parsed(row, OPTIONS, decode_folder_kept)?,
-        seeding: parsed(row, OPTIONS, swarm_options::decode_seeding)?,
-        swarm: parsed(row, OPTIONS, swarm_options::decode_swarm)?,
+        folder_kept: job_parsed(row, OPTIONS, decode_folder_kept)?,
+        seeding: job_parsed(row, OPTIONS, swarm_options::decode_seeding)?,
+        swarm: job_parsed(row, OPTIONS, swarm_options::decode_swarm)?,
     })
 }
 
@@ -178,8 +189,13 @@ fn category(row: &Row<'_>) -> rusqlite::Result<String> {
 fn error_detail(row: &Row<'_>) -> rusqlite::Result<Option<FailureDetail>> {
     let name: Option<String> = row.get(22)?;
     name.map(|name| {
-        FailureDetail::from_name(&name)
-            .ok_or_else(|| corrupt("jobs", "error_detail", row_job(row), "it names no failure detail"))
+        FailureDetail::from_name(&name).ok_or_else(|| {
+            corrupt(
+                Column::new("jobs", "error_detail", 22),
+                row_job(row),
+                "it names no failure detail",
+            )
+        })
     })
     .transpose()
 }
@@ -193,8 +209,7 @@ fn error_challenge(row: &Row<'_>) -> rusqlite::Result<Option<AuthChallenge>> {
     text.map(|text| {
         serde_json::from_str(&text).map_err(|_| {
             corrupt(
-                "jobs",
-                "error_challenge",
+                Column::new("jobs", "error_challenge", 27),
                 row_job(row),
                 "it is not a sign-in challenge",
             )

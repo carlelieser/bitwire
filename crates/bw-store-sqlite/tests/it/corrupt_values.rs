@@ -4,7 +4,10 @@
 //! (FEATURES F-7.3).
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::ports::{StateError, StateErrorKind, StatePort, StateWrite};
+use bw_core::ports::{
+    HistoryCut, JobMatch, JobOrder, JobQuery, PluginStatePort, SortBy, StateError, StateErrorKind, StatePort,
+    StateWrite,
+};
 use bw_core::response::ProbeResponse;
 use bw_store_sqlite::SqliteStore;
 use rusqlite::Connection;
@@ -25,6 +28,24 @@ enum Read {
     HostProfile,
     Queues,
     RemovalWork,
+    Jobs,
+    Counts,
+    History,
+    JobIds,
+    JobIdsByState,
+    Plugins,
+    Torrent,
+    TorrentProgress,
+}
+
+/// A plugin row whose columns are whole, for a case to damage one.
+macro_rules! plugin {
+    ($id:literal, $disabled:literal, $grants:literal) => {
+        concat!(
+            "INSERT INTO plugins (id, version, manifest, digest, package, is_verified, disabled, grants, settings, installed_at, updated_at) VALUES (",
+            $id, ", '1', '{}', 'd', x'00', 1, ", $disabled, ", ", $grants, ", '{}', 1, 1)"
+        )
+    };
 }
 
 /// Each stored value a read decodes: the damage, as SQL taking the bad
@@ -80,10 +101,90 @@ const CASES: &[(&str, Read, &str)] = &[
         Read::RemovalWork,
         "removal_work.kind",
     ),
+    (
+        "INSERT INTO removal_work (job_id, kind, path) VALUES (?1, 'trash', '/x')",
+        Read::RemovalWork,
+        "removal_work.job_id",
+    ),
+    ("UPDATE jobs SET id = ?1", Read::Jobs, "jobs.id"),
+    ("UPDATE jobs SET queue_id = ?1", Read::Job, "jobs.queue_id"),
+    ("UPDATE jobs SET queue_id = ?1", Read::Counts, "jobs.queue_id"),
+    ("UPDATE jobs SET state = ?1", Read::Counts, "jobs.state"),
+    (
+        "UPDATE jobs SET state = 'complete', completion_seq = 1, ages_from = NULL, id = ?1",
+        Read::History,
+        "jobs.id",
+    ),
+    ("UPDATE jobs SET id = ?1", Read::JobIds, "jobs.id"),
+    ("UPDATE jobs SET state = ?1", Read::JobIdsByState, "jobs.state"),
+    (
+        "INSERT INTO checksums (job_id, position, algorithm, expected, scope, origin, resource_id) VALUES ('{job}', 0, 'sha256', x'00', 'whole', 'user', ?1)",
+        Read::JobsByIds,
+        "checksums.resource_id",
+    ),
+    (
+        "INSERT INTO checksums (job_id, position, algorithm, expected, scope, origin, resource_id) VALUES ('{job}', 0, 'sha256', x'00', 'whole', 'user', ?1)",
+        Read::Job,
+        "checksums.resource_id",
+    ),
+    (plugin!("?1", "NULL", "''"), Read::Plugins, "plugins.id"),
+    (
+        plugin!("'a.plugin'", "?1", "''"),
+        Read::Plugins,
+        "plugins.disabled",
+    ),
+    (
+        plugin!("'a.plugin'", "NULL", "?1"),
+        Read::Plugins,
+        "plugins.grants",
+    ),
+    ("UPDATE queues SET id = ?1", Read::Queues, "queues.id"),
+    (
+        "INSERT INTO resources (id, job_id, name, validator) VALUES (?1, '{job}', 'a', NULL)",
+        Read::Resources,
+        "resources.id",
+    ),
+    (
+        "INSERT INTO torrents (job_id, kind, metainfo, magnet, placed, priorities) VALUES ('{job}', ?1, x'00', NULL, x'', x'')",
+        Read::Torrent,
+        "torrents.kind",
+    ),
+    (
+        "INSERT INTO torrents (job_id, kind, metainfo, magnet, placed, priorities) VALUES ('{job}', NULL, NULL, NULL, CAST(x'ff' || ?1 AS BLOB), x'')",
+        Read::Torrent,
+        "torrents.placed",
+    ),
+    (
+        "INSERT INTO torrents (job_id, kind, metainfo, magnet, placed, priorities) VALUES ('{job}', NULL, NULL, NULL, x'', CAST(?1 AS BLOB))",
+        Read::Torrent,
+        "torrents.priorities",
+    ),
+    (
+        "INSERT INTO torrent_progress (job_id, pieces, have, uploaded, downloaded, seeded_for_ms) VALUES ('{job}', 3, CAST(?1 AS BLOB), 0, 0, 0)",
+        Read::TorrentProgress,
+        "torrent_progress.have",
+    ),
 ];
+
+/// A page of every job, in `by`.
+fn every_job(by: SortBy) -> JobQuery {
+    JobQuery {
+        filter: JobMatch::default(),
+        order: JobOrder {
+            by,
+            ..JobOrder::default()
+        },
+        after: None,
+        limit: 10,
+    }
+}
 
 fn raw(path: &std::path::Path) -> Connection {
     let connection = Connection::open(path).expect("raw open");
+    // Damage that breaks a reference, such as a job's queue, is damage too.
+    connection
+        .execute_batch("PRAGMA foreign_keys = OFF;")
+        .expect("foreign keys off");
     connection
         .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
             Ok(String::new())
@@ -124,6 +225,14 @@ async fn read(store: &SqliteStore, id: JobId, read: Read) -> Result<(), StateErr
         Read::HostProfile => store.host_profile("example.com").await.map(drop),
         Read::Queues => store.queues().await.map(drop),
         Read::RemovalWork => store.removal_work(10).await.map(drop),
+        Read::Jobs => store.jobs(None).await.map(drop),
+        Read::Counts => store.job_counts().await.map(drop),
+        Read::History => store.history(HistoryCut::Unaged).await.map(drop),
+        Read::JobIds => store.list_job_ids(&every_job(SortBy::Id)).await.map(drop),
+        Read::JobIdsByState => store.list_job_ids(&every_job(SortBy::State)).await.map(drop),
+        Read::Plugins => store.plugins().await.map(drop),
+        Read::Torrent => store.torrent(id).await.map(drop),
+        Read::TorrentProgress => store.torrent_progress(id).await.map(drop),
     }
 }
 
@@ -166,4 +275,18 @@ async fn a_deleted_job_leaves_no_last_response() {
     let count = "SELECT count(*) FROM job_responses";
     let rows: i64 = raw(&path).query_row(count, [], |row| row.get(0)).expect("count");
     assert_eq!(rows, 0, "the last response outlives its job");
+}
+
+/// A job's own row names the job where its id reads, as its other stored
+/// values do (A-123 S4).
+#[tokio::test]
+async fn a_value_of_a_jobs_row_names_the_job() {
+    for column in ["queue_id", "input", "state", "options"] {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (store, id) = damaged(dir.path(), &format!("UPDATE jobs SET {column} = ?1")).await;
+
+        let error = store.job(id).await.expect_err(column);
+
+        assert!(error.to_string().contains(&id.to_string()), "{column}: {error}");
+    }
 }

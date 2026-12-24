@@ -5,7 +5,7 @@ use bw_core::ids::JobId;
 use bw_core::response::ProbeResponse;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
-use crate::codec::corrupt;
+use crate::codec::{Column, corrupt};
 
 pub fn put(transaction: &Transaction<'_>, job: JobId, response: &ProbeResponse) -> rusqlite::Result<usize> {
     let text = serde_json::to_string(response).expect("a response serializes");
@@ -29,8 +29,13 @@ pub fn get(connection: &Connection, job: JobId) -> rusqlite::Result<Option<Probe
         )
         .optional()?;
     text.map(|text| {
-        serde_json::from_str(&text)
-            .map_err(|_| corrupt("job_responses", "response", Some(job), "it is not a response"))
+        serde_json::from_str(&text).map_err(|_| {
+            corrupt(
+                Column::new("job_responses", "response", 0),
+                Some(job),
+                "it is not a response",
+            )
+        })
     })
     .transpose()
 }

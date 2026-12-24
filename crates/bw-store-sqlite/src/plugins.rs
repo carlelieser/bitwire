@@ -5,7 +5,7 @@ use bw_core::ports::{DisabledReason, PluginRecord};
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::codec::corrupt;
+use crate::codec::{Column, corrupt};
 
 const COLUMNS: &str =
     "id, version, manifest, digest, is_verified, disabled, grants, settings, installed_at, updated_at";
@@ -91,7 +91,7 @@ fn record(row: &Row<'_>) -> rusqlite::Result<PluginRecord> {
     Ok(PluginRecord {
         id: id
             .parse()
-            .map_err(|_| corrupt("plugins", "id", None, "it is not a plugin id"))?,
+            .map_err(|_| corrupt(Column::new("plugins", "id", 0), None, "it is not a plugin id"))?,
         version: row.get(1)?,
         manifest: row.get(2)?,
         digest: row.get(3)?,
@@ -100,8 +100,13 @@ fn record(row: &Row<'_>) -> rusqlite::Result<PluginRecord> {
         grants: grants
             .split_whitespace()
             .map(|name| {
-                Capability::from_name(name)
-                    .ok_or_else(|| corrupt("plugins", "grants", None, "it names no capability"))
+                Capability::from_name(name).ok_or_else(|| {
+                    corrupt(
+                        Column::new("plugins", "grants", 6),
+                        None,
+                        "it names no capability",
+                    )
+                })
             })
             .collect::<rusqlite::Result<_>>()?,
         settings: row.get(7)?,
@@ -111,5 +116,6 @@ fn record(row: &Row<'_>) -> rusqlite::Result<PluginRecord> {
 }
 
 fn decode_reason(name: &str) -> rusqlite::Result<DisabledReason> {
-    DisabledReason::from_name(name).ok_or_else(|| corrupt("plugins", "disabled", None, "it names no reason"))
+    DisabledReason::from_name(name)
+        .ok_or_else(|| corrupt(Column::new("plugins", "disabled", 5), None, "it names no reason"))
 }

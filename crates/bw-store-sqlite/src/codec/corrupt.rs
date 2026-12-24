@@ -25,15 +25,14 @@ impl Column {
 
 #[derive(Debug)]
 struct Corrupt {
-    table: &'static str,
-    column: &'static str,
+    column: Column,
     id: Option<JobId>,
     reason: &'static str,
 }
 
 impl fmt::Display for Corrupt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "stored {}.{}", self.table, self.column)?;
+        write!(formatter, "stored {}.{}", self.column.table, self.column.name)?;
         if let Some(id) = self.id {
             write!(formatter, " of job {id}")?;
         }
@@ -43,22 +42,12 @@ impl fmt::Display for Corrupt {
 
 impl std::error::Error for Corrupt {}
 
-/// A conversion error for a value of `table.column`, of job `id` where the
-/// row has one, that does not decode for `reason`. It takes no value, so
-/// none can reach a message; the message names the column, so the error
-/// keeps no column index.
-pub fn corrupt(
-    table: &'static str,
-    column: &'static str,
-    id: Option<JobId>,
-    reason: &'static str,
-) -> rusqlite::Error {
-    let corrupt = Corrupt {
-        table,
-        column,
-        id,
-        reason,
-    };
+/// A conversion error for a value of `column`, of job `id` where the row
+/// has one, that does not decode for `reason`. It takes no value, so none
+/// can reach a message; the message names the column, so the error keeps
+/// no column index.
+pub fn corrupt(column: Column, id: Option<JobId>, reason: &'static str) -> rusqlite::Error {
+    let corrupt = Corrupt { column, id, reason };
     rusqlite::Error::FromSqlConversionFailure(0, Type::Text, Box::new(corrupt))
 }
 
@@ -69,5 +58,5 @@ pub fn parsed<T>(
     parse: impl FnOnce(&str) -> Option<T>,
 ) -> rusqlite::Result<T> {
     let text: String = row.get(column.index)?;
-    parse(&text).ok_or_else(|| corrupt(column.table, column.name, None, "it does not parse"))
+    parse(&text).ok_or_else(|| corrupt(column, None, "it does not parse"))
 }

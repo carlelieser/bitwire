@@ -180,8 +180,8 @@ pub struct QueuePolicy {
 }
 
 pub fn decode_queue_policy(text: &str) -> rusqlite::Result<QueuePolicy> {
-    let value: serde_json::Value =
-        serde_json::from_str(text).map_err(|_| corrupt("queues", "policy", None, "it is not JSON"))?;
+    let value: serde_json::Value = serde_json::from_str(text)
+        .map_err(|_| corrupt(Column::new("queues", "policy", 3), None, "it is not JSON"))?;
     Ok(QueuePolicy {
         directory: value["directory"].as_str().map(PathBuf::from),
         is_paused: value["paused"].as_bool().unwrap_or(false),
@@ -190,5 +190,9 @@ pub fn decode_queue_policy(text: &str) -> rusqlite::Result<QueuePolicy> {
 }
 
 fn profile_corrupt() -> rusqlite::Error {
-    corrupt("host_profiles", "profile", None, "it holds no connection count")
+    corrupt(
+        Column::new("host_profiles", "profile", 0),
+        None,
+        "it holds no connection count",
+    )
 }

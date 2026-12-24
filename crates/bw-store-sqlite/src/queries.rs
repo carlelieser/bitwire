@@ -132,9 +132,13 @@ fn optional_validator(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<V
     let Some(text) = row.get::<_, Option<String>>(column)? else {
         return Ok(None);
     };
-    decode_validator(&text)
-        .map(Some)
-        .ok_or_else(|| corrupt("resources", "validator", None, "it is not a validator"))
+    decode_validator(&text).map(Some).ok_or_else(|| {
+        corrupt(
+            Column::new("resources", "validator", column),
+            None,
+            "it is not a validator",
+        )
+    })
 }
 
 pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>> {

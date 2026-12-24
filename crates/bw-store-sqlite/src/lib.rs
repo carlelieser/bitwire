@@ -25,6 +25,8 @@ mod queries;
 mod removal_work;
 mod responses;
 mod search_index;
+#[cfg(test)]
+mod search_index_tests;
 mod swarm_options;
 mod torrents;
 
