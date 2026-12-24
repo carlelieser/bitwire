@@ -1,7 +1,7 @@
 //! How long a job's link and folder may be (ARCHITECTURE §9.2): longer is
 //! refused at its place in the params before anything is stored, by every
 //! call that sets one; and a job stored before the bounds is still listed,
-//! its long text cut and named in `truncated`.
+//! its long text cut and named in `cut`.
 
 use std::sync::Arc;
 
@@ -100,7 +100,7 @@ async fn a_link_of_the_bound_exactly_is_added_whole() {
     let added = peer.ok("job.add", json!({ "inputs": [longest] })).await;
 
     assert_eq!(added["jobs"][0]["input"], json!(longest));
-    assert!(added["jobs"][0].get("truncated").is_none());
+    assert!(added["jobs"][0].get("cut").is_none());
 }
 
 #[tokio::test(start_paused = true)]
@@ -182,10 +182,10 @@ async fn a_job_stored_before_the_bounds_is_listed_with_its_link_cut_and_marked()
     let got = peer.ok("job.get", json!({ "id": id })).await;
 
     let view = &listed["jobs"][0];
-    assert_eq!(view["truncated"], json!(["input"]));
+    assert_eq!(view["cut"], json!(["input"]));
     assert_eq!(view["input"], json!(long[..MAX_INPUT_BYTES]));
     assert_eq!(got["input"], view["input"]);
-    assert_eq!(got["truncated"], json!(["input"]));
+    assert_eq!(got["cut"], json!(["input"]));
 }
 
 #[tokio::test(start_paused = true)]

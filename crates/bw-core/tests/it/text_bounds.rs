@@ -1,5 +1,5 @@
 //! A job's view within its bound: each text cut to its own, and named in
-//! `truncated`, so a job stored before the bounds is still shown; and the
+//! `cut`, so a job stored before the bounds is still shown; and the
 //! largest view a few times smaller than a listing.
 
 use std::path::PathBuf;
@@ -55,10 +55,7 @@ fn each_text_past_its_bound_is_cut_to_it_and_named() {
 
     let view = wire(&job);
 
-    assert_eq!(
-        view["truncated"],
-        json!(["errorMessage", "input", "directory", "mime"])
-    );
+    assert_eq!(view["cut"], json!(["errorMessage", "input", "directory", "mime"]));
     assert_eq!(view["input"].as_str().map(str::len), Some(MAX_INPUT_BYTES));
     assert_eq!(
         view["directory"].as_str().map(str::len),
@@ -88,7 +85,7 @@ fn a_full_volumes_long_name_is_cut_and_named() {
 
     let view = wire(&job);
 
-    assert_eq!(view["truncated"], json!(["diskFullVolume"]));
+    assert_eq!(view["cut"], json!(["diskFullVolume"]));
     assert_eq!(
         view["diskFull"]["volume"].as_str().map(str::len),
         Some(MAX_LABEL_BYTES)
@@ -105,12 +102,12 @@ fn a_text_cut_inside_a_character_keeps_the_whole_characters_before_it() {
     let view = wire(&job);
 
     assert_eq!(view["mime"], json!("t".repeat(MAX_LABEL_BYTES - 1)));
-    assert_eq!(view["truncated"], json!(["mime"]));
+    assert_eq!(view["cut"], json!(["mime"]));
 }
 
 #[test]
 fn a_view_within_every_bound_names_nothing_cut() {
-    assert!(wire(&record(failed())).get("truncated").is_none());
+    assert!(wire(&record(failed())).get("cut").is_none());
 }
 
 /// A job with every text at its bound, each as hard to escape as can be.
@@ -137,7 +134,7 @@ fn largest() -> JobRecord {
 fn the_largest_view_fits_a_listing_three_times_and_a_message_twelve_times() {
     let view = JobView::new(&largest(), |_| true);
 
-    assert!(view.truncated.is_empty());
+    assert!(view.cut.is_empty());
     assert!(
         encoded_len(&view) <= MAX_VIEW_BYTES,
         "{} bytes",
@@ -213,3 +210,4 @@ fn a_digest_or_name_past_its_bound_is_no_checksum() {
     assert!(Checksum::whole_file(name, &longer, ChecksumOrigin::User).is_err());
     assert!(Checksum::whole_file(long_name, &longest, ChecksumOrigin::User).is_err());
 }
+

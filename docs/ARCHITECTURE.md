@@ -1797,10 +1797,10 @@ Conventions:
   are, lists 1,000.
 - **A job stored before the bounds** is still listed and read: its view
   shows each text past its bound cut to it, at a character boundary,
-  and names the cut ones in `truncated` (`input`, `directory`,
+  and names the cut ones in `cut` (`input`, `directory`,
   `errorMessage`, `mime`, `diskFullVolume`); a view with nothing cut
-  has no `truncated`. The stored job is unchanged, so the engine still
-  downloads the whole link; `truncated` lets a client say a text is cut
+  has no `cut`. The stored job is unchanged, so the engine still
+  downloads the whole link; `cut` lets a client say a text is cut
   rather than show it as whole.
 - `job.restore` answers by the same rule: `jobs`, the views of the first
   jobs it brought back, `restoredCount`, how many, and `ids`, the ids of

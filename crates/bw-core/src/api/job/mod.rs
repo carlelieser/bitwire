@@ -121,7 +121,7 @@ pub struct JobView {
     /// stored before the bounds, or what a server or the engine wrote.
     /// Absent when none was cut.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub truncated: Vec<JobText>,
+    pub cut: Vec<JobText>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

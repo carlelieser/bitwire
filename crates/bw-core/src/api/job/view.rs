@@ -10,14 +10,14 @@ use crate::text_bounds::{JobText, cut};
 /// The texts of one view, each within its bound, and which were cut.
 #[derive(Default)]
 struct Shown {
-    truncated: Vec<JobText>,
+    cut: Vec<JobText>,
 }
 
 impl Shown {
     fn text(&mut self, text: JobText, value: &str) -> String {
         let (kept, is_cut) = cut(text, value);
         if is_cut {
-            self.truncated.push(text);
+            self.cut.push(text);
         }
         kept.to_owned()
     }
@@ -127,7 +127,7 @@ impl JobView {
             target_connections: None,
             host_connection_limit: None,
             log: None,
-            truncated: shown.truncated,
+            cut: shown.cut,
         }
     }
 }
