@@ -2,8 +2,9 @@
 //! *Settings*). Where the system guards focus, as Wayland compositors do, a
 //! request from outside the app activates the window with the token of the
 //! input that asked, and asks for attention when there is none, or when the
-//! window has not taken focus shortly after. Each attempt writes one
-//! `window.raise` line (ARCHITECTURE §10.1).
+//! window is not active shortly after. Each attempt writes one
+//! `window.raise` line, and a late ask a `window.attention` line
+//! (ARCHITECTURE §10.1).
 
 #[cfg(target_os = "linux")]
 mod environment;

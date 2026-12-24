@@ -2883,39 +2883,65 @@ deltas rather than full snapshots:
   notification on X11. The packages' desktop entry carries
   `StartupNotify=true` (`linux/bitwire.desktop`, the deb's and rpm's
   `desktopTemplate`; the AppImage takes the deb's), without which the
-  launcher gives no token. Each start reads `XDG_ACTIVATION_TOKEN`, else
-  `DESKTOP_STARTUP_ID`, first thing in `run` while the process has one
-  thread, and removes both from its environment, so nothing it starts (the
-  engine, a browser) inherits a spent token; GTK keeps its own copy of
-  `DESKTOP_STARTUP_ID` from before `main`. A token is 1 to 1,024 printable
-  ASCII characters; anything else counts as none. The single-instance
-  plugin passes on only the arguments and the working folder, so a second
-  start with a token makes the plugin's own `ExecuteCallback` call on the
-  session bus itself (tauri-plugin-single-instance, pinned to the version
-  whose name and path it copies), with `--activation-token=<token>` added
-  to its arguments; if that call fails or is not answered in 2 s, the
-  plugin's own call follows, without the token. The running instance takes
-  that argument out before anything reads the arguments, so it is never
-  logged or taken as a link, and passes every other argument on unchanged
-  and in order. A request from outside the app with no token (the tray,
-  whose StatusNotifierItem calls reach the shell through `tray-icon`
-  without one; a notification; a start without one) also asks for
-  attention: each time it clears the window's urgency hint and sets it
-  again, so the desktop announces it again, unless the window already has
-  focus. A window raised with a token that has not taken focus 500 ms later
-  asks for attention the same way. Gaining focus clears the hint. GTK 3.24
-  sets the hint on X11 only; on Wayland mutter shows its own "is ready"
-  notice for a refused activation. On macOS and Windows the window takes
-  focus and asks for nothing. Each attempt writes one line to the shell's
-  stderr, `bitwire: debug window.raise` followed by `window` (its label),
-  `trigger` (`second_instance`, `tray`, `menu` for the command palette and
-  the macOS app menu, `shortcut`, `notification`, or `dock`), `token`
-  (whether one came, never its value), `active` (each open window's label
-  and whether it is active), `has_urgency_hint` (whether the attempt asked
-  for attention), `transient_for` (the parent's label, `other`, or `none`;
-  `unknown` where only GTK can tell, `error` where asking GTK failed), and
-  `outcome` (`ok` or `failed`, of the present or focus call). It names no
-  path, link, or token.
+  launcher gives no token. On Linux the first statement of `run`, before
+  Tauri's generated context starts and joins its own thread, reads
+  `XDG_ACTIVATION_TOKEN`, else `DESKTOP_STARTUP_ID`, and removes each that
+  is set, empty or not, so nothing the shell starts (the engine, a browser,
+  a viewer) inherits a spent token. That is the crate's one `unsafe` call
+  (`take_activation_token`, whose contract is that no other thread is
+  alive; Linux debug builds assert `/proc/self/task` has one entry). GTK
+  3.24 copies `DESKTOP_STARTUP_ID` in a library constructor before `main`
+  and unsets it only when it opens its display, after this read; its copy
+  goes with the window's first map. A token is opaque: 1 to 1,024 bytes of
+  UTF-8 with no control character (U+0000–001F, U+007F, U+0080–009F), and
+  nothing else is checked, since GNOME's startup ids carry the launcher
+  entry's name, which may hold spaces and letters outside ASCII. An empty
+  value counts as none given; anything else that is not a token is
+  refused. The single-instance plugin passes on only the arguments and the
+  working folder, so a second start with a token makes the plugin's own
+  `ExecuteCallback` call on the session bus itself
+  (tauri-plugin-single-instance, pinned to the version whose name and path
+  it copies), with `--activation-token=<token>` added to its arguments as
+  one element; if that call fails or is not answered in 2 s, the plugin's
+  own call follows, without the token. An answer ready as the 2 s run out
+  is taken. One that comes after them still reaches the running instance,
+  which then raises the window twice, first with the token. A start whose
+  own variable holds a refused token hands nothing over, so the running
+  instance's line for it says `token=false`. The running instance takes every argument that
+  starts with `--activation-token=` out before anything reads the
+  arguments, so it is never logged or taken as a link. It takes the last
+  token among them, since the hand-over appends its own after any typed
+  one, and a value that starts with `--` is a token like any other. Every
+  other argument passes on unchanged and in order. A request from outside
+  the app with no token (the tray, whose StatusNotifierItem calls reach the
+  shell through `tray-icon` without one; a notification; a start without
+  one, or with a refused one) also asks for attention. Each time it checks
+  focus, clears the window's urgency hint and sets it again, as one step on
+  the main thread, and asks for nothing if the window already has focus.
+  On X11 that asks the window manager anew. GTK 3.24's Wayland backend has
+  no hint, and on GNOME Wayland the desktop shows its own "is ready" notice
+  on each refused raise (seen three times in a row, QA-APP-15). A window
+  raised with a token that is not active 500 ms later asks for attention
+  the same way, off the async workers. A window GTK cannot be asked about
+  counts as not active. Gaining focus clears the hint. On macOS and Windows
+  the window takes focus and asks for nothing. Each attempt writes one line
+  to the shell's stderr, `bitwire: debug window.raise` followed by:
+  - `window` (its label);
+  - `trigger` (`second_instance`, `tray`, `menu` for the command palette and
+    the macOS app menu, `shortcut`, `notification`, or `dock`);
+  - `token` (`true` when one came; `rejected` when the arguments carried
+    one that is refused; `false` when none came or it was empty; never its
+    value);
+  - `active` (each open window's label and whether it is active);
+  - `has_urgency_hint` (whether the attempt asked for attention);
+  - `transient_for` (the parent's label, `other`, or `none`; `unknown`
+    where only GTK can tell, `error` where asking GTK failed);
+  - `outcome` (`ok` or `failed`, of the present or focus call).
+
+  When the 500 ms check asks for attention it writes
+  `bitwire: info window.attention window=<label> trigger=<trigger>
+  reason=no_focus_after_500ms` to the same stderr; it writes nothing when
+  the window is active by then. No line names a path, a link, or a token.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
 - Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
