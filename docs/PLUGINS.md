@@ -2080,6 +2080,8 @@ The registry is a signed static index reviewed in Git and served from a CDN
 - **Mirrors and private registries** are copies of the same file layout
   signed with their own key (`plugins.registry_url`, `plugins.registry_keys`).
 
+What the person sees of the registry in Bitwire (browsing, installing, updates, the blocklist, reporting) is in FEATURES F-6.3.
+
 ### 9.2 Sideloading
 
 Installing a local `.bwx` or URL is allowed with a clear "unverified" warning
@@ -2135,6 +2137,8 @@ requested capability.
 | `bitwire-plugin` CLI     | `new` (templates per kind), `build`, `test` (runs against an in-process engine with recorded HTTP fixtures), `pack`, `publish` |
 | Conformance suite   | Port contract tests from `bw-testkit` exposed as `bitwire-plugin test --conformance` |
 | Dev mode            | `bitwire plugin dev ./my-plugin` hot-reloads on rebuild, streams logs; `--platform android` denies desktop-only capabilities with `unsupported` |
+
+A guide for plugin authors, with a walkthrough per kind and a generated reference, is in [docs/plugins](plugins/README.md). The walkthroughs and the reference are not written yet: until they are, that folder holds only its index.
 
 ### 11.1 Example: resolver in Rust
 
@@ -2221,7 +2225,7 @@ fn run() -> Result<(), PluginError> {
 ## 13. First-party plugins
 
 Shipped and maintained by the Bitwire team, both to dogfood the API and to
-keep the core small. Installed on demand, not bundled.
+keep the core small. Until the registry ships, Bitwire's own plugins come with Bitwire and stay off until the person installs them from Settings → Plugins; from then on they are offered from the registry like any plugin.
 
 | Plugin                    | Kinds                                                     | Milestone |
 | ------------------------- | --------------------------------------------------------- | --------- |
@@ -2233,3 +2237,139 @@ keep the core small. Installed on demand, not bundled.
 | `bitwire.par2`            | post-processor (`batch` scope, `exec: par2`)              | v0.3      |
 | `bitwire.s3`              | protocol, resolver (bucket prefixes), request-signer, post-processor (multipart upload), ui | v0.4 |
 | `bitwire.webdav`          | protocol, resolver (folder listings), post-processor (upload), ui | v0.4 |
+
+### 13.1 The four v0.2 plugins: what is common
+
+- **Installing.** The four come with Bitwire and update with it. Settings → Plugins lists them under "From Bitwire" with a one-line description and **Install** each, which turns one on after showing its permissions as for any plugin (F-6.2). A site the person types into a plugin's field is granted with no new question, and the permissions list it as "Sites you entered: {hosts}".
+- **Network.** Each reaches only the hosts its settings name, which its permission line names ("Connects to {hosts}").
+- **Secrets.** Each secret field (a token, a signing secret) is a secret field (DESIGN §4.6), stored in the keychain, never given to the plugin, and sent only to the host it is for.
+- **Source.** Downloads a plugin adds have source `feed` for rules (F-3.6). The detail pane's Overview says "Added by {plugin}".
+- **A status line** per configured item: "Checked {time}" or "Last sent {time}", or "Couldn't {check, send}: {reason}". A failure also shows on the plugin's row in Settings → Plugins as "Needs attention".
+- **Send test** where a plugin sends: "Test sent." or "{host} refused it: {reason}."
+
+None of the four is built yet: until each is, Bitwire does not ship it, and Settings → Plugins has no "From Bitwire" list to turn it on from.
+
+### 13.2 `bitwire.github-releases`
+
+- **Resolver.** A link to a release, `github.com/{owner}/{repo}/releases/tag/{tag}`, `/releases/latest`, or `/releases` (the latest), opens F-1.6's selection dialog with the release's files: name, size, all checked but the source code archives, which are listed last and unchecked.
+  - A file named `SHA256SUMS`, `*.sha256`, or `checksums.txt` in the release gives the matching files their checksums, and isn't itself checked.
+- **Watch releases.** A list in the plugin's settings. Each row has:
+  - **Repository** (`owner/name` or its link; "Enter a repository such as owner/name.");
+  - **Files** (a name pattern such as `*linux-x86_64*.tar.gz`; blank: all but source archives);
+  - **Pre-releases** (off);
+  - **When a release comes out:** Download its files (the default) or Only notify;
+  - **Folder** and **Queue** (blank: as any add).
+  - Checked every 6 hours (**Check every:** 1 hour, 6 hours, or 24 hours).
+  - Adding a row records the current latest release as seen, "Watching from {tag}", so nothing old downloads.
+  - A new release notifies "New release of {repo}: {tag}" and, by its setting, adds its files.
+  - Row status: "Checked {time} · latest {tag}", "Repository not found.", or "Waiting: GitHub's limit resets at {time}.".
+- **Access token** (optional, secret): "For private repositories and a higher GitHub limit."
+- Connects to `github.com`, `api.github.com`, and GitHub's file host.
+
+This plugin is not built yet: until it is, a release link is added as the one link it is, and nothing watches a repository's releases.
+
+### 13.3 `bitwire.ntfy`
+
+A notifier.
+
+- **Server:** a link, default `https://ntfy.sh`.
+- **Topic:** required, 1–64 letters, digits, `-` or `_`: "Enter a topic of letters, digits, - or _."
+- **Access token:** optional, secret.
+- **Send for:** Completed (on), Failed (on), Queue finished (off).
+- **Leave out names:** off. When on, alerts say "A download finished" and give no name or host.
+- Under the fields: "Each alert sends the download's name and host to {server}." With Leave out names on: "Alerts send no names."
+- Alerts:
+  - "{name} finished" with "{size} from {host}";
+  - "{name} failed" with "{reason}", at high priority;
+  - "{queue} finished" with "{n} downloads".
+- Connects to the server's host.
+
+This plugin is not built yet: until it is, Bitwire sends no alert to an ntfy server.
+
+### 13.4 `bitwire.webhook`
+
+An event handler.
+
+- **Endpoint:** a link; `https://`, or `http://` only for this computer: "Use an https:// link, or http:// only for this computer."
+- **Events:** Added, Completed (on), Failed (on), Removed, Queue finished.
+- **Signing secret:** optional, secret. When set, each request carries `X-Bitwire-Signature: sha256={hmac of the body}`.
+- **Include file paths:** off. When off, the body names a download by id, name, host, size, and state only.
+- The body is JSON: `{event, time, job: {id, name, host, size, state, folder?}}` or `{event, time, queue: {id, name, count}}`, documented in the plugin's page.
+- Under the fields: "Each event sends the download's name and host to {host}." When paths are on: "…, and where it's saved."
+- A failed delivery is tried again after 1 s, 5 s, and 30 s, then dropped and shown in the status line: "Couldn't send {event}: {reason}."
+- Connects to the endpoint's host.
+
+This plugin is not built yet: until it is, Bitwire sends no event to a webhook.
+
+### 13.5 `bitwire.feeds`
+
+Scheduled; F-1.7's RSS/Atom until it moves into core.
+
+- **Feeds:** a list, each with:
+  - **Feed** (a link; its title becomes its name);
+  - **Check every:** 15 minutes, 1 hour (the default), 6 hours, or 24 hours; a feed's own `ttl` that is longer wins;
+  - **Include** and **Exclude:** words separated by commas, matched in the item's title ignoring case, or a `/pattern/`.
+    - An item is taken when it has an Include word (or Include is blank) and no Exclude word.
+    - "This isn't a valid pattern: {reason}."
+  - **Then:** Download, Add paused, or Only notify;
+  - **Folder** and **Queue**.
+- An item's link is its enclosure, else its own link through the resolvers (F-1.6).
+- Items are remembered by their id, else their link, and never taken twice.
+- Adding a feed marks its current items as seen, unless **Also take the items there now** is checked when it is added.
+- Row status: "Checked {time} · {n} new", or "Couldn't read the feed: {reason}."
+- Notification per new item when Then is Only notify: "{feed}: {title}".
+- Connects to each feed's host.
+
+This plugin is not built yet: until it is, Bitwire reads no feed.
+
+### 13.6 The two v0.3 plugins: what is common
+
+- Bundled and installed as the four of §13.1 are, with the same status line and "Needs attention".
+- Each runs a program the person installs themselves; Bitwire never downloads or bundles it.
+- **The program** (plugin settings): found on the system's path, else chosen with **Choose…**. The line reads "Using {program} {version} at {path}." or "{program} isn't installed. Install it, then choose it here if Bitwire doesn't find it."
+- While it's missing, the step is offered but marked "Needs {program}", and a download reaching it fails the step: "{program} isn't installed, so this step didn't run. The downloaded files are untouched."
+- Permission line: "Runs {program} on downloaded files."
+- A failed step never removes or changes a downloaded file.
+
+Neither is built yet: until each is, Bitwire does not ship it, and its step is offered nowhere.
+
+### 13.7 `bitwire.ffmpeg-remux`, the step "Combine into one file"
+
+A post-processor.
+
+- Offered in the add dialog's Steps, in a rule's Steps, and by F-2.11's **Combine into MP4/MKV**, for stream downloads and for video files (`.ts`, `.mp4`, `.mkv`, `.webm`, `.mov`).
+- Options:
+  - **Format:** MP4 (the default) or MKV.
+  - **Keep the separate files:** off.
+- The line: "Changes the container without changing the video, so it's quick and loses nothing."
+- It combines a stream's video, the chosen audio, and the chosen subtitles into `{name}.mp4` or `{name}.mkv`, with each audio and subtitle track tagged with its language. Subtitles go into MP4 as its text track.
+- The conflict policy applies.
+- After a good combine, the separate files are moved to the Trash unless they are kept. A `.ts` alone becomes one `.mp4`.
+- Progress in the row reads "Combining · {percent}".
+- Failures:
+  - "MP4 can't hold this video's {codec}. Choose MKV." (with **Retry as MKV**);
+  - "FFmpeg couldn't combine the files: {reason}." ({reason} is FFmpeg's last error line, as data).
+- It never re-encodes.
+
+This plugin is not built yet: until it is, Bitwire combines no files, and F-2.11's streams stay as the separate files it saves.
+
+### 13.8 `bitwire.par2`, the step "Check and repair with PAR2"
+
+A post-processor.
+
+- Offered, and added by default, for a batch (F-1.5) containing a `.par2` file. It runs once, after every download in the batch has finished or failed.
+- Options:
+  - **Repair damaged files:** on.
+  - **Remove recovery files after a good check:** off.
+- It verifies the batch's files against the PAR2 set, and repairs them when that's on and the recovery blocks suffice.
+- Results, shown on each download's Integrity tab and as the step's line:
+  - "Checked with PAR2: every file is complete.";
+  - "Repaired {n} files with PAR2.";
+  - "PAR2 couldn't repair {n} files: {k} more recovery blocks are needed." (the step fails);
+  - "{n} files PAR2 expected are missing." (the step fails, naming them in the Integrity tab).
+- After a good repair, the damaged copies PAR2 sets aside (`{name}.1`) are moved to the Trash.
+- Missing files that the batch's downloads failed to fetch make **Retry** on the batch's failed downloads, then the check, the suggested action: "Retry the failed downloads, then check again."
+- A failed download whose file PAR2 rebuilds becomes Completed, its Integrity tab saying "Rebuilt by PAR2 from the recovery files." The step's line counts it among "Repaired {n} files with PAR2.". "Retry the failed downloads, then check again." applies only when PAR2 couldn't rebuild them.
+- Only this step's result can complete a failed download. The rebuilt file goes through the normal finish, and a known checksum still applies; one that fails it stays Failed. Removed downloads are never passed to PAR2 or brought back.
+
+This plugin is not built yet: until it is, Bitwire checks and repairs nothing with PAR2.
