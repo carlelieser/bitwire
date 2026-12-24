@@ -8,6 +8,7 @@ use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 mod finalize;
+mod finished;
 mod trash;
 
 /// Runs the suite with targets under `root`, an existing empty directory.
@@ -20,6 +21,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     a_part_says_how_long_it_is(storage, root).await;
     a_closed_part_moves_with_its_bytes(storage, root).await;
     trash::run(storage, root).await;
+    finished::run(storage, root).await;
     only_a_finished_file_takes_a_name(storage, root).await;
     only_an_existing_folder_passes_the_check(storage, root).await;
     only_a_folder_is_a_folder(storage, root).await;

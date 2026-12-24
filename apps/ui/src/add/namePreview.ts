@@ -91,7 +91,7 @@ function isNameEvent(notification: EngineNotification): boolean {
     case "events.resync":
       return true;
     case "job.state":
-      return (notification.params as JobStateEvent).job.state === "complete";
+      return (notification.params as JobStateEvent).current === "complete";
     default:
       return false;
   }

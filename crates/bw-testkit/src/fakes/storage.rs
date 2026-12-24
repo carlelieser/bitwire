@@ -5,9 +5,12 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
+use bw_core::ports::{
+    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+};
 use bytes::Bytes;
 
+mod finished;
 mod gate;
 mod journal;
 mod meeting;
@@ -36,6 +39,9 @@ struct State {
     next_part: u64,
     parts: HashMap<u64, Part>,
     files: HashMap<PathBuf, Vec<u8>>,
+    /// The identity each file got when it was last put: the count of puts.
+    identities: HashMap<PathBuf, u64>,
+    puts: u64,
     /// Bytes of closed parts by target, picked up by the next `prepare`.
     closed: HashMap<PathBuf, Vec<u8>>,
     trash: TrashBin,
@@ -62,6 +68,7 @@ struct Part {
     /// Another handle discarded the target: as on a disk, this one still
     /// takes writes, and its bytes go nowhere once it closes.
     is_unlinked: bool,
+    is_finished: bool,
 }
 
 impl MemoryStorage {
@@ -106,6 +113,7 @@ impl StoragePort for MemoryStorage {
             flushed: data.clone(),
             data,
             is_unlinked: false,
+            is_finished: false,
         };
         state.parts.insert(id, part);
         Ok(PartHandle::new(id))
@@ -113,6 +121,7 @@ impl StoragePort for MemoryStorage {
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
         let mut state = self.lock();
+        state.refuse_finished(part, "write_at")?;
         if state.is_full {
             return Err(error(StorageErrorKind::NoSpace, "write_at", None));
         }
@@ -152,7 +161,7 @@ impl StoragePort for MemoryStorage {
         let mut state = self.lock();
         let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("close"))?;
         state.note("close", &part.target, &Ok::<(), StorageError>(()));
-        if !part.is_unlinked {
+        if !part.is_unlinked && !part.is_finished {
             state.closed.insert(part.target, part.data);
         }
         Ok(())
@@ -161,6 +170,7 @@ impl StoragePort for MemoryStorage {
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
         self.finalize_gate.pass().await;
         let mut state = self.lock();
+        state.refuse_finished(&part, "finalize")?;
         let target = state.part(&part, "finalize")?.target.clone();
         let part = state.parts.remove(&part.id()).expect("part checked above");
         let destination = state
@@ -170,7 +180,7 @@ impl StoragePort for MemoryStorage {
         match destination {
             Ok(destination) => {
                 state.note_placed(&target, &destination);
-                state.files.insert(destination.clone(), part.data);
+                state.put_file(destination.clone(), part.data);
                 Ok(FinalPath::new(destination))
             }
             Err(refused) => {
@@ -203,6 +213,7 @@ impl StoragePort for MemoryStorage {
 
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError> {
         let mut state = self.lock();
+        state.refuse_finished(&part, "discard")?;
         let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("discard"))?;
         let refused = state.fail_if_asked("discard", &part.target);
         state.note("discard", &part.target, &refused);
@@ -250,6 +261,10 @@ impl StoragePort for MemoryStorage {
         restored
     }
 
+    async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
+        self.lock().open_finished(folder, placed)
+    }
+
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.meeting.meet(file.as_path()).await;
         let state = self.lock();
@@ -268,28 +283,10 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
-        match self.lock().folder(folder) {
-            None => Err(error(StorageErrorKind::NotFound, "check_folder", Some(folder))),
-            Some(false) => Err(error(
-                StorageErrorKind::PermissionDenied,
-                "check_folder",
-                Some(folder),
-            )),
-            Some(true) => Ok(()),
-        }
+        self.lock().check_folder(folder)
     }
 
     async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError> {
-        let state = self.lock();
-        if let Some(space) = state.spaces.get(folder) {
-            return Ok(space.clone());
-        }
-        if !state.folders.contains_key(folder) {
-            return Err(error(StorageErrorKind::NotFound, "free_space", Some(folder)));
-        }
-        Ok(FreeSpace {
-            volume: "Memory".to_owned(),
-            available_bytes: u64::MAX,
-        })
+        self.lock().free_space(folder)
     }
 }

@@ -377,6 +377,150 @@
           }
         ]
       },
+      "CapabilityName": {
+        "description": "A capability by the name the manifest uses (PLUGINS §4).",
+        "enum": [
+          "network",
+          "sockets",
+          "credentials",
+          "storage",
+          "files.read",
+          "files.write",
+          "files.fs",
+          "exec",
+          "engine.jobs",
+          "notify"
+        ],
+        "type": "string"
+      },
+      "CapabilityScope": {
+        "description": "What a capability is limited to; only the keys its kind uses are present.",
+        "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EngineAccessLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "isAnyHost": {
+            "description": "`hosts = \"*\"`.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "isLocal": {
+            "description": "`local = true`.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ports": {
+            "items": {
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "programs": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quota": {
+            "description": "Bytes.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "CapabilityState": {
+        "description": "Whether the plugin may use a capability it asks for.",
+        "oneOf": [
+          {
+            "enum": [
+              "granted",
+              "revoked"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "unavailable",
+            "description": "This engine does not provide it yet, or this device lacks it\n(PLUGINS §12); granting it changes nothing until it does.",
+            "type": "string"
+          }
+        ]
+      },
+      "CapabilityView": {
+        "properties": {
+          "isOptional": {
+            "type": "boolean"
+          },
+          "name": {
+            "$ref": "#/components/schemas/CapabilityName"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CapabilityScope"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CapabilityState"
+          }
+        },
+        "required": [
+          "name",
+          "scope",
+          "risk",
+          "isOptional",
+          "state"
+        ],
+        "type": "object"
+      },
       "CategorySetting": {
         "additionalProperties": false,
         "description": "One category: a built-in one, by its fixed id, or one a person made.",
@@ -929,6 +1073,15 @@
         ],
         "type": "string"
       },
+      "EngineAccessLevel": {
+        "description": "How far `engine.jobs` reaches.",
+        "enum": [
+          "read",
+          "write",
+          "control"
+        ],
+        "type": "string"
+      },
       "EngineLimits": {
         "description": "The engine's limits in effect: what `engine.setLimits` answers.",
         "properties": {
@@ -1039,6 +1192,17 @@
             ],
             "description": "`invalid_input` of a setting other than a speed limit or a\ncategory: what the setting `data.path` names allows."
           },
+          "capability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CapabilityName"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`capability_denied`: the capability, by its manifest name."
+          },
           "error": {
             "anyOf": [
               {
@@ -1105,6 +1269,13 @@
           },
           "path": {
             "description": "`invalid_input` with a request option's or a category's `field`, a\njob's `downloadLimit`, or `data.allowed`: where in the params the\nrefused value is, such as `inputs[1].options.headers[0].value`,\n`categories.user[2].name`, or a setting's key; never the value.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pluginId": {
+            "description": "`plugin`, `capability_denied`, `not_found`, and `duplicate` of a\n`plugin.*` call: the plugin it concerns.",
             "type": [
               "string",
               "null"
@@ -1289,6 +1460,45 @@
           "host_busy"
         ],
         "type": "string"
+      },
+      "ExtensionKindName": {
+        "enum": [
+          "resolver",
+          "protocol",
+          "signer",
+          "verifier",
+          "postProcessor",
+          "notifier",
+          "events",
+          "scheduled",
+          "ui"
+        ],
+        "type": "string"
+      },
+      "ExtensionView": {
+        "description": "One extension a package declares.",
+        "properties": {
+          "intervalSeconds": {
+            "description": "`scheduled`: how often it runs.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExtensionKindName"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
       },
       "FailureDetail": {
         "description": "What went wrong, beyond the kind, for a client to word the failure\nitself (FEATURES §5 \"Engine errors\").",
@@ -1673,17 +1883,44 @@
         "type": "string"
       },
       "JobStateEvent": {
-        "description": "`job.state`.",
+        "description": "`job.state`: one change of a job's state. Each change is told once, in\nthe order it happened, and each `previous` is the `current` of the\nchange before it; a client acts on `name`, `previous`, `current` and\n`error`, never on the state of `job`.",
         "properties": {
+          "current": {
+            "$ref": "#/components/schemas/JobState",
+            "description": "The state the job entered, as the change recorded it."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the change recorded about the failure: present exactly when\n`current` is `failed`. Never read it from `job`, which may show a\nlater state."
+          },
           "id": {
             "type": "string"
           },
           "job": {
-            "$ref": "#/components/schemas/JobView",
-            "description": "The job after the change, so clients need no follow-up `job.get`."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest view of the job, as it is when the event is sent and not\nas it was at the change: a later change may have moved it on. Absent\nonce the job is gone."
+          },
+          "name": {
+            "description": "The job's display name at the change, so a client can tell of it\neven when the job is gone by the time it is told.",
+            "type": "string"
           },
           "previous": {
-            "$ref": "#/components/schemas/JobState"
+            "$ref": "#/components/schemas/JobState",
+            "description": "The state the job left, as the change recorded it."
           },
           "seq": {
             "format": "uint64",
@@ -1694,8 +1931,9 @@
         "required": [
           "seq",
           "id",
+          "name",
           "previous",
-          "job"
+          "current"
         ],
         "type": "object"
       },
@@ -2560,6 +2798,16 @@
         ],
         "type": "string"
       },
+      "LogLevel2": {
+        "enum": [
+          "trace",
+          "debug",
+          "info",
+          "warn",
+          "error"
+        ],
+        "type": "string"
+      },
       "NamePreview": {
         "description": "What an add would do to one row's name.",
         "oneOf": [
@@ -2873,6 +3121,288 @@
         ],
         "type": "object"
       },
+      "PluginChange": {
+        "description": "What happened to a plugin, as `plugin.changed` reports it (PLUGINS §7.5).",
+        "oneOf": [
+          {
+            "enum": [
+              "installed",
+              "uninstalled",
+              "enabled",
+              "disabled",
+              "settings",
+              "signIn"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "updated",
+            "description": "A new version, or new grants, took effect.",
+            "type": "string"
+          },
+          {
+            "const": "faulted",
+            "description": "It stopped running on its own: its `init` failed, or it faulted.",
+            "type": "string"
+          }
+        ]
+      },
+      "PluginChangedEvent": {
+        "description": "`plugin.changed`.",
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/PluginChange"
+          },
+          "id": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "id",
+          "change"
+        ],
+        "type": "object"
+      },
+      "PluginDone": {
+        "description": "What `plugin.install`, `plugin.uninstall`, `plugin.enable`,\n`plugin.disable`, `plugin.grant`, and `plugin.revoke` answer: `{}`.",
+        "type": "object"
+      },
+      "PluginInspectResult": {
+        "description": "`plugin.inspect`: a package read and checked, nothing installed and\nnone of its code run. Its capabilities are all `revoked` or\n`unavailable`, and its status `disabled`.",
+        "properties": {
+          "extensions": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionView"
+            },
+            "type": "array"
+          },
+          "packageHash": {
+            "description": "The package's SHA-256 content digest (PLUGINS §3), lowercase hex;\n`plugin.install` takes it back.",
+            "type": "string"
+          },
+          "plugin": {
+            "$ref": "#/components/schemas/PluginView"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/Verification"
+          }
+        },
+        "required": [
+          "plugin",
+          "extensions",
+          "verification",
+          "packageHash"
+        ],
+        "type": "object"
+      },
+      "PluginListResult": {
+        "description": "`plugin.list`.",
+        "properties": {
+          "canSideload": {
+            "description": "`plugins.allow_sideload`: whether a package may be installed from a file.",
+            "type": "boolean"
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/PluginView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "plugins",
+          "canSideload"
+        ],
+        "type": "object"
+      },
+      "PluginLogEntry": {
+        "description": "One line of a plugin's log, redacted and cut (PLUGINS §3.2).",
+        "properties": {
+          "at": {
+            "description": "Unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel2"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "level",
+          "message"
+        ],
+        "type": "object"
+      },
+      "PluginLogsResult": {
+        "description": "`plugin.logs`: the log since the engine started, and its counters.",
+        "properties": {
+          "calls": {
+            "description": "Calls into the plugin since the engine started.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "droppedEvents": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PluginLogEntry"
+            },
+            "type": "array"
+          },
+          "faults": {
+            "description": "Faults in the last 10 minutes.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "peakMemoryBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/PluginTask"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries",
+          "calls",
+          "faults",
+          "peakMemoryBytes",
+          "droppedEvents",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "PluginStatus": {
+        "oneOf": [
+          {
+            "enum": [
+              "enabled",
+              "disabled",
+              "updateNeedsApproval",
+              "blocklisted"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "faulted",
+            "description": "Turned off by the engine: its `init` failed, or it kept faulting.",
+            "type": "string"
+          }
+        ]
+      },
+      "PluginTask": {
+        "description": "A scheduled task: name, and last and next run in Unix seconds.",
+        "properties": {
+          "lastRunAt": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "nextRunAt": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "PluginView": {
+        "description": "One installed plugin, or one package `plugin.inspect` read.",
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityView"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "hasUi": {
+            "description": "It declares a `ui` extension.",
+            "type": "boolean"
+          },
+          "homepage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "isSideloaded": {
+            "description": "Installed from a file rather than the registry.",
+            "type": "boolean"
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Publisher"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manifest's first author; a sideloaded package's is never verified."
+          },
+          "status": {
+            "$ref": "#/components/schemas/PluginStatus"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "description",
+          "status",
+          "isSideloaded",
+          "hasUi",
+          "capabilities"
+        ],
+        "type": "object"
+      },
       "PolicyView": {
         "description": "The managed policy in effect (ARCHITECTURE §12.4), absent when the\nmachine has none.",
         "properties": {
@@ -3132,6 +3662,21 @@
         "required": [
           "checksum",
           "url"
+        ],
+        "type": "object"
+      },
+      "Publisher": {
+        "properties": {
+          "isVerified": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "isVerified"
         ],
         "type": "object"
       },
@@ -3718,6 +4263,15 @@
         ],
         "type": "string"
       },
+      "RiskLevel": {
+        "description": "How much a capability risks, as the install review shows it.",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "type": "string"
+      },
       "RpcError": {
         "description": "A refused call. `data` is kept as sent, so a client passes on what a\nnewer engine adds; the engine always sends an [`ErrorData`].",
         "properties": {
@@ -3967,6 +4521,10 @@
             },
             "type": "array"
           },
+          "plugins.allow_sideload": {
+            "description": "Whether a plugin may be installed from a file.",
+            "type": "boolean"
+          },
           "policy": {
             "anyOf": [
               {
@@ -4057,6 +4615,7 @@
           "update.channel",
           "tls.insecure_hosts",
           "engine.idle_exit",
+          "plugins.allow_sideload",
           "sources"
         ],
         "type": "object"
@@ -4256,6 +4815,15 @@
             "type": "string"
           }
         ]
+      },
+      "Verification": {
+        "description": "Who vouches for a package. This engine does not check signatures yet,\nso every sideloaded package is `unsigned`, whatever it carries.",
+        "enum": [
+          "verified",
+          "signed",
+          "unsigned"
+        ],
+        "type": "string"
       }
     }
   },
@@ -5779,6 +6347,16 @@
           }
         },
         {
+          "name": "plugins.allow_sideload",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "resume.on_remote_change",
           "required": false,
           "schema": {
@@ -6029,6 +6607,219 @@
       },
       "summary": "Stops a subscription.",
       "x-scope": "read"
+    },
+    {
+      "name": "plugin.list",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginListResult"
+        }
+      },
+      "summary": "Every installed plugin.",
+      "x-scope": "read"
+    },
+    {
+      "name": "plugin.inspect",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "description": "An absolute path to a `.bwx` package on this device.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginInspectResult"
+        }
+      },
+      "summary": "Reads and checks a package file without installing it or running its code.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.install",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "packageHash",
+          "required": true,
+          "schema": {
+            "description": "`plugin.inspect`'s `packageHash`; a package that no longer has it is\nrefused.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Installs a package file if it still has the packageHash plugin.inspect gave, granting what it requires, and starts it.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.uninstall",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "keepCredentials",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Keep the secrets it saved under `credentials`.",
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Removes a plugin with its package and its stored data.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.enable",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Starts a plugin and keeps it on.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.disable",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Stops a plugin and keeps it off.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.grant",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "capability",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/CapabilityName"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Grants a capability the plugin's manifest asks for.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.revoke",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "capability",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/CapabilityName"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Takes back a capability; a running plugin restarts without it.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.logs",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginLogsResult"
+        }
+      },
+      "summary": "A plugin's log since the engine started, and its counters.",
+      "x-scope": "read"
     }
   ],
   "openrpc": "1.3.2",
@@ -6082,6 +6873,12 @@
       "name": "engine.limits",
       "params": {
         "$ref": "#/components/schemas/LimitsEvent"
+      }
+    },
+    {
+      "name": "plugin.changed",
+      "params": {
+        "$ref": "#/components/schemas/PluginChangedEvent"
       }
     },
     {

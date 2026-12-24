@@ -55,6 +55,12 @@ impl Limiter {
         }
     }
 
+    /// Bytes of linear memory the store holds; memory never shrinks, so
+    /// this is also the most it held.
+    pub fn used(&self) -> u64 {
+        u64::try_from(self.memories).unwrap_or(u64::MAX)
+    }
+
     /// The limit a guest hit, if any.
     pub fn hit(&self) -> Option<LimitKind> {
         self.hit

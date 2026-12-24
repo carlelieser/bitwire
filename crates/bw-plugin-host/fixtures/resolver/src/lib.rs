@@ -2,8 +2,9 @@
 //! tests can run its lifecycle and guards against a real toolchain's
 //! output: `fixture:kv` stores and reads back a value, `fixture:log`
 //! writes a line, `fixture:loop` never returns, and `fixture:alloc:<n>`
-//! fills `n` bytes of memory. `init` refuses settings that ask it to,
-//! `shutdown` and `on-uninstall` each write a line.
+//! fills `n` bytes of memory. `init` refuses, traps, or sleeps for a year
+//! when its settings hold `"refuse"`, `"trap"`, or `"sleep"`; `shutdown`
+//! and `on-uninstall` each write a line.
 
 wit_bindgen::generate!({
     path: "../../../../wit",
@@ -75,6 +76,12 @@ impl lifecycle::Guest for Fixture {
     fn init(settings_json: String) -> Result<(), String> {
         if settings_json.contains("\"refuse\"") {
             return Err("asked to refuse".to_owned());
+        }
+        if settings_json.contains("\"trap\"") {
+            std::process::abort();
+        }
+        if settings_json.contains("\"sleep\"") {
+            std::thread::sleep(std::time::Duration::from_secs(365 * 24 * 60 * 60));
         }
         write(Level::Info, "fixture starts");
         Ok(())

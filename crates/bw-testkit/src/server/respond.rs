@@ -91,7 +91,7 @@ struct Taken {
 fn take(state: &State, request: &Request<Incoming>) -> Taken {
     let path = request.uri().path().to_owned();
     let mut shared = state.lock().expect("fault server lock");
-    shared.requests.push(recorded(request, &path));
+    shared.requests.push(recorded(request));
     let target = request
         .uri()
         .path_and_query()
@@ -134,20 +134,14 @@ fn header_of(request: &Request<Incoming>, name: HeaderName) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn recorded(request: &Request<Incoming>, path: &str) -> Recorded {
-    let header = |name| {
-        request
-            .headers()
-            .get(name)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned)
-    };
+fn recorded(request: &Request<Incoming>) -> Recorded {
     Recorded {
         method: request.method().to_string(),
         version: request.version(),
-        path: path.to_owned(),
-        range: header(RANGE),
-        if_range: header(IF_RANGE),
+        path: request.uri().path().to_owned(),
+        query: request.uri().query().map(str::to_owned),
+        range: header_of(request, RANGE),
+        if_range: header_of(request, IF_RANGE),
         headers: received(request),
         connection: request.extensions().get::<ConnectionId>().map_or(0, |id| id.0),
     }

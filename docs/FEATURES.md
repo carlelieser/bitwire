@@ -550,6 +550,22 @@ Details the table leaves open.
   whose v1 and v2 file lists disagree, and a v2 piece layer that does not
   hash to its file's root, are refused. Each refusal names its reason, and
   the file it is about.
+  A torrent's names (its own, its files' and folders', and a magnet
+  link's `dn`) are cleaned as a server's file name is (NFR-S5, F-4.2).
+  Other text from a torrent, a tracker, or a peer that a client may show
+  goes through one rule (`bw_core::text`, ARCHITECTURE §12.3 "Invisible
+  characters", the same as for text a plugin chose): every character of
+  general category Cc, Cf, Zl, or Zp is left out (controls, bidi marks,
+  embeddings, overrides, and isolates, zero-width characters, the byte
+  order mark, tag characters, and line and paragraph separators), except
+  where it joins: a zero-width non-joiner where RFC 5892 Appendix A.1
+  allows it (after a virama, or between letters that join), a zero-width
+  joiner after a virama or where it joins an emoji sequence (UAX #29 rule
+  GB11), and the tag characters of an emoji flag tag sequence (UTS #51
+  ED-14a on U+1F3F4, alone or followed by U+FE0F, its tags shaped as a
+  subdivision id: two letters or three digits, then one to four letters
+  or digits) are kept; the ends are trimmed, and text cut to a length
+  ends in `…` within that length.
 - **Where files go.** A torrent's files go in a folder named after it
   inside the job's folder; a single-file torrent is that one file. Each
   path component is cleaned as a server's file name is (NFR-S5); `/`, `\`,
@@ -569,11 +585,14 @@ Details the table leaves open.
   `ws` `http` and `https` URLs, each at most 2,048 bytes, without repeats,
   256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
   given as an IP address and port, since a host name would be looked up
-  before the job runs; `so` (BEP 53) selects files by index and range:
-  only a link's first `so` is read, it keeps at most 256 indices and
-  ranges, kept as ranges however many files they cover, and one that is
-  not indices and ranges within 500,000 files selects nothing, so every
-  file downloads.
+  before the job runs, and the swarm is given only those on a public
+  address at port 1024 or above, and off the blocked ports once the
+  swarm's port filter is built (TODO), as a tracker's peers already are;
+  `so` (BEP 53)
+  selects files by index and range: only a link's first `so` is read, it
+  keeps at most 256 indices and ranges, kept as ranges however many files
+  they cover, and one that is not indices and ranges within 500,000 files
+  selects nothing, so every file downloads.
 - **One input per torrent.** A torrent job's input is its magnet link with
   only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
   added from a file or from a link, so one torrent added twice is a
@@ -590,22 +609,71 @@ Details the table leaves open.
   already on disk). A job seeds until its ratio reaches the limit
   (`torrent.seed_ratio`, 1.0) or it has seeded for the time limit
   (`torrent.seed_time`, none), whichever comes first; time held on a
-  metered network does not count.
-- **Trackers and web seeds.** The engine announces to trackers itself,
-  through the same proxy, TLS, and private-network rules as HTTP jobs
-  (F-2.5, F-2.6), and hands the peers they return to the swarm; the swarm
-  library makes no request of its own (ADR-0007). Web seeds are kept with
+  metered network does not count. A ratio limit is at most 100; a job's
+  own larger one is kept as 100.
+- **Trackers and web seeds.** The engine announces to trackers itself
+  and hands the peers they return to the swarm; the swarm library makes
+  no request of its own (ADR-0007). Trackers have a stricter reach rule
+  than HTTP jobs (below: public addresses only) and ignore
+  `tls.insecure_hosts`, so their certificates are always checked; they
+  go through the proxy as HTTP jobs do once F-2.5 exists. Web seeds are kept with
   the job but not used yet. A tracker or web seed URL that holds a user
   name or password is left out, since no sign-in goes with it. A private
   torrent (BEP 27), whether read from a file or fetched from peers, gets
-  peers from its trackers only, never from DHT, PEX, or LSD.
+  peers from its trackers only, never from DHT, PEX, or LSD. The next
+  announce follows the tracker's `interval`, held between 300 s
+  (libtorrent's `min_announce_interval`) and 86,400 s, so a tracker can
+  neither make the engine announce in a loop nor stop it announcing; its
+  `min interval`, held the same way and counted from its last successful
+  reply, is the soonest the engine announces to it of its own accord; a
+  retry after a failure follows the backoff. Once both are held, an
+  `interval` shorter than the `min interval` is raised to it; a UDP
+  interval of 0 is held to 300 s like any other. At most 200 peers are
+  asked for, over HTTP or UDP; a UDP reply longer than 200 IPv6 peers
+  is refused, the same on every system. A UDP announce carries its
+  tracker URL's path and query as URL data (BEP 41), so a passkey there
+  reaches the tracker as it would over HTTP.
 - **Metadata from peers.** The info dictionary peers send for a magnet
   link is hashed as sent and compared with every hash the link names
   before it is decoded; one that lacks a hash the link names (a v1-only
   dictionary for a hybrid link) is refused.
+- **Announces.** HTTP(S) announces (BEP 3, BEP 23) add their parameters
+  after the tracker's own query, so a passkey stays where the torrent put
+  it, and ask for compact peers; certificates are always checked, whatever
+  `tls.insecure_hosts` lists. A reply is read only up to 256 KiB within
+  30 s, at most 3 redirects are followed, and a redirect from HTTPS to
+  HTTP is refused, since it would send the info hash, the peer id, and any
+  passkey in the clear. UDP announces (BEP 15) send a datagram again when
+  15 s pass without an answer, and reuse a tracker's connection id for
+  its 60 s across announces. Each announce, over HTTP or UDP, has one 30 s
+  deadline (libtorrent's `tracker_completion_timeout`) that its name
+  lookup, redirects, and resent datagrams count against, so a few dead
+  trackers cannot hold the engine's announces for minutes. A tracker URL
+  whose port is on the Fetch standard's blocked-port list is refused
+  before its name is looked up ("Where a torrent may reach", below). At most 4 tracker name
+  lookups run at once, so slow DNS for many trackers cannot take the
+  threads file I/O runs on. A v2 torrent
+  announces its v2 hash cut to 20 bytes, and a hybrid announces both
+  hashes. A magnet link whose metadata has not arrived announces 16 KiB
+  left, so trackers count it as downloading.
+- **Where a torrent may reach.** Trackers must be on the public internet:
+  an address in a block the one table refuses ("Peer addresses", below:
+  this computer, a private, shared (CGNAT), or link-local network, a
+  documentation, benchmarking, reserved, or multicast block) is refused,
+  checked on every name lookup, redirect, and connection, so a
+  torrent cannot make the engine reach a router, a printer, or the
+  engine's own RPC. LAN trackers (a home lab's, or one on a CGNAT or
+  Tailscale address) are not supported. Peers named by a tracker or a
+  magnet link's `x.pe` must be on a public address too, at port 1024 or
+  above and off the blocked ports, so a tracker cannot aim the engine at
+  the person's own network or a service's port; a tracker's own port is
+  never one of the blocked ports either (ARCHITECTURE §12.3); peers on the local network are found by LSD
+  instead. At most 200 are kept from one reply.
 - **Logs.** A tracker's URL is logged as its origin alone, since a private
   tracker's path or query holds the user's passkey; peer addresses are
-  never logged.
+  never logged. A tracker's failure reason or warning is shown by the one
+  rule for text from someone else ("Untrusted metadata", above), cut to
+  200 characters, and an error about a tracker never holds its URL.
 - **Peer identity.** Peers see which client and release they talk to, as
   with every BitTorrent client: the peer id starts `-BV` followed by the
   major, minor, and patch versions (one character each, `0`–`9` then
@@ -613,7 +681,12 @@ Details the table leaves open.
   branch, or a local checkout; `-BV010Z-` for 0.1.0-dev), and ends in 12
   random characters, drawn again for each connection. The client name in
   the extension handshake is `Bitwire` and the full version, as
-  `Bitwire 0.1.0-dev`. It does not hide the swarm library: the
+  `Bitwire 0.1.0-dev`. Trackers see the same client and release, so
+  trackers that admit only known clients admit Bitwire: a torrent's
+  trackers see one peer id in every announce until the engine starts
+  again, which draws a new one, and HTTP announces send
+  `User-Agent: Bitwire/` and the full version (`Bitwire/0.1.0-dev`) and
+  ask for compact replies (BEP 23). It does not hide the swarm library: the
   extension handshake lists libtorrent's own extensions (`lt_donthave`,
   `upload_only`, `ut_holepunch`), and every DHT message carries
   libtorrent's version field (`LT` and its release), which libtorrent
@@ -651,7 +724,10 @@ Details the table leaves open.
   hands out the user's network), or the user turned on
   `torrent.allow_local_peers` (off). Privileged ports stay refused in
   both. LSD is off unless local peers are allowed, since it finds only
-  them.
+  them. The tracker case is not built yet: it waits for the list of
+  allowed local trackers (A-6), and until then every tracker at a local
+  address is refused, so only `torrent.allow_local_peers` allows local
+  peers.
 - **Proxies.** Proxy settings are not built yet (F-2.5); until they are,
   all swarm traffic goes direct. Once built: trackers go through the
   proxy as HTTP jobs do. Peer and
@@ -3946,6 +4022,7 @@ react to engine events, run scheduled tasks, and contribute settings,
 columns, detail panels, actions, add-dialog fields, and sign-in flows.
 Details in [PLUGINS.md](PLUGINS.md).
 
+- A plugin that requires a capability this version of Bitwire does not provide cannot be installed; the install says it needs a newer version of Bitwire and names what it needs. A capability it asked for that this version does not provide shows as unavailable, and once an update provides it, it is granted only when the person approves it.
 - **Accept:** the plugin fault-injection suite passes (NFR-R5, NFR-S4); a plugin's declarative settings render in the desktop app and through `bitwire plugin config`; an event handler receives `job.completed` for a finished job and nothing for a private one; a scheduled task runs on its interval and adds a job with `engine.jobs = "write"` but is denied `pause-job`; a host typed into a `url` field is reachable and a private address that was not is refused; a 4 GiB file uploads through `http` with a 64 MiB memory limit; a `batch` step runs once for a 5-job batch; a context action's `copy-text` effect reaches the clipboard.
 
 ### F-6.3 Plugin registry — `v0.3` · FR-X3

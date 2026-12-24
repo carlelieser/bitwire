@@ -186,6 +186,7 @@ impl World {
     pub async fn start(&self) {
         let fence = Arc::new(Fence::new(Arc::clone(&self.ledger)));
         let ports = Ports {
+            plugins: Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: self.store.store(&fence),
             storage: self.disk.disk(&fence),
             protocols: vec![self.protocol.clone()],
