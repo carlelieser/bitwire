@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use bw_core::add_key::{Fingerprint, folder_form};
+use bw_core::plugin::{FieldPairs, PluginValues};
 use bw_core::request::{Login, RequestContext};
 use serde_json::{Value, json};
 
@@ -80,9 +81,31 @@ fn request_form(context: &RequestContext) -> BTreeMap<String, Value> {
             "allowUnencrypted",
             is_unencrypted.map(|is_allowed| json!(is_allowed)),
         ),
+        ("plugin", plugin_form(&context.plugin)),
     ];
     let given = fields
         .into_iter()
         .filter_map(|(name, value)| Some((name.to_owned(), value?)));
     given.collect()
+}
+
+/// The plugin values by extension, each by its field ids alone, which the
+/// store seals like the other secrets (A-96); none when the row sends none,
+/// so a row from before plugin values keeps its fingerprint.
+fn plugin_form(plugin: &PluginValues) -> Option<Value> {
+    let by_extension = |list: &[(String, FieldPairs)]| -> Value {
+        let ids = list.iter().map(|(extension, fields)| {
+            let mut ids: Vec<&str> = fields.iter().map(|(id, _)| id.as_str()).collect();
+            ids.sort_unstable();
+            (extension.clone(), json!(ids))
+        });
+        Value::from_iter(ids.collect::<BTreeMap<_, _>>())
+    };
+    let is_given = !plugin.is_empty();
+    is_given.then(|| {
+        json!({
+            "answers": by_extension(&plugin.answers),
+            "stepOptions": by_extension(&plugin.step_options),
+        })
+    })
 }

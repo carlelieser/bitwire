@@ -46,6 +46,25 @@ describe("readJobsById", () => {
     expect(calls.map((call) => [call.ids?.length, call.limit])).toEqual([[250, 250], [250, 250], [100, 250]]);
   });
 
+  it("follows a page cut short for its bytes to the end of its run, so no job reads as gone", async () => {
+    const calls: { ids?: string[]; cursor?: string }[] = [];
+    const api = {
+      jobList: (params: { ids?: string[]; cursor?: string } = {}): Promise<ListResult> => {
+        calls.push(params);
+        const ids = params.ids ?? [];
+        const rest = ids.slice(params.cursor === undefined ? 0 : ids.indexOf(params.cursor) + 1);
+        const page = rest.slice(0, 2);
+        const next = page.length < rest.length ? { nextCursor: page[page.length - 1] } : {};
+        return Promise.resolve({ jobs: page.map(job), ...next });
+      },
+    };
+
+    const jobs = await readJobsById(api, ["a", "b", "c", "d", "e"]);
+
+    expect(jobs.map((one) => one.id)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(calls.map((call) => call.cursor)).toEqual([undefined, "b", "d"]);
+  });
+
   it("reads nothing for no ids", async () => {
     const { api, calls } = engine([]);
 
