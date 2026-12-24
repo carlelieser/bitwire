@@ -32,6 +32,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::Unsupported { .. } => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
+        AppError::Stopping => ErrorKind::Busy,
         AppError::ConnectionsInUse(_) => ErrorKind::ConnectionsInUse,
         AppError::HostBusy(_) => ErrorKind::HostBusy,
     }

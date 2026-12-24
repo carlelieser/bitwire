@@ -1,14 +1,11 @@
 //! `job.remove`: taking a job off the list, and what happens to its data.
 
-use bw_core::ids::JobId;
+use bw_core::ids::{JobId, RemovalId};
 use bw_core::job::State;
-use bw_core::path::TargetPath;
-use bw_core::ports::{
-    DomainEvent, HistoryEntry, JobRecord, Preallocate, ResourceRecord, StateWrite, StorageErrorKind, Trashed,
-};
+use bw_core::ports::{DomainEvent, HistoryEntry, JobRecord, StateWrite};
 
-use crate::actor::Stop;
-use crate::undo::Removed;
+use crate::bulk::Skip;
+use crate::remove_batch::Removing;
 use crate::{AppError, Engine};
 
 /// What removing a job does with what it downloaded.
@@ -24,44 +21,83 @@ pub enum Data {
     Delete,
 }
 
+/// The state group a client confirmed a job in (`job.remove`'s `expect`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    /// Complete.
+    Finished,
+    /// In any other state.
+    Unfinished,
+}
+
+impl Group {
+    pub fn of(state: State) -> Self {
+        if state == State::Complete {
+            Self::Finished
+        } else {
+            Self::Unfinished
+        }
+    }
+}
+
+/// How to remove jobs: what happens to their data, and the group the
+/// client confirmed each was in, when it says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Removal {
+    pub data: Data,
+    pub expect: Option<Group>,
+}
+
+impl Removal {
+    /// Whether `job` is still in the group the client confirmed.
+    pub(crate) fn is_expected(&self, job: &JobRecord) -> bool {
+        self.expect.is_none_or(|group| group == Group::of(job.state))
+    }
+}
+
 impl Engine {
-    /// Removes the job. When its file cannot go to the Trash, the job stays.
-    /// Returns what [`Engine::keep_for_undo`] needs to bring it back, unless
-    /// its unfinished part was deleted, which makes the removal final.
-    pub async fn remove(&self, id: JobId, data: Data) -> Result<Option<Removed>, AppError> {
-        self.job(id).await?;
-        let stop = if data == Data::Keep {
-            Stop::Pause
-        } else {
-            Stop::Remove
+    /// Removes the job as [`Engine::remove_jobs`] removes one, and returns
+    /// the removal Undo can bring it back by, unless that removal is final.
+    pub async fn remove(&self, id: JobId, data: Data) -> Result<Option<RemovalId>, AppError> {
+        self.remove_one(id, data, false).await
+    }
+
+    /// Removes the job with no Undo, as forgetting it or an add that
+    /// replaces it does.
+    pub(crate) async fn remove_for_good(&self, id: JobId) -> Result<(), AppError> {
+        self.remove_one(id, Data::KeepFinished, true).await.map(drop)
+    }
+
+    async fn remove_one(&self, id: JobId, data: Data, is_final: bool) -> Result<Option<RemovalId>, AppError> {
+        let undo = self.open_undo(is_final);
+        let removing = Removing {
+            removal: Removal { data, expect: None },
+            undo: undo.id,
         };
-        self.core.halt(id, stop).await;
-        let jobs = &self.core.shared.jobs;
-        // Read once stopped, as a job that just finished has a file, not a
-        // part; and under the jobs lock through the delete, so the
-        // retention pass cannot remove it in between.
-        let held = jobs.hold().await;
-        let job = jobs.get(id).await?;
-        let is_part_kept = data == Data::Keep;
-        let removed = if job.state == State::Complete || is_part_kept {
-            Some(self.removed(job, data).await?)
-        } else {
-            // A transfer deletes the part it has open; a job that was waiting
-            // to retry had closed its own.
-            self.discard_part(&job).await?;
-            None
-        };
-        held.commit(vec![StateWrite::DeleteJob(id)]).await?;
-        drop(held);
-        self.announce_removal(id);
-        Ok(removed)
+        let batch = self.remove_whole(&[id], removing).await?;
+        match batch.jobs.skipped.first().map(|skip| skip.reason) {
+            Some(Skip::Gone) => return Err(AppError::UnknownJob(id)),
+            // Another call is removing it.
+            Some(Skip::StateChanged) => {
+                let state = self.core.shared.jobs.get(id).await?.state;
+                let command = "job.remove";
+                return Err(AppError::NotAllowed {
+                    job: id,
+                    state,
+                    command,
+                });
+            }
+            _ => {}
+        }
+        Ok(undo.finish())
     }
 
     /// Removes a job the retention pass listed, as a person's removal from
     /// the history does, but keeps nothing for undo: only while it is still
-    /// the completion the pass listed, checked under the jobs lock through
-    /// the delete. A job that is gone, has started again, or came back by
-    /// Undo, which gives it a new place in the order, stays as it is.
+    /// the completion the pass listed and no removal has it marked, checked
+    /// under the jobs lock through the delete. A job that is gone, has
+    /// started again, came back by Undo, which gives it a new place in the
+    /// order, or is being removed stays as it is.
     pub(crate) async fn expire(&self, listed: HistoryEntry) -> Result<(), AppError> {
         let jobs = &self.core.shared.jobs;
         let held = jobs.hold().await;
@@ -71,99 +107,13 @@ impl Engine {
             let is_same = (job.completion, job.ages_from) == (Some(listed.completion), listed.ages_from);
             is_complete && is_same
         });
-        if !is_listed_completion {
+        if !is_listed_completion || jobs.is_being_removed(listed.job) {
             return Ok(());
         }
         held.commit(vec![StateWrite::DeleteJob(listed.job)]).await?;
         drop(held);
-        self.announce_removal(listed.job);
-        Ok(())
-    }
-
-    fn announce_removal(&self, id: JobId) {
-        self.core
-            .shared
-            .jobs
-            .events
-            .publish(DomainEvent::JobRemoved { job: id });
+        jobs.events.publish(DomainEvent::JobRemoved { job: listed.job });
         self.core.kick();
-    }
-
-    /// What brings the job back, once its finished file is in the Trash
-    /// when `data` asks for that.
-    async fn removed(&self, job: JobRecord, data: Data) -> Result<Removed, AppError> {
-        let shared = &self.core.shared;
-        let resources = shared.jobs.state.resources(job.id).await?;
-        let stored = self.stored_writes(job.id, &resources).await?;
-        let log = shared.jobs.state.job_log(job.id, None).await?.entries;
-        let is_complete = job.state == State::Complete;
-        let target = if is_complete {
-            shared.target(&job, &job.name)?
-        } else {
-            shared.claimed_target(&job).await?
-        };
-        let trashed = if is_complete && data == Data::Delete && !job.is_file_replaced {
-            self.trash_file(&target).await?
-        } else {
-            None
-        };
-        Ok(Removed {
-            job,
-            resources,
-            stored,
-            log,
-            target,
-            trashed,
-        })
-    }
-
-    /// The writes that put back what the job keeps beside its row: segment
-    /// maps, request context, and last response.
-    async fn stored_writes(
-        &self,
-        job: JobId,
-        resources: &[ResourceRecord],
-    ) -> Result<Vec<StateWrite>, AppError> {
-        let state = &self.core.shared.jobs.state;
-        let mut stored = Vec::new();
-        for resource in resources {
-            if let Some(map) = state.segment_map(resource.id).await? {
-                stored.push(StateWrite::PutSegmentMap {
-                    resource: resource.id,
-                    map,
-                });
-            }
-        }
-        if let Some(sealed) = state.request_context(job).await? {
-            stored.push(StateWrite::PutRequestContext { job, sealed });
-        }
-        if let Some(response) = state.last_response(job).await? {
-            stored.push(StateWrite::PutLastResponse { job, response });
-        }
-        Ok(stored)
-    }
-
-    /// A file someone already moved or deleted needs nothing more.
-    async fn trash_file(&self, file: &TargetPath) -> Result<Option<Trashed>, AppError> {
-        match self.core.shared.storage.trash(file).await {
-            Ok(trashed) => Ok(Some(trashed)),
-            Err(error) if error.kind == StorageErrorKind::NotFound => Ok(None),
-            Err(error) => Err(AppError::Storage(error)),
-        }
-    }
-
-    async fn discard_part(&self, job: &JobRecord) -> Result<(), AppError> {
-        let shared = &self.core.shared;
-        let Some(resource) = shared.jobs.state.resources(job.id).await?.into_iter().next() else {
-            return Ok(());
-        };
-        let target = shared.target(job, &resource.name)?;
-        let failed = AppError::Storage;
-        let part = shared
-            .storage
-            .prepare(&target, None, Preallocate::Auto)
-            .await
-            .map_err(failed)?;
-        shared.storage.discard(part).await.map_err(failed)
+        Ok(())
     }
 }

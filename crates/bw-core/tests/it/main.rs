@@ -4,6 +4,7 @@
 mod api_wire;
 mod bandwidth;
 mod builtin_categories;
+mod bulk_wire;
 mod categories;
 mod category_cases;
 mod client;

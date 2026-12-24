@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use bw_core::path::NameFolding;
-use bw_core::ports::FreeSpace;
+use bw_core::ports::{FreeSpace, StorageErrorKind};
 
 use super::MemoryStorage;
 
@@ -85,11 +85,60 @@ impl MemoryStorage {
         self.meeting.release();
     }
 
-    /// Makes the next `operation` (`trash` or `finalize`) fail with
-    /// `Other`, as when a file will not move or the engine stops midway;
-    /// a failed finalize keeps the part.
+    /// Makes the next `operation` (`prepare`, `finalize`, `discard`,
+    /// `part_size`, `trash`, or `restore`) fail with `Other`, as when a
+    /// file will not move or the engine stops midway; a failed finalize or
+    /// discard keeps the part.
     pub fn fail_next(&self, operation: &'static str) {
-        self.lock().failing = Some(operation);
+        self.fail_next_with(operation, StorageErrorKind::Other);
+    }
+
+    /// Fails the next `operation` call as `kind` does.
+    pub fn fail_next_with(&self, operation: &'static str, kind: StorageErrorKind) {
+        self.lock().failing = Some((operation, kind));
+    }
+
+    /// Holds the next `trash` call until [`Self::release_trash`].
+    pub fn hold_next_trash(&self) {
+        self.trash_gate.set();
+    }
+
+    /// Once a `trash` call waits at the hold.
+    pub async fn trash_held(&self) {
+        self.trash_gate.reached().await;
+    }
+
+    pub fn release_trash(&self) {
+        self.trash_gate.open();
+    }
+
+    /// Holds the next `restore` from the Trash until [`Self::release_restore`].
+    pub fn hold_next_restore(&self) {
+        self.restore_gate.set();
+    }
+
+    /// Once a `restore` call waits at the hold.
+    pub async fn restore_held(&self) {
+        self.restore_gate.reached().await;
+    }
+
+    pub fn release_restore(&self) {
+        self.restore_gate.open();
+    }
+
+    /// Holds the next `finalize`, which moves a part into place, until
+    /// [`Self::release_finalize`].
+    pub fn hold_next_finalize(&self) {
+        self.finalize_gate.set();
+    }
+
+    /// Once a `finalize` call waits at the hold.
+    pub async fn finalize_held(&self) {
+        self.finalize_gate.reached().await;
+    }
+
+    pub fn release_finalize(&self) {
+        self.finalize_gate.open();
     }
 
     /// Makes the Trash one that gives nothing back, as on macOS.
