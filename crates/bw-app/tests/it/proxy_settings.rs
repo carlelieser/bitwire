@@ -119,10 +119,10 @@ async fn manual_mode_without_a_host_and_port_is_refused_and_changes_nothing() {
     assert_eq!(fixture.engine.settings().proxy_mode, ProxyMode::System);
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_bad_host_port_user_or_bypass_is_refused() {
-    let fixture = Fixture::start(GatedProtocol::open()).await;
-    let cases = [
+/// A bad host, port 0, a blocked port, a long user, a bad bypass entry,
+/// and a bypass list past its bound.
+fn bad_values() -> [SettingsPatch; 6] {
+    [
         SettingsPatch {
             proxy_host: Some(Some("proxy.example.com:8080".to_owned())),
             ..SettingsPatch::default()
@@ -147,9 +147,15 @@ async fn a_bad_host_port_user_or_bypass_is_refused() {
             proxy_bypass: Some((0..257).map(|index| format!("h{index}.example")).collect()),
             ..SettingsPatch::default()
         },
-    ];
+    ]
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_bad_host_port_user_or_bypass_is_refused() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+
     let mut reasons = Vec::new();
-    for case in cases {
+    for case in bad_values() {
         reasons.push(refusal(&fixture, case).await);
     }
 
