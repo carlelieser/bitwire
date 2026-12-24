@@ -146,20 +146,26 @@ pub struct DiskFullView {
     pub needed_bytes: Option<u64>,
 }
 
+impl JobErrorView {
+    /// What `job` failed with; none unless it is failed.
+    pub fn of(job: &JobRecord) -> Option<Self> {
+        let State::Failed(Failure { kind, .. }) = job.state else {
+            return None;
+        };
+        Some(Self {
+            kind: kind.name().to_owned(),
+            message: job.error_message.clone(),
+            detail: job.error_detail,
+            challenge: job.error_challenge.clone(),
+        })
+    }
+}
+
 /// Why a paused job waits, or what a failed one failed with.
 fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
         State::Paused { reason, .. } => (Some(reason), None),
-        State::Failed(Failure { kind, .. }) => (
-            None,
-            Some(JobErrorView {
-                kind: kind.name().to_owned(),
-                message: job.error_message.clone(),
-                detail: job.error_detail,
-                challenge: job.error_challenge.clone(),
-            }),
-        ),
-        _ => (None, None),
+        _ => (None, JobErrorView::of(job)),
     }
 }
 

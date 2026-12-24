@@ -1,5 +1,5 @@
 //! Which addresses a tracker may be reached at: public ones only
-//! (`bw_core::net`), checked on every lookup, redirect, and connection, so
+//! (`bw_core::special_addresses`), checked on every lookup, redirect, and connection, so
 //! a name that later resolves to this computer or its network (DNS
 //! rebinding) is still refused. Lookups run a few at a time.
 
@@ -7,7 +7,8 @@ use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
-use bw_core::net::is_public_address;
+use bw_core::net::is_blocked_port;
+use bw_core::special_addresses::is_globally_reachable;
 use bw_core::torrent::announce::{TrackerError, TrackerErrorKind};
 use tokio::sync::Semaphore;
 use url::{Host, Url};
@@ -15,8 +16,9 @@ use url::{Host, Url};
 use super::network::{LookupPermit, TrackerNetwork};
 use super::unreachable;
 
-/// Name lookups trackers may have running at once, so slow DNS for many
-/// trackers cannot take the blocking pool file I/O also runs on.
+/// Name lookups trackers may have running at once, for every torrent
+/// together, so slow DNS for many trackers cannot take the blocking pool
+/// file I/O also runs on; the engine shares announces out among torrents.
 const MAX_LOOKUPS: usize = 4;
 
 /// The network trackers are reached over, and the lookups it may run.
@@ -59,7 +61,7 @@ impl Guard {
         };
         let kept: Vec<SocketAddr> = found
             .into_iter()
-            .filter(|address| is_public_address(address.ip()))
+            .filter(|address| is_globally_reachable(address.ip()))
             .collect();
         if kept.is_empty() {
             return Err(Unreached::NotPublic);
@@ -69,8 +71,8 @@ impl Guard {
 }
 
 /// Refuses `url` when it holds a user name or password, which no sign-in
-/// goes with, or its host is an address that is not public; a name is
-/// checked when it is looked up.
+/// goes with, its port is another service's, or its host is an address
+/// that is not public; a name is checked when it is looked up.
 pub(super) fn check(url: &Url) -> Result<(), TrackerError> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err(TrackerError::new(
@@ -78,12 +80,18 @@ pub(super) fn check(url: &Url) -> Result<(), TrackerError> {
             "a tracker URL may not hold a user name or password",
         ));
     }
+    if let Some(port) = url.port_or_known_default().filter(|port| is_blocked_port(*port)) {
+        return Err(TrackerError::new(
+            TrackerErrorKind::Unsupported,
+            format!("port {port} is used by another service"),
+        ));
+    }
     let address = match url.host() {
         Some(Host::Ipv4(v4)) => IpAddr::V4(v4),
         Some(Host::Ipv6(v6)) => IpAddr::V6(v6),
         _ => return Ok(()),
     };
-    if is_public_address(address) {
+    if is_globally_reachable(address) {
         return Ok(());
     }
     Err(not_public())

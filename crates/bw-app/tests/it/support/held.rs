@@ -177,6 +177,10 @@ impl ClockPort for TickClock {
         self.paused.wall()
     }
 
+    fn since_boot(&self) -> Duration {
+        self.paused.since_boot() + self.offset()
+    }
+
     async fn sleep(&self, duration: Duration) {
         if duration <= Self::LONG / 2 {
             self.paused.sleep(duration).await;

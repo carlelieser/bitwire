@@ -20,7 +20,7 @@ function engine(restore: (params: JobRestoreParams) => Promise<unknown>): { api:
   const call = (method: string, params: never) => {
     if (method === "job.remove") {
       calls.removed.push(params);
-      return Promise.resolve({ removed: ["j0"], undo: "u1" });
+      return Promise.resolve({ removedCount: 1, ids: ["j0"], trashedCount: 1, skippedCount: 0, undo: "u1" });
     }
     calls.restored.push(params);
     return restore(params);
@@ -41,7 +41,7 @@ async function removedThenUndone(api: EngineApi, queue: ToastQueue): Promise<voi
 
 describe("Undo on the removal toast", () => {
   it("asks the engine for that removal back", async () => {
-    const { api, calls } = engine(() => Promise.resolve({ jobs: [], filesNotRestored: [] }));
+    const { api, calls } = engine(() => Promise.resolve({ jobs: [], restoredCount: 1, filesNotRestored: [], filesNotRestoredCount: 0 }));
     const queue = new ToastQueue();
     await removedThenUndone(api, queue);
 
@@ -50,11 +50,19 @@ describe("Undo on the removal toast", () => {
   });
 
   it("says how many files did not come back", async () => {
-    const { api } = engine(() => Promise.resolve({ jobs: [], filesNotRestored: ["j0", "j1"] }));
+    const { api } = engine(() => Promise.resolve({ jobs: [], restoredCount: 2, filesNotRestored: ["j0", "j1"], filesNotRestoredCount: 2 }));
     const queue = new ToastQueue();
     await removedThenUndone(api, queue);
 
     expect(queue.items.map((toast) => toast.message)).toContain("Bitwire couldn't bring back 2 files from the Trash.");
+  });
+
+  it("counts the files that did not come back past the ids it lists", async () => {
+    const { api } = engine(() => Promise.resolve({ jobs: [], filesNotRestored: ["j0"], filesNotRestoredCount: 3 }));
+    const queue = new ToastQueue();
+    await removedThenUndone(api, queue);
+
+    expect(queue.items.map((toast) => toast.message)).toContain("Bitwire couldn't bring back 3 files from the Trash.");
   });
 
   it("names the reason when the removal is final already", async () => {
@@ -66,7 +74,7 @@ describe("Undo on the removal toast", () => {
   });
 
   it("offers nothing when the engine cannot take the removal back", async () => {
-    const call = () => Promise.resolve({ removed: ["j0"] });
+    const call = () => Promise.resolve({ removedCount: 1, ids: ["j0"], trashedCount: 1, skippedCount: 0 });
     const queue = new ToastQueue();
     await removalRunner(new EngineApi({ call } as unknown as EngineTransport), queue)(planRemoval(finished), new Set(["trash"]));
 

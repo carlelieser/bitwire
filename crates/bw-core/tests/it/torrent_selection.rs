@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bw_core::torrent::{
-    FilePriority, Metainfo, Ratio, SeedLimits, SeedProgress, SeedStop, Seeding, Selection,
+    FilePriority, Metainfo, Ratio, SeedLimits, SeedProgress, SeedStop, Seeding, SelectedFiles, Selection,
 };
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
@@ -23,22 +23,20 @@ fn padding_is_never_selected_and_sizes_count_what_is() {
         priorities,
         [FilePriority::Normal, FilePriority::Skip, FilePriority::Normal]
     );
-    assert_eq!(selection.selected_size(&torrent), 23_000);
-    assert!(
-        !selection.set(&torrent, 1, FilePriority::High),
-        "padding stays skip"
-    );
-    assert!(!selection.set(&torrent, 9, FilePriority::High), "no such file");
-    assert!(selection.set(&torrent, 0, FilePriority::Skip));
-    assert_eq!(selection.selected_size(&torrent), 3_000);
-    assert!(selection.set(&torrent, 2, FilePriority::Skip));
+    assert_eq!(selection.selected_size(), 23_000);
+    assert!(!selection.set(1, FilePriority::High), "padding stays skip");
+    assert!(!selection.set(9, FilePriority::High), "no such file");
+    assert!(selection.set(0, FilePriority::Skip));
+    assert_eq!(selection.selected_size(), 3_000);
+    assert!(selection.set(2, FilePriority::Skip));
     assert!(!selection.has_any());
 }
 
 #[test]
 fn select_only_picks_written_files_by_index() {
     let torrent = hybrid();
-    let selection = Selection::only(&torrent, &[1, 2, 40]);
+    let chosen = SelectedFiles::parse("1-2,40").expect("a selection");
+    let selection = Selection::only(&torrent, &chosen);
     let priorities = selection.priorities().to_vec();
     assert_eq!(
         priorities,
@@ -107,4 +105,22 @@ fn only_a_stopped_job_no_longer_seeds() {
         }
         .is_seeding()
     );
+}
+
+#[test]
+fn a_ratio_limit_is_at_most_a_hundred() {
+    assert_eq!(Ratio::from_thousandths(u32::MAX), Ratio::MAX);
+    assert_eq!(Ratio::from_thousandths(100_001), Ratio::MAX);
+    assert_eq!(Ratio::from_thousandths(99_999).thousandths(), 99_999);
+}
+
+#[test]
+fn stored_priorities_of_another_length_are_refused() {
+    let torrent = hybrid();
+    let (normal, skip) = (FilePriority::Normal, FilePriority::Skip);
+    for priorities in [vec![normal], vec![normal, skip, normal, normal]] {
+        let stored = Selection::from_priorities(&torrent, priorities.clone());
+        assert_eq!(stored, None, "{priorities:?}");
+    }
+    assert!(Selection::from_priorities(&torrent, vec![normal, skip, normal]).is_some());
 }

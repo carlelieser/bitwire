@@ -3,14 +3,19 @@
 mod breaking;
 mod counting;
 pub mod faulty_state;
+mod fixture_waits;
 pub mod flowing;
 mod gated;
 pub mod gated_state;
 pub mod held;
+pub mod held_host;
 pub mod held_reads;
+pub mod history;
+pub mod hosted;
 pub mod idle;
 pub mod limited;
 pub mod names;
+pub mod owed;
 pub mod quiet_host;
 mod records;
 pub mod served;
@@ -20,7 +25,13 @@ mod served_stream;
 pub mod splitting;
 mod streams;
 pub mod swarm;
+pub mod undo;
 pub mod verifying;
+pub mod view_jobs;
+pub mod view_model;
+pub mod view_oracle;
+mod view_replica;
+mod view_steps;
 mod wait;
 
 use std::path::PathBuf;
@@ -29,9 +40,8 @@ use std::time::Duration;
 
 use bw_app::{AppError, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
-use bw_core::job::State;
 use bw_core::log::LogEvent;
-use bw_core::ports::{ClockPort, JobRecord, StatePort};
+use bw_core::ports::{ClockPort, StatePort};
 use bw_testkit::fakes::{
     FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, RecordingSink,
 };
@@ -42,7 +52,7 @@ pub use breaking::{Break, Breaking, Request};
 pub use bw_testkit::fakes::PausedClock;
 pub use gated::GatedProtocol;
 pub use records::active_job;
-pub use wait::{Watch, idle, within};
+pub use wait::{Watch, bounded, idle, settled, still, within};
 
 pub const URL: &str = "https://example.com/files/file.bin";
 /// One segment-map block.
@@ -177,6 +187,7 @@ impl Fixture {
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: port,
             storage: storage.clone(),
             protocols: vec![protocol.clone()],
@@ -185,6 +196,7 @@ impl Fixture {
             net_env: net_env.clone(),
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: credentials.clone(),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
@@ -217,6 +229,7 @@ impl Fixture {
         let breaking = Arc::new(Breaking::new(Arc::clone(&protocol), rule));
         let events = Arc::new(RecordingSink::default());
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state,
             storage: setup.storage.clone(),
             protocols: vec![breaking.clone()],
@@ -225,6 +238,7 @@ impl Fixture {
             net_env: setup.net_env.clone(),
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: setup.credentials.clone(),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await
@@ -242,49 +256,9 @@ impl Fixture {
         (fixture, breaking)
     }
 
-    /// Every change the engine's fakes report: commits, events, streams,
-    /// and the engine's timers.
-    pub fn watch(&self) -> Watch {
-        Watch::new(vec![
-            self.state.commits(),
-            self.events.published(),
-            self.protocol.changes(),
-            self.woke.clone(),
-        ])
-    }
-
-    /// Waits until the job satisfies `condition`.
-    pub async fn wait_for(&self, id: JobId, condition: impl Fn(&JobRecord) -> bool) -> JobRecord {
-        let look = async || {
-            let job = self.engine.job(id).await.expect("job exists");
-            if condition(&job) {
-                Ok(job)
-            } else {
-                Err(format!("{job:?}"))
-            }
-        };
-        self.watch().until("the job get there", look).await
-    }
-
     /// What the job's log holds, oldest first.
     pub async fn logged(&self, id: JobId) -> Vec<LogEvent> {
         let log = self.engine.job_and_log(id, None).await.expect("log").1;
         log.entries.into_iter().map(|logged| logged.entry.event).collect()
-    }
-
-    pub async fn wait_for_state(&self, id: JobId, state: State) -> JobRecord {
-        self.wait_for(id, |job| job.state == state).await
-    }
-
-    /// Waits until `condition` holds.
-    pub async fn until(&self, what: &str, condition: impl Fn() -> bool) {
-        let look = async || {
-            if condition() {
-                Ok(())
-            } else {
-                Err("nothing".to_owned())
-            }
-        };
-        self.watch().until(what, look).await;
     }
 }

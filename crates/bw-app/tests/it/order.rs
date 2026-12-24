@@ -1,7 +1,7 @@
 use crate::support;
 
 use crate::support::{Fixture, GatedProtocol, Setup, URL, folder};
-use bw_app::{AddJob, AppError, NewQueue, Placement, Settings};
+use bw_app::{AddJob, AppError, NewQueue, Placement, Settings, Skip, Skipped};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
@@ -81,7 +81,7 @@ async fn several_jobs_keep_their_order_among_themselves() {
         .expect("top");
 
     assert_eq!(
-        moved.iter().map(|job| job.id).collect::<Vec<_>>(),
+        moved.done.iter().map(|job| job.id).collect::<Vec<_>>(),
         [ids[3], ids[1]]
     );
     let expected = vec![ids[1], ids[3], ids[0], ids[2]];
@@ -109,17 +109,22 @@ async fn a_job_moved_to_another_queue_can_go_first_there() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn bad_placements_change_nothing() {
+async fn bad_placements_change_nothing_and_ids_of_no_job_are_skipped() {
     let (fixture, queue, ids) = four_held().await;
     let unknown = JobId::from_parts(1, 1);
 
     let itself = fixture.engine.reorder(&[ids[0]], Placement::Before(ids[0])).await;
     assert!(matches!(itself, Err(AppError::InvalidInput(_))), "{itself:?}");
-    let missing = fixture.engine.reorder(&[ids[0], unknown], Placement::Top).await;
-    assert!(
-        matches!(missing, Err(AppError::UnknownJob(id)) if id == unknown),
-        "{missing:?}"
-    );
+    let missing = fixture
+        .engine
+        .reorder(&[ids[0], unknown], Placement::Top)
+        .await
+        .expect("the known job moves");
+    let gone = Skipped {
+        job: unknown,
+        reason: Skip::Gone,
+    };
+    assert_eq!(missing.skipped, [gone], "an id of no job is skipped");
     let nowhere = fixture
         .engine
         .reorder(&[ids[0]], Placement::Before(unknown))

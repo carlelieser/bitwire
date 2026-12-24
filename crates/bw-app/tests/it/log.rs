@@ -177,7 +177,7 @@ async fn the_log_leaves_with_its_job_and_comes_back_with_undo() {
 
     let removed = fixture.engine.remove(id, Data::Keep).await.expect("remove");
     let gone = fixture.state.job_log(id, None).await.expect("log");
-    let undo = fixture.engine.keep_for_undo(removed.into_iter().collect());
+    let undo = removed;
     fixture
         .engine
         .restore(undo.expect("undo"))
@@ -220,6 +220,10 @@ impl ClockPort for TickingClock {
 
     fn wall(&self) -> Timestamp {
         Timestamp(self.wall.fetch_add(1, Ordering::SeqCst))
+    }
+
+    fn since_boot(&self) -> Duration {
+        self.paused.since_boot()
     }
 
     async fn sleep(&self, duration: Duration) {

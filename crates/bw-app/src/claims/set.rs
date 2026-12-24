@@ -3,7 +3,8 @@
 //! torrent job holds its folder, with every path below it, and its part
 //! store, as one set (§6.3).
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use bw_core::path::{NameFolding, TargetPath};
 use bw_core::ports::JobRecord;
@@ -27,14 +28,6 @@ impl Claim {
         match self {
             Self::File(path) | Self::Tree(path) => path,
         }
-    }
-
-    /// Whether `self` and `other` would put two jobs on one path.
-    fn overlaps(&self, other: &Self, folding: NameFolding) -> bool {
-        let (one, two) = (self.path(), other.path());
-        let is_below_one = self.has_below(two.as_path(), folding);
-        let is_below_two = other.has_below(one.as_path(), folding);
-        files_overlap(one, two, folding) || is_below_one || is_below_two
     }
 
     /// Whether `path` is inside a tree this claims.
@@ -68,44 +61,129 @@ pub(crate) fn part_store_of(root: &TargetPath) -> Result<TargetPath, AppError> {
     TargetPath::new(root.as_path().with_file_name(name)).map_err(AppError::from)
 }
 
-/// The paths jobs hold.
+/// The paths jobs hold. A path holds its part's name too, so no job's
+/// file lands on another's part, nor its part on another's file.
 #[derive(Default)]
 pub(crate) struct Claims {
-    held: Vec<Claim>,
+    /// Every claim's path: the files and the trees' roots.
+    targets: Vec<TargetPath>,
+    trees: Vec<TargetPath>,
+    /// The paths' names as each folding asked about compares them, so a
+    /// look-up does not compare against every path.
+    indexes: HashMap<NameFolding, Folded>,
 }
 
 impl Claims {
-    pub(super) fn insert(&mut self, claims: Vec<Claim>) {
-        self.held.extend(claims);
+    pub(crate) fn insert(&mut self, claims: Vec<Claim>) {
+        for claim in claims {
+            if let Claim::Tree(root) = &claim {
+                self.trees.push(root.clone());
+            }
+            let target = claim.path().clone();
+            for (folding, index) in &mut self.indexes {
+                index.insert(&target, *folding);
+            }
+            self.targets.push(target);
+        }
     }
 
-    /// Gives up the claims at `target`, as a job does once its plan names
+    /// Gives up one claim at `target`, as a job does once its plan names
     /// its file anew.
     pub(crate) fn release(&mut self, target: &TargetPath) {
-        self.held.retain(|held| held.path() != target);
+        if let Some(index) = self.trees.iter().position(|root| root == target) {
+            self.trees.swap_remove(index);
+        }
+        if let Some(index) = self.targets.iter().position(|held| held == target) {
+            let held = self.targets.swap_remove(index);
+            for (folding, index) in &mut self.indexes {
+                index.remove(&held, *folding);
+            }
+        }
     }
 
     /// Whether any of `wanted` would share a path with a held claim, as
-    /// `folding` compares names.
-    pub(super) fn holds(&self, wanted: &[Claim], folding: NameFolding) -> bool {
-        let is_held = |claim: &Claim| self.held.iter().any(|held| held.overlaps(claim, folding));
-        wanted.iter().any(is_held)
+    /// `folding` compares names: one name, or a path in the other's tree.
+    pub(crate) fn holds(&mut self, wanted: &[Claim], folding: NameFolding) -> bool {
+        wanted.iter().any(|claim| {
+            let path = claim.path();
+            let is_in_tree = self.tree_over(path.as_path(), folding).is_some();
+            self.holds_name(path, folding) || is_in_tree || self.is_below(claim, folding)
+        })
+    }
+
+    /// Whether a held path lies in the tree `claim` wants.
+    fn is_below(&self, claim: &Claim, folding: NameFolding) -> bool {
+        let is_below = |held: &TargetPath| claim.has_below(held.as_path(), folding);
+        self.targets.iter().any(is_below)
+    }
+
+    /// Whether `target`, or its part, is a name a held path or its part
+    /// has, as `folding` compares names.
+    fn holds_name(&mut self, target: &TargetPath, folding: NameFolding) -> bool {
+        let targets = &self.targets;
+        let index = self
+            .indexes
+            .entry(folding)
+            .or_insert_with(|| Folded::of(targets, folding));
+        let own = folded(target.as_path(), folding);
+        let is_held = index.names.contains_key(&own) || index.parts.contains_key(&own);
+        is_held || index.names.contains_key(&folded(&target.part_path(), folding))
     }
 
     /// The torrent folder held around `folder`, where no name is free
     /// however it is numbered.
     pub(super) fn tree_over(&self, folder: &Path, folding: NameFolding) -> Option<&TargetPath> {
-        let is_over = |held: &&Claim| held.has_below(folder, folding);
-        self.held.iter().find(is_over).map(Claim::path)
+        let is_over = |root: &&TargetPath| is_within(folder, root.as_path(), folding);
+        self.trees.iter().find(is_over)
     }
 }
 
-/// Whether `held` and `target`, or either one's part, are one name.
-fn files_overlap(held: &TargetPath, target: &TargetPath, folding: NameFolding) -> bool {
-    let is_its_part = folding.is_same(&held.part_path(), target.as_path());
-    folding.is_same(held.as_path(), target.as_path())
-        || is_its_part
-        || folding.is_same(held.as_path(), &target.part_path())
+/// A name as one folding compares it: its folder and its folded name.
+type FoldedName = (Option<PathBuf>, Option<String>);
+
+fn folded(path: &Path, folding: NameFolding) -> FoldedName {
+    let name = path.file_name().map(|name| folding.key(&name.to_string_lossy()));
+    (path.parent().map(Path::to_path_buf), name)
+}
+
+/// The held paths' names, and their parts' names, under one folding,
+/// each with how many paths have it.
+#[derive(Default)]
+struct Folded {
+    names: HashMap<FoldedName, usize>,
+    parts: HashMap<FoldedName, usize>,
+}
+
+impl Folded {
+    fn of(targets: &[TargetPath], folding: NameFolding) -> Self {
+        let mut folded = Self::default();
+        for target in targets {
+            folded.insert(target, folding);
+        }
+        folded
+    }
+
+    fn insert(&mut self, target: &TargetPath, folding: NameFolding) {
+        *self.names.entry(folded(target.as_path(), folding)).or_default() += 1;
+        *self
+            .parts
+            .entry(folded(&target.part_path(), folding))
+            .or_default() += 1;
+    }
+
+    fn remove(&mut self, target: &TargetPath, folding: NameFolding) {
+        forget(&mut self.names, folded(target.as_path(), folding));
+        forget(&mut self.parts, folded(&target.part_path(), folding));
+    }
+}
+
+fn forget(names: &mut HashMap<FoldedName, usize>, name: FoldedName) {
+    if let Some(count) = names.get_mut(&name) {
+        *count -= 1;
+        if *count == 0 {
+            names.remove(&name);
+        }
+    }
 }
 
 /// Whether `path` is `root` or below it.

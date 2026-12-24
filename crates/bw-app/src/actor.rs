@@ -23,7 +23,6 @@ const NETWORK_POLL: Duration = Duration::from_secs(2);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stop {
     Pause,
-    Remove,
 }
 
 /// Why an attempt ended before the job completed.
@@ -53,12 +52,7 @@ impl From<AdapterFailure> for Halt {
 }
 
 pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Option<Stop>>) {
-    let mut attempt = Attempt {
-        shared,
-        id,
-        stop: &mut stop,
-        is_quiet_waived: shared.caps.take_quiet_waiver(id),
-    };
+    let mut attempt = Attempt::new(shared, id, &mut stop);
     let mut attempts = 0;
     loop {
         let outcome = attempt.run().await;
@@ -84,7 +78,7 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
         }
         attempts = if has_progressed { 1 } else { attempts + 1 };
         let backoff = Backoff::from(&*shared.settings.get());
-        let Some(delay) = backoff.delay(&failure, attempts) else {
+        let Some(delay) = backoff.delay(&failure, attempts, &*shared.random) else {
             return fail(shared, id, failure).await;
         };
         if !wait(&mut attempt, delay, failure).await {
@@ -139,9 +133,7 @@ async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
         _ = stopped(attempt.stop) => return false,
         () = until_online(net_env, &*jobs.clock) => {}
     }
-    jobs.apply(attempt.id, Event::WaitEnded, "network up")
-        .await
-        .is_ok()
+    attempt.start_again(Event::WaitEnded, "network up").await.is_ok()
 }
 
 async fn until_online(net_env: &dyn NetEnvPort, clock: &dyn ClockPort) {
@@ -175,7 +167,5 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
         _ = stopped(attempt.stop) => return false,
         () = jobs.clock.sleep(delay) => {}
     }
-    jobs.apply(attempt.id, Event::WaitEnded, "job actor")
-        .await
-        .is_ok()
+    attempt.start_again(Event::WaitEnded, "job actor").await.is_ok()
 }

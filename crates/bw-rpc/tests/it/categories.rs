@@ -145,7 +145,7 @@ async fn job_list_and_command_filters_pick_a_category() {
         .map(|job| &job["name"])
         .collect();
     assert_eq!(names, vec![&json!("book.epub")]);
-    assert_eq!(removed["removed"].as_array().map(Vec::len), Some(1));
+    assert_eq!(removed["ids"].as_array().map(Vec::len), Some(1));
 }
 
 #[tokio::test(start_paused = true)]

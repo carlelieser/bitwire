@@ -10,8 +10,9 @@ use bw_core::request_rules;
 use bw_core::segment::SegmentMap;
 use bw_core::torrent::PieceSet;
 
+use crate::bulk::{self, Bulk};
 use crate::jobs::{self, Change};
-use crate::{AppError, Data, Engine};
+use crate::{AppError, Engine};
 
 /// The command `refresh_source` serves, as its refusals name it.
 const COMMAND: &str = "job.refreshSource";
@@ -22,6 +23,7 @@ impl Engine {
     /// earlier verification found no longer counts, and the server's
     /// `Content-Digest` is checked again.
     pub async fn retry(&self, id: JobId, is_restart: bool) -> Result<JobRecord, AppError> {
+        self.core.shared.jobs.unless_removing(id, "job.retry").await?;
         let extra = if is_restart {
             self.empty_maps(id).await?
         } else {
@@ -40,6 +42,39 @@ impl Engine {
         Ok(job)
     }
 
+    /// Retries the jobs of `ids` that failed, as [`Engine::retry`] does;
+    /// skips the rest (§9.2).
+    pub async fn retry_jobs(&self, ids: &[JobId], is_restart: bool) -> Result<Bulk<JobRecord>, AppError> {
+        let shared = &self.core.shared;
+        let retried = bulk::run(ids, self.batching(), |batch| async move {
+            let mut changes = Vec::with_capacity(batch.len());
+            for id in batch {
+                let extra = if is_restart {
+                    self.empty_maps(*id).await?
+                } else {
+                    Vec::new()
+                };
+                let change = Change {
+                    event: Event::Retry,
+                    command: "job.retry",
+                    edit: move |job: &mut JobRecord| retried(job, is_restart),
+                    extra,
+                    notes: Vec::new(),
+                };
+                changes.push((*id, change));
+            }
+            let retried = shared.jobs.apply_many(changes).await?;
+            retried
+                .done
+                .iter()
+                .for_each(|job| shared.caps.waive_quiet(job.id));
+            Ok(retried)
+        });
+        let retried = retried.await?;
+        self.core.kick();
+        Ok(retried)
+    }
+
     /// Replaces a failed job's link and queues it again; its progress stays
     /// when the new link serves the same file (ARCHITECTURE §7.3). A link
     /// on another origin is refused while the job holds secrets, which stay
@@ -48,13 +83,12 @@ impl Engine {
     /// login the old link still holds counts as the job's credentials and
     /// moves into its context.
     pub async fn refresh_source(&self, id: JobId, input: Locator) -> Result<JobRecord, AppError> {
-        if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
-            let reason = "the new link must not hold a user name or password; give them as credentials";
-            return Err(AppError::InvalidInput(reason.to_owned()));
-        }
-        if self.core.shared.protocol_for_input(&input).is_none() {
-            return Err(AppError::unsupported(&input));
-        }
+        self.core
+            .shared
+            .jobs
+            .unless_removing(id, "job.refreshSource")
+            .await?;
+        self.check_new_link(&input)?;
         let _editing = self.core.shared.contexts.editing.lock().await;
         let job = self.job(id).await?;
         jobs::allowed(&job, Event::RefreshSource, COMMAND)?;
@@ -89,10 +123,22 @@ impl Engine {
         Ok(job)
     }
 
+    /// Refuses a link that holds a login, or that no adapter takes.
+    fn check_new_link(&self, input: &Locator) -> Result<(), AppError> {
+        if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
+            let reason = "the new link must not hold a user name or password; give them as credentials";
+            return Err(AppError::InvalidInput(reason.to_owned()));
+        }
+        if self.core.shared.protocol_for_input(input).is_none() {
+            return Err(AppError::unsupported(input));
+        }
+        Ok(())
+    }
+
     /// Removes the job for good, then overwrites what the store kept of it,
     /// so its link and name cannot be recovered (F-7.3).
     pub async fn forget(&self, id: JobId) -> Result<(), AppError> {
-        drop(self.remove(id, Data::KeepFinished).await?);
+        self.remove_for_good(id).await?;
         self.core.shared.jobs.state.purge().await?;
         Ok(())
     }

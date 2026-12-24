@@ -1,15 +1,19 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+mod add_bounds;
 mod add_refusals;
+mod bulk;
 mod categories;
 mod checksums;
+mod command_bounds;
 mod commands;
 mod conflicts;
 mod counts;
 mod credentials;
 mod duplicates;
 mod entry_options;
+mod event_burst;
 mod fs;
 mod handshake;
 mod idle_exit;
@@ -24,14 +28,18 @@ mod log;
 mod names;
 mod openrpc;
 mod palette_search;
+mod plugins;
+mod probes;
 mod queues;
 mod refresh_origins;
 mod request_options;
 mod request_update;
+mod retention;
 mod select;
 mod settings;
 mod shared_origins;
 mod sort_cases;
+mod state_events;
 mod stop;
 mod support;
 mod undo;

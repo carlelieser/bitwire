@@ -108,7 +108,7 @@ async fn a_removed_torrent_keeps_its_folder_while_undo_can_bring_it_back() {
         .remove(torrent.id, Data::Keep)
         .await
         .expect("removed");
-    fixture.engine.keep_for_undo(removed.into_iter().collect());
+    removed.expect("the removal can be undone");
 
     let refused = fixture
         .engine

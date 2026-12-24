@@ -12,6 +12,11 @@ publish.workspace = true
 # No doc examples to run (CONTRIBUTING.md, Tests).
 doctest = false
 
+[features]
+# Lets tests reach a tracker over an injected network and trust their own
+# roots (`TrackerClient::over`); a release build has neither.
+test-support = []
+
 [dependencies]
 async-trait = "0.1"
 base64 = "0.22"
@@ -37,6 +42,7 @@ url = "2"
 zeroize = "1"
 
 [dev-dependencies]
+bw-adapter-http = { path = ".", features = ["test-support"] }
 bw-testkit.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
 

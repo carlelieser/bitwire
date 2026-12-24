@@ -18,6 +18,8 @@ mod toast;
 mod unwind;
 mod wording;
 
+use bitwire_desktop::notify::content::Content;
+use bitwire_desktop::notify::wording as words;
 use bw_core::api::job::JobView;
 use serde_json::json;
 
@@ -29,4 +31,14 @@ pub fn job(name: &str, state: &str) -> JobView {
         "category": "other", "isCategoryChosen": false,
     }))
     .expect("a job")
+}
+
+/// The notification for `job` finishing.
+pub fn finished(job: &JobView) -> Content {
+    words::finished(&job.id, &job.name)
+}
+
+/// The notification for `job` failing, with the error it shows.
+pub fn failed(job: &JobView) -> Content {
+    words::failed(&job.id, &job.name, job.error.as_ref())
 }

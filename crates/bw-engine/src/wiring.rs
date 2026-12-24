@@ -8,7 +8,9 @@ use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
 use bw_adapter_os::{Keychain, OsNetEnv};
 use bw_app::{AppError, Layers, Ports, Settings};
-use bw_core::ports::ClockPort;
+use bw_core::ports::{ClockPort, NetEnvPort, PluginsPort};
+use bw_plugin_host::host::{HostConfig, HostPorts, PluginHost, ThreadTicker};
+use bw_plugin_host::lifecycle::{Lifecycle, Unavailable};
 use bw_rpc::Subscribe;
 use bw_runtime::{BroadcastEvents, TokioClock};
 use bw_store_sqlite::SqliteStore;
@@ -22,7 +24,7 @@ pub async fn app(
     store: SqliteStore,
     download_dir: PathBuf,
     layers: Layers,
-) -> Result<(bw_app::Engine, Subscribe), StartError> {
+) -> Result<(bw_app::Engine, Subscribe, Option<Arc<Lifecycle>>), StartError> {
     let clock: Arc<dyn ClockPort> = Arc::new(TokioClock);
     let http = HttpProtocol::new(Arc::clone(&clock)).map_err(|error| StartError::Setup(error.to_string()))?;
     let events = BroadcastEvents::new();
@@ -30,15 +32,24 @@ pub async fn app(
         let events = events.clone();
         Arc::new(move || events.subscribe())
     };
+    let store = Arc::new(store);
+    let net_env: Arc<dyn NetEnvPort> = Arc::new(OsNetEnv::new());
+    let lifecycle = plugins(&store, &clock, &net_env);
+    let plugins: Arc<dyn PluginsPort> = match &lifecycle {
+        Ok(lifecycle) => Arc::clone(lifecycle) as _,
+        Err(reason) => Arc::new(Unavailable::new(reason.clone())),
+    };
     let ports = Ports {
-        state: Arc::new(store),
+        state: store,
         storage: Arc::new(FsStorage::new()),
         protocols: vec![Arc::new(http)],
         clock,
         events: Arc::new(events),
-        net_env: Arc::new(OsNetEnv::new()),
+        net_env,
         verifiers: vec![Arc::new(DigestVerifier::default())],
         credentials: Arc::new(Keychain::native(KEYCHAIN_SERVICE)),
+        random: Arc::new(bw_app::SystemRandom),
+        plugins,
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
         .await
@@ -47,5 +58,25 @@ pub async fn app(
             AppError::InvalidPolicy(reason) => StartError::Policy(reason),
             error => StartError::Setup(error.to_string()),
         })?;
-    Ok((engine, subscribe))
+    Ok((engine, subscribe, lifecycle.ok()))
+}
+
+/// The plugin host on the engine's store, clock, and network state, or
+/// why it could not be created.
+fn plugins(
+    store: &Arc<SqliteStore>,
+    clock: &Arc<dyn ClockPort>,
+    net: &Arc<dyn NetEnvPort>,
+) -> Result<Arc<Lifecycle>, String> {
+    let ports = HostPorts {
+        state: Arc::clone(store) as _,
+        clock: Arc::clone(clock),
+        net: Arc::clone(net),
+        logs: Arc::default(),
+        activity: Arc::default(),
+        ticker: Arc::new(ThreadTicker::default()),
+    };
+    let host = PluginHost::new(HostConfig::default(), ports).map_err(|error| format!("{error:#}"))?;
+    let version = semver::Version::parse(env!("CARGO_PKG_VERSION")).map_err(|error| error.to_string())?;
+    Ok(Arc::new(Lifecycle::new(host, version)))
 }
