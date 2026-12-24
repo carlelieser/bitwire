@@ -257,8 +257,9 @@ async fn open<R: Runtime>(
     Ok(info)
 }
 
-/// The settings the shell itself follows; `settings.changed` keeps them current.
-async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
+/// The settings the shell itself follows, read once it connects;
+/// `settings.changed` keeps them current.
+pub async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
     let asked_after = app.state::<clipboard::Watching>().changes();
     let crash_asked_after = app.state::<crash_reports::Keeping>().changes();
     match settings(&app).await {

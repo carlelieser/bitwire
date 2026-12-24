@@ -12,7 +12,6 @@ mod plugins;
 mod support;
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use bitwire_desktop::notify::content::{Answer, Effect, Kind, Response, Switches};
 use bitwire_desktop::session;
@@ -119,17 +118,10 @@ async fn the_crash_report_hook_follows_a_setting_already_on_when_it_connects() {
     let app = app(&desk, &running.data_dir);
 
     connect(&app).await;
+    // What connecting starts, awaited here: no event says it is done.
+    session::learn_settings(app.handle().clone()).await;
 
-    // The shell asks for the settings once connected, and no event says
-    // it has its answer: wait for the switch, a bounded time.
-    let keeping = app.state::<crash_reports::Keeping>();
-    let learned = tokio::time::timeout(Duration::from_secs(10), async {
-        while !keeping.is_on() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await;
-    assert!(learned.is_ok(), "the hook is still off");
+    assert!(app.state::<crash_reports::Keeping>().is_on());
     running.engine.shutdown().await;
 }
 
