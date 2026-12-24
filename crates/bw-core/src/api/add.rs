@@ -125,9 +125,11 @@ pub struct AddEntry {
     /// The name its probe found, as advice like `mime`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggested_name: Option<String>,
-    /// The size its probe found, in bytes, as advice like `mime`.
+    /// The size its probe found, in bytes, as advice like `mime`. Anything
+    /// but an unsigned integer is refused with `data.path` at it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub size: Option<u64>,
+    #[schemars(with = "Option<u64>")]
+    pub size: Option<serde_json::Value>,
     /// 128 random bits as 32 hex digits, new for each row. A job that holds
     /// it answers the row as the same add, when the row is the one that
     /// added it, and refuses it with `data.field: "key"` when it is not.
