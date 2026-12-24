@@ -9,7 +9,7 @@ Milestones (ROADMAP): the Tier column is the milestone a row belongs to. `MVP` i
 | --- | --- | --- | --- | --- | --- |
 | v0.1 | macOS | 36 | 1 | 0 | 0 |
 | v0.1 | Windows | 36 | 1 | 0 | 0 |
-| v0.1 | Linux | 36 | 25 | 16 | 5 |
+| v0.1 | Linux | 36 | 25 | 17 | 5 |
 | v0.2 | macOS | 8 | 8 | 0 | 0 |
 | v0.2 | Windows | 8 | 8 | 0 | 0 |
 | v0.2 | Linux | 8 | 8 | 0 | 0 |
@@ -70,7 +70,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-5.1 Confirmation dialogs | Desktop app: Confirmation dialogs | MVP | current (MVP) | QA-REM-01, QA-REM-02, QA-CAN-01 | — | — | PASS | — |
 | FEATURES §F-5.1 Command palette | Desktop app: Command palette | MVP | current (MVP) | QA-PAL-01, QA-PAL-02, QA-PAL-03 by QA B on main ff4e8056: [T2023](reports/2026-12-24T2023-linux-ff4e8056.md), 7/8, 8/8, 8/9. Fails: QA-PAL-01 1.4 under P-76 (6 whole rows of 9 and a cut 7th) and QA-PAL-03 1.2 under P-96 (after typing, the highlight is on the second row). Not measured: the shadow at the list's edge, any colour on screen. Not run: plugin actions, the Selection group beyond Pause, a short window, macOS, Windows | — | — | FAIL | QA-DB6 (#307), QA-DB7 (#377) |
 | FEATURES §F-5.1 Add dialog | Desktop app: Add dialog | MVP | current (MVP) | QA-ADD-01, QA-ADD-02, QA-ADD-03, QA-INT-01, QA-INT-03, QA-FIN-01 | — | — | FAIL | QA-D3 |
-| FEATURES §F-5.2 | CLI | MVP | current (MVP) | QA-CLI-01 (`--no-spawn` and `config` only; `ls` and `show` are built on main since #249 but not yet checked) | — | — | BLOCKED for `ls` (checks 3.1 and 3.2 add their download through `bitwire add`, which is not built; the scenario is being changed to add it through the app); `--no-spawn` and `config` PASS 4/4; `add`, `pause`, `resume`, `rm`, `limit` NOT BUILT under the F-5.2 status clause (P-42) | — |
+| FEATURES §F-5.2 | CLI | MVP | current (MVP) | QA-CLI-01 (`--no-spawn`, `ls` and `ls --all` on a download the app added, `show`, `config`): [T2257](reports/2026-12-24T2257-linux-d2fd7b26.md) on main d2fd7b26, 7/7 | — | — | PASS for what is built (`--no-spawn`, `ls`, `show`, `config`, 7/7); `add`, `pause`, `resume`, `rm`, `limit` NOT BUILT under the F-5.2 status clause (P-42) | — |
 | FEATURES §F-5.3 | RPC API | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-5.4 | Remote engine and web UI | v0.4 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-5.5 | aria2 RPC shim | v0.4 | pending (later tier) | — | — | — | — | — |
