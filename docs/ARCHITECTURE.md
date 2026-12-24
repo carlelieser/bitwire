@@ -3000,16 +3000,23 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     and the CLI's `main`, the shell's event loop), which nothing catches.
     A report with `fatal: false` is written at most once per place in the
     source per run of a process, so a panic caught in a loop cannot push
-    out the reports kept; a fatal one is always written.
-  - A report is `<data_dir>/crashes/<time>-<process>.json`: `<time>` in
-    seconds since 1970 by the system clock, read by the hook as each panic
-    is written (the writer takes the time as an argument), `<process>` one
-    of `engine`, `desktop`, `cli`. Of two reports of one process in one
-    second the first stays, unless the second is fatal: a crash's report
-    takes the second's name, so it is never left out. The threads of a
-    process write one at a time. After each write the oldest beyond 10
-    are removed, and so is a report the same process left half written
-    (`*.partial`).
+    out the reports kept; a fatal one is written unless its folder cannot
+    be written.
+  - A report is `<data_dir>/crashes/<time>-<pid>-<counter>.json`: `<time>`
+    in seconds since 1970 (UTC) by the system clock, read by the hook as
+    each panic is written (the writer takes the time as an argument),
+    `<pid>` the id of the process that wrote it, and `<counter>` how many
+    names that process took before it. A report is made new under a
+    `.partial` name no file holds, then renamed to a name no file holds, so
+    it never replaces another: a name another file has, left over or held
+    open by another program, is passed over. Of two reports not known to be
+    fatal of one run in one second the first stays; a fatal one is written
+    beside any report of its second, so a later panic, such as one in a
+    destructor while the crash unwinds, never replaces it, and the run's
+    first crash is listed before the panics that followed it. The threads of
+    a process write one at a time. After each write the oldest files beyond
+    10, reports and half-written ones alike, are removed, never one of the
+    current run's reports, whatever the clock said when it was written.
   - The `crashes` folder is made with the owner's permissions alone (0700
     on unix, as the data folder is) and each report is 0600. On Windows
     the folder inherits the data folder's access. A data folder that is
@@ -3028,26 +3035,37 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     the standard library's path names folders of the build machine; and
     `backtrace`, at most 128 frames. A frame is resolved while its panic
     holds the process's one turn at reading symbols
-    (`bw_crash::symbol_turn`): a demangled symbol name without its hash,
-    and the offset into that symbol. Otherwise it is unresolved: the file
-    name of the module it is in, never its folder, and the offset into
-    that module, each none where the system does not say it. A panic that
-    comes while another holds the turn writes unresolved frames, so the
-    system's symbol reader is never entered twice at once. On Windows no
-    symbol is read in a panic at all, since its reader can fetch from a
-    symbol server and is not safe on two threads; only Windows names a
-    frame's module without reading symbols. A module's name is kept only
+    (`bw_crash::symbol_turn`): a demangled symbol name without its hash, and
+    the offset into that symbol. Otherwise it is unresolved: the module it
+    is in and the offset into that module, each none where the system does
+    not say it. A panic that comes while another holds the turn writes
+    unresolved frames, so the system's symbol reader is never entered twice
+    at once; it still waits for the first panic's symbols to be read, as the
+    stack walk takes the same lock, and elsewhere than Windows its frames
+    are empty. On Windows no symbol is read in a panic at all, since its
+    reader can fetch from a symbol server and is not safe on two threads;
+    only Windows names a frame's module without reading symbols. A module is
+    named only when it is one of Bitwire's own binaries, in the folder the
+    process runs from, or the system's, in its system folder (both read as
+    the hook is installed): by its file name, never its folder, kept only
     when it is plain ASCII letters, digits, dots, dashes, and underscores,
-    at most 64 of them. Every frame's symbol is kept, Bitwire's or not; no
-    frame holds a file path. Never the panic's message: free text can hold
-    a path, link, or file name, and no redaction by type can clean it.
+    at most 64 of them. Any other module is written `other`, as its name
+    would tell what the person has installed. The modules are named after
+    the stack is walked and its lock given back, once for each module: the
+    system call that tells a module's path can wait for the loader's lock,
+    which must not be asked for under another lock (Microsoft, "Dynamic-Link
+    Library Best Practices"). Every frame's symbol is kept, Bitwire's or
+    not; no frame holds a file path. Never the panic's message: free text
+    can hold a path, link, or file name, and no redaction by type can clean
+    it.
   - The hook it replaced runs after it, once, so the panic still reaches
     stderr. A report that cannot be written is dropped, as nobody can be
     told while the process panics; the hook never panics itself. A crash
     in native code, such as libtorrent's C++, is not a panic and writes
     nothing.
-  - `bw-crash` lists a data folder's reports newest first and reads one
-    back exactly as written, for the shell to offer at the next launch;
+  - `bw-crash` lists a data folder's reports newest second first and,
+    within a second, in the order written, and reads one back exactly as
+    written, for the shell to offer at the next launch;
     the shell reads them there itself, with no engine method (A-125).
 - Prometheus endpoint (`/metrics`) in remote mode.
 - Engine and library code never prints: its stderr may be a pipe whose
