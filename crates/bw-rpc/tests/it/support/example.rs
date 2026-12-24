@@ -9,9 +9,7 @@ use bw_core::checksum::Digest;
 use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{
-    AdapterFailure, ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort, Retry,
-};
+use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort, Retry};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::response::ProbeResponse;
 use bw_testkit::fakes::{FNV1A_64, MemoryProtocol};

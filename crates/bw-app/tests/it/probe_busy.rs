@@ -54,7 +54,10 @@ async fn a_probe_names_the_host_limit_once_it_has_waited_five_seconds() {
     let asked = Instant::now();
     let probed = probe(&hosted, SECOND).await;
 
-    assert_eq!(probed.err(), Some(AppError::ConnectionsInUse(ConnectionLimit::Host)));
+    assert_eq!(
+        probed.err(),
+        Some(AppError::ConnectionsInUse(ConnectionLimit::Host))
+    );
     assert_eq!(asked.elapsed(), Duration::from_secs(5));
     assert_eq!(hosted.server.arrived().len(), 1, "the probe was sent");
 }
@@ -67,7 +70,10 @@ async fn a_probe_names_the_global_limit_when_its_host_has_room() {
 
     let probed = probe(&hosted, SECOND).await;
 
-    assert_eq!(probed.err(), Some(AppError::ConnectionsInUse(ConnectionLimit::Global)));
+    assert_eq!(
+        probed.err(),
+        Some(AppError::ConnectionsInUse(ConnectionLimit::Global))
+    );
     assert_eq!(hosted.server.arrived().len(), 1, "the probe was sent");
 }
 
@@ -92,7 +98,10 @@ async fn a_host_quieted_while_a_probe_waits_ends_the_wait_with_busy() {
     let probed = within(probing).await.expect("the probe was answered");
 
     let retry_at = Timestamp(START_WALL + 2 + 30);
-    assert_eq!(probed.expect("the probe task").err(), Some(AppError::HostBusy(retry_at)));
+    assert_eq!(
+        probed.expect("the probe task").err(),
+        Some(AppError::HostBusy(retry_at))
+    );
     assert_eq!(asked.elapsed(), Duration::from_secs(2));
     hosted.held_of(LATER).await;
 }
