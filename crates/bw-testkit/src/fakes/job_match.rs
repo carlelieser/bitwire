@@ -8,7 +8,11 @@ pub fn matches(job: &JobRecord, filter: &JobMatch) -> bool {
     let is_in_state = filter.states.is_empty() || filter.states.contains(&JobState::from(job.state));
     let is_in_queue = filter.queue.is_none_or(|queue| job.queue == queue);
     let is_named = filter.ids.is_empty() || filter.ids.contains(&job.id);
-    let is_listed = is_in_state && is_in_queue && is_named;
+    let has_prefix = filter
+        .id_prefix
+        .as_ref()
+        .is_none_or(|prefix| prefix.matches(&job.id));
+    let is_listed = is_in_state && is_in_queue && is_named && has_prefix;
     let is_in_ranges = filter.added.contains(job.created_at) && filter.size.contains(job.total_bytes);
     let is_in_category = filter
         .category
