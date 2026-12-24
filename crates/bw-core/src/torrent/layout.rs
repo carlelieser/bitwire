@@ -118,16 +118,11 @@ pub struct Layout {
 
 impl Layout {
     /// The place of a file whose cleaned path, from the job's folder, is
-    /// `path`, which is not empty.
-    pub fn place(&mut self, path: &[String]) -> Placed {
-        let Some((name, folders)) = path.split_last() else {
-            return Placed {
-                folder: 0,
-                name: String::new(),
-            };
-        };
+    /// `path`; `None` for an empty path, which names no file.
+    pub fn place(&mut self, path: &[String]) -> Option<Placed> {
+        let (name, folders) = path.split_last()?;
         let folder = folders.iter().fold(0, |parent, given| self.folder(parent, given));
-        self.file(folder, name)
+        Some(self.file(folder, name))
     }
 
     /// The place of a file a torrent lists at `listed` below its folder
@@ -156,7 +151,10 @@ impl Layout {
     fn place_cleaned(&mut self, root: &str, listed: &[&[u8]]) -> Option<Placed> {
         let cleaned = listed.iter().filter_map(|raw| clean_component(raw));
         let path: Vec<String> = std::iter::once(root.to_owned()).chain(cleaned).collect();
-        (path.len() > 1).then(|| self.place(&path))
+        if path.len() == 1 {
+            return None;
+        }
+        self.place(&path)
     }
 
     fn file(&mut self, folder: u32, name: &str) -> Placed {
