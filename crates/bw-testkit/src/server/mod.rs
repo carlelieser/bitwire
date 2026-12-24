@@ -7,12 +7,13 @@
 //! every response, and the server counts the connections and responses it
 //! has open at once, so tests can check connection limits (F-2.1), and the
 //! body bytes it sent, so a test can wait until they arrived. A path can
-//! ask for a sign-in before it serves anything.
+//! ask for a sign-in before it serves anything. A fake proxy tunnels to it.
 
 mod body;
 mod connection;
 mod digest;
 mod fault;
+mod proxy;
 mod redirect;
 mod respond;
 mod serve;
@@ -35,6 +36,7 @@ use url::Url;
 
 pub use digest::DigestField;
 pub use fault::{Fault, Gate};
+pub use proxy::{Asked, FakeProxy, ProxyAnswer, ProxyProtocol};
 pub use redirect::Redirect;
 pub use sign_in::{Scheme, SignIn};
 
