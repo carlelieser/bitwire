@@ -1,7 +1,11 @@
-//! Every key the engine writes into its settings by itself is listed in
-//! the store's `ENGINE_MARKS`, and no setting the person sets is, so the
-//! welcome migration never takes a mark for the person's setting or a
-//! setting for a mark (ARCHITECTURE §8.1). The clock never moves.
+//! Every key the engine writes into its settings by itself, on the paths
+//! [`used_engine`] drives, is listed in the store's `ENGINE_MARKS`, and no
+//! setting the person sets is, so the welcome migration never takes a mark
+//! for the person's setting or a setting for a mark (ARCHITECTURE §8.1).
+//! The clock never moves, so the first reading is still watched when the
+//! engine stops: `history.pending` is written, while `history.seen`,
+//! `history.highest` and `history.ageing`, which a believed reading or a
+//! hold writes, are not reached.
 
 use bw_app::{AddJob, NewJob};
 use bw_core::api::settings::SETTING_KINDS;
@@ -25,8 +29,10 @@ fn is_setting(key: &str) -> bool {
     SETTING_KINDS.iter().any(|(name, _)| *name == key)
 }
 
-/// A first start, a download with a request context that completes, and
-/// a browser's extension connecting.
+/// A first start, a download with a request context that completes, a
+/// browser's extension connecting, and a stop, which waits for the
+/// history's pass under way and then stores the time itself, so the clock
+/// marks are written whatever the pass's scheduling.
 async fn used_engine() -> Stored {
     let server = FaultServer::start().await;
     server.serve(FRESH, Resource::new(&b"fresh"[..]));
@@ -48,6 +54,7 @@ async fn used_engine() -> Stored {
         .note_browser_connected("chrome", extension)
         .await
         .expect("connect");
+    stored.engine.stop().await;
     stored
 }
 
@@ -66,6 +73,9 @@ async fn every_key_the_engine_writes_by_itself_is_an_engine_mark() {
         "queues.default",
         "contexts.key_id",
         "history.started",
+        "history.completions",
+        "history.read",
+        "history.pending",
         "capture.connected",
     ] {
         assert!(keys.iter().any(|key| key == mark), "{mark} was written: {keys:?}");
