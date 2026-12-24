@@ -1,9 +1,9 @@
-//! The order a part store's slot is named in (§7.5): the slot's bytes
-//! written and flushed, then the header's entry naming it written and
-//! flushed, then the count that takes the entry in written and flushed,
-//! and only then the piece reported verified. No byte of the slot is
-//! written once its entry is, so a crash never leaves a name for bytes
-//! that are not on disk.
+//! The order a part store's slot is named in (§7.5): when its piece is
+//! first written, the header's entry naming the slot written and flushed,
+//! then the count that takes the entry in written and flushed, and only
+//! then any byte of the piece in the slot. A slot is named once in a
+//! session. So a crash never leaves bytes in a slot the header does not
+//! name, and a piece in flight never waits on another.
 
 use std::ops::Range;
 
@@ -14,7 +14,7 @@ use bw_core::torrent::{HeaderWrite, PieceSet};
 use super::{Suite, Trial, next};
 use crate::fakes::Access;
 
-pub(super) async fn a_slot_is_named_after_its_bytes_are_flushed(suite: &Suite<'_>, skipped: usize) {
+pub(super) async fn a_slot_is_named_before_its_bytes_are_written(suite: &Suite<'_>, skipped: usize) {
     let trial = suite.trial(11);
     let parts = trial.parts(&[skipped]).await;
     let store = trial.part_store().await;
@@ -48,30 +48,24 @@ async fn is_named(trial: &Trial<'_>, store: PartHandle, piece: u32) {
     let start = slots.slot(u64::from(piece)).expect("a named slot");
     let slot = start..start + trial.suite.torrent().piece_length();
     let log = Log { accesses, store };
-    let entry = log
-        .first_write(&span(naming.entry), 0)
+    let entry = span(naming.entry);
+    let first_entry = log
+        .first_write(&entry, 0)
         .unwrap_or_else(|| panic!("piece {piece}'s slot was named by no write"));
-    let last_byte = log.last_write(&slot, entry);
-    let last_byte =
-        last_byte.unwrap_or_else(|| panic!("piece {piece}'s slot was named before its bytes were written"));
-    assert!(
-        log.has_flush(last_byte..entry),
-        "piece {piece}'s slot was named before its bytes were flushed"
-    );
-    let after = log.last_write(&slot, log.accesses.len());
-    assert!(
-        after.is_none_or(|last| last < entry),
-        "piece {piece}'s slot was written after it was named"
-    );
-    let count = log.first_write(&span(naming.count), entry);
+    let entries = log.accesses.iter().filter(|access| log.writes_to(access, &entry));
+    assert_eq!(entries.count(), 1, "piece {piece}'s slot was named twice");
+    let count = log.first_write(&span(naming.count), first_entry);
     let count = count.unwrap_or_else(|| panic!("piece {piece}'s entry was never counted"));
     assert!(
-        log.has_flush(entry..count),
+        log.has_flush(first_entry..count),
         "piece {piece}'s entry was counted before it was flushed"
     );
+    let first_byte = log.first_write(&slot, 0);
+    let first_byte = first_byte.unwrap_or_else(|| panic!("piece {piece}'s slot holds none of its bytes"));
+    let is_named_first = count < first_byte && log.has_flush(count..first_byte);
     assert!(
-        log.has_flush(count..log.accesses.len()),
-        "piece {piece} was verified before its slot's name was flushed"
+        is_named_first,
+        "piece {piece}'s slot was written before it was named"
     );
 }
 
@@ -88,13 +82,6 @@ impl Log {
             .iter()
             .position(|access| self.writes_to(access, range));
         found.map(|index| from + index)
-    }
-
-    /// The last write to `range` before `end`.
-    fn last_write(&self, range: &Range<u64>, end: usize) -> Option<usize> {
-        self.accesses[..end]
-            .iter()
-            .rposition(|access| self.writes_to(access, range))
     }
 
     fn has_flush(&self, within: Range<usize>) -> bool {

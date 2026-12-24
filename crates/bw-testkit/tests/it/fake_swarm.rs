@@ -42,8 +42,8 @@ fn the_fake_swarm_meets_the_contract_for_a_private_torrent() {
 }
 
 #[test]
-#[should_panic(expected = "piece 2's slot was written after it was named")]
-fn the_contract_refuses_a_swarm_that_writes_a_slot_after_naming_it() {
+#[should_panic(expected = "piece 2's slot was written before it was named")]
+fn the_contract_refuses_a_swarm_that_writes_a_slot_before_naming_it() {
     let script = Script {
         naming: SlotNaming::MidSlot,
         ..Script::default()
@@ -52,10 +52,20 @@ fn the_contract_refuses_a_swarm_that_writes_a_slot_after_naming_it() {
 }
 
 #[test]
-#[should_panic(expected = "piece 2's slot was named before its bytes were written")]
-fn the_contract_refuses_a_swarm_that_names_a_slot_early_and_again() {
+#[should_panic(expected = "piece 2's slot was named twice")]
+fn the_contract_refuses_a_swarm_that_names_a_slot_twice() {
     let script = Script {
-        naming: SlotNaming::EarlyAndAgain,
+        naming: SlotNaming::Twice,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
+}
+
+#[test]
+#[should_panic(expected = "was reported durable before it was verified")]
+fn the_contract_refuses_a_swarm_that_reports_a_piece_durable_before_verifying_it() {
+    let script = Script {
+        reports_durable_first: true,
         ..Script::default()
     };
     run_contract_with(builder(Version::V1), script);

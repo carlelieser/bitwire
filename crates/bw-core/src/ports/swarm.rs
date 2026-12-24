@@ -110,10 +110,11 @@ pub struct SwarmJob {
     /// with an empty header, flushed. A session reads it with
     /// [`SwarmJob::store_slots`] before its first slot, and fails with
     /// `Failed` and that `internal` refusal when it does not fit. A piece
-    /// takes a slot when first written, and slots are named in order,
-    /// each once its bytes are flushed ([`SlotTable::name`](crate::torrent::SlotTable::name)),
-    /// before the piece is reported verified. `None` only when every
-    /// written file has a part.
+    /// takes the next slot when first written, and the slot is named
+    /// ([`SlotTable::take`](crate::torrent::SlotTable::take)), each write
+    /// flushed, before any byte of the piece enters it; so a piece in
+    /// flight never waits on another. `None` only when every written file
+    /// has a part.
     pub part_store: Option<PartHandle>,
     pub priorities: Vec<FilePriority>,
     /// The pieces verified before this session: every byte of each is on
@@ -180,7 +181,7 @@ pub enum SwarmEvent {
     /// may not be durable yet.
     PieceVerified(u32),
     /// Pieces reported verified whose every byte a flush made durable,
-    /// sent after that flush. The core records a piece verified only from
+    /// sent only once that flush has returned. The core records a piece verified only from
     /// this event ([`SwarmEvent::durable_pieces`]), so a crash between the
     /// hash and the flush costs a fetch, never a piece claimed whose bytes
     /// are gone.

@@ -8,6 +8,7 @@ use bw_core::job::JobErrorKind;
 use bw_core::ports::{ProtocolError, Retry, StoragePort, SwarmEvent, SwarmJob};
 use bw_core::torrent::{FilePriority, InfoHashes, PieceSet};
 
+use super::durable::Places;
 use super::{Suite, next};
 
 pub(super) async fn run(suite: &Suite<'_>) {
@@ -70,13 +71,17 @@ async fn allowing_discovery_keeps_the_peers_given(suite: &Suite<'_>) {
     };
     let mut session = trial.join(job).await;
     let first = next(session.as_mut(), "a piece").await;
-    assert!(matches!(first, SwarmEvent::PieceVerified(_)), "{first:?}");
+    let SwarmEvent::PieceVerified(first) = first else {
+        panic!("{first:?} before a piece");
+    };
     session.allow_discovery();
-    let verified = trial.fetch_all(session.as_mut(), &parts, None).await;
+    let mut verified = PieceSet::empty(suite.piece_count());
+    verified.insert(first);
+    let places = Places {
+        parts: &parts,
+        store: None,
+    };
+    let verified = trial.fetch_rest(session.as_mut(), places, verified).await;
     session.leave().await.expect("leave");
-    assert_eq!(
-        verified.count() + 1,
-        suite.piece_count(),
-        "allowing discovery lost the given peers"
-    );
+    assert!(verified.is_full(), "allowing discovery lost the given peers");
 }

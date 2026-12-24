@@ -51,6 +51,10 @@ pub(crate) struct FakeSession {
     pub(super) settings: Mutex<Settings>,
     pub(super) corrupted: HashSet<u32>,
     pub(super) in_flight: Option<Fetch>,
+    /// Pieces whose fetch stalled, left unfinished.
+    pub(super) stalled: HashSet<u32>,
+    /// An event to send before any other.
+    pub(super) pending: Option<SwarmEvent>,
     /// A piece reported verified whose parts are still to be flushed.
     pub(super) durable_due: Option<u32>,
     pub(super) stats: SwarmStats,
@@ -92,6 +96,8 @@ impl FakeSession {
             context,
             corrupted: HashSet::new(),
             in_flight: None,
+            stalled: HashSet::new(),
+            pending: None,
             durable_due: None,
             stats,
             verified: 0,
@@ -108,6 +114,9 @@ impl FakeSession {
     }
 
     async fn step(&mut self) -> Option<SwarmEvent> {
+        if let Some(event) = self.pending.take() {
+            return Some(event);
+        }
         if std::mem::take(&mut self.has_stats_due) {
             return Some(SwarmEvent::Stats(self.stats));
         }
@@ -132,6 +141,9 @@ impl FakeSession {
         }
         if let Some(piece) = self.next_piece(&torrent) {
             return Some(self.fetch_or_hold(&torrent, piece).await);
+        }
+        if !self.stalled.is_empty() {
+            return None;
         }
         if !std::mem::replace(&mut self.has_finished, true) {
             return Some(SwarmEvent::Finished);

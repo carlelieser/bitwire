@@ -13,12 +13,10 @@ use super::{DamagedHeader, PartStoreLayout};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SlotTable {
     layout: PartStoreLayout,
-    /// The piece each slot holds, lowest slot first; `None` for a free one.
-    slots: Vec<Option<u64>>,
+    /// The piece each slot holds, lowest slot first.
+    slots: Vec<u64>,
     /// The slot of each piece that holds one.
     by_piece: HashMap<u64, usize>,
-    /// How many slots, the lowest ones, the header names.
-    named: usize,
 }
 
 /// Bytes of one file the part store holds for one shared piece.
@@ -39,11 +37,21 @@ pub struct HeaderWrite {
 }
 
 /// The writes that name a slot: its entry, flushed, then the count that
-/// takes the entry in, flushed.
+/// takes the entry in, flushed, before any byte of its piece enters it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Naming {
     pub entry: HeaderWrite,
     pub count: HeaderWrite,
+}
+
+/// A piece's slot, as [`SlotTable::take`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Taken {
+    /// Where the slot starts in the store.
+    pub start: u64,
+    /// The writes naming the slot, when the piece took it now; `None` when
+    /// it held the slot already, named before.
+    pub naming: Option<Naming>,
 }
 
 impl SlotTable {
@@ -53,16 +61,15 @@ impl SlotTable {
             layout,
             slots: Vec::new(),
             by_piece: HashMap::new(),
-            named: 0,
         }
     }
 
     /// The slots a store names: `head` is its first bytes, up to the
-    /// header's room, and `size` how many it holds. `None` when it has no
-    /// header yet; a header that is there is refused whole if any part of
-    /// it does not fit, never read in part.
+    /// header's room, and `size` how many it holds. `None` when it holds
+    /// fewer bytes than the header's prefix; a header that is there is
+    /// refused whole if any part of it does not fit, never read in part.
     pub fn read(layout: PartStoreLayout, head: &[u8], size: u64) -> Result<Option<Self>, DamagedHeader> {
-        let Some(pieces) = header::parse(&layout, head)? else {
+        let Some(pieces) = header::parse(&layout, head, size)? else {
             return Ok(None);
         };
         let mut table = Self::new(layout);
@@ -73,21 +80,15 @@ impl SlotTable {
             if table.by_piece.contains_key(&piece) {
                 return Err(DamagedHeader::Twice(piece));
             }
-            if table.layout.slot_start(table.slots.len()) >= size {
-                return Err(DamagedHeader::PastEnd(piece));
-            }
-            table.by_piece.insert(piece, table.slots.len());
-            table.slots.push(Some(piece));
+            table.push(piece);
         }
-        table.named = table.slots.len();
         Ok(Some(table))
     }
 
-    /// The whole header naming the slots named: what a new store starts
-    /// with, as no slot is named in it.
+    /// The whole header naming every slot: what a new store starts with,
+    /// as no slot is named in it.
     pub fn header(&self) -> Vec<u8> {
-        let named: Vec<u64> = self.slots[..self.named].iter().flatten().copied().collect();
-        header::write(&named)
+        header::write(&self.slots)
     }
 
     pub fn layout(&self) -> &PartStoreLayout {
@@ -100,59 +101,26 @@ impl SlotTable {
         Some(self.layout.slot_start(slot))
     }
 
-    /// Whether the header names piece `piece`'s slot.
-    pub fn is_named(&self, piece: u64) -> bool {
-        self.by_piece.get(&piece).is_some_and(|slot| *slot < self.named)
-    }
-
-    /// Piece `piece`'s slot, taking the lowest free one when it has none;
-    /// `None` for a piece that holds bytes of one written file at most,
-    /// which never needs the store.
-    pub fn take(&mut self, piece: u64) -> Option<u64> {
+    /// Piece `piece`'s slot, taking and naming the next one when it has
+    /// none, whatever other pieces hold; `None` for a piece that holds
+    /// bytes of one written file at most, which never needs the store.
+    pub fn take(&mut self, piece: u64) -> Option<Taken> {
         if !self.layout.is_shared(piece) {
             return None;
         }
-        if !self.by_piece.contains_key(&piece) {
-            let free = self.slots[self.named..].iter().position(Option::is_none);
-            let slot = free.map_or(self.slots.len(), |free| self.named + free);
-            if slot == self.slots.len() {
-                self.slots.push(None);
-            }
-            self.slots[slot] = Some(piece);
-            self.by_piece.insert(piece, slot);
+        let is_new = !self.by_piece.contains_key(&piece);
+        if is_new {
+            self.push(piece);
         }
-        self.slot(piece)
+        Some(Taken {
+            start: self.slot(piece)?,
+            naming: self.named_by(piece).filter(|_| is_new),
+        })
     }
 
-    /// Frees piece `piece`'s slot while the header does not name it, as
-    /// when its bytes hashed wrong.
-    pub fn release(&mut self, piece: u64) {
-        let Some(&slot) = self.by_piece.get(&piece) else {
-            return;
-        };
-        if slot >= self.named {
-            self.by_piece.remove(&piece);
-            self.slots[slot] = None;
-        }
-    }
-
-    /// Names piece `piece`'s slot when it is the lowest one the header does
-    /// not name, and gives the writes that make it so; `None` otherwise.
-    /// The session writes them once the slot's bytes are flushed, each
-    /// flushed in turn, before the piece is reported verified.
-    pub fn name(&mut self, piece: u64) -> Option<Naming> {
-        let slot = *self.by_piece.get(&piece)?;
-        if slot != self.named {
-            return None;
-        }
-        self.named += 1;
-        self.named_by(piece)
-    }
-
-    /// The writes that named piece `piece`'s slot, once the header names
-    /// it.
+    /// The writes that name piece `piece`'s slot, once it has one.
     pub fn named_by(&self, piece: u64) -> Option<Naming> {
-        let slot = *self.by_piece.get(&piece).filter(|slot| **slot < self.named)?;
+        let slot = *self.by_piece.get(&piece)?;
         let count = u32::try_from(slot + 1).expect("fewer slots than files");
         Some(Naming {
             entry: HeaderWrite {
@@ -164,6 +132,11 @@ impl SlotTable {
                 bytes: count.to_le_bytes(),
             },
         })
+    }
+
+    fn push(&mut self, piece: u64) {
+        self.by_piece.insert(piece, self.slots.len());
+        self.slots.push(piece);
     }
 
     /// How many slots pieces hold.

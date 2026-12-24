@@ -14,15 +14,19 @@ pub(super) const COUNT_AT: u64 = 6;
 pub(super) const HEADER_ENTRY: u64 = 4;
 
 /// The pieces `head`, the store's first bytes up to the header's room,
-/// names, slot by slot; `None` when no header was ever made durable there:
-/// fewer bytes than its prefix, or a prefix of zeros.
-pub(super) fn parse(layout: &PartStoreLayout, head: &[u8]) -> Result<Option<Vec<u64>>, DamagedHeader> {
-    let Some(prefix) = head.get(..HEADER_PREFIX as usize) else {
-        return Ok(None);
-    };
-    if prefix.iter().all(|byte| *byte == 0) {
+/// names, slot by slot, in a store of `size` bytes; `None` when it holds
+/// fewer bytes than the prefix, as a store whose creation was cut short.
+/// Bytes past the counted entries are an entry not yet counted, and are
+/// not read.
+pub(super) fn parse(
+    layout: &PartStoreLayout,
+    head: &[u8],
+    size: u64,
+) -> Result<Option<Vec<u64>>, DamagedHeader> {
+    if size < HEADER_PREFIX {
         return Ok(None);
     }
+    let prefix = head.get(..HEADER_PREFIX as usize).ok_or(DamagedHeader::Length)?;
     if prefix[..4] != MARK {
         return Err(DamagedHeader::Unmarked);
     }

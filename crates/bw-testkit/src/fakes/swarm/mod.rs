@@ -49,6 +49,14 @@ pub struct Script {
     pub sends_wrong_metadata: bool,
     /// When a session names a part store slot.
     pub naming: SlotNaming,
+    /// Pieces whose peers stop sending once the first span is written:
+    /// the fetch is left unfinished, holding its slot, while others go on,
+    /// and the session never finishes.
+    pub stalls: Vec<u32>,
+    /// A session reports each piece durable before it reports it
+    /// verified: the fault of a broken adapter, which the contract suite
+    /// must refuse.
+    pub reports_durable_first: bool,
 }
 
 /// When a session names a part store slot. Only `InOrder` keeps §7.5's
@@ -56,13 +64,13 @@ pub struct Script {
 /// contract suite must refuse.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SlotNaming {
-    /// Once every byte of the slot is written and flushed.
+    /// When the piece is first written, before any of its bytes.
     #[default]
     InOrder,
     /// Halfway through writing the slot's bytes, then the rest.
     MidSlot,
-    /// Before the first span is written, then again in order.
-    EarlyAndAgain,
+    /// In order, then again once every byte is written.
+    Twice,
 }
 
 pub(crate) struct Seeded {

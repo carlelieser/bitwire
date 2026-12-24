@@ -1,6 +1,6 @@
 //! The part store: a skipped file's bytes in a piece it shares with a
-//! selected file are kept there, in a slot taken when the piece is first
-//! written and named in the header once its bytes are flushed, so the
+//! selected file are kept there, in a slot taken and named in the header
+//! when the piece is first written, before its bytes, so the
 //! piece is whole on disk, is served to peers, and gives the file those
 //! bytes once it is selected.
 
@@ -23,7 +23,7 @@ pub(super) async fn run(suite: &Suite<'_>) {
     match skipped {
         Some(skipped) => {
             skipped_then_selected(suite, skipped).await;
-            naming::a_slot_is_named_after_its_bytes_are_flushed(suite, skipped).await;
+            naming::a_slot_is_named_before_its_bytes_are_written(suite, skipped).await;
             a_damaged_store_fails_as_internal(suite, skipped).await;
         }
         None => assert!(layout.is_empty(), "a shared piece without a file in it"),

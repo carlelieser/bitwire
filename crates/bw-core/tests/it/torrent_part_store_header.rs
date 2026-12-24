@@ -27,7 +27,6 @@ fn a_header_reads_back_as_written() {
     assert_eq!(read(&layout, &empty.header(), 10), Ok(Some(empty)), "no entry");
     let mut one = SlotTable::new(layout.clone());
     one.take(3);
-    one.name(3);
     assert_eq!(
         read(&layout, &one.header(), LARGE),
         Ok(Some(one.clone())),
@@ -36,7 +35,6 @@ fn a_header_reads_back_as_written() {
     let mut many = SlotTable::new(layout.clone());
     for piece in [4, 1, 6] {
         many.take(piece);
-        many.name(piece);
     }
     let header = many.header();
     let mut expected = b"BWPS\x01\x00\x03\x00\x00\x00".to_vec();
@@ -52,15 +50,31 @@ fn a_header_reads_back_as_written() {
 }
 
 #[test]
-fn a_store_without_a_header_is_new() {
+fn a_store_shorter_than_a_header_s_prefix_has_none() {
     let layout = PartStoreLayout::of(&five_shared());
-    for (case, head) in [
-        ("empty", &[][..]),
-        ("short", &b"BWPS\x01"[..]),
-        ("zeros", &[0; 10][..]),
-    ] {
+    for (case, head) in [("empty", &[][..]), ("short", &b"BWPS\x01\x00\x00\x00\x00"[..])] {
         assert_eq!(read(&layout, head, head.len() as u64), Ok(None), "{case}");
     }
+}
+
+#[test]
+fn bytes_past_the_counted_entries_are_not_read_and_the_next_entry_lands_on_them() {
+    let layout = PartStoreLayout::of(&five_shared());
+    let mut counted = SlotTable::new(layout.clone());
+    counted.take(3);
+    let mut torn = counted.header();
+    torn.extend([4, 0]);
+    let read = read(&layout, &torn, torn.len() as u64);
+    let mut read = read
+        .expect("two bytes of an entry not counted")
+        .expect("a header");
+    assert_eq!(read, counted, "the counted entry alone");
+    let naming = read.take(4).and_then(|taken| taken.naming).expect("a slot named");
+    assert_eq!(
+        (naming.entry.offset, naming.count.bytes),
+        (14, 2u32.to_le_bytes()),
+        "the next entry, right after the counted one"
+    );
 }
 
 /// A header naming pieces 4 and 1, with one edit per check it must fail:
@@ -69,7 +83,6 @@ fn damaged(layout: &PartStoreLayout) -> Vec<(&'static str, Vec<u8>, u64, Damaged
     let mut table = SlotTable::new(layout.clone());
     for piece in [4, 1] {
         table.take(piece);
-        table.name(piece);
     }
     let good = table.header();
     let edit = |at: usize, bytes: &[u8]| {
@@ -78,9 +91,10 @@ fn damaged(layout: &PartStoreLayout) -> Vec<(&'static str, Vec<u8>, u64, Damaged
         header
     };
     let short = good[..good.len() - 1].to_vec();
-    let last_slot = layout.header_len() + PIECE;
-    use DamagedHeader::{Length, NotShared, PastEnd, Twice, Unmarked, Version};
+    use DamagedHeader::{Length, NotShared, Twice, Unmarked, Version};
     vec![
+        ("zeros", vec![0; 10], 10, Unmarked),
+        ("zeros past the prefix", vec![0; 18], LARGE, Unmarked),
         ("unmarked", edit(0, b"X"), LARGE, Unmarked),
         ("the next version", edit(4, &[2, 0]), LARGE, Version(2)),
         ("cut short", short, LARGE, Length),
@@ -98,7 +112,6 @@ fn damaged(layout: &PartStoreLayout) -> Vec<(&'static str, Vec<u8>, u64, Damaged
             NotShared(0),
         ),
         ("one piece twice", edit(14, &[4, 0, 0, 0]), LARGE, Twice(4)),
-        ("a slot past the end", good.clone(), last_slot, PastEnd(1)),
     ]
 }
 

@@ -17,11 +17,12 @@ pub enum DamagedHeader {
     NotShared(u64),
     /// Two slots name the same piece.
     Twice(u64),
-    /// A named slot starts past the store's end.
+    /// The named slot of a verified piece starts past the store's end.
     PastEnd(u64),
     /// A verified piece the store should hold has no named slot.
     Unnamed(u32),
-    /// The store has no header, but pieces of the job are verified.
+    /// The store holds fewer bytes than a header's prefix, but pieces of
+    /// the job are verified.
     Missing,
 }
 

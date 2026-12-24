@@ -94,7 +94,8 @@ impl WatchedStorage {
         self.calls.load(Ordering::SeqCst)
     }
 
-    /// How many writes wait for [`WatchedStorage::release`] now.
+    /// How many writes, and flushes held, wait for
+    /// [`WatchedStorage::release`] now.
     pub fn waiting(&self) -> usize {
         self.waiting.load(Ordering::SeqCst)
     }
@@ -131,7 +132,8 @@ impl WatchedStorage {
     }
 }
 
-/// One write counted as waiting while it is held, dropped or not.
+/// One write or flush counted as waiting while it is held, dropped or
+/// not.
 struct Waiting<'a>(&'a AtomicUsize);
 
 impl<'a> Waiting<'a> {
@@ -184,8 +186,11 @@ impl StoragePort for WatchedStorage {
     }
 
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
+        let is_held = self.held.borrow().holds_flush(part);
+        let waiting = is_held.then(|| Waiting::new(&self.waiting));
         let mut held = self.held.subscribe();
         let _ = held.wait_for(|hold| !hold.holds_flush(part)).await;
+        drop(waiting);
         if self.is_flush_failing.load(Ordering::SeqCst) {
             return Err(StorageError {
                 kind: StorageErrorKind::Other,

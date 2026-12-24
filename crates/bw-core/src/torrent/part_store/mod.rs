@@ -7,17 +7,16 @@
 //!
 //! The store starts with a header, then holds slots of a piece's length.
 //! Each piece that holds bytes of two or more written files may take one,
-//! the lowest free slot, when it is first written; the header names the
-//! slots in order, each once its bytes are flushed. Within a slot a byte
-//! sits where it sits in its piece. So the store grows only with the
-//! pieces written to it, and a slot the header does not name is free.
+//! the next slot, when it is first written; the header names it before
+//! any of its bytes enter it. Within a slot a byte sits where it sits in
+//! its piece. So the store grows only with the pieces written to it.
 
 mod damage;
 mod header;
 mod slots;
 
 pub use damage::DamagedHeader;
-pub use slots::{HeaderWrite, Naming, SlotTable, StoredSpan};
+pub use slots::{HeaderWrite, Naming, SlotTable, StoredSpan, Taken};
 
 use super::limits::{MAX_FILES, MAX_PIECE_LENGTH, MAX_PIECES};
 use super::metainfo::Metainfo;

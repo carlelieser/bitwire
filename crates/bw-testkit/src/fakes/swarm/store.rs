@@ -1,6 +1,7 @@
 //! The job's part store: its slots, read from the header once a session
-//! has the torrent, and named there in §7.5's order, so a crash never
-//! leaves a name for bytes that are not on disk.
+//! has the torrent, and each named there in §7.5's order before its
+//! piece's bytes enter it, so a crash never leaves bytes in a slot the
+//! header does not name.
 
 use bw_core::path::PartHandle;
 use bw_core::ports::{StorageError, StoreSlots, SwarmEvent};
@@ -37,10 +38,10 @@ impl FakeSession {
         Ok(())
     }
 
-    /// Flushes the bytes of `piece`'s slot, then writes the header's entry
-    /// naming it and the count that takes it in, each flushed; only then
-    /// may the piece be verified. A scripted fault names it early instead.
-    pub(super) async fn name_slot(&mut self, piece: u32) -> Result<(), StorageError> {
+    /// Writes the header's entry naming `piece`'s slot and the count that
+    /// takes it in, each flushed, before any byte of the piece enters the
+    /// slot.
+    pub(super) async fn name_slot(&self, piece: u32) -> Result<(), StorageError> {
         let Some(naming) = self.naming_of(piece) else {
             return Ok(());
         };
@@ -48,7 +49,6 @@ impl FakeSession {
             return Ok(());
         };
         let storage = &self.context.storage;
-        storage.flush(&store).await?;
         let entry = Bytes::copy_from_slice(&naming.entry.bytes);
         storage.write_at(&store, naming.entry.offset, entry).await?;
         storage.flush(&store).await?;
@@ -57,34 +57,21 @@ impl FakeSession {
         storage.flush(&store).await
     }
 
-    /// The writes naming `piece`'s slot: taken from the table once, and
-    /// kept with the fetch so a fault that names it twice writes the same.
-    fn naming_of(&mut self, piece: u32) -> Option<Naming> {
-        let fetch = self.in_flight.as_mut()?;
-        if fetch.naming.is_none() {
-            fetch.naming = self.slots.as_mut()?.name(u64::from(piece));
-        }
-        fetch.naming
+    /// The writes naming `piece`'s slot, kept with the fetch so a fault
+    /// that names it twice writes the same.
+    fn naming_of(&self, piece: u32) -> Option<Naming> {
+        self.in_flight
+            .as_ref()
+            .filter(|fetch| fetch.piece == piece)?
+            .naming
     }
 
-    /// Flushes every part the piece last reported verified was written
-    /// to, then reports it durable; nothing while no piece waits.
+    /// Flushes the part store, when it holds bytes of the piece last
+    /// reported verified, then each other part holding them, once each,
+    /// then reports it durable; nothing while no piece waits.
     pub(super) async fn make_durable(&mut self, torrent: &Metainfo) -> Option<SwarmEvent> {
         let piece = self.durable_due?;
-        let spans = torrent.spans_of_piece(u64::from(piece));
-        let mut parts: Vec<PartHandle> = spans
-            .iter()
-            .map(|span| {
-                self.job
-                    .parts
-                    .get(span.file)
-                    .copied()
-                    .flatten()
-                    .or(self.job.part_store)
-            })
-            .collect::<Option<_>>()?;
-        parts.dedup();
-        for part in parts {
+        for part in self.parts_of(torrent, piece)? {
             if let Err(error) = self.context.storage.flush(&part).await {
                 self.durable_due = None;
                 self.has_failed = true;
@@ -93,6 +80,25 @@ impl FakeSession {
         }
         self.durable_due = None;
         Some(SwarmEvent::Durable { pieces: vec![piece] })
+    }
+
+    /// The parts holding bytes of `piece`: the store first when it holds
+    /// some, then the files' parts, each once.
+    fn parts_of(&self, torrent: &Metainfo, piece: u32) -> Option<Vec<PartHandle>> {
+        let spans = torrent.spans_of_piece(u64::from(piece));
+        let files = spans
+            .iter()
+            .map(|span| self.job.parts.get(span.file).copied().flatten());
+        let mut parts = Vec::new();
+        for part in files {
+            let part = part.or(self.job.part_store)?;
+            if !parts.contains(&part) {
+                parts.push(part);
+            }
+        }
+        let store = self.job.part_store.filter(|store| parts.contains(store));
+        parts.retain(|part| Some(*part) != store);
+        Some(store.into_iter().chain(parts).collect())
     }
 
     pub(super) fn slot_naming(&self) -> SlotNaming {

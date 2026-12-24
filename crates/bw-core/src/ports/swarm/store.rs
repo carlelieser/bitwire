@@ -11,9 +11,9 @@ use crate::torrent::{DamagedHeader, Metainfo, PartStoreLayout, SlotTable};
 pub enum StoreSlots {
     /// The slots its header names.
     Named(SlotTable),
-    /// It has no header yet and no piece of the job is verified, so it is
-    /// new: the session writes `SlotTable::header` and flushes it before
-    /// any slot.
+    /// It holds fewer bytes than a header's prefix and no piece of the
+    /// job is verified, so it is new: the session writes
+    /// `SlotTable::header` and flushes it before any slot.
     New(SlotTable),
 }
 
@@ -21,9 +21,10 @@ impl SwarmJob {
     /// The slots of the part store whose first bytes, up to the header's
     /// room, are `head`, and which holds `size` bytes. A store that does
     /// not fit is damage to Bitwire's own records, refused as `internal`
-    /// and never retried: a damaged header, no header while a piece is
-    /// verified, or no named slot for a verified piece that has bytes of a
-    /// file without a part.
+    /// and never retried: a damaged header, a store shorter than a
+    /// header's prefix while a piece is verified, or no named slot within
+    /// the store for a verified piece that has bytes of a file without a
+    /// part. A named slot of a piece not verified is kept.
     pub fn store_slots(
         &self,
         torrent: &Metainfo,
@@ -43,14 +44,15 @@ impl SwarmJob {
             }
             return Ok(StoreSlots::New(SlotTable::new(layout)));
         };
-        let unnamed = self
-            .have
-            .iter()
-            .find(|&piece| self.is_stored(torrent, piece) && !slots.is_named(u64::from(piece)));
-        match unnamed {
-            Some(piece) => Err(DamagedHeader::Unnamed(piece)),
-            None => Ok(StoreSlots::Named(slots)),
+        let stored = self.have.iter().filter(|&piece| self.is_stored(torrent, piece));
+        for piece in stored {
+            match slots.slot(u64::from(piece)) {
+                None => return Err(DamagedHeader::Unnamed(piece)),
+                Some(start) if start >= size => return Err(DamagedHeader::PastEnd(u64::from(piece))),
+                Some(_) => {}
+            }
         }
+        Ok(StoreSlots::Named(slots))
     }
 
     /// Whether some bytes of `piece` belong to a written file without a
