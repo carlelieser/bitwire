@@ -10,6 +10,7 @@ mod keys;
 mod layers;
 mod parse;
 mod policy;
+mod table;
 mod values;
 
 use std::sync::{Arc, RwLock};
@@ -22,8 +23,8 @@ use tokio::sync::Mutex;
 use crate::category;
 use crate::jobs::Jobs;
 use crate::{AppError, Settings};
-pub(crate) use keys::PER_JOB;
 use keys::{KEYS, key};
+pub(crate) use table::PER_JOB;
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
 pub(crate) use parse::allowed_reason;
