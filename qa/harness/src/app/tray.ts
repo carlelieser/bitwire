@@ -1,4 +1,5 @@
 import type { Guest } from "../guest/ssh.ts";
+import { quote } from "../guest/files.ts";
 import type { Hypervisor } from "../hypervisor/hypervisor.ts";
 
 const SESSION_BUS = "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus";
@@ -43,10 +44,23 @@ export async function trayMenuItems(guest: Guest): Promise<TrayItem[]> {
 /**
  * Activates a tray menu item with the message the desktop sends when a person clicks it (dbusmenu `Event`
  * "clicked"). Used where the guest's shell does not open the menu for the harness's pointer; the report says so.
+ * The layout is read and the event sent in one guest process: the app rebuilds its menu (new item ids) as jobs change
+ * state, so a lookup made in an earlier command can name an id that is gone.
  */
 export async function activateTrayItem(guest: Guest, label: string): Promise<void> {
-  const item = (await trayMenuItems(guest)).find((candidate) => candidate.label === label);
-  if (!item) throw new Error(`the tray menu has no "${label}"`);
   const service = await trayService(guest);
-  await guest.exec(`${SESSION_BUS} busctl --user call ${service} /MenuBar com.canonical.dbusmenu Event isvu ${item.id} clicked s "" 0`);
+  const script = `
+import json, subprocess, sys
+base = ["busctl", "--user"]
+def walk(node):
+    yield node[0], node[1].get("label", {}).get("data")
+    for child in node[2]:
+        yield from walk(child["data"])
+layout = json.loads(subprocess.check_output(base + ["--json=short", "call", sys.argv[1], "/MenuBar", "com.canonical.dbusmenu", "GetLayout", "iias", "0", "--", "-1", "0"]))
+ids = [item for item, text in walk(layout["data"][1]) if text == sys.argv[2]]
+if not ids:
+    sys.exit("the tray menu has no " + repr(sys.argv[2]))
+subprocess.check_call(base + ["call", sys.argv[1], "/MenuBar", "com.canonical.dbusmenu", "Event", "isvu", str(ids[0]), "clicked", "s", "", "0"])
+`;
+  await guest.exec(`${SESSION_BUS} python3 -c ${quote(script)} ${quote(service)} ${quote(label)}`);
 }
