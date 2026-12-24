@@ -56,7 +56,7 @@ describe("the edit sheet's jobs", () => {
     await asked;
 
     expect(edit.jobs()).toBeNull();
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't edit the download: it is no longer in the list."]);
+    expect(queue.items.map((toast) => toast.message)).toEqual(["The selected downloads were removed, so there's nothing to edit."]);
   });
 
   it("never show the answer to an older ask", async () => {

@@ -5,6 +5,7 @@ import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { reasonOf } from "../engine/errors";
+import { allGoneText, isWithinCap, readFailedText, readJobsById, showOverCap } from "./byId";
 import { cancelToast, keptNote, type RemovalPlan, removalRequests, removalToast } from "./removal";
 import { chunks, removeChunked, sendRuns } from "./chunked";
 import { showSkipped } from "./skipped";
@@ -24,6 +25,27 @@ export function fileRunner(shell: Shell, queue: ToastQueue = toasts) {
     }
     const what = ids.length === 1 ? "the file" : `${failures.length} of ${ids.length} files`;
     queue.show({ message: `Bitwire couldn't ${action} ${what}: ${reasonOf(first.reason)}` });
+  };
+}
+
+/** Opens or reveals the files of the jobs that still exist, read by id; says so when none do, and when too many are selected. */
+export function fileReader(api: Pick<EngineApi, "jobList">, shell: Shell, queue: ToastQueue = toasts) {
+  const file = fileRunner(shell, queue);
+  return async (action: FileAction, ids: readonly string[]) => {
+    if (!isWithinCap(ids.length)) {
+      showOverCap(queue);
+      return;
+    }
+    try {
+      const jobs = await readJobsById(api, ids);
+      if (jobs.length === 0) {
+        queue.show({ message: allGoneText(action) });
+        return;
+      }
+      await file(action, jobs.map((job) => job.id));
+    } catch (error) {
+      queue.show({ message: readFailedText(action, ids.length, error) });
+    }
   };
 }
 

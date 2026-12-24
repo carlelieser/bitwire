@@ -76,7 +76,7 @@ export function createEdit(api: Pick<EngineApi, "jobList">, transport: Pick<Engi
         return;
       }
       if (read.length === 0) {
-        queue.show({ message: allGoneText("edit", ids.length) });
+        queue.show({ message: allGoneText("edit") });
         return;
       }
       held.clear();

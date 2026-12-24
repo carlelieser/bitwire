@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ToastQueue } from "../components/toasts";
+import { toasts, ToastQueue } from "../components/toasts";
 import { EngineApi } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { Shell } from "../shell";
@@ -59,6 +59,18 @@ describe("actionRunner", () => {
 
     expect(asked).toEqual(["edit a", "addChecksum a", "copy a,b"]);
     expect(calls).toEqual([]);
+  });
+
+  it("tells the person the selection is too large, and asks for nothing, when more than 1,000 jobs are given to an action that reads them", () => {
+    toasts.items.forEach((toast) => toasts.dismiss(toast.id));
+    const { calls, asked, run } = setup();
+    const ids = Array.from({ length: 1001 }, (_, index) => `j${index}`);
+    for (const action of ["edit", "copy", "restart"] as const) {
+      run(action, ids);
+    }
+
+    expect([calls, asked]).toEqual([[], []]);
+    expect(toasts.items.map((toast) => toast.message)).toEqual(["Select at most 1,000 downloads for this.", "Select at most 1,000 downloads for this.", "Select at most 1,000 downloads for this."]);
   });
 
   it("does nothing for no jobs", () => {

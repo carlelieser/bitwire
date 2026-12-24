@@ -39,6 +39,17 @@ describe("Copy URL", () => {
     expect(copied).toEqual(["https://x.test/b\nhttps://x.test/a"]);
   });
 
+  it("says so in a toast, and copies nothing, when every job is gone", async () => {
+    const { api } = engine([]);
+    const queue = new ToastQueue();
+    const copied: string[] = [];
+
+    await urlCopier(api, (text) => Promise.resolve(void copied.push(text)), queue)(["a", "b"]);
+
+    expect(copied).toEqual([]);
+    expect(queue.items.map((toast) => toast.message)).toEqual(["The selected downloads were removed, so there's nothing to copy."]);
+  });
+
   it("says why when the read fails", async () => {
     const { api } = engine([], "engine busy");
     const queue = new ToastQueue();

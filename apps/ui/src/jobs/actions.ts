@@ -43,9 +43,6 @@ export function openableIds(rows: readonly Row[]): string[] {
 
 /** Enter and double-click open files when every selected job's file can be opened; otherwise they go to the details. */
 export function openOnEnter(rows: readonly Row[]): string[] {
-  if (!isWithinCap(rows.length)) {
-    return [];
-  }
   const openable = openableIds(rows);
   return openable.length === rows.length ? openable : [];
 }

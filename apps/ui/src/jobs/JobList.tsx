@@ -6,6 +6,7 @@ import { type Accessor, createEffect, createMemo, Index, on, Show } from "solid-
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
 import { createListWindow, fixedRows } from "../components/listWindow";
+import { showOverCap } from "./byId";
 import { editableIds, isAvailable, type JobAction, openableIds, sizeLimit } from "./actions";
 import { pointAnchor, rowAnchor } from "./anchors";
 import { spaceActions } from "./commands";
@@ -89,11 +90,11 @@ function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
     case "enter":
       return props.onEnter();
     case "reveal":
-      return sizeLimit("reveal", selected.length).isDisabled ? undefined : props.onAction("reveal", openableIds(rows));
+      return sizeLimit("reveal", selected.length).isDisabled ? showOverCap() : props.onAction("reveal", openableIds(rows));
     case "copy":
-      return sizeLimit("copy", selected.length).isDisabled ? undefined : props.onAction("copy", selected);
+      return sizeLimit("copy", selected.length).isDisabled ? showOverCap() : props.onAction("copy", selected);
     case "edit":
-      return sizeLimit("edit", selected.length).isDisabled ? undefined : props.onAction("edit", editableIds(rows));
+      return sizeLimit("edit", selected.length).isDisabled ? showOverCap() : props.onAction("edit", editableIds(rows));
     case "remove":
       return isAvailable("remove", props.isDimmed()) ? props.onAction("remove", selected) : undefined;
     case "menu":

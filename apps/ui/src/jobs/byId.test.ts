@@ -71,13 +71,26 @@ describe("the selection size an action that reads jobs works on", () => {
     (["pause", "resume", "retry", "cancel", "remove", "moveTop"] as const).forEach((action) => expect(sizeLimit(action, 1_000_000)).toEqual({ isDisabled: false }));
   });
 
-  it("shows those menu items disabled with the message for 1,001 selected, and the others as they were", () => {
+  it("lists those menu items together, last but for Cancel and Remove, each described by one line that can't be chosen", () => {
     const rows = Array.from({ length: 1001 }, (_, index) => ({ job: { ...job(`j${index}`), state: "failed" as const }, speed: 0, connections: 0, revision: 0 }));
-    const model = menuModel(menuGroups(rows));
-    const items = model.groups.flat();
+    const { groups } = menuModel(menuGroups(rows));
 
-    const disabled = items.filter((item) => item.isDisabled === true).map((item) => [item.id, item.hint]);
-    expect(disabled).toEqual([["restart", OVER_CAP_TEXT], ["copy", OVER_CAP_TEXT], ["edit", OVER_CAP_TEXT]]);
-    expect(items.find((item) => item.id === "retry")?.isDisabled).toBeUndefined();
+    const ids = (group: typeof groups[number] | undefined) => group?.map((item) => item.id);
+    expect(ids(groups.at(-2))).toEqual(["restart", "copy", "edit", "cap-note"]);
+    expect(ids(groups.at(-1))).toEqual(["cancel"]);
+    const together = groups.find((group) => group.some((item) => item.id === "cap-note")) ?? [];
+    expect(together.map((item) => [item.id, item.isUnavailable, item.describedBy, item.isNote])).toEqual([
+      ["restart", true, "bw-menu-cap-note", undefined],
+      ["copy", true, "bw-menu-cap-note", undefined],
+      ["edit", true, "bw-menu-cap-note", undefined],
+      ["cap-note", undefined, undefined, true],
+    ]);
+    expect(groups.flat().filter((item) => item.isNote === true).map((item) => item.label)).toEqual(["Select at most 1,000 downloads for these."]);
+  });
+
+  it("adds no line for a selection that fits", () => {
+    const rows = [{ job: job("a"), speed: 0, connections: 0, revision: 0 }];
+
+    expect(menuModel(menuGroups(rows)).groups.flat().some((item) => item.isNote === true || item.isUnavailable === true)).toBe(false);
   });
 });

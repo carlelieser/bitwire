@@ -5,7 +5,8 @@ import { type ColumnState, createColumnState } from "./columnState";
 import { createLayout } from "../detail/layout";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { MenuAnchor } from "../components";
-import { type JobAction, menuGroups, openOnEnter, queueChoices } from "./actions";
+import { type JobAction, menuGroups, openOnEnter, queueChoices, sizeLimit } from "./actions";
+import { showOverCap } from "./byId";
 import type { SizeBase } from "./format";
 import { createClock, type createRefresh } from "./hooks";
 import { JobList } from "./JobList";
@@ -47,7 +48,10 @@ function createListState(props: ListAndDetailsProps) {
   const elements: { grid?: HTMLDivElement; pane?: HTMLElement } = {};
   const enter = () => {
     const ids = openOnEnter(selected());
-    return ids.length > 0 ? props.onAction("open", ids) : elements.pane?.focus();
+    if (ids.length === 0) {
+      return elements.pane?.focus();
+    }
+    return sizeLimit("open", selected().length).isDisabled ? showOverCap() : props.onAction("open", ids);
   };
   /** A new view starts with nothing selected; the spec is silent on carrying a selection across. */
   createComputed(on(() => viewKey(props.view()), () => setSelection(EMPTY), { defer: true }));

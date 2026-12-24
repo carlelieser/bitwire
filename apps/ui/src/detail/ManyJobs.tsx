@@ -2,10 +2,13 @@ import { For, Index, Show } from "solid-js";
 
 import { Button, ProgressBar } from "../components";
 import { ACTION_LABELS, sizeLimit } from "../jobs/actions";
+import { OVER_CAP_NOTE } from "../jobs/byId";
 import { applicable, type Command } from "../jobs/commands";
 import { formatSize, percent, type SizeBase, VIEW_LABELS } from "../jobs/format";
 import type { Row } from "../jobs/table";
 import { combine } from "./model";
+
+const NOTE_ID = "detail-many-note";
 
 /** Two or more selected jobs: what they add up to, and what can be done to them. */
 export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; isDisabled: boolean; onCommand: (command: Command, ids: string[]) => void }) {
@@ -41,8 +44,19 @@ export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; isDi
         </Index>
       </dl>
       <div class="actions">
-        <For each={commands()}>{(command) => <Button disabled={props.isDisabled || sizeLimit(command, props.rows.length).isDisabled} hint={sizeLimit(command, props.rows.length).hint} onClick={() => run(command)}>{ACTION_LABELS[command]}</Button>}</For>
+        <For each={commands()}>
+          {(command) => (
+            <Button disabled={props.isDisabled || sizeLimit(command, props.rows.length).isDisabled} hint={sizeLimit(command, props.rows.length).hint} describedBy={sizeLimit(command, props.rows.length).isDisabled ? NOTE_ID : undefined} onClick={() => run(command)}>
+              {ACTION_LABELS[command]}
+            </Button>
+          )}
+        </For>
       </div>
+      <Show when={commands().some((command) => sizeLimit(command, props.rows.length).isDisabled)}>
+        <p class="detail-note" id={NOTE_ID}>
+          {OVER_CAP_NOTE}
+        </p>
+      </Show>
     </div>
   );
 }

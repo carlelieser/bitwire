@@ -1,6 +1,7 @@
 // Reading selected jobs from the engine by id, for the actions that need
 // each job's own data (FEATURES F-5.1 "Selection and keyboard").
 
+import { toasts, type ToastQueue } from "../components/toasts";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 
@@ -9,6 +10,9 @@ export const MAX_BY_ID = 1000;
 
 /** The tooltip of an action that is disabled because too many downloads are selected. */
 export const OVER_CAP_TEXT = "Select at most 1,000 downloads for this.";
+
+/** The line that follows the disabled items of the menu and the pane. */
+export const OVER_CAP_NOTE = "Select at most 1,000 downloads for these.";
 
 /** Whether Copy URL, Open, Reveal, Edit…, and Re-download work on a selection this size. */
 export function isWithinCap(count: number): boolean {
@@ -37,9 +41,14 @@ export async function readAllById(api: Pick<EngineApi, "jobList">, ids: readonly
   return jobs;
 }
 
-/** What a toast says when a read found none of the downloads an action was for. */
-export function allGoneText(verb: string, count: number): string {
-  return count === 1 ? `Bitwire couldn't ${verb} the download: it is no longer in the list.` : `Bitwire couldn't ${verb} ${count.toLocaleString()} downloads: they are no longer in the list.`;
+/** What a toast says when a read found none of the downloads an action was for; `verb` is "edit", "download again", "copy", "open", or "reveal". */
+export function allGoneText(verb: string): string {
+  return `The selected downloads were removed, so there's nothing to ${verb}.`;
+}
+
+/** Tells the person that the action they chose needs fewer downloads selected. */
+export function showOverCap(queue: ToastQueue = toasts): void {
+  queue.show({ message: OVER_CAP_TEXT });
 }
 
 /** What a toast says when a read failed. */

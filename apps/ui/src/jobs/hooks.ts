@@ -7,14 +7,14 @@ import { toasts, type ToastQueue } from "../components/toasts";
 import { copier } from "../detail/copy";
 import type { EngineTransport } from "../engine/transport";
 import type { Shell } from "../shell";
-import { isAvailable, type JobAction } from "./actions";
+import { isAvailable, type JobAction, sizeLimit } from "./actions";
 import { createEdit } from "./editSession";
-import { allGoneText, readFailedText, readJobsById } from "./byId";
+import { allGoneText, readFailedText, readJobsById, showOverCap } from "./byId";
 import { type Command } from "./commands";
 import { urlCopy } from "./clipboard";
 import { commandRunner } from "./failure";
 import { planRemoval, type RemovalPlan } from "./removal";
-import { fileRunner, type MoveAction, moveRunner, removalRunner } from "./runners";
+import { fileReader, type MoveAction, moveRunner, removalRunner } from "./runners";
 import type { JobTable } from "./table";
 
 /** Visible rows refresh at 4 Hz (FEATURES §5 "Live updates"). */
@@ -56,7 +56,7 @@ const MOVES: ReadonlySet<JobAction> = new Set(["moveTop", "moveBottom", "moveToQ
 /** Sends each action where it is done: the engine, the shell for files, or `handlers` for the questions and the clipboard. */
 export function actionRunner(api: EngineApi, shell: Shell, handlers: Handlers) {
   const command = commandRunner(api);
-  const file = fileRunner(shell);
+  const file = fileReader(api, shell);
   const move = moveRunner(api);
   const ask: Partial<Record<JobAction, (ids: string[]) => void>> = {
     cancel: handlers.remove,
@@ -72,6 +72,8 @@ export function actionRunner(api: EngineApi, shell: Shell, handlers: Handlers) {
     }
     if (action === "open" || action === "reveal") {
       void file(action, ids);
+    } else if (sizeLimit(action, ids.length).isDisabled) {
+      showOverCap();
     } else if (MOVES.has(action)) {
       void move(action as MoveAction, ids, queue);
     } else {
@@ -107,7 +109,7 @@ export function urlCopier(api: Pick<EngineApi, "jobList">, copy: ReturnType<type
     try {
       const jobs = await readJobsById(api, ids);
       if (jobs.length === 0) {
-        queue.show({ message: allGoneText("copy the URL of", ids.length) });
+        queue.show({ message: allGoneText("copy") });
         return;
       }
       const { text, what } = urlCopy(jobs);
@@ -143,7 +145,7 @@ export function createRedownload(api: EngineApi, queue: ToastQueue = toasts) {
           return;
         }
         if (read.length === 0) {
-          queue.show({ message: allGoneText("download again", ids.length) });
+          queue.show({ message: allGoneText("download again") });
           return;
         }
         setJobs(read);

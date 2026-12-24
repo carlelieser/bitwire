@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineApi, type JobState, type JobView } from "../engine/rpc.gen";
+import { ToastQueue } from "../components/toasts";
 import type { EngineTransport } from "../engine/transport";
 import { actionRunner, createRedownload } from "./hooks";
 import { redownloadDialog } from "./redownload";
@@ -56,6 +57,16 @@ describe("the re-download question", () => {
     await redownload.ask(["a", "gone", "b"]);
 
     expect(redownload.jobs()?.map((job) => job.id)).toEqual(["a", "b"]);
+  });
+
+  it("says so in a toast, and asks nothing, when every job is gone", async () => {
+    const { api } = setup();
+    const queue = new ToastQueue();
+    const redownload = createRedownload(api, queue);
+    await redownload.ask(["gone"]);
+
+    expect(redownload.jobs()).toBeNull();
+    expect(queue.items.map((toast) => toast.message)).toEqual(["The selected downloads were removed, so there's nothing to download again."]);
   });
 
   it("sends nothing when it is dismissed", async () => {

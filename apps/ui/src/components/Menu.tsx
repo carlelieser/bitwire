@@ -23,8 +23,13 @@ export interface MenuItemSpec {
   /** Set for an item that switches something on or off; the menu reads it as a checkbox. */
   isChecked?: boolean;
   isDisabled?: boolean;
-  /** Says why the item is disabled, as a tooltip and to a screen reader. */
+  /** Says why the item is unavailable, as a tooltip. */
   hint?: string;
+  /** Shown as unavailable but kept reachable by the keyboard; choosing it does nothing. `describedBy` names the line that says why. */
+  isUnavailable?: boolean;
+  describedBy?: string;
+  /** A line of text that is no item: it cannot be chosen or focused. */
+  isNote?: boolean;
 }
 
 export interface MenuProps {
@@ -110,6 +115,20 @@ function MenuEntry(props: { item: MenuItemSpec; onSelect: (id: string) => void }
 }
 
 function Leaf(props: { item: MenuItemSpec; onSelect: (id: string) => void }) {
+  if (props.item.isNote === true) {
+    return (
+      <p class="bw-menu-note" id={`bw-menu-${props.item.id}`}>
+        {props.item.label}
+      </p>
+    );
+  }
+  if (props.item.isUnavailable === true) {
+    return (
+      <DropdownMenu.Item class="bw-menu-item" data-menu-item={props.item.id} aria-disabled="true" aria-describedby={props.item.describedBy} title={props.item.hint} closeOnSelect={false}>
+        {props.item.label}
+      </DropdownMenu.Item>
+    );
+  }
   return (
     <Show
       when={props.item.isChecked !== undefined}
