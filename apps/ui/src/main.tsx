@@ -5,6 +5,7 @@ import { render } from "solid-js/web";
 
 import { AddWindow } from "./add/AddWindow";
 import { App } from "./App";
+import { localeFromAddress, startLocale } from "./i18n";
 import { TauriTransport } from "./engine/tauri";
 import { LimitWindow } from "./limits/LimitWindow";
 import { SettingsWindow } from "./settings/SettingsWindow";
@@ -15,6 +16,7 @@ const root = document.getElementById("root");
 if (root === null) {
   throw new Error("index.html has no #root element");
 }
+startLocale({ locale: localeFromAddress(location.search) }, document.documentElement);
 const label = getCurrentWebviewWindow().label;
 render(() => {
   const client = createClientSettingsFor(tauriShell);
