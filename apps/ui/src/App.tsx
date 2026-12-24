@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { ToastHost, toasts } from "./components";
-import { type Connection, isListDimmed } from "./engine/connection";
+import { isListDimmed } from "./engine/connection";
 import { ConnectionBanner } from "./engine/ConnectionBanner";
 import { StatusText } from "./engine/StatusText";
 import { type FailedConnection, StartFailed } from "./engine/StartFailed";

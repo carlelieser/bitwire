@@ -17,7 +17,7 @@ describe("the words for a refused download folder", () => {
   });
 
   it("leave a refusal the window words elsewhere, and one that is not the engine's", () => {
-    expect(folderRefusal(refusal({ kind: "invalid_input", field: "storage.default_dir" }))).toBeUndefined();
+    expect(folderRefusal(refusal({ kind: "invalid_input", field: "directory" }))).toBeUndefined();
     expect(folderRefusal(refusal({ kind: "invalid_input", allowed: { name: "oneOf", values: ["a"] } }))).toBeUndefined();
     expect(folderRefusal(refusal({ kind: "forbidden", locked: { layer: "policy" } as never }))).toBeUndefined();
     expect(folderRefusal(new Error("Bitwire isn't connected to the engine."))).toBeUndefined();
