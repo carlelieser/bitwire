@@ -9,7 +9,7 @@ import { usePlugins } from "../plugins/context";
 import { createAddFlow } from "../add/flow";
 import { CategoriesProvider } from "../categories/context";
 import { toasts } from "../components";
-import type { JobView } from "../engine/rpc.gen";
+import type { AddedJobs } from "../add/submit";
 import type { Scheduler } from "../engine/scheduler";
 import type { EngineTransport } from "../engine/transport";
 import type { SpeedLimit } from "../limits/speedLimit";
@@ -60,9 +60,13 @@ export function JobsView(props: JobsViewProps) {
   const findJob = (input: string) => table.withInput(input)?.job;
   const { session: adder, route, isDropOver } = createAddFlow({ api, shell: props.shell, findJob, isMac, isSkipping: props.skipAddDialog });
   const reveal = createReveal(props.sidebar, api);
-  const added = (jobs: JobView[], notice: string | undefined) => {
+  const added = ({ ids, jobs }: AddedJobs, notice: string | undefined) => {
     adder.close();
-    reveal.showJobs(jobs);
+    if (jobs.length === ids.length) {
+      reveal.showJobs(jobs);
+    } else {
+      reveal.showIds(ids);
+    }
     if (notice !== undefined) {
       toasts.show({ message: notice });
     }

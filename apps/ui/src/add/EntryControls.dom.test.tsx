@@ -20,7 +20,7 @@ async function open() {
   const { api } = await fakeApi("all");
   let form: AddForm | undefined;
   render(() => {
-    form = createAddForm(api, Array.from({ length: ROWS }, (_, index) => link(index)).join("\n"), () => job);
+    form = createAddForm(api, Array.from({ length: ROWS }, (_, index) => link(index)).join("\n"), { findJob: () => job });
     return (
       <>
         <button type="button">Before</button>

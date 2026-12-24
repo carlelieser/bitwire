@@ -33,10 +33,18 @@ export function notAddedNotice(rows: readonly LeftOut[]): string | undefined {
   return said.length === 0 ? undefined : said.join(" ");
 }
 
-/** Everything an add has to say of its rows, as one text; nothing when it added them all. */
-export function addNotice(added: Pick<Added, "notApplied" | "notAdded">): string | undefined {
+/** The count of an add whose views could not all be read back, so its jobs can't be named. */
+export function unreadNotice(added: Pick<Added, "ids" | "jobs">): string | undefined {
+  if (added.jobs.length === added.ids.length) {
+    return undefined;
+  }
+  return added.ids.length === 1 ? "Added 1 download." : `Added ${added.ids.length.toLocaleString("en-US")} downloads.`;
+}
+
+/** Everything an add has to say of its rows, as one text; nothing when it added them all and read them back. */
+export function addNotice(added: Pick<Added, "ids" | "jobs" | "notApplied" | "notAdded">): string | undefined {
   const left = added.notAdded.map(({ entry, reason }) => ({ name: displayName(entry), reason }));
-  const notices = [notAddedNotice(left), notAppliedNotice(added.notApplied.map(displayName))];
+  const notices = [unreadNotice(added), notAddedNotice(left), notAppliedNotice(added.notApplied.map(displayName))];
   const said = notices.filter((notice) => notice !== undefined);
   return said.length === 0 ? undefined : said.join(" ");
 }

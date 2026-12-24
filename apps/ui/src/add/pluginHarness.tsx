@@ -14,7 +14,9 @@ import { type GatedCall, GatedPlugins } from "../testing/gatedPlugins";
 import { ManualScheduler } from "../testing/manualScheduler";
 import { person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
+import type { Limits } from "./submit";
 import { PLAN_DELAY_MS } from "./plan";
+import { paramsRefusal } from "../testing/schemaCheck";
 
 export const RELEASE = "https://github.com/acme/tool/releases/tag/v2.iso";
 export const OTHER = "https://media.example/clips/talk.mkv";
@@ -65,6 +67,7 @@ export interface OpenOptions {
   findJob?: (input: string) => JobView | undefined;
   /** Descriptions to leave unanswered, by plugin id. */
   held?: readonly string[];
+  limits?: Limits;
 }
 
 export async function open(initial: string, plugins: PluginView[], docs: Record<string, unknown>, options: OpenOptions = {}): Promise<Opened> {
@@ -75,7 +78,7 @@ export async function open(initial: string, plugins: PluginView[], docs: Record<
   const added: JobView[][] = [];
   render(() => (
     <PluginsProvider gateway={gated.gateway} scheduler={scheduler}>
-      <AddDialog api={api} transport={transport} initial={initial} findJob={options.findJob ?? (() => undefined)} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={(jobs) => added.push(jobs)} chooseFolder={async () => null} />
+      <AddDialog api={api} transport={transport} initial={initial} findJob={options.findJob ?? (() => undefined)} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={({ jobs }) => added.push(jobs)} chooseFolder={async () => null} limits={options.limits} />
     </PluginsProvider>
   ));
   gated.take("list").answer({ plugins, canSideload: false });
@@ -114,7 +117,17 @@ export function plannedWith(asked: PlanStepsParams, input: string): Record<strin
 }
 
 export const download = () => screen.getByRole("button", { name: "Download" }) as HTMLButtonElement;
-export const sent = (calls: [string, unknown][]) => calls.filter(([method]) => method === "job.add").map(([, params]) => params as { inputs: unknown[]; options: Record<string, unknown>; onDuplicate: string });
+/** Each `job.add` sent, each checked against the engine's own schema first, so a field the engine does not take fails the test. */
+export const sent = (calls: [string, unknown][]) =>
+  calls
+    .filter(([method]) => method === "job.add")
+    .map(([, params]) => {
+      const refused = paramsRefusal("job.add", params);
+      if (refused !== undefined) {
+        throw new Error(`job.add would be refused at ${refused}`);
+      }
+      return params as { inputs: unknown[]; options: Record<string, unknown>; onDuplicate: string };
+    });
 /** The first section of that name: a row's resolver comes before its steps, which a plugin may also run under the same name. */
 export const section = (name: string) => screen.getAllByRole("region", { name })[0] as HTMLElement;
 export const sectionCount = () => screen.queryAllByRole("region").length;

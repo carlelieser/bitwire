@@ -50,8 +50,7 @@ fn failed_job() -> JobView {
     );
     shown.queue = night_queue();
     shown.category = "other".to_owned();
-    shown.created_at = 1_782_000_000;
-    shown.completed_at = Some(1_709_251_199);
+    (shown.created_at, shown.completed_at) = (1_782_000_000, Some(1_709_251_199));
     shown.directory = Some("/home/me/iso".to_owned());
     shown.error = Some(bw_core::api::job::JobErrorView {
         kind: "network".to_owned(),

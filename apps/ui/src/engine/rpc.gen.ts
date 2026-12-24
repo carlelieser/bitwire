@@ -9,6 +9,12 @@ export interface RpcCaller {
  */
 export interface AddEntry {
   /**
+   * The add dialog's answers for the resolver `job.probe` named, keyed
+   * `plugin:<id>/<name>` (PLUGINS §7.5). Stored sealed; only that
+   * resolver reads them, and answers for another reach no plugin.
+   */
+  answers?: Record<string, Record<string, FieldValue>>;
+  /**
    * Its category's id, in place of the shared one.
    */
   category?: string;
@@ -26,6 +32,11 @@ export interface AddEntry {
    */
   key?: string;
   /**
+   * The media type its probe found: advice the rules are judged on
+   * (FEATURES F-3.6 "Facts at the add").
+   */
+  mime?: string;
+  /**
    * The file's name, instead of the one the server suggests.
    */
   name?: string;
@@ -39,6 +50,19 @@ export interface AddEntry {
    * `checksum` is; kept with the sidecar file as its origin.
    */
   publishedChecksum?: string;
+  /**
+   * The size its probe found, in bytes, as advice like `mime`.
+   */
+  size?: number;
+  /**
+   * Options for its `resource` and `job` steps, by step, laid over the
+   * options its rule's step carries. Stored sealed.
+   */
+  stepOptions?: Record<string, Record<string, FieldValue>>;
+  /**
+   * The name its probe found, as advice like `mime`.
+   */
+  suggestedName?: string;
 }
 
 /**
@@ -102,6 +126,15 @@ export interface AddOptions {
    */
   referrer?: Secret;
   /**
+   * How every job of the call begins; `queued` when absent.
+   */
+  start?: AddStart;
+  /**
+   * Options for the call's `batch` steps, by step (PLUGINS §5.3): one
+   * set for the batch, kept sealed by every job of the call.
+   */
+  stepOptions?: Record<string, Record<string, FieldValue>>;
+  /**
    * Replaces Bitwire's own `User-Agent`.
    */
   userAgent?: string;
@@ -152,6 +185,14 @@ export interface AddResult {
    */
   skippedCount?: number;
 }
+
+/**
+ * How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are
+ * stored in this state in the add's own write, so a job added paused never
+ * starts, however soon its queue has a slot. From v0.2, **Start at…**
+ * adds a value here, `{ "at": seconds }`, by the same seam.
+ */
+export type AddStart = "queued" | "paused";
 
 /**
  * The values a setting takes: its choices, or its kind with its range.
@@ -618,6 +659,10 @@ export interface ErrorData {
    */
   queryLimit?: QueryLimit;
   /**
+   * `internal`: what went wrong, when a client can act on it.
+   */
+  reason?: InternalReason;
+  /**
    * `host_busy`: when the host's quiet period ends, in Unix seconds.
    */
   retryAt?: number;
@@ -628,7 +673,8 @@ export interface ErrorData {
   rule?: RefusedRule;
   /**
    * `invalid_input` of a link or folder longer than a job's may be
-   * (ARCHITECTURE §9.2): how long it was, and the most it may be.
+   * (ARCHITECTURE §9.2), and `internal` of a reply too large for a
+   * message: how long it was, and the most it may be.
    */
   size?: SizeExceeded;
   /**
@@ -673,6 +719,13 @@ export interface ExtensionView {
  * itself (FEATURES §5 "Engine errors").
  */
 export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
+
+/**
+ * A field's value, as the add dialog sends it: `string`, `text`, `url`,
+ * and `select` a string, `number` a number, `bool` a boolean, `list` and
+ * `multiselect` a list of strings, `map` an object of strings.
+ */
+export type FieldValue = string | number | boolean | string[] | Record<string, string>;
 
 /**
  * The job stayed in its folder: `category`'s folder, which is not kept,
@@ -722,6 +775,11 @@ export interface IgnoredSetting {
 }
 
 export type Include = "segments" | "connections" | "request" | "log";
+
+/**
+ * Why a call failed as `internal`, when a client can do better than say so.
+ */
+export type InternalReason = "reply_too_large";
 
 /**
  * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
@@ -1096,7 +1154,8 @@ export interface ListResult {
    */
   jobs: JobView[];
   /**
-   * Absent on the last page.
+   * Absent on the last page; present whenever more follow, however
+   * many jobs this page holds.
    */
   nextCursor?: string;
   /**
@@ -2211,7 +2270,9 @@ export interface JobListParams {
    */
   ids?: string[];
   /**
-   * 1 to 1,000; defaults to 100.
+   * 1 to 1,000; defaults to 100. A page of jobs may hold fewer, when
+   * their views would pass the listing's bytes, and still give
+   * `nextCursor` (ARCHITECTURE §9.2).
    */
   limit?: number;
   /**
