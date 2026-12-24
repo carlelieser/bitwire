@@ -54,7 +54,7 @@ function StandaloneDialog(props: AddWindowProps) {
   const api = new EngineApi(props.transport);
   const categories = createLiveCategories(api, props.transport);
   const table = new JobTable();
-  const sync = new JobSync(api, table, () => undefined);
+  const sync = new JobSync(api, table, { changed: () => undefined });
   onCleanup(() => sync.stop());
   void sync.start(props.transport);
   const added = createAddSession();
@@ -75,7 +75,7 @@ function StandaloneDialog(props: AddWindowProps) {
           sizeBase={sizeBase(navigator.platform)}
           isMac={/mac/i.test(navigator.platform)}
           onClose={close}
-          onAdded={(jobs, notice) => reportAdded(props.shell, jobs, notice)}
+          onAdded={(added, notice) => reportAdded(props.shell, added.jobs, notice)}
           chooseFolder={props.shell.chooseFolder}
         />
       </CategoriesProvider>

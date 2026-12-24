@@ -16,7 +16,7 @@ async function open() {
   let form: ReturnType<typeof createAddForm> | undefined;
   const shown = (input: string) => form?.entries().find((entry) => entry.input === input);
   render(() => {
-    form = createAddForm(api, `${FIRST}\n${SECOND}`, () => undefined);
+    form = createAddForm(api, `${FIRST}\n${SECOND}`, { findJob: () => undefined });
     return <>{form.entries().map((entry) => (form?.selected()?.input === entry.input ? <AdvancedSection form={form as never} entry={entry} state={state} fallback={undefined} /> : null))}</>;
   });
   await settleReads();

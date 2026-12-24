@@ -16,15 +16,15 @@ import { type Change, createSender } from "./sending";
 /** The most downloads one read of a category's downloads gives (`job.list` takes 1 to 1,000). */
 export const COUNT_LIMIT = 1000;
 
-/** How many downloads are in the category, which a removal hands back to the rules: what the first page holds, and whether there are more past it. */
+/** How many downloads are in the category, which a removal hands back to the rules: what the first page holds, and whether there are more past it. The page is of ids, which the engine never ends early for their bytes, as it may a page of downloads (ARCHITECTURE §9.2). */
 export interface Count {
   count: number;
   isMore: boolean;
 }
 
 export async function countInCategory(api: EngineApi, id: string): Promise<Count> {
-  const page = await api.jobList({ category: id, limit: COUNT_LIMIT });
-  return { count: page.jobs.length, isMore: page.nextCursor !== undefined };
+  const page = await api.jobList({ category: id, fields: "ids", limit: COUNT_LIMIT });
+  return { count: page.ids?.length ?? 0, isMore: page.nextCursor !== undefined };
 }
 
 /** What a sheet saves: a category of a list, which is new or already there. */
