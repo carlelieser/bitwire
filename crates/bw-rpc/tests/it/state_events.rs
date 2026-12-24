@@ -82,8 +82,8 @@ impl Connection {
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_job_that_failed_before_its_first_change_was_told_is_told_failed_once() {
+/// A subscriber whose feed is held in a send, and a connection to add with.
+async fn held_subscriber_and_adder() -> (Connection, Connection) {
     let setup = Setup {
         bounds: Bounds {
             outbound_messages: 1,
@@ -115,7 +115,12 @@ async fn a_job_that_failed_before_its_first_change_was_told_is_told_failed_once(
             json!({ "inputs": fillers, "options": { "queue": held["id"] } }),
         )
         .await;
+    (slow, adder)
+}
 
+#[tokio::test(start_paused = true)]
+async fn a_job_that_failed_before_its_first_change_was_told_is_told_failed_once() {
+    let (mut slow, mut adder) = held_subscriber_and_adder().await;
     let added = adder.call("job.add", json!({ "inputs": [URL] })).await;
     let id = added["jobs"][0]["id"].clone();
     adder
