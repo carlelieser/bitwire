@@ -6,10 +6,9 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "pnpm test:unit && pnpm test:smoke",
-    "test:unit": "vitest run",
-    "test:smoke": "vite build --mode chromium && playwright test",
+    "test": "vitest run",
     "build": "tsc --noEmit && vite build --mode chromium && vite build --mode firefox",
+    "smoke": "vite build --mode chromium && playwright test",
     "lint": "vite build --mode firefox && web-ext lint --source-dir dist/firefox"
   },
   "devDependencies": {
