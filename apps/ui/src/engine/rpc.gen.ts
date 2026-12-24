@@ -51,7 +51,8 @@ export interface AddEntry {
    */
   publishedChecksum?: string;
   /**
-   * The size its probe found, in bytes, as advice like `mime`.
+   * The size its probe found, in bytes, as advice like `mime`. Anything
+   * but an unsigned integer is refused with `data.path` at it.
    */
   size?: number;
   /**
