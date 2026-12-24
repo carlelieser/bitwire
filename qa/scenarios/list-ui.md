@@ -1,0 +1,30 @@
+# The download list's UI step (QA B)
+
+Platforms macOS, Windows, Linux; Network host-only; Criticality C2; Tier MVP.
+Scenarios for the list as it moves onto the engine-held view (Lead B's series:
+#242 counts, then the palette's Downloads group and the list itself). Each is
+written when its PR is on `main`.
+
+## QA-LSU-01: The sidebar's numbers follow the engine
+
+- Journey: add downloads, remove them all, live through an engine restart, and read true numbers in the sidebar each time.
+- Added 2026-12-24 with #242 (main ca1d9324), which reads the counts from the engine (`job.counts`).
+- Documentation:
+  - D1 `FEATURES.md` §F-5.1 Sidebar, **Counts**: "the numbers are the engine's, from one `job.counts` read (ARCHITECTURE §9.2) that gives every count at once: **All** is every job, history included; a state's is the jobs in the engine states of its group (the table above), so each job counts once in a state; a queue's and a category's are the jobs in it, a queue or category with none showing 0."
+  - D2 same: "They are read when the window opens, and again after the events that change one (ARCHITECTURE §9.4): `job.added` and `job.removed`; … and `events.resync` and the engine's return. The read waits until those events pause for 150 ms, and at the latest 1 s after the first of them"
+  - D3 `FEATURES.md` §F-5.1 Job list, Header: "View title | Left | Sidebar item name and job count in secondary text: "All · 1,284""
+  - D4 `FEATURES.md` §F-5.1 Selection and keyboard: "`⌘/Ctrl`+click, `Shift`+click, `⌘/Ctrl+A` | Toggle, range, select all"
+  - D5 `FEATURES.md` §F-5.1 Confirmation dialogs, Remove (finished): "Remove {n} downloads from the list?"; **Keep** / **Remove**
+- Fixtures: FX-SMALL (`small.bin`), FX-CD (`report été.pdf`), FX-SIDECAR (`file.iso`).
+- The bound on a count is 2 s after the engine shows the change: D2's 1 s, and 1 s for the read itself and the harness's polling. Lead B notes the counts may trail a change by up to 500 ms (accepted in P-54), which is inside it.
+- Steps:
+  1. Add the three fixtures with the add dialog's defaults — wait: all Completed in the engine, bound 60 s; then the counts, bound 2 s.
+     - Check 1.1 [D1, D2, D3]: All, Completed and Default read 3; Documents, Disk images and Other read 1; every other state and category reads 0; the title reads "All · 3". The expected numbers are worked out from the engine's own list of jobs.
+  2. Click a row, `Ctrl+A`, `Delete` — wait: the dialog, bound 2 s.
+     - Check 2.1 [D4, D5]: the title is "Remove 3 downloads from the list?".
+     **Remove** — wait: the engine lists no download, bound 5 s; then the counts, bound 2 s.
+     - Check 2.2 [D1, D2]: every sidebar item reads 0 and the list shows no row.
+  3. Add FX-SMALL again — wait: one Completed download, bound 60 s. Kill the engine process in the guest — wait: another engine process answers, bound 60 s; then the counts, bound 5 s (the window has to notice the engine's return first).
+     - Check 3.1 [D1, D2]: All, Completed and Default read 1 and every other item what the engine's list gives.
+- Goal: the numbers are the engine's after each change.
+- Not covered yet: more downloads than the list holds; a count read that fails and is retried; counts while a search or filter is in force (QA-LST-01 checks that a search leaves them alone).

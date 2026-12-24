@@ -5,6 +5,7 @@ import { CATEGORY_EDIT_SCENARIOS } from "./categoryEdits.ts";
 import { CATEGORY_REFUSAL_SCENARIOS } from "./categoryRefusals.ts";
 import { CLI_SCENARIOS } from "./cli.ts";
 import { LIST_SCENARIOS } from "./list.ts";
+import { LIST_COUNT_SCENARIOS } from "./listCounts.ts";
 import { CONTROL_SCENARIOS } from "./control.ts";
 import { HISTORY_SCENARIOS } from "./history.ts";
 import { INTEGRITY_SCENARIOS } from "./integrity.ts";
@@ -24,6 +25,7 @@ export const SCENARIOS: readonly Scenario[] = [
   ...REMOVE_SCENARIOS,
   ...CLI_SCENARIOS,
   ...LIST_SCENARIOS,
+  ...LIST_COUNT_SCENARIOS,
   ...SETTINGS_SCENARIOS,
   ...SETTINGS_RAISE_SCENARIOS,
   ...HISTORY_SCENARIOS,
