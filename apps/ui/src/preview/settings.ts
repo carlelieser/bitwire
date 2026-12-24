@@ -24,6 +24,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "engine.idle_exit": "10m",
   "limits.download": undefined,
   "limits.presets": ["1MB", "5MB", "10MB"],
+  "plugins.allow_sideload": true,
   "resume.on_remote_change": "restart",
   "retry.base": "1s",
   "retry.cap": "5m",
