@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod add_fingerprint;
+mod add_key_rows;
 mod bulk;
 mod caps;
 mod categories;

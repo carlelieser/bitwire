@@ -167,7 +167,9 @@ impl StatePort for GatedState {
     }
 
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {
-        self.inner.jobs_with_inputs(inputs).await
+        let read = self.inner.jobs_with_inputs(inputs).await;
+        self.wait_if_held(&self.is_holding_inputs).await;
+        read
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {

@@ -1,5 +1,5 @@
-//! A state store over [`MemoryState`] that can hold one read of a job, or
-//! of the queues, after it read the records, so a test can land a change
+//! A state store over [`MemoryState`] that can hold one read of a job, of
+//! the queues, or of the jobs with some inputs, after it read the records, so a test can land a change
 //! between a read and what the reader does with it, can refuse the
 //! batches a test picks, and can fail reads of the queues.
 
@@ -23,6 +23,7 @@ pub struct GatedState {
     /// The job whose next read is held, whichever reads come first.
     holding_job: Mutex<Option<JobId>>,
     is_holding_queues: AtomicBool,
+    is_holding_inputs: AtomicBool,
     is_holding_history: AtomicBool,
     is_holding_ageing: AtomicBool,
     /// How many jobs each batch that started jobs ageing started.
@@ -44,6 +45,7 @@ impl GatedState {
             is_holding: AtomicBool::new(false),
             holding_job: Mutex::new(None),
             is_holding_queues: AtomicBool::new(false),
+            is_holding_inputs: AtomicBool::new(false),
             is_holding_history: AtomicBool::new(false),
             is_holding_ageing: AtomicBool::new(false),
             ageing: Mutex::default(),
@@ -74,6 +76,14 @@ impl GatedState {
     pub fn hold_next_queues_read(&self) {
         self.is_released.send_replace(false);
         self.is_holding_queues.store(true, Ordering::SeqCst);
+    }
+
+    /// The next read of the jobs with some inputs, which only an add's
+    /// check of duplicates makes, reads them, then waits for
+    /// [`Self::release`] before it hands them over.
+    pub fn hold_next_inputs_read(&self) {
+        self.is_released.send_replace(false);
+        self.is_holding_inputs.store(true, Ordering::SeqCst);
     }
 
     /// How many reads of jobs, their resources, and their belongings

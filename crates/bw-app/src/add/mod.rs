@@ -126,6 +126,9 @@ impl Engine {
         let new: NewJob = add.into();
         let name = new.name.clone().unwrap_or_default();
         let added = self.add_all(vec![new], OnDuplicate::Add).await?;
+        if let Some(&(_, id)) = added.same_add.first() {
+            return self.job(id).await;
+        }
         added.jobs.into_iter().next().ok_or(AppError::NameTaken(name))
     }
 
@@ -145,13 +148,18 @@ impl Engine {
         let news = news.collect::<Result<Vec<_>, _>>()?;
         let keyed = keys::keyed(&news)?;
         let same = self.same_adds(&keyed).await?;
+        let repeats = keys::repeats(&news, on_duplicate);
         let rows = news.into_iter().zip(keyed).enumerate();
         let rows = rows.filter(|(index, _)| !same.contains_key(index)).collect();
         let (mut records, mut extras, contexts) = self.row_records(rows).await?;
+        let repeat = |id: &JobId| extras.positions.get(id).is_some_and(|row| repeats.contains(row));
+        records.retain(|record| !repeat(&record.id));
         let skipped = if on_duplicate == OnDuplicate::Add {
             Vec::new()
         } else {
-            self.settle_duplicates(&mut records, on_duplicate).await?
+            let answered = same.values().copied().collect();
+            self.settle_duplicates(&mut records, on_duplicate, &answered)
+                .await?
         };
         let not_added = self.leave_out_existing(&mut records, &mut extras).await?;
         self.seal_kept(&records, &contexts, &mut extras).await?;
