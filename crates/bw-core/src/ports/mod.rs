@@ -14,6 +14,7 @@ mod job_counts;
 mod job_query;
 mod net_env;
 mod plugin_state;
+mod plugins;
 mod policy;
 mod protocol;
 mod random;
@@ -43,6 +44,7 @@ pub use plugin_state::{
     MAX_KV_KEY_BYTES, MAX_KV_LISTED_BYTES, MAX_KV_LISTED_KEYS, MAX_KV_VALUE_BYTES, PluginRecord,
     PluginStatePort, kv_row_bytes,
 };
+pub use plugins::{Grant, PluginInstall, PluginRefusal, PluginRefusalKind, PluginsPort};
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use random::RandomPort;
