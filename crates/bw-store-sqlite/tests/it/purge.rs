@@ -73,6 +73,8 @@ fn queued(queue: QueueId, secret: &str) -> JobRecord {
         is_category_chosen: false,
         is_folder_by_category: false,
         is_file_replaced: false,
+        seeding: None,
+        swarm: Default::default(),
         conflict: Default::default(),
     }
 }

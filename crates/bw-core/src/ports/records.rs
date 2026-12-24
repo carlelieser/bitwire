@@ -11,6 +11,7 @@ use crate::log::LoggedEntry;
 use crate::ports::{AuthChallenge, FailureDetail, JobConflict};
 use crate::response::ProbeResponse;
 use crate::time::Timestamp;
+use crate::torrent::{Seeding, SwarmOptions, TorrentProgress, TorrentRecord};
 use crate::validator::Validator;
 
 /// A job's request context as it is stored: XChaCha20-Poly1305 ciphertext
@@ -144,6 +145,11 @@ pub struct JobRecord {
     pub is_file_replaced: bool,
     /// What the job does when a file has its name, fixed when it was added.
     pub conflict: JobConflict,
+    /// Where a complete torrent job is with seeding; `None` for any other
+    /// job. Seeding is not a state (ARCHITECTURE §5.1).
+    pub seeding: Option<Seeding>,
+    /// A torrent job's own options; the defaults for any other job.
+    pub swarm: SwarmOptions,
 }
 
 /// Which `Complete` jobs with a place in the completion order the
@@ -194,6 +200,10 @@ pub struct JobBelongings {
     pub segment_maps: Vec<(ResourceId, Vec<u8>)>,
     pub request_context: Option<SealedContext>,
     pub last_response: Option<ProbeResponse>,
+    /// A torrent job's torrent, with its priorities.
+    pub torrent: Option<TorrentRecord>,
+    /// What a torrent job has done.
+    pub torrent_progress: Option<TorrentProgress>,
     /// Its log, oldest first.
     pub log: Vec<LoggedEntry>,
 }

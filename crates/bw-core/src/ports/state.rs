@@ -11,6 +11,7 @@ use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::response::ProbeResponse;
 use crate::time::Timestamp;
+use crate::torrent::{FilePriority, TorrentProgress, TorrentRecord};
 
 /// Engine state: queues, jobs, resources, segment maps, settings
 /// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
@@ -111,6 +112,15 @@ pub trait StatePort: Send + Sync {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError>;
 
+    /// A torrent job's torrent, as [`StateWrite::PutTorrent`] stored it
+    /// with any later [`StateWrite::PutTorrentPriorities`]; `None` for a
+    /// job that is not a torrent's.
+    async fn torrent(&self, job: JobId) -> Result<Option<TorrentRecord>, StateError>;
+
+    /// What a torrent job has done, as [`StateWrite::PutTorrentProgress`]
+    /// stored it; `None` before its first.
+    async fn torrent_progress(&self, job: JobId) -> Result<Option<TorrentProgress>, StateError>;
+
     /// The first `limit` rows of file work removals owe, those the disk
     /// refused fewer times first, then by job id.
     async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError>;
@@ -152,7 +162,7 @@ pub enum StateWrite {
     /// Removes a job's last response, if it has one.
     DeleteLastResponse(JobId),
     /// Removes a job with its resources, segment maps, request context,
-    /// last response, and log; not the file work its removal owes.
+    /// last response, torrent, and log; not the file work its removal owes.
     DeleteJob(JobId),
     /// Inserts or replaces the file work a removal owes a job.
     PutRemovalWork(RemovalWork),
@@ -172,6 +182,29 @@ pub enum StateWrite {
     PutLog {
         job: JobId,
         entries: Vec<LoggedEntry>,
+    },
+    /// Inserts a torrent job's torrent, or replaces the stored one but for
+    /// its priorities: those change only by `PutTorrentPriorities`, so a
+    /// write built from an older record never undoes a selection change.
+    /// The job must exist. Boxed, as a torrent may be megabytes long.
+    PutTorrent {
+        job: JobId,
+        torrent: Box<TorrentRecord>,
+    },
+    /// Inserts or replaces what a torrent job has done, at a checkpoint;
+    /// the job must exist. The caller records a piece as verified only
+    /// from the swarm port's `durable { pieces }` event, which follows a
+    /// flush that covers it, so a crash never leaves a piece counted whose
+    /// bytes are not on disk; this write does not check that.
+    PutTorrentProgress {
+        job: JobId,
+        progress: Box<TorrentProgress>,
+    },
+    /// Replaces a torrent job's file priorities, and nothing else of its
+    /// torrent, when its selection changes; its torrent must be stored.
+    PutTorrentPriorities {
+        job: JobId,
+        priorities: Vec<FilePriority>,
     },
     /// Inserts or replaces a resource; its job must exist.
     PutResource(ResourceRecord),
