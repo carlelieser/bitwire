@@ -15,16 +15,24 @@ const ASKS = `${DOWNLOADS}: "a value that would remove downloads now asks first 
 const KEEPS = `${DOWNLOADS}: "**Keep current setting** closes it and restores the saved value"`;
 const TITLE = 'FEATURES §F-5.1 Confirmation dialogs, Keep history: "Remove all but the last download from history?"';
 
+const P101 = "P-101 (Product, answering QA-QB10; the FEATURES and DESIGN sentences land with the fix, issue #380)";
+const WAITING = `${P101}: "While the change waits, the pressed Remove from history keeps the focus, reads \"Removing…\", is marked busy, and can't be pressed again. Keep current setting is off."`;
+const TYPED_AHEAD = `${P101}: "Every confirmation in Bitwire takes no key but Esc in its first 250 ms, so the safe button keeps the focus."`;
+const SHOWN = `${P101}: "The field shows the number asked about (1). The + or − press that left the field commits what was typed without stepping it."`;
+
 const ASKED = "Remove all but the last download from history?";
 
 const SET45 = {
-  step: spec("1.1", [SAVED], "a click on + shows 6 with the focus in the number field, and history.retention is still 5 items 1 s later", "S3"),
+  step: spec("1.1", [SAVED], "a click on + shows 6 with the focus in the number field (Downloads to keep), no dialog, and history.retention is still 5 items 1 s later", "S3"),
   left: spec("1.2", [SAVED], "leaving the field with Tab saves it: history.retention is 6 items within 1 s", "S3"),
   restored: spec("2.1", [SAVED], "after typing 9 without Enter, Esc shows 6 again and history.retention is still 6 items", "S3"),
   once: spec("3.1", [ASKS, TITLE], "1, Enter and Tab at once ask once: one dialog, titled for the last download; history.retention is still 6 items", "S2"),
+  safe: spec("3.2", [TYPED_AHEAD], "after 1, Enter and Tab at once, the focus is on Keep current setting", "S3"),
   kept: spec("4.1", [KEEPS], "Keep current setting closes the dialog; the field shows 6 and history.retention is 6 items", "S2"),
   typed: spec("5.1", [SAVED, ASKS, TITLE], "1 typed and then a click on + leaves the field, so the typed 1 is asked about: one dialog, titled for the last download, still open 1 s later, and history.retention is still 6 items", "S2"),
-  removed: spec("6.1", [ASKS], "with the engine held, Remove from history changes nothing yet; once the engine runs again the dialog closes, history.retention is 1 item and one download is listed", "S1"),
+  shown: spec("5.2", [SHOWN], "behind that question the field shows 1", "S3"),
+  waits: spec("6.1", [WAITING], "1 s after Remove from history, with the engine held: the pressed button has the focus, reads Removing… and is off, Keep current setting is off, and Esc leaves the dialog open", "S3"),
+  removed: spec("6.2", [ASKS], "Remove from history pressed while the engine is held: once the engine runs again the dialog is closed, history.retention is 1 item and one download is listed", "S1"),
 };
 
 type Asking = { count: number; title: string; alert: string; buttons: { label: string; isOff: boolean }[]; focus: string };
@@ -48,7 +56,7 @@ function readAsking(): Asking {
 const told = (asking: Asking) =>
   `dialogs: ${asking.count}${asking.count ? `; title: ${asking.title}; alert in it: ${asking.alert || "(none)"}; buttons: ${asking.buttons.map((button) => `${button.label}${button.isOff ? " (off)" : ""}`).join(" / ")}` : ""}\nfocus: ${asking.focus}`;
 
-const isFieldFocused = (asking: Asking) => asking.focus.startsWith("input");
+const isFieldFocused = (asking: Asking) => asking.focus.startsWith('input "Downloads to keep"');
 
 async function look(context: ScenarioContext, machine: Machine) {
   const asking = await machine.app.browser.execute(readAsking);
@@ -81,7 +89,7 @@ async function stepsSaving(context: ScenarioContext, machine: Machine): Promise<
   await app.browser.$('.setting-keep button[aria-label^="Increase"]').click();
   await app.browser.pause(1_000);
   const stepped = await look(context, machine);
-  context.record.verify(SET45.step, { isMet: stepped.seen.number === "6" && isFieldFocused(stepped.asking) && stepped.seen.retention === "5 items", observed: stepped.text, evidence: await context.evidence.step("step1-plus", app) });
+  context.record.verify(SET45.step, { isMet: stepped.seen.number === "6" && isFieldFocused(stepped.asking) && stepped.asking.count === 0 && stepped.seen.retention === "5 items", observed: stepped.text, evidence: await context.evidence.step("step1-plus", app) });
   await press(machine.hypervisor, ["tab"]);
   await retentionIs(context, "6 items", 1_000);
   const left = await look(context, machine);
@@ -102,6 +110,7 @@ async function stepsAsking(context: ScenarioContext, machine: Machine): Promise<
   await app.browser.pause(1_500);
   const once = await look(context, machine);
   context.record.verify(SET45.once, { isMet: once.asking.count === 1 && once.asking.title === ASKED && once.seen.retention === "6 items", observed: once.text, evidence: await context.evidence.step("step3-once", app) });
+  context.record.verify(SET45.safe, { isMet: once.asking.focus.startsWith('button "Keep current setting"'), observed: told(once.asking), evidence: [] });
   await clickConfirmButton(app.browser, "Keep current setting");
   await waitForGone(app.browser, ".bw-confirm", 5_000).catch(() => false);
   await app.browser.pause(500);
@@ -112,13 +121,15 @@ async function stepsAsking(context: ScenarioContext, machine: Machine): Promise<
   await app.browser.$('.setting-keep button[aria-label^="Increase"]').click();
   await app.browser.pause(1_500);
   const typed = await look(context, machine);
-  context.record.verify(SET45.typed, { isMet: typed.asking.count === 1 && typed.asking.title === ASKED && typed.seen.retention === "6 items", observed: typed.text, evidence: await context.evidence.step("step5-typed-plus", app) });
+  context.record.verify(SET45.typed, { isMet: typed.asking.count === 1 && typed.asking.title === ASKED && typed.seen.retention === "6 items", observed: `${typed.text}\nissue #380`, evidence: await context.evidence.step("step5-typed-plus", app) });
+  context.record.verify(SET45.shown, { isMet: typed.seen.number === "1", observed: `the field behind the question shows "${typed.seen.number}"`, evidence: [] });
 }
 
 /** Step 6: the engine is held with SIGSTOP in the guest so the confirmed change stays under way long enough to look at. */
 async function stepHeld(context: ScenarioContext, machine: Machine): Promise<boolean> {
   const { app } = machine;
-  const pid = (await context.guest.exec("pgrep -x bitwired | head -1")).trim();
+  const pid = (await context.guest.exec("pgrep -x bitwired | head -1 || true")).trim();
+  if (!/^\d+$/.test(pid)) throw new Error(`no engine process to hold in the guest (pgrep printed "${pid}")`);
   await context.guest.exec(`kill -STOP ${pid}`);
   let held = "";
   try {
@@ -128,16 +139,18 @@ async function stepHeld(context: ScenarioContext, machine: Machine): Promise<boo
     await press(machine.hypervisor, ["esc"]);
     await app.browser.pause(1_000);
     const afterEsc = await app.browser.execute(readAsking);
-    held = `while the engine was held, 1 s after Remove from history:\n${told(waiting)}\n1 s after Esc:\n${told(afterEsc)}\nrecorded, not judged (no sentence in FEATURES): Keep current setting off and Esc doing nothing while the change is under way; where the focus is then`;
-    await context.evidence.step("step6-held", app);
+    held = `while the engine was held, 1 s after Remove from history:\n${told(waiting)}\n1 s after Esc:\n${told(afterEsc)}`;
+    const isWaiting = waiting.focus.startsWith('button "Removing') && waiting.buttons.some((button) => button.label.startsWith("Removing") && button.isOff) && waiting.buttons.some((button) => button.label === "Keep current setting" && button.isOff) && afterEsc.count === 1;
+    context.record.verify(SET45.waits, { isMet: isWaiting, observed: held, evidence: await context.evidence.step("step6-held", app) });
   } finally {
-    await context.guest.exec(`kill -CONT ${pid}`);
+    // A failure to let the engine run again is noted and not thrown, so it cannot hide what failed before it.
+    held += await context.guest.exec(`kill -CONT ${pid}`).then(() => "", (error: Error) => `\nkill -CONT failed: ${error.message}`);
   }
   await waitForGone(app.browser, ".bw-confirm", 5_000).catch(() => false);
   await retentionIs(context, "1 item", 5_000);
   const done = await look(context, machine);
   const isRemoved = done.asking.count === 0 && done.seen.retention === "1 item" && done.seen.jobs.length === 1;
-  context.record.verify(SET45.removed, { isMet: isRemoved, observed: `${held}\nafter the engine ran again:\n${done.text}`, evidence: await context.evidence.step("step6-removed", app) });
+  context.record.verify(SET45.removed, { isMet: isRemoved, observed: `after the engine ran again:\n${done.text}`, evidence: await context.evidence.step("step6-removed", app) });
   return isRemoved;
 }
 
