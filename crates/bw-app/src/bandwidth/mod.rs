@@ -12,7 +12,7 @@ mod tests;
 mod tree;
 mod turns;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -40,8 +40,8 @@ impl Bandwidth {
     pub fn new(clock: Arc<dyn ClockPort>) -> Self {
         let tree = Tree {
             global: Bucket::new(None, clock.now()),
-            queues: HashMap::new(),
-            jobs: HashMap::new(),
+            queues: BTreeMap::new(),
+            jobs: BTreeMap::new(),
         };
         Self {
             clock,
@@ -160,6 +160,7 @@ impl Bandwidth {
             self.mark_waited(job);
             let wait = ready.saturating_duration_since(self.clock.now());
             tokio::select! {
+                biased;
                 () = self.clock.sleep(wait) => {}
                 // The job stays in the tree while its turns last, so this never closes first.
                 _ = changes.changed() => {}

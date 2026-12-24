@@ -11,7 +11,7 @@ mod permit;
 mod shares;
 mod waiting;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
@@ -38,7 +38,7 @@ pub(crate) struct ConnectionCaps {
     clock: Arc<dyn ClockPort>,
     global: Arc<Cap>,
     /// A host's cap lives while a job of that host holds it.
-    hosts: Mutex<HashMap<String, Weak<Cap>>>,
+    hosts: Mutex<BTreeMap<String, Weak<Cap>>>,
     quiet: Arc<QuietHosts>,
     /// One resize at a time, each from the settings then in effect.
     syncing: Mutex<()>,

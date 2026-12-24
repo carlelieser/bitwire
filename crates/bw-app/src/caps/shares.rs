@@ -55,6 +55,7 @@ impl Pressure {
         };
         // A cap's shares live while its caps do, so neither change fails.
         let changed = tokio::select! {
+            biased;
             changed = host => changed,
             changed = global.changed() => changed,
         };

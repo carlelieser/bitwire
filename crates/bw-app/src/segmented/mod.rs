@@ -21,7 +21,7 @@ mod retrying;
 mod segment;
 mod turns;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -115,7 +115,7 @@ pub(crate) struct Connections {
     tuning: Tuning,
     stall_after: Duration,
     adapt: Adapt,
-    links: HashMap<Id, Link>,
+    links: BTreeMap<Id, Link>,
     tasks: JoinSet<Result<(), Halt>>,
     /// Ranges no connection holds, opened as connections free up.
     unassigned: Vec<Pending>,
@@ -149,7 +149,7 @@ impl Connections {
             tuning: limits.tuning,
             stall_after: limits.stall_after,
             adapt: Adapt::new(limits.start, limits.max, now),
-            links: HashMap::new(),
+            links: BTreeMap::new(),
             tasks: JoinSet::new(),
             unassigned: Vec::new(),
             retrying: Vec::new(),
@@ -204,7 +204,9 @@ impl Connections {
         let backoff = due.map(|due| due.saturating_duration_since(self.clock.now()));
         let clock = Arc::clone(&self.clock);
         let (acquiring, pressure) = (&mut self.acquiring, &mut self.pressure);
+        // Biased, so that one order of turns replays the same way.
         tokio::select! {
+            biased;
             () = pressure.changed(), if is_pressed => Some(Turn::Pressed),
             () = clock.sleep(backoff.unwrap_or_default()), if due.is_some() => Some(Turn::Due),
             permit = async { acquiring.as_mut().expect("checked").await }, if is_acquiring => {

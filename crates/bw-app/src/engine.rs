@@ -1,7 +1,7 @@
 //! The engine's use cases (`job.add`, `job.pause`, ...) and the scheduler
 //! task that starts queued jobs as slots free up.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -83,7 +83,7 @@ pub(crate) struct Running {
 
 pub(crate) struct Core {
     pub(crate) shared: Shared,
-    running: Mutex<HashMap<JobId, Running>>,
+    running: Mutex<BTreeMap<JobId, Running>>,
     kick: mpsc::UnboundedSender<()>,
     /// Set by `Engine::stop`; no job starts after it.
     pub(crate) is_stopping: AtomicBool,
@@ -145,7 +145,7 @@ impl Engine {
         };
         let core = Arc::new(Core {
             shared,
-            running: Mutex::new(HashMap::new()),
+            running: Mutex::new(BTreeMap::new()),
             kick,
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
@@ -248,7 +248,7 @@ impl Core {
         self.lock_running().remove(&id)
     }
 
-    pub(crate) fn lock_running(&self) -> std::sync::MutexGuard<'_, HashMap<JobId, Running>> {
+    pub(crate) fn lock_running(&self) -> std::sync::MutexGuard<'_, BTreeMap<JobId, Running>> {
         self.running.lock().expect("running jobs lock")
     }
 }

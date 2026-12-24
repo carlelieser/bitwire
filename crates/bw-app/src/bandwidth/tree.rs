@@ -1,6 +1,6 @@
 //! The limiter's buckets, and the jobs whose transfers run under them.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 use std::time::Instant;
 
@@ -14,8 +14,8 @@ pub(super) struct Tree {
     pub global: Bucket,
     /// Kept while their queue exists, limited or not, so a piece reserved
     /// under one limit is never owed again under the next.
-    pub queues: HashMap<QueueId, Bucket>,
-    pub jobs: HashMap<JobId, Member>,
+    pub queues: BTreeMap<QueueId, Bucket>,
+    pub jobs: BTreeMap<JobId, Member>,
 }
 
 /// A job whose transfer runs.

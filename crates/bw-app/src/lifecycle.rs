@@ -58,11 +58,8 @@ impl Engine {
     /// queues them again; each logs that the engine quit.
     pub async fn stop(&self) {
         self.core.is_stopping.store(true, Ordering::SeqCst);
-        let running: Vec<_> = self
-            .core
-            .lock_running()
-            .drain()
-            .map(|(_, running)| running)
+        let running: Vec<_> = std::mem::take(&mut *self.core.lock_running())
+            .into_values()
             .collect();
         for job in &running {
             job.stop.send_replace(Some(Stop::Pause));
