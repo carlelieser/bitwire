@@ -582,6 +582,23 @@ export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" |
  */
 export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
 
+/**
+ * The job stayed in its folder: `category`'s folder, which is not kept,
+ * was the one too long.
+ */
+export interface FolderKept {
+  /**
+   * The id of the category whose folder it was.
+   */
+  category: string;
+  reason: FolderKeptReason;
+}
+
+/**
+ * Why category sorting left a job in the folder it has.
+ */
+export type FolderKeptReason = "tooLong";
+
 export interface FreeSpaceResult {
   freeBytes: number;
   /**
@@ -799,6 +816,11 @@ export interface JobView {
    * leave the file alone. Absent when false.
    */
   fileReplaced?: boolean;
+  /**
+   * Category sorting left the job in its folder, as its category's
+   * would be too long (ARCHITECTURE §9.2).
+   */
+  folderKept?: FolderKept;
   /**
    * Whether the download can resume and run segmented; absent until the
    * source has been probed.

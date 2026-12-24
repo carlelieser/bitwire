@@ -1371,6 +1371,33 @@
           }
         ]
       },
+      "FolderKept": {
+        "description": "The job stayed in its folder: `category`'s folder, which is not kept,\nwas the one too long.",
+        "properties": {
+          "category": {
+            "description": "The id of the category whose folder it was.",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FolderKeptReason"
+          }
+        },
+        "required": [
+          "reason",
+          "category"
+        ],
+        "type": "object"
+      },
+      "FolderKeptReason": {
+        "description": "Why category sorting left a job in the folder it has.",
+        "oneOf": [
+          {
+            "const": "tooLong",
+            "description": "The category's folder would be longer than a job's may be.",
+            "type": "string"
+          }
+        ]
+      },
       "FreeSpaceResult": {
         "properties": {
           "freeBytes": {
@@ -1869,6 +1896,17 @@
           "fileReplaced": {
             "description": "Another job's download replaced this finished job's file: the job no\nlonger owns the name, so Open, Reveal, and removing it with its data\nleave the file alone. Absent when false.",
             "type": "boolean"
+          },
+          "folderKept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderKept"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Category sorting left the job in its folder, as its category's\nwould be too long (ARCHITECTURE §9.2)."
           },
           "hasRanges": {
             "description": "Whether the download can resume and run segmented; absent until the\nsource has been probed.",
