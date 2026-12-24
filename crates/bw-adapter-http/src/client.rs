@@ -1,16 +1,11 @@
-//! The pooled HTTP/1.1 + HTTP/2 clients and redirect following.
+//! Sending a request: redirect following and sign-ins, over the pools
+//! of [`crate::pools`].
 
 use std::fmt;
 use std::sync::Arc;
 
-use bytes::Bytes;
 use http::{HeaderValue, Response, StatusCode, header};
-use http_body_util::Empty;
 use hyper::body::Incoming;
-use hyper_rustls::HttpsConnector;
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use rustls::ClientConfig;
 use rustls::client::danger::ServerCertVerifier;
 use rustls::crypto::CryptoProvider;
@@ -25,33 +20,11 @@ use bw_core::text_bounds;
 use crate::auth::{self, Tried};
 use crate::failure;
 use crate::patience::Patience;
+use crate::pools::HttpClient;
 use crate::probe;
 use crate::request::{RequestPlan, build};
-use crate::resolver::Resolver;
-use crate::unchecked::UncheckedChain;
 
 const MAX_REDIRECTS: usize = 10;
-
-type Pool = Client<HttpsConnector<HttpConnector<Resolver>>, Empty<Bytes>>;
-
-/// Two clients with a connection pool each, so a connection made without
-/// checking the certificate never carries a request to a host that is not
-/// listed, and the reverse.
-#[derive(Clone)]
-pub(crate) struct HttpClient {
-    verified: Pool,
-    unchecked: Pool,
-}
-
-impl HttpClient {
-    /// The client for one hop to `url`.
-    fn for_hop(&self, plan: &RequestPlan<'_>, url: &Url) -> &Pool {
-        if plan.insecure_hosts.covers(url) {
-            return &self.unchecked;
-        }
-        &self.verified
-    }
-}
 
 /// The client could not be built, such as when the OS trust store is unreadable.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,28 +42,24 @@ fn setup(error: rustls::Error) -> SetupError {
     SetupError(error.to_string())
 }
 
-/// A client that validates certificates against the OS trust store and
-/// `extra_roots` (NFR-S1), and one for the hosts a request lists as
-/// insecure.
-pub(crate) fn build_client(extra_roots: Vec<CertificateDer<'static>>) -> Result<HttpClient, SetupError> {
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let verifier = Verifier::new_with_extra_roots(extra_roots, Arc::clone(&provider)).map_err(setup)?;
-    let unchecked = UncheckedChain::new(&provider);
-    Ok(HttpClient {
-        verified: pool(Arc::clone(&provider), Arc::new(verifier))?,
-        unchecked: pool(provider, Arc::new(unchecked))?,
-    })
+/// The verifier that checks certificates against the OS trust store and
+/// `extra_roots` (NFR-S1).
+pub(crate) fn verifier(
+    extra_roots: Vec<CertificateDer<'static>>,
+    provider: &Arc<CryptoProvider>,
+) -> Result<Verifier, SetupError> {
+    Verifier::new_with_extra_roots(extra_roots, Arc::clone(provider)).map_err(setup)
 }
 
 /// TLS that always checks certificates, against the OS trust store and
 /// `extra_roots`.
 pub(crate) fn checked_tls(extra_roots: Vec<CertificateDer<'static>>) -> Result<ClientConfig, SetupError> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let verifier = Verifier::new_with_extra_roots(extra_roots, Arc::clone(&provider)).map_err(setup)?;
+    let verifier = verifier(extra_roots, &provider)?;
     tls(provider, Arc::new(verifier))
 }
 
-fn tls(
+pub(crate) fn tls(
     provider: Arc<CryptoProvider>,
     verifier: Arc<dyn ServerCertVerifier>,
 ) -> Result<ClientConfig, SetupError> {
@@ -100,19 +69,6 @@ fn tls(
         .dangerous()
         .with_custom_certificate_verifier(verifier)
         .with_no_client_auth())
-}
-
-fn pool(provider: Arc<CryptoProvider>, verifier: Arc<dyn ServerCertVerifier>) -> Result<Pool, SetupError> {
-    let tls = tls(provider, verifier)?;
-    let mut http = HttpConnector::new_with_resolver(Resolver::new());
-    http.enforce_http(false);
-    let connector = hyper_rustls::HttpsConnectorBuilder::new()
-        .with_tls_config(tls)
-        .https_or_http()
-        .enable_http1()
-        .enable_http2()
-        .wrap_connector(http);
-    Ok(Client::builder(TokioExecutor::new()).build(connector))
 }
 
 /// A response and the URL it came from after redirects.
@@ -183,7 +139,7 @@ impl Exchange<'_> {
         authorization: Option<&HeaderValue>,
     ) -> Result<Response<Incoming>, AdapterFailure> {
         let request = build(self.plan, url, authorization)?;
-        let pool = self.client.for_hop(self.plan, url);
+        let pool = self.client.for_hop(self.plan.insecure_hosts, url);
         self.patience
             .wait(url, pool.request(request))
             .await?

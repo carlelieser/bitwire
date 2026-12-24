@@ -1,0 +1,134 @@
+//! The pooled HTTP/1.1 + HTTP/2 clients, one pair per proxy setting: a
+//! changed setting starts new pools, so no connection made under the old
+//! one carries another request, and requests already sent finish on theirs.
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use bytes::Bytes;
+use http_body_util::Empty;
+use hyper_rustls::HttpsConnector;
+use hyper_util::client::legacy::Client;
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioExecutor;
+use rustls::ClientConfig;
+use rustls::pki_types::CertificateDer;
+use url::Url;
+
+use bw_core::insecure_hosts::InsecureHosts;
+use bw_core::ports::ClockPort;
+use bw_core::proxy::ProxySettings;
+use bw_core::request::RequestOptions;
+
+use crate::client::{SetupError, tls, verifier};
+use crate::proxy::Connector;
+use crate::resolver::{NameLookup, Resolver};
+use crate::unchecked::UncheckedChain;
+
+type Pool = Client<HttpsConnector<Connector>, Empty<Bytes>>;
+
+/// Two clients with a connection pool each, so a connection made without
+/// checking the certificate never carries a request to a host that is not
+/// listed, and the reverse.
+#[derive(Clone)]
+pub(crate) struct HttpClient {
+    verified: Pool,
+    unchecked: Pool,
+}
+
+impl HttpClient {
+    /// The client for one hop to `url`.
+    pub(crate) fn for_hop(&self, insecure_hosts: &InsecureHosts, url: &Url) -> &Pool {
+        if insecure_hosts.covers(url) {
+            return &self.unchecked;
+        }
+        &self.verified
+    }
+}
+
+/// What a pair of pools was made under.
+#[derive(Clone, PartialEq, Eq)]
+struct Made {
+    proxy: ProxySettings,
+    read_timeout: Option<Duration>,
+}
+
+/// The clients of one adapter: those of the latest proxy setting.
+pub(crate) struct Clients {
+    verified: ClientConfig,
+    unchecked: ClientConfig,
+    lookup: Arc<dyn NameLookup>,
+    clock: Arc<dyn ClockPort>,
+    current: Mutex<Option<(Made, HttpClient)>>,
+}
+
+impl Clients {
+    /// Certificates are validated against the OS trust store and
+    /// `extra_roots` (NFR-S1), except by the client for the hosts a
+    /// request lists as insecure.
+    pub(crate) fn new(
+        extra_roots: Vec<CertificateDer<'static>>,
+        lookup: Arc<dyn NameLookup>,
+        clock: Arc<dyn ClockPort>,
+    ) -> Result<Self, SetupError> {
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let checked = verifier(extra_roots, &provider)?;
+        let unchecked = UncheckedChain::new(&provider);
+        Ok(Self {
+            verified: tls(Arc::clone(&provider), Arc::new(checked))?,
+            unchecked: tls(provider, Arc::new(unchecked))?,
+            lookup,
+            clock,
+            current: Mutex::new(None),
+        })
+    }
+
+    /// The client for requests made with `options`.
+    pub(crate) fn for_options(&self, options: &RequestOptions) -> HttpClient {
+        let made = Made {
+            proxy: options.proxy.clone(),
+            read_timeout: options.read_timeout,
+        };
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((kept, client)) = current.as_ref()
+            && *kept == made
+        {
+            return client.clone();
+        }
+        let client = self.build(&made);
+        *current = Some((made, client.clone()));
+        client
+    }
+
+    fn build(&self, made: &Made) -> HttpClient {
+        let mut tcp = HttpConnector::new_with_resolver(Resolver::new(Arc::clone(&self.lookup)));
+        tcp.enforce_http(false);
+        let to_proxy = hyper_rustls::HttpsConnectorBuilder::new()
+            .with_tls_config(self.verified.clone())
+            .https_only()
+            .enable_http1()
+            .wrap_connector(tcp.clone());
+        let connector = Connector {
+            tcp,
+            to_proxy,
+            lookup: Arc::clone(&self.lookup),
+            proxy: Arc::new(made.proxy.clone()),
+            clock: Arc::clone(&self.clock),
+            read_timeout: made.read_timeout,
+        };
+        HttpClient {
+            verified: pool(self.verified.clone(), connector.clone()),
+            unchecked: pool(self.unchecked.clone(), connector),
+        }
+    }
+}
+
+fn pool(tls: ClientConfig, connector: Connector) -> Pool {
+    let connector = hyper_rustls::HttpsConnectorBuilder::new()
+        .with_tls_config(tls)
+        .https_or_http()
+        .enable_http1()
+        .enable_http2()
+        .wrap_connector(connector);
+    Client::builder(TokioExecutor::new()).build(connector)
+}

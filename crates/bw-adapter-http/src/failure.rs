@@ -13,6 +13,7 @@ use bw_core::text_bounds::MAX_HOST_BYTES;
 use bw_core::units::format_duration;
 use rustls::CertificateError;
 
+use crate::proxy::{self, ProxyFailure};
 use crate::resolver::Unresolved;
 
 /// The failure for a non-success status from `url`.
@@ -55,6 +56,10 @@ fn retry_after(headers: &HeaderMap) -> Retry {
 
 /// The failure for a request to `url` that got no response.
 pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> AdapterFailure {
+    if let Some(proxy) = find::<ProxyFailure>(error) {
+        let message = format!("request to {} failed: {}", host(url), chain(proxy));
+        return proxy::as_failure(proxy, message);
+    }
     if let Some(tls) = find::<rustls::Error>(error) {
         let failure = AdapterFailure::new(
             JobErrorKind::Tls,

@@ -3,25 +3,52 @@
 
 use std::fmt;
 use std::future::Future;
+use std::io;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
+use std::str::FromStr;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 
-use hyper_util::client::legacy::connect::dns::{GaiAddrs, GaiResolver, Name};
+use async_trait::async_trait;
+use hyper_util::client::legacy::connect::dns::{GaiResolver, Name};
 use tower_service::Service;
 
-/// The system resolver, through `getaddrinfo`.
-#[derive(Clone, Debug)]
-pub(crate) struct Resolver(GaiResolver);
+/// The name lookups of the HTTP adapter's connections. Injected so that a
+/// test can see which names were looked up.
+#[async_trait]
+pub trait NameLookup: Send + Sync + 'static {
+    /// The addresses of `host`.
+    async fn lookup(&self, host: &str) -> io::Result<Vec<IpAddr>>;
+}
+
+/// The system's: `getaddrinfo` on Tokio's blocking pool.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemLookup;
+
+#[async_trait]
+impl NameLookup for SystemLookup {
+    async fn lookup(&self, host: &str) -> io::Result<Vec<IpAddr>> {
+        let name =
+            Name::from_str(host).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+        let addresses = GaiResolver::new().call(name).await?;
+        Ok(addresses.map(|address| address.ip()).collect())
+    }
+}
+
+/// Looks names up through a [`NameLookup`], for hyper's connector.
+#[derive(Clone)]
+pub(crate) struct Resolver(Arc<dyn NameLookup>);
 
 impl Resolver {
-    pub(crate) fn new() -> Self {
-        Self(GaiResolver::new())
+    pub(crate) fn new(lookup: Arc<dyn NameLookup>) -> Self {
+        Self(lookup)
     }
 }
 
 /// A host name the system could not resolve.
 #[derive(Debug)]
-pub(crate) struct Unresolved(std::io::Error);
+pub(crate) struct Unresolved(pub(crate) io::Error);
 
 impl fmt::Display for Unresolved {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -31,19 +58,24 @@ impl fmt::Display for Unresolved {
 
 impl std::error::Error for Unresolved {}
 
-type Lookup = Pin<Box<dyn Future<Output = Result<GaiAddrs, Unresolved>> + Send>>;
+type Addresses = std::vec::IntoIter<SocketAddr>;
+type Lookup = Pin<Box<dyn Future<Output = Result<Addresses, Unresolved>> + Send>>;
 
 impl Service<Name> for Resolver {
-    type Response = GaiAddrs;
+    type Response = Addresses;
     type Error = Unresolved;
     type Future = Lookup;
 
-    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Unresolved>> {
-        self.0.poll_ready(context).map_err(Unresolved)
+    fn poll_ready(&mut self, _context: &mut Context<'_>) -> Poll<Result<(), Unresolved>> {
+        Poll::Ready(Ok(()))
     }
 
     fn call(&mut self, name: Name) -> Lookup {
-        let lookup = self.0.call(name);
-        Box::pin(async move { lookup.await.map_err(Unresolved) })
+        let lookup = Arc::clone(&self.0);
+        Box::pin(async move {
+            let addresses = lookup.lookup(name.as_str()).await.map_err(Unresolved)?;
+            let sockets = addresses.into_iter().map(|address| SocketAddr::new(address, 0));
+            Ok(sockets.collect::<Vec<_>>().into_iter())
+        })
     }
 }

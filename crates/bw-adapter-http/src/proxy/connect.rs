@@ -1,0 +1,69 @@
+//! An HTTP `CONNECT` tunnel (RFC 9110 §9.3.6). The proxy always looks
+//! up the target's name. Its answer is read to the end of its header
+//! and no further, within a bound.
+
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+
+use super::failure::ProxyFailure;
+use super::link::TunnelIo;
+
+/// The longest answer header read from a proxy.
+const MAX_HEAD_BYTES: u64 = 16 * 1024;
+
+/// The tunnel to `authority` (`host:port`), once the proxy answers `2xx`.
+pub(super) async fn handshake(
+    mut stream: Box<dyn TunnelIo>,
+    authority: &str,
+) -> Result<Box<dyn TunnelIo>, ProxyFailure> {
+    let request = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.map_err(lost)?;
+    stream.flush().await.map_err(lost)?;
+    let mut reader = BufReader::new(stream);
+    let status_line = read_head(&mut reader).await?;
+    match status_of(&status_line) {
+        Some(200..=299) => Ok(Box::new(reader)),
+        Some(407) => Err(ProxyFailure::SignInNeeded),
+        Some(status) => Err(ProxyFailure::Refused(format!("it answered {status}"))),
+        None => Err(ProxyFailure::Garbled("did not answer in HTTP")),
+    }
+}
+
+fn lost(error: std::io::Error) -> ProxyFailure {
+    ProxyFailure::Unreachable(error.into())
+}
+
+/// The answer's status line, once the blank line that ends its header
+/// is read; bytes after it stay in `reader` for the tunnel.
+async fn read_head(reader: &mut BufReader<Box<dyn TunnelIo>>) -> Result<Vec<u8>, ProxyFailure> {
+    let mut head = Vec::new();
+    let mut status_line = None;
+    let mut limited = (&mut *reader).take(MAX_HEAD_BYTES);
+    loop {
+        let start = head.len();
+        let read = limited.read_until(b'\n', &mut head).await.map_err(lost)?;
+        let line = &head[start..];
+        if read == 0 || !line.ends_with(b"\n") {
+            return Err(ProxyFailure::Garbled(
+                "ended its answer before the end of its header",
+            ));
+        }
+        if status_line.is_none() {
+            status_line = Some(line.to_vec());
+        } else if line == b"\r\n" || line == b"\n" {
+            return Ok(status_line.unwrap_or_default());
+        }
+    }
+}
+
+/// The status of `HTTP/1.x <status> <reason>`.
+fn status_of(line: &[u8]) -> Option<u16> {
+    let text = std::str::from_utf8(line).ok()?;
+    let mut words = text.split_whitespace();
+    let version = words.next()?;
+    let status = words.next()?;
+    let is_http = version.starts_with("HTTP/1.");
+    let is_three_digits = status.len() == 3 && status.bytes().all(|byte| byte.is_ascii_digit());
+    (is_http && is_three_digits)
+        .then(|| status.parse().ok())
+        .flatten()
+}

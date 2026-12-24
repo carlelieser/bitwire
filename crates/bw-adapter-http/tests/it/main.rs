@@ -9,6 +9,8 @@ mod insecure_hosts;
 mod insecure_redirects;
 mod invalid_headers;
 mod probe_response;
+mod proxies;
+mod proxy_failures;
 mod redirect_origins;
 mod redirects;
 mod referrer_policy;
