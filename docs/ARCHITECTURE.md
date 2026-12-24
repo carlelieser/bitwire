@@ -2928,26 +2928,31 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   `bitwire config` run hears, until the next slice's marker lets it read
   the setting before it connects (A-125). Until a process has learned the
   setting, a panic writes nothing.
-  - Every panic writes one, a panic the process survives included: a
-    task's, which the async runtime catches, a thread's whose end the
-    process outlives, or one the shell catches in a system callback
-    (`bw_crash::caught`). Such a report has `fatal: false`. `fatal: true`
-    is a panic on the path the process marked as its main one
-    (`bw_crash::fatal_here`: `bitwired`'s and the CLI's `main`, the
-    shell's event loop), which nothing catches. At most one report is
-    written per place in the source per run of a process, so a panic
-    caught in a loop cannot push out the reports kept.
+  - Every panic writes one, from any thread: a task's, which the async
+    runtime catches, a thread's, or one the shell catches in a system
+    callback (`bw_crash::caught`). Such a report has `fatal: false`, which
+    means not known to be fatal, never recovered from: the process may
+    still end after the hook has run, as when a panic cannot unwind past a
+    foreign callback or comes from a destructor during unwinding. The
+    label is not exact (A-125). `fatal: true` is a panic on the path the
+    process marked as its main one (`bw_crash::fatal_here`: `bitwired`'s
+    and the CLI's `main`, the shell's event loop), which nothing catches.
+    A report with `fatal: false` is written at most once per place in the
+    source per run of a process, so a panic caught in a loop cannot push
+    out the reports kept; a fatal one is always written.
   - A report is `<data_dir>/crashes/<time>-<process>.json`: `<time>` in
     seconds since 1970 by the system clock, read by the hook as each panic
     is written (the writer takes the time as an argument), `<process>` one
     of `engine`, `desktop`, `cli`. Of two reports of one process in one
-    second the first stays. After each write the oldest beyond 10 are
-    removed, and so is a report the same process left half written
+    second the first stays, unless the second is fatal: a crash's report
+    takes the second's name, so it is never left out. The threads of a
+    process write one at a time. After each write the oldest beyond 10
+    are removed, and so is a report the same process left half written
     (`*.partial`).
   - The `crashes` folder is made with the owner's permissions alone (0700
-    on unix, as the data folder is) and each report is 0600; a data
-    folder that is gone is not made again from inside a panic, and the
-    report is dropped.
+    on unix, as the data folder is) and each report is 0600. On Windows
+    the folder inherits the data folder's access. A data folder that is
+    gone is not made again from inside a panic, and the report is dropped.
   - Its fields are fixed by type: `version`; `channel`, `beta` for a
     version with a pre-release part and `stable` for a plain one, as the
     update feeds publish them (RELEASING; `bw_crash::Channel::of` is the
@@ -2960,11 +2965,21 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     when the file is in Bitwire's source (a relative path of plain names,
     written with `/` on every system), else none, since a dependency's or
     the standard library's path names folders of the build machine; and
-    `backtrace`, at most 128 frames, each a demangled symbol name without
-    its hash and the offset into that symbol, both none when unresolved.
-    Every frame's symbol is kept, Bitwire's or not; no frame holds a file
-    path. Never the panic's message: free text can hold a path, link, or
-    file name, and no redaction by type can clean it.
+    `backtrace`, at most 128 frames. A frame is resolved while its panic
+    holds the process's one turn at reading symbols
+    (`bw_crash::symbol_turn`): a demangled symbol name without its hash,
+    and the offset into that symbol. Otherwise it is unresolved: the file
+    name of the module it is in, never its folder, and the offset into
+    that module, each none where the system does not say it. A panic that
+    comes while another holds the turn writes unresolved frames, so the
+    system's symbol reader is never entered twice at once. On Windows no
+    symbol is read in a panic at all, since its reader can fetch from a
+    symbol server and is not safe on two threads; only Windows names a
+    frame's module without reading symbols. A module's name is kept only
+    when it is plain ASCII letters, digits, dots, dashes, and underscores,
+    at most 64 of them. Every frame's symbol is kept, Bitwire's or not; no
+    frame holds a file path. Never the panic's message: free text can hold
+    a path, link, or file name, and no redaction by type can clean it.
   - The hook it replaced runs after it, once, so the panic still reaches
     stderr. A report that cannot be written is dropped, as nobody can be
     told while the process panics; the hook never panics itself. A crash
