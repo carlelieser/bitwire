@@ -57,13 +57,9 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
-        StateWrite::PutTorrent { job, torrent } => torrents::put(transaction, job, &torrent),
-        StateWrite::PutTorrentProgress { job, progress } => {
-            torrents::put_progress(transaction, job, &progress)
-        }
-        StateWrite::PutTorrentPriorities { job, priorities } => {
-            torrents::put_priorities(transaction, job, &priorities)
-        }
+        torrent @ (StateWrite::PutTorrent { .. }
+        | StateWrite::PutTorrentProgress { .. }
+        | StateWrite::PutTorrentPriorities { .. }) => apply_torrent(transaction, torrent),
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
         StateWrite::PutSegmentMap { resource, map } => put_segment_map(transaction, resource, &map),
         StateWrite::PutSetting { key, value } => put_setting(transaction, &key, &value),
@@ -82,6 +78,20 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutHostProfile { host, profile } => put_host_profile(transaction, &host, &profile),
     }
     .map(|_| ())
+}
+
+/// A write of a torrent job's own rows.
+fn apply_torrent(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<usize> {
+    match write {
+        StateWrite::PutTorrent { job, torrent } => torrents::put(transaction, job, &torrent),
+        StateWrite::PutTorrentProgress { job, progress } => {
+            torrents::put_progress(transaction, job, &progress)
+        }
+        StateWrite::PutTorrentPriorities { job, priorities } => {
+            torrents::put_priorities(transaction, job, &priorities)
+        }
+        other => unreachable!("not a torrent write: {other:?}"),
+    }
 }
 
 /// A write of the file work removals owe.
