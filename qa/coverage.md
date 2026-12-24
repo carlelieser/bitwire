@@ -28,7 +28,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-2.13 | TLS client certificates | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-3.1 | Queues | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-3.2 | Job controls | MVP | current (MVP) | QA-CTL-01, QA-RTY-01, QA-REM-01, QA-REM-02, QA-CAN-01 (pause/resume, retry, remove, cancel only) | — | — | PASS | — |
-| FEATURES §F-3.3 | Categories | MVP | current (MVP) | QA-LST-01 (categories by extension, as the sidebar counts them, only) | — | — | PASS | — |
+| FEATURES §F-3.3 | Categories | MVP | current (MVP) | QA-LST-01 (categories by extension, as the sidebar counts them); QA-SET-01, QA-SET-02, QA-SET-03 by QA B on main 216b7b73 (a person's category, the folder rule with sorting on, remove and restore; QA-SET-03 check 3.1 held for QA-QB5) | — | — | PASS | — |
 | FEATURES §F-3.4 | History and search | MVP | current (MVP) | QA-LST-01 (search by name in the job list only) | — | — | PASS | — |
 | FEATURES §F-3.5 | Scheduler | v0.2 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-3.6 | Rules engine | v0.2 | pending (later tier) | — | — | — | — | — |
