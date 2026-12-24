@@ -1,7 +1,7 @@
 //! A data folder this version first opens counts as set up, so the welcome
-//! flow does not show, when it already holds a job or a setting the person
-//! set; one holding only the engine's own marks, or nothing, is new
-//! (FEATURES F-5.1).
+//! flow does not show, when it already holds a job, a setting the person
+//! set, a queue the person made, or an installed plugin; one holding only
+//! what the engine made by itself, or nothing, is new (FEATURES F-5.1).
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::StatePort;
@@ -17,9 +17,12 @@ mod embedded {
 /// The schema just before `welcome.version`.
 const BEFORE_WELCOME: i32 = 24;
 
-/// Every mark the engine writes into the settings by itself.
+/// The queue the engine makes at its first start.
+const DEFAULT_QUEUE: QueueId = QueueId::from_parts(1, 1);
+
+/// Every mark the engine writes into the settings by itself, but the
+/// default queue's, which names [`DEFAULT_QUEUE`].
 const MARKS: [(&str, &str); 9] = [
-    ("queues.default", "01J00000000000000000000000"),
     ("contexts.key_id", "00112233445566778899aabbccddeeff"),
     ("history.started", "true"),
     ("history.seen", "1700000000"),
@@ -28,6 +31,7 @@ const MARKS: [(&str, &str); 9] = [
     ("history.read", "1700000000"),
     ("history.ageing", "1700000000"),
     ("history.completions", "0"),
+    ("capture.connected", "{}"),
 ];
 
 fn before_welcome(path: &std::path::Path) -> Connection {
@@ -60,20 +64,38 @@ fn put_setting(connection: &Connection, key: &str, value: &str) {
         .expect("setting");
 }
 
+/// The engine's marks and its default queue, as its first start leaves
+/// a data folder.
 fn put_marks(connection: &Connection) {
     for (key, value) in MARKS {
         put_setting(connection, key, value);
     }
+    put_setting(connection, "queues.default", &DEFAULT_QUEUE.to_string());
+    put_queue(connection, DEFAULT_QUEUE, "Default");
+}
+
+fn put_queue(connection: &Connection, id: QueueId, name: &str) {
+    connection
+        .execute(
+            "INSERT INTO queues (id, name, max_active) VALUES (?1, ?2, 3)",
+            params![id.to_string(), name],
+        )
+        .expect("queue");
+}
+
+fn put_plugin(connection: &Connection) {
+    connection
+        .execute(
+            "INSERT INTO plugins (id, version, manifest, digest, package, is_verified, grants, settings,
+                                  installed_at, updated_at)
+             VALUES ('org.example.resolver', '1.0.0', '{}', 'sha256:00', x'00', 0, '[]', '{}', 0, 0)",
+            [],
+        )
+        .expect("plugin");
 }
 
 fn put_job(connection: &Connection) {
-    let queue = QueueId::from_parts(1, 1).to_string();
-    connection
-        .execute(
-            "INSERT INTO queues (id, name, max_active) VALUES (?1, 'Main', 3)",
-            [&queue],
-        )
-        .expect("queue");
+    let queue = DEFAULT_QUEUE.to_string();
     connection
         .execute(
             "INSERT INTO jobs (id, queue_id, name, input, state, created_at)
@@ -113,7 +135,7 @@ async fn a_folder_with_a_setting_the_person_set_counts_as_set_up() {
 }
 
 #[tokio::test]
-async fn a_folder_with_only_the_engines_marks_is_new() {
+async fn a_folder_with_only_the_engines_marks_and_default_queue_is_new() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
     let connection = before_welcome(&path);
@@ -129,4 +151,28 @@ async fn a_new_folder_is_new() {
     let path = dir.path().join("bitwire.db");
 
     assert_eq!(welcome_version(&path).await, None);
+}
+
+#[tokio::test]
+async fn a_folder_with_a_queue_of_the_persons_counts_as_set_up() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let connection = before_welcome(&path);
+    put_marks(&connection);
+    put_queue(&connection, QueueId::from_parts(2, 2), "Videos");
+    drop(connection);
+
+    assert_eq!(welcome_version(&path).await.as_deref(), Some("1"));
+}
+
+#[tokio::test]
+async fn a_folder_with_an_installed_plugin_counts_as_set_up() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let connection = before_welcome(&path);
+    put_marks(&connection);
+    put_plugin(&connection);
+    drop(connection);
+
+    assert_eq!(welcome_version(&path).await.as_deref(), Some("1"));
 }
