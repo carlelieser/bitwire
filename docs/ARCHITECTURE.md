@@ -2046,8 +2046,6 @@ Conventions:
   version 1 and read as `0`, `[]`, and `0` from an engine that sends
   none, which lists every restored job in `jobs` and every id in
   `filesNotRestored`.
-- A client that adds paused pauses every job of the add by its `ids`,
-  never by the views listed in `jobs`.
 - No message the engine writes passes the frame limit. A reply that would
   is answered with `internal`, `data.reason` `reply_too_large`, and
   `data.size` `{ bytes, maxBytes }` in its place, and the connection stays;

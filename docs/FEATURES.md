@@ -3637,7 +3637,10 @@ All checked rows go in one `job.add`, each row's Advanced values as its
 entry's own options (ARCHITECTURE §9.2), so the rows are added together or
 not at all. Rows set to **Add again** or **Replace** cannot share that call,
 since the duplicate treatment belongs to the call: they go in a call of their
-own for each treatment, and each call is a batch (F-1.5). A value a row sets replaces the shared one for that row alone,
+own for each treatment, and each call is a batch (F-1.5). **Add paused**
+sends `options.start: "paused"`, so each call stores its jobs paused in the
+write that adds them and none of them starts, however soon its queue has a
+slot (ARCHITECTURE §9.2); nothing is paused after the add. A value a row sets replaces the shared one for that row alone,
 field by field; a value left unset keeps the shared one. Cookies and headers
 apply only to the site (scheme, host, and port) of the row
 that carries them: shared ones are refused when rows of more than one site

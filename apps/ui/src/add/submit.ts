@@ -12,6 +12,7 @@ export interface Submission {
   folder: string;
   /** Queue id; absent leaves the engine's default queue to decide. */
   queue?: string;
+  /** Adds every job paused, in the call that adds it (`options.start`). */
   isPaused: boolean;
   /** What each row carries for plugins (PLUGINS §7.5 "The add dialog"). */
   pluginFields?: (entry: Entry) => AddEntryPluginFields;
@@ -53,22 +54,25 @@ const DUPLICATE_ORDER: readonly DuplicateChoice[] = ["skip", "replace", "add"];
 
 function callOptions(submission: Submission): AddOptions {
   const folder = submission.folder.trim();
-  return { ...(folder === "" ? {} : { directory: folder }), ...(submission.queue === undefined ? {} : { queue: submission.queue }) };
+  return {
+    ...(folder === "" ? {} : { directory: folder }),
+    ...(submission.queue === undefined ? {} : { queue: submission.queue }),
+    ...(submission.isPaused ? { start: "paused" as const } : {}),
+  };
 }
 
 /**
  * Adds the jobs: every row in one call, each with its own options, so they
  * are added together or not at all. Rows that treat a duplicate differently
  * cannot share a call, since `onDuplicate` belongs to the call; each call is
- * a batch of its own, so its batch steps' options go with it. Pauses every
- * job it added when asked, by the ids the engine gives of them all. An input
- * that became a job since the dialog looked is left out, like any other
- * duplicate nobody chose to repeat. A refused
- * call throws an `AddFailure` naming its rows.
+ * a batch of its own, so its batch steps' options go with it. **Add paused**
+ * adds each call's jobs paused in that call, so none starts before it is
+ * paused. An input that became a job since the dialog looked is left out,
+ * like any other duplicate nobody chose to repeat. A refused call throws an
+ * `AddFailure` naming its rows.
  */
 export async function submit(api: EngineApi, submission: Submission): Promise<Added> {
   const jobs: JobView[] = [];
-  const ids: string[] = [];
   let addedCount = 0;
   const notApplied: Entry[] = [];
   const notAdded: NotAddedRow[] = [];
@@ -82,7 +86,6 @@ export async function submit(api: EngineApi, submission: Submission): Promise<Ad
       const options: AddOptions = { ...callOptions(submission), ...submission.callFields?.(onDuplicate) };
       const result = await api.jobAdd({ inputs, options, onDuplicate });
       jobs.push(...result.jobs);
-      ids.push(...(result.ids ?? result.jobs.map((job) => job.id)));
       addedCount += result.addedCount ?? result.jobs.length;
       notApplied.push(...(result.requestOptionsNotApplied ?? []).flatMap((index) => rows[index] ?? []));
       notAdded.push(...(result.notAdded ?? []).flatMap(({ index, reason }) => (rows[index] === undefined ? [] : [{ entry: rows[index], reason }])));
@@ -90,11 +93,5 @@ export async function submit(api: EngineApi, submission: Submission): Promise<Ad
       throw new AddFailure(error, rows);
     }
   }
-  if (!submission.isPaused || ids.length === 0) {
-    return { jobs, addedCount, notApplied, notAdded };
-  }
-  const paused = await api.jobPause({ ids });
-  // A job the pause skipped, and every job past those a result lists, is as the add left it; events bring the rest.
-  const pausedById = new Map(paused.jobs.map((job) => [job.id, job]));
-  return { jobs: jobs.map((job) => pausedById.get(job.id) ?? job), addedCount, notApplied, notAdded };
+  return { jobs, addedCount, notApplied, notAdded };
 }

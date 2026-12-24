@@ -277,10 +277,13 @@ export class FakeJobs {
     const { folder: directory, folderKept } = placement.directory === undefined ? this.folderFor(queue, sorted.category) : { folder: placement.directory, folderKept: undefined };
     const conflict = plan.conflict ?? "rename";
     const place = { ...(directory === undefined ? {} : { directory }), ...(folderKept === undefined ? {} : { folderKept }) };
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf().length, conflict, ...known, ...limits, ...sorted, ...place };
+    const begun = placement.isPaused ? { state: "paused" as const, pausedReason: "user" as const } : { state: "queued" as const };
+    const entry: JobView = { id, queue, name, input, ...begun, completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf().length, conflict, ...known, ...limits, ...sorted, ...place };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
-    this.starting.add(id);
+    if (!placement.isPaused) {
+      this.starting.add(id);
+    }
     this.bus.emit("job.added", { job: entry });
     return entry;
   }

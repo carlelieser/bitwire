@@ -14,7 +14,8 @@ export type Call = [method: string, params: unknown];
 export type Intercept = (method: string, params: unknown) => Error | undefined;
 
 export async function fakeApi(scenario: ScenarioName, intercept: Intercept = () => undefined) {
-  const transport = new FakeTransport(new FakeEngine(SCENARIOS[scenario], NOW), SCENARIOS[scenario].connection);
+  const engine = new FakeEngine(SCENARIOS[scenario], NOW);
+  const transport = new FakeTransport(engine, SCENARIOS[scenario].connection);
   await transport.connect();
   const calls: Call[] = [];
   const api = new EngineApi({
@@ -24,5 +25,5 @@ export async function fakeApi(scenario: ScenarioName, intercept: Intercept = () 
       return failure === undefined ? transport.call(method, params) : Promise.reject(failure);
     },
   });
-  return { api, calls, transport };
+  return { api, calls, transport, engine };
 }
