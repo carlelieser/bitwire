@@ -104,7 +104,7 @@ export class FakeSettings {
     return this.publish({ ...this.view, ...normalized, sources });
   }
 
-  /** Every setting but the categories when no keys are given; one a variable, a flag, or the policy fixes is left as it is, and a named one the policy locks is refused. */
+  /** Every setting but the categories and `welcome.version` when no keys are given; one a variable, a flag, or the policy fixes is left as it is, and a named one the policy locks is refused. */
   reset(keys?: readonly string[]): SettingsView {
     const named = keys?.filter((key) => key in SETTING_DEFAULTS) as SettingsKey[] | undefined;
     named?.filter((key) => this.view.sources[key]?.layer === "policy").forEach((key) => this.refuseIfFixed(key));

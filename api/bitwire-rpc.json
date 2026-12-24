@@ -6819,7 +6819,7 @@
           "$ref": "#/components/schemas/SettingsView"
         }
       },
-      "summary": "Puts the given settings back to the defaults; with no keys, every setting but the categories.",
+      "summary": "Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.",
       "x-scope": "admin"
     },
     {

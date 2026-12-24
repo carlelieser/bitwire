@@ -126,7 +126,7 @@ impl LiveSettings {
     }
 
     /// Forgets what was stored for `keys`, or every key but the category
-    /// lists, so the file's value or the default applies; a key a variable
+    /// lists and `welcome.version`, so the file's value or the default applies; a key a variable
     /// or flag sets keeps that value. Refuses a named key the policy locks;
     /// resetting every key leaves those as the policy sets them.
     pub async fn reset(&self, jobs: &Jobs, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {

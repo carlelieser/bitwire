@@ -3008,7 +3008,7 @@ export class EngineApi {
   }
 
   /**
-   * Puts the given settings back to the defaults; with no keys, every setting but the categories.
+   * Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;
