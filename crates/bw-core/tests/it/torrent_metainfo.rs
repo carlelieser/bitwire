@@ -237,7 +237,7 @@ fn reads_an_info_dictionary_sent_for_a_magnet_link() {
     let info = Bencode::Dict(Default::default());
     let mut root = builder.root();
     let info_bytes = std::mem::replace(root.entry("info").expect("info"), info).encode();
-    let torrent = Metainfo::from_info(&info_bytes).expect("parses");
+    let torrent = Metainfo::from_stored_info(&info_bytes).expect("parses");
     let (sha1, sha256) = builder.info_hashes();
     assert_eq!(torrent.info_hashes().v1(), Some(sha1));
     assert_eq!(torrent.info_hashes().v2(), Some(sha256));

@@ -71,9 +71,9 @@ fn v2_info(entries: &[u8]) -> Vec<u8> {
 #[test]
 fn a_v2_file_tree_out_of_order_is_refused() {
     let sorted = v2_info(&[leaf("a"), leaf("b")].concat());
-    assert!(Metainfo::from_info(&sorted).is_ok());
+    assert!(Metainfo::from_stored_info(&sorted).is_ok());
     let unsorted = v2_info(&[leaf("b"), leaf("a")].concat());
-    let refused = Metainfo::from_info(&unsorted).expect_err("refused");
+    let refused = Metainfo::from_stored_info(&unsorted).expect_err("refused");
     assert_eq!(refused.kind, MetainfoErrorKind::InvalidFileTree);
 }
 
@@ -95,11 +95,11 @@ fn deep(files: usize, name_bytes: usize) -> Vec<u8> {
 #[test]
 fn paths_too_long_in_all_are_refused_though_the_tree_names_each_folder_once() {
     let fits = limits::MAX_PATH_BYTES / (51 * 255);
-    Metainfo::from_info(&deep(fits, 255)).expect("within the bounds");
-    let refused = Metainfo::from_info(&deep(fits + 1, 255)).expect_err("refused");
+    Metainfo::from_stored_info(&deep(fits, 255)).expect("within the bounds");
+    let refused = Metainfo::from_stored_info(&deep(fits + 1, 255)).expect_err("refused");
     assert_eq!(refused.kind, MetainfoErrorKind::PathsTooLong);
     let many = limits::MAX_PATH_COMPONENTS / 51 + 1;
-    let refused = Metainfo::from_info(&deep(many, 6)).expect_err("refused");
+    let refused = Metainfo::from_stored_info(&deep(many, 6)).expect_err("refused");
     assert_eq!(refused.kind, MetainfoErrorKind::PathsTooLong);
 }
 

@@ -102,13 +102,13 @@ impl Metainfo {
         Ok((torrent, Sources::of_torrent(&root)))
     }
 
-    /// Checks an info dictionary the engine kept for a magnet link; it
-    /// carries no trackers, and v2 piece layers come from peers.
-    pub fn from_info(bytes: &[u8]) -> Result<Self, MetainfoError> {
-        let info = top_dict(bytes)?;
-        let checked = parse_info(&info)?;
-        let info_hashes = InfoHashes::of_info(bytes, checked.version);
-        Ok(Self::new(checked, info_hashes, bytes))
+    /// Checks an info dictionary the engine itself stored for a magnet
+    /// link once its hashes were checked; it carries no trackers, and v2
+    /// piece layers come from peers. Bytes from anywhere else go through
+    /// [`Metainfo::from_fetched_info`], which checks them against the
+    /// hashes first.
+    pub fn from_stored_info(bytes: &[u8]) -> Result<Self, MetainfoError> {
+        Self::checked_info(bytes)
     }
 
     /// Checks an info dictionary peers sent for the torrent `named` names
@@ -128,11 +128,18 @@ impl Metainfo {
         if is_v1_mismatch || is_v2_mismatch {
             return Err(error(MetainfoErrorKind::InfoHashMismatch));
         }
-        let torrent = Self::from_info(bytes)?;
+        let torrent = Self::checked_info(bytes)?;
         if !torrent.info_hashes.is_same_torrent(named) {
             return Err(error(MetainfoErrorKind::InfoHashMismatch));
         }
         Ok(torrent)
+    }
+
+    fn checked_info(bytes: &[u8]) -> Result<Self, MetainfoError> {
+        let info = top_dict(bytes)?;
+        let checked = parse_info(&info)?;
+        let info_hashes = InfoHashes::of_info(bytes, checked.version);
+        Ok(Self::new(checked, info_hashes, bytes))
     }
 
     fn new(info: Info<'_>, info_hashes: InfoHashes, raw: &[u8]) -> Self {

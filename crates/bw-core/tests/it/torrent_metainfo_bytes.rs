@@ -27,9 +27,9 @@ fn info_of(builder: &TorrentBuilder) -> Vec<u8> {
 #[test]
 fn an_info_dictionary_from_peers_keeps_its_private_flag() {
     let info = info_of(&two_files(Version::V1).private());
-    assert!(Metainfo::from_info(&info).expect("parses").is_private());
+    assert!(Metainfo::from_stored_info(&info).expect("parses").is_private());
     let public = info_of(&two_files(Version::V1));
-    assert!(!Metainfo::from_info(&public).expect("parses").is_private());
+    assert!(!Metainfo::from_stored_info(&public).expect("parses").is_private());
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn fetched_metadata_is_hashed_before_it_is_read() {
 #[test]
 fn v1_metadata_is_refused_for_a_link_that_names_a_hybrid() {
     let v1_info = info_of(&two_files(Version::V1));
-    let v1 = Metainfo::from_info(&v1_info).expect("parses").info_hashes();
+    let v1 = Metainfo::from_stored_info(&v1_info).expect("parses").info_hashes();
     let sha256: [u8; 32] = Sha256::digest(&v1_info).into();
     let named = InfoHashes::new(v1.v1(), Some(sha256)).expect("both");
     let refused = Metainfo::from_fetched_info(&v1_info, &named).expect_err("refused");
