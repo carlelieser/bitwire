@@ -16,10 +16,14 @@ use crate::update;
 use crate::{clipboard, crash_reports, notify, settings_file};
 
 mod calls;
+mod learning;
 mod slot;
 
 pub use calls::{call, request, settings};
+pub use learning::settings_learned;
 pub use slot::{OnClient, Slot};
+
+use learning::learn_settings;
 
 /// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
@@ -259,37 +263,6 @@ async fn open<R: Runtime>(
     announce(app, Change::Connected { info: info.clone() });
     notify::on_engine_connected(app);
     Ok(info)
-}
-
-/// Waits for the settings read connecting started, which no event tells
-/// the end of; false when the open session started none, or it was
-/// waited for already.
-pub async fn settings_learned<R: Runtime>(app: &AppHandle<R>) -> bool {
-    let connection = app.state::<Connection>();
-    let learning = {
-        let mut session = connection.session.lock().await;
-        session.as_mut().and_then(|open| open.learning.take())
-    };
-    match learning {
-        Some(learning) => learning.await.is_ok(),
-        None => false,
-    }
-}
-
-/// The settings the shell itself follows, read once it connects;
-/// `settings.changed` keeps them current.
-async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
-    let asked_after = app.state::<clipboard::Watching>().changes();
-    let crash_asked_after = app.state::<crash_reports::Keeping>().changes();
-    match settings(&app).await {
-        Ok(view) => {
-            app.state::<clipboard::Watching>()
-                .learned(clipboard::watched_of(&view), asked_after);
-            app.state::<crash_reports::Keeping>()
-                .learned(view.crash_reports, crash_asked_after);
-        }
-        Err(cause) => eprintln!("bitwire: can't read the engine's settings: {cause}"),
-    }
 }
 
 /// Passes on notifications until the engine is gone, then ends the session.
