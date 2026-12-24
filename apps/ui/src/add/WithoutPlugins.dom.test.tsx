@@ -9,7 +9,7 @@ import type { JSX } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { PluginsProvider } from "../plugins/context";
-import { engineGateway } from "../plugins/engineGateway";
+import { noGateway } from "../plugins/engineGateway";
 import type { PluginGateway } from "../plugins/gateway";
 import { fakeApi } from "../request/fakeApi";
 import { person, settleReads } from "../testing/user";
@@ -22,7 +22,7 @@ type Wrap = (dialog: () => JSX.Element) => JSX.Element;
 
 /** The engine's gateway, recording every method it is asked for. */
 function spyGateway(called: string[]): PluginGateway {
-  const recorded = Object.entries(engineGateway()).map(([name, member]) => {
+  const recorded = Object.entries(noGateway()).map(([name, member]) => {
     const spied = typeof member === "function" ? (...args: unknown[]) => (called.push(name), (member as (...each: unknown[]) => unknown)(...args)) : member;
     return [name, spied] as const;
   });
@@ -39,7 +39,7 @@ const page = () => document.body.innerHTML.replace(/cl-\d+/g, "cl");
 
 async function run(initial: string, wrap: Wrap) {
   const { api, calls, transport } = await fakeApi("all");
-  render(() => wrap(() => <AddDialog api={api} transport={transport} initial={initial} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />));
+  render(() => wrap(() => <AddDialog api={api} transport={transport} initial={initial} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />));
   await settleReads();
   const user = person();
   if (initial.includes("\n")) {

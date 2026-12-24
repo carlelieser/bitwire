@@ -1,15 +1,13 @@
 // The add dialog in a window of its own, for when the main window is hidden
 // (FEATURES §5 "Add dialog"). The dialog is the one the main window shows.
 
-import { createMemo, onCleanup, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 
 import { EngineApi } from "../engine/rpc.gen";
 import { ConnectionBanner } from "../engine/ConnectionBanner";
 import { createConnection } from "../engine/session";
 import type { EngineInfo, EngineTransport } from "../engine/transport";
 import { sizeBase } from "../jobs/format";
-import { JobSync } from "../jobs/sync";
-import { JobTable } from "../jobs/table";
 import type { PluginGateway } from "../plugins/gateway";
 import { PluginsProvider } from "../plugins/context";
 import type { Shell } from "../shell";
@@ -53,10 +51,6 @@ export function AddWindow(props: AddWindowProps) {
 function StandaloneDialog(props: AddWindowProps) {
   const api = new EngineApi(props.transport);
   const categories = createLiveCategories(api, props.transport);
-  const table = new JobTable();
-  const sync = new JobSync(api, table, { changed: () => undefined });
-  onCleanup(() => sync.stop());
-  void sync.start(props.transport);
   const added = createAddSession();
   receiveAddRequests(props.shell, (text) => (added.isOpen() ? added.offer(text) : added.open(text)));
   const isDropOver = createDropTarget(added.offer);
@@ -71,7 +65,6 @@ function StandaloneDialog(props: AddWindowProps) {
           isStandalone
           initial={added.initial() ?? ""}
           arrival={added.arrival}
-          findJob={(input) => table.withInput(input)?.job}
           sizeBase={sizeBase(navigator.platform)}
           isMac={/mac/i.test(navigator.platform)}
           onClose={close}
