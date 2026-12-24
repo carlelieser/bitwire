@@ -44,14 +44,14 @@ impl Model {
             for held in self.hosted.server.held() {
                 self.hosted.server.serve(held.id);
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            self.hosted.pass(Duration::from_millis(100)).await;
         }
         for probe in std::mem::take(&mut self.probes) {
-            let probed = probe.await.expect("the probe ends");
+            let probed = self.hosted.join(probe).await.expect("the probe ends");
             self.count(&probed);
         }
-        for lookup in self.lookups.drain(..) {
-            lookup.await.expect("the lookup ends");
+        for lookup in std::mem::take(&mut self.lookups) {
+            self.hosted.join(lookup).await.expect("the lookup ends");
         }
     }
 
@@ -83,10 +83,13 @@ impl Model {
         let mut ids = Vec::new();
         for place in self.live() {
             let (id, path) = (self.jobs[place].id, self.jobs[place].path.clone());
-            let job = self.hosted.engine.job(id).await.expect("job exists");
+            let job = self.job(id).await;
             if matches!(job.state, State::Paused { .. }) {
                 self.check_silence(&path);
-                self.hosted.engine.resume(id).await.expect("resume");
+                let resumed = self
+                    .hosted
+                    .call(move |engine| async move { engine.resume(id).await });
+                resumed.await.expect("resume");
             }
             ids.push(id);
         }
@@ -103,13 +106,15 @@ impl Model {
     async fn check_filled(&mut self) {
         for place in self.live() {
             let id = self.jobs[place].id;
-            self.hosted
-                .engine
-                .remove(id, bw_app::Data::KeepFinished)
-                .await
-                .expect("remove");
+            let removed = self
+                .hosted
+                .call(move |engine| async move { engine.remove(id, bw_app::Data::KeepFinished).await });
+            removed.await.expect("remove");
         }
-        self.hosted.engine.set_download_limit(None).await.expect("lift");
+        let lifted = self
+            .hosted
+            .call(|engine| async move { engine.set_download_limit(None).await });
+        lifted.await.expect("lift");
         self.resize_to(2, 3).await;
         for url in FILLING {
             self.hosted.add(url).await;

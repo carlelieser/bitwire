@@ -75,7 +75,7 @@ impl Model {
                 // From a sixth of a probe's wait to twice it, so some waits
                 // outlast a probe and some do not.
                 let sixths = u32::try_from(1 + self.picks.below(12)).expect("small");
-                tokio::time::sleep(PROBE_WAIT * sixths / 6).await;
+                self.hosted.pass(PROBE_WAIT * sixths / 6).await;
                 self.coverage.waited += 1;
             }
         }
@@ -98,15 +98,21 @@ impl Model {
     async fn pause_or_resume(&mut self) {
         let Some(place) = self.pick_live() else { return };
         let (id, path) = (self.jobs[place].id, self.jobs[place].path.clone());
-        let job = self.hosted.engine.job(id).await.expect("job exists");
+        let job = self.job(id).await;
         if matches!(job.state, State::Paused { .. }) {
             self.check_silence(&path);
-            self.hosted.engine.resume(id).await.expect("resume");
+            let resumed = self
+                .hosted
+                .call(move |engine| async move { engine.resume(id).await });
+            resumed.await.expect("resume");
             self.coverage.resumed += 1;
             return;
         }
         let is_waiting = !self.open().keys().any(|(open, _)| *open == path);
-        if self.hosted.engine.pause(id).await.is_ok() {
+        let paused = self
+            .hosted
+            .call(move |engine| async move { engine.pause(id).await });
+        if paused.await.is_ok() {
             self.silenced.push((path, self.hosted.server.arrived().len()));
             let is_paused_waiting = is_waiting && job.state != State::Complete;
             self.coverage.paused_waiting += usize::from(is_paused_waiting);
@@ -184,11 +190,10 @@ impl Model {
     async fn remove(&mut self) {
         let Some(place) = self.pick_live() else { return };
         let id = self.jobs[place].id;
-        self.hosted
-            .engine
-            .remove(id, Data::KeepFinished)
-            .await
-            .expect("remove");
+        let removed = self
+            .hosted
+            .call(move |engine| async move { engine.remove(id, Data::KeepFinished).await });
+        removed.await.expect("remove");
         self.jobs[place].is_removed = true;
         let path = self.jobs[place].path.clone();
         self.silenced.push((path, self.hosted.server.arrived().len()));
@@ -200,20 +205,19 @@ impl Model {
     async fn restart(&mut self) {
         self.drop_calls().await;
         self.hosted.restart(settings(self.limits)).await;
-        self.hosted.server.forget_quiet();
         self.coverage.restarted += 1;
     }
 
     /// Ends every `job.probe` and lookup still running, as a client
     /// hanging up does; each probe that answered counts.
     pub async fn drop_calls(&mut self) {
-        for lookup in self.lookups.drain(..) {
+        for lookup in std::mem::take(&mut self.lookups) {
             lookup.abort();
-            drop(lookup.await);
+            drop(self.hosted.join(lookup).await);
         }
         for probe in std::mem::take(&mut self.probes) {
             probe.abort();
-            if let Ok(probed) = probe.await {
+            if let Ok(probed) = self.hosted.join(probe).await {
                 self.count(&probed);
             }
         }
@@ -231,7 +235,10 @@ impl Model {
 
     async fn toggle_limit(&mut self) {
         let limit = if self.is_limited { None } else { Some(256 * 1024) };
-        self.hosted.engine.set_download_limit(limit).await.expect("limit");
+        let set = self
+            .hosted
+            .call(move |engine| async move { engine.set_download_limit(limit).await });
+        set.await.expect("limit");
         self.is_limited = !self.is_limited;
         self.coverage.limited += 1;
     }

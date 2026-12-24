@@ -7,6 +7,7 @@ use std::time::Duration;
 use bw_app::Settings;
 use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::JobId;
+use bw_core::ports::JobRecord;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
@@ -129,12 +130,23 @@ impl Model {
             connections_global: Some(u16::try_from(global).expect("small")),
             ..SettingsPatch::default()
         };
-        self.hosted.engine.patch_settings(&patch).await.expect("patch");
+        let patched = self
+            .hosted
+            .call(move |engine| async move { engine.patch_settings(&patch).await });
+        patched.await.expect("patch");
         server.set_limits(per_host, global);
         if per_host < old_per_host {
             self.probed.clear();
         }
         self.limits = (per_host, global);
+    }
+
+    /// Job `id` as the engine has it now.
+    pub async fn job(&self, id: JobId) -> JobRecord {
+        let job = self
+            .hosted
+            .call(move |engine| async move { engine.job(id).await });
+        job.await.expect("job exists")
     }
 
     pub fn is_at_a_limit(&self) -> bool {

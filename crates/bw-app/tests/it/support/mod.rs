@@ -43,7 +43,7 @@ pub use breaking::{Break, Breaking, Request};
 pub use bw_testkit::fakes::PausedClock;
 pub use gated::GatedProtocol;
 pub use records::active_job;
-pub use wait::{Watch, idle, settled, within};
+pub use wait::{Watch, bounded, idle, settled, still, within};
 
 pub const URL: &str = "https://example.com/files/file.bin";
 /// One segment-map block.

@@ -11,9 +11,10 @@ use bw_core::locator::Locator;
 use bw_testkit::fakes::{
     FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, RecordingSink, SeededRandom,
 };
+use tokio::task::{JoinError, JoinHandle};
 
 use super::held_host::{Held, HeldHost};
-use super::{BLOCK, PausedClock, Watch, folder, idle, settings, settled};
+use super::{BLOCK, PausedClock, Watch, bounded, folder, idle, settings, settled, still};
 
 pub struct Hosted {
     pub engine: Engine,
@@ -87,12 +88,41 @@ impl Hosted {
     }
 
     /// Stops the engine and starts another with `settings` on the same
-    /// state, folder, and server, as a quit and a relaunch do.
+    /// state, folder, and server, as a quit and a relaunch do. The server
+    /// forgets its quiet periods before the new engine starts, as the
+    /// engine does (FEATURES F-2.3).
     pub async fn restart(&mut self, settings: Settings) {
-        self.engine.stop().await;
-        self.engine = Engine::start(self.fakes.ports(), settings, Layers::default())
+        let (ports, server) = (self.fakes.ports(), self.server.clone());
+        self.engine = self
+            .call(|engine| async move {
+                engine.stop().await;
+                server.forget_quiet();
+                Engine::start(ports, settings, Layers::default()).await
+            })
             .await
             .expect("engine restarts");
+    }
+
+    /// Runs `call` on the engine as a task of its own and waits for it
+    /// under [`bounded`]'s limits.
+    pub async fn call<T, F>(&self, call: impl FnOnce(Engine) -> F) -> T
+    where
+        T: Send + 'static,
+        F: Future<Output = T> + Send + 'static,
+    {
+        let task = tokio::spawn(call(self.engine.clone()));
+        self.join(task).await.expect("nothing cancels the call")
+    }
+
+    /// Waits for `task` under [`bounded`]'s limits.
+    pub async fn join<T>(&self, task: JoinHandle<T>) -> Result<T, JoinError> {
+        bounded(&self.fakes.clock, task).await
+    }
+
+    /// Lets `time` of paused time pass under [`bounded`]'s limits.
+    pub async fn pass(&self, time: Duration) {
+        let passing = self.join(tokio::spawn(tokio::time::sleep(time)));
+        passing.await.expect("nothing cancels the wait");
     }
 
     /// Lets the engine do all it would do now, failing if it never waits.
@@ -107,7 +137,10 @@ impl Hosted {
             directory: Some(folder().join(url.replace(['/', ':'], "_"))),
             queue: None,
         };
-        self.engine.add(add).await.expect("add").id
+        self.call(|engine| async move { engine.add(add).await })
+            .await
+            .expect("add")
+            .id
     }
 
     /// Starts a job on `url` and waits for its first range request,
@@ -142,6 +175,7 @@ impl Hosted {
     /// Waits for the oldest held request `is_wanted` picks.
     pub async fn held(&self, what: &str, is_wanted: impl Fn(&Held) -> bool) -> Held {
         let look = async || {
+            still(&self.fakes.clock).await;
             let held = self.server.held();
             let found = held.iter().find(|held| is_wanted(held)).cloned();
             found.ok_or_else(|| format!("{held:?}"))
@@ -176,6 +210,7 @@ impl Hosted {
     /// The oldest held request, or `None` once each of `ids` completed.
     async fn next_or_done(&self, ids: &[JobId]) -> Option<u64> {
         let look = async || {
+            still(&self.fakes.clock).await;
             if let Some(held) = self.server.held().first() {
                 return Ok(Some(held.id));
             }

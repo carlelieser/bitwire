@@ -38,7 +38,7 @@ impl Model {
             let Some(host) = last.map(|held| held.host().to_owned()) else {
                 continue;
             };
-            let state = self.hosted.engine.job(id).await.expect("job exists").state;
+            let state = self.job(id).await.state;
             if state == State::Active && !self.hosted.server.is_quiet(&host) {
                 starving.push((path, host));
             }
