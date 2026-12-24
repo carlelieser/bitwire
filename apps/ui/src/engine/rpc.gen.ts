@@ -692,7 +692,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host" | "proxy.manual.host" | "proxy.manual.port";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -718,7 +718,7 @@ export interface ExtensionView {
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable" | "proxy_refused" | "proxy";
 
 /**
  * A field's value, as the add dialog sends it: `string`, `text`, `url`,
@@ -1596,7 +1596,7 @@ export interface ProgressEvent {
 }
 
 /**
- * How the engine talks to a manual proxy (`proxy.manual.kind`).
+ * How the engine talks to a manual proxy (`proxy.manual.type`).
  */
 export type ProxyKind = "http" | "https" | "socks5";
 
@@ -2123,15 +2123,11 @@ export interface SettingsView {
    * The manual proxy's host name or IP address; absent until set.
    */
   "proxy.manual.host"?: string;
-  "proxy.manual.kind": ProxyKind;
   /**
    * The manual proxy's port; absent until set.
    */
   "proxy.manual.port"?: number;
-  /**
-   * Whether a SOCKS5 proxy looks up the names of targets.
-   */
-  "proxy.manual.remote_dns": boolean;
+  "proxy.manual.type": ProxyKind;
   /**
    * The user name the manual proxy signs in with; absent until set.
    */
@@ -2140,6 +2136,10 @@ export interface SettingsView {
    * Where connections take their proxy from.
    */
   "proxy.mode": ProxyMode;
+  /**
+   * Whether a SOCKS5 proxy looks up the names of targets.
+   */
+  "proxy.remote_dns": boolean;
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -2743,17 +2743,17 @@ export interface SettingsPatchParams {
    * At most 253 bytes, or an IP address; `null` unsets it.
    */
   "proxy.manual.host"?: string | null;
-  "proxy.manual.kind"?: ProxyKind;
   /**
    * 1 to 65535; `null` unsets it.
    */
   "proxy.manual.port"?: number | null;
-  "proxy.manual.remote_dns"?: boolean;
+  "proxy.manual.type"?: ProxyKind;
   /**
    * At most 256 bytes; `null` unsets it.
    */
   "proxy.manual.user"?: string | null;
   "proxy.mode"?: ProxyMode;
+  "proxy.remote_dns"?: boolean;
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
@@ -3102,7 +3102,7 @@ export class EngineApi {
   }
 
   /**
-   * Every engine setting in effect.
+   * Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has no value, never `null`.
    */
   settingsGet(): Promise<SettingsView> {
     return this.caller.call("settings.get") as Promise<SettingsView>;
