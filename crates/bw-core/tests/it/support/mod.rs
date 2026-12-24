@@ -1,3 +1,4 @@
+pub mod part_store;
 pub mod records;
 
 use bw_core::job::{Event, Failure, JobErrorKind, PauseReason, ResumeScope, State, StepIndex};

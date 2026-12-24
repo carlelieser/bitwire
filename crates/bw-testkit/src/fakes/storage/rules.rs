@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use bw_core::path::{ConflictPolicy, PartHandle, numbered};
-use bw_core::ports::{StorageError, StorageErrorKind};
+use bw_core::ports::{FreeSpace, StorageError, StorageErrorKind};
 
 use super::{Part, State};
 
@@ -24,6 +24,34 @@ impl State {
             .iter()
             .find(|(held, _)| self.folding.is_same(held, path))
             .map(|(_, &is_writable)| is_writable)
+    }
+
+    /// Whether files can be made in `folder`, as `check_folder` reports.
+    pub(super) fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
+        match self.folder(folder) {
+            None => Err(error(StorageErrorKind::NotFound, "check_folder", Some(folder))),
+            Some(false) => Err(error(
+                StorageErrorKind::PermissionDenied,
+                "check_folder",
+                Some(folder),
+            )),
+            Some(true) => Ok(()),
+        }
+    }
+
+    /// What `folder`'s volume has left, as `free_space` reports; plenty
+    /// unless a test said otherwise.
+    pub(super) fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError> {
+        if let Some(space) = self.spaces.get(folder) {
+            return Ok(space.clone());
+        }
+        if !self.folders.contains_key(folder) {
+            return Err(error(StorageErrorKind::NotFound, "free_space", Some(folder)));
+        }
+        Ok(FreeSpace {
+            volume: "Memory".to_owned(),
+            available_bytes: u64::MAX,
+        })
     }
 
     /// Refuses to trash a folder, or a file in a folder no file can leave.
