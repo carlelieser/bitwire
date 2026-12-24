@@ -2,7 +2,7 @@
 //! change to the job first takes the log entries its connections noted,
 //! so they are stored ahead of the entries the change logs.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::{Arc, MutexGuard};
 
 use bw_core::ids::JobId;
@@ -12,7 +12,7 @@ use bw_core::ports::StateWrite;
 use super::Jobs;
 use crate::progress::Progress;
 
-pub(super) type Running = std::sync::Mutex<HashMap<JobId, Arc<Progress>>>;
+pub(super) type Running = std::sync::Mutex<BTreeMap<JobId, Arc<Progress>>>;
 
 impl Jobs {
     pub fn track(&self, progress: Arc<Progress>) {
@@ -32,7 +32,7 @@ impl Jobs {
         self.running().values().cloned().collect()
     }
 
-    fn running(&self) -> MutexGuard<'_, HashMap<JobId, Arc<Progress>>> {
+    fn running(&self) -> MutexGuard<'_, BTreeMap<JobId, Arc<Progress>>> {
         self.running.lock().expect("running jobs lock")
     }
 }

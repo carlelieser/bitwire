@@ -9,6 +9,7 @@ pub mod gated_state;
 pub mod held;
 pub mod held_host;
 pub mod held_reads;
+pub mod history;
 pub mod hosted;
 pub mod idle;
 pub mod limited;
@@ -21,7 +22,13 @@ mod served_faults;
 mod served_stream;
 pub mod splitting;
 mod streams;
+pub mod undo;
 pub mod verifying;
+pub mod view_jobs;
+pub mod view_model;
+pub mod view_oracle;
+mod view_replica;
+mod view_steps;
 mod wait;
 
 use std::path::PathBuf;
@@ -43,7 +50,7 @@ pub use breaking::{Break, Breaking, Request};
 pub use bw_testkit::fakes::PausedClock;
 pub use gated::GatedProtocol;
 pub use records::active_job;
-pub use wait::{Watch, idle, settled, within};
+pub use wait::{Watch, bounded, idle, settled, still, within};
 
 pub const URL: &str = "https://example.com/files/file.bin";
 /// One segment-map block.
@@ -186,6 +193,7 @@ impl Fixture {
             net_env: net_env.clone(),
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: credentials.clone(),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
@@ -226,6 +234,7 @@ impl Fixture {
             net_env: setup.net_env.clone(),
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: setup.credentials.clone(),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await

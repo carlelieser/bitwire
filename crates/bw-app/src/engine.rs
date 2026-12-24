@@ -1,7 +1,7 @@
 //! The engine's use cases (`job.add`, `job.pause`, ...) and the scheduler
 //! task that starts queued jobs as slots free up.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -11,7 +11,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, NetEnvPort, StoragePort, VerifyPort};
+use bw_core::ports::{JobRecord, NetEnvPort, RandomPort, StoragePort, VerifyPort};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -25,7 +25,7 @@ use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::{AppError, Ports, Settings};
-use crate::{limits, link_logins, schedule};
+use crate::{limits, link_logins, retention, schedule};
 
 /// What the job actors share.
 pub(crate) struct Shared {
@@ -36,6 +36,7 @@ pub(crate) struct Shared {
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
     pub net_env: Arc<dyn NetEnvPort>,
+    pub random: Arc<dyn RandomPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     pub contexts: Contexts,
     /// Held from picking a job's file name to storing it, so no two jobs
@@ -82,7 +83,7 @@ pub(crate) struct Running {
 
 pub(crate) struct Core {
     pub(crate) shared: Shared,
-    running: Mutex<HashMap<JobId, Running>>,
+    running: Mutex<BTreeMap<JobId, Running>>,
     kick: mpsc::UnboundedSender<()>,
     /// Set by `Engine::stop`; no job starts after it.
     pub(crate) is_stopping: AtomicBool,
@@ -98,14 +99,16 @@ pub(crate) struct Core {
     pub(crate) adding: tokio::sync::Mutex<()>,
     /// One restore batch at a time, so two cannot bring the same jobs back.
     pub(crate) restoring: tokio::sync::Mutex<()>,
+    /// Wakes the retention pass when `history.retention` is set, and as
+    /// the engine stops.
+    pub(crate) retention: Arc<tokio::sync::Notify>,
+    /// Held through each retention pass, so a stop waits for it to end.
+    pub(crate) retention_pass: tokio::sync::Mutex<()>,
     /// Sent as each job's run starts and once it has ended.
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
     pub(crate) warnings: broadcast::Sender<String>,
 }
-
-/// Warnings kept for a log writer that falls behind.
-const WARNINGS_KEPT: usize = 16;
 
 /// The running engine. Cloning shares it.
 #[derive(Clone)]
@@ -126,8 +129,9 @@ fn check_defaults(settings: &Settings) -> Result<(), AppError> {
 impl Core {
     fn new(shared: Shared, kick: mpsc::UnboundedSender<()>) -> Self {
         Self {
+            warnings: shared.jobs.warnings.clone(),
             shared,
-            running: Mutex::new(HashMap::new()),
+            running: Mutex::new(BTreeMap::new()),
             kick,
             is_stopping: AtomicBool::new(false),
             batches: tokio::sync::RwLock::default(),
@@ -135,8 +139,9 @@ impl Core {
             stopping: tokio::sync::Mutex::default(),
             adding: tokio::sync::Mutex::default(),
             restoring: tokio::sync::Mutex::default(),
+            retention: Arc::default(),
+            retention_pass: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
-            warnings: broadcast::Sender::new(WARNINGS_KEPT),
         }
     }
 }
@@ -152,17 +157,17 @@ impl Engine {
         requeue_interrupted(&jobs).await?;
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
-        let caps = ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock));
         limits::configure(&jobs, &settings).await?;
         let shared = Shared {
+            caps: ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock)),
             contexts: Contexts::new(ports.credentials, Arc::clone(&jobs.state)),
             jobs,
             storage: ports.storage,
             protocols: ports.protocols.into_iter().map(Gateway::new).collect(),
             settings,
             checkpointer: Checkpointer::default(),
-            caps,
             net_env: ports.net_env,
+            random: ports.random,
             verifiers: ports.verifiers,
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
@@ -170,15 +175,30 @@ impl Engine {
             removals: Removals::default(),
         };
         let core = Arc::new(Core::new(shared, kick));
-        run_beside(&core, kicks);
+        run_beside(&core, kicks, default_queue);
         core.kick();
         Ok(Self { core, default_queue })
     }
 
-    /// The warnings the engine has from now on, one line each, for the
-    /// process that runs it to write to its log.
+    /// The engine's warnings, one line each, for the process that runs it
+    /// to write to its log. The first call holds every line since the
+    /// engine was created, up to the last `WARNINGS_KEPT`; a later call
+    /// holds the lines from then on.
     pub fn warnings(&self) -> broadcast::Receiver<String> {
-        self.core.warnings.subscribe()
+        let first = self
+            .core
+            .shared
+            .jobs
+            .first_warnings
+            .lock()
+            .expect("first warnings lock")
+            .take();
+        first.unwrap_or_else(|| self.core.warnings.subscribe())
+    }
+
+    /// Writes `warning` to the engine's log; with no writer listening, it is lost.
+    pub(crate) fn warn(&self, warning: String) {
+        let _ = self.core.warnings.send(warning);
     }
 
     /// Whether a verifier computes `algorithm`, so checksums in it are enforced.
@@ -197,9 +217,11 @@ impl Engine {
     pub async fn reset_settings(&self, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
         let before = self.download_limit();
+        let kept = self.retention();
         let next = shared.settings.reset(&shared.jobs, keys).await?;
         shared.caps.sync(&shared.settings);
         limits::sync(shared, before);
+        self.recheck_retention_if_changed(kept);
         Ok(next)
     }
 
@@ -207,12 +229,14 @@ impl Engine {
     pub async fn patch_settings(&self, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
         let before = self.download_limit();
+        let kept = self.retention();
         let next = shared
             .settings
             .patch(&shared.jobs, shared.storage.as_ref(), patch)
             .await?;
         shared.caps.sync(&shared.settings);
         limits::sync(shared, before);
+        self.recheck_retention_if_changed(kept);
         Ok(next)
     }
 
@@ -266,7 +290,7 @@ impl Core {
         self.lock_running().remove(&id)
     }
 
-    pub(crate) fn lock_running(&self) -> std::sync::MutexGuard<'_, HashMap<JobId, Running>> {
+    pub(crate) fn lock_running(&self) -> std::sync::MutexGuard<'_, BTreeMap<JobId, Running>> {
         self.running.lock().expect("running jobs lock")
     }
 }
@@ -282,10 +306,11 @@ pub(crate) fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
 }
 
 /// Starts the tasks that run beside the engine's calls: linking logins,
-/// scheduling on each kick, and checkpointing.
-fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>) {
+/// scheduling on each kick, checkpointing, and the retention pass.
+fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>, default_queue: QueueId) {
     tokio::spawn(link_logins::on_open(Arc::downgrade(core)));
     tokio::spawn(schedule::on_kick(Arc::downgrade(core), kicks));
+    tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
     let interval = core.shared.settings.get().checkpoint_interval;
     tokio::spawn(checkpoint::run(Arc::downgrade(core), interval));
 }

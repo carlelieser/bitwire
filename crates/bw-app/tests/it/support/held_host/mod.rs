@@ -6,6 +6,7 @@
 
 mod ledger;
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -21,8 +22,8 @@ use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 use url::Url;
 
-pub use self::ledger::Held;
 use self::ledger::{Answer, Ledger, Open};
+pub use self::ledger::{Held, host_of};
 use super::body;
 
 #[derive(Default)]
@@ -57,6 +58,11 @@ impl HeldHost {
         self.answer(id, Answer::Serve);
     }
 
+    /// Serves the request as the other host's answer, as after a redirect.
+    pub fn redirect(&self, id: u64) {
+        self.answer(id, Answer::Redirect);
+    }
+
     /// Fails the request with a transient network error.
     pub fn fail(&self, id: u64) {
         self.answer(id, Answer::Fail);
@@ -84,6 +90,32 @@ impl HeldHost {
     /// Each arrival that broke a limit or a quiet period, as it came.
     pub fn breaches(&self) -> Vec<String> {
         self.ledger.lock().expect("lock").breaches.clone()
+    }
+
+    /// Whether the server asked `host` for quiet that has not ended yet.
+    pub fn is_quiet(&self, host: &str) -> bool {
+        let ledger = self.ledger.lock().expect("lock");
+        ledger
+            .quiet
+            .get(host)
+            .is_some_and(|until| Instant::now() < *until)
+    }
+
+    /// Forgets every quiet period the server asked for, as an engine that
+    /// restarts does (FEATURES F-2.3).
+    pub fn forget_quiet(&self) {
+        self.ledger.lock().expect("lock").quiet.clear();
+    }
+
+    /// How many requests are open for each link now.
+    pub fn open_by_url(&self) -> HashMap<String, usize> {
+        self.ledger.lock().expect("lock").open_urls.clone()
+    }
+
+    /// How many requests are open on `host` now.
+    pub fn open_on(&self, host: &str) -> usize {
+        let ledger = self.ledger.lock().expect("lock");
+        ledger.open.get(host).copied().unwrap_or_default()
     }
 
     fn answer(&self, id: u64, answer: Answer) {
@@ -116,9 +148,11 @@ impl HeldHost {
         let open = Open {
             ledger: Arc::clone(&self.ledger),
             host,
+            url: url.to_string(),
         };
         let answered = match answer.await.expect("the server lives") {
             Answer::Serve => Ok(None),
+            Answer::Redirect => Ok(Some(moved(url))),
             Answer::Fail => Err(failure()),
             Answer::Busy(after) => Err(busy(after)),
         };
@@ -145,6 +179,18 @@ fn busy(after: Duration) -> ProtocolError {
         )
     }
     .into()
+}
+
+/// `url` on the other of the two hosts the tests use.
+fn moved(url: &Url) -> Url {
+    let mut moved = url.clone();
+    let other = if url.host_str() == Some("example.com") {
+        "example.org"
+    } else {
+        "example.com"
+    };
+    moved.set_host(Some(other)).expect("a host");
+    moved
 }
 
 fn url_of(locator: &Locator) -> &Url {

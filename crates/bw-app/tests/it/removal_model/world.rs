@@ -197,6 +197,7 @@ impl World {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: Arc::new(MemoryCredentials::default()),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         self.ledger.note(Entry::Started);
         let engine = Engine::start(ports, settings(), Layers::default()).await;

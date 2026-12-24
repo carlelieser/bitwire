@@ -6,10 +6,11 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    FoundJobs, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord,
     QueueRecord, ResourceRecord, SealedContext, StateError, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 
 use super::store::ModelStore;
 
@@ -49,6 +50,27 @@ impl StatePort for ModelStore {
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
         self.read(self.shared.inner.setting(key)).await
+    }
+
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
+        self.read(self.shared.inner.history(cut)).await
+    }
+
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
+        self.read(self.shared.inner.count_history(cut)).await
+    }
+
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
+        self.read(self.shared.inner.highest_completion()).await
+    }
+
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError> {
+        self.read(self.shared.inner.latest_ageing_start()).await
+    }
+
+    /// Only ageing fields change, which the model does not follow.
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError> {
+        self.read(self.shared.inner.start_ageing(ageing, limit)).await
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {

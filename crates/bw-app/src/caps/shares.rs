@@ -6,14 +6,15 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use bw_core::ids::JobId;
-use tokio::sync::watch;
+
+use crate::version::{Changes, Version};
 
 /// The jobs under one cap.
 #[derive(Default)]
 pub(super) struct Shares {
     ledger: Mutex<Ledger>,
     /// Bumped at every change, so each job looks again.
-    changes: watch::Sender<u64>,
+    changes: Version,
 }
 
 #[derive(Default)]
@@ -40,8 +41,8 @@ pub(crate) struct Claims {
 
 /// Wakes a job each time who holds or wants its caps' places changes.
 pub(crate) struct Pressure {
-    pub(super) host: Option<watch::Receiver<u64>>,
-    pub(super) global: watch::Receiver<u64>,
+    pub(super) host: Option<Changes>,
+    pub(super) global: Changes,
 }
 
 impl Pressure {
@@ -53,12 +54,11 @@ impl Pressure {
                 None => std::future::pending().await,
             }
         };
-        // A cap's shares live while its caps do, so neither change fails.
-        let changed = tokio::select! {
-            changed = host => changed,
-            changed = global.changed() => changed,
-        };
-        changed.expect("a cap's shares live while its caps do");
+        tokio::select! {
+            biased;
+            () = host => {}
+            () = global.changed() => {}
+        }
     }
 }
 
@@ -76,7 +76,7 @@ impl Drop for Claim {
 }
 
 impl Shares {
-    pub fn changes(&self) -> watch::Receiver<u64> {
+    pub fn changes(&self) -> Changes {
         self.changes.subscribe()
     }
 
@@ -107,7 +107,7 @@ impl Shares {
 
     fn edit(&self, change: impl FnOnce(&mut Ledger)) {
         change(&mut self.lock());
-        self.changes.send_modify(|version| *version += 1);
+        self.changes.bump();
     }
 
     fn lock(&self) -> MutexGuard<'_, Ledger> {

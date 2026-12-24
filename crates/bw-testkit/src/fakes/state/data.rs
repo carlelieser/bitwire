@@ -1,3 +1,5 @@
+//! [`super::MemoryState`]'s records, and how a write changes them.
+
 use std::collections::HashMap;
 use std::sync::Arc;
 

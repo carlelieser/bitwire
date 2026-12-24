@@ -9,6 +9,7 @@ import { categoryFields } from "./categories";
 import { EventBus } from "./events";
 import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
 import { jobsResult, removeResult } from "./fakeBulk";
+import { countExpired } from "./fakeHistory";
 import { FakeJobs } from "./fakeJobs";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
 import { FakeLogs } from "./fakeLog";
@@ -22,6 +23,7 @@ import { FakeUndo } from "./fakeUndo";
 import { checkDuplicates } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
 import { previewNames } from "./fakeNames";
+import { probeWaitMs } from "./probes";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
@@ -47,6 +49,7 @@ export class FakeEngine implements EngineMethods {
   private readonly undo: FakeUndo;
   private readonly space: Scenario["space"];
   private readonly hadJobsAtStart: boolean;
+  private now: number;
   private readonly probeMs: number | undefined;
   private readonly pluginSignIns: ReadonlySet<string>;
 
@@ -73,13 +76,14 @@ export class FakeEngine implements EngineMethods {
     this.undo = new FakeUndo(this.jobs, scenario.undo);
     this.space = scenario.space;
     this.hadJobsAtStart = scenario.hasHadJobs;
+    this.now = now;
     this.probeMs = scenario.probeMs;
   }
 
-  /** Waits as long as the scenario says a probe takes. */
-  private probeTime(): Promise<void> {
-    const delay = this.probeMs;
-    return delay === undefined ? Promise.resolve() : new Promise((done) => setTimeout(done, delay));
+  /** Waits as long as the scenario says a probe takes, and as the engine waits for a busy host's connections. */
+  private probeTime(input: string): Promise<void> {
+    const delay = (this.probeMs ?? 0) + probeWaitMs(input);
+    return delay === 0 ? Promise.resolve() : new Promise((done) => setTimeout(done, delay));
   }
 
   /** A retried job the server asks again for a sign-in fails before it runs. */
@@ -92,6 +96,7 @@ export class FakeEngine implements EngineMethods {
 
   /** One second passes; `now` is Unix seconds. */
   tick(now: number): void {
+    this.now = now;
     this.answerSignIns();
     this.simulation.tick(now);
     this.logs.tick(now);
@@ -152,7 +157,7 @@ export class FakeEngine implements EngineMethods {
   jobCounts: EngineApi["jobCounts"] = async () => jobCounts(this.jobs.all());
   jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
   jobProbe: EngineApi["jobProbe"] = async (params) => {
-    await this.probeTime();
+    await this.probeTime(params.input);
     const probe = this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
     return this.hasPlugins ? { ...probe, ...probePlugins(params.input) } : probe;
   };
@@ -213,6 +218,8 @@ export class FakeEngine implements EngineMethods {
   settingsGet = async (): Promise<SettingsView> => this.settings.get();
   settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => this.regainCategories(this.settings.patch(params));
   settingsReset: EngineApi["settingsReset"] = async (params = {}) => this.regainCategories(this.settings.reset(params.keys));
+
+  historyCountExpired: EngineApi["historyCountExpired"] = async ({ retention }) => countExpired(this.jobs.all(), retention, this.now);
 
   eventsSubscribe: EngineApi["eventsSubscribe"] = async () => ({ subscription: 1 });
   eventsUnsubscribe: EngineApi["eventsUnsubscribe"] = async () => null;

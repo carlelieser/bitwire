@@ -2,7 +2,7 @@
 
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
-use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
+use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
 
 pub fn invalid_params(message: impl Into<String>) -> RpcError {
     RpcError::new(ErrorKind::InvalidParams, message)
@@ -21,6 +21,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         | AppError::Category(_)
         | AppError::Locked { .. }
         | AppError::Limit(_)
+        | AppError::Retention(_)
         | AppError::Setting(_)
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
@@ -28,12 +29,20 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
         AppError::Stopping => ErrorKind::Busy,
+        AppError::ConnectionsInUse(_) => ErrorKind::ConnectionsInUse,
+        AppError::HostBusy(_) => ErrorKind::HostBusy,
     }
 }
 
 pub fn app_error(error: AppError) -> RpcError {
     let mut data = ErrorData::of(error_kind(&error));
-    match &error {
+    fill(&mut data, &error);
+    RpcError::with_data(data, error.to_string())
+}
+
+/// The typed facts `error` carries beyond its kind.
+fn fill(data: &mut ErrorData, error: &AppError) {
+    match error {
         AppError::Adapter(failure) | AppError::Credentials(failure) => {
             data.error = Some(ErrorCause {
                 kind: failure.kind,
@@ -45,6 +54,20 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
+        AppError::Locked { key, layer, .. } => {
+            data.locked = Some(SettingLocked {
+                key: key.clone(),
+                layer: *layer,
+            });
+        }
+        _ => refused_value(error, data),
+    }
+}
+
+/// The typed data of a refused value: where it is, and the rule it broke
+/// or what its setting allows.
+fn refused_value(error: &AppError, data: &mut ErrorData) {
+    match error {
         AppError::RequestOption(refusal) => {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
@@ -53,21 +76,20 @@ pub fn app_error(error: AppError) -> RpcError {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
         }
-        AppError::Locked { key, layer, .. } => {
-            data.locked = Some(SettingLocked {
-                key: key.clone(),
-                layer: *layer,
-            });
-        }
         AppError::Limit(refusal) => {
             data.field = Some(refusal.field.into());
-            data.rule = Some(refusal.rule);
+            data.rule = Some(refusal.rule.into());
+        }
+        AppError::Retention(rule) => {
+            data.field = Some(ErrorField::HistoryRetention);
+            data.rule = Some((*rule).into());
         }
         AppError::Setting(refusal) => {
             data.path = Some(refusal.key.clone());
             data.allowed = Some(refusal.allowed.clone());
         }
+        AppError::ConnectionsInUse(limit) => data.limit = Some(*limit),
+        AppError::HostBusy(retry_at) => data.retry_at = Some(retry_at.0),
         _ => {}
     }
-    RpcError::with_data(data, error.to_string())
 }
