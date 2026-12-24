@@ -6,6 +6,7 @@ mod check_layers;
 mod check_test_time;
 mod feed;
 mod msi;
+mod release_features;
 mod support;
 mod vendor_fetch;
 mod vendor_torrent;

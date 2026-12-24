@@ -39,6 +39,37 @@ The bundle holds no `bitwired`; the debug app starts the one in
 Documents or Desktop, macOS asks once whether Bitwire may open files there
 before the engine can start.
 
+### The QA WebDriver server
+
+QA drives the macOS app through W3C WebDriver from a server built into
+the shell ([ADR-0014](docs/adr/0014-end-to-end-qa-in-vms.md)); Windows
+and Linux use `tauri-driver` instead. The server
+([`tauri-plugin-wdio-webdriver`](https://crates.io/crates/tauri-plugin-wdio-webdriver),
+pinned exactly) is compiled in only with the shell's non-default
+`qa-webdriver` feature, and only on macOS. It starts only when the app is
+given a port, as `--qa-webdriver-port 4445` or `--qa-webdriver-port=4445`.
+A debug app bundled with the UI starts with it so:
+
+```sh
+cargo build -p bitwired
+pnpm tauri build --debug --bundles app --features qa-webdriver
+target/debug/bundle/macos/Bitwire.app/Contents/MacOS/bitwire-desktop --qa-webdriver-port 4445
+```
+
+A plain `cargo build -p bitwire-desktop --features qa-webdriver` loads the
+UI from the dev server instead, so its window stays empty unless
+`pnpm --filter @bitwire/ui dev` is running.
+
+The server listens on 127.0.0.1 alone and refuses a request with an
+`Origin` header or a `Host` that is not loopback on its port. Without the
+argument the app opens no port. With a value that is not a port from 1 to
+65535, or with the argument given twice, it says so and exits with status
+2. A port already in use leaves the app running without the server and
+without a message, so a client waits for `GET /status` to answer
+`"ready": true` before it opens a session. The window looks the same
+either way. A new version of the plugin is read, like the first, before
+its pin moves.
+
 ## Tests
 
 Run the Rust tests from the repository root with
@@ -137,3 +168,44 @@ scans the library code of the test-support crates (`bw-testkit`): that code
 names no Tokio timer, sleep, or clock read, and waits on the clock a test
 injects, a gate, or an event instead. A place that reads the clock only as an origin and never waits on it can go on the
 allow-list in `xtask/src/test_time.rs`, with its reason.
+
+`cargo xtask check-release-features` fails when a release build would
+turn on a QA-only feature, listed with its crate in the table in
+`xtask/src/release_features.rs` (now the desktop shell's `qa-webdriver`).
+It looks for the feature through its crate's default features, and for
+its name or `all-features` in:
+
+- any `.json`, `.json5` or `.toml` file in `apps/desktop` but its
+  `Cargo.toml`;
+- any workflow, since no workflow may name a QA feature;
+- the root `package.json`;
+- `.cargo/config.toml`;
+- a file one of those passes to `--config` or `-c`.
+
+A config made while a workflow runs, or a repository variable, is out of
+its sight.
+
+## Checks
+
+GitHub CI is off, so these run on your machine before a pull request
+merges, each on its own, from the repository root:
+
+```sh
+cargo fmt --all --check
+cargo xtask check-layers
+cargo xtask check-test-time
+cargo xtask check-release-features
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo nextest run --workspace --locked --no-fail-fast
+```
+
+When a change touches the desktop shell, a QA-only feature, or
+`check-release-features`, the shell is also linted and tested with its QA
+feature on (on macOS, where the feature has code):
+
+```sh
+cargo clippy -p bitwire-desktop --features qa-webdriver --all-targets --locked -- -D warnings
+cargo nextest run -p bitwire-desktop --features qa-webdriver --locked --no-fail-fast
+```
+
+and, in `apps/ui`, `pnpm check`, `pnpm test` and `pnpm build`.
