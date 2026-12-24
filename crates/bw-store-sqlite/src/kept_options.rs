@@ -7,19 +7,7 @@ use rusqlite::Connection;
 use rusqlite::functions::{Context, FunctionFlags};
 use serde_json::{Map, Value};
 
-/// Every key `codec::encode_options` writes.
-const KNOWN: [&str; 10] = [
-    "directory",
-    "maxConnections",
-    "downloadLimit",
-    "conflict",
-    "fileReplaced",
-    "seedRatio",
-    "seedTime",
-    "uploadLimit",
-    "sequential",
-    "seeding",
-];
+use crate::option_keys::KNOWN;
 
 pub fn register(connection: &Connection) -> rusqlite::Result<()> {
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;

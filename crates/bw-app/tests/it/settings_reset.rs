@@ -41,7 +41,13 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         ..Setup::default()
     };
     let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
-    let change = SettingsPatch {
+    fixture.engine.patch_settings(&every_key()).await.expect("patch");
+    (state, fixture)
+}
+
+/// A stored value for every key.
+fn every_key() -> SettingsPatch {
+    SettingsPatch {
         connections_per_job: Some(4),
         connections_per_host: Some(6),
         connections_global: Some(100),
@@ -57,6 +63,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         conflict: Some(ConflictPolicy::Overwrite),
         default_dir: Some(folder().join("elsewhere").display().to_string()),
         sidecar_discovery: Some(true),
+        history_retention: Some("30d".to_owned()),
         clipboard_enabled: Some(true),
         clipboard_extensions: Some(vec!["pdf".to_owned()]),
         update_check: Some(false),
@@ -65,12 +72,11 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         download_limit: Some(Some("5MB".to_owned())),
         limit_presets: Some(vec!["2MB".to_owned()]),
         idle_exit: Some("never".to_owned()),
+        allow_sideload: Some(false),
         sort_by_category: Some(true),
         categories_builtin: Some(reversed_builtins()),
         categories_user: Some(vec![isos()]),
-    };
-    fixture.engine.patch_settings(&change).await.expect("patch");
-    (state, fixture)
+    }
 }
 
 #[tokio::test(start_paused = true)]

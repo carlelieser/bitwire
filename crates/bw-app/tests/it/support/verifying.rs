@@ -116,6 +116,7 @@ impl Fixture {
         let reads = Arc::new(HeldReads::new(storage.clone()));
         reads.hold_from(hold_reads_from);
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state,
             storage: reads.clone(),
             protocols: vec![protocol],
@@ -124,6 +125,7 @@ impl Fixture {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![verifier],
             credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let settings = settings(connections, piece, max_attempts);
         let engine = Engine::start(ports, settings, Layers::default())

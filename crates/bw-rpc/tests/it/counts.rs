@@ -49,7 +49,7 @@ async fn seeded(peer: &mut Peer) -> (Value, Value, Vec<Value>) {
     let finished = add_to(peer, &[URL], &open).await;
     loop {
         let event = peer.notification_named("job.state").await;
-        if event["id"] == finished[0] && event["job"]["state"] == "complete" {
+        if event["id"] == finished[0] && event["current"] == "complete" {
             break;
         }
     }
@@ -196,7 +196,7 @@ async fn paused_without_a_size(peer: &mut Peer, queue: &Value) -> Value {
     peer.ok("job.pause", json!({ "ids": [id] })).await;
     loop {
         let event = peer.notification_named("job.state").await;
-        if event["id"] == id && event["job"]["state"] == "paused" {
+        if event["id"] == id && event["current"] == "paused" {
             return id;
         }
     }

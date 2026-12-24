@@ -112,6 +112,34 @@ The host reads a package strictly:
 - `plugin.wasm` must be a component that validates, and its exports must
   cover `lifecycle` and the interface of every `[[extension]]` kind, at the
   `api` version.
+- Before it is validated or compiled, `plugin.wasm` is read for how much
+  code it holds, across all its core modules, and refused as
+  `code-too-large` past any of: 15,000 functions, 1 MiB in one function
+  body, 10,000 locals in one function, 1,000,000 locals across all its
+  functions, 16 MiB of code in all. A component
+  counts toward the function limit every core function and core import,
+  and each canonical function, a `canon lower` three times for the code
+  Wasmtime generates for it. A resolver
+  built by rustc and wit-bindgen (`crates/bw-plugin-host/fixtures/resolver`,
+  which the plugin host's tests build for `wasm32-wasip2` on demand into
+  `target/plugin-fixture`)
+  counts 688 functions, 51 KiB in its largest, 1,145 locals in one
+  function, 3,752 locals in all and 187 KiB of code at debug, and 357,
+  7 KiB, 46, 581 and 63 KiB at release; the limits leave at least 8
+  times the most it needs. At each limit, Wasmtime 51 compiled the component in 0.10 s with 42 MiB at
+  peak (one function's bytes), 0.03 s and 23 MiB (locals), and 2.3 s and
+  29 MiB (code in all); the fixture took 0.28 s and 45 MiB at debug,
+  0.15 s and 18 MiB at release (load average 4 to 7). At the function
+  limit it took 0.59 s and 105 MiB for 15,000 core functions, 0.31 s and
+  71 MiB for 3,749 lowerings of distinct imports into one module, and
+  1.7 s and 116 MiB for 2,499 lowerings of functions another component
+  lifts, each needing a fused adapter, the costliest way to reach it
+  (load average 13 to 16). With every limit reached at once (15,000
+  functions through 1,000 such lowerings and 8,998 core functions,
+  16 MiB of code, 1 MiB in one body, 10,000 locals in one function and
+  1,000,000 in all) it took 1.8 s and 151 MiB (load average 9 to 10).
+  Apple M1 Max, one run each, an optimized build
+  with the host's Wasmtime configuration, while other builds ran.
 - The manifest's `api` and `min-engine` are checked, and an id in the
   reserved `bitwire.*` namespace is refused for any package that does not
   ship with the engine, as the package is read: no step holds a package
@@ -175,7 +203,10 @@ timeout  = "10s"               # per call
   sideloaded package may not use it.
 - `api` must equal the `bitwire:plugin` version the engine implements while
   the package is a release candidate ([§10](#10-versioning-and-compatibility));
-  `min-engine` is compared with the engine's own version.
+  `min-engine` is compared with the engine's own version by major,
+  minor, and patch alone: a pre-release part on either side is
+  ignored, so a `-dev` or `-rc` build of a release takes the plugins
+  that release takes.
 - A key the format does not define is refused, and so is a key of another
   extension kind (`interval` on a resolver). Strings hold at most 1,024
   bytes and lists at most 64 items; there are at most 64 extensions.
@@ -248,13 +279,33 @@ Keys per kind:
 | `exec.run` captured output per stream   | 1 MiB          | 1 MiB        |
 | `exec.spawn` output                     | streamed, unbounded | —       |
 | UI schema document / form document      | 64 KiB         | 64 KiB       |
+| CPU (fuel) per call                     | 5 × 10⁹ units  | 5 × 10⁹ units |
+| Log line / lines per call / lines kept  | 2 KiB / 100 (then one "dropped" line) / 1,000 per plugin | same |
+| stdout and stderr between drains        | 16 KiB, then dropped | 16 KiB |
+
+Log lines are redacted before they are kept: a URL is cut to its scheme,
+host, and port, as in the job log, and the line is shown by the rule of
+[§7.5](#75-client-contract) for plugin text (`texts` in
+`api/plugin-ui-cases.json`: Cc, Cf, Zl and Zp left out, ends trimmed), so
+a message cannot start a forged line or reorder one. The guest's stdout
+and stderr are drained into the log after every call, at most 16 KiB of
+each between drains, one log line per line.
 
 - The KV total counts every live key of the plugin as its key's bytes, its
   value's bytes, and 64 bytes for the row, so a store of empty values is
-  bounded too. A key over 256 bytes or a value over 64 KiB is refused
+  bounded too. The store keeps the total with each write, so a write costs
+  the same however many keys the plugin holds. A key over 256 bytes or a value over 64 KiB is refused
   (`host-error.invalid`) before it reaches the store. A write first drops
   the plugin's expired keys, and they stay dropped when the write is then
   refused for the quota (`host-error.quota-exceeded`).
+- `kv.list-keys` pages through the keys of a prefix in byte order: the
+  keys after `after` only, at most `limit` of them, and a reply stops before its
+  keys' bytes pass 64 KiB. An empty list means there are no more. The
+  store reads a page by range on the plugin and key, so a page costs the
+  same however many keys lie outside it, and each key returned costs the
+  call fuel at what its row counts against the quota: its bytes and 64.
+  `limit` must be 1 to 1,000; any other value is refused (`invalid`).
+- Host work is checked against the fuel left but not yet taken from it, so a call can spend up to about twice its fuel; its timeout still holds.
 
 ## 4. Capabilities
 
@@ -381,17 +432,73 @@ Rules:
                        └─────────────────────────────────────────────────┘
 ```
 
-- **Compilation**: components are compiled once and cached in an owner-only
-  directory (`<data_dir>/plugins/cache`, keyed by wasm digest, Wasmtime
-  version, and target). Cranelift where the platform allows runtime code
+- **Compilation**: components are compiled from the stored package each
+  time the engine starts them, one at a time and off the change lock
+  ([§8.1](#81-sideloaded-plugins-in-this-engine)); nothing compiled is kept on disk, since
+  Wasmtime loads compiled code safely only when it is exactly what it
+  wrote, which a file in the data folder cannot promise. Cranelift where the platform allows runtime code
   generation; Wasmtime's Pulley interpreter elsewhere ([§12](#12-platform-support)).
 - **Instances**: a pool per plugin ([§3.2](#32-limits)), evicted after 60 s
   idle. Instances keep no state between calls except through `kv`, the
   opaque `state` blobs the host carries ([§5.2](#52-resolution-and-sources)),
   and resources a call returned (`transfer`, `hasher`, `process`), which pin
   their instance until dropped. `lifecycle.init` runs once per new instance.
-- **Limits**: memory cap per store; epoch interruption enforces wall-time
-  timeouts; fuel caps CPU for resolver, signer, and UI calls.
+- **Limits**: memory cap per store (all its memories and tables together,
+  a table element counted at the size of a pointer; a growth past it traps
+  at once); fuel caps CPU for resolver, signer, and UI calls; epoch
+  interruption bounds how long a call holds one of the engine's threads
+  and ends it at its wall-time timeout. One OS thread per plugin host
+  advances Wasmtime's epoch every 10 ms so a running guest yields; the
+  timeout itself is measured on the engine's clock. The thread only
+  ticks; it sits behind the host's epoch-ticker port (tests tick by hand),
+  is started with the first call in flight and stopped with the last, so
+  no thread ticks while no plugin call runs. Once the host drops, a new
+  call is refused, and the thread ticks on only until the last call
+  already in flight ends, which that call's timeout bounds. A guest yields to the engine's
+  runtime at its first epoch check (a function entry or a loop header)
+  after each tick. At each yield the call's timeout, measured on the
+  engine's injected clock, is looked at before the guest runs again. A
+  call thus holds an engine thread for at most one tick and the
+  instruction it is running, and ends at its first epoch check after its
+  timeout is seen, within one tick plus the runtime's timer latency. One
+  instruction runs to its end: the longest is a `memory.fill` or
+  `memory.copy` of the whole memory, measured at 22 ms for 256 MiB, the
+  host maximum, and 5 ms for the 64 MiB default (first touch of the
+  pages; 5 ms and 1.5 ms after; Apple M1 Max). A host import costs 1,000 units of fuel,
+  `log.write` and the `kv` imports one more per byte they take or hand
+  back (`kv.list-keys` 64 more for each key, [§3.2](#32-limits)), and
+  the guest also yields every 100,000 units. A component may create at
+  most 64 instances, 64 tables of 2²⁰ elements, and 16
+  memories; a store holds at most 1,024 resources (streams, pollables);
+  one `get-random-bytes` call returns at most 64 KiB; the native stack is
+  512 KiB, and deeper recursion traps. A resolver built by a real
+  toolchain runs within all of these at debug and at release.
+- **Host memory outside the cap**: the memory cap counts the guest's
+  memories and tables; the host also holds, per plugin, its compiled
+  code, bounded by the code limits of [§3](#3-package-format) (at most
+  151 MiB while compiling, measured once, on an Apple M1 Max under load, at every limit at once); per store,
+  at most
+  1,024 resources and 1,024 component-model handles (Wasmtime's default
+  of 100,000 lowered to the resources' count); and, per import call, the
+  arguments it lifts out of the guest: at most 65,792 bytes, a `kv.set`
+  key and value at their limits, past which the call traps
+  (`HostcallFuelExhausted`) before the host copies any of it, whether or
+  not this host provides the import. The plugin log keeps at most 1,000
+  lines and stdout and stderr 16 KiB each between drains.
+- **Features**: the host sets every WebAssembly feature itself rather
+  than taking a Wasmtime release's defaults. It enables the component
+  model, multi-value, bulk memory, extended constants, SIMD, relaxed SIMD
+  (deterministic, so a plugin cannot tell hosts apart), and multiple
+  memories; shared memory and threads, 64-bit memories, tail calls, GC,
+  stack switching, and the component-model extensions beyond WASI 0.2's
+  are refused when the component is compiled.
+- **Linking**: a component is linked when it is compiled, so one that
+  imports anything outside WASI 0.2 and `bitwire:plugin` is refused before
+  it runs. An import whose capability is missing returns
+  `host-error.denied`, or `host-error.unsupported` when this host does not
+  provide it, granted or not; `net`, which has no error to return, traps,
+  and the call ends as `capability_denied`, its denial `unsupported` while
+  neither `network` nor `sockets` is provided.
 - **Cancellation**: when a job is paused or removed, or the engine stops,
   during a call, `progress.is-cancelled` turns true and blocking host imports
   return `host-error.cancelled`; after the grace period the call is
@@ -929,7 +1036,7 @@ interface kv {
     get: func(key: string) -> result<option<list<u8>>, host-error>;
     set: func(key: string, value: list<u8>, ttl-seconds: option<u32>) -> result<_, host-error>;
     delete: func(key: string) -> result<_, host-error>;
-    list-keys: func(prefix: string) -> result<list<string>, host-error>;
+    list-keys: func(prefix: string, after: option<string>, limit: u32) -> result<list<string>, host-error>;
 }
 
 interface credentials {
@@ -1738,7 +1845,7 @@ them, reads no plugin in a `job.probe` answer, and plans no steps.
 | Method | Params | Result |
 | ------ | ------ | ------ |
 | `plugin.list` | — | `{ plugins: PluginView[], canSideload }`; a `PluginView` is `id`, `name`, `version`, `description`, `publisher?` `{ name, isVerified }`, `homepage?`, `license?`, `readme?`, `status` (`enabled`, `disabled`, `updateNeedsApproval`, `faulted`, `blocklisted`), `blockReason?`, `isSideloaded`, `hasUi`, `capabilities[]` (`name`, `scope`, `risk`, `isOptional`, `state`: `granted`, `revoked`, `unavailable`; `scope` has `hosts?`, `ports?`, `isAnyHost?`, `isLocal?`, `fieldHosts?` `{ fieldId, host, port? }[]`, `isFromFields?` when a `url` field adds hosts, `keys?`, `purpose?`, `quota?`, `programs?`, `access?`, `folders?`), `update?` `{ version, addsCapabilities, newCapabilities[] }`, `newCapabilities` being those the new version asks for that this one doesn't (each a capability as above, `state` `revoked`) |
-| `plugin.inspect` | `{ path }` | `{ plugin: PluginView, extensions[] { kind, name, intervalSeconds? }, verification, packageHash }`: what the `.bwx` at `path` on this device would install, read and checked without installing anything. `plugin` is the row `plugin.list` would show once installed (`status` `disabled`, `isSideloaded` true), its `capabilities` those the manifest asks for; `kind` is `resolver`, `protocol`, `postProcessor`, `verifier`, `signer`, `events`, `scheduled`, or `ui`; `verification` is `verified` (signed by a verified publisher, so `publisher.isVerified`), `signed`, or `unsigned`; `packageHash` is the package's SHA-256, lower-case hex. A file that is no plugin package, or one that can't install on this device, is refused with the reason |
+| `plugin.inspect` | `{ path }` | `{ plugin: PluginView, extensions[] { kind, name, intervalSeconds? }, verification, packageHash }`: what the `.bwx` at `path` on this device would install, read and checked without installing anything. `plugin` is the row `plugin.list` would show once installed (`status` `disabled`, `isSideloaded` true), its `capabilities` those the manifest asks for; `kind` is one of §2's kinds: `resolver`, `protocol`, `signer`, `verifier`, `postProcessor`, `notifier`, `events`, `scheduled`, or `ui`; `verification` is `verified` (signed by a verified publisher, so `publisher.isVerified`), `signed`, or `unsigned`; `packageHash` is the package's SHA-256, lower-case hex. A file that is no plugin package, or one that can't install on this device, is refused with the reason |
 | `plugin.ui` | `{ id }` | `{ id, document }`: the `ui.describe` document with `@` labels resolved |
 | `plugin.options` | `{ id, fieldId, surface, settings, row? { link?, name?, mime? } }` | `{ choices: { value, label }[] }`; `settings` holds the form's values, never a secret; `surface` and `row` as `options-request` (§6, above "The add dialog") |
 | `plugin.invoke` | `{ id, actionId, jobIds, values }` | `{ effects[] }`, each `{ kind, … }`: `showToast { tone, message }`, `copyText { text }`, `openUrl { url }`, `revealJob { jobId }`, `showForm { form }`, `beginSignIn { signInId, url }` (the engine has opened its listener and put in `{redirect_uri}`), `refresh` |
@@ -1807,6 +1914,122 @@ CLI equivalents: `bitwire plugin install <id|path|url>`, `list`, `enable`,
 `disable`, `update`, `uninstall`, `grant <id> <capability>`, `revoke`,
 `config`, `action`, `run <id>/<name>`, `logs <id>`; `bitwire job answer <id>
 key=value…` answers `needs-input`.
+
+### 8.1 Sideloaded plugins in this engine
+
+How the engine runs the rows above for a package installed from a file:
+
+- **Inspect** reads the file (an absolute path to a regular file of at most
+  32 MiB), checks it as an install would, and runs none of its code. On
+  Unix the file is opened without blocking and the open handle, not the
+  path, must be a regular file, so a named pipe is refused at once; on
+  Windows a network share (`\\server\share`, `\\?\`, `\\.\`) or a device
+  name (`NUL`, `COM1`…) is refused before anything is opened.
+  `packageHash` is the package's content digest (§3). `verification` is
+  `unsigned` for every package until the engine checks signatures.
+- **Install** refuses when `plugins.allow_sideload` is off, when the hash
+  changed, when the id is installed, and when the package declares a kind
+  this engine does not run yet. It compiles and links the component before
+  storing anything, so one importing outside WASI and `bitwire:plugin` is
+  never stored. A required capability this engine does not provide refuses
+  the install (`plugin`, 1401, with `data.capability`); its message says
+  the plugin needs a newer version of Bitwire and names what the
+  capability lets it do in the words the desktop app titles it with
+  ("it needs a newer version of Bitwire to show notifications"). It grants each
+  required capability that is not high risk ([§4](#4-capabilities)); a
+  high-risk one, and every optional one, starts revoked until
+  `plugin.grant`. `packageHash` is the consent the engine checks: it is
+  the digest of the package whose manifest the person reviewed, and any
+  other package is refused. A capability that a newer engine provides is
+  never granted by the engine's update: it waits for a new approval.
+  Reading, checking, compiling and a first instantiation of the package
+  happen before the engine's change lock is taken, so a slow file or
+  compilation holds no other `plugin.*` change; the lock covers storing
+  the plugin and its `init`. Wasmtime checks the type of each export only
+  when a component is instantiated, so install instantiates the package
+  once under every guard and drops it. Instantiating runs only the core
+  modules' start functions, and calls none of the component's exports;
+  they run with no capability granted, and what they log or count goes to
+  a log and counters of the check's own, never the plugin's: an export of
+  the right name and the wrong type refuses the install
+  (`package`, 1400) before anything is stored. A package stored by an
+  older engine that fails the same check at engine start stays off as
+  `faulted`. Compiling cannot be cancelled; it is bounded by the code
+  limits of [§3](#3-package-format): compiling a component at every
+  limit at once (15,000 functions) takes 1.8 s and 151 MiB at peak,
+  measured once, on an Apple M1 Max under load, so one plugin can hold
+  the compile turn for about that long. It then starts the plugin; if
+  `init` fails the plugin stays installed and off, and `plugin.changed`
+  reports `installed` and then `faulted`.
+- **Compiling**: every start compiles the stored package (§5
+  "Compilation"): at engine start, enable, and a grant change that
+  restarts a plugin, as well as install. One package compiles at a time,
+  on a blocking thread, and never while the change lock is held: a
+  `plugin.*` change waits for no compilation but its own. A start waiting
+  for its turn reads nothing until then, and ends there if the call that
+  asked for it is dropped. At engine start
+  this happens in the background, one plugin after another; the fixture
+  resolver compiles in 0.15 s at release and 0.28 s at debug.
+- **Status**: off by the person is `disabled`; off after a failed `init`,
+  or on but not running, is `faulted`. A plugin whose stored manifest no
+  longer reads is listed as `faulted`, named by its id, with the reason
+  as its description, and the rest are listed as usual.
+- **Faults** are counted where each call ends, a refused `init`
+  included. Once a plugin has 5 within 10 minutes every call to it is
+  refused, and a start that brings it there stores it off for its faults
+  (`faulted`) with the reason in its log. Enabling it again forgives them.
+- **Disable** saves the plugin as off before calling its `shutdown`, so
+  an engine that stops in between does not start it again. A stored
+  package starts only if its digest is the one recorded at install.
+- **Engine start and exit**: the engine starts the plugins that were on in
+  the background once it serves, so `plugin.*` answers meanwhile; a plugin
+  whose package is missing or whose `init` fails or runs past its timeout
+  stays off with the reason in its log and lists as `faulted`, and the
+  rest still start. If the plugin host itself cannot be created, the
+  engine runs without it: `plugin.list` is empty and every other
+  `plugin.*` call is `plugin` (1401) saying why. On exit every running
+  plugin's `shutdown` runs at once, all of them within one 5 s bound on
+  the engine's clock. A compilation still running at exit is waited for
+  at most 5 s more (Tokio leaves blocking work behind only when the
+  runtime is shut down with a timeout, `shutdown_timeout`; dropped, it
+  waits for it without end), then the engine exits without it.
+- **Grant and revoke** take only capabilities the manifest asks for
+  (`capability_denied`, 1402, otherwise). A running plugin is shut down and
+  started again under the new grants; it is compiled again before the
+  change lock is taken. A capability whose imports this engine does not
+  provide yet shows `unavailable`, granting it is refused as `plugin`
+  (1401) with `data.capability` and the same message as at install, and
+  its imports answer `unsupported`.
+- **Uninstall** runs `on-uninstall` only for a running plugin, then removes
+  the package, the key-value store, the log, and the counters.
+  `keepCredentials` changes nothing until the `credentials` import exists.
+- **Errors**: an unreadable `path` is `invalid_input` (1104) with
+  `data.path` `path`; an unknown id is `not_found` (1101) and an installed
+  one `duplicate` (1103), both with `data.pluginId`; a refused package, a
+  changed hash, sideloading off, a required capability not provided, a
+  grant of a capability not provided, and a missing plugin host are
+  `plugin` (1401).
+- **Strings** a plugin chose are cut before a client sees them: `name` to 64
+  characters; `description`, `publisher.name`, and `license` to 280;
+  `homepage` to 2,048; each scope entry to 255, and each scope list to 64
+  entries. Each is first shown by the [§7.5](#75-client-contract) text
+  rule (`bw_core::plugin::text`): Cc, Cf, Zl, and Zp left out, ends
+  trimmed.
+- **Scopes**: `plugin.list` and `plugin.logs` are `read` methods
+  (ARCHITECTURE §9); neither holds a secret, and every string in them is
+  cleaned as above. The other `plugin.*` methods need `admin`.
+- **Fields of later slices** are left out or empty, as their data does
+  not exist yet: no `PluginView` has `readme`, `blockReason`, or `update`,
+  and `status` is never `updateNeedsApproval` or `blocklisted`; no scope
+  has `fieldHosts`, `isFromFields`, or `folders`; no sign-in is begun, so
+  neither `beginSignIn` nor `plugin.changed`'s `signIn` is sent; in
+  `plugin.logs`, `droppedEvents` is 0 and `tasks` is empty. Each log
+  entry's `message` reads `source: message`, where `source` is the
+  extension or the import that wrote it, or `engine` for the engine's
+  own lines.
+- **Counters** in `plugin.logs`: `calls` counts every call since the engine
+  started, instantiating included; `faults` those that faulted in the last
+  10 minutes; `peakMemoryBytes` the most linear memory an instance held.
 
 ## 9. Distribution
 

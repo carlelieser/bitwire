@@ -16,13 +16,13 @@ use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, SwarmPort};
 use bw_core::torrent::{FilePriority, Metainfo, Selection, TorrentRecord};
 
 use super::add::fresh_progress;
-use crate::actor::{Halt, Stop};
+use crate::actor::Halt;
 use crate::category;
 use crate::claims::placed_at;
 use crate::halt::{app_failure, file_exists, invalid_target, root_in_the_way, state_failure, storage_halt};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
-pub(crate) use parts::{discard_store, discard_stored, finished_files};
+pub(crate) use parts::{PartPlace, TorrentData, data_of};
 use tally::Tally;
 
 /// What one attempt works on.
@@ -189,13 +189,10 @@ impl Attempt<'_> {
         }
     }
 
-    /// Records what was flushed and lets go of the parts; a removal
-    /// deletes them.
+    /// Records what was flushed and lets go of the parts, which a removal
+    /// deletes once the job is off the list.
     async fn release_torrent(&self, halt: Halt, tally: &mut Tally, parts: &mut Parts) -> Halt {
         let storage = self.shared.storage.as_ref();
-        if matches!(halt, Halt::Stopped(Stop::Remove)) {
-            return parts.discard(storage).await.map_or_else(storage_halt, |()| halt);
-        }
         let saved = self.checkpoint_torrent(tally, parts).await;
         let closed = parts.close(storage).await.map_err(storage_halt);
         match saved.and(closed).err().unwrap_or(halt) {
@@ -220,7 +217,7 @@ fn priorities_of(torrent: &TorrentRecord, metainfo: &Metainfo) -> Vec<FilePriori
 /// Whether the torrent's files lie below a folder named after it, rather
 /// than being one file of that name.
 fn has_root_folder(torrent: &Metainfo) -> bool {
-    torrent.files().iter().any(|file| file.path.len() > 1)
+    (0..torrent.files().len()).any(|index| torrent.path(index).len() > 1)
 }
 
 /// A failure no retry mends.

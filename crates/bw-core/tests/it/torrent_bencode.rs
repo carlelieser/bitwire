@@ -1,7 +1,8 @@
 //! Bencode: every value round-trips byte for byte, and every form with a
 //! second spelling, or past a bound, is refused where it starts.
 
-use bw_core::torrent::bencode::{DecodeErrorKind, DecodeLimits, Dict, Value, decode, encode};
+use bw_core::torrent::bencode::{DecodeErrorKind, DecodeLimits, Value, decode, encode};
+use bw_core::torrent::limits;
 use proptest::prelude::*;
 
 const LIMITS: DecodeLimits = DecodeLimits {
@@ -97,25 +98,103 @@ enum OwnedValue {
     Dict(Vec<(Vec<u8>, OwnedValue)>),
 }
 
-fn borrowed(value: &OwnedValue) -> Value<'_> {
+/// The bencode of `value`, written apart from the core's encoder.
+fn encoded(value: &OwnedValue) -> Vec<u8> {
+    let framed = |bytes: &[u8]| [format!("{}:", bytes.len()).as_bytes(), bytes].concat();
     match value {
-        OwnedValue::Integer(number) => Value::Integer(*number),
-        OwnedValue::Bytes(bytes) => Value::Bytes(bytes),
-        OwnedValue::List(items) => Value::List(items.iter().map(borrowed).collect()),
-        OwnedValue::Dict(entries) => Value::Dict(Dict::from_entries(
-            entries
+        OwnedValue::Integer(number) => format!("i{number}e").into_bytes(),
+        OwnedValue::Bytes(bytes) => framed(bytes),
+        OwnedValue::List(items) => [
+            b"l".to_vec(),
+            items.iter().flat_map(encoded).collect(),
+            b"e".to_vec(),
+        ]
+        .concat(),
+        OwnedValue::Dict(entries) => {
+            let members = entries
                 .iter()
-                .map(|(key, item)| (key.as_slice(), borrowed(item)))
-                .collect(),
-        )),
+                .flat_map(|(key, item)| [framed(key), encoded(item)].concat());
+            [b"d".to_vec(), members.collect(), b"e".to_vec()].concat()
+        }
     }
 }
 
 proptest! {
     #[test]
     fn every_value_round_trips_byte_for_byte(value in values()) {
-        let bytes = encode(&borrowed(&value));
+        let bytes = encoded(&value);
         let decoded = decode(&bytes, LIMITS).expect("an encoded value decodes");
         prop_assert_eq!(encode(&decoded), bytes);
     }
+}
+
+/// The bytes a decoded value holds beyond itself: every list and
+/// dictionary is a slice of exactly its members.
+fn held(value: &Value<'_>) -> usize {
+    match value {
+        Value::List(items) => size_of_val::<[Value<'_>]>(items) + items.iter().map(held).sum::<usize>(),
+        Value::Dict(dict) => {
+            let entries = dict.entries();
+            size_of_val(entries) + entries.iter().map(|(_, item)| held(item)).sum::<usize>()
+        }
+        _ => 0,
+    }
+}
+
+#[test]
+fn a_decode_holds_at_most_eighteen_bytes_per_input_byte() {
+    let limits = DecodeLimits {
+        max_depth: 8,
+        max_values: 1_000_000,
+    };
+    let keys: String = (0..50_000).map(|key| format!("5:{key:05}0:")).collect();
+    let worst = [
+        format!("l{}e", "0:".repeat(200_000)),
+        format!("l{}e", "le".repeat(200_000)),
+        format!("d{keys}e"),
+    ];
+    for input in worst {
+        let value = decode(input.as_bytes(), limits).expect("decodes");
+        let held = held(&value);
+        assert!(
+            held <= 18 * input.len(),
+            "{held} bytes held for {} input bytes",
+            input.len()
+        );
+    }
+}
+
+#[test]
+fn a_torrent_sized_run_of_empty_strings_is_refused_before_it_is_built() {
+    let input = format!("l{}e", "0:".repeat(4_000_000));
+    let error = decode(input.as_bytes(), limits::DECODE).expect_err("refused");
+    assert_eq!(error.kind, DecodeErrorKind::TooManyValues);
+}
+
+#[test]
+fn a_dictionary_knows_whether_its_keys_came_in_order() {
+    let sorted = decode(b"d1:ai1e1:bi2ee", LIMITS).expect("decodes");
+    let unsorted = decode(b"d1:bi1e1:ai2ee", LIMITS).expect("decodes");
+    let (Value::Dict(sorted), Value::Dict(unsorted)) = (sorted, unsorted) else {
+        panic!("not dictionaries");
+    };
+    assert!(sorted.is_sorted());
+    assert!(!unsorted.is_sorted());
+}
+
+/// A torrent whose one v2 file sits `folders` folders deep. The root, its
+/// info, the file tree, each folder, the file and its `""` entry each nest
+/// one level.
+fn v2_torrent_folders_deep(folders: usize) -> Vec<u8> {
+    let mut entry = b"1:fd0:d6:lengthi1eee".to_vec();
+    for _ in 0..folders {
+        entry = [b"1:dd".as_slice(), &entry, b"e"].concat();
+    }
+    [b"d4:infod9:file treed".as_slice(), &entry, b"e4:name1:tee"].concat()
+}
+
+#[test]
+fn a_v2_file_sixty_four_folders_deep_decodes() {
+    let torrent = v2_torrent_folders_deep(limits::MAX_PATH_DEPTH);
+    decode(&torrent, limits::DECODE).expect("within the depth bound");
 }

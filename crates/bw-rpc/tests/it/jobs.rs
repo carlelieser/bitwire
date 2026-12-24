@@ -17,7 +17,7 @@ async fn add(peer: &mut Peer, inputs: &[&str]) -> Vec<Value> {
 async fn wait_for_state(peer: &mut Peer, id: &Value, state: &str) {
     loop {
         let event = peer.notification_named("job.state").await;
-        if &event["id"] == id && event["job"]["state"] == state {
+        if &event["id"] == id && event["current"] == state {
             return;
         }
     }
@@ -111,30 +111,16 @@ async fn pause_resume_and_remove_change_the_job() {
 
     let paused = peer.ok("job.pause", json!({ "ids": [id] })).await;
     let resumed = peer.ok("job.resume", json!({ "ids": [id] })).await;
-    let again = peer.call("job.resume", json!({ "ids": [id] })).await;
+    let again = peer.ok("job.resume", json!({ "ids": [id] })).await;
     let removed = peer.ok("job.remove", json!({ "ids": [id] })).await;
     let gone = peer.call("job.get", json!({ "id": id })).await;
 
     assert_eq!(paused["jobs"][0]["state"], "paused");
     assert_eq!(paused["jobs"][0]["pausedReason"], "user");
-    assert_eq!(error_kind(&again), Some(ErrorKind::InvalidState));
+    assert_eq!(again["skipped"], json!([{ "id": id, "reason": "not_allowed" }]));
     assert_ne!(resumed["jobs"][0]["state"], "paused");
-    assert_eq!(removed["removed"], json!([id]));
+    assert_eq!(removed["ids"], json!([id]));
     assert_eq!(error_kind(&gone), Some(ErrorKind::NotFound));
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_unknown_id_changes_no_job() {
-    let mut peer = Peer::ready().await;
-    let id = add(&mut peer, &[HANGING]).await[0]["id"].clone();
-
-    let refused = peer
-        .call("job.pause", json!({ "ids": [id, "01J00000000000000000000000"] }))
-        .await;
-    let job = peer.ok("job.get", json!({ "id": id })).await;
-
-    assert_eq!(error_kind(&refused), Some(ErrorKind::NotFound));
-    assert_ne!(job["state"], "paused");
 }
 
 #[tokio::test(start_paused = true)]

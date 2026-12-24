@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use bw_app::{Settings, TorrentSource};
 use bw_core::job::{Failure, JobErrorKind, State};
-use bw_core::path::ConflictPolicy;
-use bw_core::ports::{FailureDetail, JobRecord};
+use bw_core::path::{ConflictPolicy, TargetPath};
+use bw_core::ports::{FailureDetail, JobRecord, StoragePort};
 use bw_testkit::fakes::Script;
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
@@ -185,11 +185,9 @@ async fn no_part_opens_through_a_link_below_the_folder() {
         );
         assert_eq!(fixture.swarm.told(job.id).joins, 0, "it fetched through {link}");
         for outside in [elsewhere().join("a.bin"), points_to] {
-            assert_eq!(
-                fixture.storage.part(&outside),
-                None,
-                "a part was made through {link}"
-            );
+            let outside = TargetPath::new(outside).expect("absolute");
+            let part = fixture.storage.part_size(&outside).await.expect("part_size");
+            assert_eq!(part, None, "a part was made through {link}");
         }
     }
 }

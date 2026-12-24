@@ -1,5 +1,7 @@
+use crate::api::job::JobErrorView;
 use crate::ids::{JobId, QueueId};
 use crate::job::State;
+use crate::plugin::{PluginChange, PluginId};
 use crate::time::Timestamp;
 
 /// Something that happened to a job or queue, published to the API layer
@@ -16,8 +18,14 @@ pub enum DomainEvent {
     },
     JobState {
         job: JobId,
+        /// The job's display name at the change.
+        name: String,
         previous: State,
         current: State,
+        /// What the change recorded about a failure: `Some` exactly when
+        /// `current` is failed. It is the failure of that change, whatever
+        /// the job shows by the time the event is delivered.
+        error: Option<JobErrorView>,
         at: Timestamp,
     },
     /// Bytes moved; the API layer coalesces these into `job.progress`.
@@ -47,6 +55,11 @@ pub enum DomainEvent {
     },
     /// `settings.patch` changed the settings in effect.
     SettingsChanged,
+    /// Installed, removed, turned on or off, regranted, or faulted.
+    PluginChanged {
+        plugin: PluginId,
+        change: PluginChange,
+    },
     /// The engine's download limit in effect changed.
     LimitsChanged,
 }

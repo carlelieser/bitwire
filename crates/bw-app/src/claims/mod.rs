@@ -2,10 +2,13 @@
 //! as each folder's volume compares names (ARCHITECTURE §7.5); a torrent
 //! job holds its whole folder and its part store (§6.3).
 
+#[cfg(test)]
+mod tests;
+
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::path::{ConflictPolicy, NameFolding, TargetPath, numbered};
-use bw_core::ports::JobRecord;
+use bw_core::ports::{JobRecord, ResourceRecord};
 
 use crate::engine::Shared;
 use crate::{AppError, Engine, category};
@@ -26,7 +29,8 @@ impl Engine {
         let shared = &self.core.shared;
         let folding = shared.folding(target).await?;
         let wanted = [Claim::File(target.clone())];
-        if shared.claimed_targets(Some(id)).await?.holds(&wanted, folding) {
+        let mut claimed = shared.claimed_targets(Some(id)).await?;
+        if claimed.holds(&wanted, folding) {
             return Err(taken(target));
         }
         Ok(())
@@ -79,8 +83,8 @@ impl Shared {
     /// The first of `name`, `name (1).ext`, ... that no job other than
     /// `job` holds in `job`'s folder, nor a file under `Rename`.
     pub(crate) async fn free_target(&self, job: &JobRecord, name: &str) -> Result<TargetPath, AppError> {
-        let claimed = self.claimed_targets(Some(job.id)).await?;
-        self.first_free(job, self.target(job, name)?, &claimed).await
+        let mut claimed = self.claimed_targets(Some(job.id)).await?;
+        self.first_free(job, self.target(job, name)?, &mut claimed).await
     }
 
     /// How the volume of `target`'s folder compares names.
@@ -97,7 +101,7 @@ impl Shared {
         &self,
         job: &JobRecord,
         wanted: TargetPath,
-        claimed: &Claims,
+        claimed: &mut Claims,
     ) -> Result<TargetPath, AppError> {
         let folding = self.folding(&wanted).await?;
         let folder = wanted.as_path().parent().unwrap_or(wanted.as_path());
@@ -203,6 +207,15 @@ impl Shared {
     /// name, in the folder its category has now while it follows it.
     pub(crate) async fn claimed_target(&self, job: &JobRecord) -> Result<TargetPath, AppError> {
         let resources = self.jobs.state.resources(job.id).await?;
+        self.target_of(job, &resources)
+    }
+
+    /// [`Shared::claimed_target`] of a job whose resources are `resources`.
+    pub(crate) fn target_of(
+        &self,
+        job: &JobRecord,
+        resources: &[ResourceRecord],
+    ) -> Result<TargetPath, AppError> {
         let name = resources.first().map_or(&job.name, |resource| &resource.name);
         let mut placed = job.clone();
         category::place(&mut placed, &self.settings.get());

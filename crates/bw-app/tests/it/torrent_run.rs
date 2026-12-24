@@ -11,7 +11,7 @@ use bw_core::torrent::FilePriority;
 use bw_testkit::fakes::Script;
 use bw_testkit::torrent::Version;
 
-use crate::support::swarm::{SwarmFixture, is_paused, placed, slow, two_files};
+use crate::support::swarm::{SwarmFixture, is_paused, part_of, placed, slow, two_files};
 use crate::support::{Setup, folder};
 
 #[tokio::test(start_paused = true)]
@@ -57,7 +57,7 @@ async fn a_skipped_file_is_never_written() {
         Some(contents[0].clone())
     );
     assert_eq!(fixture.storage.file(&placed("album/b.bin")), None);
-    assert_eq!(fixture.storage.part(&placed("album/b.bin.bwpart")), None);
+    assert_eq!(part_of(&fixture.storage, "album/b.bin").await, None);
     assert_eq!(done.completed_bytes, 40_000);
 }
 

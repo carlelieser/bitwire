@@ -45,6 +45,12 @@ impl FakeNetwork {
         lock(&self.held).insert(host.to_owned());
     }
 
+    /// Ends every held lookup's hold on its permit, as the system call it
+    /// stands for returning would; the lookups themselves never answer.
+    pub fn release(&self) {
+        lock(&self.outliving).clear();
+    }
+
     /// Serves a UDP tracker at `address`.
     pub fn serve_udp(&self, tracker: Arc<UdpTracker>) {
         lock(&self.trackers).insert(tracker.address(), tracker);

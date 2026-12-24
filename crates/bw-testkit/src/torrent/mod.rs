@@ -6,6 +6,7 @@
 mod bencode;
 pub mod fuzz;
 mod tree;
+pub mod upstream;
 
 use std::collections::BTreeMap;
 
@@ -31,9 +32,9 @@ pub struct File {
     pub data: Vec<u8>,
 }
 
-/// Builds a `.torrent`. Files are listed in the order added; a v2 or
-/// hybrid torrent's files must be added in path order, as BEP 52's file
-/// tree orders them.
+/// Builds a `.torrent`. A v1 torrent lists its files in the order added; a
+/// v2 or hybrid one in path order, as BEP 52's file tree orders them, and
+/// a hybrid's v1 list in that same order.
 #[derive(Clone, Debug)]
 pub struct TorrentBuilder {
     name: Vec<u8>,
@@ -121,9 +122,14 @@ impl TorrentBuilder {
         Bencode::Dict(root)
     }
 
+    /// The info dictionary as encoded.
+    pub fn info_bytes(&self) -> Vec<u8> {
+        self.info().encode()
+    }
+
     /// The SHA-1 and SHA-256 of the info dictionary as encoded.
     pub fn info_hashes(&self) -> ([u8; 20], [u8; 32]) {
-        let info = self.info().encode();
+        let info = self.info_bytes();
         (Sha1::digest(&info).into(), Sha256::digest(&info).into())
     }
 
@@ -154,8 +160,17 @@ impl TorrentBuilder {
                 path: vec![self.name.clone()],
                 data: data.clone(),
             }],
-            None => self.files.clone(),
+            None => self.listed(),
         }
+    }
+
+    /// The files in the order every list of the torrent gives them.
+    fn listed(&self) -> Vec<File> {
+        let mut files = self.files.clone();
+        if self.version != Version::V1 {
+            files.sort_by(|one, other| one.path.cmp(&other.path));
+        }
+        files
     }
 
     fn tree(&self) -> FileTree {
@@ -173,7 +188,7 @@ impl TorrentBuilder {
                 info.insert(b"length".to_vec(), Bencode::Integer(data.len() as i64));
                 (Vec::new(), data.clone())
             }
-            None => v1_list(&self.files, self.piece_length, is_hybrid),
+            None => v1_list(&self.listed(), self.piece_length, is_hybrid),
         };
         if self.single.is_none() {
             info.insert(b"files".to_vec(), Bencode::List(listed));

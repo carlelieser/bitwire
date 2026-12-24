@@ -44,7 +44,8 @@ async fn a_finished_file_behind_a_link_is_not_opened() {
 }
 
 /// A link in a folder above the file is not followed either, wherever it
-/// points, while the job's folder itself may be reached through one.
+/// points, and is refused as a link on every system, while the job's
+/// folder itself may be reached through one.
 #[tokio::test]
 async fn a_finished_file_below_a_linked_folder_is_not_opened() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -58,7 +59,8 @@ async fn a_finished_file_below_a_linked_folder_is_not_opened() {
         .open_finished(&dir.path().join("disc"), "secret.txt")
         .await;
 
-    assert_eq!(below.map(drop).map_err(|error| error.kind), Err(NOT_FOUND));
+    let refusal = below.map(drop).map_err(|error| (error.kind, error.message));
+    assert_eq!(refusal, Err((NOT_FOUND, "a link is not followed".to_owned())));
     assert_eq!(linked_folder.map(|opened| opened.size), Ok(7));
 }
 

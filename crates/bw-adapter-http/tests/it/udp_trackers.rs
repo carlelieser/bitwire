@@ -77,7 +77,7 @@ fn a_lost_datagram_is_sent_again_after_its_wait() {
     let mut announcing = Box::pin(client.announce(&url, &announce));
 
     assert!(step(announcing.as_mut()).is_pending());
-    assert_eq!(waits(&clock), [Duration::from_secs(15), Duration::from_secs(225)]);
+    assert_eq!(waits(&clock), [Duration::from_secs(15), Duration::from_secs(30)]);
     clock.advance(Duration::from_secs(15));
 
     assert!(matches!(step(announcing.as_mut()), Poll::Ready(Ok(_))));
@@ -201,8 +201,8 @@ fn one_deadline_holds_the_whole_announce_lookup_included() {
     let mut announcing = Box::pin(client.announce(&url, &announce));
 
     assert!(step(announcing.as_mut()).is_pending());
-    assert_eq!(waits(&clock), [Duration::from_secs(225)]);
-    clock.advance(Duration::from_secs(225));
+    assert_eq!(waits(&clock), [Duration::from_secs(30)]);
+    clock.advance(Duration::from_secs(30));
 
     let Poll::Ready(error) = step(announcing.as_mut()) else {
         panic!("past its deadline")

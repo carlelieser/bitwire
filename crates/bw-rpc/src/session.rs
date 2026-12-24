@@ -11,15 +11,17 @@ use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
 use crate::{
-    Outcome, ServerConfig, add, catalog, commands, counts, duplicates, fs, jobs, list, parse, queues, reply,
-    settings,
+    Outcome, ServerConfig, add, catalog, commands, counts, duplicates, fs, jobs, list, parse, plugins,
+    queues, reply, settings,
 };
 
 mod apart;
+mod probes;
 #[cfg(test)]
 mod scope_tests;
 
 use apart::{APART, Apart};
+use probes::{PROBE, Probes};
 
 /// One connection's state: unauthenticated until `api.hello` succeeds.
 pub struct Session {
@@ -29,18 +31,24 @@ pub struct Session {
     subscriptions: HashMap<u64, JoinHandle<()>>,
     next_subscription: u64,
     apart: Apart,
+    probes: Probes,
 }
 
 impl Session {
     pub fn new(config: Arc<ServerConfig>, outbound: mpsc::Sender<Vec<u8>>) -> Self {
         Self {
             apart: Apart::new(Arc::clone(&config), outbound.clone()),
+            probes: Probes::new(Arc::clone(&config), outbound.clone()),
             config,
             scope: None,
             outbound,
             subscriptions: HashMap::new(),
             next_subscription: 0,
         }
+    }
+
+    pub fn bounds(&self) -> &crate::Bounds {
+        &self.config.bounds
     }
 
     /// Set once the engine is asked to stop.
@@ -59,6 +67,10 @@ impl Session {
                 ));
             }
         };
+        if self.is_apart(&request) && request.method == PROBE {
+            self.probes.answer(request).await;
+            return None;
+        }
         if self.is_apart(&request) {
             return self.apart.answer(request);
         }
@@ -70,7 +82,8 @@ impl Session {
     /// answered apart; anything else is refused or answered in turn.
     fn is_apart(&self, request: &Request) -> bool {
         let is_call = request.id.is_some() && request.jsonrpc == "2.0";
-        let method = catalog::find(&request.method).filter(|method| APART.contains(&method.name));
+        let is_apart = |name: &str| APART.contains(&name) || name == PROBE;
+        let method = catalog::find(&request.method).filter(|method| is_apart(method.name));
         let is_allowed = self
             .scope
             .zip(method)
@@ -115,12 +128,17 @@ impl Session {
         self.call(method.name, request.params.clone()).await
     }
 
+    /// How much a result lists.
+    fn listing(&self) -> bw_core::api::listing::Listing {
+        self.config.bounds.listing
+    }
+
     async fn call(&mut self, method: &str, params: Value) -> Outcome {
         let engine = &self.config.engine;
         match method {
             "engine.status" => jobs::status(engine, &self.config.engine_version).await,
-            "engine.pauseAll" => commands::pause_all(engine).await,
-            "engine.resumeAll" => commands::resume_all(engine).await,
+            "engine.pauseAll" => commands::pause_all(engine, self.listing()).await,
+            "engine.resumeAll" => commands::resume_all(engine, self.listing()).await,
             "engine.setLimits" => settings::set_limits(engine, params).await,
             "engine.shutdown" => {
                 self.config.shutdown.send_replace(true);
@@ -131,21 +149,21 @@ impl Session {
             "job.counts" => counts::counts(engine).await,
             "job.checkDuplicates" => duplicates::check(engine, params).await,
             "job.probe" => jobs::probe(engine, params).await,
-            "job.add" => add::add(engine, params).await,
-            "job.pause" => jobs::pause(engine, params).await,
-            "job.resume" => jobs::resume(engine, params).await,
-            "job.remove" => jobs::remove(engine, params).await,
-            "job.restore" => jobs::restore(engine, params).await,
+            "job.add" => add::add(engine, params, &self.config.bounds).await,
+            "job.pause" => jobs::pause(engine, params, self.listing()).await,
+            "job.resume" => jobs::resume(engine, params, self.listing()).await,
+            "job.remove" => jobs::remove(engine, params, self.listing()).await,
+            "job.restore" => jobs::restore(engine, params, self.listing()).await,
             "job.update" => commands::update(engine, params).await,
-            "job.retry" => commands::retry(engine, params).await,
+            "job.retry" => commands::retry(engine, params, self.listing()).await,
             "job.refreshSource" => commands::refresh_source(engine, params).await,
-            "job.forget" => commands::forget(engine, params).await,
-            "job.move" => queues::move_jobs(engine, params).await,
+            "job.forget" => commands::forget(engine, params, self.listing()).await,
+            "job.move" => queues::move_jobs(engine, params, self.listing()).await,
             "fs.freeSpace" => fs::free_space(engine, params).await,
             queue if queue.starts_with("queue.") => queues::call(engine, queue, params).await,
-            "settings.get" => settings::get(engine),
-            "settings.patch" => settings::patch(engine, params).await,
-            "settings.reset" => settings::reset(engine, params).await,
+            plugin if plugin.starts_with("plugin.") => plugins::call(engine, plugin, params).await,
+            setting if setting.starts_with("settings.") => settings::call(engine, setting, params).await,
+            "history.countExpired" => settings::count_expired(engine, params).await,
             "events.subscribe" => self.subscribe(params),
             "events.unsubscribe" => self.unsubscribe(params),
             _ => Err(RpcError::new(
@@ -172,6 +190,7 @@ impl Session {
             engine: self.config.engine.clone(),
             kinds,
             outbound: self.outbound.clone(),
+            max_message_bytes: self.config.bounds.max_message_bytes,
         };
         self.next_subscription += 1;
         let task = tokio::spawn(feed.run((self.config.events)()));

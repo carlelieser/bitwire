@@ -24,7 +24,7 @@ async fn added_until(peer: &mut Peer, entry: Value, state: &str) -> String {
 async fn until_state(peer: &mut Peer, id: &str, state: &str) {
     loop {
         let event = peer.notification_named("job.state").await;
-        if event["id"] == id && event["job"]["state"] == state {
+        if event["id"] == id && event["current"] == state {
             return;
         }
     }

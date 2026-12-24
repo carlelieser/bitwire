@@ -160,6 +160,7 @@ impl Changes {
     /// Once a client comes or goes, or a job's run starts or ends.
     async fn next(&mut self) {
         tokio::select! {
+            biased;
             _ = self.clients.changed() => {}
             _ = self.activity.changed() => {}
         }

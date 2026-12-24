@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ClockPort, NetEnvPort, Retry};
+use bw_core::ports::{AdapterFailure, ClockPort, NetEnvPort, RandomPort, Retry};
 use bw_core::time::Timestamp;
 
 use crate::Settings;
@@ -44,10 +44,15 @@ impl Backoff {
         self.limit_after(after).max(MIN_RETRY_GAP)
     }
 
-    /// Full-jitter exponential backoff before try `attempts + 1`, or `None`
-    /// once the failure should stand. With one source, `ChangeSource` has
-    /// nowhere to go.
-    pub fn delay(&self, failure: &AdapterFailure, attempts: u32) -> Option<Duration> {
+    /// Full-jitter exponential backoff before try `attempts + 1`, its
+    /// jitter drawn from `random`, or `None` once the failure should stand.
+    /// With one source, `ChangeSource` has nowhere to go.
+    pub fn delay(
+        &self,
+        failure: &AdapterFailure,
+        attempts: u32,
+        random: &dyn RandomPort,
+    ) -> Option<Duration> {
         if attempts > self.max_attempts {
             return None;
         }
@@ -57,7 +62,7 @@ impl Backoff {
             Retry::Transient => {
                 let doubling = 2_u32.saturating_pow(attempts.saturating_sub(1));
                 let ceiling = self.base.saturating_mul(doubling).min(self.cap);
-                ceiling.mul_f64(fastrand::f64())
+                ceiling.mul_f64(random.fraction())
             }
         };
         Some(delay.max(MIN_RETRY_GAP))

@@ -12,12 +12,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use bw_core::ports::{StorageError, StorageErrorKind, placed_names};
+use bw_core::ports::{FileIdentity, StorageError, StorageErrorKind, placed_names};
 
 #[cfg(unix)]
-use self::unix::open_below;
+use self::unix::{identity, open_below};
 #[cfg(windows)]
-use self::windows::open_below;
+use self::windows::{identity, open_below};
 use crate::io::storage_error;
 use crate::parts::OpenPart;
 use crate::writer::Queue;
@@ -57,12 +57,16 @@ impl Refusal {
     }
 }
 
-/// The file at `placed` below `folder`, with its size and modification
-/// time as opened.
-pub(crate) fn open_finished(
-    folder: &Path,
-    placed: &str,
-) -> Result<(OpenPart, u64, SystemTime), StorageError> {
+/// What `open_finished` found the file to be as it opened.
+pub(crate) struct Opened {
+    pub part: OpenPart,
+    pub size: u64,
+    pub modified: SystemTime,
+    pub identity: FileIdentity,
+}
+
+/// The file at `placed` below `folder`, with what it was as opened.
+pub(crate) fn open_finished(folder: &Path, placed: &str) -> Result<Opened, StorageError> {
     let target = folder.join(placed);
     let names = placed_names(placed)
         .ok_or_else(|| refused(&target, StorageErrorKind::NotFound, "not a path below the folder"))?;
@@ -70,12 +74,27 @@ pub(crate) fn open_finished(
     let failed = |error: io::Error| storage_error(OPERATION, &target, &error);
     let metadata = file.metadata().map_err(failed)?;
     let modified = metadata.modified().map_err(failed)?;
+    let identity = identity(&file).map_err(failed)?;
     let part = OpenPart {
         queue: Arc::new(Queue::new(target.clone(), file)),
         target,
         is_finished: true,
     };
-    Ok((part, metadata.len(), modified))
+    Ok(Opened {
+        part,
+        size: metadata.len(),
+        modified,
+        identity,
+    })
+}
+
+/// Four platform values as one identity.
+fn packed(values: [u64; 4]) -> FileIdentity {
+    let mut bytes = [0; 32];
+    for (chunk, value) in bytes.chunks_exact_mut(8).zip(values) {
+        chunk.copy_from_slice(&value.to_le_bytes());
+    }
+    FileIdentity::from_bytes(bytes)
 }
 
 /// The refusal of a write, finalize, or discard of a finished file's handle.

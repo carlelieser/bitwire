@@ -2,7 +2,7 @@
 //! change to the job first takes the log entries its connections noted,
 //! so they are stored ahead of the entries the change logs.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::{Arc, MutexGuard};
 
 use bw_core::ids::JobId;
@@ -16,7 +16,7 @@ use crate::progress::Progress;
 /// The running jobs' progress, and how many there are, which the
 /// checkpointer waits on so an idle engine never wakes for it.
 pub(super) struct Running {
-    jobs: std::sync::Mutex<HashMap<JobId, Arc<Progress>>>,
+    jobs: std::sync::Mutex<BTreeMap<JobId, Arc<Progress>>>,
     count: watch::Sender<usize>,
 }
 
@@ -56,7 +56,7 @@ impl Jobs {
         self.running().values().cloned().collect()
     }
 
-    fn running(&self) -> MutexGuard<'_, HashMap<JobId, Arc<Progress>>> {
+    fn running(&self) -> MutexGuard<'_, BTreeMap<JobId, Arc<Progress>>> {
         self.running.jobs.lock().expect("running jobs lock")
     }
 }

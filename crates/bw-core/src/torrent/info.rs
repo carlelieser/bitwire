@@ -5,7 +5,7 @@ use super::bencode::Dict;
 use super::error::{MetainfoError, MetainfoErrorKind};
 use super::files::{ListedFile, v1_files, v2_files};
 use super::info_hash::TorrentVersion;
-use super::layout::{Layout, clean_component};
+use super::layout::{Folders, Layout, clean_component};
 use super::limits::{MAX_PIECE_LENGTH, MAX_PIECES, MIN_PIECE_LENGTH};
 use super::metainfo::TorrentFile;
 
@@ -20,6 +20,14 @@ pub(crate) struct Info<'a> {
     pub piece_length: u64,
     pub piece_count: u64,
     pub files: Vec<TorrentFile>,
+    pub folders: Folders,
+}
+
+/// Where a torrent's files go below the job's folder: one file under the
+/// torrent's name, or a folder of that name holding them.
+enum Root<'a> {
+    File(&'a str),
+    Folder(&'a str),
 }
 
 fn error(kind: MetainfoErrorKind) -> MetainfoError {
@@ -32,26 +40,23 @@ pub(crate) fn parse_info<'a>(info: &Dict<'a>) -> Result<Info<'a>, MetainfoError>
         .and_then(clean_component)
         .ok_or_else(|| error(MetainfoErrorKind::MissingName))?;
     let piece_length = piece_length(info)?;
-    let v1 = v1_files(info)?;
-    let v2 = match info.integer("meta version") {
-        None => None,
-        Some(2) => v2_files(info)?,
-        Some(_) => return Err(error(MetainfoErrorKind::UnsupportedVersion)),
+    let joining = Joining {
+        piece_length,
+        name: raw_name.unwrap_or_default(),
     };
-    let (version, listed, is_single) = choose(v1, v2, piece_length)?;
+    let (version, listed, is_single) = file_lists(info, joining)?;
     let (files, end) = place(&listed, version, piece_length)?;
-    if end == 0 {
-        return Err(error(MetainfoErrorKind::MissingFiles));
-    }
-    let piece_count = end.div_ceil(piece_length);
-    if piece_count > MAX_PIECES {
-        return Err(error(MetainfoErrorKind::TooManyPieces));
-    }
+    let piece_count = piece_count(end, piece_length)?;
     let v1_pieces = match version {
         TorrentVersion::V2 => None,
         _ => Some(v1_pieces(info, piece_count)?),
     };
-    let files = lay_out(files, &listed, &name, is_single)?;
+    let root = if is_single {
+        Root::File(&name)
+    } else {
+        Root::Folder(&name)
+    };
+    let (files, folders) = lay_out(files, &listed, root)?;
     Ok(Info {
         name,
         is_private: info.integer("private") == Some(1),
@@ -60,7 +65,43 @@ pub(crate) fn parse_info<'a>(info: &Dict<'a>) -> Result<Info<'a>, MetainfoError>
         piece_length,
         piece_count,
         files,
+        folders,
     })
+}
+
+/// What joining a hybrid's two file lists needs besides them.
+#[derive(Clone, Copy)]
+struct Joining<'a> {
+    piece_length: u64,
+    /// The torrent's name as sent: a single file's name in v2.
+    name: &'a [u8],
+}
+
+/// The file list the torrent's pieces follow, its version, and whether it
+/// is a single file.
+fn file_lists<'a>(
+    info: &Dict<'a>,
+    joining: Joining<'_>,
+) -> Result<(TorrentVersion, Vec<ListedFile<'a>>, bool), MetainfoError> {
+    let v1 = v1_files(info)?;
+    let v2 = match info.integer("meta version") {
+        None => None,
+        Some(2) => v2_files(info)?,
+        Some(_) => return Err(error(MetainfoErrorKind::UnsupportedVersion)),
+    };
+    choose(v1, v2, joining)
+}
+
+/// How many pieces cover a piece space of `end` bytes.
+fn piece_count(end: u64, piece_length: u64) -> Result<u64, MetainfoError> {
+    if end == 0 {
+        return Err(error(MetainfoErrorKind::MissingFiles));
+    }
+    let piece_count = end.div_ceil(piece_length);
+    if piece_count > MAX_PIECES {
+        return Err(error(MetainfoErrorKind::TooManyPieces));
+    }
+    Ok(piece_count)
 }
 
 fn piece_length(info: &Dict<'_>) -> Result<u64, MetainfoError> {
@@ -77,7 +118,7 @@ fn piece_length(info: &Dict<'_>) -> Result<u64, MetainfoError> {
 fn choose<'a>(
     v1: Option<Vec<ListedFile<'a>>>,
     v2: Option<Vec<ListedFile<'a>>>,
-    piece_length: u64,
+    joining: Joining<'_>,
 ) -> Result<(TorrentVersion, Vec<ListedFile<'a>>, bool), MetainfoError> {
     match (v1, v2) {
         (Some(v1), None) => {
@@ -90,7 +131,7 @@ fn choose<'a>(
         }
         (Some(v1), Some(v2)) => {
             let is_single = v1.len() == 1 && v1[0].components.is_empty();
-            let joined = join_hybrid(v1, &v2, piece_length)?;
+            let joined = join_hybrid(v1, &v2, joining)?;
             Ok((TorrentVersion::Hybrid, joined, is_single))
         }
         (None, None) => Err(error(MetainfoErrorKind::MissingFiles)),
@@ -98,13 +139,15 @@ fn choose<'a>(
 }
 
 /// v1's files with v2's roots, when the v1 list is v2's files in order,
-/// each padded to a piece as BEP 52 asks; a single-file v1 torrent's one
-/// file is v2's one file under the torrent's name.
+/// with the same attributes, each padded to a piece as BEP 52 asks; a
+/// single-file v1 torrent's one file is v2's one file under the
+/// torrent's name.
 fn join_hybrid<'a>(
     mut v1: Vec<ListedFile<'a>>,
     v2: &[ListedFile<'a>],
-    piece_length: u64,
+    joining: Joining<'_>,
 ) -> Result<Vec<ListedFile<'a>>, MetainfoError> {
+    let piece_length = joining.piece_length;
     let mismatch = || error(MetainfoErrorKind::HybridMismatch);
     let (v1_offsets, _) = offsets(&v1, TorrentVersion::V1, piece_length)?;
     let (v2_offsets, _) = offsets(v2, TorrentVersion::V2, piece_length)?;
@@ -116,10 +159,11 @@ fn join_hybrid<'a>(
     }
     for (&index, (theirs, &their_offset)) in data.iter().zip(v2.iter().zip(&v2_offsets)) {
         let ours = &v1[index];
-        let is_single_named = ours.components.is_empty() && theirs.components.len() == 1;
+        let is_single_named = ours.components.is_empty() && theirs.components == [joining.name];
         let is_same_path = ours.components == theirs.components || is_single_named;
         let is_same_place = ours.size == theirs.size && v1_offsets[index] == their_offset;
-        if !(is_same_path && is_same_place) {
+        let is_same_file = is_same_place && ours.attributes == theirs.attributes;
+        if !(is_same_path && is_same_file) {
             return Err(mismatch());
         }
         v1[index].pieces_root = theirs.pieces_root;
@@ -160,7 +204,7 @@ fn place(
         .iter()
         .zip(starts)
         .map(|(file, offset)| TorrentFile {
-            path: Vec::new(),
+            place: None,
             size: file.size,
             offset,
             attributes: file.attributes,
@@ -179,32 +223,23 @@ fn v1_pieces<'a>(info: &Dict<'a>, piece_count: u64) -> Result<&'a [u8], Metainfo
     Ok(pieces)
 }
 
-/// Gives every file that is written a place below the job's folder: the
-/// torrent's name for a single file, else a folder of that name.
+/// Gives every file that is written a place below the job's folder.
 fn lay_out(
     mut files: Vec<TorrentFile>,
     listed: &[ListedFile<'_>],
-    name: &str,
-    is_single: bool,
-) -> Result<Vec<TorrentFile>, MetainfoError> {
+    root: Root<'_>,
+) -> Result<(Vec<TorrentFile>, Folders), MetainfoError> {
     let mut layout = Layout::default();
     for (index, (file, given)) in files.iter_mut().zip(listed).enumerate() {
         if !file.is_written() {
             continue;
         }
-        let mut path = vec![name.to_owned()];
-        if !is_single {
-            let cleaned: Vec<String> = given
-                .components
-                .iter()
-                .filter_map(|raw| clean_component(raw))
-                .collect();
-            if cleaned.is_empty() {
-                return Err(MetainfoError::at(MetainfoErrorKind::EmptyPath, index));
-            }
-            path.extend(cleaned);
-        }
-        file.path = layout.place(&path);
+        let placed = match root {
+            Root::File(name) => layout.place(&[name.to_owned()]),
+            Root::Folder(name) => layout.place_listed(name, &given.components),
+        };
+        let placed = placed.ok_or_else(|| MetainfoError::at(MetainfoErrorKind::EmptyPath, index))?;
+        file.place = Some(placed);
     }
-    Ok(files)
+    Ok((files, layout.into_folders()))
 }

@@ -9,7 +9,7 @@ use bw_core::torrent::FilePriority;
 use bw_testkit::fakes::{MemoryStorage, Script};
 use bw_testkit::torrent::Version;
 
-use crate::support::swarm::{SwarmFixture, is_paused, placed, slow, two_files};
+use crate::support::swarm::{SwarmFixture, is_paused, part_of, placed, slow, two_files};
 use crate::support::{Setup, folder, settings};
 
 #[tokio::test(start_paused = true)]
@@ -74,12 +74,12 @@ async fn removing_an_unfinished_torrent_deletes_its_parts() {
     let bytes = fixture.seed(&builder, &contents, script);
     let job = fixture.add(TorrentSource::File(bytes)).await;
     fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
-    assert!(fixture.storage.part(&placed("album/a.bin")).is_some());
+    assert!(part_of(&fixture.storage, "album/a.bin").await.is_some());
 
     fixture.engine.remove(job.id, Data::KeepFinished).await.unwrap();
 
-    assert_eq!(fixture.storage.part(&placed("album/a.bin")), None);
-    assert_eq!(fixture.storage.part(&placed("album/b.bin")), None);
+    assert_eq!(part_of(&fixture.storage, "album/a.bin").await, None);
+    assert_eq!(part_of(&fixture.storage, "album/b.bin").await, None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -91,10 +91,7 @@ async fn removing_a_finished_torrent_with_its_data_trashes_each_file_and_undo_br
     fixture.wait_for(job.id, |job| job.state == State::Complete).await;
 
     let removed = fixture.engine.remove(job.id, Data::Delete).await.unwrap();
-    let removal = fixture
-        .engine
-        .keep_for_undo(removed.into_iter().collect())
-        .unwrap();
+    let removal = removed.expect("the removal can be undone");
 
     assert_eq!(fixture.storage.file(&placed("album/a.bin")), None);
     assert_eq!(

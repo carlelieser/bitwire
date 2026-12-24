@@ -27,7 +27,7 @@ async fn a_probed_job_shows_its_method_and_redacted_response() {
     let id = peer.ok("job.add", json!({ "inputs": [URL] })).await["jobs"][0]["id"].clone();
     loop {
         let event = peer.notification_named("job.state").await;
-        if event["id"] == id && event["job"]["state"] == "complete" {
+        if event["id"] == id && event["current"] == "complete" {
             break;
         }
     }

@@ -48,6 +48,10 @@ impl ClockPort for CountingClock {
         self.inner.wall()
     }
 
+    fn since_boot(&self) -> Duration {
+        self.inner.since_boot()
+    }
+
     async fn sleep(&self, duration: Duration) {
         self.sleeps.send_modify(|count| *count += 1);
         self.inner.sleep(duration).await;
@@ -115,6 +119,9 @@ fn record(n: u64, queue: QueueId, download_limit: Option<u64>) -> JobRecord {
         completed_bytes: 0,
         created_at: Timestamp(1),
         completed_at: None,
+        completion: None,
+        ages_from: None,
+        ageing_at: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,
