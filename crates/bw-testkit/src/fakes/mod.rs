@@ -33,7 +33,7 @@ pub use protocol::MemoryProtocol;
 pub use random::SeededRandom;
 pub use resolver::StaticResolver;
 pub use state::MemoryState;
-pub use storage::MemoryStorage;
+pub use storage::{MemoryStorage, StorageOp};
 pub use swarm::{FakeSwarm, Script, Told};
 pub use tracker::{Announced, FakeTracker};
 pub use verify::{FNV1A_32, FNV1A_64, FnvVerifier};

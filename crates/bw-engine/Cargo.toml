@@ -38,11 +38,15 @@ refinery = { version = "0.10", default-features = false, features = ["rusqlite"]
 rusqlite = { version = "0.43", features = ["bundled", "functions"] }
 sha2 = "0.11"
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "test-util", "time"] }
 url = "2"
 
 [[bench]]
 name = "boot"
+harness = false
+
+[[bench]]
+name = "bulk"
 harness = false
 
 [lints]

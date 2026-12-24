@@ -137,18 +137,20 @@ async fn resume(engine: &Engine, params: Value) -> Outcome {
 /// `job.move`.
 pub async fn move_jobs(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let params: MoveParams = parse(params)?;
-    let ids = Selected::find(engine, &params.jobs).await?.ids;
+    let selected = Selected::find(engine, &params.jobs).await?;
+    let ids = &selected.ids;
     let placement = placement(params.to, params.before.as_deref())?;
     let moved = match (params.queue.as_deref().map(queue_id).transpose()?, placement) {
         (Some(queue), placement) => {
             let placement = placement.unwrap_or(Placement::Bottom);
-            engine.move_jobs(&ids, queue, placement).await
+            engine.move_jobs(ids, queue, placement).await
         }
-        (None, Some(placement)) => engine.reorder(&ids, placement).await,
+        (None, Some(placement)) => engine.reorder(ids, placement).await,
         (None, None) => return Err(invalid_params("give queue, to, or before")),
     }
     .map_err(app_error)?;
-    jobs_result(engine, &moved, listing)
+    let skips = selected.skips(&moved.skipped);
+    jobs_result(engine, (&moved.done, skips), listing)
 }
 
 /// Where `to` or `before` puts jobs; `None` when neither is given.

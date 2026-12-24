@@ -875,6 +875,25 @@ export interface JobsResult {
    * and fewer when their views would pass 4 MiB.
    */
   jobs: JobView[];
+  /**
+   * The first 1,000 it skipped.
+   */
+  skipped?: SkippedJob[];
+  /**
+   * How many it skipped.
+   */
+  skippedCount?: number;
+}
+
+/**
+ * A removed job whose data the disk would not let go.
+ */
+export interface KeptData {
+  id: string;
+  /**
+   * Why the disk refused.
+   */
+  storage: StorageErrorKind;
 }
 
 /**
@@ -1316,6 +1335,11 @@ export interface QueueView {
 }
 
 /**
+ * What refused the batch of a `failed` job.
+ */
+export type RefusedBy = "store" | "disk" | "engine";
+
+/**
  * The rule a refused value broke (`data.rule`), told apart by its `name`.
  */
 export type RefusedRule = LimitRule | RetentionRule;
@@ -1326,8 +1350,42 @@ export type RefusedRule = LimitRule | RetentionRule;
  */
 export type RemoteChange = "restart" | "fail" | "trust";
 
+/**
+ * The jobs named in `ids` that a command left as they were. A command
+ * given a `filter` passes over such jobs and lists none.
+ */
 export interface RemoveResult {
-  removed: string[];
+  /**
+   * Removed jobs whose file would not go to the Trash, or whose part
+   * would not be deleted: the data stays where it was, and `undo`
+   * brings the job back. The first 1,000.
+   */
+  dataKept?: KeptData[];
+  /**
+   * How many removed jobs kept their data so.
+   */
+  dataKeptCount?: number;
+  /**
+   * The ids of the first 100,000 removed jobs, in order; every one
+   * while `removedCount` is no more.
+   */
+  ids?: string[];
+  /**
+   * How many jobs were removed.
+   */
+  removedCount?: number;
+  /**
+   * The first 1,000 it skipped.
+   */
+  skipped?: SkippedJob[];
+  /**
+   * How many it skipped.
+   */
+  skippedCount?: number;
+  /**
+   * How many of their files went to the Trash.
+   */
+  trashedCount?: number;
   /**
    * For `job.restore`, which can bring the removed jobs back for 60 s
    * and until the engine stops. Absent when none can come back: jobs
@@ -1451,6 +1509,11 @@ export interface ResponseHeader {
  */
 export interface RestoreResult {
   /**
+   * Why the batch that did not come back failed, as a refused call
+   * says it; absent when every job came back.
+   */
+  error?: RpcError;
+  /**
    * Ids of the first 100,000 restored jobs whose files did not come
    * back: a file has the name now, so the file stays in the Trash, or
    * the Trash no longer holds it.
@@ -1470,6 +1533,12 @@ export interface RestoreResult {
    * and fewer when their views would pass 4 MiB.
    */
   jobs: JobView[];
+  /**
+   * How many jobs did not come back because a batch failed (`error`
+   * says why); the same `undo` brings them back while its window is
+   * open, and they keep their names until then.
+   */
+  remainingCount?: number;
   /**
    * How many jobs came back.
    */
@@ -1663,6 +1732,20 @@ export interface SettingsView {
   "update.check": boolean;
 }
 
+/**
+ * Why a command left a job named in `ids` as it was.
+ */
+export type SkipReason = "gone" | "not_allowed" | "state_changed" | "failed";
+
+export interface SkippedJob {
+  id: string;
+  reason: SkipReason;
+  /**
+   * With `failed` only.
+   */
+  refused?: RefusedBy;
+}
+
 export type SortDirection = "ascending" | "descending";
 
 /**
@@ -1674,6 +1757,8 @@ export interface StateCount {
   count: number;
   state: JobState;
 }
+
+export type StateGroup = "finished" | "unfinished";
 
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
@@ -1849,7 +1934,9 @@ export interface JobPauseParams {
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
 }
@@ -1864,7 +1951,9 @@ export interface JobResumeParams {
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
 }
@@ -1880,14 +1969,31 @@ export interface JobRemoveParams {
    */
   deleteData?: boolean;
   /**
+   * The state group the person confirmed every job in. A job in the
+   * other group by the time it is removed stays, skipped as
+   * `state_changed`, so `deleteData` never trashes a file nobody was
+   * asked about. Without it, each job is removed as it is then.
+   */
+  expect?: StateGroup;
+  /**
    * Every job that matches now, except those the command does not apply
    * to in their state.
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
+  /**
+   * `undo` from an earlier `job.remove` whose window is still open: the
+   * jobs this call removes join it, so one Undo brings back what a
+   * client removed in several calls, and its 60 s window starts again
+   * when this call ends. One whose window closed is `not_found`, and nothing
+   * changes.
+   */
+  undo?: string;
 }
 
 /**
@@ -1973,7 +2079,9 @@ export interface JobRetryParams {
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
   /**
@@ -2003,7 +2111,9 @@ export interface JobForgetParams {
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
 }
@@ -2022,7 +2132,9 @@ export interface JobMoveParams {
    */
   filter?: JobFilter;
   /**
-   * These jobs. When an id is unknown, no job changes.
+   * These jobs, at most 250,000. A job that is gone, or that the
+   * command does not apply to in its state, is skipped and listed in
+   * the result's `skipped`; the others change.
    */
   ids?: string[];
   /**
