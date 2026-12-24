@@ -51,7 +51,9 @@ async function prepare(context: ScenarioContext): Promise<Windows> {
   await addThroughDialog(context, [fixtureUrl("FX-SMALL"), fixtureUrl("FX-SIDECAR")], "setup-add");
   await waitForState(context, "small.bin", "complete", 60_000);
   await waitForState(context, "file.iso", "complete", 60_000);
-  await app.browser.switchToWindow(settings);
+  await app.browser.switchToWindow(main);
+  await openSettings(machine, 10_000);
+  await chooseSection(machine, "Categories", 5_000);
   return { main, settings };
 }
 
