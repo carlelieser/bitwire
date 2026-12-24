@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use bw_core::plugin::{PluginChange, PluginId};
 use bw_core::ports::{DisabledReason, PluginRecord, PluginRefusal, PluginRefusalKind};
+use tokio::sync::OwnedSemaphorePermit;
 
 use super::{Lifecycle, read, store};
 use crate::broker::Grants;
@@ -54,17 +55,22 @@ impl Lifecycle {
     /// change lock. It waits for its turn to compile before reading, so
     /// what it read is never left waiting behind another compile.
     pub(super) async fn load(&self, record: &PluginRecord) -> Result<Loaded, PluginRefusal> {
-        let _compiling = self.compiling.acquire().await.map_err(|error| {
-            PluginRefusal::new(PluginRefusalKind::Store, error.to_string()).of(&record.id)
-        })?;
-        let compiled = self.compiled(record).await?;
+        let turn = Arc::clone(&self.compiling)
+            .acquire_owned()
+            .await
+            .map_err(|error| PluginRefusal::new(PluginRefusalKind::Store, error.to_string()).of(&record.id))?;
+        let compiled = self.compiled(record, turn).await?;
         Ok(Loaded {
             digest: record.digest.clone(),
             compiled,
         })
     }
 
-    async fn compiled(&self, record: &PluginRecord) -> Result<Result<Compiled, String>, PluginRefusal> {
+    async fn compiled(
+        &self,
+        record: &PluginRecord,
+        turn: OwnedSemaphorePermit,
+    ) -> Result<Result<Compiled, String>, PluginRefusal> {
         let archive = self
             .state()
             .plugin_package(&record.id)
@@ -77,26 +83,29 @@ impl Lifecycle {
             Ok(package) if package.digest.to_hex() != record.digest => {
                 Err("its stored package is not the one it was installed with".to_owned())
             }
-            Ok(package) => self.build(package).await,
+            Ok(package) => self.build(package, turn).await,
             Err(refusal) => Err(refusal.message),
         })
     }
 
     /// Compiles and links `package` once no other package compiles.
     pub(super) async fn compile(&self, package: Package) -> Result<Compiled, String> {
-        let _compiling = self
-            .compiling
-            .acquire()
+        let turn = Arc::clone(&self.compiling)
+            .acquire_owned()
             .await
             .map_err(|error| error.to_string())?;
-        self.build(package).await
+        self.build(package, turn).await
     }
 
-    /// Compiles and links on a blocking thread, as compiling is slow; the
-    /// caller holds the turn to compile.
-    async fn build(&self, package: Package) -> Result<Compiled, String> {
+    /// Compiles and links on a blocking thread, as compiling is slow. The
+    /// compile holds `turn` until it ends, even if its caller is dropped.
+    async fn build(&self, package: Package, turn: OwnedSemaphorePermit) -> Result<Compiled, String> {
         let host = Arc::clone(&self.host);
-        tokio::task::spawn_blocking(move || host.compile(&package))
+        tokio::task::spawn_blocking(move || {
+            let compiled = host.compile(&package);
+            drop(turn);
+            compiled
+        })
             .await
             .map_err(|error| error.to_string())?
             .map_err(|error| error.to_string())

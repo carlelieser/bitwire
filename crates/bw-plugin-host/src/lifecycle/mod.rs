@@ -42,8 +42,10 @@ pub struct Lifecycle {
     /// Held by every call that changes a plugin, so two never interleave;
     /// never held while a package compiles.
     changing: Mutex<()>,
-    /// One package compiles at a time, whatever asked for it.
-    compiling: Semaphore,
+    /// One package compiles at a time, whatever asked for it; the turn
+    /// is held by the compile itself, so dropping its caller frees it
+    /// only once the compile ends.
+    compiling: Arc<Semaphore>,
 }
 
 impl Lifecycle {
@@ -55,7 +57,7 @@ impl Lifecycle {
             engine,
             running: Mutex::new(BTreeMap::new()),
             changing: Mutex::new(()),
-            compiling: Semaphore::new(1),
+            compiling: Arc::new(Semaphore::new(1)),
         }
     }
 
