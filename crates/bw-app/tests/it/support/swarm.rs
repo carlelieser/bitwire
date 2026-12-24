@@ -1,17 +1,19 @@
 //! An engine whose only protocol is the fake swarm, for torrent jobs.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_app::{Engine, NewTorrent, Ports, TorrentSource};
+use bw_app::{AddJob, Engine, NewJob, NewTorrent, Ports, Settings, TorrentSource};
 use bw_core::api::add::OnDuplicate;
 use bw_core::ids::JobId;
 use bw_core::job::State;
+use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, ProtocolPort};
 use bw_testkit::fakes::{FakeSwarm, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
-use super::{GatedProtocol, Setup, Watch, folder, settings};
+use super::{GatedProtocol, Setup, URL, Watch, folder, settings};
 
 /// More changes than any torrent job in these tests makes on its way.
 const MOST_CHANGES: usize = 5_000;
@@ -162,4 +164,29 @@ pub fn slow() -> bw_app::Settings {
 
 pub fn is_paused(state: State) -> bool {
     matches!(state, State::Paused { .. })
+}
+
+/// An engine setup with `settings`.
+pub fn under(settings: Settings) -> Setup {
+    Setup {
+        settings,
+        ..Setup::default()
+    }
+}
+
+/// A download of [`URL`] named `name` in `directory`.
+pub fn download(name: &str, directory: Option<PathBuf>) -> NewJob {
+    let mut new = NewJob::from(AddJob {
+        input: Locator::parse(URL).expect("URL"),
+        directory,
+        queue: None,
+    });
+    new.name = Some(name.to_owned());
+    new
+}
+
+pub async fn add_album(fixture: &SwarmFixture) -> JobRecord {
+    let (builder, contents) = two_files(Version::V1);
+    let bytes = fixture.seed(&builder, &contents, Script::default());
+    fixture.add(TorrentSource::File(bytes)).await
 }

@@ -5,46 +5,20 @@
 
 use std::path::PathBuf;
 
-use bw_app::{AddJob, AppError, Data, NewJob, Settings, TorrentSource};
+use bw_app::{AppError, Data, Settings, TorrentSource};
 use bw_core::api::settings::SettingsPatch;
 use bw_core::job::State;
-use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::JobRecord;
 use bw_testkit::fakes::Script;
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
-use crate::support::swarm::{SwarmFixture, placed, slow, two_files};
-use crate::support::{Setup, URL, body, folder, settings};
-
-fn under(settings: Settings) -> Setup {
-    Setup {
-        settings,
-        ..Setup::default()
-    }
-}
+use crate::support::swarm::{SwarmFixture, add_album, download, placed, slow, two_files, under};
+use crate::support::{body, folder, settings};
 
 async fn held() -> SwarmFixture {
     let fixture = SwarmFixture::beside_http(under(settings())).await;
     fixture.hold_queue().await;
     fixture
-}
-
-/// A download of [`URL`] named `name` in `directory`.
-fn download(name: &str, directory: Option<PathBuf>) -> NewJob {
-    let mut new = NewJob::from(AddJob {
-        input: Locator::parse(URL).expect("URL"),
-        directory,
-        queue: None,
-    });
-    new.name = Some(name.to_owned());
-    new
-}
-
-async fn add_album(fixture: &SwarmFixture) -> JobRecord {
-    let (builder, contents) = two_files(Version::V1);
-    let bytes = fixture.seed(&builder, &contents, Script::default());
-    fixture.add(TorrentSource::File(bytes)).await
 }
 
 #[tokio::test(start_paused = true)]
