@@ -3022,10 +3022,14 @@ deltas rather than full snapshots:
   parses every screen `.tsx` with the TypeScript compiler's parser and fails
   text written outside the catalogue as JSX text, a child expression, or a
   person-facing attribute or prop; one fails a physical left or right in a
-  stylesheet. The literal check does not see `.ts` modules or templates with
-  substitutions yet (`apps/ui/README.md`, *What the checks see*), so an empty
-  allowlist does not alone finish NFR-C4's string half: an en-XA pass over
-  every screen and state does (P-108).
+  stylesheet. The literal check does not see yet `.ts` modules, templates with
+  substitutions, or strings in a `.tsx` outside JSX (constants, helper
+  returns, ternaries in plain code; about 20); the next pull request covers
+  them (`apps/ui/README.md`, *What the checks see*). NFR-C4's string half,
+  and #321, are done when all three hold (P-108): the literal allowlist is
+  empty, QA's en-XA pass over every screen and state shows no text outside
+  the brackets but the values P-80 never translates, and every count in it
+  uses a plural form.
 - Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
   on Kobalte's unstyled, accessible primitives and styled with CSS
   custom-property tokens for light/dark/system themes and

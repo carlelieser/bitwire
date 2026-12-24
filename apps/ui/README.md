@@ -185,8 +185,8 @@ job changed (`src/jobs/rowSignals.ts`) and costs about 1.7 ms.
 
 ## Strings and the catalogue
 
-Every string the person reads is a Fluent message in `locales/en-US/` at the
-repository root, one `.ftl` file per folder of `src` (`engine.ftl` for
+Every string the person reads is to be a Fluent message in `locales/en-US/` at
+the repository root, one `.ftl` file per folder of `src` (`engine.ftl` for
 `src/engine`), each id starting with that folder's name. A screen calls
 `message(id, args)` from `src/i18n`; never at a module's top level, since the
 window's language is set just before the first render. A value put on screen
@@ -194,14 +194,16 @@ on its own (a name, path, host, or the engine's reason) goes through `Value`
 from the component layer; a value placed in a sentence is an argument, which
 Fluent sets apart as its own direction run. Numbers and dates passed as
 arguments format in the system's region; counts use the message's plural
-forms. In development and tests a missing message or argument throws; a
-release build falls back to en-US, then shows the message's id.
+forms. Dates show in the runtime's time zone: `DATETIME()` ignores `timeZone`,
+as Fluent's does, and no message uses it today. In development and tests a
+missing message or argument throws; a release build falls back to en-US, then
+shows the message's id.
 
 ### What the checks see
 
 `pnpm test` fails these beyond the counts in `src/i18n/literals.allowlist.json`
-(81 files, 348 strings when it started) and `src/i18n/physicalCss.allowlist.json`
-(13 files, 39 declarations):
+(81 files, 348 strings when it started) and
+`src/i18n/physicalCss.allowlist.json` (13 files, 39 declarations):
 
 - In a screen's `.tsx`: JSX text with a letter; a string or plain template
   between braces among an element's children; a string or plain template given
@@ -213,7 +215,9 @@ release build falls back to en-US, then shows the message's id.
   borders, radii, insets, `left`, `right`); `float`, `clear` or `text-align`
   set to left or right; a four-value `margin`, `padding` or `inset` whose right
   and left differ; a `translateX` by anything but zero (allowlisted where the
-  motion is meant to be physical).
+  motion is meant to be physical). It does not see `translate()`,
+  `translate3d()`, the `translate:` property, or four-value `border-width`,
+  `border-style`, `border-color` and `border-radius`; none is used today.
 
 A count may only fall: a file with fewer than its count fails until the count
 is lowered, and a file with none leaves the list. A count is not a list of
@@ -229,11 +233,18 @@ passes.
 What the literal check does not see yet, for the next pull request, before
 any extraction: strings in `.ts` modules (table labels, refusals, toasts,
 menus; about 674 when the scaffold landed), templates with substitutions
-(about 104 more in `.tsx`), string values of object properties such as
-`label:`, and props not on the list. So an empty allowlist does not by itself
-finish the work. Issue #321 is done when all three hold: the literal allowlist
-is empty; QA's en-XA pass over every screen and state shows no text outside
-the brackets, apart from the values P-80 never translates (names, links,
+(about 104 more in `.tsx`), strings in a `.tsx` outside JSX (constants, helper
+returns, ternaries in plain code; about 20), string values of object
+properties such as `label:`, and props not on the list. The next pull
+request's check covers all of these, in every non-test `.ts` and `.tsx`, by two
+rules. By position: a string that is the value of a property on the shared
+list, or an argument of a function that shows UI text. By prose, the
+catch-all: a string or template whose static text holds words of two or more
+letters separated by a space, or one capitalised word with lowercase letters.
+So an empty allowlist does not by itself finish the work. Issue #321 is done
+when all three hold: the literal allowlist is empty; QA's en-XA pass over
+every screen and state shows no text outside the brackets, apart from the
+values P-80 never translates (names, links,
 hosts, paths, keys, ids, versions, log lines); and every count in that pass
 uses the catalogue's plural form, with no "(s)". The right-to-left half of
 NFR-C4 stays with the mirroring work. Screenshot tests of the test locales are
