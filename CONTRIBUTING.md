@@ -9,6 +9,29 @@ this. If no scenario can show the change, extend the fake engine under
 `apps/ui/src/preview/`. [apps/ui/README.md](apps/ui/README.md) explains the
 scenarios.
 
+## The browser extension
+
+`apps/extension` holds the browser extension, one TypeScript code base with a
+manifest per browser (Chromium MV3 and Firefox MV3). Run these in that
+folder:
+
+| Command | What it does |
+| --- | --- |
+| `pnpm check` | Type-check |
+| `pnpm test` | Unit tests |
+| `pnpm build` | Type-check, then write `dist/chromium` and `dist/firefox`, each a folder the browser loads unpacked |
+| `pnpm smoke` | Builds Chromium and starts it with the extension through Playwright; checks the service worker starts and the manifest loads |
+| `pnpm lint` | Builds Firefox and runs `web-ext lint` on it |
+
+Playwright and `web-ext` are development tools and ship in nothing. The smoke
+uses Playwright's own Chromium; install it once with
+`pnpm exec playwright install chromium`.
+
+Load `dist/chromium` from `chrome://extensions` (Developer mode, Load
+unpacked) or `dist/firefox` from `about:debugging` (This Firefox, Load
+Temporary Add-on, `manifest.json`). `extension-ids.toml` lists the ids the
+extension is known by.
+
 ## Running the desktop app
 
 Build the engine once, then start the app with the engine and data folder
@@ -185,6 +208,10 @@ its name or `all-features` in:
 A config made while a workflow runs, or a repository variable, is out of
 its sight.
 
+## Dependencies
+
+A dev-only tool (an npm devDependency or a CLI used only to build or test) may carry MPL-2.0 or another weak copyleft licence when nothing of it ships in a release. Anything that ships follows deny.toml's list.
+
 ## Checks
 
 GitHub CI is off, so these run on your machine before a pull request
@@ -208,4 +235,6 @@ cargo clippy -p bitwire-desktop --features qa-webdriver --all-targets --locked -
 cargo nextest run -p bitwire-desktop --features qa-webdriver --locked --no-fail-fast
 ```
 
-and, in `apps/ui`, `pnpm check`, `pnpm test` and `pnpm build`.
+and, in `apps/ui`, `pnpm check`, `pnpm test` and `pnpm build`; and, in
+`apps/extension`, `pnpm check`, `pnpm test`, `pnpm build`, `pnpm lint` and
+`pnpm smoke`.

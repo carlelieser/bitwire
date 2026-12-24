@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use bw_core::api::settings::{SettingsResetParams, SettingsView};
 use bw_rpc_client::{Client, ClientError};
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 /// The `-v` lines of a run: each request and how long it took.
@@ -47,6 +48,15 @@ impl Session {
         called
     }
 
+    /// `call`, its result read as a `T`.
+    pub async fn call_as<T: DeserializeOwned>(
+        &mut self,
+        method: &str,
+        params: Value,
+    ) -> Result<T, ClientError> {
+        decoded(self.call(method, params).await?)
+    }
+
     fn note(&self, line: String) {
         if let Some(log) = &self.log {
             log.lock().expect("the log").push(line);
@@ -68,7 +78,7 @@ impl Session {
     }
 }
 
-fn decoded(value: Value) -> Result<SettingsView, ClientError> {
+fn decoded<T: DeserializeOwned>(value: Value) -> Result<T, ClientError> {
     serde_json::from_value(value).map_err(|error| ClientError::Protocol(error.to_string()))
 }
 

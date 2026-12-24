@@ -15,6 +15,7 @@ pub mod history;
 mod jobs;
 mod kept_options;
 mod log;
+mod marks;
 mod migrate;
 mod option_keys;
 mod plugin_kv;
@@ -47,6 +48,7 @@ use bw_core::time::Timestamp;
 use bw_core::torrent::{TorrentProgress, TorrentRecord};
 use rusqlite::Connection;
 
+pub use marks::{ENGINE_MARKS, ENGINE_MARKS_AT_V26};
 pub use migrate::{current_schema, latest_schema};
 
 /// The engine's state database.
@@ -218,6 +220,12 @@ impl StatePort for SqliteStore {
     async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
         let query = of_its_order(query)?;
         self.run(move |connection| find::list_job_ids(connection, &query))
+            .await
+    }
+
+    async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError> {
+        let ids = ids.to_vec();
+        self.run(move |connection| find::id_prefix_lengths(connection, &ids))
             .await
     }
 
