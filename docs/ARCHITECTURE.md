@@ -2902,9 +2902,18 @@ deltas rather than full snapshots:
   a viewer) inherits a spent token. That is the crate's one `unsafe` call
   (`take_activation_token`, whose contract is that no other thread is
   alive; Linux debug builds assert `/proc/self/task` has one entry). GTK
-  3.24 copies `DESKTOP_STARTUP_ID` in a library constructor before `main`
-  and unsets it only when it opens its display, after this read; its copy
-  goes with the window's first map. A token is opaque: 1 to 1,024 bytes of
+  3.24 (`gdk/gdk.c`, the gtk-3-24 branch) copies `DESKTOP_STARTUP_ID` in
+  the library constructor `stash_startup_id` before `main`, and unsets it
+  only in `gdk_get_desktop_startup_id`, which
+  `gdk_wayland_display_make_default` calls when GTK opens its display,
+  after this read. That function returns the copy without reading the
+  environment again, so the copy goes with the window's first map. The test
+  target `start_environment` (Linux only, without libtest, since its
+  threads would break the take's contract) holds this. It re-runs itself
+  with the variables set, takes the token as each process's first
+  statement, and checks that GDK is loaded and GTK not initialised, that
+  `DESKTOP_STARTUP_ID` alone gives a token, and that `env` started from it
+  sees neither variable. A token is opaque: 1 to 1,024 bytes of
   UTF-8 with no control character (U+0000–001F, U+007F, U+0080–009F), and
   nothing else is checked, since GNOME's startup ids carry the launcher
   entry's name, which may hold spaces and letters outside ASCII. An empty
@@ -2916,10 +2925,14 @@ deltas rather than full snapshots:
   it copies), with `--activation-token=<token>` added to its arguments as
   one element; if that call fails or is not answered in 2 s, the plugin's
   own call follows, without the token. An answer ready as the 2 s run out
-  is taken. One that comes after them still reaches the running instance,
-  which then raises the window twice, first with the token. A start whose
-  own variable holds a refused token hands nothing over, so the running
-  instance's line for it says `token=false`. The running instance takes every argument that
+  is taken. One that comes after them may still reach the running
+  instance, which then raises the window twice, first with the token. Only
+  the process that refused a token says `rejected`. A start whose own
+  variable holds a refused token writes `bitwire: debug window.start
+  token=rejected` to stderr before it hands over, since a second start ends
+  in the plugin's `exit(0)`, which runs no destructors; a buffered writer
+  must flush it first. It hands nothing over, so the running instance's
+  line for it says `token=false`. The running instance takes every argument that
   starts with `--activation-token=` out before anything reads the
   arguments, so it is never logged or taken as a link. It takes the last
   token among them, since the hand-over appends its own after any typed
@@ -2930,20 +2943,25 @@ deltas rather than full snapshots:
   one, or with a refused one) also asks for attention. Each time it checks
   focus, clears the window's urgency hint and sets it again, as one step on
   the main thread, and asks for nothing if the window already has focus.
-  On X11 that asks the window manager anew. GTK 3.24's Wayland backend has
+  On X11 it sets the hint again; whether the window manager announces it
+  again, with the clear and the set in one main-loop turn, is not verified
+  (X11 not run). GTK 3.24's Wayland backend has
   no hint, and on GNOME Wayland the desktop shows its own "is ready" notice
   on each refused raise (seen three times in a row, QA-APP-15). A window
   raised with a token that is not active 500 ms later asks for attention
-  the same way, off the async workers. A window GTK cannot be asked about
-  counts as not active. Gaining focus clears the hint. On macOS and Windows
-  the window takes focus and asks for nothing. Each attempt writes one line
+  the same way, off the async workers. Where GTK cannot be asked about the
+  window, the ask fails: the line says `has_urgency_hint=false`, and the
+  late check writes that it can't ask. Gaining focus clears the hint. On
+  macOS and Windows the window takes focus and asks for nothing, so the
+  line says `has_urgency_hint=false`. Each attempt writes one line
   to the shell's stderr, `bitwire: debug window.raise` followed by:
   - `window` (its label);
   - `trigger` (`second_instance`, `tray`, `menu` for the command palette and
     the macOS app menu, `shortcut`, `notification`, or `dock`);
   - `token` (`true` when one came; `rejected` when the arguments carried
-    one that is refused; `false` when none came or it was empty; never its
-    value);
+    one that this process refused; `false` when none came or it was empty,
+    including when a second start refused its own and handed nothing over;
+    never its value);
   - `active` (each open window's label and whether it is active);
   - `has_urgency_hint` (whether the attempt asked for attention);
   - `transient_for` (the parent's label, `other`, or `none`; `unknown`
