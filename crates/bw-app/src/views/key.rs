@@ -133,10 +133,11 @@ impl LiveBy {
 /// of 0 is none until the job completes and the whole once it has.
 fn progress(job: &JobRecord) -> Option<u64> {
     let size = u128::from(job.total_bytes?);
-    let parts = if size == 0 {
-        if matches!(job.state, State::Complete) { PPM } else { 0 }
-    } else {
-        u128::from(job.completed_bytes).min(size) * PPM / size
+    let is_complete = matches!(job.state, State::Complete);
+    let parts = match (size, is_complete) {
+        (0, true) => PPM,
+        (0, false) => 0,
+        _ => u128::from(job.completed_bytes).min(size) * PPM / size,
     };
     Some(u64::try_from(parts).expect("at most a million"))
 }

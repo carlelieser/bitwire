@@ -159,8 +159,7 @@ impl View {
 /// window order.
 fn told(began: &[JobId], now: Vec<JobId>, matched: &HashSet<JobId>) -> (Vec<JobId>, Vec<JobId>) {
     let was_in: HashSet<&JobId> = began.iter().collect();
-    let (stayed, entered): (Vec<JobId>, Vec<JobId>) =
-        now.into_iter().partition(|id| was_in.contains(id));
+    let (stayed, entered): (Vec<JobId>, Vec<JobId>) = now.into_iter().partition(|id| was_in.contains(id));
     let changed = stayed.into_iter().filter(|id| matched.contains(id)).collect();
     (entered, changed)
 }
