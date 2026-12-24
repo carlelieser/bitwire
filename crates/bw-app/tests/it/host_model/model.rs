@@ -170,9 +170,13 @@ impl Model {
 }
 
 /// What the model's engine runs with under `limits`, per host and in all.
+/// Backoffs of a second doubling to four, so a failure's jitter decides
+/// when the job tries again, and the seeded jitter is part of the run.
 pub fn settings(limits: (usize, usize)) -> Settings {
     Settings {
         sidecar_discovery: true,
+        retry_base: Duration::from_secs(1),
+        retry_cap: Duration::from_secs(4),
         ..capped(limits.0, limits.1)
     }
 }
