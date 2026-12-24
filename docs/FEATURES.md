@@ -793,6 +793,9 @@ passphrase is kept in the OS keychain.
 - Drag to reorder within/between queues; "move to top/bottom".
 - Default queue plus user queues; a job is in exactly one queue. Removing a
   queue moves its jobs to the default queue.
+- A download with no folder of its own takes its queue's folder, and follows it, when the queue's folder changes or the download moves to another queue, until its file is first named; then it stays where it is. A folder the person chose is never replaced (F-3.3). This is not built yet: until it is, a download takes its queue's folder when it is added and keeps it.
+- Lowering a queue's downloads at once below the number running sends the most recently started back to waiting, with their progress; raising it starts waiting ones in list order. The lowering is not built yet: until it is, downloads already running keep running, and the lower number applies to the ones that start next.
+- Pausing a queue pauses its running and waiting downloads and starts none, new ones included, until it is resumed; resuming it resumes those its pause paused and leaves the ones the person paused on their own. A queue deleted while paused hands its downloads to the Default queue, those its pause paused as waiting. The last sentence, and a person's own pause of a download its queue's pause already paused, are not built yet: until they are, a download its queue's pause paused stays paused in the Default queue, and a person's pause of it leaves it paused for the queue's reason.
 - **Accept:** a queue with concurrency 2 and 5 jobs never has more than 2 `Active`; jobs start in list order.
 
 ### F-3.2 Job controls — `MVP` · FR-O1
@@ -1471,8 +1474,8 @@ Order and contents, top to bottom:
 
    | Detail | Behavior |
    | --- | --- |
-   | Menu | Right-click, `Shift+F10`, or the Menu key on a queue. **Pause** or **Resume**, whichever applies; **Delete…** is hidden for the Default queue. Nothing opens while the engine is disconnected |
-   | Sheet | Titled "New queue" or "Edit queue". Fields: **Name** (1–64 characters, unlike any other queue's name ignoring case: "Enter a name.", "Use at most 64 characters.", "A queue named {name} already exists."); **Downloads at once** (stepper 1–32, "Enter a whole number from 1 to 32."; 3 for a new queue, as the Default queue starts with); **Folder** (path and **Choose…**; blank uses the default folder, "Enter a full folder path." otherwise); **Speed limit** (switch, number, and KB/s or MB/s; off for a new queue, which reads "No limit", and "Shared by every download in this queue." while on; a number that is not a speed: "Enter a speed from 1 KB/s to 100 GB/s." or "Enter a speed such as 5 or 500k." (see Settings → Limits); turning the switch on starts the number at 1; a limit of 1 MB/s or more that is whole KB/s reads in MB/s, any other in KB/s; sent in bytes per second, and `null` when switched off). A field's message shows once its value is changed. **Save** is disabled while a field is invalid; `Enter` in a field saves, `Esc` cancels. An engine refusal shows as an inline alert at the top of the sheet, "Bitwire couldn't save the queue: {reason}.", and the sheet stays open; when the engine refuses the queue's `downloadLimit`, the window's wording for that refusal shows under the **Speed limit** field instead, until the limit changes |
+   | Menu | Right-click, `Shift+F10`, or the Menu key on a queue. **Pause** or **Resume**, whichever applies; **Delete…** is hidden for the Default queue. Nothing opens while the engine is disconnected. A paused queue shows the paused icon, with "Paused" as its count's tooltip. This is not built yet: until it is, a paused queue looks like any other, and only its menu says **Resume** |
+   | Sheet | Titled "New queue" or "Edit queue". Fields: **Name** (spaces at either end trimmed; 1–64 characters, unlike any other queue's name ignoring case: "Enter a name." (also for only spaces), "Use at most 64 characters.", "A queue named {name} already exists."); **Downloads at once** (stepper 1–32, "Enter a whole number from 1 to 32."; 3 for a new queue, as the Default queue starts with); **Folder** (path and **Choose…**, the system's folder picker at the current folder or the default folder; blank uses the default folder, "Enter a full folder path." otherwise; a folder that doesn't exist or can't be written to, which the engine refuses with `data.field` `directory`: "Choose a folder that exists and that Bitwire can save to." under the field; the refusal and the picker's start at the default folder are not built yet: until they are, the engine accepts any full path and the picker opens where the system chooses); **Speed limit** (switch, number, and KB/s or MB/s; off for a new queue, which reads "No limit", and "Shared by every download in this queue." while on; a number that is not a speed: "Enter a speed from 1 KB/s to 100 GB/s." or "Enter a speed such as 5 or 500k." (see Settings → Limits); turning the switch on starts the number at 1; a limit of 1 MB/s or more that is whole KB/s reads in MB/s, any other in KB/s; sent in bytes per second, and `null` when switched off). A field's message shows once its value is changed. **Save** is disabled while a field is invalid; `Enter` in a field saves, `Esc` cancels. An engine refusal shows as an inline alert at the top of the sheet, "Bitwire couldn't save the queue: {reason}.", and the sheet stays open; when the engine refuses the queue's `downloadLimit`, the window's wording for that refusal shows under the **Speed limit** field instead, until the limit changes |
    | Order | User queues drag to a new place among themselves, or move one place with `Alt+↑` / `Alt+↓` on the focused queue; a line marks where a dragged queue lands. The Default queue stays first and does not move. The order is kept by the engine (`queue.move`) |
    | Failures | Pause, resume, delete, or move refused by the engine: toast "Bitwire couldn't {pause, resume, delete, move} the queue {name}: {reason}" |
    | Focus | After the sheet or the delete question closes, focus returns to the queue (to **+** after a new queue; to the Default queue after a delete) |
@@ -1561,7 +1564,7 @@ bar and, when blocking, as a banner above the job list:
 | Connecting, < 300 ms            | Nothing beyond the window with an empty job list skeleton                           | Start the engine if absent |
 | Connecting, ≥ 300 ms            | Banner: "Starting engine…" with a progress indicator                                | Keep waiting |
 | Connecting, ≥ 10 s              | Banner: "The engine is taking longer than usual." **Restart engine**, **View log**  | Keep waiting |
-| Start failed                    | Full-window error: cause in one sentence (database locked by another process, migration failed, data directory not writable, …), **Restart engine**, **View log**, **Copy diagnostics**, and the cause's action below | No automatic retry |
+| Start failed                    | Full-window error: cause in one sentence (database locked by another process, migration failed, data directory not writable, …), **Restart engine**, **View log**, **Save diagnostics…** (the Export diagnostics sheet), and the cause's action below | No automatic retry |
 | Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…" with **Restart engine**; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures within 60 s, show **Start failed** |
 | Reconnected                     | Banner clears; status bar shows connected                                           | Jobs resume per F-2.2 |
 
@@ -1596,9 +1599,7 @@ no restart, since only an update helps. **Check for updates** shows its
 result under the message as **Check now** does, and a found update replaces
 the button with **Restart to update**.
 
-After 3 failed restarts in a row the screen adds **Report a problem**; its
-**Copy diagnostics** bundle is assembled by the shell, since no engine is
-running.
+After 3 failed restarts in a row the screen adds **Report a problem**. It opens the project's new-issue page, with nothing about the person in its link, for them to attach the file **Save diagnostics…** makes. This is not built yet: until it is, the Start failed screen has neither **Save diagnostics…** nor **Report a problem**.
 
 - **Accept:** with the engine binary made to exit at startup, the
   Start failed screen appears within 5 s of three failures; killing the
@@ -2486,6 +2487,8 @@ switch is on. A newer release downloads by itself; then the status bar says
 | Failed | The reason; nothing was installed |
 | Built without an update key | "This build doesn't get updates." |
 
+The offer shows the version's release notes as plain text, their first 12 lines, then **Full release notes**, which opens the release's page; a version without notes shows the link alone. This is not built yet: until it is, the offer shows no release notes.
+
 **Appearance** (client)
 
 | Setting | Control | Default |
@@ -3065,7 +3068,7 @@ warning, "This code is shown only once."; **Done**.
 | Stop engine when idle | Select: 5 min, 10 min, 30 min, Never | 10 min | `engine.idle_exit` |
 | Restart engine | Button ([Engine connection](#engine-connection)) | — | — |
 | Data folder | Read-only path, **Reveal** | — | — |
-| Export diagnostics | Button; saves the `engine.diagnostics` bundle; toast "Diagnostics saved" with **Reveal** | — | — |
+| Export diagnostics | **Export diagnostics…** opens the sheet "Save diagnostics?": "This file helps find a problem in Bitwire. It holds versions, your system, changed settings, counts, and Bitwire's logs, and never a link, a file name, or a sign-in. Nothing is sent: you choose where to save it.", **Show summary** (the summary exactly), **Cancel**, **Save…** (primary; the system's save dialog in Downloads, the default name). Saved: toast "Diagnostics saved" with **Reveal**; failed: toast "Bitwire couldn't save the diagnostics: {reason}." With the engine away it is made without the engine's parts. This is not built yet: until it is, Settings → Advanced has no Export diagnostics button | — | — |
 | Experimental features | A switch per flag with its description | Off | `experimental.*` |
 | Reset all settings | Button, confirmation dialog | — | — |
 
@@ -3934,7 +3937,7 @@ bitwire config set connections.per_job 12
   `engine restart`), `integrate`, and from
   v0.2 `rule`, `plugin` (including `plugin action` and `plugin run`), and
   `job answer`; plus `completions`.
-- Of these, only `config` is built yet (see [TODO](TODO.md)): until the others are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
+- Of these, only `config`, `ls`, and `show` are built yet (see [TODO](TODO.md)): until the others are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
 - Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch, `130` interrupted.
 - Shell completions for bash, zsh, fish, PowerShell.
 
@@ -3947,7 +3950,7 @@ bitwire config set connections.per_job 12
 | Color and progress | Only when the stream is a TTY; honors `NO_COLOR`; `--color auto\|always\|never` |
 | Verbosity | `-q` prints errors only; `-v` adds request detail and timings |
 | Units | Output uses IEC units (`4.4 GiB`, `24.3 MiB/s`) so scripts read exact values. Input: `K`, `M`, `G` decimal; `Ki`, `Mi`, `Gi` binary; rates per second |
-| Job references | Full ULID or a unique prefix of at least 4 characters; an ambiguous prefix exits `2` listing the candidates |
+| Job references | Full ULID or a prefix of 4 to 26 characters, in either case, which the engine matches against every job; an ambiguous prefix exits `2` listing up to 10 candidates (id and name, then `and more`), and one that matches none is `error: no download matches {prefix}`, exit `1`; text that cannot be an id is `error: '{text}' is not a download's id` / `hint: give 4 to 26 characters of its id, as 'bitwire ls' prints it.`, exit `2`. Every job id the CLI prints is cut to the shortest prefix that tells its job apart from every other job (the engine's `idPrefixLength`, `job.list` with `fields: "withPrefix"`), and to at least 8 characters, so it resolves unless a job added since shares it |
 | Errors | `error: {message}`, optionally followed by `hint: {fix}` |
 | Engine unavailable | The CLI starts the engine unless `--no-spawn`. With `--no-spawn` and no engine: `error: Bitwire engine isn't running.` / `hint: run the command without --no-spawn to start it.`, exit `3`. An engine the CLI cannot start: with no such program, `error: Bitwire can't start the engine: {program}: {reason}` / `hint: install bitwired beside bitwire or on the PATH.`; with a data folder it cannot create, `error: Bitwire can't create the engine's data folder {folder}: {reason}` / `hint: pass --data-dir with a folder you may write to.`; with any other refusal of the system, such as a program that may not be run, the error line alone; exit `3`. An engine the CLI started that ends before it listens ends the wait at once: `error: the engine didn't start: {its kind's meaning}: {the reason it marked on stderr}` (ARCHITECTURE §12.4 *A refused start*), or its exit status's meaning (F-5.1 *Engine connection*) when it marked none; what else it said, such as a notice, is shown with `-v` as `bitwire: the engine said: {line}`; with a hint by that status (invalid settings: correct the setting it names; managed policy: ask the administrator; newer data: update Bitwire), exit `3`. One that ends because another engine holds the data folder (exit `3`), and an engine that closes the connection before it answers the hello, are no failure: that engine is still starting or on its way out (ARCHITECTURE §2), so the CLI keeps trying the endpoint and starts the engine again 500 ms after each such end, until one holds the lock and listens; if the wait ends while another still holds the folder it says `error: an engine holds {data folder} but does not listen at {endpoint}`, exit `3` |
 | Waiting for the engine | An engine the CLI started is tried every 100 ms for up to 30 s. A connection and its hello may take 5 s, and each call 30 s; past either the command ends with `error: {what} got no answer within {n} s`, exit `3`. An engine that refuses the token the CLI read is tried again, as it may have just rotated it; a token the CLI may not read is `error: Bitwire can't read the engine's access token {path}: {reason}`, exit `3`, never "isn't running" |
@@ -3959,15 +3962,15 @@ bitwire config set connections.per_job 12
 | Command | Human output and behavior |
 | --- | --- |
 | `add <url>…` | `Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]`. Duplicates: TTY prompt *skip / add again / replace*; otherwise `--on-duplicate skip\|add\|replace`, default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit `0`. Flags: `--dir`, `--name`, `--queue`, `--checksum`, `--header`, `--user`, `--paused`, `--private` |
-| `ls` | Non-terminal jobs by default; `--all` adds history; `--limit N`. Filters: `--state downloading\|queued\|waiting\|paused\|completed\|failed`, `--queue`, `--category`, `--search`. Columns `ID` (8-character prefix), `NAME`, `SIZE`, `PROGRESS`, `SPEED`, `ETA`, `STATE`; names truncated in the middle on a TTY, untruncated when piped. No rows: `No downloads.` on stderr, empty stdout |
-| `show <id>` | Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (values masked as in the app), last 20 log lines; `--log` prints the full log |
+| `ls` | Non-terminal jobs by default; `--all` adds history; `--limit N`. Filters: `--state downloading\|queued\|waiting\|paused\|completed\|failed`, `--queue`, `--category`, `--search`. Columns `ID` (the shortest prefix unique among all jobs, at least 8 characters, as every printed id is), `NAME`, `SIZE`, `PROGRESS`, `SPEED`, `ETA`, `STATE`; names truncated in the middle on a TTY, untruncated when piped. `SPEED` and `ETA` are decided but not yet filled: until live rates reach the CLI, they print `-` for every job and `--json` leaves them out. `STATE` reads `downloading`, `queued`, `waiting`, `paused`, `completed`, or `failed`. `--state` takes those names, repeated or comma-separated; `--queue` takes a queue's name ignoring case; one that names no queue is `error: no queue named {name}` / `hint: run 'bitwire queue ls' to list them.`, exit `2`. No rows: `No downloads.` on stderr, empty stdout |
+| `show <id>` | Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (names only: `(values hidden)` for headers, `(hidden)` after a sign-in's scheme), and the last 20 log lines; an empty section reads `none`; `--log` prints the full log; when the engine or the tail left earlier entries out, `(earlier entries are not shown)` comes first. A log line is `{UTC time}  {level}  {event words}[: message]` |
 | `pause`, `resume`, `retry`, `mv` | One line per job: `Paused 01HF8Q2K big.iso` |
 | `rm <id>…` | Keeps files by default; `--trash` moves them to the Trash; incomplete jobs require `--cancel`, which deletes partial data. Confirms per *Confirmations* |
 | `get <url>` | TTY: one line redrawn in place, `big.iso  42% ██████▌░░░░░░  1.9/4.4 GiB  24.3 MiB/s  ETA 2m`; off a TTY, a plain line every 5 s. Done: `Saved ./big.iso (4.4 GiB in 3m 12s, sha256 verified)`. `Ctrl-C` cancels, deletes the partial file unless `--keep-partial`, prints `Cancelled.`, exits `130` |
 | `watch` | Full-screen TUI: header with total speeds, active count, limit; the `ls` table; footer with key hints. Keys: `↑↓`/`jk` select, `p` pause or resume, `r` retry, `d` remove (inline confirm), `/` filter, `s` cycle sort, `?` help, `q` quit. Refreshes at 4 Hz; on disconnect the header reads `Engine disconnected, reconnecting…`. Off a TTY: exit `2`, `hint: use 'bitwire watch --json' to stream progress` |
 | `limit [rate\|off]` | No argument prints global and per-queue limits; `limit 5M` sets 5 MB/s; `off` clears; `--queue <name>` targets a queue |
 | `config show\|get\|set\|reset` | See *`bitwire config`* below. Invalid value: `error: invalid value 'x' for resume.on_remote_change` / `hint: expected one of restart, fail, trust`, exit `2` |
-| `engine status\|start\|stop\|restart\|logs\|diagnostics` | `status` prints version, uptime, data folder, connected clients; `restart` per F-5.1 *Engine connection* |
+| `engine status\|start\|stop\|restart\|logs\|diagnostics` | `status` prints version, uptime, data folder, connected clients; `restart` per F-5.1 *Engine connection*; `diagnostics` writes the diagnostics file (F-7.3) to the current folder and prints `Saved {path}`, `--output <file>` choosing the path and `--summary` printing its `summary.txt` instead. `diagnostics` is not built yet: until it is, the CLI has no such command |
 | `integrate browser` | One line per detected browser: `✓ Chrome  connected`, `✗ Firefox  native host missing, repaired` |
 | `completions <shell>` | Prints the script for bash, zsh, fish, or PowerShell |
 
@@ -4029,6 +4032,14 @@ CLI never has a list of limits of its own.
   app do (ARCHITECTURE §8.2: `BITWIRE_DATA_DIR`, then the per-user
   folders; portable mode joins them with F-7.2); `--data-dir` is an
   explicit override of both that picks the engine of that data folder.
+
+**`ls --json` and `show --json`.** `show` prints the `job.get` answer exactly,
+and `ls` the `job.list` answer. `ls` follows `nextCursor`, so
+its document is one `job.list` result of the same shape with the jobs of
+every page followed, the first page's `total`, and the last page's
+`nextCursor`, present only when `--limit` stopped the list before the
+end. Its rows carry
+`idPrefixLength`. Both validate against those methods' result schemas.
 
 `--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),
 Control (`pause`, `resume`, `retry`, `rm`, `mv`, `limit`), Organize
@@ -4146,6 +4157,7 @@ binary. Credentials use the file vault; no browser integration is registered.
 ### F-7.3 Privacy controls — `MVP` · FR-D1
 
 - **Crash reports** are an opt-in, off by default (`telemetry.crash_reports`). With them on, a crash saves a report on this computer, at most 10 kept, holding Bitwire's version, the system, and where in Bitwire it failed, and never a message, a path, a link, a file name, or anything about a download. The next launch shows the report exactly as saved, with **Save report…** and a link to report the problem. Nothing is sent anywhere. This is not built yet: until it is, Bitwire saves no crash report.
+- **Diagnostics.** A diagnostics file (`bitwire-diagnostics-{YYYY-MM-DD-HHMM}.zip`, at most 20 MB) is made on this computer and never sent. It holds `summary.txt` (the versions of the app, engine and CLI; the system, its version and architecture, the Linux desktop, and the language; the schema version; the engine's uptime or "Engine not reachable"; settings that differ from their defaults by key, paths with `~` and secrets as `[secret]`; downloads counted by state; the number of queues and categories; each plugin's id, version, state and faults in the last 24 h; the extension's browser and version if it connected; and, if logs were cut, the line "Logs from {time}"), the engine's and the app's logs newest first until the file would pass 20 MB, the saved crash reports, and the engine's recent warnings. It never holds a download's link path, name, or file name, a header, cookie, sign-in, or token, the list of downloads, or a path of the person's own; a download is named by its id and host only. This is not built yet: until it is, Bitwire makes no diagnostics file.
 - Bitwire collects no usage statistics and shows no switch for them while it has nowhere to send them. Should it gain a destination, sending statistics or crash reports becomes its own opt-in, off by default, with what is sent shown in plain words and a crash report shown in full before it goes.
 - "Forget job" removes its history row, request context, and audit events.
   What Bitwire writes to its logs (its log files, and its processes' output when another Bitwire process or the system keeps it as a log) and to the diagnostics bundle identifies a job by its id and host only, never its link's path, its name, a file's name, a header, or a sign-in name; a path of Bitwire's own is written there with the home folder as `~` (`%USERPROFILE%` on Windows). A message to the person, such as the engine's refusal to start, names the full path of the file it is about so they can find it; the app or the CLI that started the engine shows that message, and writes it to a log only with the home folder as `~`. A job's own log, shown in its Log tab, is the job's and is removed with it.
