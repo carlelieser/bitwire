@@ -30,3 +30,21 @@ export async function copyThroughEditor(context: ScenarioContext, text: string):
   );
   await focusWindow(machine, 5_000);
 }
+
+/**
+ * Copies a long text the way a person does with a links file: the file is put in the guest, opened in the desktop's
+ * text editor, selected whole and copied with the real keyboard. For texts too long to type key by key.
+ */
+export async function copyFileThroughEditor(context: ScenarioContext, text: string): Promise<void> {
+  const machine = await machineOf(context);
+  const encoded = Buffer.from(text, "utf8").toString("base64");
+  await context.guest.exec(`echo ${encoded} | base64 -d > /tmp/qa-links.txt`);
+  const pid = (await context.guest.exec(`${SESSION_ENV} nohup gnome-text-editor --standalone /tmp/qa-links.txt >/dev/null 2>&1 & echo $!`)).trim();
+  await waitFor("the editor takes the focus from Bitwire", 15_000, () => machine.app.browser.execute(() => (document.hasFocus() ? null : true)));
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  await press(context.hypervisor, ["ctrl", "a"]);
+  await press(context.hypervisor, ["ctrl", "c"]);
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  await context.guest.exec(`kill ${pid}`);
+  await focusWindow(machine, 5_000);
+}

@@ -2,11 +2,21 @@
 //! connects to the engine, and prints what it answers.
 
 mod cli;
+mod clock;
 mod config;
 mod connect;
 mod console;
 pub mod exit;
 mod failure;
+mod ls;
+mod output;
+mod prefix;
+mod queues;
+mod reference;
+mod show;
+mod state;
+mod table;
+mod units;
 
 use std::ffi::OsString;
 
@@ -16,10 +26,13 @@ pub use cli::GlobalArgs;
 pub use connect::{
     Connect, Deadlines, Engine, Exited, Launch, Launched, LocalEngine, Process, Session, Start,
 };
-pub use console::Console;
+pub use console::{Console, Terminal};
 pub use failure::Failure;
 
-use cli::{Cli, Command};
+use cli::{Cli, Color, Command};
+use console::Printed;
+use output::Output;
+use table::Layout;
 
 /// Runs one command line and returns the exit status; results go to
 /// `console`'s stdout, errors to its stderr. `connector` is built from the
@@ -34,13 +47,14 @@ pub async fn run<C: Connect>(
         Err(error) => return usage(&error, console),
     };
     let connector = connector(&cli.global);
-    let outcome = execute(&cli, &connector).await;
+    let output = output_of(&cli.global, console.terminal());
+    let outcome = execute(&cli, output, &connector).await;
     for line in connector.detail() {
         console.note(&line);
     }
     let shown = match outcome {
         Ok(_) if cli.global.quiet => Ok(()),
-        Ok(text) => console.result(&text).map_err(|error| Failure::unwritten(&error)),
+        Ok(printed) => show_printed(console, &printed),
         Err(failure) => Err(failure),
     };
     match shown {
@@ -52,9 +66,39 @@ pub async fn run<C: Connect>(
     }
 }
 
-async fn execute(cli: &Cli, connector: &impl Connect) -> Result<String, Failure> {
+fn show_printed(console: &mut Console<'_>, printed: &Printed) -> Result<(), Failure> {
+    console
+        .result(&printed.out)
+        .map_err(|error| Failure::unwritten(&error))?;
+    if let Some(notice) = &printed.notice {
+        console.notice(notice);
+    }
+    Ok(())
+}
+
+async fn execute(cli: &Cli, output: Output, connector: &impl Connect) -> Result<Printed, Failure> {
     match &cli.command {
-        Command::Config { command } => config::run(command, cli.global.json, connector).await,
+        Command::Config { command } => config::run(command, cli.global.json, connector)
+            .await
+            .map(Printed::from),
+        Command::Ls(args) => ls::run(args, output, connector).await,
+        Command::Show(args) => show::run(args, output, connector).await,
+    }
+}
+
+/// `--color auto` colors a terminal that `NO_COLOR` leaves alone.
+fn output_of(global: &GlobalArgs, terminal: Terminal) -> Output {
+    let is_color = match global.color {
+        Color::Always => true,
+        Color::Never => false,
+        Color::Auto => terminal.width.is_some() && !terminal.has_no_color,
+    };
+    Output {
+        is_json: global.json,
+        layout: Layout {
+            width: terminal.width,
+            is_color,
+        },
     }
 }
 
