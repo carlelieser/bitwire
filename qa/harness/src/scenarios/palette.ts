@@ -22,8 +22,8 @@ const FORM = `${TABLE}, Form, as P-76 rules it: "Floating panel over a dimmed ma
 const PAL1 = {
   open: spec("1.1", [OPENED, PLACEHOLDER], "Ctrl+K with the list's search field focused opens the palette with its field focused and the placeholder Type a command or search downloads", "S2"),
   aria: spec("1.2", [ARIA], "the field has role combobox and controls an element with role listbox; an element with role status gives the result count", "S3"),
-  list: spec("1.3", [EMPTY, COMMANDS, LISTED], "with no command run yet and no download, the list is one group, Commands: Add download, Set speed limit to 1, 5 and 10 MB/s, the two themes and the density not in effect, Restart engine, Check for updates; not Pause all, Resume all, the limit, theme or density in effect", "S3"),
-  form: spec("1.4", [FORM], "the panel is 560 px wide with its top at one third of the window's height, with 9 results 8 rows are wholly visible and none is cut by the list's edge; the shadow and the dimmed window is read from the picture", "S3"),
+  list: spec("1.3", [EMPTY, COMMANDS, LISTED], "with a fresh profile (no command run yet, no download, no plugin action), the list is one group, Commands: Add download, Set speed limit to 1, 5 and 10 MB/s, the two themes and the density not in effect, Restart engine, Check for updates; not Pause all, Resume all, the limit, theme or density in effect", "S3"),
+  form: spec("1.4", [FORM], "the panel is 560 px wide with its top at one third of the window's height, with 9 results 8 rows are wholly visible and none is cut by the list's edge; a layer that is not transparent covers the whole window behind the panel (its colour is recorded). Not measured: the shadow at the list's lower edge", "S3"),
   move: spec("2.1", [KEYBOARD], "Down twice then Up once leaves the active row one below where it began, and the active row is drawn apart from the others", "S3"),
   close: spec("3.1", [KEYBOARD, FOCUS], "Esc closes the palette and the next typed key lands in the list's search field", "S2"),
   toggle: spec("4.1", [LISTED], "Ctrl+K while the palette is open closes it", "S3"),
@@ -35,7 +35,7 @@ const UNWANTED = ["Pause all", "Resume all", "Set speed limit to Unlimited", "Th
 const SEARCH = ".search-input";
 
 const describe = (view: PaletteView) =>
-  `field: role=${view.role} controls=${view.controls} (that element's role: ${view.listRole}) focused=${view.isFocused} placeholder="${view.placeholder}"\nstatus: "${view.status}"\nheadings: ${view.headings.join(" | ") || "(none)"}\nrows (${view.rows.length}, ${view.visibleRows} wholly visible, ${view.cutRows} cut): ${view.rows.join(" | ")}\nactive row: ${view.activeIndex} "${view.rows[view.activeIndex] ?? ""}"\npanel: ${view.panel.width} px wide, top at ${view.panel.top} px of a ${view.panel.windowHeight} px window`;
+  `field: role=${view.role} controls=${view.controls} (that element's role: ${view.listRole}) focused=${view.isFocused} placeholder="${view.placeholder}"\nstatus: "${view.status}"\nheadings: ${view.headings.join(" | ") || "(none)"}\nrows (${view.rows.length}, ${view.visibleRows} wholly visible, ${view.cutRows} cut): ${view.rows.join(" | ")}\nactive row: ${view.activeIndex} "${view.rows[view.activeIndex] ?? ""}"\npanel: ${view.panel.width} px wide, top at ${view.panel.top} px of a ${view.panel.windowHeight} px window\nlayer over the window: ${view.scrim.colour}, covering the whole window: ${view.scrim.isCovering}`;
 
 /** Whether the Commands list holds what the spec names for a fresh profile, and what is wrong if not. */
 function listFaults(view: PaletteView): string[] {
@@ -48,12 +48,16 @@ function listFaults(view: PaletteView): string[] {
   ];
 }
 
+/** Whether a layer that is not fully transparent covers the whole window behind the panel. */
+const isDimming = (view: PaletteView) => view.scrim.isCovering && /rgba?\(/.test(view.scrim.colour) && !/,\s*0\)$/.test(view.scrim.colour) && view.scrim.colour !== "transparent";
+
 function formFaults(view: PaletteView): string[] {
   const third = view.panel.windowHeight / 3;
   return [
     ...(Math.abs(view.panel.width - 560) <= 1 ? [] : [`width ${view.panel.width} px, not 560`]),
     ...(Math.abs(view.panel.top - third) <= 2 ? [] : [`top at ${view.panel.top} px; a third of the window is ${third.toFixed(1)} px`]),
     ...(view.visibleRows === Math.min(view.rows.length, 8) ? [] : [`${view.visibleRows} of ${view.rows.length} rows are wholly visible; ${Math.min(view.rows.length, 8)} expected`]),
+    ...(isDimming(view) ? [] : [`the layer over the window is ${view.scrim.colour}, covering the window: ${view.scrim.isCovering}`]),
     ...(view.cutRows === 0 ? [] : [`${view.cutRows} row is cut by the list's edge`]),
   ];
 }
@@ -70,7 +74,7 @@ async function opened(context: ScenarioContext): Promise<void> {
   const faults = listFaults(view);
   context.record.verify(PAL1.list, { isMet: faults.length === 0, observed: `${faults.join("\n") || "nothing missing, nothing extra"}\n${observed}`, evidence });
   const form = formFaults(view);
-  context.record.verify(PAL1.form, { isMet: form.length === 0, observed: `${form.join("\n") || "as documented"}\n${observed}\nthe dimming is read from the picture`, evidence });
+  context.record.verify(PAL1.form, { isMet: form.length === 0, observed: `${form.join("\n") || "as documented"}\n${observed}`, evidence });
 }
 
 /** Step 2: moves the active row with the arrow keys. */
