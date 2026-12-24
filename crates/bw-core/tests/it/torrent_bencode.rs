@@ -174,3 +174,20 @@ fn a_dictionary_knows_whether_its_keys_came_in_order() {
     assert!(sorted.is_sorted());
     assert!(!unsorted.is_sorted());
 }
+
+/// A torrent whose one v2 file sits `folders` folders deep. The root, its
+/// info, the file tree, each folder, the file and its `""` entry each nest
+/// one level.
+fn v2_torrent_folders_deep(folders: usize) -> Vec<u8> {
+    let mut entry = b"1:fd0:d6:lengthi1eee".to_vec();
+    for _ in 0..folders {
+        entry = [b"1:dd".as_slice(), &entry, b"e"].concat();
+    }
+    [b"d4:infod9:file treed".as_slice(), &entry, b"e4:name1:tee"].concat()
+}
+
+#[test]
+fn a_v2_file_sixty_four_folders_deep_decodes() {
+    let torrent = v2_torrent_folders_deep(limits::MAX_PATH_DEPTH);
+    decode(&torrent, limits::DECODE).expect("within the depth bound");
+}
