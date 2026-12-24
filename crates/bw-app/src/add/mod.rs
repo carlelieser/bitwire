@@ -188,7 +188,9 @@ impl Engine {
         let same = self.same_adds(&keyed).await?;
         let repeats = keys::repeats(&news, on_duplicate);
         let rows = news.into_iter().zip(keyed).zip(torrents);
-        let rows = rows.map(|((new, keyed), torrent)| (new, keyed, torrent)).enumerate();
+        let rows = rows
+            .map(|((new, keyed), torrent)| (new, keyed, torrent))
+            .enumerate();
         let rows = rows.filter(|(index, _)| !same.contains_key(index)).collect();
         let (mut records, mut extras, contexts) = self.row_records(rows).await?;
         let repeat = |id: &JobId| extras.positions.get(id).is_some_and(|row| repeats.contains(row));
