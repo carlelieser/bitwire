@@ -1,39 +1,65 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { type Allowlist, checkAllowlist } from "./allowlist";
 import ALLOWED from "./literals.allowlist.json";
 import { FAILING, IGNORED } from "./literals.fixtures";
-import { findLiterals, type Literal } from "./literals";
+import { findLiterals, type Literal, type Scan } from "./literals";
 
 /** Every screen file: each non-test `.tsx` under `src`, test support aside. */
 const SCREENS = import.meta.glob<string>(["../**/*.tsx", "!../**/*.test.tsx", "!../testing/**"], { query: "?raw", import: "default", eager: true });
 
 const screens = Object.fromEntries(Object.entries(SCREENS).map(([path, text]) => [path.replace(/^\.\.\//, "src/"), text]));
 
+/** The same files, counted on disk without the bundler. */
+const onDisk = readdirSync(fileURLToPath(new URL("..", import.meta.url)), { recursive: true, encoding: "utf8" })
+  .map((path) => `src/${path.replaceAll("\\", "/")}`)
+  .filter((path) => path.endsWith(".tsx") && !path.endsWith(".test.tsx") && !path.startsWith("src/testing/"));
+
 const LIST: Allowlist = { name: "src/i18n/literals.allowlist.json", counted: "strings outside the catalogue", counts: ALLOWED };
 
 const fixture = (name: string) => `fixtures/${name}.tsx`;
 
-let found: Record<string, Literal[]> = {};
+/** One file holding every failing form. */
+const CANARY = Object.values(FAILING)
+  .map(({ source }, index) => source.replace("export const A ", `export const A${index} `))
+  .join("\n");
+
+let scan: Scan = { parsed: [], literals: {} };
 
 beforeAll(() => {
-  const fixtures = { ...Object.fromEntries(Object.entries(FAILING).map(([name, { source }]) => [fixture(name), source])), ...Object.fromEntries(Object.entries(IGNORED).map(([name, source]) => [fixture(name), source])) };
-  found = findLiterals({ ...fixtures, ...screens });
+  const fixtures = Object.fromEntries([...Object.entries(FAILING).map(([name, { source }]) => [name, source]), ...Object.entries(IGNORED)].map(([name, source]) => [fixture(name), source]));
+  scan = findLiterals({ ...fixtures, [fixture("canary")]: CANARY, ...screens });
 });
 
 const lines = (files: Readonly<Record<string, readonly Literal[]>>) => Object.fromEntries(Object.entries(files).map(([file, literals]) => [file, literals.map((literal) => literal.line)]));
 
 describe("the strings a screen writes outside the catalogue", () => {
   it.each(Object.entries(FAILING))("are found in %s", (name, { text }) => {
-    expect(found[fixture(name)]?.map((literal) => literal.text)).toEqual([text]);
+    expect(scan.literals[fixture(name)]?.map((literal) => literal.text)).toEqual([text]);
   });
 
   it.each(Object.keys(IGNORED))("leave alone %s", (name) => {
-    expect(found[fixture(name)]).toEqual([]);
+    expect(scan.literals[fixture(name)]).toEqual([]);
+  });
+
+  it("are all found in one file that holds every failing form, which the allowlist then fails", () => {
+    const texts = Object.values(FAILING).map(({ text }) => text);
+
+    expect(scan.literals[fixture("canary")]?.map((literal) => literal.text)).toEqual(texts);
+    expect(checkAllowlist(lines({ "src/canary.tsx": scan.literals[fixture("canary")] ?? [] }), { ...LIST, counts: {} })).toHaveLength(1);
+  });
+
+  it("are read from every screen file on disk, each as TSX", () => {
+    expect(onDisk.length).toBeGreaterThan(0);
+    expect(scan.parsed.filter((path) => path.startsWith("src/")).sort()).toEqual([...onDisk].sort());
+    expect(() => findLiterals({ "fixtures/module.ts": "export const kind = 'running';" })).toThrow("Reading fixtures/module.ts as TSX: the compiler returned script kind");
   });
 
   it("are reported with their line, in a file the allowlist does not name", () => {
-    expect(found[fixture("jsxTextBesideValue")]?.[0]?.line).toBe(2);
+    expect(scan.literals[fixture("jsxTextBesideValue")]?.[0]?.line).toBe(2);
     expect(checkAllowlist({ "src/a.tsx": [2, 9] }, { ...LIST, counts: {} })).toEqual(["src/a.tsx: 2 strings outside the catalogue (lines 2, 9), 0 allowed in src/i18n/literals.allowlist.json"]);
   });
 
@@ -50,8 +76,6 @@ describe("the strings a screen writes outside the catalogue", () => {
   });
 
   it("stay within the allowlist in every screen file", () => {
-    expect(Object.keys(screens)).toContain("src/App.tsx");
-    expect(Object.keys(screens).filter((path) => path.endsWith(".test.tsx") || path.startsWith("src/testing/"))).toEqual([]);
-    expect(checkAllowlist(lines(Object.fromEntries(Object.keys(screens).map((path) => [path, found[path] ?? []]))), LIST)).toEqual([]);
+    expect(checkAllowlist(lines(Object.fromEntries(Object.keys(screens).map((path) => [path, scan.literals[path] ?? []]))), LIST)).toEqual([]);
   });
 });
