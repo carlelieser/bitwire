@@ -20,6 +20,10 @@ pub const EVENT_KINDS: [&str; 10] = [
     "events.resync",
 ];
 
+/// The events the engine keeps for each subscriber that has not read them;
+/// one that falls further behind is sent `events.resync` (ARCHITECTURE §9.4).
+pub const SUBSCRIBER_BUFFER: usize = 1_024;
+
 /// `events.subscribe`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SubscribeParams {

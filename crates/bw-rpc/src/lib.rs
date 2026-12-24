@@ -4,6 +4,7 @@
 //! token and negotiates the API version before any other call is served.
 
 mod add;
+mod bounds;
 mod catalog;
 mod commands;
 mod counts;
@@ -15,6 +16,7 @@ mod frame;
 mod fs;
 mod jobs;
 mod list;
+mod listed;
 mod listener;
 mod names;
 mod openrpc;
@@ -38,6 +40,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinSet;
 
+pub use bounds::Bounds;
 pub use listener::{Accept, Connection, Listener};
 pub use openrpc::document as openrpc_document;
 
@@ -46,7 +49,7 @@ pub type Subscribe = Arc<dyn Fn() -> broadcast::Receiver<DomainEvent> + Send + S
 
 /// Responses and notifications waiting for the writer; a subscriber that
 /// fills it falls behind and is told to resync.
-const OUTBOUND_BUFFER: usize = 256;
+pub const OUTBOUND_BUFFER: usize = 256;
 
 /// How long a stopping server waits for calls in progress and for clients
 /// to take their answers.
@@ -66,6 +69,7 @@ pub struct ServerConfig {
     /// started the server watches it and must then stop the engine, which
     /// releases `engine.lock`.
     pub shutdown: watch::Sender<bool>,
+    pub bounds: Bounds,
 }
 
 impl std::fmt::Debug for ServerConfig {
@@ -85,7 +89,7 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let (mut reader, mut writer) = tokio::io::split(stream);
-    let (outbound, mut pending) = mpsc::channel::<Vec<u8>>(OUTBOUND_BUFFER);
+    let (outbound, mut pending) = mpsc::channel::<Vec<u8>>(config.bounds.outbound_messages);
     let writing = tokio::spawn(async move {
         while let Some(message) = pending.recv().await {
             frame::write(&mut writer, &message).await?;
@@ -119,7 +123,7 @@ async fn read_requests<R: AsyncRead + Unpin>(
         let Some(response) = session.handle(&message).await else {
             continue;
         };
-        let bytes = serde_json::to_vec(&response).map_err(std::io::Error::other)?;
+        let bytes = frame::response_bytes(&response, session.bounds().max_message_bytes)?;
         if outbound.send(bytes).await.is_err() {
             return Ok(());
         }

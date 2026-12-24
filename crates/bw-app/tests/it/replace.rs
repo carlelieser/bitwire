@@ -74,6 +74,7 @@ async fn start(holds: Holds) -> Replacing {
         net_env: Arc::new(FakeNetEnv::default()),
         verifiers: Vec::new(),
         credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
+        random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
     };
     let settings = Settings {
         connections_per_job: 2,

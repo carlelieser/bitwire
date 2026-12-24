@@ -125,6 +125,7 @@ impl Fixture {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![verifier],
             credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let settings = settings(connections, piece, max_attempts);
         let engine = Engine::start(ports, settings, Layers::default())

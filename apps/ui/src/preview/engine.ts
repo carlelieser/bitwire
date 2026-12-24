@@ -8,8 +8,10 @@ import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
 import { EventBus } from "./events";
 import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
+import { countExpired } from "./fakeHistory";
 import { FakeJobs } from "./fakeJobs";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
+import { type Listing, LISTING, jobsResult } from "./fakeListing";
 import { FakeLogs } from "./fakeLog";
 import { SlowRequestReads, checkMoved } from "./fakeRequest";
 import { SlowSearch } from "./fakeSearch";
@@ -22,6 +24,7 @@ import { checkDuplicates } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
 import { previewNames } from "./fakeNames";
 import { fakeEnginePlugins } from "./fakeEnginePlugins";
+import { probeWaitMs } from "./probes";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
@@ -47,8 +50,10 @@ export class FakeEngine implements EngineMethods {
   private readonly undo: FakeUndo;
   private readonly space: Scenario["space"];
   private readonly hadJobsAtStart: boolean;
+  private now: number;
   private readonly probeMs: number | undefined;
   private readonly pluginSignIns: ReadonlySet<string>;
+  private readonly listing: Listing;
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
@@ -70,16 +75,18 @@ export class FakeEngine implements EngineMethods {
     this.jobs.categories = () => categories().filter((category) => !retired.has(category.id));
     this.jobs.folderFor = (queue, category) => this.categoryFolder(queue, category);
     this.simulation = new Simulation(this.jobs, this.bus, sample);
-    this.undo = new FakeUndo(this.jobs, scenario.undo);
+    this.listing = scenario.listing ?? LISTING;
+    this.undo = new FakeUndo(this.jobs, scenario.undo, this.listing);
     this.space = scenario.space;
     this.hadJobsAtStart = scenario.hasHadJobs;
+    this.now = now;
     this.probeMs = scenario.probeMs;
   }
 
-  /** Waits as long as the scenario says a probe takes. */
-  private probeTime(): Promise<void> {
-    const delay = this.probeMs;
-    return delay === undefined ? Promise.resolve() : new Promise((done) => setTimeout(done, delay));
+  /** Waits as long as the scenario says a probe takes, and as the engine waits for a busy host's connections. */
+  private probeTime(input: string): Promise<void> {
+    const delay = (this.probeMs ?? 0) + probeWaitMs(input);
+    return delay === 0 ? Promise.resolve() : new Promise((done) => setTimeout(done, delay));
   }
 
   /** A retried job the server asks again for a sign-in fails before it runs. */
@@ -92,6 +99,7 @@ export class FakeEngine implements EngineMethods {
 
   /** One second passes; `now` is Unix seconds. */
   tick(now: number): void {
+    this.now = now;
     this.answerSignIns();
     this.simulation.tick(now);
     this.logs.tick(now);
@@ -103,8 +111,8 @@ export class FakeEngine implements EngineMethods {
     return { hasHadJobs: this.hadJobsAtStart || this.jobs.hasAdded() || states.length > 0, pausedJobs: count("paused"), queuedJobs: count("queued"), runningJobs: count("active"), version: VERSION };
   };
 
-  enginePauseAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.pause({}) });
-  engineResumeAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.resume({}, this.queues.isPaused.bind(this.queues)) });
+  enginePauseAll = async (): Promise<JobsResult> => jobsResult(this.jobs.pause({}), this.listing);
+  engineResumeAll = async (): Promise<JobsResult> => jobsResult(this.jobs.resume({}, this.queues.isPaused.bind(this.queues)), this.listing);
   engineShutdown = async (): Promise<null> => null;
   private readonly plugins = fakeEnginePlugins(() => this.settings.get()["plugins.allow_sideload"]);
   pluginList = this.plugins.pluginList;
@@ -162,7 +170,7 @@ export class FakeEngine implements EngineMethods {
   jobCounts: EngineApi["jobCounts"] = async () => jobCounts(this.jobs.all());
   jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
   jobProbe: EngineApi["jobProbe"] = async (params) => {
-    await this.probeTime();
+    await this.probeTime(params.input);
     const probe = this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
     return this.hasPlugins ? { ...probe, ...probePlugins(params.input) } : probe;
   };
@@ -176,8 +184,8 @@ export class FakeEngine implements EngineMethods {
     const folderOf = (row: PreviewInput) => params.options?.directory ?? this.previewFolder(params.options?.queue ?? this.jobs.defaultQueue, row);
     return previewNames(this.jobs.all(), params, { policy: this.settings.get()["storage.conflict"], folderOf });
   };
-  jobPause: EngineApi["jobPause"] = async (params = {}) => ({ jobs: this.jobs.pause(params) });
-  jobResume: EngineApi["jobResume"] = async (params = {}) => ({ jobs: this.jobs.resume(params, (queue) => this.queues.isPaused(queue)) });
+  jobPause: EngineApi["jobPause"] = async (params = {}) => jobsResult(this.jobs.pause(params), this.listing);
+  jobResume: EngineApi["jobResume"] = async (params = {}) => jobsResult(this.jobs.resume(params, (queue) => this.queues.isPaused(queue)), this.listing);
   jobRemove: EngineApi["jobRemove"] = async (params = {}) => this.undo.remove(params);
   jobRestore: EngineApi["jobRestore"] = async (params) => this.undo.restore(params);
   jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => {
@@ -190,7 +198,7 @@ export class FakeEngine implements EngineMethods {
     for (const entry of this.jobs.select(params).filter((each) => each.state === "failed" && isSignInRequest(each.error) && !this.pluginSignIns.has(each.id))) {
       this.signIns.attempt(entry.id, entry.error as JobErrorView, entry.input);
     }
-    return { jobs: this.jobs.retry(params, params.isRestart === true) };
+    return jobsResult(this.jobs.retry(params, params.isRestart === true), this.listing);
   };
   /** A link on another origin is refused while the job holds secrets, as the engine refuses it. */
   jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => {
@@ -199,7 +207,7 @@ export class FakeEngine implements EngineMethods {
     return this.jobs.update(id, { input });
   };
   jobForget: EngineApi["jobForget"] = async (params = {}) => ({ removed: this.jobs.remove(this.jobs.select(params).map((entry) => entry.id)) });
-  jobMove: EngineApi["jobMove"] = async (params = {}) => ({ jobs: this.jobs.move(params) });
+  jobMove: EngineApi["jobMove"] = async (params = {}) => jobsResult(this.jobs.move(params), this.listing);
 
   fsFreeSpace: EngineApi["fsFreeSpace"] = async () => this.freeSpace();
 
@@ -214,6 +222,8 @@ export class FakeEngine implements EngineMethods {
   settingsGet = async (): Promise<SettingsView> => this.settings.get();
   settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => this.regainCategories(this.settings.patch(params));
   settingsReset: EngineApi["settingsReset"] = async (params = {}) => this.regainCategories(this.settings.reset(params.keys));
+
+  historyCountExpired: EngineApi["historyCountExpired"] = async ({ retention }) => countExpired(this.jobs.all(), retention, this.now);
 
   eventsSubscribe: EngineApi["eventsSubscribe"] = async () => ({ subscription: 1 });
   eventsUnsubscribe: EngineApi["eventsUnsubscribe"] = async () => null;

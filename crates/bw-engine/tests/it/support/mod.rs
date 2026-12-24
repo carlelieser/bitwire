@@ -71,6 +71,7 @@ impl Download {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![Arc::new(DigestVerifier::default())],
             credentials: Arc::new(MemoryCredentials::default()),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let settings = settings(Settings {
             checkpoint_interval: Duration::from_secs(3_600),

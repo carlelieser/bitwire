@@ -48,6 +48,7 @@ pub async fn app(
         net_env,
         verifiers: vec![Arc::new(DigestVerifier::default())],
         credentials: Arc::new(Keychain::native(KEYCHAIN_SERVICE)),
+        random: Arc::new(bw_app::SystemRandom),
         plugins,
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)

@@ -2,8 +2,8 @@
 //!
 //! Ports are used as trait objects, so async methods go through
 //! `async_trait`. Further ports (`NotifyPort`, `PowerPort`,
-//! `RequestSignerPort`, `PostProcessPort`, `SwarmPort`) are added with
-//! their first adapters.
+//! `RequestSignerPort`, `PostProcessPort`) are added with their first
+//! adapters.
 
 mod clock;
 mod conflict;
@@ -17,10 +17,13 @@ mod plugin_state;
 mod plugins;
 mod policy;
 mod protocol;
+mod random;
+mod records;
 mod resolver;
 mod state;
 mod state_error;
 mod storage;
+mod swarm;
 mod verify;
 
 pub use clock::ClockPort;
@@ -42,12 +45,16 @@ pub use plugin_state::{
 pub use plugins::{Grant, PluginInstall, PluginRefusal, PluginRefusalKind, PluginsPort};
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
-pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
-pub use state::{
-    DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StatePort, StateWrite,
+pub use random::RandomPort;
+pub use records::{
+    Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord,
+    SealedContext,
 };
+pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
+pub use state::{StatePort, StateWrite};
 pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
     FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,
 };
+pub use swarm::{MAX_ADDED_PEERS, SwarmEvent, SwarmJob, SwarmPort, SwarmSession, SwarmStats};
 pub use verify::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};

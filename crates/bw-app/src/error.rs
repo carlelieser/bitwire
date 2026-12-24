@@ -1,5 +1,6 @@
 use std::fmt;
 
+use bw_core::api::ConnectionLimit;
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
 use bw_core::category::CategoryRefusal;
@@ -9,7 +10,9 @@ use bw_core::limit_rules::LimitRefusal;
 use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
+use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::SettingRefusal;
+use bw_core::time::Timestamp;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -45,6 +48,8 @@ pub enum AppError {
     },
     /// A speed limit that is not one.
     Limit(LimitRefusal),
+    /// A `history.retention` that is not one.
+    Retention(RetentionRule),
     /// A setting's value outside what the setting allows.
     Setting(SettingRefusal),
     /// A file of this name is already in the folder.
@@ -63,6 +68,12 @@ pub enum AppError {
     State(StateError),
     /// A `plugin.*` call the plugin port refused.
     Plugin(PluginRefusal),
+    /// `job.probe` sent nothing: every connection this limit allows stayed
+    /// in use for as long as it waits.
+    ConnectionsInUse(ConnectionLimit),
+    /// `job.probe` sent nothing: the host is quiet after a `Retry-After`
+    /// until this time.
+    HostBusy(Timestamp),
     /// The request context could not be sealed: the credential store is
     /// unavailable, or the key is missing; the failure's detail says which.
     Credentials(AdapterFailure),
@@ -111,6 +122,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "{key} is set by {origin}, which takes precedence")
             }
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
+            Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::Setting(refusal) => {
                 let reason = crate::settings::allowed_reason(&refusal.allowed);
                 write!(formatter, "{} {reason}", refusal.key)
@@ -125,6 +137,13 @@ impl fmt::Display for AppError {
             Self::State(error) => write!(formatter, "{error}"),
             Self::Plugin(refusal) => write!(formatter, "{refusal}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
+            Self::ConnectionsInUse(ConnectionLimit::Host) => {
+                formatter.write_str("every connection the host's limit allows stayed in use")
+            }
+            Self::ConnectionsInUse(ConnectionLimit::Global) => {
+                formatter.write_str("every connection the global limit allows stayed in use")
+            }
+            Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
         }
     }
 }

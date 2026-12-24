@@ -129,7 +129,7 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
         "categories.builtin": [{ "id": "other", "name": "Other", "extensions": [] }], "categories.user": [],
         "clipboard.enabled": false, "clipboard.extensions": ["iso"],
         "update.check": true, "update.channel": "stable", "tls.insecure_hosts": [],
-        "checksum.sidecar_discovery": false,
+        "checksum.sidecar_discovery": false, "history.retention": "forever",
         "limits.presets": ["1MB"], "engine.idle_exit": "10m", "plugins.allow_sideload": true,
         "sources": { "connections.per_job": { "layer": "flag", "origin": "--set" } }
     });
