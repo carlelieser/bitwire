@@ -47,6 +47,7 @@ has decided yet.
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
+| `capture.listConnected` (A-102 A5): on read, drop `capture.connected` entries whose browser is not one of the eight names or whose `extensionId` is not an extension id, as only the engine's own writes are checked today | The browser extension series, PR 4 (`capture.connect`, `capture.listConnected`) | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 | `job.input` error 1105 (A-94) | Its follow-up PR | Unscheduled |
 | log `skippedCount` for logAfter gaps: dense entry seq as cursor, exact count, UI words from the PO (A-94) | Its follow-up PR; the UI words from the product owner | Unscheduled |

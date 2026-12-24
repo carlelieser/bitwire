@@ -1418,6 +1418,8 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 
 #### Welcome flow
 
+This is not built yet: until it is, every launch, the first included, opens on the main window, and Settings → General has no way to run the flow.
+
 Shown on first launch, before the main window's content. Every step has a
 default and a **Skip**; **Skip setup** on any step applies the defaults for
 the remaining steps. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.

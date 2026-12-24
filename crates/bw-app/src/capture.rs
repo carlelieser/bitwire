@@ -91,6 +91,8 @@ fn clamped(browser: &str) -> &str {
         .unwrap_or(OTHER_BROWSER)
 }
 
+/// Drops the entries that connected longest ago until [`MAX_ENTRIES`] are
+/// left; of two as old, the browser first in name order goes first.
 fn drop_oldest(connected: &mut BTreeMap<String, BrowserConnection>) {
     while connected.len() > MAX_ENTRIES {
         let oldest = connected.iter().min_by_key(|(_, connection)| connection.last_at);
