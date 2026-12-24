@@ -8,6 +8,7 @@
 
 mod fatal;
 mod folder;
+mod frames;
 mod module;
 mod report;
 mod system;
@@ -23,7 +24,8 @@ use module::Places;
 
 pub use fatal::{Fatal, caught, fatal_here};
 pub use folder::{KEPT, Reports, Saved};
-pub use report::{Channel, Frame, Location, Process, Report, SymbolTurn, symbol_turn};
+pub use frames::{SymbolTurn, symbol_turn};
+pub use report::{Channel, Frame, Location, Process, Report};
 
 /// The wall clock a report's time is read from.
 pub type Wall = Arc<dyn Fn() -> Timestamp + Send + Sync>;
