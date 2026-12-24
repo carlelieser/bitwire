@@ -1,4 +1,5 @@
-//! Repository tasks: layer and test-time checks, benchmarks, release helpers.
+//! Repository tasks: layer and test-time checks, benchmarks, release
+//! helpers, and the torrent adapter's vendored sources.
 
 pub mod bench;
 pub mod feed;
@@ -10,6 +11,7 @@ pub mod paused_sockets;
 pub mod release_git;
 mod settling;
 pub mod test_time;
+pub mod vendor;
 pub mod version;
 
 use std::path::Path;
