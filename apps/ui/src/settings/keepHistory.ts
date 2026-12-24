@@ -6,6 +6,7 @@ import { createEffect, createMemo, createSignal, on } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
+import type { Scheduler } from "../engine/scheduler";
 import type { EngineSettingsStore, Outcome } from "./engine";
 import { type KeepUnit, keptOf, keptValue, RETENTION_KEY, retentionRefusal } from "./retention";
 import { removalOf, type Removal } from "./removal";
@@ -16,7 +17,7 @@ export interface Asked {
   removal: Removal;
 }
 
-export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineApi, "historyCountExpired">) {
+export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineApi, "historyCountExpired">, scheduler: Scheduler) {
   const [picked, setPicked] = createSignal<KeepUnit>();
   const [typed, setTyped] = createSignal<string>();
   const [problem, setProblem] = createSignal<string>();
@@ -51,7 +52,7 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
         return apply(next);
       }
       // Enter committed the number, and its keypress would still press the dialog's focused safe button if the dialog opened now.
-      setTimeout(() => setAsked({ value: next, removal }), 0);
+      scheduler.after(0, () => setAsked({ value: next, removal }));
       return undefined;
     } catch (error) {
       return retentionRefusal(error) ?? reasonOf(error);

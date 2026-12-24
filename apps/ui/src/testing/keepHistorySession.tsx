@@ -10,6 +10,7 @@ import { FakeEngine } from "../preview/engine";
 import { type ScenarioName, SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
 import type { Shell } from "../shell";
+import { ManualScheduler } from "./manualScheduler";
 import { person } from "./user";
 import { SECTIONS } from "../settings/catalog";
 import { createClientSettings } from "../settings/client";
@@ -18,9 +19,17 @@ import { SectionContent } from "../settings/SectionContent";
 
 const NOW = 1_800_000_000;
 const LABEL = "Keep history";
-export const flush = () => vi.advanceTimersByTimeAsync(0);
+let scheduler = new ManualScheduler();
+
+/** Lets pending promises and the timers due now run, the section's own delayed work included. */
+export async function flush(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(0);
+  scheduler.advance(0);
+  await vi.advanceTimersByTimeAsync(0);
+}
 
 export async function open(scenario: ScenarioName) {
+  scheduler = new ManualScheduler();
   const engine = new FakeEngine(SCENARIOS[scenario], NOW);
   const transport = new FakeTransport(engine, { kind: "up" });
   await transport.connect();
@@ -33,9 +42,9 @@ export async function open(scenario: ScenarioName) {
   }
   const connection = { isConnected: () => true } as unknown as EngineConnection;
   await flush();
-  render(() => <SectionContent api={api} engine={settings} client={client} shell={{} as Shell} connection={connection} dataDir={undefined} section={section} />);
+  render(() => <SectionContent api={api} engine={settings} client={client} shell={{} as Shell} connection={connection} dataDir={undefined} section={section} scheduler={scheduler} />);
   await flush();
-  return { user: person(), engine, patch: vi.spyOn(engine, "settingsPatch"), count: vi.spyOn(engine, "historyCountExpired") };
+  return { user: person(), engine, scheduler, patch: vi.spyOn(engine, "settingsPatch"), count: vi.spyOn(engine, "historyCountExpired") };
 }
 
 export const trigger = () => screen.getByRole("button", { name: new RegExp(`^${LABEL}`) });

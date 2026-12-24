@@ -5,6 +5,7 @@ import { Show } from "solid-js";
 
 import { ConfirmDialog, Select, Stepper } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
+import type { Scheduler } from "../engine/scheduler";
 import type { EngineSettingsStore } from "./engine";
 import { createKeepHistory, type KeepHistory } from "./keepHistory";
 import { removalBody, removalTitle } from "./removal";
@@ -12,8 +13,8 @@ import { KEEP_BOUNDS, KEEP_CHOICES, type KeepUnit, RETENTION_KEY } from "./reten
 import { Row } from "./Row";
 
 /** Moves to the number once a unit that needs one is chosen, after the list has given the focus back. */
-function focusCount(row: HTMLElement | undefined): void {
-  setTimeout(() => row?.querySelector("input")?.focus(), 0);
+function focusCount(row: HTMLElement | undefined, scheduler: Scheduler): void {
+  scheduler.after(0, () => row?.querySelector("input")?.focus());
 }
 
 function Count(props: { history: KeepHistory; unit: Exclude<KeepUnit, "forever">; isEditable: boolean; describedBy: string | undefined }) {
@@ -40,15 +41,15 @@ function Count(props: { history: KeepHistory; unit: Exclude<KeepUnit, "forever">
   );
 }
 
-export function HistorySetting(props: { engine: EngineSettingsStore; api: Pick<EngineApi, "historyCountExpired">; label: string }) {
-  const history = createKeepHistory(props.engine, props.api);
+export function HistorySetting(props: { engine: EngineSettingsStore; api: Pick<EngineApi, "historyCountExpired">; label: string; scheduler: Scheduler }) {
+  const history = createKeepHistory(props.engine, props.api, props.scheduler);
   const messageId = `${RETENTION_KEY}-message`;
   const describedBy = () => (history.problem() === undefined ? undefined : messageId);
   const isEditable = () => props.engine.isEditable(RETENTION_KEY);
   let controls: HTMLDivElement | undefined;
   const choose = (unit: KeepUnit) => {
     if (history.choose(unit)) {
-      focusCount(controls);
+      focusCount(controls, props.scheduler);
     }
   };
   return (
