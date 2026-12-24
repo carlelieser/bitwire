@@ -9,10 +9,16 @@ use crate::test_time::Finding;
 
 /// Test files that yield for a reason other than waiting for work to
 /// settle, by path from the root.
-pub const YIELDING: &[(&str, &str)] = &[(
-    "apps/desktop/tests/it/support/mod.rs",
-    "a test server yields between the pieces it writes; nothing waits on it",
-)];
+pub const YIELDING: &[(&str, &str)] = &[
+    (
+        "apps/desktop/tests/it/support/mod.rs",
+        "a test server yields between the pieces it writes; nothing waits on it",
+    ),
+    (
+        "crates/bw-app/tests/it/support/wait.rs",
+        "`settled` yields only to see a task that never waits, then settles on paused time",
+    ),
+];
 
 /// Test files that move a manual clock on a multi-thread runtime. Each
 /// moves it only after the sleep it wakes shows on the clock
