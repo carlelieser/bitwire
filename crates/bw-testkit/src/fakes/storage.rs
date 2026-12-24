@@ -250,8 +250,10 @@ impl StoragePort for MemoryStorage {
         Ok(self.lock().folder(file.as_path()).is_some())
     }
 
-    async fn name_folding(&self, _folder: &Path) -> Result<NameFolding, StorageError> {
-        Ok(self.lock().folding)
+    async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError> {
+        let mut state = self.lock();
+        state.fail_if_asked("name_folding", folder)?;
+        Ok(state.folding)
     }
 
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {

@@ -151,7 +151,7 @@ impl Engine {
         let jobs = Arc::new(Jobs::new(ports.state, ports.events, ports.clock));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
-        let owed_at_start = finish_owed_work(&jobs, &*ports.storage, &settings.get()).await?;
+        let started = finish_owed_work(&jobs, &*ports.storage, &settings.get()).await?;
         requeue_interrupted(&jobs).await?;
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
@@ -173,12 +173,14 @@ impl Engine {
             removals: Removals::default(),
         };
         let core = Arc::new(Core::new(shared, kick));
+        let warnings = started.warnings.into_iter();
+        warnings.for_each(|warning| drop(core.warnings.send(warning)));
         run_beside(&core, kicks);
         core.kick();
         Ok(Self {
             core,
             default_queue,
-            owed_at_start,
+            owed_at_start: started.owed,
         })
     }
 

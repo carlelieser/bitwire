@@ -3,9 +3,9 @@
 //! work, or a stop that cut the work short, leaves rows in the store,
 //! and the start moves those files to the Trash and deletes those parts
 //! before any job runs. A row whose path a listed job has, as the volume
-//! compares names, is left undone: a later job took that name once a
-//! row outlived its work. A start works through at most
-//! `MAX_STARTUP_WORK` rows and clears the rest unworked, so its cost is
+//! compares names, is skipped and goes: a later job took that name once
+//! the row outlived its work. A row the disk refuses stays for the next
+//! start, and so do rows past `MAX_STARTUP_WORK`, so a start's cost is
 //! bounded.
 
 use std::collections::{HashMap, HashSet};
@@ -25,11 +25,53 @@ pub struct OwedAtStart {
     /// Rows whose file went to the Trash or whose part was deleted, or had
     /// gone already.
     pub done: usize,
-    /// Rows the disk refused, whose path is not one a job can have, or
-    /// whose path a listed job has; the data stays where it is.
+    /// Rows the disk refused, or whose path is not one a job can have;
+    /// the data stays where it is and the row waits for the next start.
     pub left: usize,
-    /// Whether rows past `MAX_STARTUP_WORK` were cleared unworked.
+    /// Rows whose job is listed again, or whose path a listed job has; the
+    /// data stays, and the row goes, as the path is that job's.
+    pub skipped: usize,
+    /// Whether rows past `MAX_STARTUP_WORK` wait for the next start.
     pub has_more: bool,
+}
+
+impl OwedAtStart {
+    /// The one line a start writes to the engine log when it leaves work
+    /// or stops at its bound; none when it finished everything.
+    pub fn warning(&self) -> Option<String> {
+        let is_finished = self.left == 0 && !self.has_more;
+        if is_finished {
+            return None;
+        }
+        let bound = match self.has_more {
+            true => format!(", more past the {}-row bound", grouped(MAX_STARTUP_WORK)),
+            false => String::new(),
+        };
+        Some(format!(
+            "removal work at start: {} done, {} left (the disk refused it), {} skipped \
+             (another job now has the path){bound}; what is left runs again at the next start",
+            self.done, self.left, self.skipped
+        ))
+    }
+
+    fn count(&mut self, outcome: Outcome) {
+        match outcome {
+            Outcome::Done => self.done += 1,
+            Outcome::Left => self.left += 1,
+            Outcome::Skipped => self.skipped += 1,
+        }
+    }
+}
+
+/// `count` with its thousands grouped, as "10,000".
+fn grouped(count: usize) -> String {
+    let digits: Vec<char> = count.to_string().chars().collect();
+    let groups: Vec<String> = digits
+        .rchunks(3)
+        .rev()
+        .map(|group| group.iter().collect())
+        .collect();
+    groups.join(",")
 }
 
 impl Engine {
@@ -39,44 +81,74 @@ impl Engine {
     }
 }
 
-/// The paths of the listed jobs' files and parts, and how each folder
-/// compares names.
-struct Listed {
-    ids: HashSet<JobId>,
-    targets: Vec<TargetPath>,
-    foldings: HashMap<PathBuf, NameFolding>,
+/// What a start did with the owed file work, and the lines it writes to
+/// the engine log.
+pub(crate) struct StartWork {
+    pub(crate) owed: OwedAtStart,
+    pub(crate) warnings: Vec<String>,
 }
 
-/// Works through the owed file work, then takes it off the store.
+#[derive(Clone, Copy)]
+enum Outcome {
+    Done,
+    Left,
+    Skipped,
+}
+
+/// Works through the owed file work, and takes off the store each row
+/// that is done or skipped.
 pub(crate) async fn finish_owed_work(
     jobs: &Jobs,
     storage: &dyn StoragePort,
     settings: &Settings,
-) -> Result<OwedAtStart, AppError> {
+) -> Result<StartWork, AppError> {
     let rows = jobs.state.removal_work(MAX_STARTUP_WORK + 1).await?;
-    if rows.is_empty() {
-        return Ok(OwedAtStart::default());
-    }
     let mut owed = OwedAtStart {
         has_more: rows.len() > MAX_STARTUP_WORK,
         ..OwedAtStart::default()
     };
-    let worked = &rows[..rows.len().min(MAX_STARTUP_WORK)];
-    let mut listed = listed(jobs, settings).await?;
-    for row in worked {
-        let is_done = !listed.has(storage, row).await && work_through(storage, row).await.is_ok();
-        owed.done += usize::from(is_done);
-        owed.left += usize::from(!is_done);
+    if rows.is_empty() {
+        return Ok(StartWork {
+            owed,
+            warnings: Vec::new(),
+        });
     }
-    let clear = match owed.has_more {
-        true => vec![StateWrite::ClearRemovalWork],
-        false => worked
-            .iter()
-            .map(|row| StateWrite::DeleteRemovalWork(row.job))
-            .collect(),
-    };
-    jobs.commit(clear).await?;
-    Ok(owed)
+    let mut listed = listed(jobs, settings).await?;
+    let mut gone = Vec::new();
+    for row in rows.iter().take(MAX_STARTUP_WORK) {
+        let outcome = outcome(&mut listed, storage, row).await;
+        owed.count(outcome);
+        if !matches!(outcome, Outcome::Left) {
+            gone.push(StateWrite::DeleteRemovalWork(row.job));
+        }
+    }
+    if !gone.is_empty() {
+        jobs.commit(gone).await?;
+    }
+    let warnings = listed.folding_failure.into_iter().chain(owed.warning());
+    Ok(StartWork {
+        owed,
+        warnings: warnings.collect(),
+    })
+}
+
+async fn outcome(listed: &mut Listed, storage: &dyn StoragePort, row: &RemovalWork) -> Outcome {
+    if listed.has(storage, row).await {
+        return Outcome::Skipped;
+    }
+    match work_through(storage, row).await {
+        Ok(()) => Outcome::Done,
+        Err(()) => Outcome::Left,
+    }
+}
+
+/// The paths of the listed jobs' files and parts, how each folder
+/// compares names, and the first folder that would not say.
+struct Listed {
+    ids: HashSet<JobId>,
+    targets: Vec<TargetPath>,
+    foldings: HashMap<PathBuf, NameFolding>,
+    folding_failure: Option<String>,
 }
 
 async fn listed(jobs: &Jobs, settings: &Settings) -> Result<Listed, AppError> {
@@ -91,6 +163,7 @@ async fn listed(jobs: &Jobs, settings: &Settings) -> Result<Listed, AppError> {
         ids: all.iter().map(|job| job.id).collect(),
         targets: targets.collect(),
         foldings: HashMap::new(),
+        folding_failure: None,
     })
 }
 
@@ -110,18 +183,25 @@ impl Listed {
     }
 
     /// How the folder of `path` compares names; when the volume will not
-    /// say, as one that folds both case and normalization, which leaves
-    /// the most alone.
+    /// say, as the strictest folding, which leaves the most alone.
     async fn folding(&mut self, storage: &dyn StoragePort, path: &Path) -> NameFolding {
         let folder = path.parent().unwrap_or(path).to_path_buf();
         if let Some(folding) = self.foldings.get(&folder) {
             return *folding;
         }
-        let widest = NameFolding {
-            is_case_insensitive: true,
-            is_normalization_insensitive: true,
+        let folding = match storage.name_folding(&folder).await {
+            Ok(folding) => folding,
+            Err(error) => {
+                self.folding_failure.get_or_insert_with(|| {
+                    format!(
+                        "removal work at start: how {} compares names is unknown ({error}); \
+                         its names are compared as the strictest volume does",
+                        folder.display()
+                    )
+                });
+                NameFolding::STRICTEST
+            }
         };
-        let folding = storage.name_folding(&folder).await.unwrap_or(widest);
         self.foldings.insert(folder, folding);
         folding
     }

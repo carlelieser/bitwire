@@ -137,8 +137,6 @@ pub enum StateWrite {
     PutRemovalWork(RemovalWork),
     /// Removes the file work owed a job, if any is.
     DeleteRemovalWork(JobId),
-    /// Removes every row of owed file work.
-    ClearRemovalWork,
     /// Adds an entry to the job's log, which must exist, and drops the
     /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
     AppendLog {

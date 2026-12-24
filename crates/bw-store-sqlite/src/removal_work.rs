@@ -25,10 +25,6 @@ pub fn delete(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usi
     transaction.execute("DELETE FROM removal_work WHERE job_id = ?1", [job.to_string()])
 }
 
-pub fn clear(transaction: &Transaction<'_>) -> rusqlite::Result<usize> {
-    transaction.execute("DELETE FROM removal_work", [])
-}
-
 /// The first `limit` rows, by job id.
 pub fn first(connection: &Connection, limit: usize) -> rusqlite::Result<Vec<RemovalWork>> {
     let mut statement =

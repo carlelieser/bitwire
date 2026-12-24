@@ -67,6 +67,7 @@ mod naming;
 mod offline;
 mod order;
 mod overwrite;
+mod owed_at_start;
 mod pieces;
 mod queue_order;
 mod queues;

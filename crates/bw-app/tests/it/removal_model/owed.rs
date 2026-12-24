@@ -1,7 +1,8 @@
 //! The file work removals owe, as the store's transactions write it: each
 //! job taken with real work owes it from the transaction that took it,
 //! and a start works through what a process left owed before any job
-//! runs, but for a name a listed job has.
+//! runs, but for a name a listed job has, and keeps only what the disk
+//! refused.
 
 use std::path::Path;
 
@@ -22,6 +23,8 @@ pub struct Owed {
     at_end: HashMap<JobId, FileWork>,
     /// Rows the start running worked on.
     worked: HashSet<JobId>,
+    /// Rows whose work the disk refused at the start running.
+    refused: HashSet<JobId>,
     /// A process began and its start has not returned.
     pub is_starting: bool,
 }
@@ -49,7 +52,6 @@ impl Owed {
                 StateWrite::DeleteRemovalWork(job) => {
                     self.rows.remove(job);
                 }
-                StateWrite::ClearRemovalWork => self.rows.clear(),
                 _ => {}
             }
         }
@@ -59,6 +61,7 @@ impl Owed {
     pub fn ended(&mut self) {
         self.at_end = self.rows.clone();
         self.worked.clear();
+        self.refused.clear();
     }
 }
 
@@ -116,6 +119,9 @@ pub fn at_start(oracle: &mut Oracle, op: &StorageOp) -> Result<bool, String> {
         ));
     }
     oracle.owed.worked.insert(job);
+    if is_refused(op) {
+        oracle.owed.refused.insert(job);
+    }
     oracle.coverage.count("owed at start");
     if let Some(one) = oracle.taken.iter_mut().rev().find(|one| one.id() == job) {
         one.outcome = settled(op, &one.outcome);
@@ -123,12 +129,19 @@ pub fn at_start(oracle: &mut Oracle, op: &StorageOp) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Once a start ran, it owes nothing, and it worked every row the last
-/// process left but those on a name a listed job has.
+/// Once a start ran, it owes only the work the disk refused, and it
+/// worked every row the last process left but those on a name a listed
+/// job has.
 pub fn check_started(oracle: &mut Oracle) -> Result<(), String> {
     oracle.owed.is_starting = false;
-    if let Some(job) = oracle.owed.rows.keys().next() {
+    let owed = &oracle.owed;
+    if let Some(job) = owed.rows.keys().find(|job| !owed.refused.contains(*job)) {
         return Err(format!("the start left {job}'s file work owed"));
+    }
+    if let Some(job) = owed.refused.iter().find(|job| !owed.rows.contains_key(*job)) {
+        return Err(format!(
+            "the start dropped {job}'s file work, which the disk refused"
+        ));
     }
     let unworked = oracle
         .owed
@@ -143,6 +156,11 @@ pub fn check_started(oracle: &mut Oracle) -> Result<(), String> {
         oracle.coverage.count("owed on a listed name");
     }
     Ok(())
+}
+
+fn is_refused(op: &StorageOp) -> bool {
+    op.outcome
+        .is_err_and(|kind| kind != bw_core::ports::StorageErrorKind::NotFound)
 }
 
 fn settled(op: &StorageOp, before: &Outcome) -> Outcome {

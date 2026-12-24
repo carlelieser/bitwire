@@ -1,7 +1,7 @@
 //! The file work a removal owes (ARCHITECTURE §9.2): it is stored with
 //! the deletion of its job, cleared once done, and finished by the next
 //! start when a crash or a stop cut it short, at most `MAX_STARTUP_WORK`
-//! rows a start.
+//! rows a start; the rest wait for the start after.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,7 +12,9 @@ use crate::support::{Fixture, GatedProtocol, Setup, folder, idle};
 use bw_app::{Data, OwedAtStart, Removal};
 use bw_core::ids::JobId;
 use bw_core::path::{NameFolding, TargetPath};
-use bw_core::ports::{FileWork, MAX_STARTUP_WORK, Preallocate, RemovalWork, StatePort, StateWrite, StoragePort};
+use bw_core::ports::{
+    FileWork, MAX_STARTUP_WORK, Preallocate, RemovalWork, StatePort, StateWrite, StoragePort,
+};
 use bw_testkit::fakes::MemoryStorage;
 
 const TRASH: Removal = Removal {
@@ -57,6 +59,11 @@ async fn a_start_finishes_the_file_work_a_crash_cut_short() {
         ..OwedAtStart::default()
     };
     assert_eq!(again.engine.owed_at_start(), counted);
+    assert_eq!(
+        again.engine.owed_at_start().warning(),
+        None,
+        "a start that finished says nothing"
+    );
     assert_eq!(owed(&again).await, Vec::<JobId>::new());
 }
 
@@ -144,17 +151,17 @@ async fn a_start_deletes_an_owed_part_and_leaves_any_name_a_listed_job_has() {
     );
     let counted = OwedAtStart {
         done: 1,
-        left: 2,
-        has_more: false,
+        skipped: 2,
+        ..OwedAtStart::default()
     };
     assert_eq!(again.engine.owed_at_start(), counted);
     assert_eq!(owed(&again).await, Vec::<JobId>::new());
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_start_works_through_a_bounded_number_of_rows_and_clears_the_rest() {
+async fn a_start_works_through_a_bounded_number_of_rows_and_leaves_the_rest_for_the_next() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
-    let count = u64::try_from(MAX_STARTUP_WORK).expect("small") + 5;
+    let count = u64::try_from(MAX_STARTUP_WORK).expect("small") + 1;
     let rows = (1..=count).map(|n| {
         StateWrite::PutRemovalWork(RemovalWork {
             job: JobId::from_parts(n, u128::from(n)),
@@ -162,6 +169,7 @@ async fn a_start_works_through_a_bounded_number_of_rows_and_clears_the_rest() {
         })
     });
     fixture.state.commit(rows.collect()).await.expect("seed");
+    let last = JobId::from_parts(count, u128::from(count));
     let file = folder().join(format!("none-{count}.bin"));
     fixture.storage.put_file(&file, b"left");
 
@@ -169,13 +177,20 @@ async fn a_start_works_through_a_bounded_number_of_rows_and_clears_the_rest() {
 
     let counted = OwedAtStart {
         done: MAX_STARTUP_WORK,
-        left: 0,
         has_more: true,
+        ..OwedAtStart::default()
     };
     assert_eq!(again.engine.owed_at_start(), counted);
-    assert_eq!(owed(&again).await, Vec::<JobId>::new(), "the rest are cleared");
+    assert_eq!(owed(&again).await, [last], "the row past the bound waits");
     assert!(
         fixture.storage.file(&file).is_some(),
-        "a row past the bound is never worked"
+        "a row past the bound is not worked"
     );
+    let warning = again.engine.owed_at_start().warning().expect("a warning");
+    assert!(warning.contains("more past the 10,000-row bound"), "{warning}");
+
+    let third = start_again(&again).await;
+
+    assert_eq!(fixture.storage.file(&file), None, "the next start works it");
+    assert_eq!(third.engine.owed_at_start().done, 1);
 }

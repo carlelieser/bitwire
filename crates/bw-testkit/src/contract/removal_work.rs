@@ -54,8 +54,7 @@ async fn listed_by_job_up_to_a_limit(state: &dyn StatePort, first: &RemovalWork)
     commit(state, vec![StateWrite::DeleteRemovalWork(first.job)]).await;
     assert_eq!(read(state, 10).await, rows, "one is deleted alone");
     commit(state, vec![StateWrite::DeleteRemovalWork(first.job)]).await;
-    commit(state, vec![StateWrite::ClearRemovalWork]).await;
-    assert_eq!(read(state, 10).await, Vec::new(), "all are cleared at once");
+    assert_eq!(read(state, 10).await, rows, "a row already gone deletes nothing");
 }
 
 async fn read(state: &dyn StatePort, limit: usize) -> Vec<RemovalWork> {

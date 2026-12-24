@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use crate::ids::JobId;
 
-/// The most rows of owed file work one start works through; it clears the
-/// rest unworked, so a start's cost is bounded.
+/// The most rows of owed file work one start works through; the rest
+/// wait for the next start, so a start's cost is bounded.
 pub const MAX_STARTUP_WORK: usize = 10_000;
 
 /// One removed job's owed file work.

@@ -88,7 +88,6 @@ impl Data {
             StateWrite::DeleteSetting(key) => drop(self.settings.remove(&key)),
             StateWrite::PutRemovalWork(work) => drop(self.removal_work.insert(work.job, work)),
             StateWrite::DeleteRemovalWork(job) => drop(self.removal_work.remove(&job)),
-            StateWrite::ClearRemovalWork => self.removal_work.clear(),
             StateWrite::PutHostProfile { host, profile } => {
                 self.hosts.insert(host, profile);
             }
