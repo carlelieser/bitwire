@@ -167,7 +167,7 @@ impl StoragePort for FsStorage {
     }
 
     async fn size(&self, part: &PartHandle) -> Result<u64, StorageError> {
-        let queue = Arc::clone(&self.get(part, "size")?.queue);
+        let queue = Arc::clone(&self.parts.get(part, "size")?.queue);
         queue.drain().await?;
         blocking("size", move || {
             let metadata = queue.file.metadata();
