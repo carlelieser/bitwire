@@ -1,0 +1,105 @@
+//! The shell's own lines, as its shipped sites write them (FEATURES F-7.3):
+//! what failed and why by kind, never a notification's text, which names a
+//! job, nor the system's cause, which can quote it.
+
+use std::io::{self, Write};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use bitwire_desktop::notify::content::Switches;
+use bitwire_desktop::notify::wording::AddedJob;
+use bitwire_desktop::{logged, notify, tray};
+
+use super::support::{FakeDesk, app};
+
+const SENTINEL: &str = "S3NT1NEL";
+
+/// The lines the shell writes, once `logged` writes here.
+#[derive(Clone, Default)]
+struct Captured(Arc<Mutex<Vec<u8>>>);
+
+impl Captured {
+    fn start() -> Self {
+        let captured = Self::default();
+        logged::write_to(Box::new(captured.clone()));
+        captured
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let bytes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+impl Write for Captured {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_refused_notification_is_logged_without_its_cause_or_the_job() {
+    let captured = Captured::start();
+    let desk = Arc::new(FakeDesk::default());
+    let dir = tempfile::tempdir().expect("temp dir");
+    let app = app(&desk, dir.path());
+    notify::apply_switches(app.handle(), Switches::default());
+    desk.refuse_with(&format!("Notifications are off; {SENTINEL}.iso was not shown."));
+    let job = AddedJob {
+        id: format!("id-{SENTINEL}"),
+        name: format!("{SENTINEL}.iso"),
+    };
+
+    notify::announce_added(app.handle(), &[job], None);
+
+    let lines = captured.lines();
+    assert!(!lines.is_empty(), "nothing was logged");
+    for line in &lines {
+        assert!(!line.contains(SENTINEL), "a line leaks: {line}");
+        assert!(
+            line.starts_with("bitwire: a notification was refused ("),
+            "{line}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_tray_logs_the_step_it_cannot_take_never_the_sentence_why() {
+    let captured = Captured::start();
+    let desk = Arc::new(FakeDesk::default());
+    let dir = tempfile::tempdir().expect("temp dir");
+    // No engine listens: its record names an endpoint no one answers.
+    let data_dir = dir.path().join(SENTINEL);
+    std::fs::create_dir(&data_dir).expect("data folder");
+    let app = app(&desk, &data_dir);
+
+    let following = tokio::spawn(tray::follow(app.handle().clone(), data_dir));
+    for _ in 0..200 {
+        if !captured.lines().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    following.abort();
+
+    let lines = captured.lines();
+    assert!(!lines.is_empty(), "nothing was logged");
+    for line in &lines {
+        assert!(!line.contains(SENTINEL), "a line leaks: {line}");
+        assert_eq!(
+            line,
+            "bitwire: the tray can't open the engine's updates (the engine did not answer)"
+        );
+    }
+}

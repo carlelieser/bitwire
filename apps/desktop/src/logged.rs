@@ -2,7 +2,8 @@
 //! by kind only. An error's text can name a job, a file, or a folder, and
 //! a notification's is a job's name, so neither ever goes here.
 
-use std::io;
+use std::io::{self, Write};
+use std::sync::{Mutex, PoisonError};
 
 use bw_core::api::ErrorKind;
 
@@ -15,9 +16,9 @@ pub enum Why {
     Engine(Option<ErrorKind>),
     /// The disk or the connection failed, by the error's kind.
     Io(io::ErrorKind),
-    /// The system answered with this code.
+    /// The system answered with this code, as its documentation writes it.
     #[cfg(windows)]
-    Code(i64),
+    Code(u32),
     /// The shell's own words for it.
     Said(&'static str),
 }
@@ -39,14 +40,32 @@ impl From<&io::Error> for Why {
     }
 }
 
+/// Where the lines go instead of stderr, once a test asks.
+static WRITTEN_TO: Mutex<Option<Box<dyn Write + Send>>> = Mutex::new(None);
+
+/// Sends every later line to `writer` instead of stderr, so a test reads
+/// what the shell's own sites write.
+pub fn write_to(writer: Box<dyn Write + Send>) {
+    *WRITTEN_TO.lock().unwrap_or_else(PoisonError::into_inner) = Some(writer);
+}
+
 /// Writes that `what` failed, and why.
 pub fn failed(what: &'static str, why: Why) {
-    eprintln!("{}", line(what, Some(why)));
+    write(&line(what, Some(why)));
 }
 
 /// Writes `what`, which needs no why.
 pub fn said(what: &'static str) {
-    eprintln!("{}", line(what, None));
+    write(&line(what, None));
+}
+
+fn write(line: &str) {
+    let mut written_to = WRITTEN_TO.lock().unwrap_or_else(PoisonError::into_inner);
+    match written_to.as_mut() {
+        // A line that cannot be written has nowhere else to go.
+        Some(writer) => drop(writeln!(writer, "{line}")),
+        None => eprintln!("{line}"),
+    }
 }
 
 fn line(what: &'static str, why: Option<Why>) -> String {

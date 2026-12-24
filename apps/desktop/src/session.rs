@@ -265,8 +265,8 @@ async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
         Ok(view) => app
             .state::<clipboard::Watching>()
             .learned(clipboard::watched_of(&view), asked_after),
-        // Its text is for a person and can quote the engine's.
-        Err(_) => logged::said("can't read the engine's settings"),
+        // By its kind: its text is for a person and can quote the engine's.
+        Err(failure) => logged::failed("can't read the engine's settings", logged::Why::from(&failure)),
     }
 }
 

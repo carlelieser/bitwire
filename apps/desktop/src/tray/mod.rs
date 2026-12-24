@@ -23,6 +23,7 @@ use bw_core::api::job::JobView;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::{Notify, watch};
 
+use crate::call_failure::CallFailure;
 use crate::logged::{self, Why};
 use crate::{link, session, window};
 pub use act::{choose, on_menu};
@@ -183,6 +184,9 @@ fn restore_unseen(tray: &Tray) {
             Why::Io(kind),
         );
     }
+    if let Some(kind) = opened.unwritten {
+        logged::failed("the unseen failures file can't be written anew", Why::Io(kind));
+    }
     let mut known = tray.known();
     known.jobs.restore_unseen(opened.ids);
     known.store = Some(opened.store);
@@ -201,36 +205,46 @@ fn unix_now() -> i64 {
 /// Follows the engine's jobs, on connections of its own so that it never
 /// holds up the windows. Ends when the task is aborted.
 pub async fn follow<R: Runtime>(app: AppHandle<R>, data_dir: PathBuf) {
-    while let Err(why) = follow_once(&app, &data_dir).await {
-        logged::failed("the tray can't follow the downloads", why);
+    while let Err((what, why)) = follow_once(&app, &data_dir).await {
+        logged::failed(what, why);
         tokio::time::sleep(RETRY).await;
     }
 }
 
-// Which step failed: the errors are text for a person, which can name a job.
-const UPDATES_UNOPENED: Why = Why::Said("its updates did not open");
-const JOBS_UNREAD: Why = Why::Said("the downloads did not load");
-const SETTINGS_UNREAD: Why = Why::Said("the settings did not load");
+// Which step failed, and why by the failure's kind: its text is for a
+// person, and can name a job.
+const UPDATES_UNOPENED: &str = "the tray can't open the engine's updates";
+const JOBS_UNREAD: &str = "the tray can't load the downloads";
+const SETTINGS_UNREAD: &str = "the tray can't read the engine's settings";
+
+/// The step that failed, and why.
+type Failed = (&'static str, Why);
+
+fn failed(what: &'static str) -> impl FnOnce(CallFailure) -> Failed {
+    move |failure| (what, Why::from(&failure))
+}
 
 /// Returns once the engine closes the connection.
-async fn follow_once<R: Runtime>(app: &AppHandle<R>, data_dir: &std::path::Path) -> Result<(), Why> {
+async fn follow_once<R: Runtime>(app: &AppHandle<R>, data_dir: &std::path::Path) -> Result<(), Failed> {
     let tray = app.state::<Tray>();
     // Listening first, so nothing that happens during the load is missed.
-    let mut events = link::open_events(data_dir).await.map_err(|_| UPDATES_UNOPENED)?;
-    let loaded = link::all_jobs(data_dir).await.map_err(|_| JOBS_UNREAD)?;
+    // Its failure is a sentence for the window, which can quote the engine.
+    let unopened = (UPDATES_UNOPENED, Why::Said("the engine did not answer"));
+    let mut events = link::open_events(data_dir).await.map_err(|_| unopened)?;
+    let loaded = link::all_jobs(data_dir).await.map_err(failed(JOBS_UNREAD))?;
     tray.change(|known| known.jobs.load(loaded));
     tray.set_limits(Limits::of(
-        &session::settings(app).await.map_err(|_| SETTINGS_UNREAD)?,
+        &session::settings(app).await.map_err(failed(SETTINGS_UNREAD))?,
     ));
     while let Ok(event) = events.notification().await {
         tray.follow_limits(&event);
         let mut applied = Applied::Done;
         tray.change(|known| applied = known.jobs.apply(&event));
         if applied == Applied::Reload {
-            let loaded = link::all_jobs(data_dir).await.map_err(|_| JOBS_UNREAD)?;
+            let loaded = link::all_jobs(data_dir).await.map_err(failed(JOBS_UNREAD))?;
             tray.change(|known| known.jobs.load(loaded));
             tray.set_limits(Limits::of(
-                &session::settings(app).await.map_err(|_| SETTINGS_UNREAD)?,
+                &session::settings(app).await.map_err(failed(SETTINGS_UNREAD))?,
             ));
         }
     }

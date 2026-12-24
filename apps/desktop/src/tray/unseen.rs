@@ -35,22 +35,30 @@ pub struct Opened {
     pub ids: HashSet<String>,
     /// Why the file, which existed, could not be used; it was started anew.
     pub problem: Option<io::ErrorKind>,
+    /// Why the empty file that starts it anew could not be written; the
+    /// next start meets the unusable one again.
+    pub unwritten: Option<io::ErrorKind>,
 }
 
 impl Store {
     /// A missing file starts empty; an unusable one starts empty and is
     /// written again, so the next start does not meet it a second time.
     pub fn open(path: PathBuf) -> Opened {
-        let (ids, problem) = match read(&path) {
-            Ok(ids) => (ids, None),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => (HashSet::new(), None),
-            Err(error) => (HashSet::new(), Some(start_anew(&path, &error))),
+        let (ids, problem, unwritten) = match read(&path) {
+            Ok(ids) => (ids, None, None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (HashSet::new(), None, None),
+            Err(error) => (HashSet::new(), Some(error.kind()), start_anew(&path)),
         };
         let store = Self {
             path,
             saved: ids.clone(),
         };
-        Opened { store, ids, problem }
+        Opened {
+            store,
+            ids,
+            problem,
+            unwritten,
+        }
     }
 
     /// Writes `ids` when they differ from what was last written or read.
@@ -65,11 +73,9 @@ impl Store {
     }
 }
 
-/// Writes an empty file over the unusable one; returns why it was unusable.
-fn start_anew(path: &Path, unreadable: &io::Error) -> io::ErrorKind {
-    // One that cannot be written is met again at the next start, and said again.
-    drop(write(path, &HashSet::new()));
-    unreadable.kind()
+/// Writes an empty file over the unusable one; returns why it could not.
+fn start_anew(path: &Path) -> Option<io::ErrorKind> {
+    write(path, &HashSet::new()).err().map(|error| error.kind())
 }
 
 fn read(path: &Path) -> io::Result<HashSet<String>> {

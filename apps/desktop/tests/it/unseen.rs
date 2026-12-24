@@ -96,6 +96,20 @@ fn a_missing_file_starts_empty_without_a_problem() {
     assert_eq!(opened.problem, None);
 }
 
+/// A file that can be neither read nor written anew says both (A-123,
+/// review minor 18): before, the failed rewrite was dropped unsaid.
+#[test]
+fn a_file_that_cannot_be_written_anew_says_so() {
+    let folder = TempDir::new().unwrap();
+    let in_the_way = path_in(&folder);
+    std::fs::create_dir(&in_the_way).unwrap();
+
+    let opened = Store::open(in_the_way);
+
+    assert!(opened.problem.is_some());
+    assert!(opened.unwritten.is_some());
+}
+
 #[test]
 fn a_corrupt_file_starts_empty_is_reported_and_is_rewritten() {
     let folder = TempDir::new().unwrap();
@@ -105,6 +119,7 @@ fn a_corrupt_file_starts_empty_is_reported_and_is_rewritten() {
 
     assert!(opened.ids.is_empty());
     assert_eq!(opened.problem, Some(std::io::ErrorKind::InvalidData));
+    assert_eq!(opened.unwritten, None);
     assert!(Store::open(path_in(&folder)).problem.is_none());
 }
 

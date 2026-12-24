@@ -14,7 +14,7 @@ pub mod job_file;
 pub mod left_over;
 pub mod limit_window;
 pub mod link;
-mod logged;
+pub mod logged;
 pub mod notify;
 pub mod opened;
 pub mod session;
