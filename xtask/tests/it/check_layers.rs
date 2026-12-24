@@ -14,7 +14,7 @@ fn repository_workspace_follows_layer_rules() {
 }
 
 /// Every rule the mislayered fixture breaks, once each.
-fn expected_violations() -> [Violation; 5] {
+fn expected_violations() -> [Violation; 6] {
     [
         Violation::ForbiddenEdge {
             from: "bw-core".into(),
@@ -42,6 +42,14 @@ fn expected_violations() -> [Violation; 5] {
             from_layer: Layer::Binary,
             to: "bw-app".into(),
             to_layer: Layer::App,
+        },
+        // The platform layer depends on no workspace crate; the fixture's
+        // client depending on it is no violation.
+        Violation::ForbiddenEdge {
+            from: "bw-private".into(),
+            from_layer: Layer::Platform,
+            to: "bw-core".into(),
+            to_layer: Layer::Core,
         },
     ]
 }
