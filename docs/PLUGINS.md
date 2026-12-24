@@ -2080,6 +2080,8 @@ The registry is a signed static index reviewed in Git and served from a CDN
 - **Mirrors and private registries** are copies of the same file layout
   signed with their own key (`plugins.registry_url`, `plugins.registry_keys`).
 
+What the person sees of the registry in Bitwire (browsing, installing, updates, the blocklist, reporting) is in FEATURES F-6.3.
+
 ### 9.2 Sideloading
 
 Installing a local `.bwx` or URL is allowed with a clear "unverified" warning
@@ -2223,7 +2225,7 @@ fn run() -> Result<(), PluginError> {
 ## 13. First-party plugins
 
 Shipped and maintained by the Bitwire team, both to dogfood the API and to
-keep the core small. Until the registry ships (v0.3), the v0.2 plugins come with Bitwire and stay off until the person installs them from Settings → Plugins; from then on they are offered from the registry like any plugin.
+keep the core small. Until the registry ships, Bitwire's own plugins come with Bitwire and stay off until the person installs them from Settings → Plugins; from then on they are offered from the registry like any plugin.
 
 | Plugin                    | Kinds                                                     | Milestone |
 | ------------------------- | --------------------------------------------------------- | --------- |

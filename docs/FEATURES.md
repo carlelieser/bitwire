@@ -3055,16 +3055,7 @@ place of the list, and **Approve and update** off. Auto-disable after 5 faults
 in 10 minutes posts an OS notification; the plugin page shows an inline
 alert with **Turn on again** and **View activity**.
 
-**Browse** (v0.3): search field; filter chips Link resolvers, Protocols,
-Post-processing, Notifications, Automation (event handlers and scheduled
-tasks), Verification; plugins that cannot install on this device are
-hidden; cards with icon, name, publisher and
-badge, one-line description (no install counts: the registry collects no
-identifiers). A card opens the plugin page with **Install**, leading to the
-install review, and **Report plugin** (opens the registry's report form).
-Index fetch failure: inline alert, error, "Couldn't load plugins." with
-**Retry**; index older than 7 days: inline alert, info, "The plugin list is
-out of date."
+**Browse** (v0.3), as F-6.3 says: a search field ("Search plugins"); a **Kind** filter (Finds files on pages, Adds a way to download, Works on finished files, Checks files, Sends alerts, Reacts to downloads, Runs on a schedule, Signs requests); **Sort** (Best match, Name, Recently updated). Plugins that can't run on this system are hidden; one needing a newer Bitwire shows "Needs Bitwire {version} or later" and can't be installed. Each result shows its icon, name, publisher with the "Verified" badge, one-line description, kinds, and **Install** or **Installed**, with no download counts. A result opens the plugin's page with **Install** (the install review) and **Report…**. A failed refresh shows an inline alert, error, "Couldn't reach the plugin registry: {reason}. Showing the list from {time}."; an index past 7 days disables Browse with "The plugin list is out of date and couldn't be renewed: {reason}." This is not built yet: until it is, Settings → Plugins has no Browse.
 
 **Remote access** (v0.4)
 
