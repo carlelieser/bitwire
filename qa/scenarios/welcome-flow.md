@@ -154,17 +154,18 @@ Welcome flow:
   - D2 same: "a data folder in which a download was ever added, or that holds a setting the person changed, a queue they created, or an installed plugin, or that the browser extension has connected to, when this version first opens it, counts as set up."
   - D3 `ARCHITECTURE.md` §12.4: "`welcome.version` | `0` | The welcome flow last finished or skipped (F-5.1)"
   - D4 `ARCHITECTURE.md` §12.4: "It leaves `welcome.version` as it is too, so restoring every setting leaves the welcome flow finished; a reset that names it clears it."
-- Preconditions: the build under test in the guest, and `bitwire` and `bitwired` of a build from before #244 copied beside it (the harness config's `olderBuildDir`; run T2100 used main ff4e8056). Each data folder is new, under `/tmp/qa-welcome`, given with `--data-dir`. After every command the engines in the guest are ended (`pkill -x bitwired`, wait until none runs), so each build opens the folder with its own engine.
+- Preconditions (without `olderBuildDir` in the harness config every check is BLOCKED, with a reason that names the field): the build under test in the guest, and `bitwire` and `bitwired` of a build from before #244 copied beside it (the harness config's `olderBuildDir`; run T2100 used main ff4e8056). Each data folder is new, under `/tmp/qa-welcome`, given with `--data-dir`. After every command the engines in the guest are ended (`pkill -x bitwired`, wait until none runs), so each build opens the folder with its own engine.
 - Steps:
   1. This build: `bitwire --data-dir fresh config get welcome.version`.
      - Check 1.1 [D1, D3]: prints `0`, exit 0.
   2. Earlier build: `bitwire --data-dir unused config get connections.per_job` (opens the folder, changes nothing). This build: `config get welcome.version`.
-     - Check 2.1 [D2, D3]: prints `0`.
+     - Check 2.1 [D1, D2, D3]: the earlier build's command exited 0 and printed `8` (so the folder was opened); this build prints `0`.
   3. Earlier build: `bitwire --data-dir changed config set connections.per_job 4`. This build: `config get welcome.version`.
-     - Check 3.1 [D2]: prints `1`.
+     - Check 3.1 [D2, the changed setting only]: the earlier build's command exited 0; this build prints `1`.
   4. This build, same folder: `config reset`, then `config get welcome.version` and `config get connections.per_job`.
-     - Check 4.1 [D4]: `1`, and `8` for the setting.
+     - Check 4.1 [D4]: the reset exits 0; `1`, and `8` for the setting.
      `config reset welcome.version`, then `config get welcome.version`.
      - Check 4.2 [D4]: `0`.
-- Goal: a folder someone used is marked set up by the update, an unused one is not, and restoring settings does not bring the flow back.
+- Goal: a folder in which a setting was changed is marked set up by the update, an unused one is not, and restoring settings does not bring the flow back.
 - Not covered: a folder in which a download was added, a queue created, a plugin installed, or the extension connected. The earlier build's CLI has only `config`, and QA's reader of the engine is read-only, so those need the earlier build's window (a download, a queue) or are not built (plugins, the extension).
+- Seen while building this scenario, outside its verdicts: QA-DB8 (carlelieser/bitwire#385), this build's CLI against a still-running engine of the earlier build.

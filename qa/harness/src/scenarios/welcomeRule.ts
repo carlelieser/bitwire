@@ -1,20 +1,23 @@
 import { join } from "node:path";
 import { quote } from "../guest/files.ts";
+import { buildLabel } from "../run/report.ts";
 import type { Scenario, ScenarioContext } from "../run/context.ts";
 import type { CheckSpec } from "../run/recorder.ts";
 
 const spec = (id: string, docRefs: string[], expected: string, severityIfFail: CheckSpec["severityIfFail"]) => ({ id, docRefs, expected, severityIfFail });
 
 const NEW = 'FEATURES §F-5.1 Welcome flow: "It shows on the first launch with a new data folder"';
-const USED = 'FEATURES §F-5.1 Welcome flow: "a data folder in which a download was ever added, or that holds a setting the person changed, a queue they created, or an installed plugin, or that the browser extension has connected to, when this version first opens it, counts as set up."';
+const USED = 'FEATURES §F-5.1 Welcome flow: "a data folder […] that holds a setting the person changed, […] when this version first opens it, counts as set up." (the sentence also names a download ever added, a queue created, an installed plugin and a connected extension: not run here)';
+const UNUSED = 'FEATURES §F-5.1 Welcome flow: "It shows on the first launch with a new data folder", read with the sentence on what counts as set up: a folder opened and never used holds none of the things it lists';
+const NOT_RUN = "not run in this scenario: a folder in which a download was added, a queue created, a plugin installed, or the extension connected (the earlier build's CLI has only config)";
 const KEY = "ARCHITECTURE §12.4: \"`welcome.version` | `0` | The welcome flow last finished or skipped (F-5.1)\"";
 const RESET = 'ARCHITECTURE §12.4: "It leaves `welcome.version` as it is too, so restoring every setting leaves the welcome flow finished; a reset that names it clears it."';
 
 const WEL16 = {
   fresh: spec("1.1", [NEW, KEY], "in a new data folder, config get welcome.version prints 0", "S2"),
-  unused: spec("2.1", [USED, KEY], "a data folder the earlier build opened and nothing was done in reads 0", "S2"),
-  changed: spec("3.1", [USED], "a data folder in which the earlier build changed a setting reads 1", "S2"),
-  kept: spec("4.1", [RESET], "config reset with no key leaves welcome.version at 1", "S2"),
+  unused: spec("2.1", [UNUSED, KEY], "the earlier build opens a data folder (config get connections.per_job exits 0 and prints 8) and nothing is done in it; this build reads welcome.version 0 there", "S2"),
+  changed: spec("3.1", [USED], "the earlier build changes a setting in a data folder (config set exits 0); this build reads welcome.version 1 there", "S2"),
+  kept: spec("4.1", [RESET], "config reset with no key exits 0, puts connections.per_job back to 8 and leaves welcome.version at 1", "S2"),
   cleared: spec("4.2", [RESET], "config reset welcome.version makes it 0", "S3"),
 };
 
@@ -41,13 +44,14 @@ async function stopEngines(context: ScenarioContext): Promise<string> {
 }
 
 /** What the earlier build did in a folder, then what this build reads there; the earlier engine is ended before this build opens the folder. */
-async function readAfter(context: ScenarioContext, name: string, earlier: string[]): Promise<{ value: string; log: string }> {
+async function readAfter(context: ScenarioContext, name: string, earlier: string[]): Promise<{ value: string; made: Ran; log: string }> {
   const current = context.config.guest.appPath.replace(/\/[^/]+$/, "");
   const folder = `${ROOT}/${name}`;
-  const log = [told("earlier build", await cli(context, OLDER, folder, earlier)), await stopEngines(context)];
+  const made = await cli(context, OLDER, folder, earlier);
+  const log = [told(`earlier build ${buildLabel(context.config.olderBuildDir ?? "")}`, made), await stopEngines(context)];
   const read = await cli(context, current, folder, ["config", "get", "welcome.version"]);
   log.push(told("this build", read), await stopEngines(context));
-  return { value: read.out, log: log.join("\n") };
+  return { value: read.out, made, log: log.join("\n") };
 }
 
 async function pushOlderBuild(context: ScenarioContext, from: string): Promise<void> {
@@ -58,9 +62,9 @@ async function pushOlderBuild(context: ScenarioContext, from: string): Promise<v
 
 async function stepsMigrated(context: ScenarioContext): Promise<boolean> {
   const unused = await readAfter(context, "unused", ["config", "get", "connections.per_job"]);
-  const isUnused = context.record.verify(WEL16.unused, { isMet: unused.value === "0", observed: unused.log, evidence: [] });
+  const isUnused = context.record.verify(WEL16.unused, { isMet: unused.made.code === 0 && unused.made.out === "8" && unused.value === "0", observed: unused.log, evidence: [] });
   const changed = await readAfter(context, "changed", ["config", "set", "connections.per_job", "4"]);
-  const isChanged = context.record.verify(WEL16.changed, { isMet: changed.value === "1", observed: changed.log, evidence: [] });
+  const isChanged = context.record.verify(WEL16.changed, { isMet: changed.made.code === 0 && changed.value === "1", observed: `${changed.log}\n${NOT_RUN}`, evidence: [] });
   return isUnused && isChanged;
 }
 
