@@ -31,13 +31,13 @@ export interface WelcomeFlowProps {
 }
 
 export function WelcomeFlow(props: WelcomeFlowProps) {
-  const flow = createWelcome({ stepCount: () => props.steps.length, engine: props.engine, isMarkFixed: props.isMarkFixed, onFinish: props.onFinish, onEnding: props.onEnding });
+  const flow = createWelcome({ stepCount: () => props.steps.length, engine: props.engine, isMarkFixed: props.isMarkFixed, onFinish: props.onFinish, onEnding: props.onEnding, onLeave: props.onLeave });
   return (
     <div class="welcome">
       <ConnectionBanner connection={props.connection} onRestart={props.onRestartEngine} />
       <div class="welcome-body">
         <Show when={props.steps[flow.index()]} keyed>
-          {(step) => <StepView step={step} flow={flow} shell={props.shell} onLeave={props.onLeave} />}
+          {(step) => <StepView step={step} flow={flow} shell={props.shell} />}
         </Show>
       </div>
     </div>
@@ -45,7 +45,7 @@ export function WelcomeFlow(props: WelcomeFlowProps) {
 }
 
 /** A step is a new element, so focus starts on its title and a screen reader hears it with the progress. */
-function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; onLeave: () => void }) {
+function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell }) {
   let title: HTMLHeadingElement | undefined;
   onMount(() => title?.focus());
   return (
@@ -56,26 +56,32 @@ function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; o
       <p id="welcome-progress" class="welcome-progress">
         Step <span class="numeric">{props.flow.index() + 1}</span> of <span class="numeric">{props.flow.total()}</span>
       </p>
-      <props.step.Content settings={props.flow.settings} shell={props.shell} reportProblem={props.flow.reportProblem} unstage={props.flow.unstage} />
-      <Show when={props.flow.error()}>{(reason) => <Refused reason={reason()} flow={props.flow} onLeave={props.onLeave} />}</Show>
+      <props.step.Content settings={props.flow.settings} shell={props.shell} reportProblem={props.flow.reportProblem} unstage={props.flow.unstage} fieldRefusal={props.flow.fieldRefusal} clearFieldRefusal={props.flow.clearFieldRefusal} />
+      <Show when={props.flow.error() !== undefined}>
+        <Refused flow={props.flow} />
+      </Show>
       <Buttons step={props.step} flow={props.flow} />
     </section>
   );
 }
 
-/** The engine refused a write: why, and the two ways on. */
-function Refused(props: { reason: string; flow: Welcome; onLeave: () => void }) {
+/** The engine refused a write that is not about a field: why, and the two ways on. It stays while the write is tried again, so focus stays on **Try again**, and each refusal is a new alert, which is announced. */
+function Refused(props: { flow: Welcome }) {
   return (
     <div class="welcome-refused">
-      <InlineAlert severity="danger">
-        <p>Bitwire couldn't save your setup: {endSentence(props.reason)}</p>
-        <p>Setup will show again the next time Bitwire starts.</p>
-      </InlineAlert>
+      <Show when={props.flow.error()} keyed>
+        {(refusal) => (
+          <InlineAlert severity="danger">
+            <p>Bitwire couldn't save your setup: {endSentence(refusal.text)}</p>
+            <p>Setup will show again the next time Bitwire starts.</p>
+          </InlineAlert>
+        )}
+      </Show>
       <div class="welcome-actions-end">
-        <Button disabled={props.flow.isBusy()} onClick={() => void props.flow.tryAgain()}>
+        <Button isBusy={props.flow.isBusy()} onClick={() => void props.flow.tryAgain()}>
           Try again
         </Button>
-        <Button disabled={props.flow.isBusy()} onClick={props.onLeave}>
+        <Button disabled={props.flow.isBusy()} onClick={props.flow.openAnyway}>
           Open Bitwire anyway
         </Button>
       </div>

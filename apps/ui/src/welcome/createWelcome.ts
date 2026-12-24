@@ -21,6 +21,8 @@ export interface WelcomeOptions {
   onFinish: () => void;
   /** Called with `true` as a write that ends the flow starts, and with `false` if the engine refuses it. */
   onEnding: (isEnding: boolean) => void;
+  /** **Open Bitwire anyway**: the main window, with nothing written. */
+  onLeave: () => void;
 }
 
 const MARK: SettingsPatchParams = { "welcome.version": WELCOME_VERSION };
@@ -42,9 +44,9 @@ export function createWelcome(options: WelcomeOptions) {
     staged.discard();
     options.onFinish();
   };
-  const leave = (changes: SettingsPatchParams) => {
+  const leave = (changes: () => SettingsPatchParams) => {
     const isEnding = isLast();
-    return step.attempt(isEnding ? { ...changes, ...mark() } : changes, isEnding, isEnding ? finish : () => moveTo(index() + 1));
+    return step.attempt(() => (isEnding ? { ...changes(), ...mark() } : changes()), isEnding, isEnding ? finish : () => moveTo(index() + 1));
   };
   return {
     index,
@@ -53,17 +55,20 @@ export function createWelcome(options: WelcomeOptions) {
     isLast,
     isBusy: step.isBusy,
     error: step.error,
-    isHeld: problems.isHeld,
+    isHeld: () => problems.isHeld() || step.fieldRefusal() !== undefined,
+    fieldRefusal: step.fieldRefusal,
+    clearFieldRefusal: step.clearFieldRefusal,
     settings: staged.store,
     reportProblem: problems.report,
     unstage: staged.unstage,
-    next: () => leave(staged.pending()),
-    skip: () => leave({}),
+    next: () => leave(staged.pending),
+    skip: () => leave(() => ({})),
     back: () => moveTo(index() - 1),
-    skipSetup: () => step.attempt(mark(), true, finish),
+    skipSetup: () => step.attempt(mark, true, finish),
     tryAgain: step.tryAgain,
+    openAnyway: options.onLeave,
   };
 }
 
-/** `next` is Continue or Done and applies the step's choices; `skip` and `back` apply none; `isHeld` is a control holding text that fails its check, so `next` waits; `settings` is what the step's controls read and write. */
+/** `openAnyway` leaves without writing; `next` is Continue or Done and applies the step's choices; `skip` and `back` apply none; `isHeld` is a control holding text that fails its check, or the folder the engine refused, so `next` waits; `settings` is what the step's controls read and write. */
 export type Welcome = ReturnType<typeof createWelcome>;

@@ -23,6 +23,15 @@ export function fixedBy(source: SettingSource | undefined): string | undefined {
 /** Why the engine refused, or `undefined` when it did as asked. */
 export type Outcome = Promise<string | undefined>;
 
+/** A refused change in words, and whether it is the download folder's, which the folder's own field shows. */
+export function describeRefusal(error: unknown, changes: SettingsPatchParams): { text: string; isFolder: boolean } {
+  const folder = "storage.default_dir" in changes ? folderRefusal(error) : undefined;
+  if (folder !== undefined) {
+    return { text: folder, isFolder: true };
+  }
+  return { text: limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error), isFolder: false };
+}
+
 export function createEngineSettings(api: EngineApi, transport: EngineTransport, isConnected: Accessor<boolean>) {
   const [view, setView] = createSignal<SettingsView>();
   const [failure, setFailure] = createSignal<string>();
@@ -60,11 +69,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
   };
   const change = async (call: Promise<SettingsView>, changes: SettingsPatchParams): Outcome => {
     const error = await attempt(call);
-    if (error === undefined) {
-      return undefined;
-    }
-    const folder = "storage.default_dir" in changes ? folderRefusal(error) : undefined;
-    return folder ?? limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
+    return error === undefined ? undefined : describeRefusal(error, changes).text;
   };
   const isReady = () => isConnected() && view() !== undefined;
   return {

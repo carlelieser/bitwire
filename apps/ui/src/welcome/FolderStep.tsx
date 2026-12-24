@@ -13,6 +13,8 @@ export function FolderStep(props: StepProps) {
         chooseFolder={props.shell.chooseFolder}
         onProblem={(problem) => props.reportProblem("folder", problem)}
         onEmptied={() => props.unstage("storage.default_dir")}
+        refusal={props.fieldRefusal()?.text}
+        onEdit={props.clearFieldRefusal}
       />
       <EngineSwitchSetting engine={props.settings} setting="storage.sort_by_category" label={labelOf("general", "sortByCategory")} />
     </>

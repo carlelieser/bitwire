@@ -20,7 +20,7 @@ async function typeFolder(text: string) {
 }
 
 describe("a refused last write", () => {
-  it("from Done: says why in P-102's words, keeps the step, and writes nothing", async () => {
+  it("from Done, for a folder the engine refuses: the field says why, no alert repeats it, and Done waits", async () => {
     const { press, read, onFinish } = await openFlow();
     await press("Get started");
     await person().click(screen.getByRole("switch", { name: "Sort into category folders" }));
@@ -28,13 +28,48 @@ describe("a refused last write", () => {
 
     await press("Done");
 
-    expect(screen.getByRole("alert").textContent).toBe(`${SAVE_FAILED}${FOLDER_WORDS}${NEXT_START}`);
+    const field = screen.getByLabelText("Download folder");
+    const messages = screen.getAllByRole("alert");
+    expect(messages.map((message) => message.textContent)).toEqual([FOLDER_WORDS]);
+    expect(messages[0]?.id).toBe(field.getAttribute("aria-describedby"));
+    expect(messages[0]?.closest(".welcome-refused")).toBeNull();
+    expect(screen.queryByText(NEXT_START)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Bitwire anyway" })).toBeNull();
+    expect(document.activeElement).toBe(field);
+    expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Where should downloads go?");
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open Bitwire anyway" })).toBeTruthy();
     const view = await read();
     expect([view["storage.default_dir"], view["storage.sort_by_category"], view["welcome.version"]]).toEqual([DEFAULT_FOLDER, false, 0]);
     expect(onFinish).not.toHaveBeenCalled();
+  });
+
+  it("holds Done after a refused folder until the field is edited, then writes what it holds", async () => {
+    const { press, onFinish } = await openFlow();
+    await press("Get started");
+    await typeFolder("/Users/preview/missing");
+    await press("Done");
+
+    await person().type(screen.getByLabelText("Download folder"), "x");
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", false);
+    await typeFolder(CHOSEN);
+    await press("Done");
+    expect(onFinish).toHaveBeenCalledOnce();
+  });
+
+  it("holds Done after a refused folder until another folder is chosen", async () => {
+    const { press, onFinish } = await openFlow();
+    await press("Get started");
+    await typeFolder("/Users/preview/missing");
+    await press("Done");
+
+    await chooseFolder();
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    await press("Done");
+    expect(onFinish).toHaveBeenCalledOnce();
   });
 
   it("never shows a settings key, whatever the engine's message says", async () => {
@@ -44,7 +79,8 @@ describe("a refused last write", () => {
 
     await press("Done");
 
-    expect(screen.getByRole("alert").textContent).not.toContain("storage.");
+    expect(document.body.textContent).not.toContain("storage.");
+    expect(screen.getByRole("alert").textContent).toBe(FOLDER_WORDS);
   });
 
   it("from Skip setup: says why with the engine's reason, and Skip setup was the write", async () => {
@@ -74,21 +110,43 @@ describe("a refused last write", () => {
     expect((await engine.settingsGet())["storage.default_dir"]).toBe(CHOSEN);
   });
 
-  it("Try again re-sends exactly the refused patch", async () => {
+  it("Try again sends what the step holds now, not the refused patch", async () => {
     const { engine, press, onFinish } = await openFlow();
     await press("Get started");
     await chooseFolder();
     const sent: unknown[] = [];
     engine.settingsPatch = (params) => (sent.push(params), Promise.reject(new Error("the disk is busy")));
     await press("Done");
+    await person().click(screen.getByRole("switch", { name: "Sort into category folders" }));
 
     await press("Try again");
 
     expect(sent).toEqual([
       { "storage.default_dir": CHOSEN, "welcome.version": 1 },
-      { "storage.default_dir": CHOSEN, "welcome.version": 1 },
+      { "storage.default_dir": CHOSEN, "storage.sort_by_category": true, "welcome.version": 1 },
     ]);
     expect(onFinish).not.toHaveBeenCalled();
+  });
+
+  it("keeps the alert, and focus on Try again, while the retry is under way", async () => {
+    const { engine, press } = await openFlow();
+    engine.settingsPatch = () => Promise.reject(new Error("the disk is busy"));
+    await press("Skip setup");
+    const first = screen.getByRole("alert");
+    let release: (() => void) | undefined;
+    engine.settingsPatch = () => new Promise((_, reject) => (release = () => reject(new Error("the disk is still busy"))));
+
+    await person().click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(screen.getByRole("alert")).toBe(first);
+    const again = screen.getByRole("button", { name: "Try again" });
+    expect(again.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(again);
+    release?.();
+    await settleReads();
+    expect(screen.getByRole("alert")).not.toBe(first);
+    expect(screen.getByRole("alert").textContent).toContain("the disk is still busy.");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again" }));
   });
 
   it("announces the same refusal again as a new alert", async () => {

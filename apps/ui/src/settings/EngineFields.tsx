@@ -79,6 +79,10 @@ export interface FolderSettingProps {
   onProblem?: (problem: string | undefined) => void;
   /** Called, instead of refusing, when the field is emptied; the row then shows the value in effect again. */
   onEmptied?: () => void;
+  /** Why the engine refused the folder held elsewhere; shown under the field, and the field takes the focus. */
+  refusal?: string | undefined;
+  /** The person typed in the field or chose a folder. */
+  onEdit?: () => void;
 }
 
 export function FolderSetting(props: FolderSettingProps) {
@@ -89,6 +93,8 @@ export function FolderSetting(props: FolderSettingProps) {
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));
   createEffect(() => props.onProblem?.(draft.problem()));
+  let input: HTMLInputElement | undefined;
+  createEffect(() => props.refusal !== undefined && input?.focus());
   const commit = async (text: string) => {
     if (props.onEmptied !== undefined && text.trim() === "") {
       props.onEmptied();
@@ -100,23 +106,26 @@ export function FolderSetting(props: FolderSettingProps) {
   const choose = async () => {
     const folder = await props.chooseFolder(draft.text());
     if (folder !== null) {
+      props.onEdit?.();
       await commit(folder);
     }
   };
   const messageId = "storage.default_dir-message";
+  const problem = () => draft.problem() ?? props.refusal;
   return (
-    <Row label={props.label} messageId={messageId} problem={draft.problem()} fixedBy={props.engine.fixedBy("storage.default_dir")}>
+    <Row label={props.label} messageId={messageId} problem={problem()} fixedBy={props.engine.fixedBy("storage.default_dir")}>
       <div class="setting-folder">
         <input
+          ref={input}
           class="bw-input"
           type="text"
           spellcheck={false}
           aria-label={props.label}
-          aria-invalid={draft.problem() !== undefined}
-          aria-describedby={draft.problem() === undefined ? undefined : messageId}
+          aria-invalid={problem() !== undefined}
+          aria-describedby={problem() === undefined ? undefined : messageId}
           disabled={!props.engine.isEditable("storage.default_dir")}
           value={draft.text()}
-          onInput={(event) => draft.edit(event.currentTarget.value)}
+          onInput={(event) => (props.onEdit?.(), draft.edit(event.currentTarget.value))}
           onBlur={(event) => void commit(event.currentTarget.value)}
           onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && void commit(event.currentTarget.value)}
         />
