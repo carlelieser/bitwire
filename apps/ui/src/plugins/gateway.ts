@@ -3,11 +3,14 @@
 // gives a fake one.
 
 import type { JobView, ProbeResult } from "../engine/rpc.gen";
+import type { PluginPart } from "./parts";
 import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInspectResult, PluginInvokeParams, PluginInvokeResult, PluginListResult, PluginLogsResult, PluginOptionsParams, PluginOptionsResult, PlanStepsParams, PlanStepsResult, PluginSettingsResult, PluginUiResult, ProbePluginFields } from "./wire";
 
 export interface PluginGateway {
   /** Whether the engine has plugins at all; when it does not, nothing of them is shown. */
   readonly isAvailable: boolean;
+  /** Whether the engine serves every method `part` needs; a part it does not is not rendered. */
+  has(part: PluginPart): boolean;
   list(): Promise<PluginListResult>;
   ui(id: string): Promise<PluginUiResult>;
   options(params: PluginOptionsParams): Promise<PluginOptionsResult>;

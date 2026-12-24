@@ -188,7 +188,7 @@ describe("a refused later call", () => {
   async function refusedForm() {
     const { api, calls } = await fakeApi("empty", refusingAdd(1, 1));
     const rows = links(7);
-    const form = createRoot(() => createAddForm(api, rows.join("\n"), { findJob: () => undefined, limits: SMALL }));
+    const form = createRoot(() => createAddForm(api, rows.join("\n"), { limits: SMALL }));
     await vi.advanceTimersByTimeAsync(0);
     return { api, calls, form, rows };
   }
@@ -208,7 +208,7 @@ describe("a refused later call", () => {
     const tooLong = { kind: "invalid_input", field: "directory", path: "inputs[1]", size: { bytes: 40_000, maxBytes: 32_767 } };
     const { api } = await fakeApi("empty", refusingAddWith(1, tooLong));
     const rows = links(7);
-    const form = createRoot(() => createAddForm(api, rows.join("\n"), { findJob: () => undefined, limits: SMALL }));
+    const form = createRoot(() => createAddForm(api, rows.join("\n"), { limits: SMALL }));
     await vi.advanceTimersByTimeAsync(0);
 
     expect(await form.send(false, async () => undefined)).toBeUndefined();
@@ -220,7 +220,7 @@ describe("a refused later call", () => {
   it("holds the row a later call's category refusal names refused, under its Category", async () => {
     const { api } = await fakeApi("empty", refusingAddWith(1, { kind: "invalid_input", field: "category", path: "inputs[1].category" }));
     const rows = links(7);
-    const form = createRoot(() => createAddForm(api, rows.join("\n"), { findJob: () => undefined, limits: SMALL }));
+    const form = createRoot(() => createAddForm(api, rows.join("\n"), { limits: SMALL }));
     await vi.advanceTimersByTimeAsync(0);
 
     expect(await form.send(false, async () => undefined)).toBeUndefined();
@@ -232,7 +232,7 @@ describe("a refused later call", () => {
   it("unchecks the one row of a later call too large to send, saying why there", async () => {
     const { api } = await fakeApi("empty", failingAdd(2, new LinkError({ kind: "tooLarge", bytes: 17 * MEBIBYTE, limit: 16 * MEBIBYTE })));
     const rows = links(7);
-    const form = createRoot(() => createAddForm(api, rows.join("\n"), { findJob: () => undefined, limits: SMALL }));
+    const form = createRoot(() => createAddForm(api, rows.join("\n"), { limits: SMALL }));
     await vi.advanceTimersByTimeAsync(0);
 
     expect(await form.send(false, async () => undefined)).toBeUndefined();
