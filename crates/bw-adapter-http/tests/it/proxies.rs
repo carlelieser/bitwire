@@ -1,22 +1,39 @@
-//! Downloads through a manual proxy (F-2.5): HTTP `CONNECT` over TCP and
-//! over TLS, and SOCKS5 with and without remote DNS; bypassed and
-//! loopback hosts go direct, and a changed setting never reuses a
-//! connection made under the old one.
+//! Downloads through a manual proxy (F-2.5): through an HTTP or HTTPS
+//! proxy a plain-http target's requests go in absolute form and an
+//! `https` target's through a `CONNECT` tunnel, its TLS checked against
+//! its own name; SOCKS5 tunnels with and without remote DNS; bypassed and
+//! loopback hosts go direct.
 
 use std::net::SocketAddr;
 
 use bw_core::proxy::{Bypass, ProxyKind, ProxySettings, ProxyUse};
-use bw_testkit::server::{Asked, ProxyAnswer, ProxyProtocol};
+use bw_testkit::server::{Asked, Handshake, ProxyAnswer, ProxyProtocol};
+use url::Host;
 
-use crate::support::proxies::{TARGET, Through};
+use crate::support::proxies::{Serving, Setup, TARGET, Through};
 use crate::support::{BODY, PATH};
 
 fn connected(through: &Through) -> Asked {
     Asked::Connect(format!("{TARGET}:{}", through.target().port().expect("port")))
 }
 
+fn shaken(server_name: &str, alpn: Option<&str>) -> Handshake {
+    Handshake {
+        server_name: Some(server_name.to_owned()),
+        alpn: alpn.map(str::to_owned),
+    }
+}
+
+async fn serving_https(protocol: ProxyProtocol) -> Through {
+    Through::with(Setup {
+        serving: Serving::Https,
+        ..Setup::new(protocol, ProxyAnswer::Tunnel)
+    })
+    .await
+}
+
 #[tokio::test]
-async fn a_download_goes_through_an_http_proxy_that_looks_the_name_up() {
+async fn a_plain_http_download_goes_to_an_http_proxy_in_absolute_form() {
     let through = Through::start(ProxyProtocol::Http, ProxyAnswer::Tunnel).await;
 
     let body = through
@@ -24,7 +41,10 @@ async fn a_download_goes_through_an_http_proxy_that_looks_the_name_up() {
         .await;
 
     assert_eq!(body.expect("the download completes"), BODY);
-    assert_eq!(through.proxy.asked(), [connected(&through)]);
+    assert_eq!(
+        through.proxy.asked(),
+        [Asked::Absolute(through.target().to_string())]
+    );
     assert!(
         through.lookups.asked().is_empty(),
         "{:?}",
@@ -33,7 +53,7 @@ async fn a_download_goes_through_an_http_proxy_that_looks_the_name_up() {
 }
 
 #[tokio::test]
-async fn a_download_goes_through_an_https_proxy() {
+async fn a_plain_http_download_through_an_https_proxy_goes_in_absolute_form() {
     let through = Through::start(ProxyProtocol::Https, ProxyAnswer::Tunnel).await;
 
     let body = through
@@ -41,7 +61,58 @@ async fn a_download_goes_through_an_https_proxy() {
         .await;
 
     assert_eq!(body.expect("the download completes"), BODY);
+    assert_eq!(
+        through.proxy.asked(),
+        [Asked::Absolute(through.target().to_string())]
+    );
+}
+
+#[tokio::test]
+async fn an_https_download_goes_through_a_connect_tunnel_under_its_own_name() {
+    let through = serving_https(ProxyProtocol::Http).await;
+
+    let body = through
+        .download(through.target(), through.manual(ProxyKind::Http))
+        .await;
+
+    assert_eq!(body.expect("the download completes"), BODY);
     assert_eq!(through.proxy.asked(), [connected(&through)]);
+    assert_eq!(through.server.handshakes(), [shaken(TARGET, Some("h2"))]);
+    assert!(
+        through.lookups.asked().is_empty(),
+        "{:?}",
+        through.lookups.asked()
+    );
+}
+
+#[tokio::test]
+async fn an_https_download_through_an_https_proxy_is_tls_within_tls() {
+    let through = serving_https(ProxyProtocol::Https).await;
+    let mut proxy = through.manual(ProxyKind::Https);
+    if let ProxyUse::Manual(manual) = &mut proxy.using {
+        manual.host = Host::Domain("localhost".to_owned());
+    }
+
+    let body = through.download(through.target(), proxy).await;
+
+    assert_eq!(body.expect("the download completes"), BODY);
+    assert_eq!(through.proxy.asked(), [connected(&through)]);
+    assert_eq!(through.proxy.handshakes(), [shaken("localhost", None)]);
+    assert_eq!(through.server.handshakes(), [shaken(TARGET, Some("h2"))]);
+}
+
+#[tokio::test]
+async fn an_https_download_goes_through_socks5_under_its_own_name() {
+    let through = serving_https(ProxyProtocol::Socks5).await;
+
+    let body = through
+        .download(through.target(), through.manual(ProxyKind::Socks5))
+        .await;
+
+    assert_eq!(body.expect("the download completes"), BODY);
+    let port = through.target().port().expect("port");
+    assert_eq!(through.proxy.asked(), [Asked::SocksName(TARGET.to_owned(), port)]);
+    assert_eq!(through.server.handshakes(), [shaken(TARGET, Some("h2"))]);
 }
 
 #[tokio::test]
@@ -104,35 +175,4 @@ async fn a_loopback_host_goes_direct() {
 
     assert_eq!(body.expect("the download completes"), BODY);
     assert!(through.proxy.asked().is_empty(), "{:?}", through.proxy.asked());
-}
-
-#[tokio::test]
-async fn a_changed_setting_makes_new_connections_and_reuses_none() {
-    let through = Through::start(ProxyProtocol::Http, ProxyAnswer::Tunnel).await;
-    let direct = ProxySettings {
-        using: ProxyUse::None,
-        ..ProxySettings::default()
-    };
-
-    through
-        .download(through.target(), direct.clone())
-        .await
-        .expect("direct");
-    through
-        .download(through.target(), through.manual(ProxyKind::Http))
-        .await
-        .expect("proxied");
-    through
-        .download(through.target(), direct)
-        .await
-        .expect("direct again");
-
-    assert_eq!(through.proxy.asked(), [connected(&through)]);
-    let connections = through
-        .server
-        .requests()
-        .iter()
-        .map(|request| request.connection)
-        .collect::<Vec<_>>();
-    assert_eq!(connections, [1, 2, 3]);
 }

@@ -1,5 +1,6 @@
-//! A connection to a request's target: a TCP stream of its own, or a
-//! tunnel through a proxy.
+//! A connection for a request's target: a TCP stream of its own, a tunnel
+//! through a proxy, or a connection to an HTTP proxy that takes the
+//! request in absolute form.
 
 use std::io;
 use std::pin::Pin;
@@ -17,13 +18,15 @@ impl<T: AsyncRead + AsyncWrite + Send + Unpin> TunnelIo for T {}
 pub(crate) enum Link {
     Direct(TcpStream),
     Tunnel(Box<dyn TunnelIo>),
+    /// To an HTTP proxy, which is sent each request in absolute form.
+    Proxied(Box<dyn TunnelIo>),
 }
 
 impl Link {
     fn io(self: Pin<&mut Self>) -> Pin<&mut dyn TunnelIo> {
         match self.get_mut() {
             Self::Direct(stream) => Pin::new(stream),
-            Self::Tunnel(stream) => Pin::new(&mut **stream),
+            Self::Tunnel(stream) | Self::Proxied(stream) => Pin::new(&mut **stream),
         }
     }
 }
@@ -62,18 +65,20 @@ impl AsyncWrite for Link {
     fn is_write_vectored(&self) -> bool {
         match self {
             Self::Direct(stream) => stream.is_write_vectored(),
-            Self::Tunnel(stream) => stream.is_write_vectored(),
+            Self::Tunnel(stream) | Self::Proxied(stream) => stream.is_write_vectored(),
         }
     }
 }
 
 /// A tunnel tells hyper nothing about the proxy: requests in it go to
-/// the target as if connected straight to it.
+/// the target as if connected straight to it. Over a proxied connection
+/// hyper writes each request in absolute form.
 impl Connection for Link {
     fn connected(&self) -> Connected {
         match self {
             Self::Direct(stream) => stream.connected(),
             Self::Tunnel(_) => Connected::new(),
+            Self::Proxied(_) => Connected::new().proxy(true),
         }
     }
 }

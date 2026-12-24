@@ -1,8 +1,10 @@
 //! Where each connection goes (FEATURES F-2.5): straight to its target,
 //! or through the manual proxy, decided on the target's name or address
-//! before any lookup. The proxy's own address is the person's choice and
-//! is not checked; a tunnel's handshake is bounded by the read timeout on
-//! the engine's clock.
+//! before any lookup. Through an HTTP or HTTPS proxy, a plain-http
+//! target's requests go in absolute form and an `https` target gets a
+//! `CONNECT` tunnel; SOCKS5 tunnels both. The proxy's own address is the
+//! person's choice and is not checked; reaching it and a tunnel's
+//! handshake are bounded by the read timeout on the engine's clock.
 
 mod connect;
 mod failure;
@@ -65,6 +67,7 @@ impl Service<Uri> for Connector {
 struct Target {
     host: Host<String>,
     port: u16,
+    is_https: bool,
 }
 
 impl Target {
@@ -75,6 +78,7 @@ impl Target {
         Ok(Self {
             host: Host::parse(host)?,
             port,
+            is_https,
         })
     }
 }
@@ -87,28 +91,26 @@ impl Connector {
                 let stream = self.tcp.clone().call(uri).await?;
                 Ok(Link::Direct(stream.into_inner()))
             }
-            Route::Through(proxy) => self.within(self.tunnel(&proxy, &target)).await.map(Link::Tunnel),
+            Route::Through(proxy) => self.within(self.through(&proxy, &target)).await,
         }
     }
 
     /// `work`, or a silent proxy once the read timeout passes.
-    async fn within(
-        &self,
-        work: impl Future<Output = Result<Box<dyn TunnelIo>, BoxError>>,
-    ) -> Result<Box<dyn TunnelIo>, BoxError> {
+    async fn within(&self, work: impl Future<Output = Result<Link, BoxError>>) -> Result<Link, BoxError> {
         let Some(timeout) = self.read_timeout else {
             return work.await;
         };
         tokio::select! {
             biased;
-            tunnel = work => tunnel,
+            link = work => link,
             () = self.clock.sleep(timeout) => Err(ProxyFailure::Silent(timeout).into()),
         }
     }
 
-    async fn tunnel(&self, proxy: &ManualProxy, target: &Target) -> Result<Box<dyn TunnelIo>, BoxError> {
+    async fn through(&self, proxy: &ManualProxy, target: &Target) -> Result<Link, BoxError> {
         let stream = self.reach(proxy).await?;
         let tunnel = match proxy.kind {
+            ProxyKind::Http | ProxyKind::Https if !target.is_https => return Ok(Link::Proxied(stream)),
             ProxyKind::Http | ProxyKind::Https => {
                 let authority = format!("{}:{}", target.host, target.port);
                 connect::handshake(stream, &authority).await?
@@ -118,7 +120,7 @@ impl Connector {
                 socks::handshake(stream, &destination, target.port).await?
             }
         };
-        Ok(tunnel)
+        Ok(Link::Tunnel(tunnel))
     }
 
     /// TCP to the proxy, and TLS over it for an `https` proxy.

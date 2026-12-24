@@ -11,6 +11,7 @@ mod invalid_headers;
 mod probe_response;
 mod proxies;
 mod proxy_failures;
+mod proxy_tunnels;
 mod redirect_origins;
 mod redirects;
 mod referrer_policy;
