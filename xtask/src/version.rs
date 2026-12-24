@@ -8,7 +8,9 @@ pub fn release_check(tag: &str, version: &str) -> Result<(), String> {
     if tag == expected {
         return Ok(());
     }
-    Err(format!("the tag is {tag}, but the workspace version {version} needs {expected}"))
+    Err(format!(
+        "the tag is {tag}, but the workspace version {version} needs {expected}"
+    ))
 }
 
 /// Fails when `version` has no pre-release part.

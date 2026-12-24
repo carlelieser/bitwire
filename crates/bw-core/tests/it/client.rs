@@ -31,14 +31,21 @@ fn a_component_past_nine_is_a_letter() {
 fn a_component_past_35_is_refused() {
     assert_eq!(prefix_for(0, 36, 0, ""), Err(ComponentTooLarge { component: 36 }));
     assert_eq!(prefix_for(36, 0, 0, ""), Err(ComponentTooLarge { component: 36 }));
-    assert_eq!(prefix_for(0, 0, 100, ""), Err(ComponentTooLarge { component: 100 }));
+    assert_eq!(
+        prefix_for(0, 0, 100, ""),
+        Err(ComponentTooLarge { component: 100 })
+    );
 }
 
 #[test]
 fn this_build_announces_its_own_version() {
     let version = client_version();
     let mut parts = version.split(['.', '-']);
-    let numbers: Vec<u64> = parts.by_ref().take(3).map(|part| part.parse().expect("number")).collect();
+    let numbers: Vec<u64> = parts
+        .by_ref()
+        .take(3)
+        .map(|part| part.parse().expect("number"))
+        .collect();
     let pre = version.split_once('-').map_or("", |(_, pre)| pre);
     assert_eq!(client_prefix(), prefix(numbers[0], numbers[1], numbers[2], pre));
 }
