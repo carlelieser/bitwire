@@ -1,4 +1,6 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import type { GuestConfig } from "../config.ts";
 
@@ -35,7 +37,7 @@ export class Guest {
 
   /** Runs a long-lived command (tauri-driver) with a local port forwarded to the guest's loopback. */
   tunnel(command: string, forward: { local: number; remote: number }): ChildProcess {
-    const args = [...this.options("-p"), "-L", `127.0.0.1:${forward.local}:127.0.0.1:${forward.remote}`, this.target(), command];
+    const args = [...this.options("-p", false), "-L", `127.0.0.1:${forward.local}:127.0.0.1:${forward.remote}`, this.target(), command];
     return spawn("ssh", args, { stdio: ["ignore", "pipe", "pipe"] });
   }
 
@@ -43,7 +45,8 @@ export class Guest {
     return `${this.config.user}@127.0.0.1`;
   }
 
-  private options(portFlag: string): string[] {
+  /** Options for one ssh or scp call; `isShared` reuses the master connection (the tunnel keeps its own). */
+  private options(portFlag: string, isShared = true): string[] {
     return [
       portFlag,
       String(this.port),
@@ -57,6 +60,13 @@ export class Guest {
       "LogLevel=ERROR",
       "-o",
       "BatchMode=yes",
+      ...(isShared ? this.sharedConnection() : []),
     ];
+  }
+
+  /** Reuse of one master connection (ControlMaster); it dies after 30 s without an answer, as in QA-NET-01's outage. */
+  private sharedConnection(): string[] {
+    const path = join(tmpdir(), `qa-ssh-${process.pid}-%p`);
+    return ["-o", "ControlMaster=auto", "-o", `ControlPath=${path}`, "-o", "ControlPersist=120", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=6"];
   }
 }

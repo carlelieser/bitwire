@@ -1,6 +1,8 @@
 /** A pointer position in the guest's framebuffer pixels. */
 export type Point = { x: number; y: number };
 
+export type MouseButton = "left" | "right";
+
 /** One key of a chord, by QEMU qcode name (`ctrl`, `shift`, `a`, `ret`, `esc`, `tab`, `spc`, `delete`, …). */
 export type KeyName = string;
 
@@ -16,8 +18,8 @@ export interface Hypervisor {
   capture(path: string): Promise<void>;
   /** Presses and releases a chord, keys held in order. */
   keys(chord: KeyName[]): Promise<void>;
-  /** Moves the pointer and clicks the left button. */
-  click(point: Point): Promise<void>;
+  /** Moves the pointer and clicks a button (left unless named). */
+  click(point: Point, button?: MouseButton): Promise<void>;
   /** Brings the guest's network link up or down. */
   setLink(isUp: boolean): Promise<void>;
 }

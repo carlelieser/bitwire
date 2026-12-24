@@ -1,9 +1,10 @@
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { copyFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { VmConfig } from "../config.ts";
 import { waitFor } from "../run/wait.ts";
-import type { Hypervisor, KeyName, Point } from "./hypervisor.ts";
+import type { Hypervisor, KeyName, MouseButton, Point } from "./hypervisor.ts";
 import { QmpClient } from "./qmp.ts";
 
 const run = promisify(execFile);
@@ -21,8 +22,10 @@ export class QemuHypervisor implements Hypervisor {
     this.fixturePort = fixturePort;
   }
 
+  /** Reverts the disk to the snapshot and the firmware variables to the copy taken with it (`vars.<snapshot>.fd`). */
   async revert(snapshot: string): Promise<void> {
     await run("qemu-img", ["snapshot", "-a", snapshot, join(this.vm.dir, "disk.qcow2")]);
+    await copyFile(join(this.vm.dir, `vars.${snapshot}.fd`), join(this.vm.dir, "vars.fd"));
   }
 
   async start(): Promise<void> {
@@ -58,13 +61,13 @@ export class QemuHypervisor implements Hypervisor {
     await this.client().execute("input-send-event", { events: [...down, ...up] });
   }
 
-  async click(point: Point): Promise<void> {
+  async click(point: Point, which: MouseButton = "left"): Promise<void> {
     const { width, height } = this.vm.framebuffer;
     const axis = (name: string, value: number, size: number) => ({
       type: "abs",
       data: { axis: name, value: Math.round((value / size) * POINTER_RANGE) },
     });
-    const button = (isDown: boolean) => ({ type: "btn", data: { down: isDown, button: "left" } });
+    const button = (isDown: boolean) => ({ type: "btn", data: { down: isDown, button: which } });
     const move = [axis("x", point.x, width), axis("y", point.y, height)];
     await this.client().execute("input-send-event", { events: move });
     await this.client().execute("input-send-event", { events: [button(true)] });
