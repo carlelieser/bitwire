@@ -25,7 +25,7 @@ describe("JobTable", () => {
     table.load([job("j1")]);
 
     expect(table.apply({ method: "job.added", params: { seq: 1, job: job("j2") } })).toBe("membership");
-    expect(table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "queued", current: "active", view: job("j1", { state: "active" }) } })).toBe("rows");
+    expect(table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "queued", current: "active", job: job("j1", { state: "active" }) } })).toBe("rows");
     expect(table.apply({ method: "job.removed", params: { seq: 3, id: "j2" } })).toBe("membership");
 
     expect(table.ids()).toEqual(["j1"]);
@@ -35,7 +35,7 @@ describe("JobTable", () => {
   it("reports a job whose name or input is not what it had as an identity change, from updates and state events alike", () => {
     const table = new JobTable();
     table.load([job("j1"), job("j2")]);
-    const state = (id: string, changes: Partial<JobView>) => ({ method: "job.state", params: { seq: 2, id, previous: "queued", current: "active", view: job(id, { state: "active", ...changes }) } });
+    const state = (id: string, changes: Partial<JobView>) => ({ method: "job.state", params: { seq: 2, id, previous: "queued", current: "active", job: job(id, { state: "active", ...changes }) } });
 
     expect(table.apply({ method: "job.updated", params: { seq: 1, job: job("j1", { name: "renamed.iso" }) } })).toBe("identity");
     expect(table.apply({ method: "job.updated", params: { seq: 2, job: job("j1", { name: "renamed.iso", input: "https://example.com/other" }) } })).toBe("identity");
@@ -51,7 +51,7 @@ describe("JobTable", () => {
     table.apply(progress("j1", 40, 1000));
     expect(table.row("j1")).toMatchObject({ speed: 1000, job: { completedBytes: 40, totalBytes: 100 } });
 
-    table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "active", current: "paused", view: job("j1", { state: "paused" }) } });
+    table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "active", current: "paused", job: job("j1", { state: "paused" }) } });
     expect(table.row("j1")?.speed).toBe(0);
   });
 
@@ -68,7 +68,7 @@ describe("JobTable", () => {
     table.apply({ method: "job.updated", params: { seq: 2, job: running } });
     expect(table.row("j1")?.revision).toBe((added ?? 0) + 1);
 
-    table.apply({ method: "job.state", params: { seq: 3, id: "j1", previous: "active", current: "paused", view: job("j1", { state: "paused" }) } });
+    table.apply({ method: "job.state", params: { seq: 3, id: "j1", previous: "active", current: "paused", job: job("j1", { state: "paused" }) } });
     expect(table.row("j1")?.revision).toBe((added ?? 0) + 2);
   });
 
@@ -95,7 +95,7 @@ describe("JobTable", () => {
     expect(table.row("j1")?.verifiedBytes).toBeUndefined();
 
     table.apply(hashed(80));
-    table.apply({ method: "job.state", params: { seq: 3, id: "j1", previous: "verifying", current: "complete", view: job("j1", { state: "complete" }) } });
+    table.apply({ method: "job.state", params: { seq: 3, id: "j1", previous: "verifying", current: "complete", job: job("j1", { state: "complete" }) } });
     expect(table.row("j1")?.verifiedBytes).toBeUndefined();
   });
 
@@ -117,7 +117,7 @@ describe("JobTable", () => {
     table.apply(progress("j1", 40, 1000, 6));
     expect(table.row("j1")?.connections).toBe(6);
 
-    table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "active", current: "paused", view: job("j1", { state: "paused" }) } });
+    table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "active", current: "paused", job: job("j1", { state: "paused" }) } });
     expect(table.row("j1")?.connections).toBe(0);
   });
 
@@ -229,7 +229,7 @@ describe("list commands", () => {
 describe("JobTable filter", () => {
   const isFailed = (entry: JobView) => entry.state === "failed";
   const isSized = (entry: JobView) => entry.totalBytes !== undefined;
-  const state = (id: string, to: JobView["state"]) => ({ method: "job.state", params: { seq: 2, id, previous: "queued", current: to, view: job(id, { state: to }) } });
+  const state = (id: string, to: JobView["state"]) => ({ method: "job.state", params: { seq: 2, id, previous: "queued", current: to, job: job(id, { state: to }) } });
 
   it("shows only the jobs that pass, and all again when it ends", () => {
     const table = new JobTable();

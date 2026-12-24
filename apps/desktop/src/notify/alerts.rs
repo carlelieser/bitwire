@@ -19,11 +19,13 @@ pub fn job_alert(event: &Request, is_attended: impl FnOnce() -> bool) -> Option<
     if change.current == change.previous {
         return None;
     }
-    // The wording needs the job; one that is gone by now has no one to tell.
-    let job = change.view.as_ref()?;
+    // The change carries what the wording needs; the job may be gone by now.
     let alert = match change.current {
-        JobState::Complete => (Kind::Finished, wording::finished(job)),
-        JobState::Failed => (Kind::Failed, wording::failed(job)),
+        JobState::Complete => (Kind::Finished, wording::finished(&change.id, &change.name)),
+        JobState::Failed => (
+            Kind::Failed,
+            wording::failed(&change.id, &change.name, change.error.as_ref()),
+        ),
         _ => return None,
     };
     (!is_attended()).then_some(alert)

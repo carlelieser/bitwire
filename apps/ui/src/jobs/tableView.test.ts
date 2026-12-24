@@ -9,7 +9,7 @@ const failedView: View = { kind: "state", state: "failed" };
 const queueView: View = { kind: "queue", id: "q1" };
 
 function stateEvent(id: string, state: JobView["state"], overrides: Partial<JobView> = {}) {
-  return { method: "job.state", params: { seq: 1, id, previous: "active", current: state, view: job(id, { state, ...overrides }) } };
+  return { method: "job.state", params: { seq: 1, id, previous: "active", current: state, job: job(id, { state, ...overrides }) } };
 }
 
 describe("JobTable views", () => {

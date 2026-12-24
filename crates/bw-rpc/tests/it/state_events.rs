@@ -163,7 +163,7 @@ async fn a_job_that_failed_before_its_first_change_was_told_is_told_each_change_
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_job_that_completed_and_was_removed_at_once_is_told_completed_without_a_view() {
+async fn a_job_that_completed_and_was_removed_at_once_is_told_completed_without_a_job_and_by_name() {
     let protocol = Arc::<Example>::default();
     protocol.serve(URL, b"twelve bytes");
     let (mut slow, mut adder) = held_subscriber_and_adder(protocol).await;
@@ -180,7 +180,8 @@ async fn a_job_that_completed_and_was_removed_at_once_is_told_completed_without_
         .filter(|change| change["current"] == "complete")
         .collect();
     assert_eq!(completed.len(), 1, "told {changes:?}");
-    assert!(completed[0].get("view").is_none(), "told {changes:?}");
+    assert!(completed[0].get("job").is_none(), "told {changes:?}");
+    assert_eq!(completed[0]["name"], "file.bin", "told {changes:?}");
     assert_chain(&pairs(&changes));
 }
 
@@ -209,4 +210,36 @@ async fn a_job_paused_and_resumed_at_once_is_told_both_changes_in_a_chain() {
         "told {told:?}"
     );
     assert_chain(&told);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failure_retried_at_once_is_told_with_its_own_error_while_the_job_shows_the_retry() {
+    let (mut slow, mut adder) = held_subscriber_and_adder(Arc::default()).await;
+    let parked = adder
+        .call("queue.create", json!({ "name": "Parked", "maxActive": 1 }))
+        .await;
+    let added = adder
+        .call(
+            "job.add",
+            json!({ "inputs": [URL], "options": { "queue": parked["id"] } }),
+        )
+        .await;
+    let id = added["jobs"][0]["id"].clone();
+    adder
+        .changes_until(&id, |told| told["params"]["current"] == "failed")
+        .await;
+    adder.call("queue.pause", json!({ "id": parked["id"] })).await;
+    adder.call("job.retry", json!({ "ids": [id] })).await;
+    let changes = told_after(&mut slow, &mut adder, &id).await;
+
+    let failures: Vec<&Value> = changes
+        .iter()
+        .filter(|change| change["current"] == "failed")
+        .collect();
+    assert_eq!(failures.len(), 1, "told {changes:?}");
+    let failure = failures[0];
+    assert!(failure["error"]["kind"].is_string(), "told {changes:?}");
+    assert_eq!(failure["job"]["state"], "queued", "told {changes:?}");
+    assert!(failure["job"].get("error").is_none(), "told {changes:?}");
+    assert_chain(&pairs(&changes));
 }

@@ -10,7 +10,7 @@ use bw_core::api::events::{
     JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, JobUpdatedEvent, LimitsEvent, ProgressEvent,
     ResyncEvent,
 };
-use bw_core::api::job::JobView;
+use bw_core::api::job::{JobErrorView, JobView};
 use bw_core::api::plugin::PluginChangedEvent;
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
@@ -99,10 +99,12 @@ impl Delivery {
             }
             DomainEvent::JobState {
                 job,
+                name,
                 previous,
                 current,
+                error,
                 ..
-            } => self.send_state(job, previous, current).await,
+            } => self.send_state(job, name, previous, current, error).await,
             DomainEvent::QueueChanged { queue } => self.send_queue(queue, true).await,
             DomainEvent::QueueRemoved { queue } => self.send_queue(queue, false).await,
             DomainEvent::SettingsChanged => self.send_settings().await,
@@ -146,14 +148,23 @@ impl Delivery {
 
     /// The change as it happened, with the job as it is now (none once it
     /// is gone).
-    async fn send_state(&mut self, job: JobId, previous: State, current: State) -> Result<(), Closed> {
+    async fn send_state(
+        &mut self,
+        job: JobId,
+        name: String,
+        previous: State,
+        current: State,
+        error: Option<JobErrorView>,
+    ) -> Result<(), Closed> {
         let view = self.view(job).await;
         let event = |seq| JobStateEvent {
             seq,
             id: job.to_string(),
+            name,
             previous: previous.into(),
             current: current.into(),
-            view,
+            error,
+            job: view,
         };
         self.send("job.state", event).await
     }

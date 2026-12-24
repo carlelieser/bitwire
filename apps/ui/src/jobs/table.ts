@@ -211,7 +211,7 @@ export class JobTable {
   }
 
   private changeState(event: JobStateEvent): Change {
-    const view = event.view;
+    const view = event.job;
     if (view === undefined) {
       return "none";
     }

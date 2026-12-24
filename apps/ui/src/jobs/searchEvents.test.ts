@@ -14,7 +14,7 @@ describe("searchEventOf", () => {
 
   it("names a job only when its name or input changed, whether an update or a state event says so", () => {
     const update = { method: "job.updated", params: { seq: 4, job } };
-    const state = { method: "job.state", params: { seq: 5, id: "j1", previous: "queued", current: job.state, view: job } };
+    const state = { method: "job.state", params: { seq: 5, id: "j1", previous: "queued", current: job.state, job } };
 
     expect(searchEventOf(update, "identity")).toEqual({ kind: "renamed", id: "j1", createdAt: 42 });
     expect(searchEventOf(state, "identity")).toEqual({ kind: "renamed", id: "j1", createdAt: 42 });

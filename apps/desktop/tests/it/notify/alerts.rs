@@ -9,7 +9,12 @@ use super::job;
 
 fn event(method: &str, previous: &str, state: &str) -> Request {
     let job = job("disk.iso", state);
-    let params = json!({ "seq": 1, "id": job.id, "previous": previous, "current": state, "view": job });
+    let mut params = json!({
+        "seq": 1, "id": job.id, "name": job.name, "previous": previous, "current": state, "job": job,
+    });
+    if state == "failed" {
+        params["error"] = json!({ "kind": "network" });
+    }
     Request {
         jsonrpc: "2.0".to_owned(),
         id: None,
@@ -84,7 +89,7 @@ fn whether_the_person_looks_is_asked_only_for_a_job_that_finished_or_failed() {
 }
 
 #[test]
-fn a_change_is_alerted_from_its_own_current_not_from_the_latest_view() {
+fn a_change_is_alerted_from_its_own_current_not_from_the_latest_job() {
     let stale = |previous: &str, current: &str| {
         let mut event = event("job.state", previous, "failed");
         event.params["current"] = json!(current);
@@ -99,9 +104,32 @@ fn a_change_is_alerted_from_its_own_current_not_from_the_latest_view() {
 }
 
 #[test]
-fn a_job_gone_by_the_time_the_change_is_told_has_no_one_to_tell() {
-    let mut gone = event("job.state", "active", "complete");
-    gone.params.as_object_mut().expect("object").remove("view");
+fn a_job_gone_by_the_time_the_change_is_told_is_still_alerted_by_its_name() {
+    let gone = |state: &str| {
+        let mut gone = event("job.state", "active", state);
+        gone.params.as_object_mut().expect("object").remove("job");
+        gone
+    };
 
-    assert_eq!(alert(&gone, false), None);
+    assert_eq!(
+        alert(&gone("complete"), false),
+        Some((Kind::Finished, "disk.iso finished".to_owned()))
+    );
+    assert_eq!(
+        alert(&gone("failed"), false),
+        Some((Kind::Failed, "disk.iso failed".to_owned()))
+    );
+}
+
+#[test]
+fn a_failure_is_worded_from_the_error_the_change_carries_not_from_the_job() {
+    let mut retried = event("job.state", "active", "failed");
+    retried.params["error"] = json!({ "kind": "disk_full" });
+    retried.params["job"]["state"] = json!("queued");
+    retried.params["job"]["error"] = json!({ "kind": "network" });
+
+    let (kind, content) = job_alert(&retried, || false).expect("an alert");
+
+    assert_eq!(kind, Kind::Failed);
+    assert_eq!(content.body, "Failed · disk full");
 }

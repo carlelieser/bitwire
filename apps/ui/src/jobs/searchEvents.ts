@@ -17,14 +17,13 @@ export type SearchEvent =
 
 /** The event a notification is to a search, given what the table made of it; `undefined` when it cannot change who matches. */
 export function searchEventOf(notification: EngineNotification, change: Change): SearchEvent | undefined {
-  const params = notification.params as { id?: string; job?: JobView; view?: JobView };
-  const job = notification.method === "job.state" ? params.view : params.job;
+  const params = notification.params as { id?: string; job?: JobView };
   switch (notification.method) {
     case "job.added":
       return params.job === undefined ? undefined : { kind: "added", createdAt: params.job.createdAt };
     case "job.updated":
     case "job.state":
-      return change === "identity" && job !== undefined ? { kind: "renamed", id: job.id, createdAt: job.createdAt } : undefined;
+      return change === "identity" && params.job !== undefined ? { kind: "renamed", id: params.job.id, createdAt: params.job.createdAt } : undefined;
     case "job.removed":
       return params.id === undefined ? undefined : { kind: "removed", id: params.id };
     case "events.resync":
