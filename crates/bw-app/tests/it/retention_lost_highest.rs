@@ -15,9 +15,9 @@ use bw_core::ports::{StatePort, StateWrite};
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::{ManualClock, MemoryState};
-use support::{Fixture, GatedProtocol, Setup, settings, within};
 use support::gated_state::GatedState;
 use support::history::{Begin, DAY, EVERY, History, START};
+use support::{Fixture, GatedProtocol, Setup, settings, within};
 
 const HOUR: Duration = Duration::from_secs(3_600);
 const HIGHEST: &str = "history.highest";
@@ -248,7 +248,10 @@ async fn the_rebuild_line_reaches_the_first_to_ask_for_warnings() {
     let is_after_the_first_pass = |sleeper: &bw_testkit::fakes::Sleeper| {
         sleeper.started == Duration::ZERO && sleeper.due >= Duration::from_secs(60)
     };
-    assert!(within(clock.sleeping(is_after_the_first_pass)).await.is_some(), "no first pass");
+    assert!(
+        within(clock.sleeping(is_after_the_first_pass)).await.is_some(),
+        "no first pass"
+    );
 
     let mut log = fixture.engine.warnings();
 

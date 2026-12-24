@@ -145,7 +145,12 @@ impl Engine {
             placing: tokio::sync::Mutex::default(),
             removals: Removals::default(),
         };
-        let first_warnings = shared.jobs.first_warnings.lock().expect("first warnings lock").take();
+        let first_warnings = shared
+            .jobs
+            .first_warnings
+            .lock()
+            .expect("first warnings lock")
+            .take();
         let core = Arc::new(Core {
             warnings: shared.jobs.warnings.clone(),
             shared,
