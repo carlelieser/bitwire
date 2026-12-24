@@ -10,6 +10,7 @@ use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
 use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StorageError};
+use bw_core::proxy::ProxyField;
 use bw_core::request_rules::RequestRefusal;
 use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::SettingRefusal;
@@ -62,6 +63,11 @@ pub enum AppError {
     Retention(RetentionRule),
     /// A setting's value outside what the setting allows.
     Setting(SettingRefusal),
+    /// A proxy setting refused, with the key it is about.
+    Proxy {
+        field: ProxyField,
+        reason: String,
+    },
     /// A file of this name is already in the folder.
     NameTaken(String),
     /// This job already has the input.
@@ -133,7 +139,9 @@ impl fmt::Display for AppError {
                 "{command} does not apply to job {job} while it is {}",
                 JobState::from(*state).name()
             ),
-            Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
+            Self::InvalidInput(reason) | Self::InvalidPolicy(reason) | Self::Proxy { reason, .. } => {
+                formatter.write_str(reason)
+            }
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
             Self::AddKey { refusal, .. } => write!(formatter, "{refusal}"),
             Self::TooLong(refusal) | Self::PathTooLong { refusal, .. } => {

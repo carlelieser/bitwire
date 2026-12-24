@@ -43,7 +43,7 @@ async fn add(fixture: &Fixture) {
 async fn refusal(fixture: &Fixture, patch: SettingsPatch) -> String {
     let refused = fixture.engine.patch_settings(&patch).await.expect_err("refused");
     match refused {
-        AppError::InvalidInput(reason) => reason,
+        AppError::InvalidInput(reason) | AppError::Proxy { reason, .. } => reason,
         AppError::Setting(refusal) => format!("{} {:?}", refusal.key, refusal.allowed),
         other => panic!("refused for another reason: {other}"),
     }
@@ -165,10 +165,7 @@ async fn a_bad_host_port_user_or_bypass_is_refused() {
         reasons[0]
     );
     assert!(reasons[1].starts_with("proxy.manual.port"), "{}", reasons[1]);
-    assert_eq!(
-        reasons[2],
-        "proxy.manual.port 25 is a port used by another service"
-    );
+    assert_eq!(reasons[2], "proxy.manual.port 25 is on the blocked-port list");
     assert_eq!(reasons[3], "proxy.manual.user may hold at most 256 bytes");
     assert!(
         reasons[4].starts_with("proxy.bypass \"example.com:443\" is not a host"),

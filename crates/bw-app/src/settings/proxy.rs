@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 
 use bw_core::net::is_blocked_port;
-use bw_core::proxy::{Bypass, ProxyMode, proxy_host};
+use bw_core::proxy::{Bypass, ProxyField, ProxyMode, proxy_host};
 use serde_json::Value;
 use url::Host;
 
@@ -84,15 +84,16 @@ pub(super) fn conflict(settings: &Settings) -> Option<Conflict> {
     if keys.mode != ProxyMode::Manual {
         return None;
     }
-    let missing = match (&keys.host, keys.port) {
-        (None, _) => HOST.name,
-        (_, None) => PORT.name,
+    let (missing, field) = match (&keys.host, keys.port) {
+        (None, _) => (HOST.name, ProxyField::Host),
+        (_, None) => (PORT.name, ProxyField::Port),
         _ => return None,
     };
     Some(Conflict {
         first: MODE.name,
         second: missing,
         reason: "is manual without",
+        field: Some(field),
     })
 }
 
@@ -110,9 +111,8 @@ fn port(value: &Value) -> Result<Option<u16>, Refusal> {
     }
     let port = count(value, &PORTS)?;
     if is_blocked_port(port) {
-        return Err(Refusal::Reason(format!(
-            "{port} is a port used by another service"
-        )));
+        let reason = format!("{port} is on the blocked-port list");
+        return Err(Refusal::Proxy(ProxyField::Port, reason));
     }
     Ok(Some(port))
 }

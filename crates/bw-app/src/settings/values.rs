@@ -104,5 +104,9 @@ pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
         Refusal::Limit(refusal) => AppError::Limit(refusal),
         Refusal::Category(refusal) => AppError::Category(refusal),
         Refusal::Retention(rule) => AppError::Retention(rule),
+        Refusal::Proxy(field, reason) => AppError::Proxy {
+            field,
+            reason: format!("{key} {reason}"),
+        },
     }
 }

@@ -28,6 +28,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         | AppError::Limit(_)
         | AppError::Retention(_)
         | AppError::Setting(_)
+        | AppError::Proxy { .. }
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported { .. } => ErrorKind::UnsupportedLocator,
@@ -113,6 +114,7 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.field = Some(refusal.field.into());
             data.rule = Some(refusal.rule.into());
         }
+        AppError::Proxy { field, .. } => data.field = Some((*field).into()),
         AppError::Retention(rule) => {
             data.field = Some(ErrorField::HistoryRetention);
             data.rule = Some((*rule).into());

@@ -3,6 +3,7 @@
 //! §12.4).
 
 use bw_core::api::settings::{SettingLayer, SettingSource};
+use bw_core::proxy::ProxyField;
 use serde_json::{Map, Value};
 
 use super::layers::Resolved;
@@ -14,6 +15,8 @@ pub(super) struct Conflict {
     pub second: &'static str,
     /// What `first` must not be to `second`.
     pub reason: &'static str,
+    /// The proxy key a refusal names in its data, if any.
+    pub field: Option<ProxyField>,
 }
 
 impl Conflict {
@@ -37,6 +40,7 @@ pub(super) fn find(settings: &Settings) -> Option<Conflict> {
             first: "retry.base",
             second: "retry.cap",
             reason: "is longer than",
+            field: None,
         });
     }
     if settings.stall_after >= settings.read_timeout {
@@ -44,6 +48,7 @@ pub(super) fn find(settings: &Settings) -> Option<Conflict> {
             first: "connections.stall_after",
             second: "connections.read_timeout",
             reason: "is not shorter than",
+            field: None,
         });
     }
     super::proxy::conflict(settings)
@@ -94,9 +99,14 @@ impl Resolved {
             return AppError::InvalidPolicy(format!("{origin}: {first} {reason} {second}"));
         }
         let (from_a, from_b) = (describe(&a), describe(&b));
-        AppError::InvalidInput(format!(
-            "{first} {reason} {second} ({first} from {from_a}, {second} from {from_b})"
-        ))
+        let message = format!("{first} {reason} {second} ({first} from {from_a}, {second} from {from_b})");
+        match conflict.field {
+            Some(field) => AppError::Proxy {
+                field,
+                reason: message,
+            },
+            None => AppError::InvalidInput(message),
+        }
     }
 
     fn is_fixed(&self, name: &str) -> bool {

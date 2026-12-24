@@ -90,6 +90,13 @@ impl ProxySettings {
     }
 }
 
+/// The manual proxy's key a refused setting is about (`data.field`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProxyField {
+    Host,
+    Port,
+}
+
 /// A proxy host that is not one host name or IP address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidProxyHost;
