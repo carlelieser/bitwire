@@ -1,0 +1,14 @@
+// Step 2: Settings → General's own folder and sorting rows.
+
+import { labelOf } from "../settings/catalog";
+import { EngineSwitchSetting, FolderSetting } from "../settings/EngineFields";
+import type { StepProps } from "./step";
+
+export function FolderStep(props: StepProps) {
+  return (
+    <>
+      <FolderSetting engine={props.settings} label={labelOf("general", "folder")} chooseFolder={props.shell.chooseFolder} />
+      <EngineSwitchSetting engine={props.settings} setting="storage.sort_by_category" label={labelOf("general", "sortByCategory")} />
+    </>
+  );
+}

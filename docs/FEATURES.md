@@ -1455,11 +1455,10 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 
 #### Welcome flow
 
-This is not built yet: until it is, every launch, the first included, opens on the main window, and Settings → General has no way to run the flow.
+The flow is built only in part: steps 3 (Browser integration), 4 (Startup) and 5 (Privacy) are not built yet, and until they are it shows without them.
 
 Shown on first launch, before the main window's content. Every step has a
-default and a **Skip**; **Skip setup** on any step applies the defaults for
-the remaining steps. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.
+default and a **Skip**. A step's choices apply when **Continue** (or **Done**, on the last step) is pressed; **Skip** leaves its settings as they were when the step opened, **Back** returns without applying them, and **Skip setup** skips every remaining step, so on a first run each keeps its default. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.
 It shows on the first launch with a new data folder; a data folder in which a download was ever added, or that holds a setting the person changed, a queue they created, or an installed plugin, or that the browser extension has connected to, when this version first opens it, counts as set up. Run again, it starts from the current values and changes only what is changed in it. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
 
 | Step | Contents                                                                 | Default                      |
@@ -1470,13 +1469,13 @@ It shows on the first launch with a new data folder; a data folder in which a do
 | 4. Startup | **Launch at login** toggle; explains that the engine keeps scheduled and active downloads running while the window is closed | Off |
 | 5. Privacy | **Keep crash reports** switch, with a plain description of what a report holds and that nothing is sent (F-7.3) | Off |
 
-Finishing lands on the **All** view with its first-run empty state.
+Finishing the first run lands on the **All** view with its first-run empty state; finishing a re-run returns to the view the person was on.
+
+Step texts: 1: "Welcome to Bitwire", "Downloads that resume, run on schedule, and keep going when the window is closed.", **Get started**, **Skip setup**. 2: "Where should downloads go?", with Settings → General's folder row and sorting switch. 4: "Start with your computer", with Settings' **Launch at login** switch and "Bitwire keeps scheduled and active downloads running while its window is closed."; a refused change shows "Bitwire couldn't change the login item: {reason}." under the switch, which goes back. Buttons **Back**, **Skip**, **Skip setup**, **Continue**, and **Done** on the last step.
 
 - **Accept:** each step is completable by keyboard alone; choosing **Skip
   setup** on step 1 leaves every setting at the defaults above; the flow does
   not appear on the second launch.
-
-This flow is not built yet: until it is, the first launch opens on the main window.
 
 #### Sidebar
 

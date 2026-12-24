@@ -1,4 +1,4 @@
-import { createMemo, Match, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { ToastHost, toasts } from "./components";
 import { type Connection, isListDimmed } from "./engine/connection";
@@ -16,13 +16,19 @@ import { followTray } from "./plugins/followTray";
 import { engineJobs } from "./plugins/signInRetry";
 import type { PluginGateway } from "./plugins/gateway";
 import { createSpeedLimit } from "./limits/speedLimit";
+import { createEngineSettings } from "./settings/engine";
 import { createQueueControls } from "./sidebar/queueControls";
 import { Sidebar } from "./sidebar/Sidebar";
 import { reportShownView } from "./sidebar/shownView";
 import { createSidebarState } from "./sidebar/state";
+import { ALL, type View } from "./sidebar/views";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
 import { UpdateNotice } from "./update/UpdateNotice";
+import { createWelcomeGate } from "./welcome/gate";
+import { BUILT_STEPS } from "./welcome/steps";
+import { WelcomeFlow } from "./welcome/WelcomeFlow";
+import { WindowSkeleton } from "./welcome/WindowSkeleton";
 
 export interface AppProps {
   transport: EngineTransport;
@@ -42,12 +48,32 @@ export function App(props: AppProps) {
     <Switch
       fallback={
         <PluginsProvider gateway={props.plugins} ports={props.shell} jobs={engineJobs(new EngineApi(props.transport))}>
-          <Window {...props} engine={engine} />
+          <FirstScreen {...props} engine={engine} />
         </PluginsProvider>
       }
     >
       <Match when={engine.connection().kind === "failed" && engine.connection()}>
         {(failed) => <StartFailed failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.start} />}
+      </Match>
+    </Switch>
+  );
+}
+
+/** Before the main window's content, the welcome flow, when the data folder has not been set up (FEATURES F-5.1). */
+function FirstScreen(props: AppProps & { engine: EngineConnection }) {
+  const settings = createEngineSettings(new EngineApi(props.transport), props.transport, props.engine.isConnected);
+  const gate = createWelcomeGate(settings, props.engine.connection);
+  const [landing, setLanding] = createSignal<View>();
+  return (
+    <Switch>
+      <Match when={gate() === "unread"}>
+        <WindowSkeleton />
+      </Match>
+      <Match when={gate() === "flow"}>
+        <WelcomeFlow steps={BUILT_STEPS} engine={settings} shell={props.shell} onFinish={() => setLanding(ALL)} />
+      </Match>
+      <Match when={gate() === "window"}>
+        <Window {...props} landing={landing()} />
       </Match>
     </Switch>
   );
@@ -66,8 +92,14 @@ function createSettingsShortcut(shell: Shell) {
   onCleanup(() => document.removeEventListener("keydown", onKey));
 }
 
-function Window(props: AppProps & { engine: EngineConnection }) {
+function Window(props: AppProps & { engine: EngineConnection; landing: View | undefined }) {
   const sidebar = createSidebarState(localStorage);
+  createEffect(() => {
+    const landed = props.landing;
+    if (landed !== undefined) {
+      sidebar.select(landed);
+    }
+  });
   const searchInput = createSearchInput();
   onCleanup(props.shell.onShowView(sidebar.selectKey));
   reportShownView(sidebar.view, props.shell.viewShown);

@@ -33,6 +33,7 @@ import {
   withSidecarDiscovery,
 } from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
+import { firstRunPolicySettings, firstRunSettings } from "./welcomeSettings";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
 const GB = 1_000_000_000;
@@ -108,6 +109,22 @@ const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
 export const SCENARIOS = {
   all: EVERYTHING,
   empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
+  welcome: {
+    ...EVERYTHING,
+    description: "First run: the welcome flow over a data folder nobody has set up, every setting at its default. Step 2 refuses a folder with `missing` or `read-only` in its path, as the engine does for one that is not there or not writable. Finishing lands on All with its first-run empty state.",
+    jobs: () => ({ jobs: [], retrying: [], held: [] }),
+    settings: firstRunSettings,
+    leftOver: null,
+    hasHadJobs: false,
+  },
+  "welcome-policy": {
+    ...EVERYTHING,
+    description: "First run, and the managed policy fixes the download folder and sorting by category: step 2 shows both controls disabled with the policy's note.",
+    jobs: () => ({ jobs: [], retrying: [], held: [] }),
+    settings: firstRunPolicySettings,
+    leftOver: null,
+    hasHadJobs: false,
+  },
   categories: { ...EVERYTHING, description: "The sidebar's Categories group: every built-in category has downloads, in states of their own; the built-in Audio is renamed Sounds, and the person's Audio and Fonts have downloads too (`bitwirePreview.engine.settingsPatch({ \"categories.user\": [] })` removes them).", jobs: categoryJobs, settings: withFonts },
   integrity: {
     ...EVERYTHING,

@@ -1,0 +1,31 @@
+// The settings a welcome step's controls change, held until Continue or Done
+// (P-75): the controls are Settings' own, and they only see a store whose
+// writes wait here.
+
+import { createSignal } from "solid-js";
+
+import type { SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
+import type { EngineSettingsStore } from "../settings/engine";
+
+export function createStagedSettings(engine: EngineSettingsStore) {
+  const [pending, setPending] = createSignal<SettingsPatchParams>({});
+  const view = () => {
+    const current = engine.view();
+    return current === undefined ? undefined : ({ ...current, ...pending() } as SettingsView);
+  };
+  const store: EngineSettingsStore = {
+    ...engine,
+    view,
+    patch: async (changes) => {
+      setPending((held) => ({ ...held, ...changes }));
+      return undefined;
+    },
+  };
+  return {
+    /** What the controls are given: the engine's settings with the held changes on top. */
+    store,
+    pending,
+    /** Drops the held changes, as Skip and Back do. */
+    discard: () => setPending({}),
+  };
+}

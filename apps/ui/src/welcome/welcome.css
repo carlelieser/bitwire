@@ -1,0 +1,65 @@
+/* The welcome flow (FEATURES F-5.1; DESIGN §2). Every value comes from a token. */
+
+.welcome {
+  display: flex;
+  justify-content: center;
+  height: 100%;
+  padding: var(--space-6);
+  overflow-y: auto;
+  background: var(--surface-1);
+}
+
+.welcome-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  align-self: center;
+  width: 100%;
+  max-width: 560px;
+}
+
+.welcome-progress {
+  margin: 0;
+  color: var(--ink-muted);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
+.welcome-title {
+  margin: 0;
+  font: var(--type-display-weight) var(--type-display-size) / var(--type-display-line) var(--type-display-family);
+  letter-spacing: var(--type-display-tracking);
+}
+
+.welcome-title:focus {
+  outline: none;
+}
+
+.welcome-lead {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.welcome-actions-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+@media (max-width: 520px) {
+  .welcome {
+    padding: var(--space-4);
+  }
+
+  .welcome .setting {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}
