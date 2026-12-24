@@ -29,16 +29,21 @@ describe("the window's language", () => {
 
   it("sets the document's language and direction, and the text of every later message", () => {
     const rightToLeft = root();
-    startLocale({ locale: "ar-XB" }, rightToLeft);
+    startLocale({ locale: "ar-XB", region: "en-US" }, rightToLeft);
 
     expect(rightToLeft).toEqual({ lang: "ar-XB", dir: "rtl" });
     expect(message("engine-restart")).toBe("\u200f\u202eRestart engine\u202c\u200f");
 
     const pseudo = root();
-    startLocale({ locale: "en-XA" }, pseudo);
+    startLocale({ locale: "en-XA", region: "en-US" }, pseudo);
 
     expect(pseudo).toEqual({ lang: "en-XA", dir: "ltr" });
     expect(message("engine-restart")).toMatch(/^⟦Ŕéšţåŕţ éñĝîñé ~+.*⟧$/);
+
+    const english = root();
+    startLocale({ locale: "en-US", region: "en-US" }, english);
+
+    expect(english).toEqual({ lang: "en", dir: "ltr" });
   });
 
   it("has every message the code asks for", () => {

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createCatalogue } from "./catalogue";
 import { catalogueModule, filesWithTestLocales } from "./catalogueModule";
 import { writeEntries } from "./ftlWrite";
-import { pseudoSource } from "./pseudo";
+import { accented, pseudoSource } from "./pseudo";
 
 const isolated = (value: string) => `\u2068${value}\u2069`;
 
@@ -62,7 +62,7 @@ describe("the test locales", () => {
     expect(pseudo.format("saved-as", { file: "report.pdf" })).toBe(`⟦Šåṽéð åš ~~~~ ${isolated("report.pdf")}. ~⟧`);
     expect(pseudo.format("downloads", { count: 1 })).toBe(`⟦${isolated(`${isolated("1")} ðöŵñļöåð ~~~~`)}⟧`);
     expect(pseudo.format("downloads", { count: 2 })).toBe(`⟦${isolated(`${isolated("2")} ðöŵñļöåðš ~~~~`)}⟧`);
-    expect("Šåṽéð åš ~~~~ ".length).toBeGreaterThanOrEqual(Math.ceil("Saved as ".length * 1.4));
+    expect([..."Saved as a file.", ..."Restart engine"].length * 1.4).toBeLessThanOrEqual([...accented("Saved as a file."), ...accented("Restart engine")].length);
   });
 
   it("set ar-XB's text right to left, with values in their own direction", () => {
@@ -73,12 +73,12 @@ describe("the test locales", () => {
 
   it("hold every en-US message, and stay out of a release build's catalogue", () => {
     const english = ["a = A", "b = B { $x }"];
-    const development = JSON.parse(catalogueModule(english, true).slice("export default ".length, -";\n".length)) as Record<string, string[]>;
+    const development = JSON.parse(catalogueModule(english, true).replace(/^export const isStrict = true;\nexport default (.*);\n$/s, "$1")) as Record<string, string[]>;
     const release = catalogueModule(english, false);
 
     expect(Object.keys(development)).toEqual(["en-US", "en-XA", "ar-XB"]);
     expect(development["en-XA"]?.map((text) => new FluentResource(text).body.map((entry) => entry.id))).toEqual([["a"], ["b"]]);
-    expect(release).toBe('export default {"en-US":["a = A","b = B { $x }"]};\n');
+    expect(release).toBe('export const isStrict = false;\nexport default {"en-US":["a = A","b = B { $x }"]};\n');
     expect(filesWithTestLocales({ "assets/index.js": release, "assets/leak.js": catalogueModule(english, true) })).toEqual(["assets/leak.js"]);
   });
 });

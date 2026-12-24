@@ -1,7 +1,7 @@
 // The window's text language, chosen once before the first render, and the
 // `message` function every screen calls (P-80, A-150).
 
-import sources from "virtual:bitwire-catalogue";
+import sources, { isStrict } from "virtual:bitwire-catalogue";
 
 import { type Catalogue, type CatalogueChoice, createCatalogue, SOURCE_LOCALE } from "./catalogue";
 import type { MessageArgs } from "./formats";
@@ -9,11 +9,11 @@ import type { MessageArgs } from "./formats";
 /** Locales whose text reads right to left; the window mirrors for them. */
 const RIGHT_TO_LEFT: ReadonlySet<string> = new Set(["ar-XB"]);
 
-/** Strict off a release build, so a missing message fails a test or shows in development. */
-const IS_STRICT = import.meta.env.DEV;
+/** The document's language for a locale, where it is not the locale's own tag: v0.1's text is `en` (P-80 point 8). */
+const DOCUMENT_LANGUAGE: Readonly<Record<string, string>> = { "en-US": "en" };
 
 /** Until `startLocale`, which only tests skip, the region is en-US's too, so a test does not depend on the machine's. */
-let active: Catalogue = createCatalogue(sources, { locale: SOURCE_LOCALE, region: SOURCE_LOCALE }, IS_STRICT);
+let active: Catalogue = createCatalogue(sources, { locale: SOURCE_LOCALE, region: SOURCE_LOCALE }, isStrict);
 
 /** The locales this build carries: en-US, and the test locales off a release build. */
 export function availableLocales(): string[] {
@@ -32,8 +32,8 @@ export function localeFromAddress(search: string): string {
 
 /** Sets the text language for every later `message`, and the document's language and direction. Call before the first render. */
 export function startLocale(choice: CatalogueChoice, root: HTMLElement): void {
-  active = createCatalogue(sources, choice, IS_STRICT);
-  root.lang = choice.locale;
+  active = createCatalogue(sources, choice, isStrict);
+  root.lang = DOCUMENT_LANGUAGE[choice.locale] ?? choice.locale;
   root.dir = directionOf(choice.locale);
 }
 

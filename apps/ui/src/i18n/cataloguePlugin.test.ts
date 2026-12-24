@@ -14,18 +14,19 @@ function catalogue(): Record<string, Hook> {
   return plugin as unknown as Record<string, Hook>;
 }
 
-/** The catalogue module's locales, as `command` would load it. */
-function loadedLocales(command: "build" | "serve"): string[] {
+/** The catalogue module, as `command` would load it: whether it is strict, and its locales. */
+function loaded(command: "build" | "serve"): { isStrict: boolean; locales: string[] } {
   const plugin = catalogue();
   plugin["configResolved"]?.call(undefined, { command });
   const code = plugin["load"]?.call({ addWatchFile: () => undefined }, `\0${CATALOGUE_MODULE}`) as string;
-  return Object.keys(JSON.parse(code.slice("export default ".length, -";\n".length)) as object);
+  const [, strictness = "", sources = "{}"] = /^export const isStrict = (\w+);\nexport default (.*);\n$/s.exec(code) ?? [];
+  return { isStrict: strictness === "true", locales: Object.keys(JSON.parse(sources) as object) };
 }
 
 describe("the catalogue plugin", () => {
-  it("serves the test locales to the dev server and the tests, and leaves them out of a release build", () => {
-    expect(loadedLocales("serve")).toEqual(["en-US", "en-XA", "ar-XB"]);
-    expect(loadedLocales("build")).toEqual(["en-US"]);
+  it("serves the test locales and strict messages to the dev server and the tests, and neither to a release build", () => {
+    expect(loaded("serve")).toEqual({ isStrict: true, locales: ["en-US", "en-XA", "ar-XB"] });
+    expect(loaded("build")).toEqual({ isStrict: false, locales: ["en-US"] });
   });
 
   it("fails a release build whose output holds a test locale's text", () => {
