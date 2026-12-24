@@ -147,8 +147,14 @@ fn files(root: &Path, place: &Place) -> Result<Vec<PathBuf>, String> {
 }
 
 fn is_in_place(path: &Path, place: &Place) -> bool {
-    let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-    let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default();
     let has_prefix = name.to_ascii_lowercase().starts_with(place.prefix);
     has_prefix && place.extensions.contains(&extension)
 }

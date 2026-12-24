@@ -40,7 +40,9 @@ pub fn requested_port(args: impl IntoIterator<Item = OsString>) -> Result<Option
         return Ok(None);
     }
     let value = args.next().map(|value| value.to_string_lossy().into_owned());
-    let port = value.as_deref().and_then(|value| value.parse::<NonZeroU16>().ok());
+    let port = value
+        .as_deref()
+        .and_then(|value| value.parse::<NonZeroU16>().ok());
     match port {
         Some(port) => Ok(Some(port.get())),
         None => Err(PortArgumentError { value }),

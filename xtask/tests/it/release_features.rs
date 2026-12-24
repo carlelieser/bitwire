@@ -19,15 +19,27 @@ qa-webdriver = [\"dep:tauri-plugin-wdio-webdriver\"]
 fn release_tree() -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("a folder");
     write(root.path(), "apps/desktop/Cargo.toml", MANIFEST);
-    write(root.path(), "apps/desktop/tauri.conf.json", "{\n  \"build\": {}\n}\n");
+    write(
+        root.path(),
+        "apps/desktop/tauri.conf.json",
+        "{\n  \"build\": {}\n}\n",
+    );
     write(root.path(), "apps/desktop/tauri.release.conf.json", "{}\n");
     write(
         root.path(),
         ".github/workflows/release.yml",
         "jobs:\n  package:\n    steps:\n      - run: pnpm tauri build\n",
     );
-    write(root.path(), "package.json", "{\n  \"scripts\": { \"tauri\": \"tauri\" }\n}\n");
-    write(root.path(), ".cargo/config.toml", "[alias]\nxtask = \"run -p xtask --\"\n");
+    write(
+        root.path(),
+        "package.json",
+        "{\n  \"scripts\": { \"tauri\": \"tauri\" }\n}\n",
+    );
+    write(
+        root.path(),
+        ".cargo/config.toml",
+        "[alias]\nxtask = \"run -p xtask --\"\n",
+    );
     root
 }
 
@@ -83,9 +95,14 @@ fn a_workflow_that_builds_with_the_feature_is_found() {
 #[test]
 fn a_script_or_alias_that_names_the_feature_is_found() {
     let root = release_tree();
-    let script = "{\n  \"scripts\": { \"tauri\": \"tauri\", \"bundle\": \"tauri build -f qa-webdriver\" }\n}\n";
+    let script =
+        "{\n  \"scripts\": { \"tauri\": \"tauri\", \"bundle\": \"tauri build -f qa-webdriver\" }\n}\n";
     write(root.path(), "package.json", script);
-    write(root.path(), ".cargo/config.toml", "[alias]\nshell = \"build -F qa-webdriver\"\n");
+    write(
+        root.path(),
+        ".cargo/config.toml",
+        "[alias]\nshell = \"build -F qa-webdriver\"\n",
+    );
 
     let found = check(root.path()).expect("checked");
 
