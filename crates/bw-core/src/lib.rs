@@ -17,6 +17,7 @@ pub mod limit_rules;
 pub mod location;
 pub mod locator;
 pub mod log;
+pub mod log_line;
 mod logged;
 pub mod net;
 pub mod own_path;

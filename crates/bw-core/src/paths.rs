@@ -28,6 +28,12 @@ fn folder_name() -> &'static str {
     }
 }
 
+/// The processes' log files, `<process>.log` and its older files
+/// (ARCHITECTURE §12.2).
+pub fn logs(data_dir: &Path) -> PathBuf {
+    data_dir.join("logs")
+}
+
 pub fn database(data_dir: &Path) -> PathBuf {
     data_dir.join("bitwire.db")
 }
