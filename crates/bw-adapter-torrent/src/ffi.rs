@@ -37,6 +37,9 @@ mod bridge {
         is_lsd: bool,
         /// Whether local addresses are let through the session's filter.
         is_local_peers: bool,
+        /// The addresses the session's filter refuses unless
+        /// `is_local_peers`: bw-core's table, as inclusive ranges.
+        refused_addresses: Vec<AddressSpan>,
         /// Used only with `is_dht`.
         dht_bootstrap_nodes: String,
         is_utp: bool,
@@ -49,6 +52,13 @@ mod bridge {
         max_pieces: i32,
         max_decode_depth: i32,
         max_decode_tokens: i32,
+    }
+
+    /// An inclusive range of addresses, each laid out as in `Endpoint`.
+    struct AddressSpan {
+        first: [u8; 16],
+        last: [u8; 16],
+        is_v4: bool,
     }
 
     /// A peer's address: an IPv4 address in the first four bytes, or IPv6.

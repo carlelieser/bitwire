@@ -1,9 +1,10 @@
 //! How a session is set up: where it listens, what it may reach, and
 //! what it tells peers it is.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
+use bw_core::special_addresses::{AddressRange, refused_ranges};
 use bw_core::torrent::limits::{DECODE, MAX_METAINFO_BYTES, MAX_PIECES};
 
 use crate::ffi;
@@ -99,6 +100,7 @@ impl Settings {
             is_dht: self.is_dht,
             is_lsd: self.is_lsd && self.is_local_peers,
             is_local_peers: self.is_local_peers,
+            refused_addresses: refused_ranges().iter().map(span).collect(),
             dht_bootstrap_nodes: DHT_BOOTSTRAP.to_owned(),
             is_utp: self.is_utp,
             is_tcp: self.is_tcp,
@@ -112,4 +114,22 @@ impl Settings {
             max_decode_tokens: clamp(u32::try_from(DECODE.max_values.saturating_mul(2)).unwrap_or(u32::MAX)),
         }
     }
+}
+
+fn span(range: &AddressRange) -> ffi::AddressSpan {
+    ffi::AddressSpan {
+        first: bytes(range.first),
+        last: bytes(range.last),
+        is_v4: range.first.is_ipv4(),
+    }
+}
+
+/// An address laid out as `ffi::Endpoint` holds one.
+fn bytes(address: IpAddr) -> [u8; 16] {
+    let mut out = [0; 16];
+    match address {
+        IpAddr::V4(v4) => out[..4].copy_from_slice(&v4.octets()),
+        IpAddr::V6(v6) => out.copy_from_slice(&v6.octets()),
+    }
+    out
 }
