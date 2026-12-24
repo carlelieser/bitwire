@@ -70,3 +70,19 @@ pub(crate) fn unknown_part(operation: &'static str) -> StorageError {
         message: "no open part has this handle".to_owned(),
     }
 }
+
+/// Runs blocking file work off the async runtime.
+pub(crate) async fn blocking<T, Work>(operation: &'static str, work: Work) -> Result<T, StorageError>
+where
+    T: Send + 'static,
+    Work: FnOnce() -> Result<T, StorageError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| StorageError {
+            kind: StorageErrorKind::Other,
+            operation,
+            path: None,
+            message: format!("file task did not finish: {error}"),
+        })?
+}
