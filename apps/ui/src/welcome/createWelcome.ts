@@ -8,6 +8,7 @@ import type { SettingsPatchParams } from "../engine/rpc.gen";
 import type { EngineSettingsStore } from "../settings/engine";
 import { WELCOME_VERSION } from "./gate";
 import { createStagedSettings } from "./staged";
+import { createStepWrite } from "./stepWrite";
 
 export interface WelcomeOptions {
   stepCount: () => number;
@@ -20,54 +21,39 @@ const MARK: SettingsPatchParams = { "welcome.version": WELCOME_VERSION };
 
 export function createWelcome(options: WelcomeOptions) {
   const staged = createStagedSettings(options.engine);
+  const step = createStepWrite(options.engine);
   const [index, setIndex] = createSignal(0);
-  const [error, setError] = createSignal<string>();
-  const [isBusy, setIsBusy] = createSignal(false);
-  const isFirst = () => index() === 0;
   const isLast = () => index() >= options.stepCount() - 1;
   const moveTo = (position: number) => {
     staged.discard();
-    setError(undefined);
+    step.clearError();
     setIndex(position);
   };
-  /** One write, so a refusal leaves nothing half applied; the engine's reason stays on the step. */
-  const write = async (changes: SettingsPatchParams): Promise<boolean> => {
-    if (Object.keys(changes).length === 0) {
-      return true;
-    }
-    setIsBusy(true);
-    const reason = await options.engine.patch(changes);
-    setIsBusy(false);
-    setError(reason);
-    return reason === undefined;
+  const finish = () => {
+    staged.discard();
+    options.onFinish();
   };
   const leave = async (changes: SettingsPatchParams) => {
-    if (isBusy()) {
+    if (step.isBusy()) {
       return;
     }
     const isEnding = isLast();
-    if (!(await write(isEnding ? { ...changes, ...MARK } : changes))) {
+    if (!(await step.write(isEnding ? { ...changes, ...MARK } : changes))) {
       return;
     }
-    if (isEnding) {
-      staged.discard();
-      options.onFinish();
-    } else {
-      moveTo(index() + 1);
-    }
+    return isEnding ? finish() : moveTo(index() + 1);
   };
   const skipSetup = async () => {
-    if (!isBusy() && (await write(MARK))) {
-      staged.discard();
-      options.onFinish();
+    if (!step.isBusy() && (await step.write(MARK))) {
+      finish();
     }
   };
   return {
     index,
-    isFirst,
+    isFirst: () => index() === 0,
     isLast,
-    isBusy,
-    error,
+    isBusy: step.isBusy,
+    error: step.error,
     /** The settings the step's controls read and write. */
     settings: staged.store,
     /** **Continue**, or **Done** on the last step: applies the step's choices. */
