@@ -2,6 +2,7 @@
 //! per engine, WAL mode, `synchronous=NORMAL`, embedded forward-only
 //! migrations. Queries run on Tokio's blocking pool.
 
+mod by_ids;
 mod checksums;
 mod codec;
 mod counts;
@@ -21,6 +22,7 @@ mod plugin_kv_tests;
 mod plugin_state;
 mod plugins;
 mod queries;
+mod removal_work;
 mod responses;
 mod search_index;
 mod swarm_options;
@@ -34,9 +36,9 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCounts, JobCursor, JobMatch, JobPage,
-    JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort,
-    StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
+    JobPage, JobQuery, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext, StateError,
+    StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -123,6 +125,17 @@ impl StatePort for SqliteStore {
 
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
         self.run(move |connection| jobs::jobs(connection, queue)).await
+    }
+
+    async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError> {
+        let ids = ids.to_vec();
+        self.run(move |connection| by_ids::jobs(connection, &ids)).await
+    }
+
+    async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError> {
+        let ids = ids.to_vec();
+        self.run(move |connection| by_ids::belongings(connection, &ids))
+            .await
     }
 
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {
@@ -232,6 +245,11 @@ impl StatePort for SqliteStore {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
         self.run(move |connection| log::with_job(connection, job, after))
+            .await
+    }
+
+    async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError> {
+        self.run(move |connection| removal_work::first(connection, limit))
             .await
     }
 

@@ -3,7 +3,7 @@ use crate::support;
 use std::path::PathBuf;
 
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
-use bw_app::{AddJob, AppError, NewQueue, Placement, QueueChange, Settings};
+use bw_app::{AddJob, AppError, NewQueue, Placement, QueueChange, Settings, Skip, Skipped};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
@@ -207,23 +207,17 @@ async fn a_job_moved_out_of_a_paused_queue_starts() {
     let job = add(&fixture, queue.id, 0).await;
 
     let unknown = JobId::from_parts(9, 9);
-    let refused = fixture
-        .engine
-        .move_jobs(
-            &[job.id, unknown],
-            fixture.engine.default_queue(),
-            Placement::Bottom,
-        )
-        .await;
-    assert!(matches!(refused, Err(AppError::UnknownJob(_))));
-    assert_eq!(fixture.engine.job(job.id).await.expect("job").queue, queue.id);
-
     let default = fixture.engine.default_queue();
-    fixture
+    let moved = fixture
         .engine
-        .move_jobs(&[job.id], default, Placement::Bottom)
+        .move_jobs(&[job.id, unknown], default, Placement::Bottom)
         .await
         .expect("move");
+    let gone = Skipped {
+        job: unknown,
+        reason: Skip::Gone,
+    };
+    assert_eq!(moved.skipped, [gone], "an id of no job is skipped");
     fixture.wait_for_state(job.id, State::Complete).await;
 }
 

@@ -23,7 +23,7 @@ pub fn delete(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usi
     transaction.execute("DELETE FROM job_responses WHERE job_id = ?1", [job.to_string()])
 }
 
-pub fn get(connection: &mut Connection, job: JobId) -> rusqlite::Result<Option<ProbeResponse>> {
+pub fn get(connection: &Connection, job: JobId) -> rusqlite::Result<Option<ProbeResponse>> {
     let text: Option<String> = connection
         .query_row(
             "SELECT response FROM job_responses WHERE job_id = ?1",

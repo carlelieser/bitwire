@@ -169,6 +169,10 @@ impl StoragePort for WatchedStorage {
         self.inner.exists(file).await
     }
 
+    async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
+        self.inner.part_size(target).await
+    }
+
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.inner.is_folder(file).await
     }
