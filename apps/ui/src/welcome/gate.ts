@@ -34,7 +34,7 @@ export function gateFor(facts: GateFacts): WelcomeGate {
 /**
  * The gate once the window is up: once the main window shows it stays, a
  * later read or a reset of the mark never swaps it for the flow. A mark the
- * settings report as fixed is final: the flow never writes it (ARCHITECTURE §8.1).
+ * settings report as fixed is final: the flow never writes it (FEATURES F-5.1).
  */
 export function createWelcomeGate(settings: EngineSettingsStore, connection: Accessor<Connection>) {
   const [isLeft, setIsLeft] = createSignal(false);
