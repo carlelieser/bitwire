@@ -15,7 +15,7 @@ describe("Settings Categories: remove", () => {
     await flush();
 
     expect(screen.getByText("Remove Fonts?")).toBeTruthy();
-    expect(screen.getByText("2 downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get.")).toBeTruthy();
+    expect(screen.getByText("2 downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten. Files already saved stay where they are; those not yet started that sorting put in its folder go to the folder of the category they get.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await flush();
 
@@ -31,7 +31,7 @@ describe("Settings Categories: remove", () => {
     await user.click(screen.getByRole("button", { name: "Remove Audio" }));
     await flush();
 
-    expect(screen.getByText("1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets.")).toBeTruthy();
+    expect(screen.getByText("1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten. A file already saved stays where it is; if it hasn't started and sorting put it in this folder, it goes to the folder of the category it gets.")).toBeTruthy();
   });
 
   it("keeps the category when the person keeps it", async () => {
