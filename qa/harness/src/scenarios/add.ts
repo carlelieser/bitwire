@@ -106,7 +106,8 @@ async function runAdd02(context: ScenarioContext): Promise<boolean> {
 }
 
 const ADD3 = {
-  asked: spec("2.1", [`${ADD_DIALOG}, messages: "Already in downloads ({state})", segmented **Skip** (default) / **Add again** / **Replace**`], "row reads \"Already in downloads (Completed)\" with Skip selected", "S2"),
+  asked: spec("2.1", [`${ADD_DIALOG}, messages: "Already in downloads ({state})", segmented **Skip** (default) / **Add again** / **Replace**`, 'P-32: "{state} the State column\'s name for the job\'s state in lowercase, without its detail"'], "row reads \"Already in downloads (completed)\" with Skip selected", "S2"),
+  told: spec("3.2", ['P-32, Add dialog messages, Nothing to add: "Disabled", with "Nothing to add: these links are already in downloads." beside **Download** when every checked row is a skipped duplicate'], "Download disabled, and the line \"Nothing to add: these links are already in downloads.\" beside it", "S3"),
   skipped: spec("3.1", [`${ADD_DIALOG}, messages: "Skipped rows excluded"`], "still one job for the URL; no new file", "S2"),
   again: spec("4.1", [`${F11}: "A URL equal to an existing job's prompts: skip / add again / replace."`], "two jobs; the second file saved under a free name (small (1).bin)", "S2"),
 };
@@ -120,16 +121,13 @@ function selectedSegment(browser: WebdriverIO.Browser): Promise<string> {
   });
 }
 
-/** PASS when the line is exact; UNCLEAR when it differs only in the state's capitals (FEATURES gives "({state})"). */
+/** The duplicate line as P-32 words it (the state in lowercase), with Skip selected. */
 function recordDuplicateLine(context: ScenarioContext, seen: { dialog: string; segment: string; evidence: string[] }) {
-  const expected = "Already in downloads (Completed)";
-  const observed = `selected: ${seen.segment}\n${seen.dialog}`;
-  const isSkip = seen.segment === "Skip";
-  const hasLine = seen.dialog.includes(expected);
-  const hasLineAnyCase = seen.dialog.toLowerCase().includes(expected.toLowerCase());
-  if (isSkip && !hasLine && hasLineAnyCase) context.record.unclear(ADD3.asked, { observed, evidence: seen.evidence });
-  else context.record.verify(ADD3.asked, { isMet: isSkip && hasLine, observed, evidence: seen.evidence });
+  const isMet = seen.segment === "Skip" && seen.dialog.includes("Already in downloads (completed)");
+  context.record.verify(ADD3.asked, { isMet, observed: `selected: ${seen.segment}\n${seen.dialog}`, evidence: seen.evidence });
 }
+
+const NOTHING_TO_ADD = "Nothing to add: these links are already in downloads.";
 
 function downloadButton(app: { browser: WebdriverIO.Browser }) {
   return app.browser.$('[role="alertdialog"]').$('button.bw-button[data-variant="primary"]=Download');
@@ -146,7 +144,8 @@ async function runAdd03(context: ScenarioContext): Promise<boolean> {
   const segment = await selectedSegment(app.browser);
   recordDuplicateLine(context, { dialog: second.dialog, segment, evidence: askedShot });
   const isDownloadOff = !(await downloadButton(app).isEnabled());
-  if (isDownloadOff) await context.evidence.note("step3-download-off.txt", "Download is off with every row skipped; closed with Esc (docs silent).");
+  const isTold = isDownloadOff && second.dialog.includes(NOTHING_TO_ADD);
+  record.verify(ADD3.told, { isMet: isTold, observed: `Download ${isDownloadOff ? "disabled" : "enabled"}; line ${second.dialog.includes(NOTHING_TO_ADD) ? "shown" : "absent"}\n${second.dialog}`, evidence: askedShot });
   if (isDownloadOff) await press(context.hypervisor, ["esc"]);
   else await clickDownload(app, 5_000);
   await waitForGone(app.browser, "#add-inputs", 5_000);

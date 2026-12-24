@@ -64,8 +64,9 @@ folder; Teardown: revert the VM to `qa-base`.
 - Steps:
   1. Add FX-SMALL and let it complete (QA-ADD-01 steps 1–3).
   2. Open the add dialog and type the same URL — wait: the row shows a duplicate line, bound 5 s.
-     - Check 2.1 [D2]: the row reads "Already in downloads (Completed)" (state as the sidebar names it) with **Skip** selected. The same words with the state in lower case are UNCLEAR: D2 does not say how `{state}` is written.
-  3. Press **Download** with **Skip**; when **Download** is off because every row is skipped (the docs are silent), close the dialog with `Esc` and note it — wait: the dialog closes, bound 5 s.
+     - Check 2.1 [D2, P-32]: the row reads "Already in downloads (completed)" (the State column's name in lower case) with **Skip** selected.
+  3. With every row on **Skip**, close the dialog with `Esc` (P-32: **Download** is disabled when nothing would be added) — wait: the dialog closes, bound 5 s.
+     - Check 3.2 [P-32]: before closing, **Download** is disabled and the line "Nothing to add: these links are already in downloads." is beside it.
      - Check 3.1 [D2]: the list still holds one job for the URL; no new file.
   4. Repeat step 2, choose **Add again**, press **Download** — wait: a second job Completed, bound 30 s.
      - Check 4.1 [D1]: two jobs exist; the second file is saved under a free name (see QA-FIN-01).

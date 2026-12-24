@@ -76,7 +76,7 @@ for the file minus its size.
 - Preconditions add: in Settings, **Retries per source** set to 2 (setting key `retry.max_attempts`, FEATURES §F-5.1 Settings), so the failure comes in bounded time; the value is read back with `settings.get` into the evidence.
 - Steps:
   1. Add FX-500 — wait: state Failed, bound 120 s.
-     - Check 1.1 [D3]: the server log shows exactly 3 requests for the failing source before the failure (the try cut at the switch and 2 retries; P-22), the gaps growing as the backoff says (base 1 s, full jitter: each gap ≤ its cap, plus 0.5 s for the request's way). When the switch cut several parallel connections and the count differs, the check is UNCLEAR: D3 counts attempts per source, not per connection.
+     - Check 1.1 [D3, P-32]: the engine tries the source again exactly 2 times before Failed (its `retrying` log entries; connections failing together are one failed try), each wait within its backoff cap (base 1 s, full jitter: the k-th wait ≤ 2^k s, plus 1 s for whole-second times). The server's requests are recorded, not scored: P-32 makes no promise on their number.
      - Check 1.2 [D1]: no request for the file arrives between the Failed state and the Retry in step 2.
   2. Switch FX-500 off; choose **Retry** on the row — wait: Completed, bound 120 s.
      - Check 2.1 [D2]: requests after Retry start past the bytes completed before the failure; bytes fetched again ≤ 16 MB per connection.
