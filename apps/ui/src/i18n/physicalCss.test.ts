@@ -26,6 +26,12 @@ const PHYSICAL = [
   "clear: right",
   "text-align: left",
   "text-align: RIGHT",
+  "padding: 0 var(--space-1) 0 var(--space-2)",
+  "margin: 1px 2px 3px 4px",
+  "inset: 0 0 0 auto",
+  "padding: 0 calc(1px + 2px) 0 0",
+  "transform: translateX(12px)",
+  "transform: scale(2) translateX(-100%)",
 ];
 
 const LOGICAL = [
@@ -43,6 +49,13 @@ const LOGICAL = [
   'content: "left"',
   "transition: left 1s",
   "margin: 0 auto",
+  "padding: 1px 2px 3px 2px",
+  "inset: 0 auto 0 auto",
+  "padding: 0 calc(1px + 2px) 0 calc(1px + 2px)",
+  "border-width: 1px 2px 3px 4px",
+  "transform: translateX(0)",
+  "transform: translateX(-0px) translateY(4px)",
+  "transform: rotate(90deg)",
 ];
 
 describe("physical left and right in a stylesheet", () => {
