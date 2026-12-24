@@ -203,6 +203,7 @@ impl World {
         self.ledger.note(Entry::Started);
         let engine = Engine::start(ports, settings(), Layers::default()).await;
         let engine = engine.expect("the engine starts");
+        self.ledger.note(Entry::Up);
         self.process.lock().expect("process").replace((engine, fence));
     }
 

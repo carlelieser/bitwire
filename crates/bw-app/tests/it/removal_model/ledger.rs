@@ -33,6 +33,8 @@ pub enum Entry {
     AfterStop(&'static str),
     /// A new engine started over the same store and disk.
     Started,
+    /// The engine that started is up: its start returned.
+    Up,
 }
 
 #[derive(Clone, Debug)]

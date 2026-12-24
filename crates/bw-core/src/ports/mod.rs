@@ -19,6 +19,7 @@ mod policy;
 mod protocol;
 mod random;
 mod records;
+mod removal_work;
 mod resolver;
 mod state;
 mod state_error;
@@ -50,6 +51,7 @@ pub use records::{
     Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord,
     ResourceRecord, SealedContext,
 };
+pub use removal_work::{FileWork, MAX_STARTUP_WORK, RemovalWork};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{StatePort, StateWrite};
 pub use state_error::{StateError, StateErrorKind};
