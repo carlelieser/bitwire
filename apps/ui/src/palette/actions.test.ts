@@ -50,13 +50,16 @@ describe("paletteActions", () => {
     expect(queue.items.map((toast) => toast.message)).toEqual(["a.iso was removed from Bitwire."]);
   });
 
-  it("says why a download could not be shown when the read fails", async () => {
-    const { actions, queue, shown } = setup({ jobList: () => Promise.reject(new Error("the engine is busy.")) } as unknown as Partial<EngineApi>);
+  it.each([
+    ["the engine is busy.", "Bitwire couldn't show a.iso: the engine is busy."],
+    ["the engine is busy", "Bitwire couldn't show a.iso: the engine is busy."],
+  ])("says why a download could not be shown when the read fails with %j, ending in one full stop", async (reason, message) => {
+    const { actions, queue, shown } = setup({ jobList: () => Promise.reject(new Error(reason)) } as unknown as Partial<EngineApi>);
 
     await actions.showDownload("j1", "a.iso");
 
     expect(shown).toEqual([]);
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't show a.iso: the engine is busy."]);
+    expect(queue.items.map((toast) => toast.message)).toEqual([message]);
   });
 
   it("rejects with the engine's refusal and shows no toast", async () => {
