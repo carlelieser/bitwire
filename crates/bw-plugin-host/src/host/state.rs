@@ -12,6 +12,7 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 use super::epoch::{Epoch, EpochTicker};
 use super::limiter::Limiter;
 use super::wasi::{self, Output};
+use crate::activity::{Activities, CallRecord};
 use crate::broker::Broker;
 use crate::logs::{CallLog, Level, PluginLogs};
 
@@ -22,6 +23,7 @@ pub struct HostPorts {
     pub clock: Arc<dyn ClockPort>,
     pub net: Arc<dyn NetEnvPort>,
     pub logs: Arc<PluginLogs>,
+    pub activity: Arc<Activities>,
     /// What moves the epoch during calls: [`super::ThreadTicker`] in the
     /// engine, a manual ticker in tests.
     pub ticker: Arc<dyn EpochTicker>,
@@ -132,6 +134,28 @@ impl HostState {
     pub(super) fn write_log(&mut self, level: Level, message: &str) {
         let at = self.ports.clock.wall();
         self.log.write(at, level, message);
+    }
+
+    /// Counts a finished call, faulted or not, in the plugin's activity.
+    pub(super) fn record_call(&mut self, is_fault: bool) {
+        let call = CallRecord {
+            at: self.ports.clock.now(),
+            memory: self.limiter.used(),
+            is_fault,
+        };
+        self.ports.activity.record(&self.plugin, call);
+    }
+
+    /// Counts the call that just ended as a fault after all.
+    pub(super) fn count_fault(&self) {
+        self.ports.activity.fault(&self.plugin, self.ports.clock.now());
+    }
+
+    /// Whether the plugin faulted too often to be called again.
+    pub(super) fn is_crash_looping(&self) -> bool {
+        self.ports
+            .activity
+            .is_crash_looping(&self.plugin, self.ports.clock.now())
     }
 
     /// Moves what the guest printed into the log, one line per line.

@@ -251,6 +251,14 @@ pub(crate) const KEYS: &[Key] = &[
             Ok(())
         },
     },
+    Key {
+        name: "plugins.allow_sideload",
+        kind: Kind::Switch,
+        set: |settings, value| {
+            settings.allow_sideload = value.as_bool().ok_or("must be true or false")?;
+            Ok(())
+        },
+    },
 ];
 
 pub(crate) fn key(name: &str) -> Option<&'static Key> {

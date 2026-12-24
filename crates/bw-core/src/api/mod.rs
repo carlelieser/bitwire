@@ -18,6 +18,7 @@ pub mod history;
 pub mod job;
 pub mod listing;
 pub mod names;
+pub mod plugin;
 pub mod queue;
 pub mod remove;
 pub mod request;
