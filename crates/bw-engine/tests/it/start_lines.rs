@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bw_core::exit::Refusal;
+use bw_core::location::{Surroundings, locate};
 use bw_core::own_path::{Home, OwnLine};
 use bw_core::paths;
 use bw_engine::{Engine, EngineConfig, Listening, NoPolicy, OldConfig, StartError};
@@ -14,10 +15,12 @@ use bw_engine::{Engine, EngineConfig, Listening, NoPolicy, OldConfig, StartError
 const SENTINEL: &str = "S3NT1NEL";
 
 fn config_in(home: &Path) -> EngineConfig {
-    let mut config =
-        EngineConfig::for_folders(home.join("data"), home.join("config")).with_policy(Arc::new(NoPolicy));
-    config.home = Home::new(Some(home.to_path_buf()));
-    config
+    let surroundings = Surroundings {
+        config_dir: Some(home.join("config")),
+        ..Surroundings::default()
+    };
+    let location = locate(&surroundings, Some(&home.join("data"))).expect("a location");
+    EngineConfig::for_home(location, Home::new(Some(home.to_path_buf()))).with_policy(Arc::new(NoPolicy))
 }
 
 /// The log's copy names no home folder; the terminal's names `full`.

@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use bw_core::location::{Surroundings, locate};
 use bw_core::own_path::{Home, OwnLine};
 use bw_engine::{Engine, EngineConfig, NoPolicy, StartError};
 use bw_store_sqlite::SqliteStore;
@@ -16,9 +17,8 @@ const SENTINEL: &str = "S3NT1NEL";
 fn config_in(home: &Path) -> EngineConfig {
     let data = home.join(format!("{SENTINEL}-data"));
     std::fs::create_dir_all(&data).expect("data folder");
-    let mut config = EngineConfig::for_data_dir(data).with_policy(Arc::new(NoPolicy));
-    config.home = Home::new(Some(home.to_path_buf()));
-    config
+    let location = locate(&Surroundings::default(), Some(&data)).expect("a location");
+    EngineConfig::for_home(location, Home::new(Some(home.to_path_buf()))).with_policy(Arc::new(NoPolicy))
 }
 
 async fn refused_start(config: EngineConfig) -> StartError {

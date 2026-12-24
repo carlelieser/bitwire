@@ -50,7 +50,9 @@ pub struct EngineConfig {
     /// machine's own unless replaced.
     pub policy: Arc<dyn PolicyPort>,
     /// The person's home folder, which the engine's log lines write as `~`.
-    pub home: Home,
+    /// Private, as it decides what the log spells out: the platform's,
+    /// except in a test that builds one with [`EngineConfig::for_home`].
+    home: Home,
 }
 
 /// Names its roots as the log does, the variables without their values,
@@ -122,6 +124,16 @@ impl EngineConfig {
         };
         let location = location::locate(&surroundings, Some(&data_dir));
         Self::at(location.expect("a data folder is a location"))
+    }
+
+    /// An engine at `location` whose home folder is `home`, for a test that
+    /// puts both in a temporary folder; no release build has it.
+    #[cfg(feature = "test-support")]
+    pub fn for_home(location: Location, home: Home) -> Self {
+        Self {
+            home,
+            ..Self::at(location)
+        }
     }
 
     /// The same engine reading its managed policy from `policy`.
