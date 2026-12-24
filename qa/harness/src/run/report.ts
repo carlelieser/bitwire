@@ -21,7 +21,7 @@ export function renderReport(identity: RunIdentity, results: ScenarioResult[]): 
   const lines = [
     `# QA run ${identity.startedAt} · ${identity.platform} · main ${identity.mainCommit}`,
     "",
-    `- Build: ${identity.build}`,
+    `- Build: ${buildLabel(identity.build)}`,
     `- OS: ${identity.osVersion}; VM snapshot \`${identity.snapshot}\``,
     `- Harness: ${identity.harnessCommit}`,
     `- Ran beside (A-99): ${identity.beside}`,
@@ -35,6 +35,13 @@ export function renderReport(identity: RunIdentity, results: ScenarioResult[]): 
   ];
   for (const result of results) lines.push(...detail(result));
   return lines.join("\n");
+}
+
+/** The build as `builds/<commit>/<platform>`: a report is public, so it never carries the host's folders. */
+export function buildLabel(path: string): string {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  const from = parts.lastIndexOf("builds");
+  return (from >= 0 ? parts.slice(from) : parts.slice(-2)).join("/");
 }
 
 function summaryRow(result: ScenarioResult): string {
