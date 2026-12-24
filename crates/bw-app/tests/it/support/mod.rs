@@ -77,6 +77,13 @@ pub struct Fixture {
     pub credentials: Arc<MemoryCredentials>,
 }
 
+/// Text no log line may hold: it stands for a job's link, name, folder,
+/// header, or sign-in, or a stored value, wherever a fake can put one.
+pub const SENTINEL: &str = "S3NT1NEL";
+
+/// A store's error text that, as SQLite's can, quotes what it met.
+pub const LEAKY_IO: &str = "disk I/O error in S3NT1NEL";
+
 pub fn folder() -> PathBuf {
     std::env::temp_dir().join("bitwire-app-tests")
 }

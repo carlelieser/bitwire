@@ -1,0 +1,127 @@
+//! What the engine hands its host to log (`Engine::warnings()`, which
+//! `bitwired` writes to stderr as it is) names a job by its id and an
+//! error by its kind, never a stored value, an error's text, or a job's
+//! path (FEATURES F-7.3). Each failure the engine logs is forced here with
+//! the sentinel in the error's text and the job's path, and every line is
+//! scanned for it.
+
+use std::sync::Arc;
+
+use bw_app::AddJob;
+use bw_core::job::State;
+use bw_core::locator::Locator;
+use bw_core::ports::StateWrite;
+use bw_core::response::ProbeResponse;
+use bw_core::retention::Retention;
+use bw_testkit::fakes::MemoryState;
+use tokio::sync::broadcast;
+use tokio::time::sleep;
+
+use crate::support::faulty_state::FaultyState;
+use crate::support::gated_state::GatedState;
+use crate::support::history::{History, PAUSE};
+use crate::support::idle::{GRACE, IdleWait, idle_settings};
+use crate::support::owed::{owe_trash, start_again};
+use crate::support::{Fixture, GatedProtocol, SENTINEL, Setup, URL, folder, within};
+
+/// Every line `warnings` holds now.
+fn drained(warnings: &mut broadcast::Receiver<String>) -> Vec<String> {
+    std::iter::from_fn(|| warnings.try_recv().ok()).collect()
+}
+
+fn assert_private(lines: &[String]) {
+    assert!(!lines.is_empty(), "nothing was logged");
+    for line in lines {
+        assert!(!line.contains(SENTINEL), "a line leaks: {line}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_corrupt_last_response_is_logged_by_its_job_and_kind() {
+    let read = within(async {
+        let state = Arc::new(MemoryState::default());
+        let port = Arc::new(FaultyState::corrupting_last_responses(Arc::clone(&state)));
+        let setup = Setup {
+            state: Arc::clone(&state),
+            ..Setup::default()
+        };
+        let protocol = GatedProtocol::open();
+        protocol.answer_with(ProbeResponse::capture(
+            206,
+            [("content-type", &b"text/plain"[..])],
+        ));
+        let fixture = Fixture::start_over(setup, protocol, port).await;
+        let add = AddJob {
+            input: Locator::parse(URL).expect("fixture URL"),
+            directory: None,
+            queue: None,
+        };
+        let id = fixture.engine.add(add).await.expect("add").id;
+        fixture.wait_for_state(id, State::Complete).await;
+        let mut warnings = fixture.engine.warnings();
+
+        fixture.engine.last_response(id).await.expect("read");
+
+        let lines = drained(&mut warnings);
+        assert_private(&lines);
+        assert!(
+            lines.iter().any(|line| line.contains(&id.to_string())),
+            "{lines:?}"
+        );
+    });
+    read.await.expect("the read ends in paused time");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_read_of_the_idle_wait_is_logged_by_its_kind() {
+    let state = Arc::new(MemoryState::default());
+    let port = Arc::new(GatedState::new(Arc::clone(&state)));
+    let setup = Setup {
+        state,
+        settings: idle_settings(),
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_over(setup, GatedProtocol::open(), port.clone()).await;
+    let wait = IdleWait::start(&fixture.engine, 1);
+    sleep(GRACE).await;
+    let mut warnings = fixture.engine.warnings();
+    port.fail_next_queues_reads(1);
+    wait.clients.send_replace(0);
+
+    wait.ended_at().await;
+
+    assert_private(&drained(&mut warnings));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_history_removal_that_fails_is_logged_by_its_job_and_kind() {
+    let (history, gated) = History::gated(Retention::Forever).await;
+    let stuck = history.complete(42).await;
+    gated.refuse_batches_with(move |write| matches!(write, StateWrite::DeleteJob(id) if *id == stuck));
+    history.clock.advance(PAUSE);
+    let at = history.clock.elapsed();
+
+    history.patch("30d").await;
+    history.finished_pass(at).await;
+
+    let lines = history.warnings();
+    assert_private(&lines);
+    assert!(
+        lines.iter().any(|line| line.contains(&stuck.to_string())),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn owed_work_in_a_folder_the_disk_cannot_read_names_no_folder() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let file = folder().join(SENTINEL).join(format!("{SENTINEL}.bin"));
+    fixture.storage.put_file(&file, b"stuck");
+    owe_trash(&fixture, 1, file).await;
+    fixture.storage.fail_next("name_folding");
+    let again = start_again(&fixture).await;
+
+    let mut warnings = again.engine.warnings();
+
+    assert_private(&drained(&mut warnings));
+}

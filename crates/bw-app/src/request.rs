@@ -116,7 +116,10 @@ impl Engine {
         self.job(id).await?;
         match self.core.shared.jobs.state.last_response(id).await {
             Err(error) if error.kind == StateErrorKind::Corrupt => {
-                let warning = format!("the last response of job {id} is unreadable and is ignored: {error}");
+                let warning = format!(
+                    "the last response of job {id} is unreadable ({:?}) and is ignored",
+                    error.kind
+                );
                 // No log writer listening is no reason to fail the read.
                 let _ = self.core.warnings.send(warning);
                 Ok(None)

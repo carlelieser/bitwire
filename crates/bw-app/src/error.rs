@@ -1,8 +1,8 @@
 use std::fmt;
 
-use bw_core::api::{ConnectionLimit, ErrorKind};
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
+use bw_core::api::{ConnectionLimit, ErrorKind};
 use bw_core::category::CategoryRefusal;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
@@ -167,6 +167,28 @@ fn in_use(limit: ConnectionLimit) -> &'static str {
 }
 
 impl std::error::Error for AppError {}
+
+/// An error as a log line names it (FEATURES F-7.3): its kind, and the
+/// store's or disk's kind beneath it, never its text, which can name a
+/// job's file or quote a stored value.
+pub struct LoggedKind<'a>(&'a AppError);
+
+impl AppError {
+    pub fn logged(&self) -> LoggedKind<'_> {
+        LoggedKind(self)
+    }
+}
+
+impl fmt::Display for LoggedKind<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.0.kind().name())?;
+        match self.0 {
+            AppError::Storage(error) => write!(formatter, ": {:?}", error.kind),
+            AppError::State(error) => write!(formatter, ": {:?}", error.kind),
+            _ => Ok(()),
+        }
+    }
+}
 
 impl AppError {
     /// The stable kind a client is told (ARCHITECTURE §9.3).
