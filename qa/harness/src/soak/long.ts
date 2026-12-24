@@ -1,4 +1,4 @@
-import { appendFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { waitForMainWindow } from "../app/screens.ts";
 import { press } from "../app/ui.ts";
@@ -140,11 +140,11 @@ export async function runLongSoak(setup: RunSetup, options: { hours: number; tie
     record.laterFinding = await endAndRestart(context, carry, pids);
   } finally {
     await apps.close().catch(() => undefined);
+    const summary = renderSummary({ title: `QA-SOAK-02: one ${options.hours}-hour session`, tier: options.tier, note: LONG_NOTE }, [record]);
+    await writeFile(join(context.evidence.dir, "summary.md"), summary);
     await setup.hypervisor.stop(STOP_BOUND_MS);
   }
-  const summary = renderSummary({ title: `QA-SOAK-02: one ${options.hours}-hour session`, tier: options.tier, note: LONG_NOTE }, [record]);
-  await writeFile(join(context.evidence.dir, "summary.md"), summary);
-  return summary;
+  return readFile(join(context.evidence.dir, "summary.md"), "utf8");
 }
 
 /** Quits (Stop downloads and quit while a job is active), then starts again and checks for `interrupted` (step 3). */

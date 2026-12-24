@@ -1,4 +1,4 @@
-import { appendFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { GuestAgent } from "../guest/agent.ts";
 import { quote } from "../guest/files.ts";
@@ -65,11 +65,11 @@ export async function runShortSoak(setup: RunSetup, options: { sessions: number;
     await closeLastSession(context, records, carry);
   } finally {
     await apps.close().catch(() => undefined);
+    const summary = renderSummary({ title: `QA-SOAK-01: ${records.length} short sessions`, tier: options.tier, note: SOAK_NOTE }, records);
+    await writeFile(join(context.evidence.dir, "summary.md"), summary);
     await setup.hypervisor.stop(STOP_BOUND_MS);
   }
-  const summary = renderSummary({ title: `QA-SOAK-01: ${records.length} short sessions`, tier: options.tier, note: SOAK_NOTE }, records);
-  await writeFile(join(context.evidence.dir, "summary.md"), summary);
-  return summary;
+  return readFile(join(context.evidence.dir, "summary.md"), "utf8");
 }
 
 /** Records a session that broke outside its workload (the start, the checks) as a hang, with the reason. */
