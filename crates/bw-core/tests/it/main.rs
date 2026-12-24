@@ -33,5 +33,6 @@ mod support;
 mod text_rule;
 mod torrent_bencode;
 mod torrent_info_hash;
+mod torrent_limits;
 mod transition_properties;
 mod transition_table;
