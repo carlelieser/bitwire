@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { availableLocales, localeFromAddress, message, startLocale } from "./locale";
 
-const SOURCES = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}"], { query: "?raw", import: "default", eager: true });
+const SOURCES = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "!../**/*.fixtures.ts"], { query: "?raw", import: "default", eager: true });
 
 /** Every id `texts` pass to `message` as written. */
 function idsIn(texts: readonly string[]): string[] {
@@ -14,7 +14,7 @@ function root(): HTMLElement {
   return { lang: "", dir: "" } as HTMLElement;
 }
 
-afterEach(() => startLocale({ locale: "en-US" }, root()));
+afterEach(() => startLocale({ locale: "en-US", region: "en-US" }, root()));
 
 describe("the window's language", () => {
   it("is en-US, with the two test locales generated beside it off a release build", () => {

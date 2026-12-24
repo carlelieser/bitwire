@@ -12,7 +12,8 @@ const RIGHT_TO_LEFT: ReadonlySet<string> = new Set(["ar-XB"]);
 /** Strict off a release build, so a missing message fails a test or shows in development. */
 const IS_STRICT = import.meta.env.DEV;
 
-let active: Catalogue = createCatalogue(sources, { locale: SOURCE_LOCALE }, IS_STRICT);
+/** Until `startLocale`, which only tests skip, the region is en-US's too, so a test does not depend on the machine's. */
+let active: Catalogue = createCatalogue(sources, { locale: SOURCE_LOCALE, region: SOURCE_LOCALE }, IS_STRICT);
 
 /** The locales this build carries: en-US, and the test locales off a release build. */
 export function availableLocales(): string[] {

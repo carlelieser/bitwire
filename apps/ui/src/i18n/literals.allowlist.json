@@ -24,7 +24,6 @@
   "src/detail/UpdateLink.tsx": 4,
   "src/edit/EditSheet.tsx": 8,
   "src/engine/ConnectionBanner.tsx": 9,
-  "src/engine/StartFailed.tsx": 1,
   "src/jobs/ColumnMenu.tsx": 1,
   "src/jobs/EmptyState.tsx": 3,
   "src/jobs/FilterFields.tsx": 10,
