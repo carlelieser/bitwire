@@ -1,9 +1,11 @@
 import { ArrowRight, CircleCheck, Download, History, Plus, Puzzle, Zap } from "lucide-solid";
-import { createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, onMount, Show, untrack } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { CommandSurface } from "../components";
 import { isComposingKey } from "../components/composition";
+import { createDownloads } from "./downloads";
+import { createHighlight } from "./highlight";
 import { type GroupName, type Item, results, type Sources } from "./model";
 import "./palette.css";
 
@@ -32,8 +34,8 @@ function withHeadings(items: readonly Item[]): Row[] {
 
 /** The fallback row is the offer of a search, not a result of one. */
 function countText(items: readonly Item[]): string {
-  const count = items.length;
-  return items.every((item) => item.isFallback) ? "No matches" : `${count} ${count === 1 ? "result" : "results"}`;
+  const count = items.filter((item) => item.isDisabled !== true).length;
+  return items.every((item) => item.isFallback || item.isDisabled) ? "No matches" : `${count} ${count === 1 ? "result" : "results"}`;
 }
 
 /** Type a command or search downloads (FEATURES §5 "Command palette"). */
@@ -49,26 +51,25 @@ export function Palette(props: PaletteProps) {
 
 function PaletteBody(props: PaletteProps) {
   const [query, setQuery] = createSignal("");
-  const [active, setActive] = createSignal(0);
-  const items = createMemo(() => results(query(), props.sources(), props.recent()));
+  const isAway = createMemo(() => props.sources().downloadsAway !== undefined);
+  const downloads = createDownloads(query, (text) => untrack(props.sources).findDownloads(text), isAway);
+  const items = createMemo(() => results(query(), props.sources(), props.recent(), downloads()));
   const rows = createMemo(() => withHeadings(items()));
+  const highlight = createHighlight(items);
   const optionId = (index: number) => `palette-option-${index}`;
-  const move = (step: number) => {
-    const count = items().length;
-    if (count > 0) {
-      setActive((current) => (current + step + count) % count);
-      document.getElementById(optionId(active()))?.scrollIntoView({ block: "nearest" });
-    }
+  const move = (step: 1 | -1) => {
+    highlight.step(step);
+    document.getElementById(optionId(highlight.index()))?.scrollIntoView({ block: "nearest" });
   };
-  const choose = (item: Item | undefined) => item !== undefined && props.onChoose(item);
+  const choose = (item: Item | undefined) => item !== undefined && item.isDisabled !== true && props.onChoose(item);
   const onKeyDown = (event: KeyboardEvent) => {
-    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (step !== 0) {
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : undefined;
+    if (step !== undefined) {
       event.preventDefault();
       move(step);
     } else if (event.key === "Enter" && !isComposingKey(event)) {
       event.preventDefault();
-      choose(items()[active()]);
+      choose(highlight.chosen());
     }
   };
   let input: HTMLInputElement | undefined;
@@ -81,7 +82,7 @@ function PaletteBody(props: PaletteProps) {
         role="combobox"
         aria-expanded={true}
         aria-controls="palette-list"
-        aria-activedescendant={items().length > 0 ? optionId(active()) : undefined}
+        aria-activedescendant={highlight.index() >= 0 ? optionId(highlight.index()) : undefined}
         aria-autocomplete="list"
         aria-label="Command palette"
         placeholder="Type a command or search downloads"
@@ -90,7 +91,7 @@ function PaletteBody(props: PaletteProps) {
         value={query()}
         onInput={(event) => {
           setQuery(event.currentTarget.value);
-          setActive(0);
+          highlight.reset();
         }}
         onKeyDown={onKeyDown}
       />
@@ -99,7 +100,7 @@ function PaletteBody(props: PaletteProps) {
           {(row, index) => (
             <>
               <Show when={row.heading}>{(heading) => <li class="palette-heading" role="presentation">{heading()}</li>}</Show>
-              <li id={optionId(index())} class="palette-option" role="option" aria-selected={index() === active()} onMouseMove={() => setActive(index())} onClick={() => choose(row.item)}>
+              <li id={optionId(index())} class="palette-option" role="option" aria-selected={index() === highlight.index()} aria-disabled={row.item.isDisabled} onMouseMove={() => row.item.isDisabled !== true && highlight.point(row.item)} onClick={() => choose(row.item)}>
                 <GroupIcon group={row.item.iconOf ?? row.item.group} />
                 <span class="palette-label">{row.item.label}</span>
                 <Show when={row.item.hint}>{(hint) => <kbd class="palette-hint">{hint()}</kbd>}</Show>
