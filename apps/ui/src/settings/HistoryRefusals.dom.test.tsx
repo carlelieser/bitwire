@@ -1,7 +1,10 @@
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
+import { formatNumbersInEnglish } from "../testing/englishNumbers";
 import { asked, enter, field, flush, kept, open, pick, trigger } from "../testing/keepHistorySession";
+
+formatNumbersInEnglish();
 
 describe("a refused Keep history value", () => {
   it.each([

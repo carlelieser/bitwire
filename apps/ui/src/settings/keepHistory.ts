@@ -25,6 +25,7 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
   const [askedProblem, setAskedProblem] = createSignal<string>();
   const [isConfirming, setConfirming] = createSignal(false);
   let isBusy = false;
+  let isAsking = false;
   const value = createMemo(() => engine.view()?.[RETENTION_KEY] ?? "forever");
   const kept = () => keptOf(value());
   const clear = () => {
@@ -32,7 +33,6 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     setTyped(undefined);
     setProblem(undefined);
     setAsked(undefined);
-    setAskedProblem(undefined);
   };
   createEffect(on([value, engine.resets], clear, { defer: true }));
   const apply = async (next: string): Outcome => {
@@ -52,7 +52,13 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
         return apply(next);
       }
       // Enter committed the number, and its keypress would still press the dialog's focused safe button if the dialog opened now.
-      scheduler.after(0, () => setAsked({ value: next, removal }));
+      isAsking = true;
+      scheduler.after(0, () => {
+        isAsking = false;
+        isBusy = false;
+        setAskedProblem(undefined);
+        setAsked({ value: next, removal });
+      });
       return undefined;
     } catch (error) {
       return retentionRefusal(error) ?? reasonOf(error);
@@ -63,7 +69,10 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
       return;
     }
     isBusy = true;
-    setProblem(await decide(next).finally(() => (isBusy = false)));
+    const refusal = await decide(next);
+    // A question still to open keeps the guard, so a blur before it opens cannot ask a second time.
+    isBusy = isAsking;
+    setProblem(refusal);
   };
   return {
     unit: () => picked() ?? kept().unit,
@@ -95,8 +104,12 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
       setTyped("");
       return true;
     },
-    /** The safe button, Esc, or any other way of closing the question. */
-    keep: clear,
+    /** The safe button, Esc, or any other way of closing the question; it does nothing while a confirmed change is under way, which closing would not stop. */
+    keep: () => {
+      if (!isConfirming()) {
+        clear();
+      }
+    },
     /** Sent while the question stays open: it closes when the engine has taken the value, and shows the refusal when not. */
     confirm: async (next: string) => {
       setConfirming(true);

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
 import type { ErrorData } from "../engine/rpc.gen";
-import { asked, enter, field, flush, kept, open, pick } from "../testing/keepHistorySession";
+import { asked, enter, field, flush, kept, open, pick, trigger } from "../testing/keepHistorySession";
 
 const REFUSAL: ErrorData = { kind: "invalid_input", field: "history.retention", rule: { name: "notARetention" } } as unknown as ErrorData;
 
@@ -14,6 +14,7 @@ async function question() {
   return session;
 }
 
+const keep = () => screen.getByRole("button", { name: "Keep current setting" }) as HTMLButtonElement;
 const remove = () => screen.getByRole("button", { name: "Remove from history" }) as HTMLButtonElement;
 
 describe("confirming the Keep history question", () => {
@@ -53,6 +54,51 @@ describe("confirming the Keep history question", () => {
     expect(remove().disabled).toBe(true);
     expect(field("Days to keep").value).toBe("30");
     answer();
+    await flush();
+    expect(asked()).toBeNull();
+  });
+
+  it("does nothing on Esc or Keep current setting while the answer is awaited, and closes once it has come", async () => {
+    const session = await question();
+    let answer: () => void = () => undefined;
+    session.patch.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({} as never))));
+    await session.user.click(remove());
+
+    await session.user.keyboard("{Escape}");
+    await session.user.click(keep());
+
+    expect(keep().disabled).toBe(true);
+    expect(asked()).not.toBeNull();
+    answer();
+    await flush();
+    expect(asked()).toBeNull();
+  });
+
+  it("shows no earlier refusal on a question opened later", async () => {
+    const session = await question();
+    session.patch.mockRejectedValueOnce(new Error("The engine left."));
+    await session.user.click(remove());
+    await flush();
+    await session.user.click(keep());
+    await flush();
+    await pick(session, "Days…");
+
+    await enter(session, "Days to keep", "29");
+
+    expect(asked()).not.toBeNull();
+    expect(within(asked() as HTMLElement).queryByText("The engine left.")).toBeNull();
+  });
+
+  it("shows the refusal first in the question, above what it says", async () => {
+    const session = await question();
+    session.patch.mockRejectedValueOnce(new Error("The engine left."));
+
+    await session.user.click(remove());
+    await flush();
+
+    const text = within(asked() as HTMLElement).getByText("The engine left.");
+    const body = within(asked() as HTMLElement).getByText("7 downloads will be removed from history. The files stay.");
+    expect(text.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("closes once the engine has taken the value, leaving the focus on the number field", async () => {
@@ -72,10 +118,11 @@ describe("confirming the Keep history question", () => {
     await session.user.click(remove());
     await flush();
 
-    await session.user.click(screen.getByRole("button", { name: "Keep current setting" }));
+    await session.user.click(keep());
     await flush();
 
     expect(asked()).toBeNull();
     expect(await kept(session.engine)).toBe("forever");
+    expect(document.activeElement).toBe(trigger());
   });
 });

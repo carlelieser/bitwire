@@ -17,7 +17,7 @@ function focusCount(row: HTMLElement | undefined, scheduler: Scheduler): void {
   scheduler.after(0, () => row?.querySelector("input")?.focus());
 }
 
-function Count(props: { history: KeepHistory; unit: Exclude<KeepUnit, "forever">; isEditable: boolean; describedBy: string | undefined }) {
+function Count(props: { history: KeepHistory; unit: Exclude<KeepUnit, "forever">; isEditable: boolean; describedBy: string | undefined; onCancel: () => void }) {
   const bounds = () => KEEP_BOUNDS[props.unit];
   const number = () => {
     const count = Number(props.history.text());
@@ -36,7 +36,7 @@ function Count(props: { history: KeepHistory; unit: Exclude<KeepUnit, "forever">
       isStepDeferred={true}
       onInput={props.history.edit}
       onCommit={props.history.commit}
-      onCancel={props.history.keep}
+      onCancel={props.onCancel}
     />
   );
 }
@@ -52,12 +52,21 @@ export function HistorySetting(props: { engine: EngineSettingsStore; api: Pick<E
       focusCount(controls, props.scheduler);
     }
   };
+  const field = () => controls?.querySelector("input");
+  const select = () => controls?.querySelector("button");
+  /** Esc: the saved value comes back, and with it Forever when no number was entered, which takes the field away; the focus goes to the select then. */
+  const cancel = () => {
+    history.keep();
+    if (field() === null) {
+      select()?.focus();
+    }
+  };
   return (
     <Row label={props.label} messageId={messageId} problem={history.problem()} fixedBy={props.engine.fixedBy(RETENTION_KEY)}>
       <div class="setting-keep" ref={controls}>
         <Select<KeepUnit> label={props.label} value={history.unit()} options={KEEP_CHOICES} disabled={!isEditable()} describedBy={describedBy()} invalid={describedBy() !== undefined} onChange={choose} />
         <Show when={history.unit() !== "forever" && history.unit()} keyed>
-          {(unit) => <Count history={history} unit={unit as Exclude<KeepUnit, "forever">} isEditable={isEditable()} describedBy={describedBy()} />}
+          {(unit) => <Count history={history} unit={unit as Exclude<KeepUnit, "forever">} isEditable={isEditable()} describedBy={describedBy()} onCancel={cancel} />}
         </Show>
       </div>
       <Show when={history.asked()} keyed>
@@ -68,7 +77,10 @@ export function HistorySetting(props: { engine: EngineSettingsStore; api: Pick<E
             keep="Keep current setting"
             confirm="Remove from history"
             isHeld={true}
+            isProblemAtTop={true}
+            isKeepOff={history.isConfirming()}
             isFocusReturned={true}
+            opener={() => field() ?? select()}
             isBusy={history.isConfirming()}
             problem={history.askedProblem()}
             onClose={history.keep}

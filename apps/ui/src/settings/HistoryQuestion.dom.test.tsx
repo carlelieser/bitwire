@@ -1,7 +1,7 @@
-import { within } from "@solidjs/testing-library";
+import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
-import { asked, enter, field, open, pick } from "../testing/keepHistorySession";
+import { asked, enter, field, flush, open, pick } from "../testing/keepHistorySession";
 
 describe("the Keep history confirmation's question", () => {
   const title = () => within(asked() as HTMLElement).getByRole("heading").textContent;
@@ -59,7 +59,9 @@ describe("the Keep history confirmation while the engine watches the clock", () 
 
     expect(within(asked() as HTMLElement).getByText("No downloads are removed now. 3 will be removed once Bitwire has confirmed this computer's clock, after about 20 minutes of running. The files stay.")).toBeTruthy();
   });
+});
 
+describe("when the Keep history question opens", () => {
   it("opens only when the scheduler lets it, so the Enter that asked it cannot answer it", async () => {
     const session = await open("history-retention");
     await pick(session, "Days…");
@@ -71,5 +73,20 @@ describe("the Keep history confirmation while the engine watches the clock", () 
 
     session.scheduler.advance(0);
     expect(asked()).not.toBeNull();
+  });
+
+  it("asks once, and gives the focus back to the number field, though the field was left at once after Enter", async () => {
+    const session = await open("history-retention-stored");
+    await session.user.click(field("Days to keep"));
+    await session.user.keyboard("{ArrowDown}{Enter}");
+
+    await session.user.tab();
+    await flush();
+
+    expect(session.count).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
+    await session.user.click(screen.getByRole("button", { name: "Keep current setting" }));
+    await flush();
+    expect(document.activeElement).toBe(field("Days to keep"));
   });
 });

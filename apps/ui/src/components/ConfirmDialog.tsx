@@ -37,8 +37,16 @@ export interface ConfirmDialogProps {
   isBusy?: boolean;
   /** Why the confirmed work was not done, shown in the dialog as an alert. */
   problem?: string | undefined;
-  /** Closing gives the focus back to what had it when the dialog opened, for a question raised from a field and not from a button. */
+  /** The alert comes first, above the body, where the person is already reading. */
+  isProblemAtTop?: boolean;
+  /** The safe button is off, as while confirmed work that closing would not stop is under way. */
+  isKeepOff?: boolean;
+  /**
+   * Closing gives the focus back to `opener`, or to what had it when the dialog opened, for a question raised from a field and not from a button.
+   * Temporary: issue #291 replaces it with one guard in `rememberOpener`.
+   */
   isFocusReturned?: boolean;
+  opener?: () => HTMLElement | null | undefined;
   onClose: () => void;
   /** The ids of the checked options, when confirmed. */
   onConfirm: (checked: ReadonlySet<string>) => void;
@@ -77,6 +85,17 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     content?.querySelector<HTMLButtonElement>(".bw-confirm-buttons button")?.focus();
   };
   const returnFocus = rememberOpener();
+  const giveFocusBack = () => {
+    if (props.isFocusReturned !== true) {
+      return;
+    }
+    const target = props.opener?.();
+    if (target) {
+      target.focus();
+    } else {
+      returnFocus();
+    }
+  };
   const options = createChecked(props.checks ?? []);
   const isMissing = () => props.requires !== undefined && !options.checked().has(props.requires);
   const confirm = () => {
@@ -90,16 +109,19 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       <AlertDialog.Portal>
         <AlertDialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position bw-confirm-position">
-          <AlertDialog.Content ref={content} class="bw-sheet bw-confirm" onOpenAutoFocus={focusSafeButton} onCloseAutoFocus={() => props.isFocusReturned === true && returnFocus()}>
+          <AlertDialog.Content ref={content} class="bw-sheet bw-confirm" onOpenAutoFocus={focusSafeButton} onCloseAutoFocus={giveFocusBack}>
             <AlertDialog.Title class="bw-confirm-title">
               <AttributedTitle fromPlugin={props.fromPlugin}>{props.title}</AttributedTitle>
             </AlertDialog.Title>
+            <Show when={props.isProblemAtTop === true && props.problem}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
             <AlertDialog.Description class="bw-confirm-body">{props.body}</AlertDialog.Description>
             <Show when={props.warning}>{(text) => <InlineAlert severity="warning">{text()}</InlineAlert>}</Show>
             <Show when={props.checks}>{(checks) => <Options checks={checks()} options={options} />}</Show>
-            <Show when={props.problem}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
+            <Show when={props.isProblemAtTop !== true && props.problem}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
             <div class="bw-confirm-buttons">
-              <Button onClick={() => props.onClose()}>{props.keep}</Button>
+              <Button disabled={props.isKeepOff === true} onClick={() => props.onClose()}>
+                {props.keep}
+              </Button>
               <Button variant={props.confirmVariant ?? "destructive"} disabled={props.isConfirmOff === true || props.isBusy === true || isMissing()} onClick={confirm}>
                 {props.confirm}
               </Button>

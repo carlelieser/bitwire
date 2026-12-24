@@ -1,6 +1,7 @@
+import { screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
-import { asked, field, flush, kept, open } from "../testing/keepHistorySession";
+import { asked, field, flush, kept, open, pick, trigger } from "../testing/keepHistorySession";
 
 describe("the Keep history number field", () => {
   it("saves nothing and asks nothing while an arrow key steps the number", async () => {
@@ -62,5 +63,43 @@ describe("the Keep history number field", () => {
     await session.user.keyboard("{Escape}");
 
     expect(field("Days to keep").value).toBe("400");
+  });
+
+  it("fills the field and puts the focus in it on a click of +, saving nothing until the field is left", async () => {
+    const session = await open("history-retention-stored");
+
+    await session.user.click(screen.getByRole("button", { name: "Increase Days to keep" }));
+    await flush();
+
+    expect(field("Days to keep").value).toBe("401");
+    expect(document.activeElement).toBe(field("Days to keep"));
+    expect(session.count).not.toHaveBeenCalled();
+    expect(session.patch).not.toHaveBeenCalled();
+    await session.user.tab();
+    await flush();
+    expect(await kept(session.engine)).toBe("401d");
+  });
+
+  it("does the same for a click of −", async () => {
+    const session = await open("history-retention-stored");
+
+    await session.user.click(screen.getByRole("button", { name: "Decrease Days to keep" }));
+    await flush();
+
+    expect(field("Days to keep").value).toBe("399");
+    expect(document.activeElement).toBe(field("Days to keep"));
+    expect(session.count).not.toHaveBeenCalled();
+  });
+
+  it("leaves the focus on the select when Esc takes away a field that had no number", async () => {
+    const session = await open("history-retention");
+    await pick(session, "Days…");
+    expect(document.activeElement).toBe(field("Days to keep"));
+
+    await session.user.keyboard("{Escape}");
+
+    expect(document.activeElement).toBe(trigger());
+    expect(trigger().textContent).toContain("Forever");
+    expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { formatNumbersInEnglish } from "../testing/englishNumbers";
 import { removalBody, removalTitle } from "./removal";
+
+formatNumbersInEnglish();
 
 describe("the Keep history question's body", () => {
   it("says 1 minute, not 1 minutes, and 1 more for one more", () => {
