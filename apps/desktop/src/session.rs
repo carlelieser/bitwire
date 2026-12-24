@@ -13,7 +13,7 @@ use crate::call_failure::CallFailure;
 use crate::link::{self, EngineInfo, Failure, Folders};
 use crate::tray::{self, Tray, face::Link};
 use crate::update;
-use crate::{clipboard, notify, settings_file};
+use crate::{clipboard, crash_reports, notify, settings_file};
 
 mod calls;
 mod slot;
@@ -260,10 +260,14 @@ async fn open<R: Runtime>(
 /// The settings the shell itself follows; `settings.changed` keeps them current.
 async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
     let asked_after = app.state::<clipboard::Watching>().changes();
+    let crash_asked_after = app.state::<crash_reports::Keeping>().changes();
     match settings(&app).await {
-        Ok(view) => app
-            .state::<clipboard::Watching>()
-            .learned(clipboard::watched_of(&view), asked_after),
+        Ok(view) => {
+            app.state::<clipboard::Watching>()
+                .learned(clipboard::watched_of(&view), asked_after);
+            app.state::<crash_reports::Keeping>()
+                .learned(view.crash_reports, crash_asked_after);
+        }
         Err(cause) => eprintln!("bitwire: can't read the engine's settings: {cause}"),
     }
 }
@@ -275,6 +279,7 @@ async fn forward<R: Runtime>(app: AppHandle<R>, events: Client) {
     link::forward(events, move |notification| {
         notify::on_engine_event(&windows, &notification);
         clipboard::on_engine_event(&windows, &notification);
+        crash_reports::on_engine_event(&windows, &notification);
         drop(windows.emit(ENGINE_EVENT, notification));
     })
     .await;

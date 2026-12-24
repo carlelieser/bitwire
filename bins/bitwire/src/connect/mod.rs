@@ -8,9 +8,11 @@ mod started;
 mod wait;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::location::Location;
+use bw_crash::{Reports, Switch};
 use bw_rpc_client::location;
 use bw_rpc_client::start::Pace;
 
@@ -66,11 +68,25 @@ pub struct LocalEngine<L = Process> {
     start: Start<L>,
     /// Kept with `-v`.
     log: Option<Log>,
+    /// The panic hook's, set from the settings the engine answers with.
+    crash_reports: Option<Switch>,
 }
 
 impl LocalEngine {
     pub fn new(global: &GlobalArgs) -> Self {
         Self::starting_with(global, Start::default())
+    }
+
+    /// The same engine, with this process's panic hook installed over its
+    /// data folder: it writes a report once an answer of the engine's says
+    /// `telemetry.crash_reports` is on (FEATURES F-7.3).
+    #[must_use]
+    pub fn keeping_crash_reports(mut self) -> Self {
+        if let Ok(at) = self.location() {
+            let reports = Reports::in_data_dir(&at.data, Arc::new(bw_crash::system_wall));
+            self.crash_reports = Some(bw_crash::install(reports, bw_crash::Process::Cli));
+        }
+        self
     }
 }
 
@@ -81,6 +97,7 @@ impl<L: Launch> LocalEngine<L> {
             may_spawn: !global.no_spawn,
             start,
             log: global.verbose.then(Log::default),
+            crash_reports: None,
         }
     }
 
@@ -129,7 +146,7 @@ impl<L: Launch> Connect for LocalEngine<L> {
                 .expect("the log")
                 .push(format!("connected to {endpoint}"));
         }
-        Ok(session.logging(self.log.clone()))
+        Ok(session.logging(self.log.clone()).keeping(self.crash_reports.clone()))
     }
 
     fn detail(&self) -> Vec<String> {

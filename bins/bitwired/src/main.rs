@@ -15,11 +15,14 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::paths::{self, Endpoint};
+use bw_crash::{Process, Reports, Switch};
 use bw_engine::{Engine, EngineConfig};
 use bw_rpc_client::location;
+use tokio::sync::watch;
 use warnings::write_warnings;
 
 mod warnings;
@@ -126,6 +129,8 @@ async fn serve() -> ExitCode {
         }
     };
     let notice = old_config_notice(&config);
+    let wall = Arc::new(bw_crash::system_wall);
+    let crash_reports = bw_crash::install(Reports::in_data_dir(&config.data_dir, wall), Process::Engine);
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => {
@@ -139,11 +144,8 @@ async fn serve() -> ExitCode {
     for notice in engine.policy_notices() {
         say(format_args!("warning: {notice}"));
     }
-    let endpoint = match engine.endpoint() {
-        Endpoint::Socket(path) => path.display().to_string(),
-        Endpoint::Pipe(name) => name.clone(),
-    };
-    say(format_args!("listening on {endpoint}"));
+    tokio::spawn(keep_crash_reports(engine.crash_reports(), crash_reports));
+    say(format_args!("listening on {}", shown(engine.endpoint())));
     tokio::spawn(write_warnings(engine.warnings(), |line| {
         say(format_args!("warning: {line}"));
     }));
@@ -153,6 +155,24 @@ async fn serve() -> ExitCode {
     }
     engine.shutdown().await;
     ExitCode::SUCCESS
+}
+
+fn shown(endpoint: &Endpoint) -> String {
+    match endpoint {
+        Endpoint::Socket(path) => path.display().to_string(),
+        Endpoint::Pipe(name) => name.clone(),
+    }
+}
+
+/// Keeps the panic hook's switch at `telemetry.crash_reports` as the
+/// engine changes it (FEATURES F-7.3).
+async fn keep_crash_reports(mut setting: watch::Receiver<bool>, switch: Switch) {
+    loop {
+        switch.set(*setting.borrow_and_update());
+        if setting.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 /// One line on stderr. Nobody may be reading it any more, as when the

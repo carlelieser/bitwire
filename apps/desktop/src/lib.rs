@@ -9,6 +9,7 @@ pub mod add;
 pub mod call_failure;
 pub mod clipboard;
 mod complaint;
+pub mod crash_reports;
 mod data_folder;
 pub mod job_file;
 pub mod left_over;
@@ -113,7 +114,8 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 /// Opens the main window and runs until the user quits. The engine keeps
 /// running unless they asked to stop it.
 pub fn run() {
-    let builder = with_commands(with_state(tauri::Builder::default()))
+    let keeping = crash_reports::install();
+    let builder = with_commands(with_state(tauri::Builder::default().manage(keeping)))
         // First, so a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
         .plugin(tauri_plugin_opener::init())

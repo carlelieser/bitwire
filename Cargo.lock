@@ -472,6 +472,7 @@ name = "bitwire"
 version = "0.1.0-dev"
 dependencies = [
  "bw-core",
+ "bw-crash",
  "bw-engine",
  "bw-rpc-client",
  "bw-testkit",
@@ -490,6 +491,7 @@ dependencies = [
  "base64 0.22.1",
  "block2",
  "bw-core",
+ "bw-crash",
  "bw-engine",
  "bw-rpc-client",
  "bw-testkit",
@@ -537,6 +539,7 @@ name = "bitwired"
 version = "0.1.0-dev"
 dependencies = [
  "bw-core",
+ "bw-crash",
  "bw-engine",
  "bw-rpc-client",
  "bw-testkit",
