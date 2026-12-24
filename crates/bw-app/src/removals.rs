@@ -18,6 +18,10 @@ pub(crate) struct Removals {
     open: Mutex<HashMap<RemovalId, Held>>,
     /// Told each time a batch has dealt with its records' data.
     settled: tokio::sync::Notify,
+    /// Jobs whose file work ended while the store refused to clear what
+    /// they owed: the next removal's commit clears it, before another job
+    /// can be removed on their names.
+    uncleared: Mutex<Vec<JobId>>,
 }
 
 #[derive(Debug)]
@@ -166,6 +170,15 @@ impl Removals {
         close_by(&mut open, now);
         let jobs = open.values().flat_map(|held| &held.jobs);
         jobs.map(|removed| removed.target.clone()).collect()
+    }
+
+    /// Keeps `ids` for the next removal's commit to clear.
+    pub(crate) fn clear_later(&self, ids: impl IntoIterator<Item = JobId>) {
+        self.uncleared.lock().expect("uncleared").extend(ids);
+    }
+
+    pub(crate) fn take_uncleared(&self) -> Vec<JobId> {
+        std::mem::take(&mut *self.uncleared.lock().expect("uncleared"))
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<RemovalId, Held>> {
