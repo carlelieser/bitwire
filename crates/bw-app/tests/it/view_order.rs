@@ -17,6 +17,7 @@ fn blocks_keep_the_order_a_sorted_vec_keeps() {
             let value = rng.u32(..SPLIT as u32 * 16);
             match expected.binary_search(&value) {
                 Err(at) => {
+                    assert_eq!(order.index_of(&value, Ord::cmp), None, "find {value}");
                     assert_eq!(order.insert(value, Ord::cmp), at, "insert {value}");
                     expected.insert(at, value);
                 }
