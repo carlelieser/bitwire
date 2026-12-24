@@ -10,6 +10,7 @@ use bw_core::ports::{
     StateError, StateErrorKind, StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::torrent::{FilePriority, TorrentProgress, TorrentRecord};
 
 use super::super::log::MemoryLog;
 
@@ -25,6 +26,8 @@ pub(super) struct Data {
     pub(super) hosts: HashMap<String, HostProfile>,
     pub(super) contexts: HashMap<JobId, SealedContext>,
     pub(super) responses: HashMap<JobId, ProbeResponse>,
+    pub(super) torrents: HashMap<JobId, TorrentRecord>,
+    pub(super) progress: HashMap<JobId, TorrentProgress>,
     pub(super) log: MemoryLog,
     /// File work removals owe, by job, with how many times it was refused.
     pub(super) removal_work: BTreeMap<JobId, (u32, RemovalWork)>,
@@ -54,6 +57,8 @@ impl Data {
             resources,
             request_context: self.contexts.get(&job).cloned(),
             last_response: self.responses.get(&job).cloned(),
+            torrent: self.torrents.get(&job).cloned(),
+            torrent_progress: self.progress.get(&job).cloned(),
             log: self.log.of_job(job, None).entries,
         }
     }
@@ -68,6 +73,9 @@ impl Data {
             StateWrite::DeleteRequestContext(job) => drop(self.contexts.remove(&job)),
             StateWrite::PutLastResponse { job, response } => self.put_response(job, response)?,
             StateWrite::DeleteLastResponse(job) => drop(self.responses.remove(&job)),
+            StateWrite::PutTorrent { job, torrent } => self.put_torrent(job, *torrent)?,
+            StateWrite::PutTorrentProgress { job, progress } => self.put_progress(job, *progress)?,
+            StateWrite::PutTorrentPriorities { job, priorities } => self.put_priorities(job, priorities)?,
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::AppendLog { job, entry } => {
                 self.has_job(job).map(|()| self.log.append(job, entry))?
@@ -112,6 +120,28 @@ impl Data {
             return Err(missing("queue that no job is in"));
         }
         self.queues.retain(|queue| queue.id != id);
+        Ok(())
+    }
+
+    /// A stored torrent keeps its priorities.
+    fn put_torrent(&mut self, job: JobId, mut torrent: TorrentRecord) -> Result<(), StateError> {
+        self.has_job(job)?;
+        if let Some(stored) = self.torrents.remove(&job) {
+            torrent.priorities = stored.priorities;
+        }
+        self.torrents.insert(job, torrent);
+        Ok(())
+    }
+
+    fn put_progress(&mut self, job: JobId, progress: TorrentProgress) -> Result<(), StateError> {
+        self.has_job(job)?;
+        self.progress.insert(job, progress);
+        Ok(())
+    }
+
+    fn put_priorities(&mut self, job: JobId, priorities: Vec<FilePriority>) -> Result<(), StateError> {
+        let torrent = self.torrents.get_mut(&job).ok_or_else(|| missing("torrent"))?;
+        torrent.priorities = priorities;
         Ok(())
     }
 
@@ -161,6 +191,8 @@ impl Data {
         self.jobs.remove(&id);
         self.contexts.remove(&id);
         self.responses.remove(&id);
+        self.torrents.remove(&id);
+        self.progress.remove(&id);
         self.log.remove(id);
         let (gone, kept) = std::mem::take(&mut self.resources)
             .into_iter()

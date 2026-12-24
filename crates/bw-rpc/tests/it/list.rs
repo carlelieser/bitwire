@@ -79,7 +79,7 @@ async fn settled(peer: &mut Peer, input: &str, state: &str) -> Value {
     let id = add(peer, &[input]).await.remove(0);
     loop {
         let event = peer.notification_named("job.state").await;
-        if event["id"] == id && event["job"]["state"] == state {
+        if event["id"] == id && event["current"] == state {
             return id;
         }
     }

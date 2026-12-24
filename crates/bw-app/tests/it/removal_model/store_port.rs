@@ -12,6 +12,7 @@ use bw_core::ports::{
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
+use bw_core::torrent::{TorrentProgress, TorrentRecord};
 
 use super::store::ModelStore;
 
@@ -120,6 +121,15 @@ impl StatePort for ModelStore {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
         self.read(self.shared.inner.job_with_log(job, after)).await
+    }
+
+    async fn torrent(&self, job: JobId) -> Result<Option<TorrentRecord>, StateError> {
+        self.read_of(&[job], self.shared.inner.torrent(job)).await
+    }
+
+    async fn torrent_progress(&self, job: JobId) -> Result<Option<TorrentProgress>, StateError> {
+        self.read_of(&[job], self.shared.inner.torrent_progress(job))
+            .await
     }
 
     async fn removal_work(&self, limit: usize) -> Result<Vec<bw_core::ports::RemovalWork>, StateError> {

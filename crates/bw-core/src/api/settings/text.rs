@@ -45,6 +45,7 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("limits.download", SettingKind::Text),
     ("limits.presets", SettingKind::List),
     ("engine.idle_exit", SettingKind::Text),
+    ("plugins.allow_sideload", SettingKind::Switch),
 ];
 
 /// The one key `settings.get` leaves out: when there is no download limit.

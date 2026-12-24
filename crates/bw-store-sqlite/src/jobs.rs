@@ -9,12 +9,12 @@ use bw_core::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord};
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
-use crate::checksums;
 use crate::codec::{
     corrupt, decode_conflict, decode_directory, decode_download_limit, decode_file_replaced,
     decode_folder_kept, decode_max_connections, decode_state, encode_locator, encode_options, encode_state,
     from_sql_int, parsed, to_sql_int,
 };
+use crate::{checksums, swarm_options};
 
 const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)
@@ -22,7 +22,8 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
          queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
          state = excluded.state, total_bytes = excluded.total_bytes,
          completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
-         completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
+         completed_at = excluded.completed_at, options = bw_kept_options(jobs.options, excluded.options),
+         position = excluded.position,
          error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
          started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
          disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed,
@@ -40,7 +41,8 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
 /// watch, hold what is stored: it sets only the others, so a checkpoint
 /// rewrites no index and fires no trigger. Its parameters are `PUT_JOB`'s.
 const PUT_UNINDEXED: &str = "UPDATE jobs SET
-         completed_bytes = ?7, completed_at = ?9, options = ?10, error_message = ?12, mime = ?13,
+         completed_bytes = ?7, completed_at = ?9, options = bw_kept_options(options, ?10),
+         error_message = ?12, mime = ?13,
          has_ranges = ?14, started_at = ?15, elapsed_seconds = ?16, disk_full_volume = ?17,
          disk_full_needed = ?18, retry_at = ?19, mismatch_restarts = ?20, has_seen_content_digest = ?22,
          error_detail = ?23, context_revision = ?24, is_category_chosen = ?26,
@@ -137,6 +139,8 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         is_category_chosen: row.get(25)?,
         is_folder_by_category: row.get(26)?,
         folder_kept: parsed(row, 9, "job options", decode_folder_kept)?,
+        seeding: parsed(row, 9, "job options", swarm_options::decode_seeding)?,
+        swarm: parsed(row, 9, "job options", swarm_options::decode_swarm)?,
     })
 }
 

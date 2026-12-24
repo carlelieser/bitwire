@@ -1,6 +1,7 @@
 //! A change of state staged under the jobs lock, then stored with others
 //! in one batch.
 
+use bw_core::api::job::JobErrorView;
 use bw_core::checksum::Checksum;
 use bw_core::job::State;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
@@ -136,8 +137,10 @@ impl Jobs {
             if previous != job.state {
                 let state = DomainEvent::JobState {
                     job: job.id,
+                    name: job.name.clone(),
                     previous,
                     current: job.state,
+                    error: JobErrorView::of(&job),
                     at: now.wall,
                 };
                 self.events.publish(state);

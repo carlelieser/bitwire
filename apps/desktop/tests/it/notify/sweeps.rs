@@ -3,12 +3,13 @@
 
 use std::time::Duration;
 
+use super::{failed, finished};
 use bitwire_desktop::clipboard::CopiedLink;
 use bitwire_desktop::notify::activation::parts_of;
 use bitwire_desktop::notify::center::{Delivered, expired, gone_at_quit, gone_at_start, still_listed};
 use bitwire_desktop::notify::content::{Content, Kind, Notification};
 use bitwire_desktop::notify::notifier::ANSWERABLE;
-use bitwire_desktop::notify::wording::{added, copied_links, failed, finished};
+use bitwire_desktop::notify::wording::{added, copied_links};
 use bw_core::api::job::JobView;
 
 use super::job;

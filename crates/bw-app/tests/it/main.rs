@@ -136,6 +136,7 @@ mod tuning;
 mod unchecked;
 mod undigested;
 mod undo;
+mod undo_torrent;
 mod undo_trash;
 mod unread_warnings;
 mod verify;

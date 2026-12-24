@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
+use bw_core::ports::{FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
 use bw_testkit::fakes::MemoryStorage;
 use bytes::Bytes;
 
@@ -178,6 +178,10 @@ impl StoragePort for ModelDisk {
         let (trashed, file) = (trashed.to_owned(), file.clone());
         let call = |inner: Arc<MemoryStorage>| async move { inner.restore(&trashed, &file).await };
         self.detached(held, call).await
+    }
+
+    async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
+        self.plain(self.shared.inner.open_finished(folder, placed)).await
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

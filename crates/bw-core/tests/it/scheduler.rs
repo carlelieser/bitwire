@@ -57,6 +57,8 @@ fn job(n: u128, queue: QueueId, state: State) -> JobRecord {
         is_folder_by_category: false,
         folder_kept: None,
         is_file_replaced: false,
+        seeding: None,
+        swarm: Default::default(),
         conflict: Default::default(),
     }
 }
