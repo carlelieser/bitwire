@@ -6,11 +6,14 @@ use std::process::{Command, ExitCode, Stdio};
 
 use xtask::bench::{self, Results};
 use xtask::vendor::{self, Origin, Outcome};
-use xtask::{feed, test_time};
+use xtask::{feed, msi, release_git, test_time, version};
 
 const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
   cargo xtask check-test-time
+  cargo xtask check-version
+  cargo xtask release-check [--tag <tag>]
+  cargo xtask wix-config
   cargo xtask bench [--record <machine>] [--compare <machine>]
   cargo xtask fuzz [<target>] [--seconds <n>]
   cargo xtask update-feed <packages> <output> [--url <base>]
@@ -21,6 +24,9 @@ fn main() -> ExitCode {
     let result = match args.split_first() {
         Some((task, rest)) if task == "check-layers" => run_check_layers(rest),
         Some((task, [])) if task == "check-test-time" => run_check_test_time(),
+        Some((task, [])) if task == "check-version" => run_check_version(),
+        Some((task, rest)) if task == "release-check" => run_release_check(rest),
+        Some((task, [])) if task == "wix-config" => run_wix_config(),
         Some((task, rest)) if task == "bench" => run_bench(rest),
         Some((task, rest)) if task == "fuzz" => run_fuzz(rest),
         Some((task, rest)) if task == "update-feed" => run_update_feed(rest),
@@ -106,6 +112,33 @@ fn run_vendor_torrent(args: &[String]) -> Result<(), Failure> {
         };
         println!("vendor-torrent: {} {} {done}", source.name, source.version);
     }
+    Ok(())
+}
+
+fn run_check_version() -> Result<(), Failure> {
+    version::check_version(env!("CARGO_PKG_VERSION"))?;
+    println!("check-version: ok");
+    Ok(())
+}
+
+/// Without `--tag`, prints the tag this version needs.
+fn run_release_check(args: &[String]) -> Result<(), Failure> {
+    let version = env!("CARGO_PKG_VERSION");
+    match args {
+        [] => println!("release-check: this version needs the tag v{version}"),
+        [flag, tag] if flag == "--tag" => {
+            let branches = release_git::release_branches_containing(&format!("refs/tags/{tag}"))?;
+            version::release_check(tag, version, &branches)?;
+            println!("release-check: ok");
+        }
+        _ => return Err(Failure::Usage),
+    }
+    Ok(())
+}
+
+/// Prints the Tauri config that sets the MSI's version, for `--config`.
+fn run_wix_config() -> Result<(), Failure> {
+    println!("{}", msi::wix_config(env!("CARGO_PKG_VERSION"))?);
     Ok(())
 }
 

@@ -10,6 +10,7 @@
 mod basics;
 mod checks;
 mod limits;
+mod rules;
 mod store;
 
 use std::net::SocketAddr;
@@ -44,8 +45,10 @@ pub trait Leecher: Send + Sync {
     fn received(&self, job: JobId, piece: u32) -> Option<Vec<u8>>;
 }
 
-/// At most this many `Stats` come before the event a check waits for.
-const MAX_STATS: usize = 1_000;
+/// At most this many `Stats` come before the event a check waits for: an
+/// active session sends one each second at least, so a check fails within
+/// 30 seconds of the session's clock instead of hanging.
+const MAX_STATS: usize = 30;
 
 pub async fn run(port: &dyn SwarmPort, leecher: &dyn Leecher, fixture: &Fixture) {
     let suite = Suite {
@@ -56,6 +59,7 @@ pub async fn run(port: &dyn SwarmPort, leecher: &dyn Leecher, fixture: &Fixture)
     basics::run(&suite).await;
     store::run(&suite).await;
     limits::run(&suite).await;
+    rules::run(&suite).await;
 }
 
 struct Suite<'a> {
@@ -135,6 +139,7 @@ impl Trial<'_> {
             have,
             down: None,
             up: None,
+            is_discovery_allowed: true,
         }
     }
 
@@ -148,15 +153,16 @@ impl Trial<'_> {
     }
 }
 
-/// The next event that is not `Stats`.
-async fn next(session: &mut dyn SwarmSession) -> SwarmEvent {
+/// The next event that is not `Stats`, which a check names as what it
+/// waits for.
+async fn next(session: &mut dyn SwarmSession, awaited: &str) -> SwarmEvent {
     for _ in 0..MAX_STATS {
         match session.next_event().await {
             SwarmEvent::Stats(_) => {}
             event => return event,
         }
     }
-    panic!("only stats after {MAX_STATS} events");
+    panic!("no {awaited} after {MAX_STATS} Stats");
 }
 
 /// The pieces verified until `Finished`. A piece may fail and come again,
@@ -164,7 +170,7 @@ async fn next(session: &mut dyn SwarmSession) -> SwarmEvent {
 async fn fetch_all(session: &mut dyn SwarmSession, count: u32) -> PieceSet {
     let mut verified = PieceSet::empty(count);
     for _ in 0..=4 * count {
-        match next(session).await {
+        match next(session, "a piece or Finished").await {
             SwarmEvent::PieceVerified(piece) => {
                 assert!(verified.insert(piece), "piece {piece} verified twice")
             }

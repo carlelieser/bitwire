@@ -1,14 +1,16 @@
 //! What `plugin.wasm` exports, read without compiling it: the host only
-//! accepts a component whose exports cover `lifecycle` and every manifest
-//! extension (PLUGINS §6).
+//! accepts a component within the code limits ([`super::code`]) whose
+//! exports cover `lifecycle` and every manifest extension (PLUGINS §6).
 
 use wasmparser::{Parser, Payload, Validator, WasmFeatures};
 
+use super::code::CodeSize;
 use super::error::{PackageError, PackageErrorKind};
 use crate::manifest::Manifest;
 use crate::wit::{API_VERSION, PACKAGE};
 
-/// Validates the component and returns its top-level export names.
+/// Checks the component's code size, validates it, and returns its
+/// top-level export names.
 pub(crate) fn exports(wasm: &[u8]) -> Result<Vec<String>, PackageError> {
     if !Parser::is_component(wasm) {
         let reason = "plugin.wasm is not a WebAssembly component";
@@ -20,6 +22,7 @@ pub(crate) fn exports(wasm: &[u8]) -> Result<Vec<String>, PackageError> {
             format!("plugin.wasm: {}", error.message()),
         )
     };
+    CodeSize::of(wasm).map_err(invalid)?.check()?;
     Validator::new_with_features(WasmFeatures::default())
         .validate_all(wasm)
         .map_err(invalid)?;

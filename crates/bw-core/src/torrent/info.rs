@@ -235,7 +235,7 @@ fn lay_out(
             continue;
         }
         let placed = match root {
-            Root::File(name) => Some(layout.place(&[name.to_owned()])),
+            Root::File(name) => layout.place(&[name.to_owned()]),
             Root::Folder(name) => layout.place_listed(name, &given.components),
         };
         let placed = placed.ok_or_else(|| MetainfoError::at(MetainfoErrorKind::EmptyPath, index))?;
