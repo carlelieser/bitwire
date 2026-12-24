@@ -22,6 +22,13 @@
           "input": {
             "type": "string"
           },
+          "key": {
+            "description": "128 random bits as 32 hex digits, new for each row. A job that holds\nit answers the row as the same add, when the row is the one that\nadded it, and refuses it with `data.field: \"key\"` when it is not.\nFree again once its job is forgotten.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "description": "The file's name, instead of the one the server suggests.",
             "type": [
@@ -206,6 +213,13 @@
               "format": "uint32",
               "minimum": 0,
               "type": "integer"
+            },
+            "type": "array"
+          },
+          "sameAdd": {
+            "description": "The inputs whose key a job already held for the same row, each with\nthat job's id: the same add, sent again, which added nothing. Absent\nwhen none.",
+            "items": {
+              "$ref": "#/components/schemas/SameAdd"
             },
             "type": "array"
           },
@@ -1275,7 +1289,7 @@
             ]
           },
           "path": {
-            "description": "`invalid_input` with a request option's or a category's `field`, a\njob's `downloadLimit`, or `data.allowed`: where in the params the\nrefused value is, such as `inputs[1].options.headers[0].value`,\n`categories.user[2].name`, or a setting's key; never the value.",
+            "description": "`invalid_input` with a request option's or a category's `field`, a\njob's `downloadLimit`, or `data.allowed`, and `invalid_params` with\n`field` `key`: where in the params the refused value is, such as\n`inputs[1].options.headers[0].value`, `categories.user[2].name`,\n`inputs[3].key`, or a setting's key; never the value.",
             "type": [
               "string",
               "null"
@@ -1459,6 +1473,11 @@
           {
             "const": "input",
             "description": "A job's link: an input of `job.add`, `job.previewNames`, or\n`job.checkDuplicates`, or the `input` of `job.probe` or\n`job.refreshSource`.",
+            "type": "string"
+          },
+          {
+            "const": "key",
+            "description": "A `job.add` row's `key`: not 32 hex digits, given by an earlier\nrow, or held by a job another row added.",
             "type": "string"
           },
           {
@@ -3496,6 +3515,13 @@
             "description": "The row's URL, magnet link, or absolute file path.",
             "type": "string"
           },
+          "key": {
+            "description": "The row's add key, as `job.add` takes it, so a row sends the same\nfields to both. Never read here, and never refused.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "mime": {
             "description": "The media type `job.probe` found, which category sorting places a\nfile by once its name has no extension the categories know.",
             "type": [
@@ -4478,6 +4504,26 @@
         "required": [
           "code",
           "message"
+        ],
+        "type": "object"
+      },
+      "SameAdd": {
+        "description": "An input answered with the job its key already added.",
+        "properties": {
+          "id": {
+            "description": "The job's id.",
+            "type": "string"
+          },
+          "index": {
+            "description": "Its index in `inputs`.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "id"
         ],
         "type": "object"
       },
