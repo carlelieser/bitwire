@@ -32,7 +32,14 @@ pub(super) async fn serve(mut stream: TcpStream, setup: Setup) {
         ProxyAnswer::Silent => std::future::pending().await,
         _ => 0,
     };
-    let mut reply = vec![5, code, 0, 1, 127, 0, 0, 1];
+    let mut reply = vec![5, code, 0];
+    if setup.answer == ProxyAnswer::BoundName {
+        let name = b"proxy.example";
+        reply.extend([3, u8::try_from(name.len()).expect("a short name")]);
+        reply.extend(name);
+    } else {
+        reply.extend([1, 127, 0, 0, 1]);
+    }
     reply.extend(setup.upstream.port().to_be_bytes());
     let answered = stream.write_all(&reply).await;
     if code == 0 && answered.is_ok() {

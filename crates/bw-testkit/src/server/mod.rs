@@ -39,6 +39,7 @@ pub use fault::{Fault, Gate};
 pub use proxy::{Asked, FakeProxy, ProxyAnswer, ProxyProtocol};
 pub use redirect::Redirect;
 pub use sign_in::{Scheme, SignIn};
+pub use tls::Handshake;
 
 use self::connection::{Open, accept_loop};
 use self::wire::Timing;
@@ -117,6 +118,7 @@ struct Shared {
     /// `Range` headers whose next response gets a wrong content digest.
     wrong_digests: HashMap<String, Vec<String>>,
     requests: Vec<Recorded>,
+    handshakes: Vec<Handshake>,
     /// Bytes per second for each response body.
     rate: Option<u64>,
     connections: Connections,
@@ -165,6 +167,11 @@ impl FaultServer {
     /// [`FaultServer::root_certificate`].
     pub async fn start_tls() -> Self {
         Self::listen_tls(tls::generate()).await
+    }
+
+    /// Like [`FaultServer::start_tls`], with `name` in the certificate too.
+    pub async fn start_tls_for(name: &str) -> Self {
+        Self::listen_tls(tls::generate_for(Some(name))).await
     }
 
     /// Serves HTTPS with a self-signed certificate for `localhost` and
@@ -241,6 +248,11 @@ impl FaultServer {
             .entry(path.to_owned())
             .or_default()
             .push(range.to_owned());
+    }
+
+    /// Every TLS handshake so far, in order.
+    pub fn handshakes(&self) -> Vec<Handshake> {
+        self.lock().handshakes.clone()
     }
 
     pub fn requests(&self) -> Vec<Recorded> {
