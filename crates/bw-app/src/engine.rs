@@ -164,7 +164,12 @@ impl Engine {
     /// engine was created, up to the last `WARNINGS_KEPT`; a later call
     /// holds the lines from then on.
     pub fn warnings(&self) -> broadcast::Receiver<String> {
-        let first = self.core.first_warnings.lock().expect("first warnings lock").take();
+        let first = self
+            .core
+            .first_warnings
+            .lock()
+            .expect("first warnings lock")
+            .take();
         first.unwrap_or_else(|| self.core.warnings.subscribe())
     }
 

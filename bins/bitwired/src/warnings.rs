@@ -44,7 +44,13 @@ mod tests {
 
         assert_eq!(
             lines,
-            ["3 engine warnings were lost", "line 3", "line 4", "line 5", "line 6"]
+            [
+                "3 engine warnings were lost",
+                "line 3",
+                "line 4",
+                "line 5",
+                "line 6"
+            ]
         );
     }
 }
