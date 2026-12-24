@@ -21,6 +21,7 @@ export async function checkRaise(context: ScenarioContext, check: CheckSpec): Pr
   const hasFocus = await waitFor("Settings has keyboard focus", 5_000, async () => ((await app.browser.execute(() => document.hasFocus())) ? true : undefined)).catch(() => false);
   const shots = await context.evidence.step("step1-settings-raised", app);
   const count = (await settingsHandles(app)).length;
-  context.record.verify(check, { isMet: hasFocus && count === 1, observed: `Settings has keyboard focus within 5 s of Ctrl+, in the main window: ${hasFocus ? "yes" : "no"}; settings windows: ${count}`, evidence: [...behind, ...shots] });
+  const toolkit = (await context.guest.exec("dpkg-query -W -f='${Package} ${Version}\\n' 'libgtk-3-0*' 'libwebkit2gtk-4.1-0*' gnome-shell 2>/dev/null; echo session $XDG_SESSION_TYPE")).trim();
+  context.record.verify(check, { isMet: hasFocus && count === 1, observed: `Settings has keyboard focus within 5 s of Ctrl+, in the main window: ${hasFocus ? "yes" : "no"}; settings windows: ${count}\nguest toolkit (A-114):\n${toolkit}`, evidence: [...behind, ...shots] });
   return hasFocus;
 }
