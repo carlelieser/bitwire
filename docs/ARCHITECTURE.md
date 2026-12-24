@@ -1863,6 +1863,10 @@ Conventions:
   engine's limit from `settings.get` and see it change in
   `engine.limits` and `settings.changed`, and a queue's in
   `queue.changed`.
+- A setting without a default (`KEYS_WITHOUT_DEFAULT`: `limits.download`,
+  `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent
+  from `settings.get` and `settings.changed` while it has no value, never
+  `null`; `settings.patch` unsets one with `null`.
 - `settings.get` reports the managed policy when the machine has one, as
   `policy { origin, ignoredKeys[] }`: where it was read from, and each
   entry of any layer the engine left out, as `{ key, layer, reason }` with
@@ -2717,6 +2721,10 @@ retried, and never what a plugin reports).
 `detail` says what the failure was beyond its kind, when the engine could
 tell: `unresolved_host`, `proxy_unreachable` (for `network`: the job's
 proxy could not be reached, or sent nothing for `connections.read_timeout`),
+`proxy_refused` (for `network`: the proxy would not connect to the target,
+or answered with something other than its protocol or past its 16 KiB
+header bound), `proxy` (for `tls`: TLS failed with the `https` proxy, not
+with the target),
 `untrusted_certificate`, for `file_exists` the
 policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder
 with the name (`folder_in_the_way`), and for `storage`,
@@ -3057,19 +3065,36 @@ follow a redirect only to the same origin, as above. Connections to listed
 hosts are pooled apart from checked ones, so neither kind ever carries a
 request meant for the other.
 
-**Proxies.** The HTTP adapter has its own connector (A-105): HTTP CONNECT
-over TCP, or over TLS to an `https` proxy, whose certificate is always
-checked, `tls.insecure_hosts` aside; and SOCKS5 with no sign-in, sent the
-target's name when `proxy.manual.remote_dns` is on, so the name is never
-looked up here, and else the address looked up here. A proxy's answer is
-read to at most 16 KiB of header, and a proxy that sends nothing for
-`connections.read_timeout` on the engine's clock fails the request. The
-route is decided on the target's name or address before any lookup, so a
-bypass entry that names an address does not match a name that resolves to
-it. Each request takes the proxy setting in effect when it is made, a
-running download's next request included, and connections are pooled per
-setting, so none made under the old one carries a request after a
-change. Credentials, the system proxy, and PAC are not built yet: `system`
+**Proxies.** The HTTP adapter has its own connector (A-105). Through an
+HTTP proxy, over TCP or over TLS to an `https` proxy, a plain-`http`
+target's requests go in absolute form (`GET http://host/path`), and an
+`https` target gets an HTTP CONNECT tunnel: common proxies allow CONNECT
+to port 443 only. SOCKS5, with no sign-in, tunnels both; it is sent the
+target's name when `proxy.remote_dns` is on, so the name is never looked
+up here, and else the address looked up here. An `https` proxy's
+certificate is always checked: `tls.insecure_hosts` names targets only,
+so listing the proxy's host changes nothing for it. Reaching the proxy
+and a tunnel's handshake must end within `connections.read_timeout` on
+the engine's clock, and a CONNECT answer's header may hold at most
+16 KiB, past which it is not read and the request fails. Every failure
+on the way names the proxy in its detail
+([§9.3](#93-errors)): `proxy_unreachable` when it cannot be reached or
+sends nothing before the connection is made, whichever of that bound and
+the request's own wait runs out first; `proxy_refused` when it will not
+connect or answers with something other than its protocol, retried
+unless its policy refuses the target (a `403` to CONNECT, SOCKS5's "not
+allowed by ruleset"), which no retry changes; `tls` with `proxy` when TLS
+with it fails; `proxy_sign_in_needed` for a `407`. A proxy's own answer
+to a request in absolute form cannot be told from the target's, so it
+counts as the target's. The route is decided on the target's name or
+address before any lookup, so a bypass entry that names an address does
+not match a name that resolves to it. Each request takes the proxy
+setting in effect when it is made, a running download's next request
+included; a redirect or a sign-in's re-send is part of its request and
+finishes under the setting the request started with. Connections are
+pooled per setting, so none made under the old one carries a new
+request after a change, and the old pools go once no request holds
+them. Credentials, the system proxy, and PAC are not built yet: `system`
 goes direct (F-2.5).
 
 **File vault.** With `credentials.backend = "vault"` (headless installs
@@ -3121,11 +3146,11 @@ is the empty list.
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
 | `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers: at most 64, each 1 to 16 letters or digits, read without a dot and in lowercase, repeats dropped; an empty list offers nothing. Variables and `--set` list them between commas |
 | `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set, and is refused without them. `system` is not built yet (F-2.5): it connects directly |
-| `proxy.manual.kind`            | `"http"`      | `http` (CONNECT), `https` (CONNECT over TLS to the proxy, its certificate always checked), `socks5` |
+| `proxy.manual.type`            | `"http"`      | `http` (requests in absolute form, CONNECT for `https` targets), `https` (the same over TLS to the proxy, its certificate always checked), `socks5` |
 | `proxy.manual.host`, `.port`   | unset         | The manual proxy: a host name of at most 253 bytes (IDNA, lower case) or an IP address; a port from 1 to 65535 that is not on the Fetch standard's blocked-port list; `null` unsets either |
-| `proxy.manual.remote_dns`      | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; HTTP CONNECT always names the target |
+| `proxy.remote_dns`             | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; an HTTP proxy is always sent the target's name |
 | `proxy.manual.user`            | unset         | At most 256 bytes; the password is held by `CredentialPort`, not here |
-| `proxy.bypass`                 | `[]`          | At most 256 entries going direct: a host, `*.domain` or `.domain` (that domain and every name under it, on a label boundary), an IP address, or a CIDR range; matched on the target's name or address before any lookup; loopback (`localhost`, 127.0.0.0/8, `::1`) always goes direct |
+| `proxy.bypass`                 | `[]`          | At most 256 entries going direct: a host, `*.domain` or `.domain` (that domain and every name under it, on a label boundary), an IP address, or a CIDR range (an IPv4-mapped IPv6 one is kept as the IPv4 range); a trailing dot is dropped; matched on the target's name or address before any lookup; loopback (`localhost` and every name under it, 127.0.0.0/8, `::1`) always goes direct |
 | `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
 | `engine.idle_exit`             | `"10m"`       | How long the engine runs idle before it exits ([§2](#2-system-context)): 1 minute to 24 hours, or `"never"`; `never` on headless installs |
