@@ -19,7 +19,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_)
         | AppError::TooLong(_)
-        | AppError::SortedFolderTooLong { .. }
+        | AppError::PathTooLong { .. }
         | AppError::InvalidPolicy(_)
         | AppError::RequestOption(_)
         | AppError::Category(_)
@@ -85,7 +85,7 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.path = Some(refusal.key.clone());
             data.allowed = Some(refusal.allowed.clone());
         }
-        AppError::TooLong(refusal) | AppError::SortedFolderTooLong { refusal, .. } => {
+        AppError::TooLong(refusal) | AppError::PathTooLong { refusal, .. } => {
             *data = too_long_data(*refusal);
         }
         AppError::ConnectionsInUse(limit) => data.limit = Some(*limit),

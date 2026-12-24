@@ -1924,13 +1924,18 @@ Conventions:
   `data.size` `{ bytes, maxBytes }`; the message never quotes it. The
   folder is checked again after category sorting placed the job (its
   category's folder, by default `storage.default_dir` and the category's
-  name): an add whose placed folder would pass the bound is refused at
-  its row, `data.path` `inputs[3]`, and a job already added that sorting
-  would move past it keeps the folder it has; the job then holds
-  `folderKept { reason: "tooLong", category }` in its view until sorting
-  places it or its folder is set. `job.previewNames` places each row as
-  `job.add` does, so a row whose placed folder would pass the bound is
-  refused there the same way, at its row, before the add. A
+  name): a job, added or being added, whose placed folder would pass
+  the bound keeps the folder it has without its category's (the folder
+  given, else `storage.default_dir`) and holds `folderKept { reason:
+  "tooLong", category }`; `job.previewNames` places each row as
+  `job.add` does and names the same `folderKept` for the row, refusing
+  nothing. The job holds `folderKept` in its view until sorting places
+  it or its folder is set. A file path whose folder and name together
+  would pass the folder's bound has no other folder to keep: `job.add`
+  refuses its row, `data.path` `inputs[3]`, and never gives it
+  `folderKept`, and `job.previewNames` answers that row `kind:
+  "refused"` with the add's refusal in its `error` (every row's, for a
+  shared folder past its bound). A
   checksum or name past its bound is `invalid_input` too, quoted only
   when short. The arithmetic: escaped as JSON, a byte takes at most six
   (a control character), so the link takes at most 384 KiB, the folder
@@ -2051,7 +2056,11 @@ Conventions:
   add lists it in `notAdded`), `will_fail { policy }` (`skip` with a name the
   server gave, or `fail`, and a file there: the job is added and fails with
   `file_exists` before fetching), `folder_in_the_way` (policy `overwrite`,
-  a folder there), `unnamed`, and `invalid_name` (a name `job.add` refuses).
+  a folder there), `unnamed`, `invalid_name` (a name `job.add` refuses),
+  and `refused` (a file path too long, which the add refuses at the row,
+  "A job's texts are bounded" above). A row also
+  carries `folderKept` when category sorting would keep its folder, and
+  `error`, the add's refusal of the row, with `refused`.
   The answer comes from the rules the add and each job's plan settle names
   with (`Shared::settle_name`, `plan::name_to_settle`, [§7.5](#75-disk-io)),
   in two passes as they apply them. First each row, in order, claims the

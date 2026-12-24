@@ -36,9 +36,9 @@ pub enum AppError {
     RequestOption(RequestRefusal),
     /// A link or folder longer than a job's may be.
     TooLong(TooLong),
-    /// The folder category sorting would put a new job in is longer than a
-    /// job's may be; `row` is the job's place in an add of several.
-    SortedFolderTooLong {
+    /// A new job's file path, its folder and name together, is longer than
+    /// a job's folder may be; `row` is the job's place in an add of several.
+    PathTooLong {
         refusal: TooLong,
         row: Option<usize>,
     },
@@ -120,7 +120,7 @@ impl fmt::Display for AppError {
             ),
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
-            Self::TooLong(refusal) | Self::SortedFolderTooLong { refusal, .. } => {
+            Self::TooLong(refusal) | Self::PathTooLong { refusal, .. } => {
                 write!(formatter, "{refusal}")
             }
             Self::Category(refusal) => write!(formatter, "{refusal}"),
@@ -169,14 +169,14 @@ impl AppError {
     }
 
     /// The refusal of the add at `row`, which names the row when it is an
-    /// input no protocol takes or the folder its category gives it.
+    /// input no protocol takes or a file path too long.
     pub(crate) fn at_row(self, row: usize) -> Self {
         match self {
             Self::Unsupported { input, .. } => Self::Unsupported {
                 input,
                 row: Some(row),
             },
-            Self::SortedFolderTooLong { refusal, .. } => Self::SortedFolderTooLong {
+            Self::PathTooLong { refusal, .. } => Self::PathTooLong {
                 refusal,
                 row: Some(row),
             },

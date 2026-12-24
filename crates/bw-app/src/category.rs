@@ -43,9 +43,9 @@ pub(crate) fn place(job: &mut JobRecord, settings: &Settings) -> Result<(), TooL
 }
 
 /// Puts a job that category sorting placed in its category's folder,
-/// unless that folder is longer than a job's may be: a job already added
-/// then keeps the folder it has, which was within the bound, and holds
-/// why until sorting places it.
+/// unless that folder is longer than a job's may be: a job, added or being
+/// added, then keeps the folder it has without its category's, which is
+/// within the bound, and holds why until sorting places it (P-40).
 pub(crate) fn place_or_keep(job: &mut JobRecord, settings: &Settings) {
     if !job.is_folder_by_category {
         return;
