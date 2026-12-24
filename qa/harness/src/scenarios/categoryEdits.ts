@@ -1,5 +1,6 @@
-import { chooseSection, openSettings } from "../app/settings.ts";
-import { waitForMainWindow } from "../app/screens.ts";
+import { chooseSection, openSettings, settingsHandles } from "../app/settings.ts";
+import { waitForMainWindow, type Machine } from "../app/screens.ts";
+import { press } from "../app/ui.ts";
 import { fixtureById } from "../fixtures/catalog.ts";
 import { guestSha256 } from "../guest/files.ts";
 import type { Scenario, ScenarioContext } from "../run/context.ts";
@@ -47,8 +48,7 @@ async function prepare(context: ScenarioContext): Promise<Windows> {
   await chooseSection(machine, "Categories", 5_000);
   await fillCategorySheet(machine, { name: "Raw data", extensions: ["bin\n"], folder: BINS });
   await addCategory(machine, "Raw data", 5_000);
-  await app.browser.closeWindow();
-  await app.browser.switchToWindow(main);
+  await closeSettings(machine, main);
   await addThroughDialog(context, [fixtureUrl("FX-SMALL"), fixtureUrl("FX-SIDECAR")], "setup-add");
   await waitForState(context, "small.bin", "complete", 60_000);
   await waitForState(context, "file.iso", "complete", 60_000);
@@ -56,6 +56,14 @@ async function prepare(context: ScenarioContext): Promise<Windows> {
   await openSettings(machine, 10_000);
   await chooseSection(machine, "Categories", 5_000);
   return { main, settings };
+}
+
+/** Closes the focused Settings window as the person would, with Alt+F4 on the real keyboard, and goes back to the main window. */
+async function closeSettings(machine: Machine, main: string): Promise<void> {
+  await waitFor("Settings has keyboard focus", 5_000, async () => ((await machine.app.browser.execute(() => document.hasFocus())) ? true : undefined));
+  await press(machine.hypervisor, ["alt", "f4"]);
+  await machine.app.browser.switchToWindow(main);
+  await waitFor("Settings window closed", 5_000, async () => ((await settingsHandles(machine.app)).length === 0 ? true : undefined));
 }
 
 const describeNames = (lists: Awaited<ReturnType<typeof categoryLists>>) => `built-in: ${lists.builtin.map((item) => item.name).join(", ")}\nyours: ${lists.user.map((item) => item.name).join(", ") || "none"}`;
