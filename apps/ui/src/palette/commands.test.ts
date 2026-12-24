@@ -4,7 +4,8 @@ import type { JobView } from "../engine/rpc.gen";
 import { menuGroups } from "../jobs/actions";
 import type { Row } from "../jobs/table";
 import { DEFAULTS } from "../settings/client";
-import { countJobs } from "../sidebar/counts";
+import { jobCounts } from "../preview/fakeCounts";
+import { countsFromResult } from "../sidebar/counts";
 import { type Actions, buildSources, DOWNLOAD_MATCHES, type PaletteContext } from "./commands";
 
 const job = (id: string, state: JobView["state"], name = `${id}.bin`): JobView => ({ id, state, name, queue: "q1" }) as JobView;
@@ -34,7 +35,7 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
     selection: [],
     queueNames: new Map([["q1", "Default"]]),
     categoryNames: new Map([["audio", "Audio"]]),
-    counts: countJobs(jobs),
+    counts: countsFromResult(jobCounts(jobs)),
     jobs: () => jobs,
     settings: DEFAULTS,
     speedLimit: { current: null, presets: [1_000_000, 5_000_000, 10_000_000] },

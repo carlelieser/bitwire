@@ -7,11 +7,13 @@ import { conflictJobs } from "./conflictJobs";
 import { categoryFieldJobs, RETIRED } from "./categoryFieldJobs";
 import { withCategorySettings, withLockedCategories, withLockedUserCategories, withUnmountedFolder } from "./categorySettings";
 import { integrityJobs } from "./integrityJobs";
+import type { ClockWatch } from "./fakeHistory";
 import type { Listing } from "./fakeListing";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs } from "./manyJobs";
+import { retentionScenarios } from "./retentionScenarios";
 import { pluginJobs } from "./pluginJobs";
 import { FULL_PLUGIN_METHODS, MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { signInJobs } from "./signInJobs";
@@ -76,6 +78,8 @@ export interface Scenario {
   probeMs?: number;
   /** How much a command's answer lists; the engine's own when absent. */
   listing?: Listing;
+  /** The engine watches a wall clock it does not believe yet, so what a count of days would remove is partly still to come. */
+  clockWatch?: ClockWatch;
 }
 
 /** 10,000 links of every size the fake engine knows, and some it refuses. */
@@ -198,7 +202,7 @@ export const SCENARIOS = {
   },
   "policy-locked": {
     ...EVERYTHING,
-    description: "The managed policy locks the connections per download, the file-conflict policy (Fail), update checks, the update channel, the download folder, the insecure hosts, the speed limits, and stopping the engine when idle (Never); the window cannot change them.",
+    description: "The managed policy locks the connections per download, the file-conflict policy (Fail), update checks, the update channel, the download folder, the insecure hosts, the speed limits, stopping the engine when idle (Never), and how long history is kept (90 days); the window cannot change them.",
     settings: withPolicy,
   },
   "file-conflicts": {
@@ -242,6 +246,7 @@ export const SCENARIOS = {
     description: "Variables set the download limit and the presets, so the window cannot change them.",
     settings: withLimits("5MB", ["500KB", "5MB"], { layer: "environment", origin: "BITWIRE_LIMITS_DOWNLOAD" }),
   },
+  ...retentionScenarios(EVERYTHING),
   "start-failed-newer": {
     ...EVERYTHING,
     description: "The data is newer than this version; checking for updates finds one.",
