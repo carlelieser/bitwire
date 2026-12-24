@@ -118,9 +118,9 @@ async fn the_crash_report_hook_follows_a_setting_already_on_when_it_connects() {
     let app = app(&desk, &running.data_dir);
 
     connect(&app).await;
-    // What connecting starts, awaited here: no event says it is done.
-    session::learn_settings(app.handle().clone()).await;
+    let learned = session::settings_learned(app.handle()).await;
 
+    assert!(learned, "connecting started no settings read");
     assert!(app.state::<crash_reports::Keeping>().is_on());
     running.engine.shutdown().await;
 }

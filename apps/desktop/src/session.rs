@@ -60,6 +60,9 @@ struct Session {
     events: JoinHandle<()>,
     /// Keeps the tray current.
     tray: JoinHandle<()>,
+    /// The settings read connecting started, until [`settings_learned`]
+    /// takes it.
+    learning: Option<JoinHandle<()>>,
 }
 
 impl OnClient for Session {
@@ -250,16 +253,32 @@ async fn open<R: Runtime>(
         info: info.clone(),
         events: tauri::async_runtime::spawn(forward(app.clone(), events)),
         tray: tauri::async_runtime::spawn(tray::follow(app.clone(), data_dir)),
+        // It asks once this session is in its slot.
+        learning: Some(tauri::async_runtime::spawn(learn_settings(app.clone()))),
     });
     announce(app, Change::Connected { info: info.clone() });
-    tauri::async_runtime::spawn(learn_settings(app.clone()));
     notify::on_engine_connected(app);
     Ok(info)
 }
 
+/// Waits for the settings read connecting started, which no event tells
+/// the end of; false when the open session started none, or it was
+/// waited for already.
+pub async fn settings_learned<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let connection = app.state::<Connection>();
+    let learning = {
+        let mut session = connection.session.lock().await;
+        session.as_mut().and_then(|open| open.learning.take())
+    };
+    match learning {
+        Some(learning) => learning.await.is_ok(),
+        None => false,
+    }
+}
+
 /// The settings the shell itself follows, read once it connects;
 /// `settings.changed` keeps them current.
-pub async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
+async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
     let asked_after = app.state::<clipboard::Watching>().changes();
     let crash_asked_after = app.state::<crash_reports::Keeping>().changes();
     match settings(&app).await {
