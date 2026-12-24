@@ -36,7 +36,7 @@ async function pauseAndResumeOne(context: ScenarioContext, batch: number): Promi
   const input = batchLinks(batch)[0] ?? "";
   const running = await waitFor(`${input} past 10 %`, 60_000, async () => {
     const job = (await engineOf(context).jobs()).find((candidate) => candidate.input === input);
-    return job?.state === "downloading" && job.totalBytes && job.completedBytes > job.totalBytes / 10 ? job : undefined;
+    return job?.state === "active" && job.totalBytes && job.completedBytes > job.totalBytes / 10 ? job : undefined;
   });
   await rowFor(await context.launchedApp(), running.name).click();
   await press(context.hypervisor, ["spc"]);
