@@ -194,7 +194,10 @@ fn locals_past_the_total_are_refused_though_each_function_is_within_its_own() {
     let size = CodeSize::of(&wasm).expect("reads");
     let error = read_refused(&text);
 
-    assert_eq!((size.most_locals, size.total_locals), (9_901, MAX_TOTAL_LOCALS + 1));
+    assert_eq!(
+        (size.most_locals, size.total_locals),
+        (9_901, MAX_TOTAL_LOCALS + 1)
+    );
     assert_eq!(error.kind, PackageErrorKind::CodeTooLarge);
     assert!(error.reason.contains("locals in all"), "{}", error.reason);
 }
