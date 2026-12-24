@@ -16,6 +16,7 @@ mod net_env;
 mod plugin_state;
 mod policy;
 mod protocol;
+mod records;
 mod resolver;
 mod state;
 mod state_error;
@@ -41,10 +42,12 @@ pub use plugin_state::{
 };
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
-pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
-pub use state::{
-    DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StatePort, StateWrite,
+pub use records::{
+    Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord,
+    SealedContext,
 };
+pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
+pub use state::{StatePort, StateWrite};
 pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
     FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,

@@ -4,7 +4,7 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::path::TargetPath;
 use bw_core::ports::{
-    DomainEvent, JobRecord, Preallocate, ResourceRecord, StateWrite, StorageErrorKind, Trashed,
+    DomainEvent, HistoryEntry, JobRecord, Preallocate, ResourceRecord, StateWrite, StorageErrorKind, Trashed,
 };
 
 use crate::actor::Stop;
@@ -36,8 +36,12 @@ impl Engine {
             Stop::Remove
         };
         self.core.halt(id, stop).await;
-        // Read once stopped: a job that just finished has a file, not a part.
-        let job = self.job(id).await?;
+        let jobs = &self.core.shared.jobs;
+        // Read once stopped, as a job that just finished has a file, not a
+        // part; and under the jobs lock through the delete, so the
+        // retention pass cannot remove it in between.
+        let held = jobs.hold().await;
+        let job = jobs.get(id).await?;
         let is_part_kept = data == Data::Keep;
         let removed = if job.state == State::Complete || is_part_kept {
             Some(self.removed(job, data).await?)
@@ -47,11 +51,42 @@ impl Engine {
             self.discard_part(&job).await?;
             None
         };
-        let jobs = &self.core.shared.jobs;
-        jobs.commit(vec![StateWrite::DeleteJob(id)]).await?;
-        jobs.events.publish(DomainEvent::JobRemoved { job: id });
-        self.core.kick();
+        held.commit(vec![StateWrite::DeleteJob(id)]).await?;
+        drop(held);
+        self.announce_removal(id);
         Ok(removed)
+    }
+
+    /// Removes a job the retention pass listed, as a person's removal from
+    /// the history does, but keeps nothing for undo: only while it is still
+    /// the completion the pass listed, checked under the jobs lock through
+    /// the delete. A job that is gone, has started again, or came back by
+    /// Undo, which gives it a new place in the order, stays as it is.
+    pub(crate) async fn expire(&self, listed: HistoryEntry) -> Result<(), AppError> {
+        let jobs = &self.core.shared.jobs;
+        let held = jobs.hold().await;
+        let stored = jobs.state.job(listed.job).await?;
+        let is_listed_completion = stored.is_some_and(|job| {
+            let is_complete = job.state == State::Complete;
+            let is_same = (job.completion, job.ages_from) == (Some(listed.completion), listed.ages_from);
+            is_complete && is_same
+        });
+        if !is_listed_completion {
+            return Ok(());
+        }
+        held.commit(vec![StateWrite::DeleteJob(listed.job)]).await?;
+        drop(held);
+        self.announce_removal(listed.job);
+        Ok(())
+    }
+
+    fn announce_removal(&self, id: JobId) {
+        self.core
+            .shared
+            .jobs
+            .events
+            .publish(DomainEvent::JobRemoved { job: id });
+        self.core.kick();
     }
 
     /// What brings the job back, once its finished file is in the Trash

@@ -6,6 +6,7 @@ use crate::api::settings::SettingLocked;
 use crate::job::JobErrorKind;
 use crate::limit_rules::LimitRule;
 use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
+use crate::retention::RetentionRule;
 use crate::search::QueryLimit;
 use crate::setting_rules::AllowedValues;
 
@@ -126,9 +127,10 @@ pub struct ErrorData {
     /// `categories.user[2].name`, or a setting's key; never the value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    /// `invalid_input`: the rule the refused speed limit broke.
+    /// `invalid_input`: the rule the refused speed limit or
+    /// `history.retention` broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rule: Option<LimitRule>,
+    pub rule: Option<RefusedRule>,
     /// `invalid_params`: the limit a refused `job.list` query went past.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query_limit: Option<QueryLimit>,
@@ -194,4 +196,24 @@ pub struct ErrorCause {
     /// How the server asked for a sign-in, for `auth_required`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub challenge: Option<AuthChallenge>,
+}
+
+/// The rule a refused value broke (`data.rule`), told apart by its `name`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum RefusedRule {
+    Limit(LimitRule),
+    Retention(RetentionRule),
+}
+
+impl From<LimitRule> for RefusedRule {
+    fn from(rule: LimitRule) -> Self {
+        Self::Limit(rule)
+    }
+}
+
+impl From<RetentionRule> for RefusedRule {
+    fn from(rule: RetentionRule) -> Self {
+        Self::Retention(rule)
+    }
 }

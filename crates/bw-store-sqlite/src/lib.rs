@@ -8,6 +8,8 @@ mod counts;
 #[cfg(test)]
 mod counts_tests;
 mod find;
+/// The retention pass's queries, public so their plans can be checked.
+pub mod history;
 mod jobs;
 mod log;
 mod migrate;
@@ -28,10 +30,12 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    FoundJobs, HostProfile, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCounts, JobCursor, JobMatch, JobPage,
+    JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort,
+    StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 use rusqlite::Connection;
 
 pub use migrate::{current_schema, latest_schema};
@@ -128,6 +132,30 @@ impl StatePort for SqliteStore {
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
         let key = key.to_owned();
         self.run(move |connection| queries::setting(connection, &key))
+            .await
+    }
+
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
+        self.run(move |connection| history::history(connection, cut))
+            .await
+    }
+
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
+        self.run(move |connection| history::count(connection, cut)).await
+    }
+
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
+        self.run(|connection| history::highest_completion(connection))
+            .await
+    }
+
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError> {
+        self.run(|connection| history::latest_ageing_start(connection))
+            .await
+    }
+
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError> {
+        self.run(move |connection| history::start_ageing(connection, ageing, limit))
             .await
     }
 

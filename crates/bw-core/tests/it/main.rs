@@ -46,3 +46,5 @@ mod torrent_piece_set;
 mod torrent_selection;
 mod transition_properties;
 mod transition_table;
+mod trusted_time_follow_down;
+mod trusted_time_step_back;

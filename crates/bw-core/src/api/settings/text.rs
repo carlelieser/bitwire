@@ -36,6 +36,7 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("categories.builtin", SettingKind::Json),
     ("categories.user", SettingKind::Json),
     ("checksum.sidecar_discovery", SettingKind::Switch),
+    ("history.retention", SettingKind::Text),
     ("clipboard.enabled", SettingKind::Switch),
     ("clipboard.extensions", SettingKind::List),
     ("update.check", SettingKind::Switch),

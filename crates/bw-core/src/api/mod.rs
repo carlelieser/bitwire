@@ -14,6 +14,7 @@ pub mod events;
 mod frame;
 pub mod fs;
 mod hello;
+pub mod history;
 pub mod job;
 pub mod names;
 pub mod queue;
@@ -23,7 +24,7 @@ pub mod select;
 pub mod settings;
 
 pub use envelope::{Id, Request, Response, RpcError};
-pub use error::{ConnectionLimit, ErrorCause, ErrorData, ErrorKind};
+pub use error::{ConnectionLimit, ErrorCause, ErrorData, ErrorKind, RefusedRule};
 pub use error_field::ErrorField;
 pub use frame::{FrameError, MAX_FRAME_LEN, frame_header, frame_len};
 pub use hello::{
