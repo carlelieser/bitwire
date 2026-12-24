@@ -3,6 +3,7 @@
 //! counted; a list of ids reads only the jobs it names, and nothing of the
 //! search index, even beside a search.
 
+use bw_core::id_prefix::IdPrefix;
 use bw_core::ids::JobId;
 use bw_core::ports::{Direction, JobMatch, JobQuery, SortBy, TimeRange};
 use bw_core::time::Timestamp;
@@ -112,4 +113,37 @@ fn a_list_of_ids_beside_a_search_reads_only_the_named_jobs() {
     assert_eq!((ids(&job_ids), ids(&listed_ids)), (vec![5, 7], vec![5, 7]));
     assert_eq!((jobs.next, jobs.total), (None, None));
     assert_eq!(jobs_visits, 3);
+}
+
+/// An id prefix that 100 of the 4,001 jobs start with is read as a range
+/// of the primary key: each job of it is visited once by the page and
+/// once by the count, and no job outside it, in any order.
+#[test]
+fn a_list_by_id_prefix_visits_only_the_jobs_in_its_range() {
+    let store = SqliteStore::in_memory().expect("open");
+    let mut connection = store.connection.lock().expect("connection");
+    filled(&connection);
+    let id_prefix = IdPrefix::parse("000000000000000000000012").expect("prefix");
+    let filter = JobMatch {
+        id_prefix: Some(id_prefix),
+        ..JobMatch::default()
+    };
+    let wanted: Vec<usize> = (1_200..1_300).collect();
+
+    for order in [
+        by(SortBy::Id, Direction::Ascending),
+        by(SortBy::Name, Direction::Descending),
+    ] {
+        let query = first_page(filter.clone(), order);
+        let visits = Visits::start(&connection);
+        let jobs = list_jobs(&mut connection, &query).expect("list jobs");
+        let visited = visits.count();
+        drop(visits);
+
+        let mut found: Vec<JobId> = jobs.items.iter().map(|job| job.id).collect();
+        found.sort();
+        assert_eq!(ids(&found), wanted, "{order:?}");
+        assert_eq!((jobs.next, jobs.total), (None, Some(100)), "{order:?}");
+        assert_eq!(visited, 200, "{order:?}");
+    }
 }
