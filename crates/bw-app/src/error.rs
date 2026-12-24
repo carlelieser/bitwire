@@ -180,7 +180,11 @@ impl fmt::Display for AppError {
 }
 
 /// An input refused before any protocol takes it, by the rule it broke.
-fn write_unsupported(formatter: &mut fmt::Formatter<'_>, input: &str, rule: Option<LocatorRule>) -> fmt::Result {
+fn write_unsupported(
+    formatter: &mut fmt::Formatter<'_>,
+    input: &str,
+    rule: Option<LocatorRule>,
+) -> fmt::Result {
     match rule {
         Some(LocatorRule::UnspecifiedAddress) => {
             write!(formatter, "{input} names an unspecified address, not a host")
