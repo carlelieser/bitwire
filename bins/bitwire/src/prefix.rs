@@ -2,6 +2,8 @@
 //! its job apart from every other one, and at least [`MIN_SHOWN`] characters
 //! (ARCHITECTURE A-95, D1). The engine counts the length.
 
+use std::collections::HashMap;
+
 use bw_core::api::job::{ListResult, MAX_IDS};
 use serde_json::json;
 
@@ -21,7 +23,7 @@ pub fn short(id: &str, length: Option<u32>) -> String {
 /// `ids` as they are printed, in their order: one `job.list` call per
 /// 1,000 of them, after the command, so the lengths hold what it left.
 pub async fn short_ids(session: &mut Session, ids: &[String]) -> Result<Vec<String>, Failure> {
-    let mut lengths = std::collections::HashMap::new();
+    let mut lengths = HashMap::new();
     for chunk in ids.chunks(MAX_IDS) {
         let params = json!({ "ids": chunk, "fields": "withPrefix", "limit": chunk.len() });
         let page: ListResult = session.call_as("job.list", params).await?;

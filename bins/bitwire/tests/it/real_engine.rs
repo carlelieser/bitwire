@@ -48,10 +48,14 @@ async fn engine() -> Running {
     let writes = vec![
         StateWrite::PutQueue(queue),
         StateWrite::put_job(job(1, "alpha.iso", State::Queued)),
-        StateWrite::put_job(job(2, "beta.iso", State::Paused {
-            reason: PauseReason::User,
-            resume_step: None,
-        })),
+        StateWrite::put_job(job(
+            2,
+            "beta.iso",
+            State::Paused {
+                reason: PauseReason::User,
+                resume_step: None,
+            },
+        )),
         StateWrite::put_job(job(3, "gamma.iso", State::Complete)),
     ];
     Running::start_with(Setup::default(), writes).await
@@ -75,9 +79,7 @@ async fn ls_lists_a_queues_unfinished_jobs_with_ids_that_resolve() {
 async fn ls_json_with_a_limit_and_all_follows_the_real_engines_paging() {
     let server = engine().await;
 
-    let listed = server
-        .bitwire(&["ls", "--all", "--limit", "2", "--json"])
-        .await;
+    let listed = server.bitwire(&["ls", "--all", "--limit", "2", "--json"]).await;
 
     assert_eq!(listed.code, 0, "{}", listed.err);
     let document: Value = serde_json::from_str(&listed.out).expect("JSON");
@@ -96,5 +98,9 @@ async fn show_resolves_a_printed_prefix_and_prints_its_job() {
     assert_eq!(shown.code, 0, "{}", shown.err);
     assert!(shown.out.contains("beta.iso"), "{}", shown.out);
     assert!(shown.out.contains("Night"), "{}", shown.out);
-    assert!(shown.out.contains("https://example.com/beta.iso"), "{}", shown.out);
+    assert!(
+        shown.out.contains("https://example.com/beta.iso"),
+        "{}",
+        shown.out
+    );
 }

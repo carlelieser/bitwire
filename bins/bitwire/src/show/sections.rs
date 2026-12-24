@@ -90,7 +90,7 @@ fn progress(job: &JobView) -> String {
 fn connections(job: &JobView) -> Vec<String> {
     let views = job.connections.iter().flatten();
     let lines = views.map(|connection| {
-        let status = serde_json::to_value(connection.status).unwrap_or_default();
+        let status = serde_json::to_value(connection.status).expect("a unit enum is plain JSON");
         let host = connection.host.as_deref().unwrap_or("-");
         let speed = iec(connection.bytes_per_second);
         format!("{}  {host}  {speed}/s", status.as_str().unwrap_or("-"))
@@ -100,7 +100,7 @@ fn connections(job: &JobView) -> Vec<String> {
 
 fn checksums(job: &JobView) -> Vec<String> {
     let lines = job.checksums.iter().map(|checksum| {
-        let status = serde_json::to_value(checksum.status).unwrap_or_default();
+        let status = serde_json::to_value(checksum.status).expect("a unit enum is plain JSON");
         let expected = &checksum.expected;
         format!(
             "{}  {}  {expected}",
@@ -132,7 +132,7 @@ fn request(job: &JobView) -> Vec<String> {
         rows.push(("Cookies", format!("{} (values hidden)", cookies.names.join(", "))));
     }
     if let Some(credentials) = &request.credentials {
-        let scheme = serde_json::to_value(credentials.scheme).unwrap_or_default();
+        let scheme = serde_json::to_value(credentials.scheme).expect("a unit enum is plain JSON");
         rows.push(("Sign-in", format!("{} (hidden)", scheme.as_str().unwrap_or("-"))));
     }
     pairs(rows)

@@ -32,8 +32,8 @@ pub fn lines(job: &JobView, extent: Extent) -> Vec<String> {
 }
 
 fn line(entry: &LogEntryView) -> String {
-    let event = serde_json::to_value(&entry.event).unwrap_or_default();
-    let level = serde_json::to_value(entry.level).unwrap_or_default();
+    let event = serde_json::to_value(&entry.event).expect("a unit enum is plain JSON");
+    let level = serde_json::to_value(entry.level).expect("a unit enum is plain JSON");
     let words = event["kind"].as_str().unwrap_or("event").replace('_', " ");
     let reason = match event.get("message").and_then(Value::as_str) {
         Some(message) => format!(": {message}"),

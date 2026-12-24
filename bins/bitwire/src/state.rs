@@ -48,6 +48,6 @@ impl StateName {
     pub fn text(self) -> String {
         self.to_possible_value()
             .map(|value| value.get_name().to_owned())
-            .unwrap_or_default()
+            .expect("every state has a name")
     }
 }
