@@ -1914,7 +1914,7 @@ Conventions:
   that `onDuplicate: "skip"` leaves out, or that repeats one of the same
   call, takes no options: the existing job keeps its own, the result lists
   the input in `requestOptionsNotApplied`, and nothing is sealed for it, so an add
-  that adds nothing makes no key. `maxConnections` (1 to 32, the range of
+  that adds nothing makes no sealing key. `maxConnections` (1 to 32, the range of
   `connections.per_job`) replaces `connections.per_job` for the job; the
   per-host and total caps still bound it ([§7.2](#72-segmentation)).
   `downloadLimit` (1,000 to 100,000,000,000 bytes per second, as a
@@ -1930,7 +1930,7 @@ Conventions:
   for `maxConnections`, no limit of its own for `downloadLimit`); a field
   left out keeps the shared one. The result is checked by the same rules and limits
   as the shared options, and the whole call stays atomic: one refused entry
-  adds nothing, seals nothing, and makes no key. Shared cookies and
+  adds nothing, seals nothing, and makes no sealing key. Shared cookies and
   headers reach one origin only, as above. `requestOptionsNotApplied`
   lists, by index in `inputs`, the inputs left out as duplicates whose
   options, shared or their own, no job took.
@@ -1963,7 +1963,13 @@ Conventions:
   - A row answered as the same add adds nothing and is listed in
     `sameAdd` as `{ index, id }`, not in `ids` or `addedCount`. It is
     answered before duplicates are settled, so `onDuplicate` never
-    applies to it.
+    applies to it. Repeats within the call are found over every row, the
+    same-add rows among them, so a call sent again gives each row the
+    answer it got the first time: a row whose input an earlier row has
+    is left out as that row's repeat, never refused for its key.
+    `replace` never takes a job the same call added or answered as the
+    same add: a row whose input that job has is skipped for it, listed
+    in `skipped`.
   - The fingerprint (`add_fingerprint`, §8.1) is the SHA-256 of the row
     as the engine read it: its shared options applied and its link's
     login moved to its credentials. It is written as compact JSON with
@@ -1973,7 +1979,13 @@ Conventions:
     `origin:algorithm:hex`, in order), and `request`. `request` holds
     `headers` and `answers` by name alone, `cookies` and `referrer` as
     `true` when given, `userAgent`, and `credentials` by its scheme with
-    `allowUnencrypted`. No secret value enters it, so the database never
+    `allowUnencrypted` (secret values count by name, not value). Header
+    names are case-folded, as a sorted multiset: their order and case do
+    not count, but a name given twice counts twice. Folders count as the
+    system's bytes, never as text, so two folders the system tells apart
+    never match: `u:` and the bytes in hex on Unix, `w:` and the UTF-16
+    code units' little-endian bytes in hex on Windows. No secret value
+    enters it, so the database never
     holds even a hash of one; a row sent again with only a secret
     changed is answered as the same add. The form is part of the stored
     format: a change to it keeps a fingerprint stored in the old form
@@ -1985,7 +1997,8 @@ Conventions:
 - `notAdded` lists the other inputs that added no job, as
   `{ index, reason }`: reason `file_exists` for an entry with its own
   `name` and policy `skip` whose name a file already has
-  ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
+  ([§7.5](#75-disk-io)). Such an input seals nothing and makes no sealing
+  key.
 - `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
   `invalid_params` with `data.maxRows` `10000`, refused before anything
   else, so nothing is added. The whole call is one message, at most 16
@@ -1998,7 +2011,7 @@ Conventions:
   about 30 bytes each), and `jobs`, the views of the first added jobs;
   `skipped` and `skippedCount` say the same of the jobs `onDuplicate:
   "skip"` left in place, and `requestOptionsNotApplied`, `notAdded`,
-  and `sameAdd` hold indices. So the largest result is under 9 MiB, and a client that
+  and `sameAdd` hold indices, `sameAdd` each with the job's id. So the largest result is under 9 MiB, and a client that
   needs the views past the listed ones reads them by id (`job.list` with
   `ids`) or from `job.added`. The fields are new in API version 1 and
   each has a default: an older client ignores them and, reading `jobs`
@@ -2216,12 +2229,15 @@ Conventions:
   server about one input and takes no folder, while the answer here depends
   on the folder, the category, the policy, the other jobs, and the rows
   before it, and none on a server. It takes `inputs[]`, each
-  `{ input, name?, suggestedName?, mime?, category?, conflict? }`, and shared
+  `{ input, name?, suggestedName?, mime?, category?, conflict?, key? }`,
+  and shared
   `options` `{ directory?, queue?, conflict?, category? }`, which `job.add`
   reads as it reads its own. `name` is the typed name, which the add takes
   as chosen; a row without one is judged by `suggestedName`, the name
   `job.probe` found, as the job is after its probe, and with neither the
-  answer is `unnamed`. `mime` is the media type `job.probe` reported: with
+  answer is `unnamed`. `key` is the row's `job.add` key, accepted so a
+  client sends one row to both, and never read or refused here: `sameAdd`
+  comes from `job.add` alone. `mime` is the media type `job.probe` reported: with
   category sorting on, a job's plan places its file by it once the name has
   no extension a category knows, and the preview places the row so.
   `conflict: "overwrite"` is refused for a row without
