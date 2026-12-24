@@ -1,0 +1,62 @@
+import { within } from "@solidjs/testing-library";
+import { describe, expect, it } from "vitest";
+
+import { asked, enter, open, pick } from "../testing/keepHistorySession";
+
+describe("the Keep history confirmation's question", () => {
+  const title = () => within(asked() as HTMLElement).getByRole("heading").textContent;
+
+  it.each([
+    ["Days…", "Days to keep", "30", "Remove downloads older than 30 days from history?"],
+    ["Days…", "Days to keep", "1", "Remove downloads older than 1 day from history?"],
+    ["Items…", "Downloads to keep", "5", "Remove all but the last 5 downloads from history?"],
+    ["Items…", "Downloads to keep", "1", "Remove all but the last download from history?"],
+  ] as const)("names what %s %s %s removes", async (choice, name, text, expected) => {
+    const session = await open("history-retention");
+    await pick(session, choice);
+
+    await enter(session, name, text);
+
+    expect(title()).toBe(expected);
+  });
+
+  it("is the same when only removals still to come are asked about", async () => {
+    const session = await open("history-retention-clock");
+    await pick(session, "Days…");
+
+    await enter(session, "Days to keep", "401");
+
+    expect(title()).toBe("Remove downloads older than 401 days from history?");
+  });
+
+  it("offers Keep current setting, which is focused, and Remove from history", async () => {
+    const session = await open("history-retention");
+    await pick(session, "Days…");
+
+    await enter(session, "Days to keep", "30");
+
+    const buttons = within(asked() as HTMLElement).getAllByRole("button").map((button) => button.textContent);
+    expect(buttons).toEqual(["Keep current setting", "Remove from history"]);
+    expect(document.activeElement?.textContent).toBe("Keep current setting");
+  });
+});
+
+describe("the Keep history confirmation while the engine watches the clock", () => {
+  it("adds a second sentence for what goes once the clock is confirmed", async () => {
+    const session = await open("history-retention-clock");
+    await pick(session, "Days…");
+
+    await enter(session, "Days to keep", "30");
+
+    expect(within(asked() as HTMLElement).getByText("7 downloads will be removed from history. The files stay. 3 more will be removed once Bitwire has confirmed this computer's clock, after about 20 minutes of running.")).toBeTruthy();
+  });
+
+  it("says none go now when only the clock's count is pending, and still asks", async () => {
+    const session = await open("history-retention-clock");
+    await pick(session, "Days…");
+
+    await enter(session, "Days to keep", "400");
+
+    expect(within(asked() as HTMLElement).getByText("No downloads are removed now. 3 will be removed once Bitwire has confirmed this computer's clock, after about 20 minutes of running. The files stay.")).toBeTruthy();
+  });
+});
