@@ -3775,7 +3775,7 @@
       "SegmentsView": {
         "description": "The bytes of a job's file that are written.",
         "properties": {
-          "cell_bytes": {
+          "cellBytes": {
             "description": "Present when the exact ranges were more than 4,096 a list: both are\nread in cells of this many bytes, a cell complete only when all of\nit is and failed when any of it is.",
             "format": "uint64",
             "minimum": 0,

@@ -36,6 +36,7 @@ mod retention;
 mod select;
 mod settings;
 mod shared_origins;
+mod shown_bounds;
 mod sort_cases;
 mod stop;
 mod support;
