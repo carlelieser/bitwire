@@ -2,34 +2,49 @@
 //! change to the job first takes the log entries its connections noted,
 //! so they are stored ahead of the entries the change logs.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::{Arc, MutexGuard};
 
 use bw_core::ids::JobId;
 use bw_core::log::LogEntry;
 use bw_core::ports::StateWrite;
+use tokio::sync::watch;
 
 use super::Jobs;
 use crate::progress::Progress;
 
-pub(super) type Running = std::sync::Mutex<HashMap<JobId, Arc<Progress>>>;
+/// The running jobs' progress, and how many there are, which the
+/// checkpointer waits on so an idle engine never wakes for it.
+pub(super) struct Running {
+    jobs: std::sync::Mutex<BTreeMap<JobId, Arc<Progress>>>,
+    count: watch::Sender<usize>,
+}
+
+impl Default for Running {
+    fn default() -> Self {
+        Self {
+            jobs: std::sync::Mutex::default(),
+            count: watch::Sender::new(0),
+        }
+    }
+}
 
 impl Jobs {
     pub fn track(&self, progress: Arc<Progress>) {
         let mut running = self.running();
         running.insert(progress.job, progress);
-        self.tracking.send_replace(running.len());
+        self.running.count.send_replace(running.len());
     }
 
     pub fn untrack(&self, job: JobId) {
         let mut running = self.running();
         running.remove(&job);
-        self.tracking.send_replace(running.len());
+        self.running.count.send_replace(running.len());
     }
 
-    /// Sees how many jobs are tracked, as it changes.
-    pub fn tracking(&self) -> tokio::sync::watch::Receiver<usize> {
-        self.tracking.subscribe()
+    /// How many jobs are tracked, as it changes; it ends with the engine.
+    pub fn tracking(&self) -> watch::Receiver<usize> {
+        self.running.count.subscribe()
     }
 
     /// The progress of `job` while it runs.
@@ -41,8 +56,8 @@ impl Jobs {
         self.running().values().cloned().collect()
     }
 
-    fn running(&self) -> MutexGuard<'_, HashMap<JobId, Arc<Progress>>> {
-        self.running.lock().expect("running jobs lock")
+    fn running(&self) -> MutexGuard<'_, BTreeMap<JobId, Arc<Progress>>> {
+        self.running.jobs.lock().expect("running jobs lock")
     }
 }
 

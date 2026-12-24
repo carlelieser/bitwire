@@ -211,11 +211,15 @@ export class JobTable {
   }
 
   private changeState(event: JobStateEvent): Change {
+    const view = event.job;
+    if (view === undefined) {
+      return "none";
+    }
     const existing = this.rows.get(event.id);
-    const isDownloading = viewState(event.job.state) === "downloading";
+    const isDownloading = viewState(view.state) === "downloading";
     this.byInput = undefined;
     this.rows.set(event.id, {
-      job: event.job,
+      job: view,
       speed: isDownloading ? (existing?.speed ?? 0) : 0,
       connections: isDownloading ? (existing?.connections ?? 0) : 0,
       revision: nextRevision(existing),
@@ -224,7 +228,7 @@ export class JobTable {
       this.insert(event.id);
       return "membership";
     }
-    return this.settle(existing.job, event.job);
+    return this.settle(existing.job, view);
   }
 
   private remove(id: string): Change {

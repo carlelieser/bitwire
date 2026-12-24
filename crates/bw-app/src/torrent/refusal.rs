@@ -1,4 +1,4 @@
-//! Why a torrent job is not added.
+//! Why a torrent job is not added, or not changed.
 
 use std::fmt;
 
@@ -19,6 +19,10 @@ pub enum TorrentRefusal {
     /// The link's hashes name two torrents other jobs have, one by each
     /// hash, as no torrent's own link does.
     TwoTorrents,
+    /// `job.update` named a new name or folder for a torrent job: a
+    /// temporary guard until the torrent move is built (ARCHITECTURE
+    /// §6.3, "Move guard").
+    PlaceFixed,
 }
 
 impl fmt::Display for TorrentRefusal {
@@ -29,6 +33,7 @@ impl fmt::Display for TorrentRefusal {
             Self::Priorities => formatter.write_str("the priorities do not fit the torrent's files"),
             Self::NothingSelected => formatter.write_str("at least one file of the torrent must download"),
             Self::TwoTorrents => formatter.write_str("the link's hashes name two different torrents"),
+            Self::PlaceFixed => formatter.write_str("moving or renaming a torrent job is not built yet"),
         }
     }
 }

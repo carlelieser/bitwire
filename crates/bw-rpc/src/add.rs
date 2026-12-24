@@ -1,9 +1,9 @@
 //! `job.add`: one job per input, with the shared options and each entry's
 //! own, all added or none.
 
-use bw_app::{AddJob, Added, Engine, NewJob, check_connections};
+use bw_app::{AddJob, Engine, NewJob, check_connections};
 use bw_core::api::RpcError;
-use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult, NotAdded, NotAddedReason};
+use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams};
 use bw_core::api::request::OptionsChange;
 use bw_core::checksum::Checksum;
 use bw_core::limit_rules::{LimitField, LimitRefusal, check_limit};
@@ -13,13 +13,16 @@ use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use serde_json::Value;
 
 use crate::errors::invalid_params;
-use crate::jobs::{OPTIONS, job_view, published_checksum, user_checksum};
+use crate::jobs::{OPTIONS, published_checksum, user_checksum};
+use crate::names::too_many_rows;
 use crate::queues::queue_id;
 use crate::request::{limit_refused, refused, request_change, request_context, within};
-use crate::{Outcome, parse, reply};
+use crate::{Bounds, Outcome, parse};
 
+mod result;
 mod rows;
 
+use result::add_result;
 use rows::{add_refused, links};
 pub(crate) use rows::{check_categories, directory, supported};
 
@@ -28,10 +31,13 @@ pub(crate) const OVERWRITE_NEEDS_NAME: &str =
     "overwrite needs the file's name, so the file it replaces is known";
 
 /// Checks every input before adding any, so one bad input adds nothing.
-pub async fn add(engine: &Engine, params: Value) -> Outcome {
+pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
     let params: AddParams = parse(params)?;
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
+    }
+    if params.inputs.len() > bounds.max_add_rows {
+        return Err(too_many_rows(bounds.max_add_rows));
     }
     let own = params.inputs.iter().map(|input| match input {
         AddInput::Entry(entry) => entry.category.as_ref(),
@@ -59,29 +65,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         .add_all(adds, params.on_duplicate)
         .await
         .map_err(|error| add_refused(error, &params.inputs))?;
-    reply(&add_result(engine, &added))
-}
-
-/// What `job.add` answers: the jobs it added and skipped, and the entries
-/// whose request options were not applied, and those it left out.
-fn add_result(engine: &Engine, added: &Added) -> AddResult {
-    AddResult {
-        jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
-        skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
-        request_options_not_applied: added
-            .unapplied_contexts
-            .iter()
-            .map(|&index| wire_index(index))
-            .collect(),
-        not_added: added
-            .not_added
-            .iter()
-            .map(|&index| NotAdded {
-                index: wire_index(index),
-                reason: NotAddedReason::FileExists,
-            })
-            .collect(),
-    }
+    add_result(engine, &added, bounds.listing)
 }
 
 /// The checksum the user gave and the one `job.probe` found published.
@@ -93,10 +77,6 @@ fn entry_checksums(entry: &AddEntry) -> Result<Vec<Checksum>, RpcError> {
         .map(published_checksum)
         .transpose()?;
     Ok(user.into_iter().chain(published).collect())
-}
-
-fn wire_index(index: usize) -> u32 {
-    u32::try_from(index).unwrap_or(u32::MAX)
 }
 
 /// What every job of one `job.add` takes from its shared options, unless

@@ -179,6 +179,15 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "history.retention",
+        kind: Kind::Text,
+        set: |settings, value| {
+            let text = value.as_str().ok_or("must be text such as \"30d\"")?;
+            settings.history_retention = text.parse()?;
+            Ok(())
+        },
+    },
+    Key {
         name: "clipboard.enabled",
         kind: Kind::Switch,
         set: |settings, value| {
@@ -239,6 +248,14 @@ pub(crate) const KEYS: &[Key] = &[
         kind: Kind::Text,
         set: |settings, value| {
             settings.idle_exit = unless_never(value, |value| duration(value, &IDLE_EXIT))?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "plugins.allow_sideload",
+        kind: Kind::Switch,
+        set: |settings, value| {
+            settings.allow_sideload = value.as_bool().ok_or("must be true or false")?;
             Ok(())
         },
     },

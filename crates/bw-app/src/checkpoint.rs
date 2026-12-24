@@ -117,7 +117,7 @@ fn publish(shared: &Shared, synced: &[Synced]) {
 }
 
 /// Checkpoints every `interval` while a job is tracked, until the engine
-/// is gone; an engine with nothing to store sets no timer.
+/// is gone; with none, it waits for one and never wakes on the clock.
 pub(crate) async fn run(core: Weak<Core>, interval: Duration) {
     let Some((clock, mut tracking)) = core.upgrade().map(|core| {
         let jobs = &core.shared.jobs;

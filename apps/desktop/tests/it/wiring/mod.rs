@@ -107,7 +107,7 @@ async fn a_job_that_fails_while_nobody_looks_is_notified_once_connected() {
         .await
         .expect("added");
     told_of(&mut events, |event| {
-        event["method"] == "job.state" && event["params"]["job"]["state"] == "failed"
+        event["method"] == "job.state" && event["params"]["current"] == "failed"
     })
     .await;
 

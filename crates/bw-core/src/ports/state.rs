@@ -1,16 +1,16 @@
-use std::fmt;
-
 use async_trait::async_trait;
 
-use super::{
-    FoundJobs, HostProfile, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, StateError,
+use super::records::{
+    Ageing, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord, ResourceRecord,
+    SealedContext,
 };
+use super::{FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork, StateError};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::response::ProbeResponse;
+use crate::time::Timestamp;
 use crate::torrent::{FilePriority, InfoHashes, TorrentProgress, TorrentRecord};
 
 /// Engine state: queues, jobs, resources, segment maps, settings
@@ -28,12 +28,41 @@ pub trait StatePort: Send + Sync {
     /// Jobs by position, then id; optionally those of one queue.
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError>;
 
+    /// The jobs of `ids` that exist, with their checksums, in the order of
+    /// `ids`, in one read whatever their number.
+    async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError>;
+
+    /// What the store keeps beside the row of each job of `ids` that
+    /// exists, in the order of `ids`, in one read.
+    async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError>;
+
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError>;
 
     /// The serialized segment map of a resource, as the checkpointer wrote it.
     async fn segment_map(&self, resource: ResourceId) -> Result<Option<Vec<u8>>, StateError>;
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError>;
+
+    /// The complete jobs `cut` picks, with only what the retention pass
+    /// needs of them, oldest first; one without a place in the completion
+    /// order is never picked.
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError>;
+
+    /// How many jobs [`StatePort::history`] would hand over for `cut`,
+    /// counted without reading them.
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError>;
+
+    /// The highest place in the completion order any job holds; `None`
+    /// when none holds one.
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError>;
+
+    /// The latest time a `Complete` job ages from; `None` when none ages.
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError>;
+
+    /// Starts at most `limit` of the jobs [`HistoryCut::Unaged`] picks
+    /// that `ageing` takes ageing, in one transaction; says how many it
+    /// started.
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError>;
 
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;
@@ -97,6 +126,10 @@ pub trait StatePort: Send + Sync {
     /// stored it; `None` before its first.
     async fn torrent_progress(&self, job: JobId) -> Result<Option<TorrentProgress>, StateError>;
 
+    /// The first `limit` rows of file work removals owe, those the disk
+    /// refused fewer times first, then by job id.
+    async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError>;
+
     /// Overwrites what deleted records left behind in the store's files, so
     /// a forgotten job cannot be read back from them (F-7.3).
     async fn purge(&self) -> Result<(), StateError>;
@@ -134,8 +167,15 @@ pub enum StateWrite {
     /// Removes a job's last response, if it has one.
     DeleteLastResponse(JobId),
     /// Removes a job with its resources, segment maps, request context,
-    /// last response, torrent, and log.
+    /// last response, torrent, and log; not the file work its removal owes.
     DeleteJob(JobId),
+    /// Inserts or replaces the file work a removal owes a job.
+    PutRemovalWork(RemovalWork),
+    /// Removes the file work owed a job, if any is.
+    DeleteRemovalWork(JobId),
+    /// Counts one more refusal of the file work owed a job, if any is, so
+    /// it is read after rows refused fewer times.
+    RefuseRemovalWork(JobId),
     /// Adds an entry to the job's log, which must exist, and drops the
     /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
     AppendLog {
@@ -148,16 +188,19 @@ pub enum StateWrite {
         job: JobId,
         entries: Vec<LoggedEntry>,
     },
-    /// Inserts or replaces a torrent job's torrent; the job must exist.
-    /// Boxed, as a torrent may be megabytes long.
+    /// Inserts a torrent job's torrent, or replaces the stored one but for
+    /// its priorities: those change only by `PutTorrentPriorities`, so a
+    /// write built from an older record never undoes a selection change.
+    /// The job must exist. Boxed, as a torrent may be megabytes long.
     PutTorrent {
         job: JobId,
         torrent: Box<TorrentRecord>,
     },
     /// Inserts or replaces what a torrent job has done, at a checkpoint;
-    /// the job must exist. It records a piece as verified only after
-    /// `StoragePort::flush` of the piece's bytes has returned, so a crash
-    /// never leaves a piece counted whose bytes are not on disk.
+    /// the job must exist. The caller records a piece as verified only
+    /// from the swarm port's `durable { pieces }` event, which follows a
+    /// flush that covers it, so a crash never leaves a piece counted whose
+    /// bytes are not on disk; this write does not check that.
     PutTorrentProgress {
         job: JobId,
         progress: Box<TorrentProgress>,
@@ -190,24 +233,5 @@ pub enum StateWrite {
 impl StateWrite {
     pub fn put_job(job: JobRecord) -> Self {
         Self::PutJob(Box::new(job))
-    }
-}
-
-/// A job's request context as it is stored: XChaCha20-Poly1305 ciphertext
-/// and its nonce (ARCHITECTURE §5). `Debug` shows only the lengths.
-#[derive(Clone, PartialEq, Eq)]
-pub struct SealedContext {
-    pub nonce: Vec<u8>,
-    pub ciphertext: Vec<u8>,
-}
-
-impl fmt::Debug for SealedContext {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "SealedContext({} byte nonce, {} bytes)",
-            self.nonce.len(),
-            self.ciphertext.len()
-        )
     }
 }

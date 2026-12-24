@@ -180,10 +180,7 @@ async fn undo_brings_a_removed_torrent_back_with_its_rows() {
     let progress = fixture.state.torrent_progress(job.id).await.unwrap();
 
     let removed = fixture.engine.remove(job.id, Data::Keep).await.unwrap();
-    let removal = fixture
-        .engine
-        .keep_for_undo(removed.into_iter().collect())
-        .unwrap();
+    let removal = removed.expect("the removal can be undone");
     assert_eq!(fixture.state.torrent(job.id).await.unwrap(), None);
     fixture.engine.restore(removal).await.unwrap();
 

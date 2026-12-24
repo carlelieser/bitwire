@@ -6,8 +6,8 @@
 use std::path::Path;
 
 use bw_core::path::{PartHandle, TargetPath};
-use bw_core::ports::{JobRecord, Preallocate, StorageError, StoragePort};
-use bw_core::torrent::{FilePriority, Layout, Metainfo, PartStoreLayout, TorrentFile};
+use bw_core::ports::{JobRecord, Preallocate, StateError, StateErrorKind, StorageError, StoragePort};
+use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, TorrentRecord};
 
 use crate::AppError;
 use crate::engine::Shared;
@@ -19,17 +19,15 @@ const PART_STORE_EXTENSION: &str = "parts";
 /// component the job's name, so a name the add numbered moves every file
 /// with it; empty for a file that is never written.
 pub(crate) fn placements(torrent: &Metainfo, root: &str) -> Vec<String> {
-    let mut layout = Layout::default();
-    let mut place = |file: &TorrentFile| {
-        let Some((_, below)) = file.path.split_first() else {
+    let place = |index: usize| {
+        let path = torrent.path(index);
+        let Some((_, below)) = path.split_first() else {
             return String::new();
         };
-        let rooted: Vec<String> = std::iter::once(root.to_owned())
-            .chain(below.iter().cloned())
-            .collect();
-        layout.place(&rooted).join("/")
+        let rooted: Vec<&str> = std::iter::once(root).chain(below.iter().copied()).collect();
+        rooted.join("/")
     };
-    torrent.files().iter().map(&mut place).collect()
+    (0..torrent.files().len()).map(place).collect()
 }
 
 /// The target of a placed path below `folder`.
@@ -38,6 +36,18 @@ pub(crate) fn target(folder: &Path, placed: &str) -> Result<TargetPath, AppError
         .split('/')
         .fold(folder.to_path_buf(), |path, part| path.join(part));
     TargetPath::new(path).map_err(AppError::from)
+}
+
+/// Where file `index` was placed below `folder`; a selected file with no
+/// place is a damaged record, never a default path.
+pub(crate) fn placed_target(folder: &Path, placed: &[String], index: usize) -> Result<TargetPath, AppError> {
+    match placed.get(index).filter(|path| !path.is_empty()) {
+        Some(path) => target(folder, path),
+        None => Err(AppError::State(StateError::new(
+            StateErrorKind::Corrupt,
+            format!("the torrent's file {index} has no place"),
+        ))),
+    }
 }
 
 /// The part store's target: beside the job's files, named after the job.
@@ -77,17 +87,6 @@ impl Parts {
         outcome
     }
 
-    /// Deletes every part, as a removal does.
-    pub async fn discard(&mut self, storage: &dyn StoragePort) -> Result<(), StorageError> {
-        let parts: Vec<PartHandle> = self.take();
-        let mut outcome = Ok(());
-        for part in parts {
-            let discarded = storage.discard(part).await;
-            outcome = outcome.and(discarded);
-        }
-        outcome
-    }
-
     fn take(&mut self) -> Vec<PartHandle> {
         let parts = self.all().collect();
         *self = Self::default();
@@ -121,8 +120,7 @@ pub(crate) async fn prepare(
             parts.files.push(None);
             continue;
         }
-        let placed = opening.placed.get(index).map_or("", String::as_str);
-        let opened = match target(opening.folder, placed) {
+        let opened = match placed_target(opening.folder, opening.placed, index) {
             Ok(target) => storage.prepare(&target, Some(file.size), preallocate).await,
             Err(error) => return Err((parts, PrepareError::Target(error))),
         };
@@ -159,46 +157,40 @@ fn needs_store(torrent: &Metainfo, parts: &Parts) -> bool {
     has_left_out && !layout.is_empty()
 }
 
-/// Deletes the parts a torrent job that is not running left on disk: its
-/// selected files' and its part store.
-pub(crate) async fn discard_stored(shared: &Shared, job: &JobRecord) -> Result<(), AppError> {
-    let Some(mut targets) = finished_files(shared, job).await? else {
-        return Ok(());
-    };
-    let folder = job
-        .directory
-        .clone()
-        .unwrap_or_else(|| shared.settings.get().default_dir.clone());
-    targets.push(store_target(&folder, job)?);
-    let storage = shared.storage.as_ref();
-    for target in targets {
-        let part = storage.prepare(&target, None, Preallocate::None).await;
-        let part = part.map_err(AppError::Storage)?;
-        storage.discard(part).await.map_err(AppError::Storage)?;
-    }
-    Ok(())
+/// Where a torrent job's data is.
+pub(crate) struct TorrentData {
+    /// Each selected file's place below the job's folder.
+    pub files: Vec<TargetPath>,
+    pub store: TargetPath,
 }
 
-/// Where a complete torrent job's files are, one per selected file; `None`
-/// for a job that is not a torrent's.
-pub(crate) async fn finished_files(
+/// Where the data of `job`, whose torrent is `torrent`, is.
+pub(crate) fn data_of(
     shared: &Shared,
     job: &JobRecord,
-) -> Result<Option<Vec<TargetPath>>, AppError> {
-    let state = &shared.jobs.state;
-    let Some(torrent) = state.torrent(job.id).await? else {
-        return Ok(None);
-    };
-    let folder = job
-        .directory
+    torrent: &TorrentRecord,
+) -> Result<TorrentData, AppError> {
+    let folder = folder_of(shared, job);
+    Ok(TorrentData {
+        files: selected_targets(&folder, torrent)?,
+        store: store_target(&folder, job)?,
+    })
+}
+
+fn folder_of(shared: &Shared, job: &JobRecord) -> std::path::PathBuf {
+    job.directory
         .clone()
-        .unwrap_or_else(|| shared.settings.get().default_dir.clone());
+        .unwrap_or_else(|| shared.settings.get().default_dir.clone())
+}
+
+/// Where each selected file of the torrent was placed below `folder`.
+fn selected_targets(folder: &Path, torrent: &TorrentRecord) -> Result<Vec<TargetPath>, AppError> {
     let selected = torrent.placed.iter().zip(torrent.priorities.iter().copied());
     let mut files = Vec::new();
     for (placed, priority) in selected {
         if priority.is_selected() && !placed.is_empty() {
-            files.push(target(&folder, placed)?);
+            files.push(target(folder, placed)?);
         }
     }
-    Ok(Some(files))
+    Ok(files)
 }

@@ -84,7 +84,7 @@ impl TorrentRow {
         }
         let row = Self {
             name: torrent.name().to_owned(),
-            selected: Some(selection.selected_size(&torrent)),
+            selected: Some(selection.selected_size()),
             progress: Some(fresh_progress(&torrent)),
             record: TorrentRecord {
                 metainfo: Some(StoredMetainfo::Torrent(bytes)),

@@ -70,6 +70,7 @@ impl Capped {
         let storage = Arc::new(MemoryStorage::default().with_folder(folder()));
         let events = Arc::new(RecordingSink::default());
         let ports = Ports {
+            plugins: Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: Arc::new(MemoryState::default()),
             storage: storage.clone(),
             protocols: vec![tap.clone()],
@@ -78,6 +79,7 @@ impl Capped {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: Vec::new(),
             credentials: Arc::new(MemoryCredentials::default()),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let engine = engine(ports, connections).await;

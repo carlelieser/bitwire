@@ -69,6 +69,9 @@ impl Attempt<'_> {
             have: tally.progress.have.clone(),
             down: None,
             up: None,
+            // The torrent is known, so a public one may use them at once
+            // and a private one never does (§6.3, "Before metadata").
+            is_discovery_allowed: true,
         };
         let storage = std::sync::Arc::clone(&self.shared.storage);
         let session = joining.swarm.join(job, storage).await.map_err(protocol_failure)?;
@@ -86,9 +89,10 @@ impl Attempt<'_> {
             joined.announcer.completed();
         }
         let figures = figures(tally, joined.swarm);
-        joined.session.leave().await;
+        // A flush that failed as the session left fails the job (§6.3).
+        let left = joined.session.leave().await.map_err(storage_halt);
         joined.announcer.leave(&figures).await;
-        outcome
+        left.and(outcome)
     }
 
     async fn follow(
@@ -97,11 +101,13 @@ impl Attempt<'_> {
         tally: &mut Tally,
         parts: &Parts,
     ) -> Result<(), Halt> {
-        let interval = self.shared.settings.get().checkpoint_interval;
         let clock = std::sync::Arc::clone(&self.shared.jobs.clock);
-        let mut last = clock.now();
+        let mut due = Due {
+            last: clock.now(),
+            interval: self.shared.settings.get().checkpoint_interval,
+        };
         loop {
-            let wait = due_in(tally, last, clock.now(), interval);
+            let wait = due.wait(tally, clock.now());
             let wake = tokio::select! {
                 biased;
                 stop = stopped(self.stop) => return Err(Halt::Stopped(stop)),
@@ -114,9 +120,9 @@ impl Attempt<'_> {
                 Wake::Event(event) => handle(tally, event),
                 Wake::Announce(step) => announced(joined, tally, step),
             };
-            if is_due(tally, last, clock.now(), interval) {
+            if due.wait(tally, clock.now()) == Some(Duration::ZERO) {
                 self.checkpoint_torrent(tally, parts).await?;
-                last = clock.now();
+                due.last = clock.now();
             }
             match next {
                 Next::Go => {}
@@ -199,17 +205,22 @@ fn handle(tally: &mut Tally, event: SwarmEvent) -> Next {
     }
 }
 
-/// Whether pieces wait to be recorded and the interval since `last` has passed.
-fn is_due(tally: &Tally, last: Instant, now: Instant, interval: Duration) -> bool {
-    !tally.pending.is_empty() && now.duration_since(last) >= interval
+/// When the pieces verified since the last checkpoint are due to be
+/// recorded: an interval after it.
+struct Due {
+    last: Instant,
+    interval: Duration,
 }
 
-/// How long until the pending pieces are due; `None` with none pending.
-fn due_in(tally: &Tally, last: Instant, now: Instant, interval: Duration) -> Option<Duration> {
-    if tally.pending.is_empty() {
-        return None;
+impl Due {
+    /// How long until the pending pieces are due, zero once they are;
+    /// `None` with none pending.
+    fn wait(&self, tally: &Tally, now: Instant) -> Option<Duration> {
+        if !tally.has_pending() {
+            return None;
+        }
+        Some(self.interval.saturating_sub(now.duration_since(self.last)))
     }
-    Some(interval.saturating_sub(now.duration_since(last)))
 }
 
 async fn sleep_or_never(clock: &dyn bw_core::ports::ClockPort, wait: Option<Duration>) {

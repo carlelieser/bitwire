@@ -48,6 +48,46 @@ async fn a_redirect_is_checked_again() {
     );
 }
 
+/// The connector would let these through: the host is public, and a
+/// server stands behind it. Only the check of each hop refuses them.
+#[tokio::test]
+async fn a_redirect_to_another_service_or_with_a_user_name_is_not_followed() {
+    let server = tracker(REPLY).await;
+    let port = server.url("/").port().expect("port");
+    server.redirect("/to-smtp", Redirect::new(302, "http://localhost:25/announce"));
+    let signed_in = format!("http://user:pw@localhost:{port}/announce");
+    server.redirect("/to-user", Redirect::new(302, signed_in));
+    let network = public();
+    let (client, _clock) = on(&network);
+    let cases = [
+        ("/to-smtp", "port 25 is used by another service"),
+        ("/to-user", "a tracker URL may not hold a user name or password"),
+    ];
+
+    for (path, reason) in cases {
+        let error = client.announce(&named(&server, path), &started()).await;
+        let error = error.map(drop).expect_err(path);
+        assert_eq!(error.kind, TrackerErrorKind::Unsupported, "{path}");
+        assert_eq!(error.message, reason, "{path}");
+    }
+
+    let paths: Vec<String> = server
+        .requests()
+        .into_iter()
+        .map(|request| request.path)
+        .collect();
+    assert_eq!(
+        paths,
+        ["/to-smtp", "/to-user"],
+        "the redirect target is never asked"
+    );
+    let on_smtp = |address: &std::net::SocketAddr| address.port() == 25;
+    assert!(
+        !network.connects().iter().any(on_smtp),
+        "port 25 was never dialled"
+    );
+}
+
 #[tokio::test]
 async fn a_redirect_from_https_to_http_is_refused() {
     let plain = tracker(REPLY).await;
@@ -70,15 +110,21 @@ async fn a_redirect_from_https_to_http_is_refused() {
     assert!(plain.requests().is_empty(), "nothing went out in the clear");
 }
 
+/// The chain ends at a reply, so a client that followed one redirect too
+/// many would get it and fail the test rather than loop.
 #[tokio::test]
 async fn three_redirects_are_followed_at_most() {
     let server = tracker(REPLY).await;
-    server.redirect("/again", Redirect::new(302, "/again"));
+    for (from, to) in [
+        ("/r1", "/r2"),
+        ("/r2", "/r3"),
+        ("/r3", "/r4"),
+        ("/r4", "/announce"),
+    ] {
+        server.redirect(from, Redirect::new(302, to));
+    }
 
-    let error = on(&public())
-        .0
-        .announce(&named(&server, "/again"), &started())
-        .await;
+    let error = on(&public()).0.announce(&named(&server, "/r1"), &started()).await;
 
     let error = error.expect_err("too many");
     assert_eq!(

@@ -33,9 +33,9 @@ use bw_core::ports::{
 };
 use bytes::Bytes;
 
-use crate::io::storage_error;
+use crate::io::{blocking, storage_error};
 use crate::noreplace::Mover;
-use crate::part::{open_part, part_path, read_range};
+use crate::part::{open_part, part_path, part_size, read_range};
 use crate::parts::Parts;
 use crate::trash::Trash;
 use crate::writer::Pool;
@@ -96,22 +96,6 @@ impl FsStorage {
         self.trash = Trash::Folder(folder);
         self
     }
-}
-
-/// Runs blocking file work off the async runtime.
-async fn blocking<T, Work>(operation: &'static str, work: Work) -> Result<T, StorageError>
-where
-    T: Send + 'static,
-    Work: FnOnce() -> Result<T, StorageError> + Send + 'static,
-{
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|error| StorageError {
-            kind: StorageErrorKind::Other,
-            operation,
-            path: None,
-            message: format!("file task did not finish: {error}"),
-        })?
 }
 
 #[async_trait]
@@ -219,11 +203,12 @@ impl StoragePort for FsStorage {
     async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
         let (folder, placed) = (folder.to_owned(), placed.to_owned());
         let opened = blocking("open_finished", move || finished::open_finished(&folder, &placed));
-        let (part, size, modified) = opened.await?;
+        let opened = opened.await?;
         Ok(FinishedFile {
-            handle: self.parts.insert(part),
-            size,
-            modified,
+            handle: self.parts.insert(opened.part),
+            size: opened.size,
+            modified: opened.modified,
+            identity: opened.identity,
         })
     }
 
@@ -233,6 +218,11 @@ impl StoragePort for FsStorage {
             claim::is_held(&file).map_err(|error| storage_error("exists", &file, &error))
         })
         .await
+    }
+
+    async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
+        let part = part_path(target.as_path());
+        blocking("part_size", move || part_size(&part)).await
     }
 
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {

@@ -7,7 +7,7 @@ use bw_core::job::Event;
 use bw_core::path::{ConflictPolicy, PartHandle, TargetPath};
 use bw_core::ports::{StateWrite, StorageErrorKind};
 
-use super::parts::target;
+use super::parts::placed_target;
 use super::tally::Tally;
 use super::{Job, Parts};
 use crate::actor::Halt;
@@ -31,8 +31,10 @@ impl Attempt<'_> {
             .await
             .map_err(|_| Halt::Gone)?;
         let placed = self.place_files(job, &mut parts).await;
+        // The store stays with the job, whose pieces it completes for
+        // seeding; removing the job removes it.
         if let Some(store) = parts.store.take() {
-            storage.discard(store).await.map_err(storage_halt)?;
+            storage.close(store).await.map_err(storage_halt)?;
         }
         placed?;
         jobs.apply(self.id, Event::Verified, "verify")
@@ -69,8 +71,7 @@ impl Attempt<'_> {
     async fn place_file(&self, job: &mut Job, index: usize, part: PartHandle) -> Result<(), Halt> {
         let storage = self.shared.storage.as_ref();
         let policy = job.record.conflict.policy;
-        let placed = job.torrent.placed.get(index).cloned().unwrap_or_default();
-        let wanted = target(&job.folder, &placed).map_err(invalid_target)?;
+        let wanted = placed_target(&job.folder, &job.torrent.placed, index).map_err(invalid_target)?;
         if policy == ConflictPolicy::Overwrite {
             self.clear_for(&wanted, part).await?;
         }

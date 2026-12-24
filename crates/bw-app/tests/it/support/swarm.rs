@@ -1,18 +1,22 @@
 //! An engine whose only protocol is the fake swarm, for torrent jobs.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bw_app::{Engine, NewTorrent, Ports, TorrentSource};
 use bw_core::api::add::OnDuplicate;
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::JobRecord;
+use bw_core::ports::{JobRecord, StoragePort};
 use bw_testkit::fakes::{
     FakeSwarm, FakeTracker, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script,
 };
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
-use super::{Setup, Watch, folder};
+use super::{Setup, Watch, folder, settings};
+
+/// More changes than any torrent job in these tests makes on its way.
+const MOST_CHANGES: usize = 5_000;
 
 pub struct SwarmFixture {
     pub engine: Engine,
@@ -26,19 +30,27 @@ pub struct SwarmFixture {
 
 impl SwarmFixture {
     pub async fn start() -> Self {
-        Self::start_with(Setup::default(), Arc::default()).await
+        Self::start_with(Setup::default(), None).await
     }
 
-    /// An engine on `setup` over `swarm`, which may hold torrents already.
-    pub async fn start_with(setup: Setup, swarm: Arc<FakeSwarm>) -> Self {
+    /// An engine on `setup` over `swarm`, which may hold torrents already;
+    /// with none, a swarm whose idle sessions wait on the engine's clock.
+    pub async fn start_with(setup: Setup, swarm: Option<Arc<FakeSwarm>>) -> Self {
         let tracker = Arc::new(FakeTracker::on(setup.clock.clone()));
         Self::start_tracked(setup, swarm, tracker).await
     }
 
-    /// An engine on `setup` over `swarm`, announcing to `tracker`.
-    pub async fn start_tracked(setup: Setup, swarm: Arc<FakeSwarm>, tracker: Arc<FakeTracker>) -> Self {
+    /// An engine on `setup` over `swarm`, or a swarm on its clock,
+    /// announcing to `tracker`.
+    pub async fn start_tracked(
+        setup: Setup,
+        swarm: Option<Arc<FakeSwarm>>,
+        tracker: Arc<FakeTracker>,
+    ) -> Self {
+        let swarm = swarm.unwrap_or_else(|| Arc::new(FakeSwarm::with_clock(setup.clock.clone())));
         let events = Arc::new(RecordingSink::default());
         let ports = Ports {
+            plugins: Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: setup.state.clone(),
             storage: setup.storage.clone(),
             protocols: vec![swarm.clone()],
@@ -47,6 +59,7 @@ impl SwarmFixture {
             net_env: setup.net_env,
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: setup.credentials,
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: tracker.clone(),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
@@ -73,7 +86,7 @@ impl SwarmFixture {
             settings,
             ..Setup::default()
         };
-        Self::start_tracked(setup, self.swarm, self.tracker).await
+        Self::start_tracked(setup, Some(self.swarm), self.tracker).await
     }
 
     /// Seeds the torrent `builder` makes and returns its bytes.
@@ -121,7 +134,14 @@ impl SwarmFixture {
                 Err(format!("{job:?}"))
             }
         };
-        self.watch().until("the job get there", look).await
+        self.until("the job get there", look).await
+    }
+
+    /// Waits until `look` finds something, failing once the engine has
+    /// changed [`MOST_CHANGES`] times without it, so a job stuck in a loop
+    /// fails at once instead of running out paused time.
+    pub async fn until<T>(&self, what: &str, look: impl AsyncFnMut() -> Result<T, String>) -> T {
+        self.watch().until_within(what, MOST_CHANGES, look).await
     }
 }
 
@@ -138,4 +158,23 @@ pub fn two_files(version: Version) -> (TorrentBuilder, Vec<Vec<u8>>) {
 /// Where the job's file at `placed` below its folder is.
 pub fn placed(path: &str) -> std::path::PathBuf {
     folder().join(path)
+}
+
+/// Settings under which a failed attempt waits an hour to try again.
+pub fn slow() -> bw_app::Settings {
+    bw_app::Settings {
+        retry_base: Duration::from_secs(3600),
+        retry_cap: Duration::from_secs(3600),
+        ..settings()
+    }
+}
+
+pub fn is_paused(state: State) -> bool {
+    matches!(state, State::Paused { .. })
+}
+
+/// The size of the part of the file placed at `path`, when it has one.
+pub async fn part_of(storage: &MemoryStorage, path: &str) -> Option<u64> {
+    let target = bw_core::path::TargetPath::new(placed(path)).expect("absolute");
+    storage.part_size(&target).await.expect("part_size")
 }

@@ -1,12 +1,13 @@
 //! Finished files opened to read, as a seeding torrent opens them. The
 //! fake holds no links or special files, and reports every file as last
-//! changed at the Unix epoch.
+//! changed at the Unix epoch, so only its identity, new at each put,
+//! tells a replaced file from the one it replaced.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use bw_core::path::PartHandle;
-use bw_core::ports::{FinishedFile, StorageError, StorageErrorKind, placed_names};
+use bw_core::ports::{FileIdentity, FinishedFile, StorageError, StorageErrorKind, placed_names};
 
 use super::{Part, State, error};
 
@@ -21,11 +22,22 @@ impl State {
         let file: PathBuf = names.iter().fold(folder.to_owned(), |path, name| path.join(name));
         let handle = self.open_file(&file)?;
         let size = self.parts[&handle.id()].data.len() as u64;
+        let held = self.file_key(&file).unwrap_or(file);
+        let mut identity = [0; 32];
+        identity[..8].copy_from_slice(&self.identities[&held].to_le_bytes());
         Ok(FinishedFile {
             handle,
             size,
             modified: SystemTime::UNIX_EPOCH,
+            identity: FileIdentity::from_bytes(identity),
         })
+    }
+
+    /// Puts `data` at `path` as a new file, with an identity of its own.
+    pub(super) fn put_file(&mut self, path: PathBuf, data: Vec<u8>) {
+        self.puts += 1;
+        self.identities.insert(path.clone(), self.puts);
+        self.files.insert(path, data);
     }
 
     fn open_file(&mut self, file: &Path) -> Result<PartHandle, StorageError> {
@@ -44,6 +56,7 @@ impl State {
             target: file.to_owned(),
             data,
             is_finished: true,
+            is_unlinked: false,
         };
         self.parts.insert(self.next_part, part);
         Ok(PartHandle::new(self.next_part))

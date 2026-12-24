@@ -81,6 +81,9 @@ fn active_job(queue: QueueId) -> JobRecord {
         completed_bytes: 2 * BLOCK,
         created_at: Timestamp(1),
         completed_at: None,
+        completion: None,
+        ages_from: None,
+        ageing_at: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,
@@ -182,18 +185,20 @@ async fn a_restarted_engine_fetches_only_the_blocks_its_map_is_missing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_engine_with_no_job_writing_sets_no_checkpoint_timer() {
+async fn an_engine_with_nothing_running_never_wakes_to_checkpoint() {
     let setup = Setup::default();
     let woke = setup.woke.clone();
-    // The tests' checkpoint interval is 0, which the checkpointer waits as
-    // a millisecond: tens of thousands of wakes a minute if it ticked idle.
-    let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await;
+    let _fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
     crate::support::idle().await;
     let before = *woke.borrow();
 
-    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    // A thousand checkpoint intervals of the fixture's settings.
+    tokio::time::advance(std::time::Duration::from_secs(1)).await;
+    crate::support::idle().await;
 
-    let wakes = *woke.borrow() - before;
-    assert!(wakes < 10, "{wakes} timers ended in a minute");
-    drop(fixture);
+    assert_eq!(
+        *woke.borrow(),
+        before,
+        "the engine woke with no job to checkpoint"
+    );
 }

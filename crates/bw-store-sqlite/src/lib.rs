@@ -2,20 +2,27 @@
 //! per engine, WAL mode, `synchronous=NORMAL`, embedded forward-only
 //! migrations. Queries run on Tokio's blocking pool.
 
+mod by_ids;
 mod checksums;
 mod codec;
 mod counts;
 #[cfg(test)]
 mod counts_tests;
 mod find;
+/// The retention pass's queries, public so their plans can be checked.
+pub mod history;
 mod jobs;
 mod kept_options;
 mod log;
 mod migrate;
+mod option_keys;
 mod plugin_kv;
+#[cfg(test)]
+mod plugin_kv_tests;
 mod plugin_state;
 mod plugins;
 mod queries;
+mod removal_work;
 mod responses;
 mod search_index;
 mod swarm_options;
@@ -30,10 +37,12 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    FoundJobs, HostProfile, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
+    JobPage, JobQuery, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext, StateError,
+    StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 use bw_core::torrent::{InfoHashes, TorrentProgress, TorrentRecord};
 use rusqlite::Connection;
 
@@ -119,6 +128,17 @@ impl StatePort for SqliteStore {
         self.run(move |connection| jobs::jobs(connection, queue)).await
     }
 
+    async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError> {
+        let ids = ids.to_vec();
+        self.run(move |connection| by_ids::jobs(connection, &ids)).await
+    }
+
+    async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError> {
+        let ids = ids.to_vec();
+        self.run(move |connection| by_ids::belongings(connection, &ids))
+            .await
+    }
+
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {
         self.run(move |connection| queries::resources(connection, job))
             .await
@@ -132,6 +152,30 @@ impl StatePort for SqliteStore {
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
         let key = key.to_owned();
         self.run(move |connection| queries::setting(connection, &key))
+            .await
+    }
+
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
+        self.run(move |connection| history::history(connection, cut))
+            .await
+    }
+
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
+        self.run(move |connection| history::count(connection, cut)).await
+    }
+
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
+        self.run(|connection| history::highest_completion(connection))
+            .await
+    }
+
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError> {
+        self.run(|connection| history::latest_ageing_start(connection))
+            .await
+    }
+
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError> {
+        self.run(move |connection| history::start_ageing(connection, ageing, limit))
             .await
     }
 
@@ -208,6 +252,11 @@ impl StatePort for SqliteStore {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
         self.run(move |connection| log::with_job(connection, job, after))
+            .await
+    }
+
+    async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError> {
+        self.run(move |connection| removal_work::first(connection, limit))
             .await
     }
 

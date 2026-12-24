@@ -30,6 +30,7 @@ fn holds(dir: &Path, needle: &[u8]) -> bool {
 async fn engine(store: Arc<SqliteStore>, folder: &Path) -> Engine {
     let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
     let ports = Ports {
+        plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
         state: store,
         storage: Arc::new(FsStorage::new()),
         protocols: vec![Arc::new(HttpProtocol::new(clock.clone()).expect("client builds"))],
@@ -38,6 +39,7 @@ async fn engine(store: Arc<SqliteStore>, folder: &Path) -> Engine {
         net_env: Arc::new(FakeNetEnv::default()),
         verifiers: Vec::new(),
         credentials: Arc::new(MemoryCredentials::default()),
+        random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
     };
     let settings = Settings::new(folder.to_owned());

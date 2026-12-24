@@ -57,14 +57,19 @@ pub trait StoragePort: Send + Sync {
     /// one), and only a regular file opens: a link, FIFO, device, or
     /// socket fails with `NotFound`, like a missing file, without waiting
     /// on it, and a folder with `IsFolder`. A hard link is a regular file
-    /// and opens. The file's size and modification time come back with the
-    /// handle, as opened: the caller compares them with what it finalized
-    /// and, on a mismatch, rechecks the file's pieces before sending any.
+    /// and opens. The file's size, modification time, and identity come back
+    /// with the handle, as opened: the caller keeps them from an open just
+    /// after it finished the file and, when any differs at a later open,
+    /// rechecks the file's pieces before sending any. The identity catches
+    /// a replacement that kept the size and modification time.
     /// The handle reads and closes; `write_at`, `finalize`, and `discard`
     /// refuse it with `PermissionDenied` and leave the file as it is.
     async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
+    /// How many bytes long the part of `target` is, as a resumed job finds
+    /// it; `None` when there is none.
+    async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError>;
     /// Whether the name `file` is a folder, which no policy replaces. A
     /// link is not followed, so a link to a folder is not one.
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError>;
@@ -98,6 +103,27 @@ pub struct FinishedFile {
     pub handle: PartHandle,
     pub size: u64,
     pub modified: SystemTime,
+    pub identity: FileIdentity,
+}
+
+/// Which file a name held, as the platform tells files apart, with when
+/// the file's metadata last changed, which a replacement cannot set back:
+/// on Unix the device, inode, and change time (`st_ctime`); on Windows the
+/// volume serial number, the 128-bit file id (`FILE_ID_INFO`), and
+/// `FILE_BASIC_INFO.ChangeTime`, the time of the last change to the file's
+/// data or metadata, which stands in for the change time. Opaque: two are
+/// equal only for the same file, unchanged; kept as its bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FileIdentity([u8; 32]);
+
+impl FileIdentity {
+    pub const fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    pub const fn to_bytes(self) -> [u8; 32] {
+        self.0
+    }
 }
 
 /// The names of `placed`, a path below a folder as `open_finished` takes

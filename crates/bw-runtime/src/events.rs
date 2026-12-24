@@ -1,9 +1,6 @@
+use bw_core::api::events::SUBSCRIBER_BUFFER;
 use bw_core::ports::{DomainEvent, EventSink};
 use tokio::sync::broadcast;
-
-/// Each subscriber's buffer; a subscriber that falls further behind loses
-/// the oldest events and must resync (ARCHITECTURE §9.4).
-const SUBSCRIBER_BUFFER: usize = 1_024;
 
 /// Fans domain events out to every subscriber without blocking the publisher.
 #[derive(Clone, Debug)]

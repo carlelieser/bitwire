@@ -3,7 +3,7 @@
 
 use super::bencode::{Dict, Value};
 use super::error::{MetainfoError, MetainfoErrorKind};
-use super::limits::{MAX_FILES, MAX_PATH_DEPTH};
+use super::limits::{MAX_FILES, MAX_PATH_BYTES, MAX_PATH_COMPONENTS, MAX_PATH_DEPTH};
 
 /// What BEP 47's `attr` says about a file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -32,7 +32,29 @@ fn invalid(file: usize) -> MetainfoError {
 
 fn size_of(dict: &Dict<'_>, file: usize) -> Result<u64, MetainfoError> {
     let length = dict.integer("length").ok_or_else(|| invalid(file))?;
-    u64::try_from(length).map_err(|_| invalid(file))
+    let size = u64::try_from(length).map_err(|_| invalid(file))?;
+    if attributes(dict).is_symlink && size > 0 {
+        return Err(MetainfoError::at(MetainfoErrorKind::SymlinkWithData, file));
+    }
+    Ok(size)
+}
+
+/// What the files' paths add up to so far, each file's counted whole.
+#[derive(Default)]
+struct PathBudget {
+    components: usize,
+    bytes: usize,
+}
+
+impl PathBudget {
+    fn charge(&mut self, components: &[&[u8]]) -> Result<(), MetainfoError> {
+        self.components += components.len();
+        self.bytes += components.iter().map(|component| component.len()).sum::<usize>();
+        if self.components > MAX_PATH_COMPONENTS || self.bytes > MAX_PATH_BYTES {
+            return Err(MetainfoError::new(MetainfoErrorKind::PathsTooLong));
+        }
+        Ok(())
+    }
 }
 
 fn attributes(dict: &Dict<'_>) -> Attributes {
@@ -67,11 +89,14 @@ fn v1_list<'a>(items: &[Value<'a>]) -> Result<Vec<ListedFile<'a>>, MetainfoError
         return Err(MetainfoError::new(MetainfoErrorKind::TooManyFiles));
     }
     let mut files = Vec::with_capacity(items.len());
+    let mut budget = PathBudget::default();
     for (index, item) in items.iter().enumerate() {
         let Value::Dict(dict) = item else {
             return Err(invalid(index));
         };
-        files.push(v1_file(dict, index)?);
+        let file = v1_file(dict, index)?;
+        budget.charge(&file.components)?;
+        files.push(file);
     }
     Ok(files)
 }
@@ -108,6 +133,7 @@ pub(crate) fn v2_files<'a>(info: &Dict<'a>) -> Result<Option<Vec<ListedFile<'a>>
     let mut walk = TreeWalk {
         files: Vec::new(),
         path: Vec::new(),
+        budget: PathBudget::default(),
     };
     walk.folder(tree)?;
     if walk.files.is_empty() {
@@ -119,6 +145,7 @@ pub(crate) fn v2_files<'a>(info: &Dict<'a>) -> Result<Option<Vec<ListedFile<'a>>
 struct TreeWalk<'a> {
     files: Vec<ListedFile<'a>>,
     path: Vec<&'a [u8]>,
+    budget: PathBudget,
 }
 
 fn tree_error() -> MetainfoError {
@@ -132,6 +159,11 @@ impl<'a> TreeWalk<'a> {
                 MetainfoErrorKind::PathTooDeep,
                 self.files.len(),
             ));
+        }
+        // BEP 52 orders a folder's entries by name, and that order is the
+        // files' order: a tree out of order gives two readers two orders.
+        if !folder.is_sorted() {
+            return Err(tree_error());
         }
         for (name, entry) in folder.entries() {
             let Value::Dict(entry) = entry else {
@@ -158,6 +190,7 @@ impl<'a> TreeWalk<'a> {
             return Err(MetainfoError::new(MetainfoErrorKind::TooManyFiles));
         }
         let size = size_of(leaf, index)?;
+        self.budget.charge(&self.path)?;
         let pieces_root = match leaf.bytes("pieces root") {
             Some(root) => Some(<[u8; 32]>::try_from(root).map_err(|_| invalid(index))?),
             None if size > 0 => return Err(invalid(index)),

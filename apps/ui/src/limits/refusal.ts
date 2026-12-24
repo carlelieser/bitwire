@@ -4,7 +4,7 @@
 
 import { engineData } from "../engine/errors";
 import { lockedRefusal } from "../engine/locked";
-import type { ErrorField, LimitRule } from "../engine/rpc.gen";
+import type { ErrorField, LimitRule, RefusedRule } from "../engine/rpc.gen";
 import { formatRate } from "./rate";
 
 const EXAMPLE = "such as 5 or 500k";
@@ -25,6 +25,11 @@ export function limitProblem(field: ErrorField, rule: LimitRule): string {
   }
 }
 
+/** Whether `rule` is a speed limit's, not another setting's. */
+function isLimitRule(rule: RefusedRule): rule is LimitRule {
+  return rule.name === "outOfRange" || rule.name === "tooManyPresets" || rule.name === "notARate";
+}
+
 /** The wording for a refused limit, or for a setting that a variable, a flag, or the policy locks; `undefined` when `error` is not a refusal the window knows, so the caller shows the engine's message. */
 export function limitRefusal(error: unknown): string | undefined {
   const locked = lockedRefusal(error);
@@ -32,7 +37,7 @@ export function limitRefusal(error: unknown): string | undefined {
     return locked;
   }
   const data = engineData(error);
-  if (data?.kind !== "invalid_input" || data.field === undefined || data.rule === undefined) {
+  if (data?.kind !== "invalid_input" || data.field === undefined || data.rule === undefined || !isLimitRule(data.rule)) {
     return undefined;
   }
   return limitProblem(data.field, data.rule);

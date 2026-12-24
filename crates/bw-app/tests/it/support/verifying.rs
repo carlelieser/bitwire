@@ -96,6 +96,17 @@ pub struct Fixture {
     pub reads: Arc<HeldReads>,
 }
 
+/// An engine on `ports`, at `download_limit` when it has one.
+async fn started(ports: Ports, settings: Settings, download_limit: Option<u64>) -> Engine {
+    let engine = Engine::start(ports, settings, Layers::default())
+        .await
+        .expect("engine starts");
+    if download_limit.is_some() {
+        engine.set_download_limit(download_limit).await.expect("limit");
+    }
+    engine
+}
+
 impl Fixture {
     pub async fn start(setup: Setup) -> Self {
         Self::start_verifying(setup, Arc::new(Counting::default())).await
@@ -116,6 +127,7 @@ impl Fixture {
         let reads = Arc::new(HeldReads::new(storage.clone()));
         reads.hold_from(hold_reads_from);
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state,
             storage: reads.clone(),
             protocols: vec![protocol],
@@ -124,15 +136,11 @@ impl Fixture {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![verifier],
             credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let settings = settings(connections, piece, max_attempts);
-        let engine = Engine::start(ports, settings, Layers::default())
-            .await
-            .expect("engine starts");
-        if download_limit.is_some() {
-            engine.set_download_limit(download_limit).await.expect("limit");
-        }
+        let engine = started(ports, settings, download_limit).await;
         Self {
             engine,
             events,

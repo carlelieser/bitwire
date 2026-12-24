@@ -11,16 +11,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bw_core::job::JobErrorKind;
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, SwarmPort};
 use bw_core::torrent::{FilePriority, Metainfo, Selection, TorrentRecord};
 
 use super::add::fresh_progress;
-use crate::actor::{Halt, Stop};
-use crate::halt::{app_failure, invalid_target, state_failure, storage_halt};
+use crate::actor::Halt;
+use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::torrent::announce::{AnnounceSources, parse_stored};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
-pub(crate) use parts::{discard_stored, finished_files};
+pub(crate) use parts::{TorrentData, data_of};
 use session::Joining;
 use tally::Tally;
 
@@ -54,6 +55,7 @@ impl Attempt<'_> {
         self.lay_out(&mut job, &metainfo).await?;
         let priorities = priorities_of(&job.torrent, &metainfo);
         let mut tally = Tally::new(metainfo, progress, priorities);
+        self.check_skip(&job, &tally).await?;
         self.check_room(&job, &tally).await?;
         let mut parts = self.open_parts(&job, &tally).await?;
         match self
@@ -85,6 +87,28 @@ impl Attempt<'_> {
             torrent: Box::new(job.torrent.clone()),
         };
         self.shared.jobs.commit(vec![write]).await.map_err(app_failure)
+    }
+
+    /// Under **Skip**, fails before fetching when the job's root or any
+    /// selected file already exists, so no byte is fetched for a file
+    /// the job would keep.
+    async fn check_skip(&self, job: &Job, tally: &Tally) -> Result<(), Halt> {
+        if job.record.conflict.policy != ConflictPolicy::Skip {
+            return Ok(());
+        }
+        let storage = self.shared.storage.as_ref();
+        let root = parts::target(&job.folder, &job.record.name).map_err(invalid_target)?;
+        let mut targets = vec![root];
+        for index in tally.selected_files() {
+            targets
+                .push(parts::placed_target(&job.folder, &job.torrent.placed, index).map_err(invalid_target)?);
+        }
+        for target in targets {
+            if storage.exists(&target).await.map_err(storage_halt)? {
+                return Err(file_exists(ConflictPolicy::Skip));
+            }
+        }
+        Ok(())
     }
 
     /// Refuses to start when the volume cannot hold the selected bytes not
@@ -124,13 +148,10 @@ impl Attempt<'_> {
         }
     }
 
-    /// Records what was flushed and lets go of the parts; a removal
-    /// deletes them.
+    /// Records what was flushed and lets go of the parts, which a removal
+    /// deletes once the job is off the list.
     async fn release_torrent(&self, halt: Halt, tally: &mut Tally, parts: &mut Parts) -> Halt {
         let storage = self.shared.storage.as_ref();
-        if matches!(halt, Halt::Stopped(Stop::Remove)) {
-            return parts.discard(storage).await.map_or_else(storage_halt, |()| halt);
-        }
         let saved = self.checkpoint_torrent(tally, parts).await;
         let closed = parts.close(storage).await.map_err(storage_halt);
         match saved.and(closed).err().unwrap_or(halt) {
@@ -143,7 +164,6 @@ impl Attempt<'_> {
     }
 }
 
-/// A failure no retry mends.
 /// The job's file priorities as stored with its torrent; every file at
 /// normal for a torrent stored before it had any.
 fn priorities_of(torrent: &TorrentRecord, metainfo: &Metainfo) -> Vec<FilePriority> {
@@ -153,6 +173,7 @@ fn priorities_of(torrent: &TorrentRecord, metainfo: &Metainfo) -> Vec<FilePriori
     torrent.priorities.clone()
 }
 
+/// A failure no retry mends.
 fn fatal(message: &str) -> Halt {
     Halt::from(AdapterFailure::new(JobErrorKind::NoSource, Retry::Fatal, message))
 }

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use bw_app::TorrentSource;
 use bw_core::job::State;
-use bw_core::torrent::announce::{AnnounceEvent, AnnounceReply};
+use bw_core::torrent::announce::{AnnounceEvent, AnnounceReply, MAX_INTERVAL};
 use bw_testkit::fakes::{FakeSwarm, Script};
 use bw_testkit::torrent::Version;
 
@@ -106,15 +106,11 @@ async fn announces_again_on_the_interval_never_sooner_than_the_minimum_and_withi
         Duration::from_secs(5 * 60),
         "an interval of 0 is raised"
     );
-    tokio::time::sleep(Duration::from_secs(60 * 60 - 1)).await;
+    tokio::time::sleep(MAX_INTERVAL - Duration::from_secs(1)).await;
     assert_eq!(fixture.tracker.announced().len(), 3);
     let announced = fixture.announces(4).await;
     let last = announced[3].at.expect("timed");
-    assert_eq!(
-        last - at[2],
-        Duration::from_secs(60 * 60),
-        "30 days is cut to an hour"
-    );
+    assert_eq!(last - at[2], MAX_INTERVAL, "30 days is cut to a day");
     assert_eq!(announced[3].announce.event, AnnounceEvent::Regular);
     let job = fixture.engine.job(job.id).await.unwrap();
     assert_eq!(job.state, State::Active);

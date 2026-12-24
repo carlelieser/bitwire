@@ -13,12 +13,13 @@ use std::path::PathBuf;
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
+use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
 
 use crate::jobs::Edit;
 use crate::request::RequestChange;
-use crate::{AppError, Engine, category};
+use crate::{AppError, Engine, TorrentRefusal, category};
 pub(crate) use check::valid_name;
 use relocate::Move;
 
@@ -86,9 +87,11 @@ impl Engine {
     /// the request options and connection limit it started with; the
     /// download limit and queue apply to it at once.
     pub async fn update_job(&self, id: JobId, mut change: JobChange) -> Result<JobRecord, AppError> {
+        self.core.shared.jobs.unless_removing(id, "job.update").await?;
         let job = self.job(id).await?;
         let category = change.category.take();
         refuse_finished(&job, &change)?;
+        refuse_torrent_move(&job, &change)?;
         if let Some(chosen) = category.as_ref().and_then(Option::as_deref) {
             self.check_category(chosen)?;
         }
@@ -168,6 +171,16 @@ impl Engine {
         let (next, write) = self.changed_context(&job, request.clone()).await?;
         Ok((Some(next), vec![write]))
     }
+}
+
+/// Refuses a new name or folder for a torrent job until the torrent move
+/// is built (ARCHITECTURE §6.3, "Move guard").
+fn refuse_torrent_move(job: &JobRecord, change: &JobChange) -> Result<(), AppError> {
+    let is_moving = change.name.is_some() || change.directory.is_some();
+    if is_moving && matches!(job.input, Locator::Magnet(_)) {
+        return Err(AppError::Torrent(TorrentRefusal::PlaceFixed));
+    }
+    Ok(())
 }
 
 /// Refuses a change to a finished job other than to its category.

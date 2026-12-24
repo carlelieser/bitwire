@@ -1,16 +1,37 @@
-//! The records the state port stores: queues, jobs, their resources, and
-//! what was learned about hosts.
+//! The records the state store keeps (ARCHITECTURE §5, §8.1).
 
+use std::fmt;
 use std::path::PathBuf;
 
-use super::{AuthChallenge, FailureDetail, JobConflict};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
+use crate::log::LoggedEntry;
+use crate::ports::{AuthChallenge, FailureDetail, JobConflict};
+use crate::response::ProbeResponse;
 use crate::time::Timestamp;
-use crate::torrent::{Seeding, SwarmOptions};
+use crate::torrent::{Seeding, SwarmOptions, TorrentProgress, TorrentRecord};
 use crate::validator::Validator;
+
+/// A job's request context as it is stored: XChaCha20-Poly1305 ciphertext
+/// and its nonce (ARCHITECTURE §5). `Debug` shows only the lengths.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SealedContext {
+    pub nonce: Vec<u8>,
+    pub ciphertext: Vec<u8>,
+}
+
+impl fmt::Debug for SealedContext {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "SealedContext({} byte nonce, {} bytes)",
+            self.nonce.len(),
+            self.ciphertext.len()
+        )
+    }
+}
 
 /// What the engine learned about one `scheme://host:port` (ARCHITECTURE §5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +96,18 @@ pub struct JobRecord {
     /// resume; `None` until the job has been probed.
     pub has_ranges: Option<bool>,
     pub created_at: Timestamp,
+    /// When the job last completed, by the wall clock, as shown to people.
     pub completed_at: Option<Timestamp>,
+    /// The job's place in the order jobs completed in, which only moves
+    /// forward whatever the clock reads; `None` until it first completes.
+    pub completion: Option<u64>,
+    /// When the job started to age in the history, by the time the engine
+    /// trusts (FEATURES F-3.4); `None` while the engine trusts none yet.
+    pub ages_from: Option<Timestamp>,
+    /// The believed time its ageing started, before its own completion
+    /// time was applied to `ages_from`; written with it, and read only to
+    /// rebuild a lost `history.highest`.
+    pub ageing_at: Option<Timestamp>,
     /// When the run in progress began; `None` while the job holds no queue slot.
     pub started_at: Option<Timestamp>,
     /// When the next attempt starts; `Some` only while the job is `Waiting`.
@@ -120,6 +152,35 @@ pub struct JobRecord {
     pub swarm: SwarmOptions,
 }
 
+/// Which `Complete` jobs with a place in the completion order the
+/// retention pass reads (FEATURES F-3.4), oldest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HistoryCut {
+    /// Those that started to age before this time, by that time, then id.
+    AgedBefore(Timestamp),
+    /// Those beyond the newest this many, by the completion order.
+    BeyondNewest(u32),
+    /// Those that have not started to age, by id.
+    Unaged,
+}
+
+/// Which complete jobs not yet ageing start to age, and when (FEATURES
+/// F-3.4): those placed no later than `through` in the completion order,
+/// each at `at` or its own completion time where that is later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ageing {
+    pub at: Timestamp,
+    pub through: u64,
+}
+
+/// What the retention pass reads of a complete job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HistoryEntry {
+    pub job: JobId,
+    pub completion: u64,
+    pub ages_from: Option<Timestamp>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceRecord {
     pub id: ResourceId,
@@ -128,4 +189,21 @@ pub struct ResourceRecord {
     pub size: Option<u64>,
     /// What a resumed range must still match (ARCHITECTURE §7.3).
     pub validator: Option<Validator>,
+}
+
+/// What the store keeps of a job beside its row, as a removal takes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobBelongings {
+    pub job: JobId,
+    pub resources: Vec<ResourceRecord>,
+    /// The serialized segment map of each resource that has one.
+    pub segment_maps: Vec<(ResourceId, Vec<u8>)>,
+    pub request_context: Option<SealedContext>,
+    pub last_response: Option<ProbeResponse>,
+    /// A torrent job's torrent, with its priorities.
+    pub torrent: Option<TorrentRecord>,
+    /// What a torrent job has done.
+    pub torrent_progress: Option<TorrentProgress>,
+    /// Its log, oldest first.
+    pub log: Vec<LoggedEntry>,
 }

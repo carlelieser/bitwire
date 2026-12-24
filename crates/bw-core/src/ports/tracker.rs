@@ -15,5 +15,12 @@ pub trait TrackerPort: Send + Sync {
     /// torrent or a magnet link. A tracker whose every address is on this
     /// computer or its network fails with `NotPublic` and is not contacted.
     /// The error never holds the URL.
+    ///
+    /// Name lookups run a few at a time for every torrent together, so the
+    /// engine gives each torrent a fair share of the announces in flight,
+    /// and one torrent's many trackers never hold every lookup. An announce
+    /// ends at its own deadline on the clock, its lookup included: a lookup
+    /// the system has not answered by then fails the announce as
+    /// `Unreachable` and keeps its place until the system call returns.
     async fn announce(&self, tracker: &Url, announce: &Announce) -> Result<AnnounceReply, TrackerError>;
 }

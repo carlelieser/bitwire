@@ -5,10 +5,10 @@
 //! are in the store throughout, so a count or a delete that reaches past
 //! its plugin fails.
 
-use bw_core::ports::{KV_ROW_OVERHEAD_BYTES, KvSet, PluginStatePort, StateErrorKind};
+use bw_core::ports::{KV_ROW_OVERHEAD_BYTES, KvKey, KvSet, PluginStatePort, StateErrorKind};
 use bw_core::time::Timestamp;
 
-use super::plugins::{NOW, entry, held, id, key, put, record, write};
+use super::plugins::{NOW, entry, held, id, key, listed, put, record, write};
 
 const PLUGIN: &str = "dev.contract.kv";
 const OTHER: &str = "dev.contract.kv-other";
@@ -40,8 +40,8 @@ async fn set(state: &dyn PluginStatePort, write: bw_core::ports::KvWrite) -> KvS
         .unwrap_or_else(|error| panic!("set failed: {error}"))
 }
 
-async fn get(state: &dyn PluginStatePort, plugin: &str, name: &str, now: Timestamp) -> Option<Vec<u8>> {
-    state.kv_get(&key(plugin, name), now).await.expect("get")
+async fn get(state: &dyn PluginStatePort, key: &KvKey, now: Timestamp) -> Option<Vec<u8>> {
+    state.kv_get(key, now).await.expect("get")
 }
 
 async fn values_read_back_and_stay_apart(state: &dyn PluginStatePort) {
@@ -50,27 +50,30 @@ async fn values_read_back_and_stay_apart(state: &dyn PluginStatePort) {
         set(state, write(PLUGIN, "token", &[0, 255, 7])).await,
         KvSet::Stored
     );
-    assert_eq!(get(state, PLUGIN, "token", now).await, Some(vec![0, 255, 7]));
     assert_eq!(
-        get(state, OTHER, "token", now).await,
+        get(state, &key(PLUGIN, "token"), now).await,
+        Some(vec![0, 255, 7])
+    );
+    assert_eq!(
+        get(state, &key(OTHER, "token"), now).await,
         None,
         "stores are per plugin"
     );
     set(state, write(PLUGIN, "token", b"again")).await;
     assert_eq!(
-        get(state, PLUGIN, "token", now).await,
+        get(state, &key(PLUGIN, "token"), now).await,
         Some(b"again".to_vec()),
         "last write wins"
     );
     set(state, write(OTHER, "token", b"theirs")).await;
     state.kv_delete(&key(PLUGIN, "token")).await.expect("delete");
     assert_eq!(
-        get(state, PLUGIN, "token", now).await,
+        get(state, &key(PLUGIN, "token"), now).await,
         None,
         "a deleted key is absent"
     );
     assert_eq!(
-        get(state, OTHER, "token", now).await,
+        get(state, &key(OTHER, "token"), now).await,
         Some(b"theirs".to_vec()),
         "a delete leaves another plugin's key of the same name"
     );
@@ -87,15 +90,15 @@ async fn keys_list_by_prefix(state: &dyn PluginStatePort) {
         set(state, write(PLUGIN, name, b"1")).await;
     }
     set(state, write(OTHER, "feed/z", b"1")).await;
-    let keys = state.kv_keys(&key(PLUGIN, "feed/"), now).await.expect("keys");
+    let keys = listed(state, PLUGIN, "feed/", now).await;
     assert_eq!(
         keys,
         vec!["feed/a", "feed/b", "feed/é"],
         "by prefix, in byte order"
     );
-    let literal = state.kv_keys(&key(PLUGIN, "feed%"), now).await.expect("keys");
+    let literal = listed(state, PLUGIN, "feed%", now).await;
     assert_eq!(literal, vec!["feed%"], "a prefix is not a pattern");
-    let every = state.kv_keys(&key(PLUGIN, ""), now).await.expect("keys");
+    let every = listed(state, PLUGIN, "", now).await;
     assert_eq!(every.len(), 5);
     for name in every {
         state.kv_delete(&key(PLUGIN, &name)).await.expect("delete");
@@ -109,18 +112,15 @@ async fn expired_keys_are_absent(state: &dyn PluginStatePort) {
     let now = NOW;
     set(state, held(expiring, 1 << 20, NOW)).await;
     assert_eq!(
-        get(state, PLUGIN, "seen", Timestamp(now.0 + 59)).await,
+        get(state, &key(PLUGIN, "seen"), Timestamp(now.0 + 59)).await,
         Some(b"1".to_vec())
     );
     assert_eq!(
-        get(state, PLUGIN, "seen", Timestamp(now.0 + 60)).await,
+        get(state, &key(PLUGIN, "seen"), Timestamp(now.0 + 60)).await,
         None,
         "expired at its instant"
     );
-    let keys = state
-        .kv_keys(&key(PLUGIN, ""), Timestamp(now.0 + 60))
-        .await
-        .expect("keys");
+    let keys = listed(state, PLUGIN, "", Timestamp(now.0 + 60)).await;
     assert!(keys.is_empty(), "expired keys are not listed");
     state.kv_delete(&key(PLUGIN, "seen")).await.expect("delete");
 }
@@ -150,7 +150,7 @@ async fn the_quota_holds(state: &dyn PluginStatePort) {
         "230 of 200 bytes"
     );
     assert_eq!(
-        get(state, PLUGIN, "b", NOW).await,
+        get(state, &key(PLUGIN, "b"), NOW).await,
         None,
         "a refused write stores nothing"
     );
@@ -209,7 +209,7 @@ async fn a_refused_write_still_drops_expired_keys(state: &dyn PluginStatePort) {
     let refused = held(entry(PLUGIN, "h", b"1"), 0, Timestamp(NOW.0 + 1));
     assert_eq!(set(state, refused).await, KvSet::QuotaExceeded);
     assert_eq!(
-        get(state, PLUGIN, "g", NOW).await,
+        get(state, &key(PLUGIN, "g"), NOW).await,
         None,
         "the expired key was removed, so it reads as absent even before its expiry"
     );

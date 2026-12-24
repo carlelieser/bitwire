@@ -4,6 +4,7 @@
 
 pub mod capped;
 pub mod deadline;
+pub mod sign_in;
 pub mod stored;
 pub mod tap;
 
@@ -61,6 +62,7 @@ impl Download {
         let folder = tempfile::tempdir().expect("temp dir");
         let trash = tempfile::tempdir().expect("temp dir");
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: Arc::new(MemoryState::default()),
             storage: Arc::new(FsStorage::new().with_trash_folder(trash.path().to_owned())),
             protocols: vec![Arc::new(HttpProtocol::new(clock.clone()).expect("client builds"))],
@@ -69,6 +71,7 @@ impl Download {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![Arc::new(DigestVerifier::default())],
             credentials: Arc::new(MemoryCredentials::default()),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let settings = settings(Settings {

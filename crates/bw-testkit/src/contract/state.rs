@@ -11,6 +11,7 @@ use bw_core::validator::{InfoHash, Validator};
 
 /// Runs the suite; `state` must start empty.
 pub async fn run(state: &dyn StatePort) {
+    super::history::run(state).await;
     super::records::run(state).await;
     super::checksums::run(state).await;
     super::contexts::run(state).await;
@@ -29,6 +30,8 @@ pub async fn run(state: &dyn StatePort) {
     super::counts::run(state).await;
     super::hosts::run(state).await;
     super::queues::run(state).await;
+    super::by_ids::run(state).await;
+    super::removal_work::run(state).await;
 }
 
 pub(super) const MAIN: QueueId = QueueId::from_parts(1, 1);
@@ -58,6 +61,9 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         completed_bytes: n,
         created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
         completed_at: None,
+        completion: None,
+        ages_from: None,
+        ageing_at: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,
